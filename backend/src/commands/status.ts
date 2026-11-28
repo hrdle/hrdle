@@ -94,7 +94,7 @@ function showStatusLaunchd(): void {
       if (exitMatch) console.log(`   Last exit status: ${exitMatch[1]}`);
       console.log('');
       console.log(
-        `   Restart: launchctl kickstart -k gui/$(id -u)/${SERVICE.launchdServerLabel}`,
+        `   Restart: ${IDENTITY.binaryName} restart`,
       );
     }
   } else {

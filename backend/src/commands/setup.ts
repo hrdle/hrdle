@@ -464,9 +464,7 @@ async function setupLaunchd(port: number, password?: string): Promise<void> {
   console.log('');
   console.log(t('setup.managementCommands'));
   console.log(`  launchctl list | grep ${IDENTITY.binaryName}        # Status`);
-  console.log(
-    `  launchctl kickstart -k gui/$(id -u)/${SERVICE.launchdServerLabel}  # Restart`,
-  );
+  console.log(`  ${IDENTITY.binaryName} restart                   # Restart`);
   console.log(
     `  launchctl bootout gui/$(id -u)/${SERVICE.launchdServerLabel}       # Stop`,
   );

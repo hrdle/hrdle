@@ -151,6 +151,7 @@ hrdle update --check         # 更新確認のみ
 hrdle update --auto          # 自動更新モード（タイマー用）
 
 hrdle status                 # サービスの状態
+hrdle restart                # サービスの再起動（systemd / launchd）
 hrdle notify                 # hookイベント送信（stdinからJSON読み取り）
 
 # このサーバーのアドレスを表示: グラスアプリの Connect 用の短縮形と、

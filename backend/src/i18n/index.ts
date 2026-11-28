@@ -101,6 +101,17 @@ const translations: Record<string, Translations> = {
       logsHint: "To remove logs and data",
       configHint: "To remove config"
     },
+    restart: {
+      notRegistered: "error: the service is not registered.",
+      registerHint: "To register it: {{bin}} setup",
+      manualHint: "If you started the server by hand, stop it (Ctrl+C) and start it again.",
+      failed: "error: could not restart the service.",
+      didNotStay: "error: the service did not stay up after the restart.",
+      portHint: "A {{product}} server started by hand may be holding the port.",
+      retryHint: "Stop it, then run: {{bin}} restart",
+      logsHint: "Logs: {{command}}",
+      done: "Service restarted (PID {{pid}})"
+    },
     status: {
       startCommand: "To start: systemctl --user start {{service}}",
       tailscaleConnected: "Tailscale: Connected",
@@ -212,6 +223,17 @@ const translations: Record<string, Translations> = {
       done: "サービスのアンインストールが完了しました",
       logsHint: "ログとデータを削除するには",
       configHint: "設定を削除するには"
+    },
+    restart: {
+      notRegistered: "エラー: サービスが登録されていません。",
+      registerHint: "登録するには: {{bin}} setup",
+      manualHint: "手動で起動したサーバーは、停止 (Ctrl+C) してから起動し直してください。",
+      failed: "エラー: サービスを再起動できませんでした。",
+      didNotStay: "エラー: 再起動後、サービスが動き続けませんでした。",
+      portHint: "手動で起動した {{product}} サーバーがポートを使っている可能性があります。",
+      retryHint: "停止してから実行してください: {{bin}} restart",
+      logsHint: "ログ: {{command}}",
+      done: "サービスを再起動しました (PID {{pid}})"
     },
     status: {
       startCommand: "起動するには: systemctl --user start {{service}}",

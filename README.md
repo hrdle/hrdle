@@ -152,6 +152,7 @@ hrdle update --check         # Check for updates only
 hrdle update --auto          # Auto-update mode (for timer)
 
 hrdle status                 # Service status
+hrdle restart                # Restart the service (systemd / launchd)
 hrdle notify                 # Send a hook event (reads JSON from stdin)
 
 # Print this server's address: the short form for the glasses app's Connect
