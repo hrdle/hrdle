@@ -83,7 +83,32 @@ export async function getIntegrationIssues(): Promise<HerdrIntegrationIssue[] | 
   return value;
 }
 
-/** After an install, so the dashboard's next poll reads herdr again. */
-export function invalidateIntegrationIssues(): void {
+/**
+ * Install every integration that currently needs it. The list is read again
+ * here rather than taken from the caller, so a stale dashboard cannot make
+ * this install anything herdr no longer reports.
+ */
+export async function installIntegrationIssues(): Promise<{
+  installed: string[];
+  failed: { target: string; error: string }[];
+}> {
   cached = null;
+  const issues = (await getIntegrationIssues()) ?? [];
+  const installed: string[] = [];
+  const failed: { target: string; error: string }[] = [];
+  for (const { target } of issues) {
+    const proc = Bun.spawn([herdrBin(), 'integration', 'install', target], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    const [out, err, exit] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    if (exit === 0) installed.push(target);
+    else failed.push({ target, error: (err.trim() || out.trim() || `exit ${exit}`).split('\n')[0] });
+  }
+  cached = null;
+  return { installed, failed };
 }

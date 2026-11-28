@@ -416,9 +416,42 @@ function HerdrUpdateNotice({
  * tells herdr an agent's session id, so this is the warning that comes before
  * a chat or a resume that cannot find its conversation.
  */
-function HerdrIntegrationNotice({ issues }: { issues: HerdrIntegrationIssue[] }) {
+function HerdrIntegrationNotice({
+	issues,
+	allowApply,
+	onApplied,
+}: {
+	issues: HerdrIntegrationIssue[];
+	allowApply: boolean;
+	onApplied?: () => void;
+}) {
 	const { t } = useTranslation();
 	const [copied, setCopied] = useState(false);
+	const [applying, setApplying] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const apply = useCallback(async () => {
+		setApplying(true);
+		setError(null);
+		try {
+			const res = await authFetch(`${API_BASE}/api/herdr/integrations/install`, {
+				method: "POST",
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const body = (await res.json()) as {
+				failed: { target: string; error: string }[];
+			};
+			if (body.failed.length > 0) {
+				throw new Error(
+					body.failed.map((f) => `${f.target}: ${f.error}`).join(" / "),
+				);
+			}
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Unknown error");
+		} finally {
+			setApplying(false);
+			onApplied?.();
+		}
+	}, [onApplied]);
 	const command = issues
 		.map((issue) => `herdr integration install ${issue.target}`)
 		.join(" && ");
@@ -449,10 +482,26 @@ function HerdrIntegrationNotice({ issues }: { issues: HerdrIntegrationIssue[] })
 						))}
 					</ul>
 					<p className="text-[10px] text-amber-200/70 leading-snug">
-						{t("dashboard.herdrIntegrationWhy")}
+						{t(
+							allowApply
+								? "dashboard.herdrIntegrationWhyApply"
+								: "dashboard.herdrIntegrationWhy",
+						)}
 					</p>
 				</div>
 			</div>
+			{allowApply ? (
+				<button
+					type="button"
+					onClick={apply}
+					disabled={applying}
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+				>
+					{applying
+						? t("dashboard.herdrIntegrationApplying")
+						: t("dashboard.herdrIntegrationApply")}
+				</button>
+			) : (
 			<div className="flex items-center gap-1">
 				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-black/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80">
 					{command}
@@ -472,6 +521,12 @@ function HerdrIntegrationNotice({ issues }: { issues: HerdrIntegrationIssue[] })
 					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
 				</button>
 			</div>
+			)}
+			{error && (
+				<p className="text-[10px] text-red-400 leading-snug break-words">
+					{t("dashboard.herdrIntegrationFailed", { error })}
+				</p>
+			)}
 		</div>
 	);
 }
@@ -648,7 +703,11 @@ export function ServerInfo({
 			)}
 
 			{herdrIntegrations && herdrIntegrations.length > 0 && (
-				<HerdrIntegrationNotice issues={herdrIntegrations} />
+				<HerdrIntegrationNotice
+					issues={herdrIntegrations}
+					allowApply={allowHerdrApply}
+					onApplied={onHerdrApplied}
+				/>
 			)}
 
 			{(hrdleUpdate || herdrUpdate?.binaryVersion) && (

@@ -5,7 +5,7 @@ const STATUS = `pi: not installed (/home/u/.pi/agent/extensions/herdr-agent-stat
 claude: outdated (v9 < v11) (/home/u/.claude/hooks/herdr-agent-state.sh)
 codex: outdated (v8 < v10) (/home/u/.codex/herdr-agent-state.sh)
 copilot: not installed (/home/u/.copilot/hooks/herdr-agent-state.sh)
-opencode: installed v13 (/home/u/.config/opencode/plugins/herdr-agent-state.js)
+opencode: current (v13) (/home/u/.config/opencode/plugins/herdr-agent-state.js)
 letta (experimental): not installed (/home/u/.letta/hooks/herdr-agent-session.sh)
 `;
 
