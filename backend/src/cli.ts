@@ -24,7 +24,7 @@ const VERSION = pkg.version;
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'send' | 'peek' | 'glasses' | 'address' | 'stt-prompt';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'send' | 'peek' | 'glasses' | 'address' | 'stt-prompt';
   port: number;
   host: string;
   password?: string;
@@ -67,6 +67,7 @@ ${t('cli.usage')}
   ${t('cli.serverStart')}
   ${IDENTITY.binaryName} setup [options]     Register service (systemd on Linux, launchd on macOS)
   ${IDENTITY.binaryName} uninstall           Remove service registration
+  ${IDENTITY.binaryName} restart             Restart the registered service
   ${IDENTITY.binaryName} update [options]    Check and apply updates
   ${IDENTITY.binaryName} status              Show service status
   ${IDENTITY.binaryName} address             Print where this server can be reached: the short
@@ -140,6 +141,7 @@ export function parseArgs(args: string[]): CliOptions {
     host: '0.0.0.0',
   };
 
+  let unknownWord: string | undefined;
   let i = 0;
   while (i < args.length) {
     const arg = args[i];
@@ -150,6 +152,9 @@ export function parseArgs(args: string[]): CliOptions {
         break;
       case 'uninstall':
         options.command = 'uninstall';
+        break;
+      case 'restart':
+        options.command = 'restart';
         break;
       case 'update':
         options.command = 'update';
@@ -349,8 +354,17 @@ export function parseArgs(args: string[]): CliOptions {
         if (options.command === 'stt-prompt' && options.sttPromptText === undefined) {
           options.sttPromptText = arg;
         }
+        unknownWord ??= arg;
     }
     i++;
+  }
+
+  // Left to fall through, a mistyped command started a second server in the
+  // foreground, which then held the port the service needs.
+  if (options.command === 'serve' && unknownWord !== undefined) {
+    console.error(t('cli.errorUnknownCommand', { command: unknownWord }));
+    console.error(`Help: ${IDENTITY.binaryName} --help`);
+    process.exit(1);
   }
 
   return options;
@@ -372,6 +386,10 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
 
     case 'uninstall':
       await runUninstall();
+      return 'exit';
+
+    case 'restart':
+      await runRestart();
       return 'exit';
 
     case 'update':
@@ -423,6 +441,11 @@ async function runSetup(options: CliOptions): Promise<void> {
 async function runUninstall(): Promise<void> {
   const { uninstallService } = await import('./commands/uninstall');
   await uninstallService();
+}
+
+async function runRestart(): Promise<void> {
+  const { restartService } = await import('./commands/restart');
+  if (!(await restartService())) process.exit(1);
 }
 
 async function runUpdate(options: CliOptions): Promise<void> {

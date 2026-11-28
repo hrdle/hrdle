@@ -461,6 +461,7 @@ hrdle update            # Update from GitHub Releases
 hrdle update --check    # Check only (no update)
 hrdle update --auto     # Auto-update mode (for timer)
 hrdle status            # Show service status
+hrdle restart           # Restart the registered service
 
 # Hook notification
 hrdle notify            # Send hook event (reads JSON from stdin)
