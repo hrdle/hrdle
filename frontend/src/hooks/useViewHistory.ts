@@ -21,6 +21,14 @@ interface UseViewHistoryOptions {
 	onRestore: (state: ViewHistoryState) => void;
 	/** Close the viewer when there is no history left to pop. */
 	onClose: () => void;
+	/**
+	 * Whether this viewer is the one on screen. A viewer is kept mounted per
+	 * directory, so several of these hooks are listening at once; every one of
+	 * them takes the back gesture in the capture phase and stops it there, so a
+	 * hidden one that registered first would swallow every back meant for the
+	 * visible one, and its back button would do nothing at all.
+	 */
+	active?: boolean;
 }
 
 /**
@@ -32,13 +40,19 @@ interface UseViewHistoryOptions {
  * re-renders; callbacks are read via refs so listeners bind once for the
  * component's lifetime.
  */
-export function useViewHistory({ onRestore, onClose }: UseViewHistoryOptions) {
+export function useViewHistory({
+	onRestore,
+	onClose,
+	active = true,
+}: UseViewHistoryOptions) {
 	const historyRef = useRef<ViewHistoryState[]>([]);
 
 	const onRestoreRef = useRef(onRestore);
 	onRestoreRef.current = onRestore;
 	const onCloseRef = useRef(onClose);
 	onCloseRef.current = onClose;
+	const activeRef = useRef(active);
+	activeRef.current = active;
 
 	const pushToHistory = useCallback((state: ViewHistoryState) => {
 		historyRef.current.push(state);
@@ -57,6 +71,7 @@ export function useViewHistory({ onRestore, onClose }: UseViewHistoryOptions) {
 	// App.tsx's bubble-phase handler.
 	useEffect(() => {
 		const handlePopState = (e: PopStateEvent) => {
+			if (!activeRef.current) return;
 			const prev = historyRef.current.pop();
 			e.stopImmediatePropagation();
 			if (prev) {
@@ -73,7 +88,7 @@ export function useViewHistory({ onRestore, onClose }: UseViewHistoryOptions) {
 	// Escape always goes back.
 	useEffect(() => {
 		const handleKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape") {
+			if (e.key === "Escape" && activeRef.current) {
 				handleBack();
 			}
 		};

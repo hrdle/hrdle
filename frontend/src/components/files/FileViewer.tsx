@@ -202,6 +202,7 @@ export function FileViewer({
 			// FileBrowser can highlight the most recently opened file.
 		},
 		onClose,
+		active: !hidden,
 	});
 
 	const handleUploadClick = useCallback(() => {
