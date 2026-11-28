@@ -53,7 +53,13 @@ function hasArrived(sent: SentPrompt, messages: ConversationMessage[]): boolean 
 	if (sent.afterId && from < 0) return true;
 	return messages
 		.slice(from + 1)
-		.some((m) => m.role === "user" && !!m.content && !m.toolResult?.length);
+		.some(
+			(m) =>
+				m.role === "user" &&
+				!m.system &&
+				!!m.content &&
+				!m.toolResult?.length,
+		);
 }
 
 /** Statuses that are a reason rather than a conversation. */

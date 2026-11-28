@@ -1108,6 +1108,12 @@ export interface ConversationMessage {
   id?: string;
   role: 'user' | 'assistant';
   content: string;
+  /**
+   * Written into the conversation by the agent's own harness rather than by
+   * the person (a background task finishing, a Monitor event). Still a user
+   * turn to the agent, so `role` stays `user`.
+   */
+  system?: boolean;
   timestamp?: string;
   thinking?: string;
   toolUse?: ToolUseInfo[];
