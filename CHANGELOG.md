@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.239] - 2026-11-28
+
+### Added
+- **See background tasks in the chat, and stop them there.** When Claude
+  Code leaves a command running in the background, the chat shows how many
+  above the input box. Tap it to see Claude Code's task list - each
+  command, how long it has run and its latest output - and stop one with a
+  button. `/tasks` is in the slash list too.
+
 ## [0.3.238] - 2026-11-28
 
 ### Fixed
