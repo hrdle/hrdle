@@ -1,0 +1,39 @@
+❯ Run these two commands in the background with run_in_background, then reply started and nothing else: 'sleep 900'
+  and 'for i in $(seq 1 900); do echo tick $i; sleep 1; done'
+
+● Bash(sleep 900)
+  ⎿  Running in the background (↓ to manage)
+
+● Bash(for i in $(seq 1 900); do echo tick $i; sleep 1; done)
+  ⎿  Running in the background (↓ to manage)
+
+● started
+
+✻ Churned for 4s · done 9:20 PM · 1 shell still running
+
+❯ /tasks
+
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Print a tick every second for 15 minutes
+  shell
+
+  Status:   running
+  Runtime:  58s
+  Command:  for i in $(seq 1 900); do echo tick $i; sleep 1; done
+
+  Output
+  ╭─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+  │ tick 50                                                                                                         │
+  │ tick 51                                                                                                         │
+  │ tick 52                                                                                                         │
+  │ tick 53                                                                                                         │
+  │ tick 54                                                                                                         │
+  │ tick 55                                                                                                         │
+  │ tick 56                                                                                                         │
+  │ tick 57                                                                                                         │
+  │ tick 58                                                                                                         │
+  │ tick 59                                                                                                         │
+  ╰─────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Showing 10 lines
+
+  ← to go back · x to stop · Enter/Space to close · Esc to close

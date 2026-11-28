@@ -65,27 +65,46 @@ export class ClaudeBackgroundReader {
   constructor(private readScreen: (herdrPaneId: string) => Promise<string | null>) {}
 
   get(herdrPaneId: string, now: number): string[] {
+    const entry = this.entry(herdrPaneId);
+    if (!entry.reading && now - entry.at >= REFRESH_AFTER_MS) void this.read(herdrPaneId, entry);
+    return entry.value;
+  }
+
+  /** Read now rather than on the next schedule: after a key that may have stopped a task. */
+  async refresh(herdrPaneId: string): Promise<void> {
+    const entry = this.entry(herdrPaneId);
+    if (!entry.reading) await this.read(herdrPaneId, entry);
+  }
+
+  private entry(herdrPaneId: string) {
     let entry = this.cache.get(herdrPaneId);
     if (!entry) {
       entry = { at: 0, value: [], reading: false };
       this.cache.set(herdrPaneId, entry);
     }
-    if (!entry.reading && now - entry.at >= REFRESH_AFTER_MS) {
-      entry.reading = true;
-      const target = entry;
-      void this.readScreen(herdrPaneId)
-        .then((screen) => {
-          target.value = screen ? parseClaudeBackground(screen) : [];
-        })
-        .catch(() => {
+    return entry;
+  }
+
+  private read(herdrPaneId: string, target: { at: number; value: string[]; reading: boolean }): Promise<void> {
+    target.reading = true;
+    return this.readScreen(herdrPaneId)
+      .then((screen) => {
+        if (!screen) {
           target.value = [];
-        })
-        .finally(() => {
-          target.at = Date.now();
-          target.reading = false;
-        });
-    }
-    return entry.value;
+          return;
+        }
+        // A panel drawn in the input box's place (the task list itself) hides
+        // the footer; that says nothing about the count, so it stands.
+        if (claudeFooterLines(screen) === null) return;
+        target.value = parseClaudeBackground(screen);
+      })
+      .catch(() => {
+        target.value = [];
+      })
+      .finally(() => {
+        target.at = Date.now();
+        target.reading = false;
+      });
   }
 
   retain(livePaneIds: Set<string>): void {

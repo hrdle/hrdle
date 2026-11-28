@@ -554,6 +554,7 @@ function TerminalPane({
 						paneId={activeTmuxPane?.paneId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+						background={activeTmuxPane?.background}
 						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
 					/>
@@ -872,6 +873,7 @@ function TerminalPane({
 						paneId={activeTmuxPane?.paneId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+						background={activeTmuxPane?.background}
 						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
 					/>

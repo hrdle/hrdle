@@ -89,4 +89,17 @@ describe('ClaudeBackgroundReader', () => {
     await tick();
     expect(reader.get('w1:p1', Date.now() + 60_000)).toEqual([]);
   });
+
+  it('keeps the count while the task list covers the footer, and re-reads on refresh', async () => {
+    let shown = footer('  auto mode on \u00b7 2 shells \u00b7 \u2193 to manage');
+    const reader = new ClaudeBackgroundReader(async () => shown);
+    reader.get('w1:p1', Date.now());
+    await tick();
+    shown = [RULE, '  Background', '  2 shells', '', '  \u276f \u25cf sleep 900   running', '', '  \u2191/\u2193 to navigate \u00b7 x to stop \u00b7 Esc to close'].join('\n');
+    await reader.refresh('w1:p1');
+    expect(reader.get('w1:p1', Date.now())).toEqual(['2 shells']);
+    shown = footer('  auto mode on (shift+tab to cycle)');
+    await reader.refresh('w1:p1');
+    expect(reader.get('w1:p1', Date.now())).toEqual([]);
+  });
 });

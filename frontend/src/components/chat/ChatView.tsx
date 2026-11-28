@@ -26,6 +26,8 @@ interface ChatViewProps {
 	working?: boolean;
 	/** The pane's agent is waiting on the person: a question may be up. */
 	waiting?: boolean;
+	/** Background work Claude Code counts for the pane (`"2 shells"`). */
+	background?: string[];
 	/** Text to add to the composer, from the file viewer. */
 	insert?: { text: string; id: number } | null;
 	onInsertApplied?: (id: number) => void;
@@ -103,6 +105,7 @@ export function ChatView({
 	paneId,
 	working = false,
 	waiting = false,
+	background,
 	insert,
 	onInsertApplied,
 }: ChatViewProps) {
@@ -186,6 +189,7 @@ export function ChatView({
 					peerId={peerId}
 					working={working}
 					waiting={waiting}
+					background={agent === "claude" ? background : undefined}
 					showMode={agent === "claude"}
 					insert={insert}
 					onInsertApplied={onInsertApplied}

@@ -46,6 +46,8 @@ interface ChatComposerProps {
 	working?: boolean;
 	/** The pane's agent is waiting on the person. */
 	waiting?: boolean;
+	/** Background work Claude Code counts for the pane; a tap opens its task list. */
+	background?: string[];
 	/** Claude Code has a permission mode the composer can show and change. */
 	showMode?: boolean;
 	/** A prompt went in, as written: the view shows it and follows to its end. */
@@ -75,6 +77,7 @@ export function ChatComposer({
 	peerId,
 	working = false,
 	waiting = false,
+	background,
 	showMode = false,
 	onSent,
 	insert,
@@ -216,6 +219,29 @@ export function ChatComposer({
 		peerId,
 		showMode && !working && !waiting && !question,
 	);
+	const openTasks = async () => {
+		setError(null);
+		try {
+			// `/tasks` rather than the footer's down arrow: the arrow only opens
+			// the list from an empty input box, and walks prompt history otherwise.
+			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "prompt"), {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ text: "/tasks", images: [] }),
+			});
+			if (!res.ok) {
+				const data = await res.json().catch(() => ({}));
+				throw new Error(data.error || `status ${res.status}`);
+			}
+			panel.watch();
+		} catch (err) {
+			setError(
+				t("conversation.composerSendFailed", {
+					reason: err instanceof Error ? err.message : String(err),
+				}),
+			);
+		}
+	};
 	const progress = usePaneProgress(sessionId, paneId, peerId, showMode && working);
 	const offerSuggestion =
 		suggestion !== null && text.length === 0 && attachments.length === 0 && !expanded;
@@ -404,6 +430,20 @@ export function ChatComposer({
 					onAnswer={(choices, text) => void answer(choices, text)}
 					onWrite={() => textareaRef.current?.focus()}
 				/>
+			)}
+			{background && background.length > 0 && !panel.lines && !question && !expanded && (
+				<div className="mx-auto mb-2 flex max-w-3xl">
+					<button
+						type="button"
+						onClick={() => void openTasks()}
+						className="flex items-center gap-2 rounded-full border border-cv-border px-3 py-1 text-cv-text-secondary text-xs hover:bg-cv-surface-hover"
+						data-testid="chat-background"
+					>
+						<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
+						{t("conversation.backgroundRunning", { what: background.join(", ") })}
+						<span aria-hidden="true">›</span>
+					</button>
+				</div>
 			)}
 			{panel.lines && !question && !expanded && (
 				<PanelCard

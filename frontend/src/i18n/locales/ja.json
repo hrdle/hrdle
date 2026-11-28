@@ -467,8 +467,11 @@
       "fast": "高速モードを切り替え",
       "rename": "この会話の名前を変える",
       "recap": "ここまでの流れをまとめる",
-      "config": "設定を変える（例: /config key=value）"
-    }
+      "config": "設定を変える（例: /config key=value）",
+      "tasks": "バックグラウンドで動いているタスクを見る・止める"
+    },
+    "backgroundRunning": "バックグラウンドで実行中: {{what}}",
+    "panelStopTask": "このタスクを止める"
   },
   "keyboard": {
     "title": "キーボード",

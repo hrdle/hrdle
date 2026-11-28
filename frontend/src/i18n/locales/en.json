@@ -470,8 +470,11 @@
       "fast": "Toggle fast mode",
       "rename": "Rename this conversation",
       "recap": "Recap the conversation so far",
-      "config": "Change a setting (e.g. /config key=value)"
-    }
+      "config": "Change a setting (e.g. /config key=value)",
+      "tasks": "See and stop the tasks running in the background"
+    },
+    "backgroundRunning": "Running in the background: {{what}}",
+    "panelStopTask": "Stop this task"
   },
   "keyboard": {
     "title": "Keyboard",

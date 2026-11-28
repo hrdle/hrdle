@@ -16,6 +16,19 @@ const ARROWS: Array<{ key: PanelKey; label: string; path: string }> = [
 ];
 
 /**
+ * The background tasks panel offers `x to stop` for the row it has selected,
+ * on a key line that wraps on a narrow pane: the lines after the last blank one.
+ */
+function offersStop(lines: string[]): boolean {
+	const blank = lines.findLastIndex((l) => l.trim() === "");
+	const keys = lines
+		.slice(blank + 1)
+		.map((l) => l.trim())
+		.join(" ");
+	return /(^|·)\s*x to stop\s*(·|$)/.test(keys);
+}
+
+/**
  * A panel Claude Code drew over its input box, shown as the text it is, with
  * the keys it is driven by. The text keeps its columns - usage bars and tables
  * are laid out in them - so a narrow screen scrolls it sideways rather than
@@ -37,6 +50,18 @@ export function PanelCard({ lines, busy, error, onKey }: PanelCardProps) {
 			<pre className="mx-3.5 mt-1.5 min-h-0 flex-1 overflow-auto rounded-lg border border-cv-border bg-cv-bg px-2.5 py-2 font-mono text-[11.5px] text-cv-text-secondary leading-snug">
 				{lines.join("\n")}
 			</pre>
+			{offersStop(lines) && (
+				<div className="px-3.5 pt-2">
+					<button
+						type="button"
+						disabled={busy}
+						onClick={() => onKey("x")}
+						className={`${button} w-full text-red-400 text-sm`}
+					>
+						{t("conversation.panelStopTask")}
+					</button>
+				</div>
+			)}
 			<div className="flex items-center gap-1.5 px-3.5 pt-2 pb-2.5">
 				{ARROWS.map((a) => (
 					<button

@@ -155,6 +155,11 @@ export function paneIndicatorState(opts: {
 
 const claudeBackground = new ClaudeBackgroundReader((id) => readPaneText(id, 'visible'));
 
+/** Re-read a Claude pane's background count now, for the next list built. */
+export function refreshClaudeBackground(herdrPaneId: string): Promise<void> {
+  return claudeBackground.refresh(herdrPaneId);
+}
+
 /** The full sessions list, shared by the HTTP handler and the WS push. */
 export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
   const herdrSessions = await herdrService.listWorkspaces();
