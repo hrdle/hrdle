@@ -105,6 +105,10 @@
     "newFolder": "新規フォルダ",
     "folderName": "フォルダ名",
     "noSubdirectories": "サブディレクトリがありません",
+    "agentOptionNotInstalled": "{{agent}}（未インストール）",
+    "agentNotInstalled": "このマシンには {{agent}} がインストールされていません。そのマシンでインストールして一度ログインしてから、もう一度作成してください。",
+    "copyInstallCommand": "インストールコマンドをコピー",
+    "agentInstallGuide": "{{agent}} のインストール方法",
     "agentStartFailed": "ワークスペース「{{name}}」は作成しましたが、{{agent}} を起動できませんでした: {{message}}",
     "agentFailure": {
       "exited": "入力を受け付ける前に終了しました",

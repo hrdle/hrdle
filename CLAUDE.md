@@ -263,6 +263,7 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - Server periodically pushes `sessions-updated` (5s interval) with full session list
 
 **Other**:
+- `GET /api/agents/availability` - Which agents this machine can start: each one's command looked up as a file on the PATH of an interactive login shell, the shell herdr opens a pane with (the service's own PATH is shorter, and `command -v` would count an alias). `GET /api/peers/:peerId/agents/availability` asks a peer; one that cannot say answers `{ agents: {} }`, read as unknown, never as missing
 - `GET /api/dashboard` - Dashboard data (usage limits, statistics, cost estimates, system metrics, usage history, herdr version skew)
 - `POST /api/herdr/apply-update` - Apply a pending herdr update (`herdr update` + supervised restart). User-initiated only; restarts every pane PTY. Answers 202 and keeps working — the caller polls `/apply-status`
 - `GET /api/herdr/apply-status` - Whether an apply is still running, and why it failed once it is not
