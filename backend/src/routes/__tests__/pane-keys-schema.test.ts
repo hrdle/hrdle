@@ -13,4 +13,10 @@ describe('PaneKeysSchema', () => {
     expect(PaneKeysSchema.safeParse({ keys: ['shift+tab'] }).success).toBe(false);
     expect(PaneKeysSchema.safeParse({ keys: [] }).success).toBe(false);
   });
+
+  test('takes x only on its own, as the one press that stops a background task', () => {
+    expect(PaneKeysSchema.safeParse({ keys: ['x'] }).success).toBe(true);
+    expect(PaneKeysSchema.safeParse({ keys: ['x', 'x'] }).success).toBe(false);
+    expect(PaneKeysSchema.safeParse({ keys: ['down', 'x'] }).success).toBe(false);
+  });
 });

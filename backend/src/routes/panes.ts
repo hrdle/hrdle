@@ -1,11 +1,11 @@
 import { Hono } from 'hono';
-import { herdrService } from '../services/session-list';
+import { herdrService, refreshClaudeBackground } from '../services/session-list';
 import { withControlSession } from '../services/session-input';
 import { cycleToMode, parseClaudeMode } from '../services/claude-mode';
 import { getPane, readPane, readPaneText, sendPaneKeys, toHerdrPaneId } from '../services/herdr-client';
 import { parseClaudeProgress } from '../services/claude-progress';
 import { parseClaudeSuggestion } from '../services/claude-suggestion';
-import { parseClaudePanel } from '../services/claude-panel';
+import { panelOffersStop, parseClaudePanel } from '../services/claude-panel';
 import { listSlashCommands } from '../services/slash-commands';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
@@ -461,10 +461,19 @@ export const PanePromptSchema = z
  * reaches any pane, and an open one would be a second, unreviewed way to type
  * into it.
  */
+/** The screen has redrawn after a key by then. */
+const BACKGROUND_SETTLE_MS = 400;
+
 export const PaneKeysSchema = z.object({
   // Esc is the stop button; the arrows and Enter move through a panel Claude
-  // Code draws over its input box (`/usage`, `/model`, `/config`).
-  keys: z.array(z.enum(['esc', 'up', 'down', 'left', 'right', 'enter'])).min(1).max(8),
+  // Code draws over its input box (`/usage`, `/model`, `/config`). `x` stops a
+  // background task, and is pressed alone and only while the tasks panel offers
+  // it: anywhere else it is a letter typed into the prompt.
+  keys: z
+    .array(z.enum(['esc', 'up', 'down', 'left', 'right', 'enter', 'x']))
+    .min(1)
+    .max(8)
+    .refine((keys) => !keys.includes('x') || keys.length === 1, 'x is pressed on its own'),
 });
 
 // POST /sessions/:id/panes/:paneId/keys - Press control keys in one pane
@@ -496,9 +505,28 @@ panes.post('/:id/panes/:paneId/keys', async (c) => {
       404,
     );
   }
+  if (parsed.data.keys[0] === 'x') {
+    const target = await herdrService.herdrPaneOf(id, paneId);
+    if (!target) return c.json({ error: 'Session not found' }, 404);
+    const screen = await readPaneText(target, 'visible');
+    const panel = screen ? parseClaudePanel(screen) : null;
+    if (!panel || !panelOffersStop(panel)) {
+      return c.json({ error: 'The pane is not offering to stop a task' }, 409);
+    }
+  }
   try {
     const result = await herdrService.pressPaneKeys(id, paneId, parsed.data.keys);
     if (result === 'missing') return c.json({ error: 'Session not found' }, 404);
+    if (parsed.data.keys.includes('x') || parsed.data.keys.includes('esc')) {
+      // A task stopped, or the task list closed over a count that changed
+      // under it: the badge should not wait out its ten-second schedule.
+      void herdrService.herdrPaneOf(id, paneId).then(async (target) => {
+        if (!target) return;
+        await new Promise((r) => setTimeout(r, BACKGROUND_SETTLE_MS));
+        await refreshClaudeBackground(target);
+        pushSessionsNow();
+      });
+    }
     return c.json({ success: true, paneId });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

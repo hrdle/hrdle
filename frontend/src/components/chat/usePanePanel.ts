@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { authFetch } from "../../services/api";
 import { paneUrl } from "./pane-url";
 
-export type PanelKey = "up" | "down" | "left" | "right" | "enter" | "esc";
+export type PanelKey = "up" | "down" | "left" | "right" | "enter" | "esc" | "x";
 
 /** Reads after a slash command goes in: the panel is drawn a moment later. */
 const LOOK_MS = [600, 1500, 3000];

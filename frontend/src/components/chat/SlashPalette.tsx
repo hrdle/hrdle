@@ -25,6 +25,7 @@ const BUILTINS = [
 	"fast",
 	"rename",
 	"recap",
+	"tasks",
 	"config",
 ] as const;
 
