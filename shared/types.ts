@@ -927,6 +927,21 @@ export interface HerdrUpdateStatus {
 }
 
 /**
+ * A herdr agent integration that needs attention. The integration is what
+ * reports an agent's native session id to herdr, so an outdated or missing
+ * one shows up as a chat or a resume that cannot find its conversation.
+ */
+export interface HerdrIntegrationIssue {
+  agent: AgentProvider;
+  /** What `herdr integration install` takes. */
+  target: string;
+  /** `missing` is reported only for an agent this machine can start. */
+  state: 'outdated' | 'missing';
+  installed?: number;
+  latest?: number;
+}
+
+/**
  * Whether hrdle itself is current. Reported beside herdr's so the
  * dashboard answers "am I running the current thing?" for both halves of the
  * stack, rather than only warning once something is already inconsistent.
@@ -965,6 +980,8 @@ export interface DashboardResponse {
   connectedClients?: number;
   herdrUpdate?: HerdrUpdateStatus;
   hrdleUpdate?: HrdleUpdateStatus;
+  /** Absent when herdr could not be asked; empty when nothing needs doing. */
+  herdrIntegrations?: HerdrIntegrationIssue[];
   /** When this payload's slow parts were assembled. */
   generatedAt?: string;
   /**
