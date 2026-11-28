@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.242] - 2026-11-29
+
+### Added
+- The new workspace dialog marks an agent that is not installed on the
+  chosen machine. Selecting it shows the install command, with a copy
+  button, and a link to its install guide, instead of creating a workspace
+  where the agent can never start. A machine on an older version still
+  offers every agent.
+
 ## [0.3.241] - 2026-11-29
 
 ### Added
