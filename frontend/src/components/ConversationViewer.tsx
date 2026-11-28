@@ -2,6 +2,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images and the lightbox backdrop; keyboard users close it with Escape */
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+	Bell,
 	Bot,
 	Brain,
 	Check,
@@ -653,6 +654,32 @@ function SummaryCard({ text }: { text: string }) {
 	);
 }
 
+/**
+ * A turn the agent's harness wrote rather than the person: a background task
+ * finishing, a Monitor event. The agent acts on it, so it stays in place as a
+ * line saying what happened, not as something the person said.
+ */
+function NoticeRow({ text }: { text: string }) {
+	const [head, ...rest] = text.split("\n");
+	const detail = rest.join("\n").trim();
+	return (
+		<div
+			className="flex items-start gap-2 text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted"
+			data-testid="chat-notice"
+		>
+			<Bell className="mt-[0.2em] h-3 w-3 shrink-0" />
+			<div className="min-w-0">
+				<div className="break-words">{head}</div>
+				{detail && (
+					<div className="line-clamp-3 whitespace-pre-wrap break-words font-mono text-cv-text-secondary">
+						{detail}
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
 // =============================================================================
 // Rows
 // =============================================================================
@@ -721,6 +748,7 @@ const MessageRow = memo(function MessageRow({
 	));
 
 	if (msg.role === "user") {
+		if (msg.system) return <NoticeRow text={msg.content} />;
 		if (msg.content && isSystemSummary(msg.content)) {
 			return <SummaryCard text={msg.content} />;
 		}

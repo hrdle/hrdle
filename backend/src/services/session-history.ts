@@ -12,6 +12,7 @@ import { readLastLines } from '../utils/read-last-lines';
 import { scanLastRecap } from '../utils/recap-scanner';
 import { homeShortPath } from '../utils/home-path';
 import { slashCommandText } from '../utils/slash-command-record';
+import { taskNotificationText } from './task-notification';
 
 /**
  * Some local commands (`/model` closed without a change, `/clear`) are written
@@ -709,6 +710,16 @@ export class SessionHistoryService {
           // Skip internal meta messages
           if (content.startsWith('<system-reminder>')) continue;
           if (content.startsWith('<local-command-caveat>')) continue;
+
+          const notice =
+            role === 'user' &&
+            (entry.origin?.kind === 'task-notification' || content.startsWith('<task-notification>'))
+              ? taskNotificationText(content)
+              : null;
+          if (notice !== null) {
+            messages.push({ id: entry.uuid, role, content: notice, timestamp: entry.timestamp, system: true });
+            continue;
+          }
 
           // Format command-related messages for readability
           const command = content ? slashCommandText(content) : null;
