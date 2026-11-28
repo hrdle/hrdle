@@ -14,6 +14,7 @@ import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { migrateSessionIds } from './services/session-id-migration';
 import { startPaneStatusClock } from './services/pane-status-since';
 import { herdr } from './routes/herdr';
+import { agents } from './routes/agents';
 import { glasses } from './routes/glasses';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -177,6 +178,7 @@ app.use('/api/dashboard', conditionalAuthMiddleware);
 app.use('/api/peers', conditionalAuthMiddleware);
 app.use('/api/peers/*', conditionalAuthMiddleware);
 app.use('/api/herdr/*', conditionalAuthMiddleware);
+app.use('/api/agents/*', conditionalAuthMiddleware);
 // Posts to `/api/glasses/relay*` stay OUTSIDE the auth glob: local agents post
 // self-notes via `hrdle glasses` from inside panes where no token exists —
 // unauthenticated local trust, same pattern as /api/notify. Only the posts:
@@ -209,6 +211,7 @@ app.route('/api/dashboard', dashboard);
 app.route('/api/notify', notify);
 app.route('/api/peers', peers);
 app.route('/api/herdr', herdr);
+app.route('/api/agents', agents);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);

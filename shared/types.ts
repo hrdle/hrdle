@@ -54,6 +54,7 @@ export const AGENT_PROVIDERS = {
     command: 'claude',
     resumeCommand: 'claude -r',
     labelKey: 'session.agentProvider.claude',
+    install: { command: 'curl -fsSL https://claude.ai/install.sh | bash', url: 'https://docs.anthropic.com/en/docs/claude-code/setup' },
     displayName: 'Claude',
     processPatterns: [/(?:^|\/)claude(?:\s|$)/, /\/claude\/versions\//],
     supportsConversationMetadata: true,
@@ -63,6 +64,7 @@ export const AGENT_PROVIDERS = {
     command: 'codex',
     resumeCommand: 'codex resume',
     labelKey: 'session.agentProvider.codex',
+    install: { command: 'npm install -g @openai/codex', url: 'https://github.com/openai/codex' },
     displayName: 'Codex',
     processPatterns: [/(?:^|\/)codex(?:\s|$)/, /\/@openai\/codex\//],
     supportsConversationMetadata: false,
@@ -72,6 +74,7 @@ export const AGENT_PROVIDERS = {
     command: 'grok',
     resumeCommand: 'grok --resume',
     labelKey: 'session.agentProvider.grok',
+    install: { command: 'curl -fsSL https://x.ai/cli/install.sh | bash', url: 'https://docs.x.ai/build/overview' },
     displayName: 'Grok',
     processPatterns: [/(?:^|\/)grok(?:\s|$)/],
     supportsConversationMetadata: false,
@@ -81,6 +84,7 @@ export const AGENT_PROVIDERS = {
     command: 'kimi',
     resumeCommand: 'kimi --session',
     labelKey: 'session.agentProvider.kimi',
+    install: { command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash', url: 'https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started' },
     displayName: 'Kimi',
     processPatterns: [/(?:^|\/)kimi(?:\s|$)/],
     supportsConversationMetadata: false,
@@ -90,6 +94,7 @@ export const AGENT_PROVIDERS = {
     command: 'opencode',
     resumeCommand: 'opencode --session',
     labelKey: 'session.agentProvider.opencode',
+    install: { command: 'curl -fsSL https://opencode.ai/install | bash', url: 'https://opencode.ai/docs' },
     displayName: 'OpenCode',
     processPatterns: [/(?:^|\/)opencode(?:\s|$)/],
     supportsConversationMetadata: false,
@@ -101,6 +106,8 @@ export const AGENT_PROVIDERS = {
     // would create the session when it is missing, which a resume must not.
     resumeCommand: 'pi --session',
     labelKey: 'session.agentProvider.pi',
+    // The `@mariozechner` package is deprecated in favour of this one.
+    install: { command: 'npm install -g @earendil-works/pi-coding-agent', url: 'https://github.com/earendil-works/pi' },
     displayName: 'pi',
     // Two letters, so the boundary on both sides is what keeps `pip` and
     // `/usr/lib/pipewire` out of it.
@@ -112,6 +119,15 @@ export const AGENT_PROVIDERS = {
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;
 export const AGENT_PROVIDER_IDS = Object.keys(AGENT_PROVIDERS) as [AgentProvider, ...AgentProvider[]];
 export const DEFAULT_AGENT_PROVIDER: AgentProvider = 'claude';
+
+/**
+ * Which agents a server can start: their command found on the PATH of the
+ * shell herdr opens a pane with. An agent absent from the map is unknown
+ * (the check failed, or the server predates it), not missing.
+ */
+export interface AgentAvailabilityResponse {
+  agents: Partial<Record<AgentProvider, { installed: boolean }>>;
+}
 
 export function isAgentProvider(value: string): value is AgentProvider {
   return value in AGENT_PROVIDERS;

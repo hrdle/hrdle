@@ -32,7 +32,8 @@ import { buildSessionsList } from '../services/session-list';
 import { agentHistoryProviders, sessionHistoryService } from './session-history';
 import { getDashboard } from './dashboard';
 import { saveUploadedImage } from './upload';
-import type { DashboardResponse } from '../../../shared/types';
+import type { AgentAvailabilityResponse, DashboardResponse } from '../../../shared/types';
+import { getAgentAvailability } from '../services/agent-availability';
 
 export const peers = new Hono();
 
@@ -494,6 +495,23 @@ peers.get('/:peerId/dashboard', async (c) => {
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Fetch failed';
     return c.json({ error: message }, 502);
+  }
+});
+
+// GET /api/peers/:peerId/agents/availability - which agents a peer can start.
+// A peer that cannot say (offline, or a version without the route) answers
+// with no agents, which the dialog reads as unknown rather than missing.
+peers.get('/:peerId/agents/availability', async (c) => {
+  const peerId = c.req.param('peerId');
+  const peer = (await listPeers()).find(p => p.id === peerId);
+  if (!peer) return c.json({ error: 'Peer not found' }, 404);
+  if (peer.url === SELF_PEER_URL) return c.json(await getAgentAvailability());
+  try {
+    const res = await peerFetch(peer.id, peer.url, peer.wsToken, '/api/agents/availability');
+    if (!res.ok) return c.json({ agents: {} } satisfies AgentAvailabilityResponse);
+    return c.json((await res.json()) as AgentAvailabilityResponse);
+  } catch {
+    return c.json({ agents: {} } satisfies AgentAvailabilityResponse);
   }
 });
 

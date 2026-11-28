@@ -1,10 +1,11 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import { Folder, Plus } from "lucide-react";
+import { Check, Copy, ExternalLink, Folder, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDER_IDS, AGENT_PROVIDERS, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView } from "../../../../shared/types";
+import { AGENT_PROVIDER_IDS, AGENT_PROVIDERS, type AgentAvailabilityResponse, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView } from "../../../../shared/types";
 import { toHomeShortPath } from "../../utils/path";
 import { authFetch } from "../../services/api";
+import { copyText } from "../../utils/clipboard";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -44,6 +45,69 @@ async function createDirectory(
 		throw new Error(error.error || "Failed to create directory");
 	}
 	return response.json();
+}
+
+/**
+ * Which agents the chosen server can start. Unknown (an older server, or one
+ * that could not be reached) comes back empty, and every agent stays offered.
+ */
+async function fetchAgentAvailability(
+	peerId: string,
+): Promise<AgentAvailabilityResponse["agents"]> {
+	const url =
+		peerId === LOCAL_PEER_ID
+			? `${API_BASE}/api/agents/availability`
+			: `${API_BASE}/api/peers/${encodeURIComponent(peerId)}/agents/availability`;
+	try {
+		const response = await authFetch(url);
+		if (!response.ok) return {};
+		return ((await response.json()) as AgentAvailabilityResponse).agents ?? {};
+	} catch {
+		return {};
+	}
+}
+
+function InstallHint({ agent }: { agent: AgentProvider }) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState(false);
+	const { command, url } = AGENT_PROVIDERS[agent].install;
+	const label = t(AGENT_PROVIDERS[agent].labelKey);
+	return (
+		<div
+			className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-th-text"
+			data-testid="agent-install-hint"
+		>
+			<p className="mb-1.5">{t("session.agentNotInstalled", { agent: label })}</p>
+			<div className="flex items-center gap-1.5">
+				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg px-2 py-1 font-mono text-[11px]">
+					{command}
+				</code>
+				<button
+					type="button"
+					onClick={async () => {
+						if (await copyText(command)) {
+							setCopied(true);
+							setTimeout(() => setCopied(false), 1500);
+						}
+					}}
+					className="shrink-0 rounded p-1.5 hover:bg-th-surface-active"
+					aria-label={t("session.copyInstallCommand")}
+					title={t("session.copyInstallCommand")}
+				>
+					{copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+				</button>
+			</div>
+			<a
+				href={url}
+				target="_blank"
+				rel="noreferrer"
+				className="mt-1.5 inline-flex items-center gap-1 text-blue-500 hover:underline"
+			>
+				{t("session.agentInstallGuide", { agent: label })}
+				<ExternalLink className="h-3 w-3" />
+			</a>
+		</div>
+	);
 }
 
 // Create session modal with directory picker
@@ -88,6 +152,23 @@ export function CreateSessionModal({
 	const newFolderInputRef = useRef<HTMLInputElement>(null);
 
 	const isRemote = selectedPeerId !== LOCAL_PEER_ID;
+	const [availability, setAvailability] = useState<{
+		peerId: string;
+		agents: AgentAvailabilityResponse["agents"];
+	} | null>(null);
+	useEffect(() => {
+		let cancelled = false;
+		fetchAgentAvailability(selectedPeerId).then((agents) => {
+			if (!cancelled) setAvailability({ peerId: selectedPeerId, agents });
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [selectedPeerId]);
+	const availableOnPeer =
+		availability?.peerId === selectedPeerId ? availability.agents : {};
+	const isMissing = (id: AgentProvider) => availableOnPeer[id]?.installed === false;
+	const agentMissing = isMissing(agent);
 
 	const nameManuallyEditedRef = useRef(nameManuallyEdited);
 	nameManuallyEditedRef.current = nameManuallyEdited;
@@ -154,6 +235,7 @@ export function CreateSessionModal({
 	};
 
 	const handleSubmit = async () => {
+		if (agentMissing) return;
 		setCreating(true);
 		try {
 			await onConfirm(name, currentPath, agent, isRemote ? selectedPeerId : undefined);
@@ -225,10 +307,15 @@ export function CreateSessionModal({
 					>
 						{AGENT_PROVIDER_IDS.map((option) => (
 							<option key={option} value={option}>
-								{t(AGENT_PROVIDERS[option].labelKey)}
+								{isMissing(option)
+									? t("session.agentOptionNotInstalled", {
+											agent: t(AGENT_PROVIDERS[option].labelKey),
+										})
+									: t(AGENT_PROVIDERS[option].labelKey)}
 							</option>
 						))}
 					</select>
+					{agentMissing && <InstallHint agent={agent} />}
 				</label>
 
 				{/* Server (peer) selector - hidden when there is only one */}
@@ -412,7 +499,7 @@ export function CreateSessionModal({
 						<button
 							type="button"
 							onClick={handleSubmit}
-							disabled={creating}
+							disabled={creating || agentMissing}
 							className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:hover:bg-blue-600 rounded font-medium transition-colors text-sm"
 						>
 							{creating ? t("session.startingAgent") : t("common.create")}

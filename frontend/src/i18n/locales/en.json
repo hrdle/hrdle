@@ -107,6 +107,10 @@
     "newFolder": "New Folder",
     "folderName": "Folder name",
     "noSubdirectories": "No subdirectories",
+    "agentOptionNotInstalled": "{{agent}} (not installed)",
+    "agentNotInstalled": "{{agent}} is not installed on this machine. Install it there, sign in once, then create the session again.",
+    "copyInstallCommand": "Copy install command",
+    "agentInstallGuide": "{{agent}} install guide",
     "agentStartFailed": "Workspace \"{{name}}\" was created, but {{agent}} did not start: {{message}}",
     "agentFailure": {
       "exited": "it exited before it could take input",
