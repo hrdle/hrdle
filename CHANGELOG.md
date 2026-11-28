@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.241] - 2026-11-29
+
+### Added
+- `hrdle restart` restarts the registered service (launchd on macOS, systemd
+  on Linux) and says so when the service does not stay up.
+
+### Changed
+- An unknown command is now an error. It used to start a server in the
+  foreground, which then held the port the service needs.
+
 ## [0.3.240] - 2026-11-29
 
 ### Fixed
