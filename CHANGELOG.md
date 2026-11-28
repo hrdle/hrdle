@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.240] - 2026-11-29
+
+### Fixed
+- On a phone, a file opened in the file viewer can be closed again. After
+  the viewer had been opened in another session, the back button and the
+  back gesture stopped doing anything and the file stayed on screen.
+- Background task and monitor notifications in the chat no longer appear as
+  something you said. They show as a short notice line instead of a bubble
+  of yours.
+
 ## [0.3.239] - 2026-11-28
 
 ### Added
