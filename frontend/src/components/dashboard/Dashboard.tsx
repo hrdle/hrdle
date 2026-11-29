@@ -169,32 +169,18 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					icon={<Bot className={ICON_CLASS} />}
 					aside={
 						showAgentTabs && (
-							<div
-								className="flex flex-wrap max-w-full gap-1 text-xs"
-								role="tablist"
+							<select
+								value={effectiveTab}
+								onChange={(e) => setAgentTab(e.target.value as AgentTab)}
 								aria-label={t("dashboard.agentUsage")}
+								className="bg-th-bg border border-th-border rounded px-2 py-1 text-xs text-th-text focus:outline-none focus:border-blue-500"
 							>
-								{availableTabs.map((id) => {
-									const isActive = effectiveTab === id;
-									const label = agentDisplayName(id);
-									return (
-										<button
-											key={id}
-											type="button"
-											role="tab"
-											aria-selected={isActive}
-											onClick={() => setAgentTab(id)}
-											className={`px-3 py-1.5 rounded-md transition-colors ${
-												isActive
-													? "bg-white/[0.08] text-th-text"
-													: "bg-white/[0.03] text-th-text-muted hover:text-th-text hover:bg-white/[0.05]"
-											}`}
-										>
-											{label}
-										</button>
-									);
-								})}
-							</div>
+								{availableTabs.map((id) => (
+									<option key={id} value={id}>
+										{agentDisplayName(id)}
+									</option>
+								))}
+							</select>
 						)
 					}
 				>
