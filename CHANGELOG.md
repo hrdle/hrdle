@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.244] - 2026-11-29
+
+### Added
+- Hermes Agent (Nous Research) is the seventh agent. Start it from the new
+  workspace dialog; its sessions show their latest answer, model and token
+  totals on the workspace card, open in the chat view with tool calls and
+  reasoning, appear in history and resume from there. A finished turn is
+  notified like any other agent's, with nothing to configure in Hermes.
+  Not yet: a usage card on the dashboard, and answering Hermes's questions
+  from the chat or the glasses.
+
 ## [0.3.243] - 2026-11-29
 
 ### Added
