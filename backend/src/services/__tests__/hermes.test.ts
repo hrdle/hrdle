@@ -1,0 +1,114 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { HermesService, HermesSessionStore, hermesDbPaths, sessionFromRow } from '../hermes';
+import { HermesHistoryService, parseHermesMessages } from '../hermes-history';
+import { turnEndIn } from '../hermes-turn-watcher';
+
+let home: string;
+
+function makeDb(path: string): Database {
+  const db = new Database(path, { create: true });
+  db.run(`CREATE TABLE sessions (id TEXT PRIMARY KEY, source TEXT, cwd TEXT, title TEXT, model TEXT,
+    started_at REAL, last_activity_at REAL, ended_at REAL, input_tokens INTEGER, output_tokens INTEGER,
+    cache_read_tokens INTEGER, estimated_cost_usd REAL, actual_cost_usd REAL, hidden INTEGER DEFAULT 0)`);
+  db.run(`CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT, role TEXT, content TEXT,
+    tool_call_id TEXT, tool_calls TEXT, tool_name TEXT, timestamp REAL, finish_reason TEXT, reasoning_content TEXT,
+    active INTEGER DEFAULT 1, _compressed_summary INTEGER DEFAULT 0, message_uid TEXT)`);
+  return db;
+}
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'hermes-test-'));
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+describe('hermesDbPaths', () => {
+  test('finds the default store and each profile store', () => {
+    makeDb(join(home, 'state.db')).close();
+    mkdirSync(join(home, 'profiles', 'coder'), { recursive: true });
+    makeDb(join(home, 'profiles', 'coder', 'state.db')).close();
+    mkdirSync(join(home, 'profiles', 'empty'), { recursive: true });
+    expect(hermesDbPaths(home)).toEqual([join(home, 'state.db'), join(home, 'profiles', 'coder', 'state.db')]);
+  });
+});
+
+describe('sessionFromRow', () => {
+  test('leaves out sessions that are not a conversation in a directory', () => {
+    expect(sessionFromRow({ id: 'a', source: 'local', cwd: '/w', started_at: 1 }, 'db')).toBeDefined();
+    expect(sessionFromRow({ id: 'a', source: 'subagent', cwd: '/w' }, 'db')).toBeUndefined();
+    expect(sessionFromRow({ id: 'a', source: 'telegram', cwd: null }, 'db')).toBeUndefined();
+    expect(sessionFromRow({ id: 'a', source: 'local', cwd: '/w', hidden: 1 }, 'db')).toBeUndefined();
+  });
+
+  test('prefers a reported cost over the estimate, and treats 0 as not reported', () => {
+    expect(sessionFromRow({ id: 'a', cwd: '/w', estimated_cost_usd: 0.5, actual_cost_usd: 0 }, 'db')?.costUsd).toBe(0.5);
+    expect(sessionFromRow({ id: 'a', cwd: '/w', estimated_cost_usd: 0.5, actual_cost_usd: 0.4 }, 'db')?.costUsd).toBe(0.4);
+  });
+});
+
+describe('store, thread service and history', () => {
+  test('read sessions, first prompt, recap and conversation from the database', async () => {
+    const db = makeDb(join(home, 'state.db'));
+    db.run(`INSERT INTO sessions (id, source, cwd, title, model, started_at, last_activity_at, input_tokens, output_tokens)
+      VALUES ('s1', 'local', '/work', 'Hello', 'moonshotai/kimi-k3', 1000, 1010, 100, 5)`);
+    const insert = db.prepare('INSERT INTO messages (session_id, role, content, tool_call_id, tool_calls, tool_name, timestamp, finish_reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    insert.run('s1', 'user', 'make hello.txt', null, null, null, 1001, null);
+    insert.run('s1', 'assistant', '', null, JSON.stringify([{ id: 'c1', function: { name: 'write_file', arguments: '{"path":"hello.txt"}' } }]), null, 1002, 'tool_calls');
+    insert.run('s1', 'tool', '{"ok":true}', 'c1', null, 'write_file', 1003, null);
+    insert.run('s1', 'assistant', 'done', null, null, null, 1004, 'stop');
+    db.close();
+
+    const store = new HermesSessionStore(() => hermesDbPaths(home));
+    const [session] = await store.listSessions();
+    expect(session).toMatchObject({ sessionId: 's1', cwd: '/work', firstPrompt: 'make hello.txt', title: 'Hello' });
+
+    const thread = (await new HermesService(store).getThreadsByIds(['s1'])).get('s1');
+    expect(thread?.recap).toBe('done');
+    expect(thread?.tokenUsage).toMatchObject({ totalInputTokens: 100, totalOutputTokens: 5, model: 'moonshotai/kimi-k3' });
+
+    const conversation = await new HermesHistoryService(store).getConversation('s1');
+    expect(conversation.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(conversation[1].toolUse).toEqual([{ id: 'c1', name: 'write_file', input: { path: 'hello.txt' } }]);
+    expect(conversation[2].toolResult).toEqual([{ toolUseId: 'c1', toolName: 'write_file', output: '{"ok":true}' }]);
+    expect(conversation[3].content).toBe('done');
+  });
+});
+
+describe('parseHermesMessages', () => {
+  test('shows a message kept across compaction once, and drops the injected summary', () => {
+    const rows = [
+      { id: 1, role: 'user', content: 'first', message_uid: 'u1', active: 0 },
+      { id: 2, role: 'assistant', content: 'answer', message_uid: 'u2', active: 0 },
+      { id: 3, role: 'user', content: 'Summary of earlier turns', message_uid: 'u3', _compressed_summary: 1 },
+      { id: 4, role: 'user', content: 'first', message_uid: 'u1', active: 1 },
+      { id: 5, role: 'user', content: 'second', message_uid: 'u5', active: 1 },
+    ];
+    expect(parseHermesMessages(rows).map((m) => m.content)).toEqual(['first', 'answer', 'second']);
+  });
+
+  test('reads text out of a multimodal content list', () => {
+    const rows = [{ id: 1, role: 'user', content: JSON.stringify([{ type: 'text', text: 'look' }, { type: 'image_url' }]) }];
+    expect(parseHermesMessages(rows)[0].content).toBe('look');
+  });
+});
+
+describe('turnEndIn', () => {
+  test('reports the turn a stop row ends, with the tools called on the way', () => {
+    const calls = JSON.stringify([{ function: { name: 'write_file' } }]);
+    const result = turnEndIn([
+      { id: 7, role: 'user', content: 'go', tool_calls: null, finish_reason: null },
+      { id: 8, role: 'assistant', content: '', tool_calls: calls, finish_reason: 'tool_calls' },
+      { id: 9, role: 'tool', content: 'ok', tool_calls: null, finish_reason: null },
+      { id: 10, role: 'assistant', content: 'done', tool_calls: null, finish_reason: 'stop' },
+    ]);
+    expect(result).toEqual({ lastId: 10, end: { tools: ['write_file'], text: 'done' } });
+  });
+
+  test('reports nothing while the turn is still calling tools', () => {
+    const result = turnEndIn([{ id: 3, role: 'assistant', content: '', tool_calls: '[]', finish_reason: 'tool_calls' }]);
+    expect(result).toEqual({ lastId: 3, end: undefined });
+  });
+});

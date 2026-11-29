@@ -101,7 +101,8 @@
       "grok": "Grok",
       "kimi": "Kimi",
       "opencode": "OpenCode",
-      "pi": "pi"
+      "pi": "pi",
+      "hermes": "Hermes"
     },
     "workingDirectory": "Working Directory",
     "newFolder": "New Folder",

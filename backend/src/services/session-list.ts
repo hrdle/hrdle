@@ -10,6 +10,8 @@ import { KimiService } from './kimi';
 import { OpenCodeService } from './opencode';
 import { PiService } from './pi';
 import { piTurnWatcher } from './pi-turn-notify';
+import { HermesService } from './hermes';
+import { hermesTurnWatcher } from './hermes-turn-notify';
 import { threadSessionIdsOf, withThreadUsage, type AgentThread, type AgentThreadService } from './agent-providers';
 import { getAllSessionMetadata, getLastKnownSessions, saveLastKnownSessions, type LastKnownSession } from './session-metadata';
 import { computeSessionMetrics } from './session-metrics';
@@ -35,6 +37,7 @@ const threadServices: Partial<Record<AgentProvider, AgentThreadService>> = {
   kimi: new KimiService(),
   opencode: new OpenCodeService(),
   pi: new PiService(),
+  hermes: new HermesService(),
 };
 /**
  * Whether a session remembered from before a restart is still running.
@@ -168,6 +171,14 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     herdrSessions
       .filter((s): s is typeof s & { agentSessionId: string } => (s.agent ?? s.currentCommand) === 'pi' && !!s.agentSessionId)
       .map((s) => ({ sessionId: s.agentSessionId, cwd: s.currentPath })),
+  );
+  // Nor does Hermes without config; its database is watched the same way.
+  void hermesTurnWatcher.track(
+    herdrSessions
+      .flatMap((s) => [
+        ...((s.agent ?? s.currentCommand) === 'hermes' && s.agentSessionId ? [{ sessionId: s.agentSessionId, cwd: s.currentPath }] : []),
+        ...(s.panes ?? []).filter((p) => p.agent === 'hermes' && p.agentSessionId).map((p) => ({ sessionId: p.agentSessionId as string, cwd: s.currentPath })),
+      ]),
   );
   const sessionMetadata = await getAllSessionMetadata();
 

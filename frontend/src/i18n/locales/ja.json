@@ -99,7 +99,8 @@
       "grok": "Grok",
       "kimi": "Kimi",
       "opencode": "OpenCode",
-      "pi": "pi"
+      "pi": "pi",
+      "hermes": "Hermes"
     },
     "workingDirectory": "作業ディレクトリ",
     "newFolder": "新規フォルダ",
