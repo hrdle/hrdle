@@ -91,11 +91,14 @@ function processImageReferences(content: string): string {
 	);
 }
 
-// Check if a message is a system-generated summary (context continuation)
+// A server older than the `summary` flag marks nothing, and Claude Code puts
+// tags ahead of this sentence, so it is looked for near the start.
 function isSystemSummary(content: string): boolean {
-	return content.startsWith(
-		"This session is being continued from a previous conversation that ran out of context",
-	);
+	return content
+		.slice(0, 600)
+		.includes(
+			"This session is being continued from a previous conversation that ran out of context",
+		);
 }
 
 function openLightbox(src: string) {
@@ -749,7 +752,7 @@ const MessageRow = memo(function MessageRow({
 
 	if (msg.role === "user") {
 		if (msg.system) return <NoticeRow text={msg.content} />;
-		if (msg.content && isSystemSummary(msg.content)) {
+		if (msg.summary || (msg.content && isSystemSummary(msg.content))) {
 			return <SummaryCard text={msg.content} />;
 		}
 		// The user's own turn: a bubble on the right, the one place in the view

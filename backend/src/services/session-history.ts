@@ -716,6 +716,10 @@ export class SessionHistoryService {
             (entry.origin?.kind === 'task-notification' || content.startsWith('<task-notification>'))
               ? taskNotificationText(content)
               : null;
+          if (role === 'user' && entry.isCompactSummary === true) {
+            messages.push({ id: entry.uuid, role, content, timestamp: entry.timestamp, summary: true });
+            continue;
+          }
           if (notice !== null) {
             messages.push({ id: entry.uuid, role, content: notice, timestamp: entry.timestamp, system: true });
             continue;

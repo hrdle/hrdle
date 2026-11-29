@@ -227,6 +227,17 @@ describe('what the transcript hides', () => {
     expect(messages.map((m) => m.content)).toEqual(['/hello']);
   });
 
+  it('marks the summary a compaction leaves, whatever it starts with', async () => {
+    const messages = await parse(
+      await write([
+        { type: 'user', uuid: 'u1', isCompactSummary: true, message: { content: '<tag/>\nThis session is being continued...' } },
+        { type: 'user', uuid: 'u2', message: { content: 'next' } },
+      ]),
+    );
+
+    expect(messages.map((m) => m.summary)).toEqual([true, undefined]);
+  });
+
   it('strips terminal escape sequences', async () => {
     // Written as \x1b rather than pasted: a raw ESC in a source file is
     // invisible in review and survives a copy only by luck.

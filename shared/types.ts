@@ -1177,6 +1177,8 @@ export interface ConversationMessage {
    * turn to the agent, so `role` stays `user`.
    */
   system?: boolean;
+  /** The summary a compaction carries the conversation forward with. */
+  summary?: boolean;
   timestamp?: string;
   thinking?: string;
   toolUse?: ToolUseInfo[];
