@@ -213,6 +213,7 @@ export function ChatView({
 					waiting={waiting}
 					background={agent === "claude" ? background : undefined}
 					showMode={agent === "claude"}
+					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}
 					onSent={(prompt) => {

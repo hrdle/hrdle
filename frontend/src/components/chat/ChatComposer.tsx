@@ -50,6 +50,12 @@ interface ChatComposerProps {
 	background?: string[];
 	/** Claude Code has a permission mode the composer can show and change. */
 	showMode?: boolean;
+	/**
+	 * A command the stop button sends instead of pressing Esc. Hermes's CLI
+	 * stops a turn on `/stop`; Esc there only clears the draft, and its
+	 * Ctrl+C exits Hermes when the turn has already ended.
+	 */
+	stopCommand?: string;
 	/** A prompt went in, as written: the view shows it and follows to its end. */
 	onSent?: (prompt: string) => void;
 	/** Text to add to what is being written, from outside the composer. */
@@ -79,6 +85,7 @@ export function ChatComposer({
 	waiting = false,
 	background,
 	showMode = false,
+	stopCommand,
 	onSent,
 	insert,
 	onInsertApplied,
@@ -252,7 +259,7 @@ export function ChatComposer({
 	};
 
 	const query = slashQuery(text);
-	const allCommands = usePaneCommands(sessionId, paneId, peerId, query !== null);
+	const allCommands = usePaneCommands(sessionId, paneId, peerId, query !== null, showMode);
 	const [paletteDismissed, setPaletteDismissed] = useState<string | null>(null);
 	const [activeEntry, setActiveEntry] = useState(0);
 	const paletteEntries =
@@ -289,11 +296,17 @@ export function ChatComposer({
 		setStopping(true);
 		setError(null);
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "keys"), {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ keys: ["esc"] }),
-			});
+			const res = stopCommand
+				? await authFetch(paneUrl(sessionId, paneId, peerId, "prompt"), {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ text: stopCommand, images: [] }),
+					})
+				: await authFetch(paneUrl(sessionId, paneId, peerId, "keys"), {
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({ keys: ["esc"] }),
+					});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
 				throw new Error(data.error || `status ${res.status}`);
@@ -337,9 +350,10 @@ export function ChatComposer({
 			}
 			if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
 			onSent?.(prompt);
-			// `/usage`, `/model` and the like answer with a panel on the screen
-			// rather than in the transcript.
-			if (prompt.startsWith("/")) panel.watch();
+			// Claude Code's `/usage`, `/model` and the like answer with a panel on
+			// the screen rather than in the transcript. That panel is Claude's
+			// drawing; another agent's screen has nothing it would recognise.
+			if (showMode && prompt.startsWith("/")) panel.watch();
 			setText("");
 			for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
 			setAttachments([]);

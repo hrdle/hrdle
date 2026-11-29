@@ -27,6 +27,12 @@ export interface HermesTurnEnd {
   tools: string[];
   /** The text of the row that ended it. */
   text: string;
+  /**
+   * Begun by Hermes itself (a background process finishing, a delegation
+   * returning) rather than by anything a person sent: the agent's answer to
+   * its own notice is not news.
+   */
+  internal: boolean;
 }
 
 const DEBOUNCE_MS = 300;
@@ -36,6 +42,8 @@ interface Tracked {
   cwd?: string;
   /** Highest message id already accounted for. */
   lastId: number;
+  /** Whether the turn under way was begun by Hermes itself. */
+  internal: boolean;
 }
 
 interface Row {
@@ -44,6 +52,7 @@ interface Row {
   content: string | null;
   tool_calls: string | null;
   finish_reason: string | null;
+  display_kind?: string | null;
 }
 
 function toolNames(raw: string | null): string[] {
@@ -59,21 +68,29 @@ function toolNames(raw: string | null): string[] {
 }
 
 /** Rows after `lastId`, and the turn they end, if one ends among them. */
-export function turnEndIn(rows: Row[]): { lastId: number; end?: { tools: string[]; text: string } } {
+export function turnEndIn(
+  rows: Row[],
+  startedInternal = false,
+): { lastId: number; internal: boolean; end?: { tools: string[]; text: string; internal: boolean } } {
   let lastId = 0;
   let tools: string[] = [];
-  let end: { tools: string[]; text: string } | undefined;
+  let internal = startedInternal;
+  let end: { tools: string[]; text: string; internal: boolean } | undefined;
   for (const row of rows) {
     lastId = Math.max(lastId, row.id);
-    if (row.role === 'user') tools = [];
+    if (row.role === 'user') {
+      tools = [];
+      // A mid-turn message (`steer`) joins the turn it arrives in.
+      if (row.display_kind !== 'steer') internal = !!row.display_kind;
+    }
     if (row.role !== 'assistant') continue;
     for (const name of toolNames(row.tool_calls)) if (!tools.includes(name)) tools.push(name);
     if (row.finish_reason === 'stop') {
-      end = { tools, text: row.content ?? '' };
+      end = { tools, text: row.content ?? '', internal };
       tools = [];
     }
   }
-  return { lastId, end };
+  return { lastId, internal, end };
 }
 
 export class HermesTurnWatcher {
@@ -84,6 +101,8 @@ export class HermesTurnWatcher {
   constructor(
     private readonly onTurnEnd: (turn: HermesTurnEnd) => void,
     private readonly store = new HermesSessionStore(),
+    /** Any new row in a watched session: a turn began, moved or ended. */
+    private readonly onActivity: () => void = () => {},
   ) {}
 
   async track(live: HermesLiveSession[]): Promise<void> {
@@ -96,7 +115,7 @@ export class HermesTurnWatcher {
       const lastId = readHermesDb(found.dbPath, (db) =>
         db.query<{ id: number | null }, [string]>('SELECT max(id) AS id FROM messages WHERE session_id = ?').get(sessionId)?.id ?? 0, -1);
       if (lastId < 0) continue;
-      this.tracked.set(sessionId, { dbPath: found.dbPath, cwd: session.cwd ?? found.cwd, lastId });
+      this.tracked.set(sessionId, { dbPath: found.dbPath, cwd: session.cwd ?? found.cwd, lastId, internal: false });
     }
     this.syncWatchers();
   }
@@ -141,15 +160,19 @@ export class HermesTurnWatcher {
   }
 
   private check(dbPath: string): void {
+    let active = false;
     for (const [sessionId, entry] of this.tracked) {
       if (entry.dbPath !== dbPath) continue;
+      // `*` rather than a column list: `display_kind` is newer than the rest.
       const rows = readHermesDb(dbPath, (db) =>
         db.query<Row, [string, number]>(
-          'SELECT id, role, content, tool_calls, finish_reason FROM messages WHERE session_id = ? AND id > ? ORDER BY id',
+          'SELECT * FROM messages WHERE session_id = ? AND id > ? ORDER BY id',
         ).all(sessionId, entry.lastId), [] as Row[]);
       if (rows.length === 0) continue;
-      const { lastId, end } = turnEndIn(rows);
+      active = true;
+      const { lastId, internal, end } = turnEndIn(rows, entry.internal);
       entry.lastId = lastId;
+      entry.internal = internal;
       if (!end) continue;
       try {
         this.onTurnEnd({ sessionId, cwd: entry.cwd, ...end });
@@ -157,5 +180,6 @@ export class HermesTurnWatcher {
         console.warn('[hermes-watcher] turn end handler failed:', error);
       }
     }
+    if (active) this.onActivity();
   }
 }

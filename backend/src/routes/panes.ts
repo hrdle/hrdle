@@ -7,6 +7,8 @@ import { parseClaudeProgress } from '../services/claude-progress';
 import { parseClaudeSuggestion } from '../services/claude-suggestion';
 import { panelOffersStop, parseClaudePanel } from '../services/claude-panel';
 import { listSlashCommands } from '../services/slash-commands';
+import { hermesSlashCommands } from '../services/hermes-commands';
+import { herdrRpc } from '../services/herdr-client';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
 import { findSessionByAddress } from '../services/herdr';
@@ -640,6 +642,16 @@ panes.post('/:id/panes/:paneId/mode', async (c) => {
   return c.json({ mode: result.mode });
 });
 
+/** The agent herdr detects in a pane, or undefined when it cannot say. */
+async function paneAgentOf(herdrPaneId: string): Promise<string | undefined> {
+  try {
+    const res = await herdrRpc<{ agents?: Array<{ pane_id?: string; agent?: string }> }>('agent.list', {});
+    return res.agents?.find((a) => a.pane_id === herdrPaneId)?.agent;
+  } catch {
+    return undefined;
+  }
+}
+
 // GET /sessions/:id/panes/:paneId/commands - The person's own slash commands
 // and skills for the pane's project, for the chat view's palette
 panes.get('/:id/panes/:paneId/commands', async (c) => {
@@ -654,10 +666,14 @@ panes.get('/:id/panes/:paneId/commands', async (c) => {
   }
   const target = await herdrService.herdrPaneOf(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const pane = await getPane(target);
+  const [pane, agent] = await Promise.all([getPane(target), paneAgentOf(target)]);
   // The pane's own directory: the agent reads `.claude` from where it was
   // started, and the foreground directory moves with every `cd` in a shell.
-  return c.json({ commands: await listSlashCommands(pane?.cwd ?? null) });
+  const cwd = pane?.cwd ?? null;
+  // Each agent has its own commands; Claude Code's are no use to another.
+  if (agent === 'hermes') return c.json({ agent, commands: await hermesSlashCommands(cwd) });
+  if (agent && agent !== 'claude') return c.json({ agent, commands: [] });
+  return c.json({ agent: agent ?? 'claude', commands: await listSlashCommands(cwd) });
 });
 
 // POST /sessions/:id/panes/:paneId/prompt - Submit a prompt to one pane's agent

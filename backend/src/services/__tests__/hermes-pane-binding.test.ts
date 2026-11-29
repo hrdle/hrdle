@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applyHermesBindings, type HerdrAgentPane } from '../herdr';
 import {
+  activeSessions,
   bindPanes,
   HermesPaneBinding,
   POLICY_KEY_PREFIX,
@@ -108,7 +109,7 @@ describe('Hermes pane binding', () => {
     const path = join(dir, 'state.db');
     const unconfigured = new HermesPaneBinding(() => [path], () => false);
     expect(unconfigured.resolve([pane('w1:p1'), pane('w2:p1')])).toEqual(new Map([
-      ['w1:p1', { sessionId: 'local-a' }],
+      ['w1:p1', { sessionId: 'local-a', working: false }],
       ['w2:p1', { missing: 'hermes-not-configured' }],
     ]));
     const configured = new HermesPaneBinding(() => [path], () => true);
@@ -119,6 +120,38 @@ describe('Hermes pane binding', () => {
     db.run('INSERT INTO state_meta VALUES (?, ?)', ['gateway.local_policy.v2:local-a', '{}']);
     const binding = new HermesPaneBinding(() => [join(dir, 'state.db')], () => true);
     expect(binding.resolve([pane('w1:p1')])).toBeUndefined();
+  });
+});
+
+describe('whether a Hermes turn is under way', () => {
+  const NOW = 10_000;
+  function db(): Database {
+    const d = new Database(':memory:');
+    d.run(`CREATE TABLE messages (id INTEGER PRIMARY KEY, session_id TEXT, role TEXT, finish_reason TEXT,
+      timestamp REAL, display_kind TEXT, active INTEGER DEFAULT 1)`);
+    return d;
+  }
+  const add = (d: Database, session: string, role: string, finish: string | null, at = NOW - 5, kind: string | null = null) =>
+    d.run('INSERT INTO messages (session_id, role, finish_reason, timestamp, display_kind) VALUES (?, ?, ?, ?, ?)', [session, role, finish, at, kind]);
+
+  test('open after a prompt, a tool call or its result; closed after any other finish', () => {
+    const d = db();
+    add(d, 'prompted', 'user', null);
+    add(d, 'calling', 'user', null); add(d, 'calling', 'assistant', 'tool_calls');
+    add(d, 'running', 'assistant', 'tool_calls'); add(d, 'running', 'tool', null);
+    add(d, 'done', 'user', null); add(d, 'done', 'assistant', 'stop');
+    add(d, 'cut', 'assistant', 'length');
+    expect([...activeSessions(d, ['prompted', 'calling', 'running', 'done', 'cut'], NOW)].sort())
+      .toEqual(['calling', 'prompted', 'running']);
+  });
+
+  test('a hidden nudge does not reopen a turn; an abandoned or stopped turn is not working', () => {
+    const d = db();
+    add(d, 'nudged', 'assistant', 'stop'); add(d, 'nudged', 'user', null, NOW - 5, 'hidden');
+    add(d, 'abandoned', 'user', null, NOW - 2 * 60 * 60);
+    // What `/stop` leaves: the cut tool result, then a hidden assistant row.
+    add(d, 'stopped', 'assistant', 'tool_calls'); add(d, 'stopped', 'tool', null); add(d, 'stopped', 'assistant', null, NOW - 5, 'hidden');
+    expect(activeSessions(d, ['nudged', 'abandoned', 'stopped'], NOW)).toEqual(new Set());
   });
 });
 
@@ -136,6 +169,13 @@ describe('applying the binding to herdr agent panes', () => {
     ]));
     expect(panes.get('w1:p1')).toEqual({ agent: 'hermes', sessionId: 'right', sessionMissing: undefined });
     expect(panes.get('w2:p1')).toEqual({ agent: 'hermes', sessionId: undefined, sessionMissing: 'hermes-predates-setup' });
+  });
+
+  test('a turn under way shows as working, whatever herdr says', () => {
+    const panes = agentPanes();
+    panes.set('w1:p1', { agent: 'hermes', status: 'idle' });
+    applyHermesBindings(panes, [pane('w1:p1')], () => new Map([['w1:p1', { sessionId: 's', working: true }]]));
+    expect(panes.get('w1:p1')?.status).toBe('working');
   });
 
   test('without a usable binding, herdr\'s report stands', () => {
