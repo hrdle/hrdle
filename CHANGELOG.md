@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.248] - 2026-11-29
+
+### Fixed
+- The summary Claude Code leaves when it compacts a conversation is folded
+  into a card in the chat again. It had started showing in full as if you
+  had sent it.
+
 ## [0.3.247] - 2026-11-29
 
 ### Added
