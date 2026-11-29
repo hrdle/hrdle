@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.246] - 2026-11-29
+
+### Added
+- The chat view shows a Hermes pane's own conversation. herdr cannot tell
+  which Hermes session a pane holds, so Hermes is set to record the pane
+  each session starts in. Press "Update integrations" on the dashboard (or
+  run `hrdle setup`) once; sessions started after that appear in the chat.
+  A pane that still cannot be matched says why and what to do.
+  `hrdle uninstall` removes the setting again.
+
+### Fixed
+- Hermes sessions begun with `/new` inside a running Hermes now appear in
+  the session list, history and chat. They were missing entirely.
+
 ## [0.3.245] - 2026-11-29
 
 ### Added
