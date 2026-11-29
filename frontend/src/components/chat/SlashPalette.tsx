@@ -29,12 +29,18 @@ const BUILTINS = [
 	"config",
 ] as const;
 
-/** The person's own commands, read once per pane: they change rarely, and a stale list costs a retype. */
+/**
+ * The pane's commands, read once per pane: they change rarely, and a stale
+ * list costs a retype. The server answers for the pane's agent (Claude Code's
+ * own commands and skills, or Hermes's); the built-ins above are Claude
+ * Code's and are offered to Claude alone.
+ */
 export function usePaneCommands(
 	sessionId: string,
 	paneId: string,
 	peerId: string | undefined,
 	wanted: boolean,
+	claude: boolean,
 ): PaletteEntry[] {
 	const { t } = useTranslation();
 	const [custom, setCustom] = useState<PaletteEntry[]>([]);
@@ -50,6 +56,8 @@ export function usePaneCommands(
 			.catch(() => setCustom([]));
 	}, [sessionId, paneId, peerId, wanted]);
 
+	// Another agent's commands are its built-ins: no badge, as Claude's own have none.
+	if (!claude) return custom.map((c) => (c.kind === "command" ? { ...c, kind: "builtin" } : c));
 	const builtins: PaletteEntry[] = BUILTINS.map((name) => ({
 		name,
 		description: t(`conversation.slash.${name}`),

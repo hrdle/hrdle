@@ -26,6 +26,9 @@ import {
 } from './herdr-client';
 import { herdrControlSessions } from './herdr-control';
 
+/** Between keys pressed in turn: long enough that a TUI reads two keys, not one sequence. */
+const KEY_GAP_MS = 120;
+
 /** How long an agent TUI is given to turn a pasted image path into an attachment. */
 const IMAGE_PASTE_SETTLE_MS = 600;
 
@@ -89,13 +92,14 @@ export interface HerdrAgentPane {
  * Hermes panes take their session from Hermes's own record of the pane each
  * session started in (`hermes-pane-binding.ts`), not from herdr: herdr's
  * report comes from the one gateway process every session runs in, so it
- * names whichever pane that gateway was started from. Only when the binding
- * cannot be read here does herdr's report stand.
+ * names whichever pane that gateway was started from - and its working/idle
+ * status the same way. Only when the binding cannot be read here does
+ * herdr's report stand.
  */
 export function applyHermesBindings(
   agentPanes: Map<string, HerdrAgentPane>,
   panes: HermesPaneRef[],
-  resolve: (panes: HermesPaneRef[]) => Map<string, { sessionId?: string; missing?: AgentSessionMissing }> | undefined,
+  resolve: (panes: HermesPaneRef[]) => Map<string, { sessionId?: string; missing?: AgentSessionMissing; working?: boolean }> | undefined,
 ): void {
   if (panes.length === 0) return;
   const bindings = resolve(panes);
@@ -109,6 +113,8 @@ export function applyHermesBindings(
     const binding = bindings.get(paneId);
     pane.sessionId = binding?.sessionId;
     pane.sessionMissing = binding?.sessionId ? undefined : binding?.missing;
+    // herdr's status for the pane is the gateway's, so it reads idle mid-turn.
+    if (binding?.working) pane.status = 'working';
   }
 }
 
@@ -626,7 +632,13 @@ export class HerdrService {
   async pressPaneKeys(sessionId: string, paneId: string, keys: string[]): Promise<'ok' | 'missing'> {
     const ws = await this.resolveWorkspace(sessionId);
     if (!ws) return 'missing';
-    await sendPaneKeys(toHerdrPaneId(ws.workspace_id, paneId), keys);
+    // One key per write: a TUI reading two keys from one write sees a
+    // sequence (Esc Esc arrives as Alt+Esc), and Claude Code drops a batch.
+    const target = toHerdrPaneId(ws.workspace_id, paneId);
+    for (const [i, key] of keys.entries()) {
+      if (i > 0) await new Promise((r) => setTimeout(r, KEY_GAP_MS));
+      await sendPaneKeys(target, [key]);
+    }
     return 'ok';
   }
 

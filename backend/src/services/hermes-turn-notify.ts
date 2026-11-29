@@ -8,6 +8,7 @@ import { HermesTurnWatcher } from './hermes-turn-watcher';
  * transcript file for the route to read.
  */
 export const hermesTurnWatcher = new HermesTurnWatcher((turn) => {
+  if (turn.internal) return;
   void Promise.resolve(
     notify.request('/', {
       method: 'POST',
@@ -21,4 +22,8 @@ export const hermesTurnWatcher = new HermesTurnWatcher((turn) => {
       }),
     }),
   ).catch((error: unknown) => console.warn('[hermes-watcher] notify failed:', error));
+}, undefined, () => {
+  // herdr cannot see a Hermes turn start or end (see hermes-pane-binding), so
+  // the list is rebuilt when the database moves instead of on its event.
+  void import('../routes/mux/sessions-push').then((m) => m.pushSessionsNow()).catch(() => {});
 });

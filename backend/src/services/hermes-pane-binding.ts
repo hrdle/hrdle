@@ -53,6 +53,41 @@ export interface HermesPaneRef {
 export interface PaneBinding {
   sessionId?: string;
   missing?: AgentSessionMissing;
+  /** The bound session is mid-turn. */
+  working?: boolean;
+}
+
+/** A turn whose last row is older than this has been abandoned, not slow. */
+const STALE_TURN_SECONDS = 30 * 60;
+
+/**
+ * Sessions whose turn has not ended, from their last shown row: a user row,
+ * a tool result, or an assistant row asking for tools leaves the turn open; an
+ * assistant row with any other finish (`stop`, `length`, `error`, or none on
+ * the row `/stop` leaves) closes it.
+ * herdr's own status for a Hermes pane comes from the gateway's pane like its
+ * session id does, so it reads idle throughout; this is what says otherwise.
+ */
+export function activeSessions(db: Database, sessionIds: string[], nowSeconds = Date.now() / 1000): Set<string> {
+  const active = new Set<string>();
+  if (sessionIds.length === 0) return active;
+  const columns = new Set(db.query<{ name: string }, []>('PRAGMA table_info(messages)').all().map((c) => c.name));
+  // A hidden user row (a nudge Hermes sends itself) is not the person
+  // starting a turn; a hidden assistant row is how an interrupted one ends.
+  const hidden = columns.has('display_kind') ? "AND NOT (role = 'user' AND coalesce(display_kind, '') = 'hidden')" : '';
+  const live = columns.has('active') ? 'AND coalesce(active, 1) = 1' : '';
+  const rows = db.query<{ session_id: string; role: string; finish_reason: string | null; timestamp: number | null }, string[]>(`
+    SELECT session_id, role, finish_reason, timestamp, MAX(id)
+    FROM messages
+    WHERE session_id IN (${sessionIds.map(() => '?').join(',')}) ${hidden} ${live}
+    GROUP BY session_id
+  `).all(...sessionIds);
+  for (const row of rows) {
+    const open = row.role !== 'assistant' || row.finish_reason === 'tool_calls';
+    const fresh = typeof row.timestamp === 'number' && nowSeconds - row.timestamp < STALE_TURN_SECONDS;
+    if (open && fresh) active.add(row.session_id);
+  }
+  return active;
 }
 
 type Row = Record<string, unknown>;
@@ -157,6 +192,8 @@ interface Snapshot {
   capability: BindingCapability;
   candidates: BindingCandidate[];
   knownSessions: Set<string>;
+  /** Which database each known session is in. */
+  dbOf: Map<string, string>;
 }
 
 export class HermesPaneBinding {
@@ -173,12 +210,16 @@ export class HermesPaneBinding {
     const capabilities: BindingCapability[] = [];
     const candidates: BindingCandidate[] = [];
     const knownSessions = new Set<string>();
+    const dbOf = new Map<string, string>();
     for (const dbPath of this.dbPaths()) {
       readHermesDb(dbPath, (db) => {
         const capability = probeDb(db);
         capabilities.push(capability);
         if (capability === 'available') candidates.push(...readCandidates(db));
-        for (const row of db.query<{ id: string }, []>('SELECT id FROM sessions').all()) knownSessions.add(row.id);
+        for (const row of db.query<{ id: string }, []>('SELECT id FROM sessions').all()) {
+          knownSessions.add(row.id);
+          dbOf.set(row.id, dbPath);
+        }
       }, undefined);
     }
     const capability: BindingCapability = capabilities.includes('available')
@@ -192,7 +233,7 @@ export class HermesPaneBinding {
       }
       this.loggedCapability = capability;
     }
-    const value = { capability, candidates, knownSessions };
+    const value = { capability, candidates, knownSessions, dbOf };
     this.cache = { at: Date.now(), value };
     return value;
   }
@@ -206,13 +247,23 @@ export class HermesPaneBinding {
    * the binding is not usable here and herdr's own report should stand.
    */
   resolve(panes: HermesPaneRef[]): Map<string, PaneBinding> | undefined {
-    const { capability, candidates, knownSessions } = this.snapshot();
+    const { capability, candidates, knownSessions, dbOf } = this.snapshot();
     if (capability === 'unsupported') return undefined;
     const bound = bindPanes(panes, candidates, knownSessions);
     const configured = this.configured();
+    // Read on every call, not from the cached snapshot: this is what changes.
+    const working = new Set<string>();
+    const byDb = new Map<string, string[]>();
+    for (const sessionId of bound.values()) {
+      const dbPath = dbOf.get(sessionId);
+      if (dbPath) byDb.set(dbPath, [...(byDb.get(dbPath) ?? []), sessionId]);
+    }
+    for (const [dbPath, ids] of byDb) {
+      for (const id of readHermesDb(dbPath, (db) => activeSessions(db, ids), new Set<string>())) working.add(id);
+    }
     return new Map(panes.map((p): [string, PaneBinding] => {
       const sessionId = bound.get(p.paneId);
-      if (sessionId) return [p.paneId, { sessionId }];
+      if (sessionId) return [p.paneId, { sessionId, working: working.has(sessionId) }];
       return [p.paneId, { missing: configured ? 'hermes-predates-setup' : 'hermes-not-configured' }];
     }));
   }

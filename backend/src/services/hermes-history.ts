@@ -24,6 +24,40 @@ function text(value: unknown): string {
   return value.trim();
 }
 
+const STEER_OPEN = /^\[OUT-OF-BAND USER MESSAGE[^\]]*\]\s*/;
+const STEER_CLOSE = /\s*\[\/OUT-OF-BAND USER MESSAGE\]\s*$/;
+const INTERNAL_MARKER = /__HERMES_[A-Z]+_[0-9a-f]+__/g;
+
+/** What a person sent mid-turn, without the wrapper Hermes delivers it in. */
+export function unwrapSteer(content: string): string {
+  return content.replace(STEER_OPEN, '').replace(STEER_CLOSE, '').trim();
+}
+
+/**
+ * The one line a gateway-written row stands for: Hermes's own `display_text`
+ * when it left one, else the first line of the content with its internal
+ * markers taken out.
+ */
+export function noticeText(row: Row): string {
+  const meta = typeof row.display_metadata === 'string' ? safeJson(row.display_metadata) : undefined;
+  const display = meta && typeof meta.display_text === 'string' ? meta.display_text.trim() : '';
+  if (display) return display;
+  const first = text(row.content)
+    .split('\n')
+    .map((line) => line.replace(INTERNAL_MARKER, '').trim())
+    .find((line) => line && !line.startsWith('[INTERNAL NOTIFICATION'));
+  return (first ?? '').replace(/^\[/, '').replace(/\]$/, '');
+}
+
+function safeJson(raw: string): Record<string, unknown> | undefined {
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function toolCalls(raw: unknown): ToolUseInfo[] {
   if (typeof raw !== 'string' || !raw) return [];
   let calls: unknown;
@@ -59,10 +93,12 @@ function secondsToIso(value: unknown): string | undefined {
 }
 
 /**
- * Hermes message rows as Claude-shaped turns. The rows are OpenAI chat
- * messages: `user`, `assistant` (text and/or `tool_calls` JSON), and `tool`
- * with the `tool_call_id` it answers - the shape `ConversationViewer` pairs by
- * `toolUseId` once the result is put on a user turn.
+ * Hermes message rows as Claude-shaped turns. `display_kind` is honoured:
+ * `hidden` rows are not shown, and a user row the gateway wrote becomes a
+ * notice. The rows are OpenAI chat messages: `user`, `assistant` (text
+ * and/or `tool_calls` JSON), and `tool` with the `tool_call_id` it answers -
+ * the shape `ConversationViewer` pairs by `toolUseId` once the result is put
+ * on a user turn.
  *
  * Compaction keeps history in place: archived rows (`active = 0`) stay, and
  * the retained context is re-inserted as live copies carrying the same
@@ -96,9 +132,23 @@ export function parseHermesMessages(rows: Row[]): ConversationMessage[] {
       seen.add(uid);
     }
     if (row._compressed_summary) continue;
+    const kind = typeof row.display_kind === 'string' && row.display_kind ? row.display_kind : undefined;
+    if (kind === 'hidden') continue;
+
+    // A user row Hermes wrote itself (a background process finishing, a
+    // delegation returning) is a turn to the agent but nobody's words: one
+    // line, shown as a notice. A message sent mid-turn (`steer`) is the
+    // person's, delivered inside a wrapper.
+    if (row.role === 'user' && kind && kind !== 'steer') {
+      const notice = noticeText(row);
+      if (!notice) continue;
+      flush();
+      result.push({ role: 'user', content: notice, id: String(row.id), timestamp: secondsToIso(row.timestamp), system: true });
+      continue;
+    }
 
     if (row.role === 'user') {
-      const body = text(row.content);
+      const body = kind === 'steer' ? unwrapSteer(text(row.content)) : text(row.content);
       if (!body) continue;
       const t = turn('user', row);
       t.content = t.content ? `${t.content}\n\n${body}` : body;
