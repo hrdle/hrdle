@@ -60,6 +60,8 @@ const translations: Record<string, Translations> = {
       herdrStartFailed: "warning: Failed to start herdr service",
       herdrIntegrationConfigured: "Configured herdr {{agent}} integration",
       herdrIntegrationFailed: "warning: Failed to install herdr {{agent}} integration:",
+      hermesPaneEnvConfigured: "Set Hermes to record the herdr pane each session starts in",
+      hermesPaneEnvFailed: "warning: Could not set Hermes profile {{profile}} to record its pane: {{error}}",
       agentsNotInitialized: "warning: {{agents}} are installed, but their configuration is not initialized.",
       agentsNotFound: "warning: Claude Code / Codex were not found.",
       agentInitHint: "   Start an agent once, then run {{bin}} setup again",
@@ -92,6 +94,8 @@ const translations: Record<string, Translations> = {
       passwordNotSetEnv: "Password not set: Edit ~/.config/{{configDir}}/env"
     },
     uninstall: {
+      hermesPaneEnvRemoved: "Removed the pane variables hrdle added to Hermes",
+      hermesPaneEnvFailed: "warning: Could not remove the pane variables from Hermes profile {{profile}}: {{error}}",
       title: "{{product}} Uninstall",
       removedService: "Removed service",
       removedUpdate: "Removed update service",
@@ -183,6 +187,8 @@ const translations: Record<string, Translations> = {
       herdrStartFailed: "警告: herdr サービスの起動に失敗しました",
       herdrIntegrationConfigured: "herdr {{agent}} integration を設定しました",
       herdrIntegrationFailed: "警告: herdr {{agent}} integration の設定に失敗しました:",
+      hermesPaneEnvConfigured: "Hermes が、セッションを始めた herdr のペインを記録するよう設定しました",
+      hermesPaneEnvFailed: "警告: Hermes のプロファイル {{profile}} にペインを記録する設定ができませんでした: {{error}}",
       agentsNotInitialized: "警告: {{agents}} はインストールされていますが、設定が初期化されていません。",
       agentsNotFound: "警告: Claude Code / Codex が見つかりません。",
       agentInitHint: "   エージェントを一度起動してから {{bin}} setup を再実行してください",
@@ -215,6 +221,8 @@ const translations: Record<string, Translations> = {
       passwordNotSetEnv: "パスワード未設定: ~/.config/{{configDir}}/env を編集してください"
     },
     uninstall: {
+      hermesPaneEnvRemoved: "hrdle が Hermes に追加したペインの変数を外しました",
+      hermesPaneEnvFailed: "警告: Hermes のプロファイル {{profile}} からペインの変数を外せませんでした: {{error}}",
       title: "{{product}} アンインストール",
       removedService: "サービスを削除しました",
       removedUpdate: "更新サービスを削除しました",

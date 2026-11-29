@@ -260,6 +260,15 @@ export const TabIdSchema = z.string().regex(/^[A-Za-z0-9]+:t[0-9A-Za-z]+$/, 'Inv
 // interactive shell via `claude -r <id>` / `codex resume <id>`.
 export const SessionIdSchema = z.string().regex(/^[A-Za-z0-9._-]+$/, 'Invalid session id');
 
+/**
+ * Why a pane with an agent in it has no agent session id, when hrdle knows.
+ * `hermes-not-configured`: Hermes is not told to record the pane (the
+ * dashboard's integration button does that). `hermes-predates-setup`: it is,
+ * but this session started before that, or was resumed from another pane.
+ * `hermes-unsupported`: this Hermes does not store what the binding reads.
+ */
+export type AgentSessionMissing = 'hermes-not-configured' | 'hermes-predates-setup' | 'hermes-unsupported';
+
 export interface PaneInfo {
   paneId: string;          // "%0", "%1"
   currentCommand?: string;
@@ -268,6 +277,8 @@ export interface PaneInfo {
   agent?: AgentProvider;
   /** Native agent session id reported by the pane's herdr integration. */
   agentSessionId?: string;
+  /** Set only when `agentSessionId` is absent and the reason is known. */
+  agentSessionMissing?: AgentSessionMissing;
   agentName?: string;      // Team agent name from --agent-name process arg
   agentColor?: string;     // Team agent color from --agent-color process arg
   isActive: boolean;
@@ -945,10 +956,16 @@ export interface HerdrUpdateStatus {
  */
 export interface HerdrIntegrationIssue {
   agent: AgentProvider;
-  /** What `herdr integration install` takes. */
+  /** What `herdr integration install` takes, or `hermes-pane-env`. */
   target: string;
-  /** `missing` is reported only for an agent this machine can start. */
-  state: 'outdated' | 'missing';
+  /**
+   * `missing` is reported only for an agent this machine can start.
+   * `pane-env`: Hermes is not set to record which pane a session runs in,
+   * which is hrdle's own setting rather than a herdr integration.
+   */
+  state: 'outdated' | 'missing' | 'pane-env';
+  /** The command that fixes it, for a machine whose button is not here. */
+  command?: string;
   installed?: number;
   latest?: number;
 }

@@ -33,6 +33,15 @@ async function paneShellPath(): Promise<string | null> {
   }
 }
 
+/**
+ * Where a pane's shell would find `command`, for running an agent's own CLI
+ * from the service (whose PATH lacks `~/.local/bin` and the like).
+ */
+export async function agentCommandPath(command: string): Promise<string | null> {
+  const path = await paneShellPath().catch(() => null);
+  return Bun.which(command, path ? { PATH: path } : undefined);
+}
+
 /** The PATH line out of whatever else the rc files printed. */
 export function parseShellPath(output: string): string | null {
   const line = output.split('\n').find((l) => l.startsWith(PATH_MARKER));

@@ -453,7 +453,7 @@ function HerdrIntegrationNotice({
 		}
 	}, [onApplied]);
 	const command = issues
-		.map((issue) => `herdr integration install ${issue.target}`)
+		.map((issue) => issue.command ?? `herdr integration install ${issue.target}`)
 		.join(" && ");
 	return (
 		<div
@@ -475,7 +475,9 @@ function HerdrIntegrationNotice({
 											installed: issue.installed,
 											latest: issue.latest,
 										})
-									: t("dashboard.herdrIntegrationMissing", {
+									: issue.state === "pane-env"
+										? t("dashboard.hermesPaneEnvMissing")
+										: t("dashboard.herdrIntegrationMissing", {
 											agent: issue.target,
 										})}
 							</li>

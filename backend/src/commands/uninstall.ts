@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir, platform } from 'node:os';
 import { t } from '../i18n';
+import { rollbackHermesPaneEnv } from '../services/hermes-passthrough';
 import { deletePassword as deletePasswordFromKeychain } from '../utils/keychain';
 import { IDENTITY, SERVICE } from '../../../shared/identity';
 
@@ -14,6 +15,9 @@ export async function uninstallService(): Promise<void> {
   } else {
     await uninstallSystemd();
   }
+  const hermes = await rollbackHermesPaneEnv(Bun.which('hermes'));
+  if (hermes.configured.length > 0) console.log(t('uninstall.hermesPaneEnvRemoved'));
+  for (const f of hermes.failed) console.error(t('uninstall.hermesPaneEnvFailed', { profile: f.profile, error: f.error }));
 }
 
 async function uninstallLaunchd(): Promise<void> {

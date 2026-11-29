@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
+	AgentSessionMissing,
 	AgentProvider,
 	ConversationMessage,
 } from "../../../../shared/types";
@@ -18,6 +19,8 @@ interface ChatViewProps {
 	agent?: AgentProvider;
 	/** Thread id for thread-based agents, used as the conversation key. */
 	agentSessionId?: string | null;
+	/** Why the pane has no session id, when the server knows. */
+	agentSessionMissing?: AgentSessionMissing;
 	/** The peer the session runs on, when it is not this machine. */
 	peerId?: string;
 	/** The pane the conversation belongs to; the composer writes to its agent. */
@@ -63,6 +66,13 @@ function hasArrived(sent: SentPrompt, messages: ConversationMessage[]): boolean 
 }
 
 /** Statuses that are a reason rather than a conversation. */
+/** A more specific explanation for `no-session-id`, when the server has one. */
+const MISSING_BODY_KEYS: Record<AgentSessionMissing, string> = {
+	"hermes-not-configured": "conversation.reasonHermesNotConfiguredBody",
+	"hermes-predates-setup": "conversation.reasonHermesPredatesSetupBody",
+	"hermes-unsupported": "conversation.reasonHermesUnsupportedBody",
+};
+
 const REASON_KEYS: Partial<
 	Record<ConversationStatus, { title: string; body: string }>
 > = {
@@ -107,6 +117,7 @@ export function ChatView({
 	subtitle,
 	agent,
 	agentSessionId,
+	agentSessionMissing,
 	peerId,
 	paneId,
 	working = false,
@@ -153,7 +164,12 @@ export function ChatView({
 					{t(reason.title)}
 				</div>
 				<div className="max-w-sm whitespace-pre-line text-xs leading-relaxed text-cv-text-muted">
-					{t(reason.body, { agent: agent ?? "" })}
+					{t(
+						status === "no-session-id" && agentSessionMissing
+							? MISSING_BODY_KEYS[agentSessionMissing]
+							: reason.body,
+						{ agent: agent ?? "" },
+					)}
 				</div>
 			</div>
 		);

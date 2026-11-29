@@ -8,8 +8,9 @@
  * pane (that "session" is the agent conversation, a different concept).
  */
 
-import { isAgentProvider, type AgentProvider, type TabInfo } from '../../../shared/types';
+import { isAgentProvider, type AgentProvider, type AgentSessionMissing, type TabInfo } from '../../../shared/types';
 import { piSessionIdFromPath } from './pi';
+import { hermesPaneBinding, type HermesPaneRef } from './hermes-pane-binding';
 import {
   herdrRpc,
   listPanes,
@@ -34,6 +35,7 @@ interface HerdrPaneInfo {
   path: string;
   agent?: AgentProvider;
   agentSessionId?: string;
+  agentSessionMissing?: AgentSessionMissing;
   agentStatus?: HerdrAgentStatus;
   isActive: boolean;
   /** Tab the pane belongs to. `panes` spans every tab of the workspace. */
@@ -78,7 +80,36 @@ export interface HerdrAgentRecord {
 export interface HerdrAgentPane {
   agent: AgentProvider;
   sessionId?: string;
+  /** Why `sessionId` is absent, when that is known. */
+  sessionMissing?: AgentSessionMissing;
   status?: HerdrAgentStatus;
+}
+
+/**
+ * Hermes panes take their session from Hermes's own record of the pane each
+ * session started in (`hermes-pane-binding.ts`), not from herdr: herdr's
+ * report comes from the one gateway process every session runs in, so it
+ * names whichever pane that gateway was started from. Only when the binding
+ * cannot be read here does herdr's report stand.
+ */
+export function applyHermesBindings(
+  agentPanes: Map<string, HerdrAgentPane>,
+  panes: HermesPaneRef[],
+  resolve: (panes: HermesPaneRef[]) => Map<string, { sessionId?: string; missing?: AgentSessionMissing }> | undefined,
+): void {
+  if (panes.length === 0) return;
+  const bindings = resolve(panes);
+  for (const { paneId } of panes) {
+    const pane = agentPanes.get(paneId);
+    if (!pane) continue;
+    if (!bindings) {
+      if (!pane.sessionId) pane.sessionMissing = 'hermes-unsupported';
+      continue;
+    }
+    const binding = bindings.get(paneId);
+    pane.sessionId = binding?.sessionId;
+    pane.sessionMissing = binding?.sessionId ? undefined : binding?.missing;
+  }
 }
 
 export function indexHerdrAgentPanes(
@@ -183,7 +214,7 @@ export class HerdrService {
   // pane process info cache (pane_id → foreground process snapshot)
   private processCmdCache = new Map<
     string,
-    { leader: string; pid?: number; timestamp: number }
+    { leader: string; pid?: number; argv?: string[]; timestamp: number }
   >();
   private static readonly PROCESS_CMD_CACHE_TTL = 3000;
 
@@ -212,7 +243,7 @@ export class HerdrService {
 
   private async paneProcesses(
     herdrPaneId: string,
-  ): Promise<{ leader: string; pid?: number }> {
+  ): Promise<{ leader: string; pid?: number; argv?: string[] }> {
     const cached = this.processCmdCache.get(herdrPaneId);
     if (cached && Date.now() - cached.timestamp < HerdrService.PROCESS_CMD_CACHE_TTL) {
       return cached;
@@ -236,6 +267,7 @@ export class HerdrService {
       const entry = {
         leader: leaderProc?.name || leaderProc?.cmdline || '',
         pid: typeof leaderProc?.pid === 'number' ? leaderProc.pid : undefined,
+        argv: Array.isArray(leaderProc?.argv) ? leaderProc.argv : undefined,
         timestamp: Date.now(),
       };
       this.processCmdCache.set(herdrPaneId, entry);
@@ -276,6 +308,16 @@ export class HerdrService {
         listPanes(),
         this.listAgentPanes(),
       ]);
+      const hermesPanes: HermesPaneRef[] = await Promise.all(
+        allPanes
+          .filter((p) => agentPanes.get(p.pane_id)?.agent === 'hermes')
+          .map(async (p) => ({
+            paneId: p.pane_id,
+            workspaceId: p.workspace_id,
+            argv: (await this.paneProcesses(p.pane_id)).argv,
+          })),
+      );
+      applyHermesBindings(agentPanes, hermesPanes, (panes) => hermesPaneBinding.resolve(panes));
 
       const result: WorkspaceInfo[] = await Promise.all(
         workspaces.map(async (ws) => {
@@ -305,6 +347,7 @@ export class HerdrService {
                 path: p.foreground_cwd || p.cwd || '',
                 agent: agentPane?.agent,
                 agentSessionId: agentPane?.sessionId,
+                agentSessionMissing: agentPane?.sessionMissing,
                 agentStatus: agentPane?.status ?? p.agent_status,
                 isActive: p.focused,
                 tabId: p.tab_id,
