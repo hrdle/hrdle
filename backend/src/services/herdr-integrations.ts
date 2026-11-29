@@ -5,6 +5,40 @@ import {
 } from '../../../shared/types';
 import { getAgentAvailability } from './agent-availability';
 import { herdrBin } from './herdr-client';
+import {
+  applyHermesPaneEnv,
+  hermesPaneEnvConfigured,
+  hermesProfiles,
+  mergePassthrough,
+  PANE_ENV_NAMES,
+  readPassthrough,
+} from './hermes-passthrough';
+import { readFileSync } from 'node:fs';
+
+export const HERMES_PANE_ENV_TARGET = 'hermes-pane-env';
+
+/**
+ * Not a herdr integration, but the same kind of thing and fixed by the same
+ * button: Hermes must be told to record the pane a session starts in, or the
+ * chat view cannot tell which conversation a Hermes pane holds.
+ */
+export function hermesPaneEnvIssue(hermesInstalled: boolean): HerdrIntegrationIssue | undefined {
+  if (!hermesInstalled || hermesPaneEnvConfigured()) return undefined;
+  const profile = hermesProfiles()[0];
+  let current: string[] = [];
+  try {
+    current = (profile && readPassthrough(readFileSync(profile.configPath, 'utf8'))) || [];
+  } catch {
+    // shown as if empty; the button itself re-reads through hermes
+  }
+  const { next } = mergePassthrough(current, PANE_ENV_NAMES);
+  return {
+    agent: 'hermes',
+    target: HERMES_PANE_ENV_TARGET,
+    state: 'pane-env',
+    command: `hermes config set terminal.client_env_passthrough '${JSON.stringify(next)}'`,
+  };
+}
 
 const CACHE_MS = 60_000;
 
@@ -75,6 +109,8 @@ export async function getIntegrationIssues(): Promise<HerdrIntegrationIssue[] | 
     if (exit === 0) {
       const { agents } = await getAgentAvailability();
       value = integrationIssues(parseIntegrationStatus(output), (a) => agents[a]?.installed === true);
+      const paneEnv = hermesPaneEnvIssue(agents.hermes?.installed === true);
+      if (paneEnv) value.push(paneEnv);
     }
   } catch {
     value = undefined;
@@ -97,6 +133,12 @@ export async function installIntegrationIssues(): Promise<{
   const installed: string[] = [];
   const failed: { target: string; error: string }[] = [];
   for (const { target } of issues) {
+    if (target === HERMES_PANE_ENV_TARGET) {
+      const res = await applyHermesPaneEnv();
+      if (res.failed.length === 0) installed.push(target);
+      else failed.push({ target, error: res.failed.map((f) => `${f.profile}: ${f.error}`).join('; ') });
+      continue;
+    }
     const proc = Bun.spawn([herdrBin(), 'integration', 'install', target], {
       stdout: 'pipe',
       stderr: 'pipe',

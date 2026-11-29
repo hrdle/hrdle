@@ -371,6 +371,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           currentPath: p.path,
           agent: p.agent,
           agentSessionId: p.agentSessionId,
+          agentSessionMissing: p.agentSessionMissing,
           isActive: p.isActive,
           tabId: p.tabId,
           label: p.label,

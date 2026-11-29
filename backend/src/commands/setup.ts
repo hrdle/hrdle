@@ -1,5 +1,6 @@
 // hrdle setup command - service registration (systemd on Linux, launchd on macOS)
 
+import { applyHermesPaneEnv } from '../services/hermes-passthrough';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -280,6 +281,13 @@ function provisionAgentIntegrations(herdrPath: string): AgentIntegration[] {
   return installed;
 }
 
+/** Tells Hermes to record which pane a session starts in (see hermes-pane-binding). */
+async function provisionHermesPaneEnv(): Promise<void> {
+  const result = await applyHermesPaneEnv(Bun.which('hermes'));
+  if (result.configured.length > 0) console.log(t('setup.hermesPaneEnvConfigured'));
+  for (const f of result.failed) console.error(t('setup.hermesPaneEnvFailed', { profile: f.profile, error: f.error }));
+}
+
 /**
  * Provision the herdr backend: supervised server (systemd / launchd),
  * config.toml with agent-resume enabled, and integrations for initialized
@@ -359,6 +367,7 @@ async function provisionHerdr(): Promise<void> {
   // invoking an integration for an uninitialized CLI produces misleading
   // "config directory not found" errors.
   const installedAgents = provisionAgentIntegrations(herdrPath);
+  if (installedAgents.some((agent) => agent.command === 'hermes')) await provisionHermesPaneEnv();
   if (installedAgents.some(agent => agent.command === 'codex')) {
     try {
       const installed = await installCodexNotifyHooks(join(homedir(), '.codex'));

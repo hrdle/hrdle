@@ -77,6 +77,24 @@ describe('store, thread service and history', () => {
   });
 });
 
+describe('sessions begun with /new', () => {
+  test('take their directory from the gateway policy, and a chat platform still has none', async () => {
+    const db = makeDb(join(home, 'state.db'));
+    db.run('CREATE TABLE state_meta (key TEXT PRIMARY KEY, value TEXT)');
+    db.run(`INSERT INTO sessions (id, source, cwd, started_at, last_activity_at) VALUES
+      ('new', 'cli', NULL, 1000, 1010), ('tg', 'telegram', NULL, 1000, 1010)`);
+    const policy = (platform: string, cwd: string) =>
+      JSON.stringify({ entry: { platform }, policy: { cwd, client_env_json: '{}' } });
+    db.run('INSERT INTO state_meta VALUES (?, ?), (?, ?)', [
+      'gateway.local_policy.v1:new', policy('local', '/work'),
+      'gateway.local_policy.v1:tg', policy('telegram', '/srv'),
+    ]);
+    db.close();
+    const sessions = await new HermesSessionStore(() => hermesDbPaths(home)).listSessions();
+    expect(sessions.map((s) => [s.sessionId, s.cwd])).toEqual([['new', '/work']]);
+  });
+});
+
 describe('parseHermesMessages', () => {
   test('shows a message kept across compaction once, and drops the injected summary', () => {
     const rows = [

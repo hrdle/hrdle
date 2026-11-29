@@ -39,6 +39,9 @@ export interface HermesSessionInfo {
   updatedAt: string;
 }
 
+/** The gateway's per-session policy rows in `state_meta`. */
+export const POLICY_KEY_PREFIX = 'gateway.local_policy.v1:';
+
 const NOT_A_CONVERSATION = new Set(['subagent', 'cron', 'kanban']);
 const RECAP_MAX_CHARS = 500;
 
@@ -107,6 +110,31 @@ export function sessionFromRow(row: Row, dbPath: string): HermesSessionInfo | un
   };
 }
 
+/**
+ * The directory of each terminal session, from the gateway's per-session
+ * policy. A session begun with `/new` inside a running TUI is written to
+ * `sessions` without a `cwd`, though it is the same terminal in the same
+ * directory; the policy row still has it. Chat platforms (Telegram, Discord)
+ * have no `local` platform here and stay without one.
+ */
+function localPolicyCwds(db: Database): Map<string, string> {
+  const result = new Map<string, string>();
+  try {
+    const rows = db.query<{ key: string; cwd: unknown; platform: unknown }, [string]>(`
+      SELECT key, json_extract(value, '$.policy.cwd') AS cwd, json_extract(value, '$.entry.platform') AS platform
+      FROM state_meta WHERE key LIKE ? || '%'
+    `).all(POLICY_KEY_PREFIX);
+    for (const row of rows) {
+      if (row.platform === 'local' && typeof row.cwd === 'string' && row.cwd) {
+        result.set(row.key.slice(POLICY_KEY_PREFIX.length), row.cwd);
+      }
+    }
+  } catch {
+    // no state_meta, or a shape this does not read: sessions keep their own cwd
+  }
+  return result;
+}
+
 function placeholders(count: number): string {
   return new Array(count).fill('?').join(',');
 }
@@ -120,8 +148,9 @@ export class HermesSessionStore extends CachedSessionStore<HermesSessionInfo> {
     const all: HermesSessionInfo[] = [];
     for (const dbPath of this.dbPaths()) {
       all.push(...readHermesDb(dbPath, (db) => {
+        const policyCwds = localPolicyCwds(db);
         const sessions = db.query<Row, []>('SELECT * FROM sessions').all()
-          .map((row) => sessionFromRow(row, dbPath))
+          .map((row) => sessionFromRow(row.cwd || typeof row.id !== 'string' ? row : { ...row, cwd: policyCwds.get(row.id) }, dbPath))
           .filter((s): s is HermesSessionInfo => !!s);
         if (sessions.length === 0) return [];
         const prompts = firstTextBySession(db, sessions.map((s) => s.sessionId), 'user', 'MIN');

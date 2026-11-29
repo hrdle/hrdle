@@ -550,6 +550,7 @@ function TerminalPane({
 						}
 						agent={activeTmuxPane?.agent}
 						agentSessionId={activeTmuxPane?.agentSessionId}
+						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
 						peerId={sessionTarget.peerId}
 						paneId={activeTmuxPane?.paneId}
 						working={activeTmuxPane?.indicatorState === "processing"}
@@ -869,6 +870,7 @@ function TerminalPane({
 						subtitle={session?.name}
 						agent={activeTmuxPane?.agent}
 						agentSessionId={activeTmuxPane?.agentSessionId}
+						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
 						peerId={sessionTarget.peerId}
 						paneId={activeTmuxPane?.paneId}
 						working={activeTmuxPane?.indicatorState === "processing"}
