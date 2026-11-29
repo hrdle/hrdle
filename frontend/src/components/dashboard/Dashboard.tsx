@@ -34,7 +34,7 @@ interface DashboardProps {
 	compact?: boolean; // true when in narrow side panel
 }
 
-type AgentTab = "claude" | "codex" | "grok" | "kimi" | "opencode" | "pi";
+type AgentTab = "claude" | "codex" | "grok" | "kimi" | "opencode" | "pi" | "hermes";
 
 /**
  * One section header, so the three sections read as three sections. The
@@ -94,6 +94,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 	const kimiUsage = data?.kimiUsage;
 	const opencodeUsage = data?.opencodeUsage;
 	const piUsage = data?.piUsage;
+	const hermesUsage = data?.hermesUsage;
 	const openRouterUsage = data?.openRouterUsage;
 	const sttUsage = data?.sttUsage;
 	// Claude is "available" when we have any actionable Claude data. The endpoint
@@ -114,6 +115,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 		...(kimiUsage || openRouterUsage ? (["kimi"] as const) : []),
 		...(opencodeUsage ? (["opencode"] as const) : []),
 		...(piUsage ? (["pi"] as const) : []),
+		...(hermesUsage ? (["hermes"] as const) : []),
 	];
 	const showAgentTabs = availableTabs.length > 1;
 	const effectiveTab: AgentTab = availableTabs.includes(agentTab)
@@ -167,32 +169,18 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					icon={<Bot className={ICON_CLASS} />}
 					aside={
 						showAgentTabs && (
-							<div
-								className="flex gap-1 text-xs"
-								role="tablist"
+							<select
+								value={effectiveTab}
+								onChange={(e) => setAgentTab(e.target.value as AgentTab)}
 								aria-label={t("dashboard.agentUsage")}
+								className="bg-th-bg border border-th-border rounded px-2 py-1 text-xs text-th-text focus:outline-none focus:border-blue-500"
 							>
-								{availableTabs.map((id) => {
-									const isActive = effectiveTab === id;
-									const label = agentDisplayName(id);
-									return (
-										<button
-											key={id}
-											type="button"
-											role="tab"
-											aria-selected={isActive}
-											onClick={() => setAgentTab(id)}
-											className={`px-3 py-1.5 rounded-md transition-colors ${
-												isActive
-													? "bg-white/[0.08] text-th-text"
-													: "bg-white/[0.03] text-th-text-muted hover:text-th-text hover:bg-white/[0.05]"
-											}`}
-										>
-											{label}
-										</button>
-									);
-								})}
-							</div>
+								{availableTabs.map((id) => (
+									<option key={id} value={id}>
+										{agentDisplayName(id)}
+									</option>
+								))}
+							</select>
 						)
 					}
 				>
@@ -300,6 +288,15 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 							title={t("dashboard.piUsage")}
 							footnote={t("dashboard.piNoRateLimitInfo")}
 							usage={piUsage}
+							costLabel={t("dashboard.usageCostRecorded")}
+						/>
+					</div>
+				) : effectiveTab === "hermes" ? (
+					<div className={gridClass(compact)}>
+						<AgentUsageCard
+							title={t("dashboard.hermesUsage")}
+							footnote={t("dashboard.hermesNoRateLimitInfo")}
+							usage={hermesUsage}
 							costLabel={t("dashboard.usageCostRecorded")}
 						/>
 					</div>

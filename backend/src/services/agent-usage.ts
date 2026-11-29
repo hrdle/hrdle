@@ -17,6 +17,11 @@ export interface UsageTurn {
   /** Unix ms. */
   at: number;
   sessionId: string;
+  /**
+   * How many turns this entry stands for, 1 when absent. Hermes records totals
+   * per session and model rather than per request, so one entry is many calls.
+   */
+  count?: number;
   /** Usually one; a Grok turn can span several and counts toward each. */
   models: string[];
   totalTokens: number;
@@ -32,7 +37,7 @@ function emptyWindow(): AgentUsageWindow {
 }
 
 function addToWindow(window: AgentUsageWindow, turn: UsageTurn): void {
-  window.turns++;
+  window.turns += turn.count ?? 1;
   window.totalTokens += turn.totalTokens;
   window.inputTokens += turn.inputTokens;
   window.outputTokens += turn.outputTokens;
