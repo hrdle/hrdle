@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.245] - 2026-11-29
+
+### Added
+- The dashboard shows Hermes usage: tokens, requests and cost for the last
+  24 hours and 7 days, and a breakdown by model. Background tasks Hermes
+  runs on its own are counted too, since they are billed.
+
+### Changed
+- The dashboard's agent usage is picked from a dropdown instead of a row of
+  tabs, which no longer fit a phone's width with seven agents.
+
 ## [0.3.244] - 2026-11-29
 
 ### Added
