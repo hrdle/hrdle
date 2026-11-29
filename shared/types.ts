@@ -114,6 +114,18 @@ export const AGENT_PROVIDERS = {
     processPatterns: [/(?:^|\/)pi(?:\s|$)/],
     supportsConversationMetadata: false,
   },
+  hermes: {
+    id: 'hermes',
+    command: 'hermes',
+    resumeCommand: 'hermes --resume',
+    labelKey: 'session.agentProvider.hermes',
+    install: { command: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash', url: 'https://hermes-agent.nousresearch.com/docs/getting-started/installation' },
+    displayName: 'Hermes',
+    // The `hermes` launcher execs a bundled Python whose argv is an inline
+    // script naming the install directory, not `hermes`.
+    processPatterns: [/(?:^|\/)hermes(?:\s|$)/, /\/\.hermes\/hermes-agent\b/],
+    supportsConversationMetadata: false,
+  },
 } as const;
 
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;

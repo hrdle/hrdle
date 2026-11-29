@@ -170,10 +170,18 @@ export function generatePiSmartMessage(entries: Array<Record<string, unknown>>):
       }
     }
   }
+  return describeTurn(tools, responseText);
+}
+
+/**
+ * A finished turn as one notification line: what kind of work it was, from the
+ * tools it called, and the first prose line of its last answer.
+ */
+export function describeTurn(tools: string[], responseText: string): string {
   let action: string;
   const hasTool = (pattern: RegExp) => tools.some((t) => pattern.test(t));
   if (hasTool(/edit|write|patch/i)) action = 'Edited files';
-  else if (hasTool(/bash|shell|command|exec/i)) action = 'Ran a command';
+  else if (hasTool(/bash|shell|command|exec|terminal/i)) action = 'Ran a command';
   else if (hasTool(/read|grep|glob|find|search|ls/i)) action = 'Finished investigating';
   else action = 'Done';
   let inCodeBlock = false;
@@ -340,7 +348,7 @@ notify.post('/', async (c) => {
     const sessionId = body.session_id as string | undefined;
 
     // Put the hook-specific fields into data
-    const { hook_event_name, cwd: _cwd, session_id: _sid, transcript_path: _tp, ...rest } = body;
+    const { hook_event_name, cwd: _cwd, session_id: _sid, transcript_path: _tp, turn_summary: _ts, ...rest } = body;
     const transcriptPath = body.transcript_path as string | undefined;
 
     // Store the indicatorState override
@@ -366,6 +374,9 @@ notify.post('/', async (c) => {
     if (transcriptPath && (await isAllowedTranscriptPath(transcriptPath))) {
       message = await generateSmartMessage(transcriptPath, event);
     }
+    // An agent with no transcript file (Hermes keeps SQLite) is described by
+    // the in-process watcher that saw the turn end.
+    if (!message && typeof body.turn_summary === 'string') message = body.turn_summary;
 
     // Skip notification for status-only events (no browser notification needed)
     if (event !== 'UserPromptSubmit' && event !== 'PreToolUse') {

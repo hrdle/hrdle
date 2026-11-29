@@ -236,6 +236,8 @@ const AGENT_INTEGRATIONS: AgentIntegration[] = [
   // OpenCode keeps its config under XDG rather than a dotfile directory of its
   // own, and its herdr integration is an ESM plugin dropped in there.
   { name: 'OpenCode', command: 'opencode', configDir: join(homedir(), '.config', 'opencode') },
+  // A plugin under its home; `$HERMES_HOME` moves it, as it moves everything else.
+  { name: 'Hermes', command: 'hermes', configDir: process.env.HERMES_HOME || join(homedir(), '.hermes') },
 ];
 
 function isCommandAvailable(command: string): boolean {
