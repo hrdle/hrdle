@@ -256,6 +256,8 @@
     "opencodeNoRateLimitInfo": "OpenCode does not expose rate-limit windows locally, so token totals are aggregated from its session store instead of showing cycle utilization. The cost is the figure OpenCode recorded for each turn, not an estimate of ours.",
     "piUsage": "pi Usage",
     "piNoRateLimitInfo": "pi does not expose rate-limit windows locally, so token totals are aggregated from its session files instead of showing cycle utilization. The cost is the figure pi recorded for each turn, not an estimate of ours.",
+    "hermesUsage": "Hermes Usage",
+    "hermesNoRateLimitInfo": "Hermes does not expose rate-limit windows locally, so token totals come from its own per-session, per-model records instead of cycle utilization. Turns count model requests, including its background tasks, and each record is dated by its last use. The cost is Hermes's own figure: what the provider reported, else its estimate.",
     "grokUsage": "Grok Usage",
     "grokNoRateLimitInfo": "xAI does not expose rate-limit windows locally, so token totals are aggregated from Grok session logs instead of showing cycle utilization.",
     "kimiUsage": "Kimi Usage",

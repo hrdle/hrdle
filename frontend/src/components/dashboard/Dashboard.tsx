@@ -34,7 +34,7 @@ interface DashboardProps {
 	compact?: boolean; // true when in narrow side panel
 }
 
-type AgentTab = "claude" | "codex" | "grok" | "kimi" | "opencode" | "pi";
+type AgentTab = "claude" | "codex" | "grok" | "kimi" | "opencode" | "pi" | "hermes";
 
 /**
  * One section header, so the three sections read as three sections. The
@@ -94,6 +94,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 	const kimiUsage = data?.kimiUsage;
 	const opencodeUsage = data?.opencodeUsage;
 	const piUsage = data?.piUsage;
+	const hermesUsage = data?.hermesUsage;
 	const openRouterUsage = data?.openRouterUsage;
 	const sttUsage = data?.sttUsage;
 	// Claude is "available" when we have any actionable Claude data. The endpoint
@@ -114,6 +115,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 		...(kimiUsage || openRouterUsage ? (["kimi"] as const) : []),
 		...(opencodeUsage ? (["opencode"] as const) : []),
 		...(piUsage ? (["pi"] as const) : []),
+		...(hermesUsage ? (["hermes"] as const) : []),
 	];
 	const showAgentTabs = availableTabs.length > 1;
 	const effectiveTab: AgentTab = availableTabs.includes(agentTab)
@@ -168,7 +170,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					aside={
 						showAgentTabs && (
 							<div
-								className="flex gap-1 text-xs"
+								className="flex flex-wrap max-w-full gap-1 text-xs"
 								role="tablist"
 								aria-label={t("dashboard.agentUsage")}
 							>
@@ -300,6 +302,15 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 							title={t("dashboard.piUsage")}
 							footnote={t("dashboard.piNoRateLimitInfo")}
 							usage={piUsage}
+							costLabel={t("dashboard.usageCostRecorded")}
+						/>
+					</div>
+				) : effectiveTab === "hermes" ? (
+					<div className={gridClass(compact)}>
+						<AgentUsageCard
+							title={t("dashboard.hermesUsage")}
+							footnote={t("dashboard.hermesNoRateLimitInfo")}
+							usage={hermesUsage}
 							costLabel={t("dashboard.usageCostRecorded")}
 						/>
 					</div>

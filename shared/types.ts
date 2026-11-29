@@ -682,7 +682,7 @@ export interface CodexUsageLimits {
  * means unknown, never free - a free model records a genuine 0.
  */
 export interface AgentUsageWindow {
-  /** Turns (Kimi: usage records) in the window. */
+  /** Turns (Kimi: usage records; Hermes: model requests) in the window. */
   turns: number;
   totalTokens: number;
   inputTokens: number;
@@ -976,6 +976,7 @@ export interface DashboardResponse {
   kimiUsage?: KimiUsageSummary | null; // From Kimi wire.jsonl usage.record records
   opencodeUsage?: AgentUsageSummary | null; // From OpenCode's assistant message rows
   piUsage?: AgentUsageSummary | null; // From the usage on pi's assistant messages
+  hermesUsage?: AgentUsageSummary | null; // From Hermes's session_model_usage table
   // Billed OpenRouter spend for the key in ~/.kimi-code/config.toml. Null when
   // no OpenRouter provider is configured or the account can't be reached.
   openRouterUsage?: OpenRouterAccountUsage | null;
