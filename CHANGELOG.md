@@ -4,6 +4,23 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.247] - 2026-11-29
+
+### Added
+- The chat's slash palette in a Hermes pane offers Hermes's own commands
+  and skills. Claude Code's commands are offered in Claude panes only.
+
+### Fixed
+- A Hermes pane shows as working while Hermes works, so the chat has a stop
+  button. Stop sends `/stop`, which ends the turn without closing Hermes.
+- Messages Hermes inserts on its own (a background process finishing, a
+  message sent mid-turn) no longer show as raw text in the chat. A finished
+  process is a one-line notice, and a turn that only answers one is not
+  notified.
+
+### Changed
+- Keys the chat sends to a pane (stop, panel keys) go one at a time.
+
 ## [0.3.246] - 2026-11-29
 
 ### Added
