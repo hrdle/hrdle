@@ -1,7 +1,8 @@
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
+	HerdrIntegrationIssue,
 	HerdrUpdateStatus,
 	HrdleUpdateStatus,
 	SystemMetrics,
@@ -11,6 +12,7 @@ import { IDENTITY } from "../../../../shared/identity";
 import { useIsLightMode } from "../../hooks/useIsLightMode";
 import { authFetch } from "../../services/api";
 import { storageKey } from "../../utils/app-storage";
+import { copyText } from "../../utils/clipboard";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 /** Shared by every server card: the choice is about the reading, not the host. */
@@ -409,6 +411,126 @@ function HerdrUpdateNotice({
 	);
 }
 
+/**
+ * herdr's agent integrations that are behind or missing. Each one is what
+ * tells herdr an agent's session id, so this is the warning that comes before
+ * a chat or a resume that cannot find its conversation.
+ */
+function HerdrIntegrationNotice({
+	issues,
+	allowApply,
+	onApplied,
+}: {
+	issues: HerdrIntegrationIssue[];
+	allowApply: boolean;
+	onApplied?: () => void;
+}) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState(false);
+	const [applying, setApplying] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const apply = useCallback(async () => {
+		setApplying(true);
+		setError(null);
+		try {
+			const res = await authFetch(`${API_BASE}/api/herdr/integrations/install`, {
+				method: "POST",
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			const body = (await res.json()) as {
+				failed: { target: string; error: string }[];
+			};
+			if (body.failed.length > 0) {
+				throw new Error(
+					body.failed.map((f) => `${f.target}: ${f.error}`).join(" / "),
+				);
+			}
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Unknown error");
+		} finally {
+			setApplying(false);
+			onApplied?.();
+		}
+	}, [onApplied]);
+	const command = issues
+		.map((issue) => `herdr integration install ${issue.target}`)
+		.join(" && ");
+	return (
+		<div
+			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
+			data-testid="herdr-integration-notice"
+		>
+			<div className="flex items-start gap-1.5">
+				<AlertTriangle className="w-3 h-3 text-amber-400 mt-0.5 shrink-0" />
+				<div className="min-w-0 space-y-0.5">
+					<p className="text-[11px] font-medium text-amber-300">
+						{t("dashboard.herdrIntegrationTitle")}
+					</p>
+					<ul className="text-[10px] text-amber-200/70 font-mono tabular-nums">
+						{issues.map((issue) => (
+							<li key={issue.target}>
+								{issue.state === "outdated"
+									? t("dashboard.herdrIntegrationOutdated", {
+											agent: issue.target,
+											installed: issue.installed,
+											latest: issue.latest,
+										})
+									: t("dashboard.herdrIntegrationMissing", {
+											agent: issue.target,
+										})}
+							</li>
+						))}
+					</ul>
+					<p className="text-[10px] text-amber-200/70 leading-snug">
+						{t(
+							allowApply
+								? "dashboard.herdrIntegrationWhyApply"
+								: "dashboard.herdrIntegrationWhy",
+						)}
+					</p>
+				</div>
+			</div>
+			{allowApply ? (
+				<button
+					type="button"
+					onClick={apply}
+					disabled={applying}
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+				>
+					{applying
+						? t("dashboard.herdrIntegrationApplying")
+						: t("dashboard.herdrIntegrationApply")}
+				</button>
+			) : (
+			<div className="flex items-center gap-1">
+				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-black/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80">
+					{command}
+				</code>
+				<button
+					type="button"
+					onClick={async () => {
+						if (await copyText(command)) {
+							setCopied(true);
+							setTimeout(() => setCopied(false), 1500);
+						}
+					}}
+					className="shrink-0 rounded p-1 text-amber-200 hover:bg-amber-500/20"
+					aria-label={t("dashboard.herdrIntegrationCopy")}
+					title={t("dashboard.herdrIntegrationCopy")}
+				>
+					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+				</button>
+			</div>
+			)}
+			{error && (
+				<p className="text-[10px] text-red-400 leading-snug break-words">
+					{t("dashboard.herdrIntegrationFailed", { error })}
+				</p>
+			)}
+		</div>
+	);
+}
+
 // ─── Versions ───
 /**
  * What this machine is running, and whether it is current — for both halves of
@@ -475,6 +597,8 @@ interface ServerInfoProps {
 	herdrUpdate?: HerdrUpdateStatus;
 	/** This server's own version and whether it is the published one. */
 	hrdleUpdate?: HrdleUpdateStatus;
+	/** herdr agent integrations that are outdated, or missing for an installed agent. */
+	herdrIntegrations?: HerdrIntegrationIssue[];
 	/** Offer the apply button — local server only; the endpoint restarts this host's herdr. */
 	allowHerdrApply?: boolean;
 	/** Re-poll after an apply so the warning clears once the server is current. */
@@ -512,6 +636,7 @@ export function ServerInfo({
 	hideThroughput = false,
 	herdrUpdate,
 	hrdleUpdate,
+	herdrIntegrations,
 	allowHerdrApply = false,
 	onHerdrApplied,
 }: ServerInfoProps) {
@@ -572,6 +697,14 @@ export function ServerInfo({
 			{(herdrUpdate?.restartNeeded || herdrUpdate?.updateAvailable) && (
 				<HerdrUpdateNotice
 					status={herdrUpdate}
+					allowApply={allowHerdrApply}
+					onApplied={onHerdrApplied}
+				/>
+			)}
+
+			{herdrIntegrations && herdrIntegrations.length > 0 && (
+				<HerdrIntegrationNotice
+					issues={herdrIntegrations}
 					allowApply={allowHerdrApply}
 					onApplied={onHerdrApplied}
 				/>

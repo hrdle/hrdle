@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { herdrUpdateInProgress, lastHerdrApplyError } from '../services/herdr-update';
 import { herdrUpdateService, invalidateDashboardCache } from './dashboard';
 import { broadcastToMuxClients } from './mux/connections';
+import { installIntegrationIssues } from '../services/herdr-integrations';
 
 export const herdr = new Hono();
 
@@ -43,3 +44,15 @@ herdr.post('/apply-update', (c) => {
 herdr.get('/apply-status', (c) =>
   c.json({ applying: herdrUpdateInProgress(), error: lastHerdrApplyError() ?? null }),
 );
+
+/**
+ * Bring this machine's outdated or missing agent integrations up to date.
+ * Driven by the dashboard's button, like `/apply-update`. Unlike it, nothing
+ * restarts: installing only rewrites the agents' own hook and plugin files.
+ */
+herdr.post('/integrations/install', async (c) => {
+  const result = await installIntegrationIssues();
+  for (const f of result.failed) console.error(`[herdr-integrations] ${f.target}: ${f.error}`);
+  invalidateDashboardCache();
+  return c.json(result);
+});

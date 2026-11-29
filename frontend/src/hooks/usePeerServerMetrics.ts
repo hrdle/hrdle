@@ -10,6 +10,7 @@ interface PeerServerMetrics {
 	connectedClients?: number;
 	herdrUpdate?: DashboardResponse["herdrUpdate"];
 	hrdleUpdate?: DashboardResponse["hrdleUpdate"];
+	herdrIntegrations?: DashboardResponse["herdrIntegrations"];
 }
 
 interface UsePeerServerMetricsReturn extends PeerServerMetrics {
@@ -46,6 +47,7 @@ export function usePeerServerMetrics(
 				connectedClients: data.connectedClients,
 				herdrUpdate: data.herdrUpdate,
 				hrdleUpdate: data.hrdleUpdate,
+				herdrIntegrations: data.herdrIntegrations,
 			});
 			setError(null);
 		} catch (err) {
