@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.243] - 2026-11-29
+
+### Added
+- The dashboard warns when herdr's agent integrations are out of date, or
+  missing for an agent the machine has. These are what tell herdr which
+  conversation an agent is in, so a stale one can leave the chat or a
+  resume unable to find it. On this machine's card, one button updates
+  them all; other machines' cards show the command to run there.
+
 ## [0.3.242] - 2026-11-29
 
 ### Added
