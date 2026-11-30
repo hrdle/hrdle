@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.250] - 2026-11-30
+
+### Fixed
+- Automatic updates on macOS no longer stop after the first update. macOS
+  refused to start the daily update job once the hrdle binary had been
+  replaced, and nothing was written to the update log. The server now
+  registers the job again after each update. A Mac already stuck needs one
+  manual `hrdle update` to pick this up.
+
 ## [0.3.249] - 2026-11-30
 
 ### Fixed
