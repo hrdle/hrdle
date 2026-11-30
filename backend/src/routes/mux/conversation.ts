@@ -2,6 +2,7 @@ import type { ServerWebSocket } from 'bun';
 import { ConversationWatcher } from '../../services/conversation-watcher';
 import { HerdrService, findSessionByAddress } from '../../services/herdr';
 import type { ConversationMessage } from '../../../../shared/types';
+import { externalizeImages } from '../../services/conversation-images';
 import { activeMuxConnections, type MuxData } from './connections';
 
 const herdrService = new HerdrService();
@@ -78,7 +79,7 @@ export async function handleSubscribeConversation(
   });
   watcher.onUpdate((newMessages) => {
     try {
-      ws.send(JSON.stringify({ type: 'conversation-update', sessionId, agentSessionId, messages: newMessages }));
+      ws.send(JSON.stringify({ type: 'conversation-update', sessionId, agentSessionId, messages: externalizeImages(newMessages) }));
     } catch { /* disconnected */ }
   });
 
@@ -95,7 +96,7 @@ export async function handleSubscribeConversation(
       type: 'initial-conversation',
       sessionId,
       agentSessionId,
-      messages: initialMessages,
+      messages: externalizeImages(initialMessages),
     }));
   } catch { /* disconnected */ }
 }

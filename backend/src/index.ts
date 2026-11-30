@@ -164,6 +164,30 @@ app.get('/api/images/:filename', async (c) => {
   }
 });
 
+// A peer's conversation image, relayed so the browser asks only this server,
+// as it does for the rest of a peer's chat. Unauthenticated like the route
+// above: an <img> carries no token, and the name is a content hash.
+app.get('/api/images/peer/:peerId/:filename', async (c) => {
+  const { listPeers } = await import('./services/peer-registry');
+  const { peerFetch } = await import('./services/peer-auth');
+  const filename = c.req.param('filename');
+  if (!/^[\w\-.]+\.(png|jpg|jpeg|gif|webp)$/i.test(filename)) return c.json({ error: 'Invalid filename' }, 400);
+  const peer = (await listPeers()).find((p) => p.id === c.req.param('peerId'));
+  if (!peer) return c.json({ error: 'Peer not found' }, 404);
+  try {
+    const res = await peerFetch(peer.id, peer.url, peer.wsToken, `/api/images/${encodeURIComponent(filename)}`);
+    if (!res.ok) return c.json({ error: `HTTP ${res.status}` }, res.status === 404 ? 404 : 502);
+    return new Response(await res.arrayBuffer(), {
+      headers: {
+        'Content-Type': res.headers.get('Content-Type') ?? 'application/octet-stream',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  } catch {
+    return c.json({ error: 'Peer unreachable' }, 502);
+  }
+});
+
 // Protected API routes (require auth if password is set)
 app.use('/api/logs/*', conditionalAuthMiddleware);
 app.use('/api/sessions/*', conditionalAuthMiddleware);

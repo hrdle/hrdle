@@ -1150,7 +1150,10 @@ export interface ToolUseInfo {
 
 export interface ToolResultImage {
   mediaType: string;
-  data: string;
+  /** Base64. Absent once the image has been written out as `filename`. */
+  data?: string;
+  /** A file served from `/api/images` on the server the conversation is on. */
+  filename?: string;
 }
 
 export interface ToolResultInfo {
