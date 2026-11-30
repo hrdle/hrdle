@@ -13,6 +13,7 @@ import { peers } from './routes/peers';
 import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { migrateSessionIds } from './services/session-id-migration';
 import { startPaneStatusClock } from './services/pane-status-since';
+import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
 import { herdr } from './routes/herdr';
 import { agents } from './routes/agents';
 import { glasses } from './routes/glasses';
@@ -385,6 +386,7 @@ console.log(`herdr ${herdrPong.version ?? '?'} (protocol ${herdrPong.protocol ??
 // awaited: nothing about serving depends on it.
 void migrateSessionIds();
 startPaneStatusClock();
+scheduleUpdateJobReregistration();
 if (herdrPong.protocol !== undefined && herdrPong.protocol !== HERDR_TESTED_PROTOCOL) {
   console.warn(
     `warning: herdr protocol ${herdrPong.protocol} differs from the tested protocol ${HERDR_TESTED_PROTOCOL}. ` +
