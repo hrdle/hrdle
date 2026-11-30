@@ -21,10 +21,12 @@ import {
 	Wrench,
 } from "lucide-react";
 import {
+	createContext,
 	lazy,
 	memo,
 	Suspense,
 	useCallback,
+	useContext,
 	useEffect,
 	useMemo,
 	useRef,
@@ -38,6 +40,7 @@ import type {
 	ToolResultInfo,
 	ToolUseInfo,
 } from "../../../shared/types";
+import { toolImageSrc } from "../utils/tool-image-src";
 import { prepareMath } from "../utils/math-content";
 import { TMP_PATHS } from "../../../shared/identity";
 import { agentBadge } from "../utils/agentDisplay";
@@ -90,6 +93,13 @@ function processImageReferences(content: string): string {
 		(_, filename) => `![Screenshot](${API_BASE}/api/images/${filename})`,
 	);
 }
+
+/**
+ * Which server's `/api/images` a tool image named by `filename` lives on. A
+ * peer's goes through this server's relay, like the rest of its chat.
+ */
+const ImagePeerContext = createContext<string | undefined>(undefined);
+
 
 // A server older than the `summary` flag marks nothing, and Claude Code puts
 // tags ahead of this sentence, so it is looked for near the start.
@@ -461,6 +471,7 @@ function ToolResultBody({
 	const preview = isLong
 		? `${result.output.substring(0, maxPreview)}...`
 		: result.output;
+	const imagePeerId = useContext(ImagePeerContext);
 	const hasImages = !!result.images && result.images.length > 0;
 	const hasOutput = result.output.length > 0;
 	// An error is a message, not a listing: colouring it as source would only
@@ -491,7 +502,8 @@ function ToolResultBody({
 			{hasImages && (
 				<div className="flex flex-wrap gap-2">
 					{result.images?.map((img, i) => {
-						const src = `data:${img.mediaType};base64,${img.data}`;
+						const src = toolImageSrc(img, imagePeerId, API_BASE);
+						if (!src) return null;
 						return (
 							<img
 								// biome-ignore lint/suspicious/noArrayIndexKey: images array is render-only, order-stable
@@ -840,6 +852,8 @@ interface ConversationViewerProps {
 	inline?: boolean; // If true, render inline instead of fullscreen modal
 	/** Agent that produced these messages. Switches the assistant label. */
 	agent?: string;
+	/** The peer the conversation is on, for the images it names. */
+	peerId?: string;
 }
 
 export function ConversationViewer({
@@ -859,6 +873,7 @@ export function ConversationViewer({
 	onRefresh,
 	inline = false,
 	agent,
+	peerId,
 }: ConversationViewerProps) {
 	const { t } = useTranslation();
 	const parentRef = useRef<HTMLDivElement>(null);
@@ -1028,6 +1043,7 @@ export function ConversationViewer({
 		: "fixed inset-0 z-50 flex flex-col bg-cv-bg";
 
 	return (
+		<ImagePeerContext.Provider value={peerId}>
 		<div className={containerClass}>
 			{/* Floating font-size controls (bottom-left) — only visible when the
           user is actively changing the size (via pinch / button) or hovering
@@ -1258,5 +1274,6 @@ export function ConversationViewer({
 				</div>
 			)}
 		</div>
+		</ImagePeerContext.Provider>
 	);
 }

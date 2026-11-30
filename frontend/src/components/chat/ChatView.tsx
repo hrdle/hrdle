@@ -192,6 +192,7 @@ export function ChatView({
 				pendingPrompt={pendingPrompt}
 				inline
 				agent={agent}
+				peerId={peerId}
 			/>
 		);
 	}
