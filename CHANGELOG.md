@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.249] - 2026-11-30
+
+### Fixed
+- The chat no longer comes up empty on a phone after a while away. A long
+  conversation with many images an agent had looked at was sent in one
+  piece of tens of megabytes, which a phone on mobile data never finished
+  receiving. Images now load separately, as they come into view. For a
+  session on another machine, that machine needs this version too.
+
 ## [0.3.248] - 2026-11-29
 
 ### Fixed
