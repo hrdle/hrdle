@@ -332,7 +332,7 @@ function SessionItem({
 						<h3 className="text-[15px] font-medium truncate flex-1 tracking-[-0.01em] text-zinc-500">
 							{displayTitle}
 						</h3>
-						<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-500/15 text-zinc-500">
+						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-500/15 text-zinc-500">
 							{t("session.lost", "Lost")}
 						</span>
 					</div>
@@ -343,7 +343,7 @@ function SessionItem({
 					)}
 					{agentLabel && (
 						<div className="mb-2 flex items-center gap-2 text-[11px] text-zinc-500">
-							<span className="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-zinc-500/15 text-zinc-500">
+							<span className="inline-flex items-center shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium bg-zinc-500/15 text-zinc-500">
 								{agentLabel}
 							</span>
 						</div>
@@ -401,7 +401,7 @@ function SessionItem({
 				{/* Top row: title + path + status badges */}
 				<div className="flex items-baseline gap-2 mb-1 min-w-0">
 					<h3
-						className={`text-[15px] font-medium truncate shrink-0 max-w-[55%] tracking-[-0.01em] ${
+						className={`text-[15px] font-medium truncate min-w-0 max-w-[55%] tracking-[-0.01em] ${
 							isLive
 								? "text-white"
 								: supportsConversationMetadata
@@ -419,12 +419,12 @@ function SessionItem({
 
 					{/* Status badge - pill style */}
 					{isWaiting && hasWaitingTool ? (
-						<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-400">
+						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-400">
 							<span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
 							{waitingLabel}
 						</span>
 					) : cardIndicator === "processing" ? (
-						<span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/15 text-blue-400">
+						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/15 text-blue-400">
 							<span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
 							{t("session.processing")}
 						</span>
@@ -434,7 +434,7 @@ function SessionItem({
 							onClick={handleResume}
 							onMouseDown={(e) => e.stopPropagation()}
 							onTouchStart={(e) => e.stopPropagation()}
-							className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
+							className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
 						>
 							<Play className="w-3 h-3" />
 							{t("session.resume")}
@@ -443,14 +443,14 @@ function SessionItem({
 
 					{/* Secondary badge: pane count (only if > 1) */}
 					{extSession.panes && extSession.panes.length > 1 && (
-						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 text-cyan-400 bg-cyan-500/15">
+						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-cyan-400 bg-cyan-500/15">
 							{t("session.panes", { count: extSession.panes.length })}
 						</span>
 					)}
 
 					{/* Secondary badge: tab count (only if the workspace has > 1 tab) */}
 					{extSession.tabs && extSession.tabs.length > 1 && (
-						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 text-violet-300 bg-violet-500/15">
+						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-violet-300 bg-violet-500/15">
 							{t("session.tabsCount", { count: extSession.tabs.length })}
 						</span>
 					)}
@@ -487,7 +487,7 @@ function SessionItem({
 					<div className="mt-1.5 flex items-center gap-3 flex-wrap text-[11px] text-zinc-500">
 						{peerBadge && (
 							<span
-								className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-medium"
+								className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium"
 								style={{
 									backgroundColor: `${peerBadge.color}26`,
 									color: peerBadge.color,
@@ -501,7 +501,7 @@ function SessionItem({
 							</span>
 						)}
 						{!isMultiWorkspace && agentLabel && (
-							<span className="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-zinc-500/15 text-zinc-400">
+							<span className="inline-flex items-center shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium bg-zinc-500/15 text-zinc-400">
 								{agentLabel}
 								{extSession.metrics?.model && (
 									<span
