@@ -2,7 +2,9 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type SessionResponse, type SessionTheme } from "../../../../shared/types";
+import { type PaneInfo, type SessionResponse, type SessionTheme } from "../../../../shared/types";
+import { herdrPaneId } from "../../utils/herdr-ids";
+import { HerdrIdRow } from "./HerdrIdRow";
 
 // Theme color mapping
 const THEME_COLORS: Record<SessionTheme, { border: string; bg: string }> = {
@@ -41,7 +43,7 @@ export function SessionMenuDialog({
 	onDelete,
 	onCancel,
 }: {
-	session: SessionResponse;
+	session: SessionResponse & { panes?: PaneInfo[] };
 	onChangeTheme: (theme: SessionTheme | null) => void;
 	onChangeTitle?: (title: string) => void;
 	onChangeSttPrompt?: (prompt: string | null) => void;
@@ -106,6 +108,18 @@ export function SessionMenuDialog({
 				onClick={(e) => e.stopPropagation()}
 			>
 				<h3 className="text-lg font-bold text-th-text mb-3">{session.name}</h3>
+
+				{/* A one-pane workspace has no pane rows to long-press, so its pane
+				    id is offered here. */}
+				<div className="mb-4 flex flex-col gap-1.5">
+					<HerdrIdRow label={t("session.herdrWorkspaceId")} id={session.id} />
+					{session.panes?.length === 1 && (
+						<HerdrIdRow
+							label={t("session.herdrPaneId")}
+							id={herdrPaneId(session.id, session.panes[0].paneId)}
+						/>
+					)}
+				</div>
 
 				{/* Color picker */}
 				<div className="mb-4">

@@ -26,6 +26,8 @@ import {
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
 import { SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
+import { HerdrIdRow } from "./workspace-list/HerdrIdRow";
+import { herdrPaneId } from "../utils/herdr-ids";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -69,19 +71,21 @@ export function WorkspaceList({
 	const serverReachable = useServerReachable();
 	const { fetchConversation } = useSessionHistory();
 
-	const [sessionForMenu, setSessionForMenu] = useState<SessionResponse | null>(
+	const [sessionForMenu, setSessionForMenu] = useState<ExtendedSessionResponse | null>(
 		null,
 	);
-	const [paneToClose, setPaneToClose] = useState<{
+	const [paneMenu, setPaneMenu] = useState<{
 		sessionId: string;
 		paneId: string;
+		herdrId: string;
 		name: string;
 	} | null>(null);
 	const [closePaneError, setClosePaneError] = useState<string | null>(null);
-	const [tabToClose, setTabToClose] = useState<{
+	const [tabMenu, setTabMenu] = useState<{
 		sessionId: string;
 		tabId: string;
 		label: string;
+		canClose: boolean;
 	} | null>(null);
 	const [showCreateModal, setShowCreateModal] = useState(false);
 	const [activeTab, setActiveTab] = useState<"sessions" | "history">(
@@ -511,7 +515,7 @@ export function WorkspaceList({
 		setSessionForMenu(null);
 	};
 
-	const handleShowMenu = (session: SessionResponse) => {
+	const handleShowMenu = (session: ExtendedSessionResponse) => {
 		setSessionForMenu(session);
 	};
 
@@ -859,10 +863,11 @@ export function WorkspaceList({
 															}
 															onShowConversation={handleShowConversation}
 															onPaneAction={handlePaneAction}
-															onClosePane={(sid, pid, name) =>
-																setPaneToClose({
-																	sessionId: sid,
-																	paneId: pid,
+															onPaneMenu={(s, pane, name) =>
+																setPaneMenu({
+																	sessionId: s.id,
+																	paneId: pane.paneId,
+																	herdrId: herdrPaneId(s.id, pane.paneId),
 																	name,
 																})
 															}
@@ -870,11 +875,12 @@ export function WorkspaceList({
 																handleTabAction(s.id, "select", tabId)
 															}
 															onCreateTab={(s) => handleTabAction(s.id, "create")}
-															onCloseTab={(s, tabId, label) =>
-																setTabToClose({
+															onTabMenu={(s, tab, canClose) =>
+																setTabMenu({
 																	sessionId: s.id,
-																	tabId,
-																	label,
+																	tabId: tab.id,
+																	label: tab.label,
+																	canClose,
 																})
 															}
 														/>
@@ -928,11 +934,11 @@ export function WorkspaceList({
 			</div>
 
 			{/* Pane close confirmation dialog */}
-			{paneToClose && (
+			{paneMenu && (
 				<div
 					className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] animate-backdrop-in"
 					onClick={() => {
-						setPaneToClose(null);
+						setPaneMenu(null);
 						setClosePaneError(null);
 					}}
 				>
@@ -940,12 +946,12 @@ export function WorkspaceList({
 						className="bg-th-surface rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl animate-modal-in"
 						onClick={(e) => e.stopPropagation()}
 					>
-						<h3 className="text-lg font-bold text-th-text mb-2">
-							{t("session.closePaneTitle")}
+						<h3 className="text-lg font-bold text-th-text mb-3 truncate">
+							{paneMenu.name}
 						</h3>
-						<p className="text-th-text-secondary mb-4">
-							{t("session.closePaneBody", { name: paneToClose.name })}
-						</p>
+						<div className="mb-4">
+							<HerdrIdRow label={t("session.herdrPaneId")} id={paneMenu.herdrId} />
+						</div>
 						{closePaneError && (
 							<p
 								role="alert"
@@ -958,7 +964,7 @@ export function WorkspaceList({
 							<button
 								type="button"
 								onClick={() => {
-									setPaneToClose(null);
+									setPaneMenu(null);
 									setClosePaneError(null);
 								}}
 								className="px-4 py-2 bg-th-surface-active hover:bg-th-surface-hover rounded font-medium transition-colors text-th-text"
@@ -973,18 +979,18 @@ export function WorkspaceList({
 									// peer's session silently fails (or, on id collision,
 									// closes the wrong pane).
 									const session = sessions.find(
-										(s) => s.id === paneToClose.sessionId,
+										(s) => s.id === paneMenu.sessionId,
 									);
 									let failure: string | null = null;
 									try {
 										const res = await sessionFetch(
 											session,
 											peers,
-											`/api/workspaces/${encodeURIComponent(paneToClose.sessionId)}/panes/close`,
+											`/api/workspaces/${encodeURIComponent(paneMenu.sessionId)}/panes/close`,
 											{
 												method: "POST",
 												headers: { "Content-Type": "application/json" },
-												body: JSON.stringify({ paneId: paneToClose.paneId }),
+												body: JSON.stringify({ paneId: paneMenu.paneId }),
 											},
 										);
 										if (!res.ok) {
@@ -1009,11 +1015,11 @@ export function WorkspaceList({
 										return;
 									}
 									setClosePaneError(null);
-									setPaneToClose(null);
+									setPaneMenu(null);
 								}}
 								className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors text-white"
 							>
-								{t("session.closePaneAction")}
+								{t("action.closePane")}
 							</button>
 						</div>
 					</div>
@@ -1021,45 +1027,52 @@ export function WorkspaceList({
 			)}
 
 			{/* Close-tab confirmation (destructive: closes every pane in the tab) */}
-			{tabToClose && (
+			{tabMenu && (
 				<div
 					className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] animate-backdrop-in"
-					onClick={() => setTabToClose(null)}
+					onClick={() => setTabMenu(null)}
 				>
 					<div
 						className="bg-th-surface rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl animate-modal-in"
 						onClick={(e) => e.stopPropagation()}
 					>
-						<h3 className="text-lg font-bold text-th-text mb-2">
-							{t("session.closeTabTitle")}
+						<h3 className="text-lg font-bold text-th-text mb-3 truncate">
+							{/^\d+$/.test(tabMenu.label)
+								? `${t("session.tab")} ${tabMenu.label}`
+								: tabMenu.label}
 						</h3>
-						<p className="text-th-text-secondary mb-4">
-							{t("session.closeTabConfirm", {
-								label: tabToClose.label,
-							})}
-						</p>
+						<div className="mb-4">
+							<HerdrIdRow label={t("session.herdrTabId")} id={tabMenu.tabId} />
+						</div>
+						{tabMenu.canClose && (
+							<p className="text-[13px] text-th-text-muted mb-4">
+								{t("session.closeTabNote")}
+							</p>
+						)}
 						<div className="flex gap-3 justify-end">
 							<button
 								type="button"
-								onClick={() => setTabToClose(null)}
+								onClick={() => setTabMenu(null)}
 								className="px-4 py-2 bg-th-surface-active hover:bg-th-surface-hover rounded font-medium transition-colors text-th-text"
 							>
 								{t("common.cancel")}
 							</button>
-							<button
-								type="button"
-								onClick={async () => {
-									await handleTabAction(
-										tabToClose.sessionId,
-										"close",
-										tabToClose.tabId,
-									);
-									setTabToClose(null);
-								}}
-								className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors text-white"
-							>
-								{t("session.closeTabAction")}
-							</button>
+							{tabMenu.canClose && (
+								<button
+									type="button"
+									onClick={async () => {
+										await handleTabAction(
+											tabMenu.sessionId,
+											"close",
+											tabMenu.tabId,
+										);
+										setTabMenu(null);
+									}}
+									className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors text-white"
+								>
+									{t("session.closeTabTitle")}
+								</button>
+							)}
 						</div>
 					</div>
 				</div>
