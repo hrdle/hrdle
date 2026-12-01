@@ -31,6 +31,7 @@ import { SessionActionBar } from "./SessionActionBar";
 import type { ControlModeConfig } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
+import { useChatTint } from "../hooks/useChatTint";
 
 /**
  * A pane-header control on a touch viewport.
@@ -260,6 +261,7 @@ function TerminalPane({
 					s.id === sessionTarget.id && samePeerId(s.peerId, sessionTarget.peerId),
 			) ?? null)
 		: null;
+	const chatTint = useChatTint(session?.theme);
 	const controlledPaneId = controlModeContext.getControlConfig(paneId)?.paneId;
 	const activeTmuxPane =
 		session?.panes?.find((p) => p.paneId === controlledPaneId) ??
@@ -505,7 +507,7 @@ function TerminalPane({
 	// being read and whether its agent is busy have nowhere else to appear.
 	const mobileChat =
 		isMobile && sessionTarget && conversationAvailable ? (
-			<div className="h-full flex flex-col bg-cv-bg">
+			<div className="h-full flex flex-col bg-cv-bg" style={chatTint}>
 				<div className="flex items-center gap-2 px-3 py-2 border-b border-cv-border shrink-0">
 					<button
 						type="button"
@@ -864,6 +866,7 @@ function TerminalPane({
 			{/* Terminal, conversation, or session selector */}
 			<div className="flex-1 min-h-0">
 				{showConversation && !isMobile && sessionTarget && (
+					<div className="h-full" style={chatTint}>
 					<ChatView
 						sessionId={sessionTarget.id}
 						title={t("conversation.history")}
@@ -879,6 +882,7 @@ function TerminalPane({
 						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
 					/>
+					</div>
 				)}
 				{sessionTarget ? (
 					<div className={showConversation && !isMobile ? "hidden" : "h-full"}>
