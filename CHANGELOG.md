@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.251] - 2026-12-01
+
+### Fixed
+- A workspace card's status badge no longer wraps its label onto two lines
+  on a phone. The badges keep their width and the workspace name is
+  shortened instead.
+
 ## [0.3.250] - 2026-11-30
 
 ### Fixed
