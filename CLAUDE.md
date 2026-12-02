@@ -1151,11 +1151,27 @@ Started through the systemd unit the environment is clean, so **test through the
 service** when the thing under test is session restore. Unset the marker
 otherwise.
 
-### Run `bun install` in a new worktree
+### One worktree per task
 
-The working directories are `git worktree`s sharing one `.git`, and
-`node_modules` is not shared. Without it `hono` fails to resolve and a pile of
-backend tests fail in a way indistinguishable from real damage.
+Each task gets its own `git worktree`, cut from `origin/main` when the task
+starts and removed once its PR is merged. There are no long-lived working
+copies: one kept between tasks drifts behind `main` while nobody is looking,
+and two agents sent into the same one overwrite each other's work. The main
+checkout stays on `main`.
+
+```bash
+git fetch origin
+git worktree add ../hrdle-wt/<topic> -b <type>/<topic> origin/main
+cd ../hrdle-wt/<topic> && bun install
+
+# once the PR is merged, from the main checkout
+git worktree remove ../hrdle-wt/<topic>
+git branch -d <type>/<topic>
+```
+
+**Run `bun install` first.** Worktrees share one `.git` but not
+`node_modules`; without it `hono` fails to resolve and a pile of backend tests
+fail in a way indistinguishable from real damage.
 
 ### Tests must take the data directory from `IDENTITY`
 

@@ -21,8 +21,7 @@ Automated browser testing of Hrdle's terminal features (the herdr backend).
 fuser 3457/tcp 2>/dev/null && echo "Backend OK" || echo "Backend NOT running"
 fuser 5174/tcp 2>/dev/null && echo "Frontend OK" || echo "Frontend NOT running"
 
-# if nothing is running
-cd /home/m0a/repos/hrdle-work-1
+# if nothing is running (from the root of the worktree under test)
 fuser -k -9 3457/tcp 2>/dev/null; fuser -k -9 5174/tcp 2>/dev/null
 sleep 1 && nohup bun run dev > /tmp/hrdle-dev.log 2>&1 &
 sleep 4
@@ -158,5 +157,5 @@ agent-browser close
 ## Log Locations
 
 - Dev server log: `/tmp/hrdle-dev.log`
-- Frontend log (remote): `tail -f logs/frontend.log` (from the hrdle-work-1 dir)
+- Frontend log (remote): `tail -f logs/frontend.log` (from the worktree root)
 - Resize events: `grep '\[Resize\]' /tmp/hrdle-dev.log`
