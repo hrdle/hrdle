@@ -406,7 +406,7 @@ function TodoChecklist({ items }: { items: TodoDisplayItem[] }) {
 				// biome-ignore lint/suspicious/noArrayIndexKey: render-only, order-stable
 				<li key={idx} className="flex items-start gap-2">
 					{item.status === "done" ? (
-						<Check className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500" />
+						<Check className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500 light:text-emerald-700" />
 					) : item.status === "in_progress" ? (
 						<CircleDot className="mt-px h-3.5 w-3.5 shrink-0 text-cv-accent" />
 					) : (
@@ -485,7 +485,7 @@ function ToolResultBody({
 			{hasOutput && (
 				<pre
 					className={`cv-code whitespace-pre-wrap break-all font-mono text-[length:var(--cv-fs-meta,12px)] ${
-						result.isError ? "text-red-400" : "text-cv-text-secondary"
+						result.isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"
 					}`}
 				>
 					{isLong ? (
@@ -581,10 +581,10 @@ function ToolCard({
 					className={`h-3 w-3 shrink-0 text-cv-text-muted transition-transform ${open ? "rotate-90" : ""}`}
 				/>
 				<Icon
-					className={`h-3.5 w-3.5 shrink-0 ${isError ? "text-red-400" : "text-cv-text-muted"}`}
+					className={`h-3.5 w-3.5 shrink-0 ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-muted"}`}
 				/>
 				<span
-					className={`shrink-0 font-medium ${isError ? "text-red-400" : "text-cv-text-secondary"}`}
+					className={`shrink-0 font-medium ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"}`}
 				>
 					{name}
 					{todos ? ` (${done}/${todos.length})` : ""}
@@ -1183,7 +1183,7 @@ export function ConversationViewer({
 			{!inline && resumeError && (
 				<div
 					role="alert"
-					className="shrink-0 border-t border-cv-border bg-red-500/15 px-3 py-2 text-[12px] text-red-400"
+					className="shrink-0 border-t border-cv-border bg-red-500/15 px-3 py-2 text-[12px] text-red-400 light:text-red-700"
 				>
 					{resumeError}
 				</div>

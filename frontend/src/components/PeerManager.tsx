@@ -20,7 +20,7 @@ const COLOR_OPTIONS = [
 function StatusBadge({ peer }: { peer: PeerClientView }) {
 	if (peer.id === LOCAL_PEER_ID) {
 		return (
-			<span className="text-xs px-2 py-0.5 rounded-full bg-emerald-900/40 text-emerald-300 inline-flex items-center gap-1">
+			<span className="text-xs px-2 py-0.5 rounded-full bg-emerald-900/40 light:bg-emerald-500/10 text-emerald-300 light:text-emerald-700 inline-flex items-center gap-1">
 				<Server className="w-3 h-3" /> local
 			</span>
 		);
@@ -28,19 +28,19 @@ function StatusBadge({ peer }: { peer: PeerClientView }) {
 	switch (peer.status) {
 		case "online":
 			return (
-				<span className="text-xs px-2 py-0.5 rounded-full bg-emerald-900/40 text-emerald-300 inline-flex items-center gap-1">
+				<span className="text-xs px-2 py-0.5 rounded-full bg-emerald-900/40 light:bg-emerald-500/10 text-emerald-300 light:text-emerald-700 inline-flex items-center gap-1">
 					<Wifi className="w-3 h-3" /> online
 				</span>
 			);
 		case "offline":
 			return (
-				<span className="text-xs px-2 py-0.5 rounded-full bg-red-900/40 text-red-300 inline-flex items-center gap-1">
+				<span className="text-xs px-2 py-0.5 rounded-full bg-red-900/40 light:bg-red-500/10 text-red-300 light:text-red-700 inline-flex items-center gap-1">
 					<WifiOff className="w-3 h-3" /> offline
 				</span>
 			);
 		case "unauthorized":
 			return (
-				<span className="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 text-amber-300 inline-flex items-center gap-1">
+				<span className="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 light:bg-amber-500/10 text-amber-300 light:text-amber-700 inline-flex items-center gap-1">
 					<AlertTriangle className="w-3 h-3" /> auth required
 				</span>
 			);
@@ -144,7 +144,7 @@ function AddPeerForm({ onSubmit, onCancel, initialNickname, initialUrl }: AddFor
 					))}
 				</div>
 			</div>
-			{error && <div className="text-red-400 text-sm bg-red-900/20 p-2 rounded">{error}</div>}
+			{error && <div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-2 rounded">{error}</div>}
 			<div className="flex gap-2">
 				<button
 					type="submit"
@@ -238,7 +238,7 @@ function EditPeerForm({ peer, onSubmit, onCancel }: EditFormProps) {
 					/>
 				</div>
 			)}
-			{error && <div className="text-red-400 text-sm bg-red-900/20 p-2 rounded">{error}</div>}
+			{error && <div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-2 rounded">{error}</div>}
 			<div className="flex gap-2">
 				<button
 					type="submit"
@@ -372,9 +372,9 @@ export function PeerManager() {
 				</div>
 			</div>
 
-			{error && <div className="text-red-400 text-sm bg-red-900/20 p-3 rounded">{error}</div>}
+			{error && <div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-3 rounded">{error}</div>}
 			{discoverError && (
-				<div className="text-red-400 text-sm bg-red-900/20 p-3 rounded">
+				<div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-3 rounded">
 					Discovery error: {discoverError}
 				</div>
 			)}
@@ -423,7 +423,7 @@ export function PeerManager() {
 												</span>
 											)}
 											{d.alreadyRegistered && (
-												<span className="text-xs px-1.5 py-0.5 rounded bg-emerald-900/40 text-emerald-300 inline-flex items-center gap-1">
+												<span className="text-xs px-1.5 py-0.5 rounded bg-emerald-900/40 light:bg-emerald-500/10 text-emerald-300 light:text-emerald-700 inline-flex items-center gap-1">
 													<CheckCircle2 className="w-3 h-3" /> Registered
 												</span>
 											)}
@@ -486,7 +486,7 @@ export function PeerManager() {
 											{peer.url === "self" ? "(this server)" : peer.url}
 										</div>
 										{peer.errorMessage && (
-											<div className="text-xs text-red-400 mt-0.5">{peer.errorMessage}</div>
+											<div className="text-xs text-red-400 light:text-red-700 mt-0.5">{peer.errorMessage}</div>
 										)}
 									</div>
 									<div className="flex items-center gap-1 shrink-0">
@@ -531,7 +531,7 @@ export function PeerManager() {
 											<button
 												type="button"
 												onClick={() => handleDelete(peer)}
-												className="p-2 rounded hover:bg-red-900/30 text-red-400"
+												className="p-2 rounded hover:bg-red-900/30 text-red-400 light:text-red-700"
 												title="Remove"
 											>
 												<Trash2 className="w-4 h-4" />

@@ -456,29 +456,29 @@ export const FloatingKeyboard = forwardRef<
 		<div
 			ref={containerRef}
 			data-testid="floating-keyboard"
-			className={`fixed ${elevated ? "z-[10002]" : "z-[60]"} border border-white/[0.08] rounded-lg shadow-2xl overflow-hidden`}
+			className={`fixed ${elevated ? "z-[10002]" : "z-[60]"} border border-th-tint/[0.08] rounded-lg shadow-2xl overflow-hidden`}
 			style={{
 				left: position.x,
 				top: position.y,
 				width: 420,
-				backgroundColor: transparent ? "rgba(17, 24, 39, 0.18)" : "#111111",
+				backgroundColor: transparent ? "rgba(17, 24, 39, 0.18)" : "var(--color-surface)",
 				backdropFilter: transparent ? "blur(1px)" : undefined,
 				WebkitBackdropFilter: transparent ? "blur(1px)" : undefined,
 			}}
 		>
 			{/* Header - drag handle with segmented control */}
 			<div
-				className={`flex items-center justify-between px-3 py-1.5 border-b border-white/[0.06] cursor-move select-none`}
+				className={`flex items-center justify-between px-3 py-1.5 border-b border-th-tint/[0.06] cursor-move select-none`}
 				onMouseDown={handleDragStart}
 				onTouchStart={handleDragStart}
 			>
 				<div className="flex items-center gap-2">
 					<div className="flex items-center gap-0.5">
-						<div className="w-1 h-3 bg-zinc-700 rounded-full" />
-						<div className="w-1 h-3 bg-zinc-700 rounded-full" />
+						<div className="w-1 h-3 bg-th-surface-active rounded-full" />
+						<div className="w-1 h-3 bg-th-surface-active rounded-full" />
 					</div>
 					<div
-						className="inline-flex bg-white/[0.04] rounded p-0.5 ml-1"
+						className="inline-flex bg-th-tint/[0.04] rounded p-0.5 ml-1"
 						onMouseDown={(e) => e.stopPropagation()}
 						onTouchStart={(e) => e.stopPropagation()}
 					>
@@ -487,8 +487,8 @@ export const FloatingKeyboard = forwardRef<
 							onClick={handleSwitchToKeyboard}
 							className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
 								inputMode === "keyboard"
-									? "bg-white/[0.08] text-zinc-300"
-									: "text-zinc-600"
+									? "bg-th-tint/[0.08] text-th-text-soft"
+									: "text-th-text-faint"
 							}`}
 						>
 							Keyboard
@@ -498,8 +498,8 @@ export const FloatingKeyboard = forwardRef<
 							onClick={handleModeSwitch}
 							className={`px-2 py-0.5 text-[10px] rounded font-medium transition-colors ${
 								inputMode === "input"
-									? "bg-white/[0.08] text-zinc-300"
-									: "text-zinc-600"
+									? "bg-th-tint/[0.08] text-th-text-soft"
+									: "text-th-text-faint"
 							}`}
 						>
 							Input
@@ -511,7 +511,7 @@ export const FloatingKeyboard = forwardRef<
 					<button
 						type="button"
 						onClick={toggleTransparent}
-						className={`p-1.5 ${transparent ? "text-blue-400" : "text-zinc-600"} hover:text-zinc-400 rounded transition-colors`}
+						className={`p-1.5 ${transparent ? "text-blue-400 light:text-blue-700" : "text-th-text-faint"} hover:text-th-text-secondary rounded transition-colors`}
 						onMouseDown={(e) => e.stopPropagation()}
 						onTouchStart={(e) => e.stopPropagation()}
 					>
@@ -524,7 +524,7 @@ export const FloatingKeyboard = forwardRef<
 					<button
 						type="button"
 						onClick={toggleMinimize}
-						className="p-1.5 text-zinc-600 hover:text-zinc-400 rounded transition-colors"
+						className="p-1.5 text-th-text-faint hover:text-th-text-secondary rounded transition-colors"
 						onMouseDown={(e) => e.stopPropagation()}
 						onTouchStart={(e) => e.stopPropagation()}
 					>
@@ -533,7 +533,7 @@ export const FloatingKeyboard = forwardRef<
 					<button
 						type="button"
 						onClick={onClose}
-						className="p-1.5 text-zinc-600 hover:text-zinc-400 rounded transition-colors"
+						className="p-1.5 text-th-text-faint hover:text-th-text-secondary rounded transition-colors"
 						onMouseDown={(e) => e.stopPropagation()}
 						onTouchStart={(e) => e.stopPropagation()}
 					>
@@ -556,7 +556,7 @@ export const FloatingKeyboard = forwardRef<
 					<div className="p-2.5">
 						{/* History dropdown */}
 						{showHistory && historyRef.current.length > 0 && (
-							<div className="max-h-28 overflow-y-auto border border-white/[0.06] rounded-md bg-[#0a0a0a] mb-2">
+							<div className="max-h-28 overflow-y-auto border border-th-tint/[0.06] rounded-md bg-th-bg mb-2">
 								{historyRef.current.map((item, i) => (
 									<button
 										type="button"
@@ -567,7 +567,7 @@ export const FloatingKeyboard = forwardRef<
 											setShowHistory(false);
 											inputRef.current?.focus();
 										}}
-										className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:bg-white/[0.06] border-b border-white/[0.04] last:border-b-0 truncate transition-colors"
+										className="w-full text-left px-3 py-2 text-[12px] text-th-text-soft hover:bg-th-tint/[0.06] border-b border-th-tint/[0.04] last:border-b-0 truncate transition-colors"
 									>
 										{item}
 									</button>
@@ -589,7 +589,7 @@ export const FloatingKeyboard = forwardRef<
 							spellCheck={false}
 							placeholder="Enter twice to send"
 							rows={Math.min(Math.max(inputValue.split("\n").length, 1), 5)}
-							className="w-full px-3 py-2 bg-[#0a0a0a] border border-white/[0.08] rounded-md text-[13px] text-white placeholder:text-zinc-700 focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
+							className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
 							style={{ fontSize: "16px" }}
 						/>
 
@@ -613,7 +613,7 @@ export const FloatingKeyboard = forwardRef<
 								className={`h-9 w-9 flex items-center justify-center rounded-md transition-colors ${
 									showHistory
 										? "bg-blue-600 text-white"
-										: "bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+										: "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 								}`}
 							>
 								<Clock className="w-4 h-4" />
@@ -622,7 +622,7 @@ export const FloatingKeyboard = forwardRef<
 								<button
 									type="button"
 									onClick={onFilePicker}
-									className="h-9 w-9 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+									className="h-9 w-9 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 									data-onboarding="image-upload"
 								>
 									<FileText className="w-4 h-4" />
@@ -635,7 +635,7 @@ export const FloatingKeyboard = forwardRef<
 										setInputValue("");
 										inputRef.current?.focus();
 									}}
-									className="h-9 w-9 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-500 active:bg-white/[0.1]"
+									className="h-9 w-9 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-muted active:bg-th-tint/[0.1]"
 								>
 									<X className="w-4 h-4" />
 								</button>
@@ -647,28 +647,28 @@ export const FloatingKeyboard = forwardRef<
 							<button
 								type="button"
 								onClick={() => onSend("\x1b[D")}
-								className="h-9 w-9 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+								className="h-9 w-9 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 							>
 								<ChevronLeft className="w-4 h-4" />
 							</button>
 							<button
 								type="button"
 								onClick={() => onSend("\x1b[A")}
-								className="h-9 w-9 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+								className="h-9 w-9 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 							>
 								<ChevronUp className="w-4 h-4" />
 							</button>
 							<button
 								type="button"
 								onClick={() => onSend("\x1b[B")}
-								className="h-9 w-9 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+								className="h-9 w-9 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 							>
 								<ChevronDown className="w-4 h-4" />
 							</button>
 							<button
 								type="button"
 								onClick={() => onSend("\x1b[C")}
-								className="h-9 w-9 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+								className="h-9 w-9 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 							>
 								<ChevronRight className="w-4 h-4" />
 							</button>

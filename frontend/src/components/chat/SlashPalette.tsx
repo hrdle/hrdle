@@ -123,7 +123,7 @@ export function SlashPalette({ entries, active, onPick, onHover }: SlashPaletteP
 					}`}
 				>
 					<span className="flex items-center gap-2">
-						<span className="text-[#e8957a] text-[15px]">/{entry.name}</span>
+						<span className="text-[#e8957a] light:text-cv-accent text-[15px]">/{entry.name}</span>
 						{entry.kind !== "builtin" && (
 							<span className="rounded border border-cv-border px-1.5 text-[10px] text-cv-text-secondary">
 								{t(entry.kind === "skill" ? "conversation.slashSkill" : "conversation.slashCommand")}

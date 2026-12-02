@@ -53,7 +53,7 @@ export function LoginForm({ onLogin, isLoading, error }: LoginFormProps) {
 					</div>
 
 					{error && (
-						<div className="text-red-400 text-sm bg-red-900/20 p-3 rounded-md">
+						<div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-3 rounded-md">
 							{error}
 						</div>
 					)}

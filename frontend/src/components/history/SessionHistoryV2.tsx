@@ -259,7 +259,7 @@ export function SessionHistoryV2({
 
 	if (error) {
 		return (
-			<div className="bg-cv-bg p-6 text-center text-sm text-red-400">
+			<div className="bg-cv-bg p-6 text-center text-sm text-red-400 light:text-red-700">
 				{t("common.error")}: {error}
 			</div>
 		);
@@ -358,12 +358,12 @@ export function SessionHistoryV2({
 					</div>
 
 					{resumeError && (
-						<div className="mx-4 mt-2 flex shrink-0 items-center justify-between rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-400">
+						<div className="mx-4 mt-2 flex shrink-0 items-center justify-between rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-400 light:text-red-700">
 							<span>{resumeError}</span>
 							<button
 								type="button"
 								onClick={dismissError}
-								className="ml-2 text-red-400 hover:opacity-70"
+								className="ml-2 text-red-400 light:text-red-700 hover:opacity-70"
 							>
 								×
 							</button>
