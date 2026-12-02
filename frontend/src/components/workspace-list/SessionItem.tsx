@@ -59,6 +59,7 @@ export function SortableSessionItem({
 		<div
 			ref={setNodeRef}
 			style={style}
+			className="border-b border-th-border-dim"
 			data-onboarding={index === 0 ? "session-item" : undefined}
 		>
 			<div className="flex items-stretch">

@@ -12,7 +12,7 @@ type TerminalColors = { background: string; foreground: string };
  * below stays Latte's, which is built to be read on a light ground.
  */
 const TERMINAL_BASE: Record<ColorMode, TerminalColors> = {
-	dark: { background: "#1a1a1a", foreground: "#efefef" },
+	dark: { background: "#1f1e1c", foreground: "#f0efea" },
 	light: { background: "#faf9f5", foreground: "#4c4f69" },
 };
 
