@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.253] - 2026-12-02
+
+### Fixed
+- Light mode now covers the whole app. The workspace list and board, the
+  phone's bottom bar, the desktop and tablet headers, the dashboard, the file
+  screens, the keyboards, history and server settings stayed dark in light
+  mode, and the dashboard's headings were black on black. They now follow
+  the theme. Dark mode looks as before.
+- Code shown in the file viewer is readable in light mode; its colors were
+  made for a black background.
+
+### Added
+- When an answer to a waiting question is refused because the question
+  changed, the server log now says what changed, to track down refusals
+  seen on permission prompts answered from the chat.
+
 ## [0.3.252] - 2026-12-02
 
 ### Added
