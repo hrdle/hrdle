@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.258] - 2026-12-03
+
+### Added
+- A settings screen, opened from a gear in the session list's header: full
+  screen on a phone, a panel beside the list on a tablet or desktop. Theme,
+  language, UI scale, chat text size, showing the tutorial again, clearing
+  the cache and the version moved there from the foot of the dashboard.
+
+### Fixed
+- A question or permission prompt on a Claude pane now shows in the chat even
+  when herdr reports the pane as idle rather than waiting, which happened for
+  most of a multi-question prompt. A question dismissed with Esc also stops
+  showing the pane as waiting within a couple of seconds.
+
 ## [0.3.257] - 2026-12-03
 
 ### Fixed
