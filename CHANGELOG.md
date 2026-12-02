@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.255] - 2026-12-03
+
+### Changed
+- Dark mode uses the same warm tones as the chat view, so the session list,
+  dashboard, headers and terminal no longer look cold next to a
+  conversation. A session with no color gets a terminal background in the
+  same tone.
+- Session cards in the list are separated by a faint line.
+
 ## [0.3.254] - 2026-12-02
 
 ### Fixed
