@@ -21,13 +21,13 @@ the testing group, nor the store listing.
 
 2. **Build**:
    ```bash
-   cd <repo>/glasses      # e.g. /home/m0a/repos/hrdle-work-1/glasses
+   cd <worktree>/glasses
    bun run build
    ```
    - The root is a bun workspace, so use `bun run build` rather than
      `npm run build`
-   - There are several worktrees (hrdle-work-1/2/3) — use the `glasses/` of the
-     repository you are working in
+   - Each task has its own worktree — use the `glasses/` of the one you are
+     working in
 
 3. **Pack the ehpk**:
    ```bash

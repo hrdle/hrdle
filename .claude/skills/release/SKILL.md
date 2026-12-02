@@ -7,10 +7,9 @@ description: Run the Hrdle release procedure - version bump, release PR, tag pus
 
 ## Release Workflow
 
-1. **Confirm you are current**: `git fetch origin`, and check the current branch
-   sits directly on top of origin/main
-2. **Create the release branch**: `git checkout -b release/vX.X.X` (never push a
-   working branch such as `work-1` directly)
+1. **Confirm you are current**: `git fetch origin`
+2. **Create the release branch** from origin/main, never from a task branch:
+   `git checkout -b release/vX.X.X origin/main`
 3. **Update CHANGELOG.md**: add the new version's entry at the top
    (Added/Fixed/Changed sections)
 4. **Bump the version**: increment the `version` field in the root
@@ -50,9 +49,9 @@ description: Run the Hrdle release procedure - version bump, release PR, tag pus
 10. **Wait for CI**: `gh run list --repo hrdle/hrdle --limit 3`. CI builds the
     binaries, so `bun run build:binary` locally is **never** needed
 11. **Update production**: run `hrdle update`
-12. **Clean up the branch**: return to this worktree's branch (`work-2`, for
-    example) and bring it current with `git merge --ff-only origin/main`. Do not
-    hardcode another worktree's branch name such as `work-1`.
+12. **Clean up**: delete the release branch (`git branch -d release/vX.X.X`,
+    after leaving it). If the release shipped a task's own worktree, remove that
+    worktree and its branch too (see "One worktree per task" in `CLAUDE.md`)
 
 ## Important Rules
 
