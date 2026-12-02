@@ -17,6 +17,7 @@ import { pushSessionsNow } from './mux/sessions-push';
 import { forwardToPeer, parsePeerSessionId, peerSessionPath } from '../services/peer-sessions';
 import { detectPaneState, stripAnsi, type DetectedPaneState } from '../services/pane-state';
 import { executeAnswer, planAnswer, publicRead, readStructuredQuestion, SETTLE_MS, type PaneSnapshot } from '../services/pane-question';
+import { explainMismatch, rememberServedQuestion } from '../services/question-mismatch';
 
 /**
  * Capture a pane viewport for peer-dialog tooling (hrdle send --wait, peek).
@@ -376,7 +377,9 @@ panes.get('/:id/panes/:paneId/question', async (c) => {
   }
   const got = await questionSnapshot(id, paneId);
   if ('error' in got) return c.json({ error: got.error }, got.status);
-  return c.json(publicRead(await readStructuredQuestion(got.snapshot)));
+  const read = await readStructuredQuestion(got.snapshot);
+  if (read.status === 'question') rememberServedQuestion(`${id}:${paneId}`, read.question);
+  return c.json(publicRead(read));
 });
 
 const AnswerBodySchema = z.object({
@@ -411,7 +414,14 @@ panes.post('/:id/panes/:paneId/answer', async (c) => {
   // is checked against the pane as it is now.
   const read = await readStructuredQuestion(got.snapshot);
   const plan = planAnswer(read, parsed.data);
-  if (!plan.ok) return c.json({ error: plan.error, current: publicRead(read) }, plan.status);
+  if (!plan.ok) {
+    if (read.status === 'question' && read.question.questionId !== parsed.data.questionId) {
+      console.warn(explainMismatch(`${id}:${paneId}`, parsed.data.questionId, read.question).join('\n'));
+      // The refusal hands this read back as `current`, and the caller may answer it.
+      rememberServedQuestion(`${id}:${paneId}`, read.question);
+    }
+    return c.json({ error: plan.error, current: publicRead(read) }, plan.status);
+  }
 
   const reread = async () => {
     const again = await questionSnapshot(id, paneId);
@@ -434,7 +444,9 @@ panes.post('/:id/panes/:paneId/answer', async (c) => {
   // What the pane shows now: the call's next question, the review screen, or
   // nothing - the caller answers again or is done.
   await new Promise((r) => setTimeout(r, SETTLE_MS));
-  return c.json({ success: true, next: publicRead(await reread()) });
+  const next = await reread();
+  if (next.status === 'question') rememberServedQuestion(`${id}:${paneId}`, next.question);
+  return c.json({ success: true, next: publicRead(next) });
 });
 
 // POST /sessions/:id/prompt - Send a prompt text to the session's active pane.
