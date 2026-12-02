@@ -227,6 +227,13 @@ export default defineConfig({
           });
         },
       },
+      // Outside /api, so it needs its own entry: the latency probe and the
+      // settings screen's server version both read it.
+      '/health': {
+        target: process.env.HRDLE_PROXY || `https://localhost:${IDENTITY.devPort}`,
+        changeOrigin: true,
+        secure: false,
+      },
       '/ws': {
         target: process.env.HRDLE_PROXY?.replace(/^http/, 'ws') || `wss://localhost:${IDENTITY.devPort}`,
         ws: true,

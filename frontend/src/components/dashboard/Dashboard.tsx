@@ -1,19 +1,11 @@
-import { Bot, Globe, Moon, Server, SlidersHorizontal, Sun } from "lucide-react";
+import { Bot, Server } from "lucide-react";
 import type { ReactNode } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { IDENTITY } from "../../../../shared/identity";
 import { agentDisplayName } from "../../../../shared/types";
 import { useDashboard } from "../../hooks/useDashboard";
 import { usePeers } from "../../hooks/usePeers";
-import {
-	CHAT_FONT_DEFAULT,
-	useChatFontSize,
-} from "../../hooks/useChatFontSize";
-import { useTheme } from "../../hooks/useTheme";
-import { useUiScale } from "../../hooks/useUiScale";
 import { formatTokens, formatUsd } from "../../utils/format";
-import { nukeClientCache } from "../../utils/nuke-cache";
 import { Card, StatTile } from "./Card";
 import { DailyUsageChart } from "./DailyUsageChart";
 import { SttUsageCard } from "./SttUsageCard";
@@ -23,11 +15,6 @@ import { KimiDailyCostChart } from "./KimiDailyCostChart";
 import { ModelUsageChart } from "./ModelUsageChart";
 import { PeerServerCard } from "./PeerServerCard";
 import { UsageLimits } from "./UsageLimits";
-import { storageKey } from "../../utils/app-storage";
-
-// Onboarding localStorage keys
-const ONBOARDING_KEY = storageKey("onboarding-completed");
-const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed");
 
 interface DashboardProps {
 	className?: string;
@@ -37,9 +24,7 @@ interface DashboardProps {
 type AgentTab = "claude" | "codex" | "grok" | "kimi" | "opencode" | "pi" | "hermes";
 
 /**
- * One section header, so the three sections read as three sections. The
- * settings block used to be a bare divider with buttons under it, which made
- * the panel look like it ended at "server status" and then kept going.
+ * One section header, so the sections read as sections.
  */
 function SectionHeading({
 	id,
@@ -71,23 +56,13 @@ const gridClass = (compact: boolean) =>
 	compact ? "space-y-3" : "md:grid md:grid-cols-2 md:gap-3 space-y-3 md:space-y-0";
 
 export function Dashboard({ className = "", compact = false }: DashboardProps) {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
 	const { peers } = usePeers();
 	const sortedPeers = useMemo(
 		() => [...peers].sort((a, b) => a.order - b.order),
 		[peers],
 	);
 	const { data, isLoading, error } = useDashboard(30000);
-	const { theme, toggleTheme } = useTheme();
-	const { fontSize: chatFontSize, changeFontSize: changeChatFontSize, resetFontSize: resetChatFontSize } =
-		useChatFontSize();
-	const {
-		scale: uiScale,
-		setScale: setUiScale,
-		options: uiScaleOptions,
-	} = useUiScale();
-	const [showResetConfirm, setShowResetConfirm] = useState(false);
-	const [cacheClearing, setCacheClearing] = useState(false);
 	const [agentTab, setAgentTab] = useState<AgentTab>("claude");
 	const codexLimits = data?.codexUsageLimits;
 	const grokUsage = data?.grokUsage;
@@ -121,23 +96,6 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 	const effectiveTab: AgentTab = availableTabs.includes(agentTab)
 		? agentTab
 		: (availableTabs[0] ?? "claude");
-
-	const handleClearCache = useCallback(async () => {
-		setCacheClearing(true);
-		try {
-			await nukeClientCache();
-		} catch (e) {
-			console.error("Cache clear failed:", e);
-			setCacheClearing(false);
-		}
-	}, []);
-
-	const handleResetOnboarding = () => {
-		localStorage.removeItem(ONBOARDING_KEY);
-		localStorage.removeItem(ONBOARDING_SESSIONLIST_KEY);
-		setShowResetConfirm(false);
-		window.location.reload();
-	};
 
 	if (isLoading && !data) {
 		return (
@@ -361,191 +319,6 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					))}
 				</div>
 			</section>
-
-			<section
-				aria-labelledby="dashboard-settings"
-				className="mt-5 pt-4 border-t border-th-tint/[0.06]"
-			>
-				<SectionHeading
-					id="dashboard-settings"
-					icon={<SlidersHorizontal className={ICON_CLASS} />}
-				>
-					{t("dashboard.settings")}
-				</SectionHeading>
-				<div className="flex flex-wrap items-center gap-2 max-w-lg">
-					<button
-						type="button"
-						onClick={toggleTheme}
-						className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-th-text-muted hover:text-th-text-soft bg-th-tint/[0.04] hover:bg-th-tint/[0.06] rounded-md transition-colors"
-						title={
-							theme === "dark" ? t("appearance.light") : t("appearance.dark")
-						}
-					>
-						{theme === "dark" ? (
-							<Sun className="w-3.5 h-3.5" />
-						) : (
-							<Moon className="w-3.5 h-3.5" />
-						)}
-						<span>
-							{theme === "dark" ? t("appearance.light") : t("appearance.dark")}
-						</span>
-					</button>
-					<button
-						type="button"
-						onClick={() => {
-							const newLang = i18n.language === "ja" ? "en" : "ja";
-							i18n.changeLanguage(newLang);
-						}}
-						className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-th-text-muted hover:text-th-text-soft bg-th-tint/[0.04] hover:bg-th-tint/[0.06] rounded-md transition-colors"
-						title={
-							i18n.language === "ja" ? "Switch to English" : "日本語に切替"
-						}
-					>
-						<Globe className="w-3.5 h-3.5" />
-						{i18n.language === "ja" ? "EN" : "JA"}
-					</button>
-					<button
-						type="button"
-						onClick={() => setShowResetConfirm(true)}
-						className="text-[12px] text-th-text-faint hover:text-th-text-secondary px-3 py-1.5 transition-colors"
-					>
-						{t("onboarding.resetTutorial")}
-					</button>
-					<button
-						type="button"
-						onClick={handleClearCache}
-						disabled={cacheClearing}
-						className="text-[12px] text-th-text-faint hover:text-red-400 light:hover:text-red-700 px-3 py-1.5 transition-colors disabled:opacity-50"
-					>
-						{cacheClearing ? t("common.loading") : t("dashboard.clearCache")}
-					</button>
-				</div>
-				<div className="mt-2 flex flex-wrap items-center gap-2 max-w-lg">
-					<span className="text-[12px] text-th-text-muted">
-						{t("appearance.uiScale")}
-					</span>
-					<fieldset
-						className="inline-flex items-center rounded-md bg-th-tint/[0.04] p-0.5 border-0"
-						aria-label={t("appearance.uiScale")}
-					>
-						{uiScaleOptions.map((opt) => {
-							const isActive = Math.abs(uiScale - opt) < 0.001;
-							return (
-								<button
-									key={opt}
-									type="button"
-									onClick={() => setUiScale(opt)}
-									aria-pressed={isActive}
-									className={`px-2.5 py-1 text-[12px] rounded transition-colors ${
-										isActive
-											? "bg-th-tint/[0.10] text-th-text"
-											: "text-th-text-muted hover:text-th-text-soft"
-									}`}
-								>
-									{Math.round(opt * 100)}%
-								</button>
-							);
-						})}
-					</fieldset>
-					{/* The chat's own size, beside the UI's. Two settings rather than
-					    one because they answer different questions: the UI scale is how
-					    big this device draws everything, and this is how big the text
-					    being read is - a phone at arm's length wants the second larger
-					    without the first following it. Reachable here because the pinch
-					    that also sets it is a gesture nobody finds by looking. */}
-					<span className="ml-3 text-[12px] text-th-text-muted">
-						{t("appearance.chatFontSize")}
-					</span>
-					<fieldset
-						className="inline-flex items-center rounded-md bg-th-tint/[0.04] p-0.5 border-0"
-						aria-label={t("appearance.chatFontSize")}
-					>
-						<button
-							type="button"
-							onClick={() => changeChatFontSize(-1)}
-							aria-label={t("appearance.chatFontSmaller")}
-							className="px-2.5 py-1 text-[12px] rounded text-th-text-muted transition-colors hover:text-th-text-soft"
-						>
-							−
-						</button>
-						<button
-							type="button"
-							onClick={resetChatFontSize}
-							aria-label={t("appearance.chatFontReset")}
-							className={`px-2 py-1 text-[12px] rounded transition-colors ${
-								chatFontSize === CHAT_FONT_DEFAULT
-									? "text-th-text-muted"
-									: "bg-th-tint/[0.10] text-th-text"
-							}`}
-						>
-							{chatFontSize}px
-						</button>
-						<button
-							type="button"
-							onClick={() => changeChatFontSize(1)}
-							aria-label={t("appearance.chatFontLarger")}
-							className="px-2.5 py-1 text-[12px] rounded text-th-text-muted transition-colors hover:text-th-text-soft"
-						>
-							＋
-						</button>
-					</fieldset>
-					{/* On the scale row's own line rather than under it: a version
-					    string is not a setting, and a row of its own gave it the
-					    weight of one.
-
-					    Two numbers when they disagree, because this one said only the
-					    server's - so a phone still running last release's bundle
-					    displayed the number of the release it did not have, and read
-					    as up to date. A fix shipped, checked from that phone, and
-					    reported as not working is the shape that costs the most: the
-					    page's own version is otherwise only in a console line, which
-					    on a phone nobody can reach. */}
-					{data?.version && (
-						<span className="ml-auto shrink-0 text-[11px]">
-							<span className="text-th-text-faint">
-								{IDENTITY.productName} v{data.version}
-							</span>
-							{__APP_VERSION__ !== data.version && (
-								<span className="ml-1.5 text-amber-500/80 light:text-amber-700">
-									{t("appearance.pageVersion", "この画面 v{{version}}", {
-										version: __APP_VERSION__,
-									})}
-								</span>
-							)}
-						</span>
-					)}
-				</div>
-			</section>
-
-			{/* Reset confirmation dialog */}
-			{showResetConfirm && (
-				<div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)]">
-					<div className="bg-th-surface rounded-md p-4 max-w-xs w-full mx-4 shadow-xl">
-						<h3 className="text-sm font-medium text-th-text mb-2">
-							{t("onboarding.resetTutorial")}
-						</h3>
-						<p className="text-xs text-th-text-secondary mb-4">
-							{t("onboarding.resetConfirm")}
-						</p>
-						<div className="flex gap-2 justify-end">
-							<button
-								type="button"
-								onClick={() => setShowResetConfirm(false)}
-								className="px-3 py-1.5 text-xs bg-th-surface-active hover:bg-th-surface-active rounded text-th-text transition-colors"
-							>
-								{t("common.cancel")}
-							</button>
-							<button
-								type="button"
-								onClick={handleResetOnboarding}
-								className="px-3 py-1.5 text-xs bg-blue-600 hover:bg-blue-500 rounded text-th-text transition-colors"
-							>
-								{t("common.confirm")}
-							</button>
-						</div>
-					</div>
-				</div>
-			)}
 		</div>
 	);
 }

@@ -171,7 +171,6 @@
   "dashboard": {
     "title": "Dashboard",
     "agentUsage": "Agent usage",
-    "settings": "Settings",
     "serverStatus": "Server status",
     "usageLimits": "Usage Limits",
     "codexUsageLimits": "Codex Usage Limits",
@@ -568,7 +567,6 @@
   "appearance": {
     "dark": "Dark",
     "light": "Light",
-    "pageVersion": "this page v{{version}}",
     "uiScale": "UI Scale",
     "chatFontSize": "Chat text",
     "chatFontSmaller": "Smaller chat text",
@@ -633,5 +631,15 @@
     "reload": "Reload",
     "later": "Later",
     "pending": "Update ready"
+  },
+  "settings": {
+    "title": "Settings",
+    "appearance": "Appearance",
+    "theme": "Theme",
+    "language": "Language",
+    "maintenance": "Maintenance",
+    "about": "Version",
+    "serverVersion": "Server",
+    "pageVersion": "This page"
   }
 }

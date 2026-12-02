@@ -48,13 +48,12 @@ describe("the update notice", () => {
 	// to date, so a fix shipped and checked from that phone came back as "not
 	// working". The page's own version was only in a console line, which on a
 	// phone nobody can reach.
-	test("the dashboard says which bundle the page is, when it is not the server's", () => {
-		const dashboard = readFileSync(
-			join(SRC, "components/dashboard/Dashboard.tsx"),
+	test("settings say which bundle the page is, and mark it when it is not the server's", () => {
+		const settings = readFileSync(
+			join(SRC, "components/settings/SettingsScreen.tsx"),
 			"utf8",
 		);
-		const line = dashboard.slice(dashboard.indexOf("{data?.version && ("));
-		expect(line.slice(0, 900)).toContain("__APP_VERSION__ !== data.version");
-		expect(line.slice(0, 900)).toContain("appearance.pageVersion");
+		expect(settings).toContain("settings.pageVersion");
+		expect(settings).toContain("serverVersion !== __APP_VERSION__");
 	});
 });

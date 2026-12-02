@@ -1,7 +1,16 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { BarChart3, ChevronLeft, LayoutGrid, Plus, Rows3, Search, X } from "lucide-react";
+import {
+	BarChart3,
+	ChevronLeft,
+	LayoutGrid,
+	Plus,
+	Rows3,
+	Search,
+	X,
+	Settings,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AgentProvider, type ConversationMessage, DEFAULT_AGENT_PROVIDER, type ExtendedSessionResponse, LOCAL_PEER_ID, type SessionResponse, type SessionTheme, threadAgentOf } from "../../../shared/types";
@@ -40,6 +49,8 @@ interface SessionListProps {
 	isOnboarding?: boolean; // Show dummy session for onboarding
 	onToggleDashboard?: () => void; // Show a dashboard toggle in the header when provided
 	dashboardOpen?: boolean; // Active state for the dashboard toggle button
+	onOpenSettings?: () => void;
+	settingsOpen?: boolean;
 	// Whether this list is the whole screen. It is what decides the bottom
 	// room: the browser toolbar overlaps the viewport itself, so a list ending
 	// at the bottom edge loses its last row. Inside the desktop picker the
@@ -56,6 +67,8 @@ export function WorkspaceList({
 	isOnboarding = false,
 	onToggleDashboard,
 	dashboardOpen = false,
+	onOpenSettings,
+	settingsOpen = false,
 	fullScreen = false,
 }: SessionListProps) {
 	const { t } = useTranslation();
@@ -693,6 +706,22 @@ export function WorkspaceList({
 							activeTab === "sessions" ? "ml-auto @3xl:ml-0" : "ml-auto"
 						}`}
 					>
+						{onOpenSettings && (
+							<button
+								type="button"
+								onClick={onOpenSettings}
+								className={`p-2 rounded-lg transition-colors ${
+									settingsOpen
+										? "text-blue-400 light:text-blue-700"
+										: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
+								}`}
+								title={t("settings.title")}
+								aria-label={t("settings.title")}
+								aria-pressed={settingsOpen}
+							>
+								<Settings className="w-[18px] h-[18px]" />
+							</button>
+						)}
 						{onToggleDashboard && (
 							<button
 								type="button"
