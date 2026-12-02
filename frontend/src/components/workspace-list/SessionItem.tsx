@@ -65,7 +65,7 @@ export function SortableSessionItem({
 				{isDraggable && (
 					<button
 						type="button"
-						className="flex items-center px-1 text-zinc-600 hover:text-zinc-400 touch-none cursor-grab active:cursor-grabbing"
+						className="flex items-center px-1 text-th-text-faint hover:text-th-text-secondary touch-none cursor-grab active:cursor-grabbing"
 						{...attributes}
 						{...listeners}
 					>
@@ -315,21 +315,21 @@ function SessionItem({
 				)}
 				<div className={`px-4 py-3 ${accentColor ? "pl-5" : ""}`}>
 					<div className="flex items-center gap-2 mb-1">
-						<h3 className="text-[15px] font-medium truncate flex-1 tracking-[-0.01em] text-zinc-500">
+						<h3 className="text-[15px] font-medium truncate flex-1 tracking-[-0.01em] text-th-text-muted">
 							{displayTitle}
 						</h3>
-						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-zinc-500/15 text-zinc-500">
+						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-th-text-muted/15 text-th-text-muted">
 							{t("session.lost", "Lost")}
 						</span>
 					</div>
 					{shortPath && (
-						<p className="text-[12px] text-zinc-600 truncate mb-1.5">
+						<p className="text-[12px] text-th-text-faint truncate mb-1.5">
 							{shortPath}
 						</p>
 					)}
 					{agentLabel && (
-						<div className="mb-2 flex items-center gap-2 text-[11px] text-zinc-500">
-							<span className="inline-flex items-center shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium bg-zinc-500/15 text-zinc-500">
+						<div className="mb-2 flex items-center gap-2 text-[11px] text-th-text-muted">
+							<span className="inline-flex items-center shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium bg-th-text-muted/15 text-th-text-muted">
 								{agentLabel}
 							</span>
 						</div>
@@ -338,7 +338,7 @@ function SessionItem({
 						<button
 							type="button"
 							onClick={() => onResume?.(session.id, extSession.ccSessionId)}
-							className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium bg-blue-600/20 text-blue-400 hover:bg-blue-600/30 transition-colors"
+							className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium bg-blue-600/20 text-blue-400 light:text-blue-700 hover:bg-blue-600/30 transition-colors"
 						>
 							<Play className="w-3 h-3" />
 							{t("session.resume", "Resume")}
@@ -346,7 +346,7 @@ function SessionItem({
 						<button
 							type="button"
 							onClick={() => onDelete?.(session.id, extSession.peerId)}
-							className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium bg-zinc-600/20 text-zinc-400 hover:bg-red-600/20 hover:text-red-400 transition-colors"
+							className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-[12px] font-medium bg-th-text-faint/20 text-th-text-secondary hover:bg-red-600/20 hover:text-red-400 light:hover:text-red-700 transition-colors"
 						>
 							<X className="w-3 h-3" />
 							{t("common.delete", "Delete")}
@@ -373,7 +373,7 @@ function SessionItem({
 				WebkitTouchCallout: "none",
 				WebkitUserSelect: "none",
 			}}
-			className="group relative rounded-lg transition-all duration-200 cursor-pointer select-none hover:bg-white/[0.04] active:bg-white/[0.06]"
+			className="group relative rounded-lg transition-all duration-200 cursor-pointer select-none hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06]"
 		>
 			{/* Accent bar */}
 			{accentColor && (
@@ -389,28 +389,28 @@ function SessionItem({
 					<h3
 						className={`text-[15px] font-medium truncate min-w-0 max-w-[55%] tracking-[-0.01em] ${
 							isLive
-								? "text-white"
+								? "text-th-text"
 								: supportsConversationMetadata
-									? "text-zinc-300"
-									: "text-zinc-400"
+									? "text-th-text-soft"
+									: "text-th-text-secondary"
 						}`}
 					>
 						{displayTitle}
 					</h3>
 					{shortPath && (
-						<span className="text-[12px] text-zinc-500 truncate font-mono flex-1 min-w-0">
+						<span className="text-[12px] text-th-text-muted truncate font-mono flex-1 min-w-0">
 							{shortPath}
 						</span>
 					)}
 
 					{/* Status badge - pill style */}
 					{isWaiting && hasWaitingTool ? (
-						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-400">
+						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-400 light:text-amber-700">
 							<span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
 							{waitingLabel}
 						</span>
 					) : cardIndicator === "processing" ? (
-						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/15 text-blue-400">
+						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-500/15 text-blue-400 light:text-blue-700">
 							<span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
 							{t("session.processing")}
 						</span>
@@ -420,7 +420,7 @@ function SessionItem({
 							onClick={handleResume}
 							onMouseDown={(e) => e.stopPropagation()}
 							onTouchStart={(e) => e.stopPropagation()}
-							className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] text-zinc-500 hover:text-zinc-300 transition-colors"
+							className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] text-th-text-muted hover:text-th-text-soft transition-colors"
 						>
 							<Play className="w-3 h-3" />
 							{t("session.resume")}
@@ -429,14 +429,14 @@ function SessionItem({
 
 					{/* Secondary badge: pane count (only if > 1) */}
 					{extSession.panes && extSession.panes.length > 1 && (
-						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-cyan-400 bg-cyan-500/15">
+						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-cyan-400 light:text-cyan-700 bg-cyan-500/15">
 							{t("session.panes", { count: extSession.panes.length })}
 						</span>
 					)}
 
 					{/* Secondary badge: tab count (only if the workspace has > 1 tab) */}
 					{extSession.tabs && extSession.tabs.length > 1 && (
-						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-violet-300 bg-violet-500/15">
+						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-violet-300 light:text-violet-700 bg-violet-500/15">
 							{t("session.tabsCount", { count: extSession.tabs.length })}
 						</span>
 					)}
@@ -446,10 +446,10 @@ function SessionItem({
 				    For a multi-pane/multi-tab workspace it moves to the per-pane
 				    rows (like model/ctx/mem), so hide the header copy there. */}
 				{!isMultiWorkspace && extSession.ccRecap && (
-					<p className="mt-1 text-[12px] text-amber-200 leading-relaxed line-clamp-3">
+					<p className="mt-1 text-[12px] text-amber-200 light:text-amber-800 leading-relaxed line-clamp-3">
 						{extSession.ccRecap}
 						{extSession.ccRecapAt && (
-							<span className="ml-2 text-[10px] text-zinc-500">
+							<span className="ml-2 text-[10px] text-th-text-muted">
 								{formatRelativeTime(extSession.ccRecapAt, t, i18n.language)}
 							</span>
 						)}
@@ -461,7 +461,7 @@ function SessionItem({
 				{!extSession.ccRecap &&
 					!collapsedLead?.recap &&
 					(extSession.ccSummary || extSession.ccFirstPrompt) && (
-						<p className="mt-1.5 text-[12px] text-zinc-600 leading-relaxed line-clamp-2">
+						<p className="mt-1.5 text-[12px] text-th-text-faint leading-relaxed line-clamp-2">
 							{extSession.ccSummary || extSession.ccFirstPrompt}
 						</p>
 					)}
@@ -470,7 +470,7 @@ function SessionItem({
 				    For a multi-pane/multi-tab workspace, model/ctx/mem move to the
 				    per-pane rows (below), so only the peer badge stays here. */}
 				{(peerBadge || (!isMultiWorkspace && (agentLabel || extSession.metrics))) && (
-					<div className="mt-1.5 flex items-center gap-3 flex-wrap text-[11px] text-zinc-500">
+					<div className="mt-1.5 flex items-center gap-3 flex-wrap text-[11px] text-th-text-muted">
 						{peerBadge && (
 							<span
 								className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium"
@@ -487,11 +487,11 @@ function SessionItem({
 							</span>
 						)}
 						{!isMultiWorkspace && agentLabel && (
-							<span className="inline-flex items-center shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium bg-zinc-500/15 text-zinc-400">
+							<span className="inline-flex items-center shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium bg-th-text-muted/15 text-th-text-secondary">
 								{agentLabel}
 								{extSession.metrics?.model && (
 									<span
-										className="ml-1.5 text-zinc-500"
+										className="ml-1.5 text-th-text-muted"
 										title={extSession.metrics.model}
 									>
 										{formatModelName(extSession.metrics.model)}
@@ -517,7 +517,7 @@ function SessionItem({
 				)}
 
 				{!hintSeen && (
-					<div className="text-[11px] text-zinc-700 mt-1">
+					<div className="text-[11px] text-th-text-faint mt-1">
 						{t("session.longPressHint")}
 					</div>
 				)}
@@ -529,7 +529,7 @@ function SessionItem({
 				extSession.bridgeSessionId &&
 				(!extSession.panes || extSession.panes.length <= 1) && (
 				<div
-					className="mx-4 mb-3 pt-2 border-t border-white/[0.06] flex flex-col gap-1"
+					className="mx-4 mb-3 pt-2 border-t border-th-tint/[0.06] flex flex-col gap-1"
 					onClick={(e) => e.stopPropagation()}
 					onMouseDown={(e) => e.stopPropagation()}
 					onTouchStart={(e) => e.stopPropagation()}
@@ -540,9 +540,9 @@ function SessionItem({
 							setShowJumpMenu(false);
 							onSelect(session);
 						}}
-						className="inline-flex items-center gap-2 px-3 py-2 rounded-md text-[13px] text-zinc-200 bg-white/[0.04] hover:bg-white/[0.08] transition-colors"
+						className="inline-flex items-center gap-2 px-3 py-2 rounded-md text-[13px] text-th-text bg-th-tint/[0.04] hover:bg-th-tint/[0.08] transition-colors"
 					>
-						<ArrowRight className="w-3.5 h-3.5 text-zinc-400" />
+						<ArrowRight className="w-3.5 h-3.5 text-th-text-secondary" />
 						{t("session.goToTerminal")}
 					</button>
 					<button
@@ -553,7 +553,7 @@ function SessionItem({
 							setShowJumpMenu(false);
 							openClaudeAppSession(bridgeId);
 						}}
-						className="inline-flex items-center gap-2 px-3 py-2 rounded-md text-[13px] text-violet-200 bg-violet-500/15 hover:bg-violet-500/25 transition-colors"
+						className="inline-flex items-center gap-2 px-3 py-2 rounded-md text-[13px] text-violet-200 light:text-violet-800 bg-violet-500/15 hover:bg-violet-500/25 transition-colors"
 					>
 						<ExternalLink className="w-3.5 h-3.5" />
 						{t("session.openInClaudeApp")}
@@ -570,7 +570,7 @@ function SessionItem({
 			    press). */}
 			{panesExpanded && (hasTabTree || extSession.panes) && (
 				<div
-					className="mx-4 mb-3 pt-2 border-t border-white/[0.06]"
+					className="mx-4 mb-3 pt-2 border-t border-th-tint/[0.06]"
 					onClick={(e) => e.stopPropagation()}
 					onMouseDown={(e) => e.stopPropagation()}
 					onTouchStart={(e) => e.stopPropagation()}
@@ -594,7 +594,7 @@ function SessionItem({
                         tabId predates the field and stays with the active tab,
                         which is where it always appeared. */}
 										{extSession.panes && (
-											<div className="ml-4 pl-1 border-l border-white/[0.08]">
+											<div className="ml-4 pl-1 border-l border-th-tint/[0.08]">
 												{extSession.panes
 													.filter((p) =>
 														p.tabId ? p.tabId === tab.id : isActive,
@@ -633,7 +633,7 @@ function SessionItem({
 						<button
 							type="button"
 							onClick={() => onCreateTab(session)}
-							className="w-full min-h-11 flex items-center gap-2 px-2 rounded-md text-[12px] text-zinc-500 hover:text-zinc-200 hover:bg-white/[0.04] transition-colors"
+							className="w-full min-h-11 flex items-center gap-2 px-2 rounded-md text-[12px] text-th-text-muted hover:text-th-text hover:bg-th-tint/[0.04] transition-colors"
 						>
 							<Plus className="w-3.5 h-3.5 shrink-0" />
 							{t("session.newTab")}

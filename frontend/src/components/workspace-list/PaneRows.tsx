@@ -22,16 +22,16 @@ function formatTokenCount(n: number): string {
 }
 
 const AGENT_NAME_COLORS: Record<string, string> = {
-	red: "text-red-300",
-	orange: "text-orange-300",
-	amber: "text-amber-300",
-	green: "text-green-300",
-	teal: "text-teal-300",
-	blue: "text-blue-300",
-	cyan: "text-cyan-300",
-	indigo: "text-indigo-300",
-	purple: "text-purple-300",
-	pink: "text-pink-300",
+	red: "text-red-300 light:text-red-700",
+	orange: "text-orange-300 light:text-orange-700",
+	amber: "text-amber-300 light:text-amber-700",
+	green: "text-green-300 light:text-green-700",
+	teal: "text-teal-300 light:text-teal-700",
+	blue: "text-blue-300 light:text-blue-700",
+	cyan: "text-cyan-300 light:text-cyan-700",
+	indigo: "text-indigo-300 light:text-indigo-700",
+	purple: "text-purple-300 light:text-purple-700",
+	pink: "text-pink-300 light:text-pink-700",
 };
 
 /**
@@ -95,7 +95,7 @@ function paneNameColorClass(pane: PaneInfo): string {
 	}
 	const isAgentPane =
 		isAgentProvider(pane.currentCommand ?? "") || !!pane.agentName;
-	return isAgentPane ? "text-green-300" : "text-zinc-300";
+	return isAgentPane ? "text-green-300 light:text-green-700" : "text-th-text-soft";
 }
 
 function paneDotClass(state: IndicatorState | undefined): string {
@@ -103,7 +103,7 @@ function paneDotClass(state: IndicatorState | undefined): string {
 		? "bg-blue-400"
 		: state === "waiting_input"
 			? "bg-yellow-400 animate-pulse"
-			: "bg-zinc-600";
+			: "bg-th-text-faint";
 }
 
 /**
@@ -149,8 +149,8 @@ export function ContextMeter({ metrics }: { metrics: SessionMetrics }) {
 			className="inline-flex items-center gap-1.5"
 			title={`${formatTokenCount(metrics.contextTokens ?? 0)} / ${formatTokenCount(metrics.contextMaxTokens ?? 0)}`}
 		>
-			<span className="text-zinc-600">ctx</span>
-			<div className="w-14 h-1 bg-white/10 rounded-full overflow-hidden">
+			<span className="text-th-text-faint">ctx</span>
+			<div className="w-14 h-1 bg-th-tint/10 rounded-full overflow-hidden">
 				<div
 					className={`h-full transition-all ${
 						percent >= 80
@@ -171,7 +171,7 @@ export function MemoryLabel({ bytes }: { bytes?: number }) {
 	if (typeof bytes !== "number" || bytes <= 0) return null;
 	return (
 		<span className="font-mono tabular-nums" title={`${bytes} bytes`}>
-			<span className="text-zinc-600">mem</span> {formatBytes(bytes)}
+			<span className="text-th-text-faint">mem</span> {formatBytes(bytes)}
 		</span>
 	);
 }
@@ -203,7 +203,7 @@ export function CollapsedWorkspaceSummary({
 
 	return (
 		<div className="mt-1.5">
-			<div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-zinc-500">
+			<div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-th-text-muted">
 				<span className="inline-flex items-center gap-1.5 min-w-0">
 					<span
 						className={`w-1.5 h-1.5 rounded-full shrink-0 ${paneDotClass(lead.indicatorState)}`}
@@ -215,7 +215,7 @@ export function CollapsedWorkspaceSummary({
 					</span>
 				</span>
 				{leadTab && (
-					<span className="text-zinc-600 shrink-0">
+					<span className="text-th-text-faint shrink-0">
 						{tabDisplayLabel(leadTab.label, t)}
 					</span>
 				)}
@@ -228,10 +228,10 @@ export function CollapsedWorkspaceSummary({
 				<MemoryLabel bytes={lead.metrics?.memoryRssBytes} />
 			</div>
 			{lead.recap && (
-				<p className="mt-1 text-[12px] text-amber-200 leading-relaxed line-clamp-2">
+				<p className="mt-1 text-[12px] text-amber-200 light:text-amber-800 leading-relaxed line-clamp-2">
 					{lead.recap}
 					{lead.recapAt && (
-						<span className="ml-2 text-[10px] text-zinc-500">
+						<span className="ml-2 text-[10px] text-th-text-muted">
 							{formatRelativeTime(lead.recapAt, t, i18n.language)}
 						</span>
 					)}
@@ -247,11 +247,11 @@ export function CollapsedWorkspaceSummary({
 							<span
 								className={`w-1.5 h-1.5 rounded-full shrink-0 ${paneDotClass(pane.indicatorState)}`}
 							/>
-							<span className="truncate max-w-[9rem] text-zinc-400">
+							<span className="truncate max-w-[9rem] text-th-text-secondary">
 								{paneDisplayName(pane)}
 							</span>
 							{typeof pane.metrics?.contextPercent === "number" && (
-								<span className="font-mono tabular-nums text-zinc-600 shrink-0">
+								<span className="font-mono tabular-nums text-th-text-faint shrink-0">
 									{pane.metrics.contextPercent.toFixed(1)}%
 								</span>
 							)}
@@ -312,7 +312,7 @@ export function PaneRow({
 					}
 				}}
 				{...handlers}
-				className="w-full min-h-11 flex items-center gap-2 px-3 py-1.5 rounded-md text-left transition-colors hover:bg-white/[0.04]"
+				className="w-full min-h-11 flex items-center gap-2 px-3 py-1.5 rounded-md text-left transition-colors hover:bg-th-tint/[0.04]"
 			>
 				<span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
 				<span className={`text-[13px] font-medium truncate ${nameColor}`}>
@@ -320,21 +320,21 @@ export function PaneRow({
 				</span>
 				{!pane.agentName && <span className="flex-1" />}
 				{paneIndicator === "processing" && (
-					<span className="text-[10px] text-blue-400 bg-blue-500/15 px-1.5 py-0.5 rounded-full shrink-0">
+					<span className="text-[10px] text-blue-400 light:text-blue-700 bg-blue-500/15 px-1.5 py-0.5 rounded-full shrink-0">
 						{t("session.processing")}
 					</span>
 				)}
 				{pane.isActive && (
-					<span className="text-[10px] text-cyan-400 bg-cyan-500/15 px-1.5 py-0.5 rounded-full shrink-0">
+					<span className="text-[10px] text-cyan-400 light:text-cyan-700 bg-cyan-500/15 px-1.5 py-0.5 rounded-full shrink-0">
 						{t("session.paneFocused")}
 					</span>
 				)}
-				<ChevronRight className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+				<ChevronRight className="w-3.5 h-3.5 text-th-text-muted shrink-0" />
 			</button>
 			{pane.metrics && (
-				<div className="ml-6 flex items-center gap-3 flex-wrap text-[11px] text-zinc-500">
+				<div className="ml-6 flex items-center gap-3 flex-wrap text-[11px] text-th-text-muted">
 					{pane.metrics.model && (
-						<span className="text-zinc-500" title={pane.metrics.model}>
+						<span className="text-th-text-muted" title={pane.metrics.model}>
 							{formatModelName(pane.metrics.model)}
 						</span>
 					)}
@@ -343,10 +343,10 @@ export function PaneRow({
 				</div>
 			)}
 			{pane.recap && (
-				<p className="ml-6 mt-0.5 mb-1 text-[12px] text-zinc-400 leading-relaxed line-clamp-2">
+				<p className="ml-6 mt-0.5 mb-1 text-[12px] text-th-text-secondary leading-relaxed line-clamp-2">
 					{pane.recap}
 					{pane.recapAt && (
-						<span className="ml-2 text-[10px] text-zinc-600">
+						<span className="ml-2 text-[10px] text-th-text-faint">
 							{formatRelativeTime(pane.recapAt, t, i18n.language)}
 						</span>
 					)}
@@ -360,7 +360,7 @@ export function PaneRow({
 						if (!bridgeId) return;
 						openClaudeAppSession(bridgeId);
 					}}
-					className="ml-6 mt-1 mb-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[12px] text-violet-200 bg-violet-500/15 hover:bg-violet-500/25 transition-colors"
+					className="ml-6 mt-1 mb-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[12px] text-violet-200 light:text-violet-800 bg-violet-500/15 hover:bg-violet-500/25 transition-colors"
 				>
 					<ExternalLink className="w-3.5 h-3.5" />
 					{t("session.openInClaudeApp")}
@@ -414,13 +414,13 @@ export function TabRow({
 			>
 				<span
 					className={`text-[13px] font-medium truncate ${
-						isActive ? "text-cyan-200" : "text-zinc-400"
+						isActive ? "text-cyan-200 light:text-cyan-800" : "text-th-text-secondary"
 					}`}
 				>
 					{label}
 				</span>
 				<span className="flex-1" />
-				<span className="text-[11px] text-zinc-600 shrink-0">
+				<span className="text-[11px] text-th-text-faint shrink-0">
 					{t("session.panes", { count: tab.paneCount })}
 				</span>
 			</div>
@@ -434,7 +434,7 @@ export function TabRow({
 					onClick={closeTab}
 					title={t("session.closeTabTitle")}
 					aria-label={t("session.closeTabTitle")}
-					className="hidden [@media(hover:hover)]:flex shrink-0 min-h-11 px-2.5 items-center justify-center rounded-md text-zinc-600 opacity-0 transition-opacity hover:text-red-400 hover:bg-red-500/10 group-hover/tab:opacity-100 focus-visible:opacity-100"
+					className="hidden [@media(hover:hover)]:flex shrink-0 min-h-11 px-2.5 items-center justify-center rounded-md text-th-text-faint opacity-0 transition-opacity hover:text-red-400 light:hover:text-red-700 hover:bg-red-500/10 group-hover/tab:opacity-100 focus-visible:opacity-100"
 				>
 					<X className="w-3.5 h-3.5" />
 				</button>

@@ -123,12 +123,12 @@ export function SessionMenuDialog({
 								style={theme ? { backgroundColor: SESSION_ACCENTS[theme] } : undefined}
 								className={`w-8 h-8 rounded-full border-2 transition-all ${
 									theme === null
-										? "bg-th-surface-active border-gray-500"
+										? "bg-th-surface-active border-th-text-muted"
 										: "border-transparent"
 								} ${
 									session.theme === theme ||
 									(session.theme === undefined && theme === null)
-										? "ring-2 ring-white ring-offset-2 ring-offset-gray-800"
+										? "ring-2 ring-th-text ring-offset-2 ring-offset-th-surface"
 										: "hover:scale-110"
 								}`}
 								title={getThemeLabel(theme)}
@@ -212,7 +212,7 @@ export function SessionMenuDialog({
 						<button
 							type="button"
 							onClick={onCreateTab}
-							className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-th-surface-active hover:bg-white/[0.08] text-th-text text-sm font-medium transition-colors"
+							className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-th-surface-active hover:bg-th-tint/[0.08] text-th-text text-sm font-medium transition-colors"
 						>
 							<Plus className="w-4 h-4" />
 							{t("session.newTab")}
@@ -225,7 +225,7 @@ export function SessionMenuDialog({
 					<button
 						type="button"
 						onClick={() => setShowDeleteConfirm(true)}
-						className="px-4 py-2 bg-red-600/30 hover:bg-red-600/50 text-red-400 rounded font-medium transition-colors"
+						className="px-4 py-2 bg-red-600/30 hover:bg-red-600/50 text-red-400 light:text-red-700 rounded font-medium transition-colors"
 					>
 						{t("common.delete")}
 					</button>

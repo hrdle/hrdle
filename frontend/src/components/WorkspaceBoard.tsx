@@ -19,21 +19,21 @@ const GROUP_STYLE: Record<
 	{ text: string; dot: string; labelKey: string }
 > = {
 	needsYou: {
-		text: "text-red-400",
+		text: "text-red-400 light:text-red-700",
 		dot: "bg-red-400 animate-pulse",
 		labelKey: "board.needsYou",
 	},
 	unseen: {
-		text: "text-emerald-400",
+		text: "text-emerald-400 light:text-emerald-700",
 		dot: "bg-emerald-400",
 		labelKey: "board.unseen",
 	},
 	working: {
-		text: "text-blue-400",
+		text: "text-blue-400 light:text-blue-700",
 		dot: "bg-blue-400",
 		labelKey: "board.working",
 	},
-	idle: { text: "text-zinc-500", dot: "bg-zinc-600", labelKey: "board.idle" },
+	idle: { text: "text-th-text-muted", dot: "bg-th-text-faint", labelKey: "board.idle" },
 };
 
 interface WorkspaceBoardProps {
@@ -88,18 +88,18 @@ export function WorkspaceBoard({
 				{BOARD_GROUPS.map((group) => (
 					<div
 						key={group}
-						className="flex items-baseline gap-1.5 px-2.5 py-1 rounded-md bg-white/[0.04]"
+						className="flex items-baseline gap-1.5 px-2.5 py-1 rounded-md bg-th-tint/[0.04]"
 					>
 						<span
 							className={`text-[15px] font-semibold tabular-nums ${
 								sections[group].length > 0
 									? GROUP_STYLE[group].text
-									: "text-zinc-600"
+									: "text-th-text-faint"
 							}`}
 						>
 							{sections[group].length}
 						</span>
-						<span className="text-[12px] text-zinc-500">
+						<span className="text-[12px] text-th-text-muted">
 							{t(GROUP_STYLE[group].labelKey)}
 						</span>
 					</div>
@@ -118,7 +118,7 @@ export function WorkspaceBoard({
 							>
 								{t(style.labelKey)} {rows.length}
 							</h3>
-							<div className="flex-1 h-px bg-white/[0.06]" />
+							<div className="flex-1 h-px bg-th-tint/[0.06]" />
 						</div>
 						{rows.map((session) => {
 							const pane = boardPaneOf(session);
@@ -147,13 +147,13 @@ export function WorkspaceBoard({
 									type="button"
 									data-board-row
 									onClick={() => open(session)}
-									className="w-full text-left grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,14rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 px-2 py-2 rounded-md hover:bg-white/[0.04] active:bg-white/[0.06] focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-400/60"
+									className="w-full text-left grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,14rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 px-2 py-2 rounded-md hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-400/60"
 								>
 									<span
 										className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`}
 									/>
 									<span
-										className={`text-[14px] font-medium text-zinc-100 truncate ${
+										className={`text-[14px] font-medium text-th-text truncate ${
 											title || background ? "" : "sm:col-span-2"
 										}`}
 									>
@@ -162,12 +162,12 @@ export function WorkspaceBoard({
 									{(title || background) && (
 										<span className="flex items-center gap-2 min-w-0 max-sm:col-start-2 max-sm:row-start-2 max-sm:col-span-2">
 											{title && (
-												<span className="text-[13px] text-zinc-400 truncate">
+												<span className="text-[13px] text-th-text-secondary truncate">
 													{title}
 												</span>
 											)}
 											{background && (
-												<span className="shrink-0 px-1.5 py-px rounded border border-blue-400/40 text-[11px] text-blue-300 whitespace-nowrap">
+												<span className="shrink-0 px-1.5 py-px rounded border border-blue-400/40 text-[11px] text-blue-300 light:text-blue-700 whitespace-nowrap">
 													{t("board.background", {
 														what: background.join(", "),
 													})}
@@ -175,10 +175,10 @@ export function WorkspaceBoard({
 											)}
 										</span>
 									)}
-									<span className="text-[12px] text-zinc-600 truncate max-sm:hidden">
+									<span className="text-[12px] text-th-text-faint truncate max-sm:hidden">
 										{where}
 									</span>
-									<span className="text-[12px] text-zinc-600 tabular-nums whitespace-nowrap max-sm:col-start-3 max-sm:row-start-1">
+									<span className="text-[12px] text-th-text-faint tabular-nums whitespace-nowrap max-sm:col-start-3 max-sm:row-start-1">
 										{since ? formatRelativeTime(since, t, i18n.language) : ""}
 									</span>
 								</button>
