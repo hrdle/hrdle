@@ -21,7 +21,7 @@ export function HistoryFacetDrawer({
 				type="button"
 				aria-label={t("common.close")}
 				onClick={onClose}
-				className="absolute inset-0 bg-black/50"
+				className="absolute inset-0 bg-[var(--color-overlay)]"
 			/>
 			<div className="absolute bottom-0 left-0 right-0 max-h-[75vh] overflow-y-auto rounded-t-2xl border-t border-cv-border bg-cv-bg px-4 pb-6 pt-3">
 				<div className="sticky -top-3 -mx-4 mb-3 flex items-center justify-between bg-cv-bg px-4 py-2">

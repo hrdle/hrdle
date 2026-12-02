@@ -774,7 +774,7 @@ export function ChatComposer({
 				</div>
 			</div>
 			{error && (
-				<div className="mx-auto mt-1.5 max-w-3xl text-xs text-red-400" role="alert">
+				<div className="mx-auto mt-1.5 max-w-3xl text-xs text-red-400 light:text-red-700" role="alert">
 					{error}
 				</div>
 			)}

@@ -133,7 +133,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 								}}
 								onContextMenu={(e) => e.preventDefault()}
 							>
-								<span className="text-white text-xs font-bold">S</span>
+								<span className="text-th-text text-xs font-bold">S</span>
 							</div>
 							{/* End handle */}
 							<div
@@ -162,7 +162,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 								}}
 								onContextMenu={(e) => e.preventDefault()}
 							>
-								<span className="text-white text-xs font-bold">E</span>
+								<span className="text-th-text text-xs font-bold">E</span>
 							</div>
 						</>
 					);
@@ -202,12 +202,12 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 						{sel && (
 							<div
 								data-selection-control
-								className="absolute left-2 right-2 z-40 bg-black/90 border border-blue-500/50 rounded-lg px-3 py-2 shadow-xl max-h-[40vh] overflow-auto select-none"
+								className="absolute left-2 right-2 z-40 bg-th-bg/90 border border-blue-500/50 rounded-lg px-3 py-2 shadow-xl max-h-[40vh] overflow-auto select-none"
 								style={{ top: panelTop, WebkitTouchCallout: "none" }}
 								onMouseDown={(e) => e.stopPropagation()}
 								onContextMenu={(e) => e.preventDefault()}
 							>
-								<pre className="text-blue-200 font-mono text-xs whitespace-pre-wrap break-all mb-2">
+								<pre className="text-blue-200 light:text-blue-800 font-mono text-xs whitespace-pre-wrap break-all mb-2">
 									{sel}
 								</pre>
 								<div className="flex gap-2">
@@ -227,7 +227,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 									<button
 										type="button"
 										data-selection-control
-										className="px-4 py-1.5 bg-gray-600 active:bg-gray-700 text-white rounded text-sm font-medium"
+										className="px-4 py-1.5 bg-th-surface-active active:bg-th-surface-hover text-th-text rounded text-sm font-medium"
 										onTouchEnd={(e) => {
 											e.preventDefault();
 											e.stopPropagation();

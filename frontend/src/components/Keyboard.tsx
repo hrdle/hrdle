@@ -347,14 +347,14 @@ export function Keyboard({
 				if (isActive) return "bg-blue-600/30";
 				if (keyDef.color === "red") return "bg-red-500/15 active:bg-red-500/25";
 				if (keyDef.type === "modifier" || keyDef.type === "layer")
-					return "bg-white/[0.06] active:bg-white/[0.12]";
-				return "bg-white/[0.08] active:bg-white/[0.15]";
+					return "bg-th-tint/[0.06] active:bg-th-tint/[0.12]";
+				return "bg-th-tint/[0.08] active:bg-th-tint/[0.15]";
 			}
 			if (isActive) return "bg-blue-600";
 			if (keyDef.color === "red") return "bg-red-500/15 active:bg-red-500/25";
 			if (keyDef.type === "modifier" || keyDef.type === "layer")
-				return "bg-white/[0.06] active:bg-white/[0.12]";
-			return "bg-white/[0.08] active:bg-white/[0.15]";
+				return "bg-th-tint/[0.06] active:bg-th-tint/[0.12]";
+			return "bg-th-tint/[0.08] active:bg-th-tint/[0.15]";
 		};
 
 		// Enter icon
@@ -367,11 +367,11 @@ export function Keyboard({
 
 		// Get text color
 		const getTextColor = () => {
-			if (isActive) return "text-white";
-			if (keyDef.color === "red") return "text-red-400";
+			if (isActive) return "text-th-text";
+			if (keyDef.color === "red") return "text-red-400 light:text-red-700";
 			if (keyDef.type === "modifier" || keyDef.type === "layer")
-				return "text-blue-400";
-			return "text-white";
+				return "text-blue-400 light:text-blue-700";
+			return "text-th-text";
 		};
 
 		return (
@@ -395,7 +395,7 @@ export function Keyboard({
 				{isEnterKey ? <EnterIcon /> : isSpaceKey ? "" : displayLabel}
 				{keyDef.longLabel && !shiftPressed && !isEnterKey && (
 					<span
-						className={`absolute top-0.5 right-1 ${compact ? "text-[7px]" : "text-[9px]"} text-zinc-500`}
+						className={`absolute top-0.5 right-1 ${compact ? "text-[7px]" : "text-[9px]"} text-th-text-muted`}
 					>
 						{keyDef.longLabel}
 					</span>
@@ -443,8 +443,8 @@ export function Keyboard({
 
 		const getBgColor = () => {
 			if (keyDef.color === "red")
-				return "bg-red-500/15 text-red-400 active:bg-white/[0.12]";
-			return "bg-white/[0.06] text-zinc-400 active:bg-white/[0.12]";
+				return "bg-red-500/15 text-red-400 light:text-red-700 active:bg-th-tint/[0.12]";
+			return "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.12]";
 		};
 
 		// Handle uploading state for file picker
@@ -453,7 +453,7 @@ export function Keyboard({
 				<button
 					type="button"
 					disabled
-					className={`${ACTION_SIZE} flex-1 px-2 flex items-center justify-center rounded-md font-medium select-none bg-white/[0.06] text-zinc-600`}
+					className={`${ACTION_SIZE} flex-1 px-2 flex items-center justify-center rounded-md font-medium select-none bg-th-tint/[0.06] text-th-text-faint`}
 					data-onboarding="image-upload"
 				>
 					⏳
@@ -496,19 +496,19 @@ export function Keyboard({
 
 	return (
 		<div
-			className={`${transparent ? "bg-transparent" : "bg-[#111111]"} pb-1 ${className}`}
+			className={`${transparent ? "bg-transparent" : "bg-th-surface"} pb-1 ${className}`}
 		>
 			{/* Mode toggle + Action bar (single row) */}
 			<div className="flex items-center gap-1 px-0.5 py-1">
 				{showModeToggle && (
-					<div className="inline-flex bg-white/[0.04] rounded-md p-0.5 shrink-0">
+					<div className="inline-flex bg-th-tint/[0.04] rounded-md p-0.5 shrink-0">
 						<button
 							type="button"
 							onClick={() => onInputModeChange?.("keyboard")}
 							className={`${TOGGLE_SIZE} flex items-center justify-center rounded font-medium transition-colors ${
 								inputMode === "keyboard"
-									? "bg-white/[0.08] text-zinc-300"
-									: "text-zinc-600"
+									? "bg-th-tint/[0.08] text-th-text-soft"
+									: "text-th-text-faint"
 							}`}
 						>
 							Keyboard
@@ -518,8 +518,8 @@ export function Keyboard({
 							onClick={() => onInputModeChange?.("input")}
 							className={`${TOGGLE_SIZE} flex items-center justify-center rounded font-medium transition-colors ${
 								inputMode === "input"
-									? "bg-white/[0.08] text-zinc-300"
-									: "text-zinc-600"
+									? "bg-th-tint/[0.08] text-th-text-soft"
+									: "text-th-text-faint"
 							}`}
 						>
 							Input
@@ -538,7 +538,7 @@ export function Keyboard({
 			</div>
 
 			{/* Separator */}
-			<div className="h-px bg-white/[0.04] mx-0.5" />
+			<div className="h-px bg-th-tint/[0.04] mx-0.5" />
 
 			{/* Main keyboard */}
 			<div className="px-0.5 py-1 space-y-[3px]">

@@ -1525,7 +1525,7 @@ export const TerminalComponent = memo(
 							className={`absolute top-2 right-2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active px-2 py-1 rounded text-xs pointer-events-none font-mono ${
 								scrollIndicator.loading
 									? "text-blue-300/90 light:text-blue-700"
-									: "text-yellow-400/80 light:text-amber-700"
+									: "text-yellow-400/80 light:text-yellow-700 light:text-amber-700"
 							}`}
 						>
 							{scrollIndicator.text}

@@ -46,8 +46,8 @@ export function ServerUnreachableNotice({
 		<div
 			className={`flex flex-col items-center justify-center gap-2 text-center px-6 py-12 ${className}`}
 		>
-			<p className="text-[14px] text-amber-400">{t("connection.unreachable")}</p>
-			<p className="text-[12px] text-zinc-500 max-w-xs leading-relaxed">
+			<p className="text-[14px] text-amber-400 light:text-amber-700">{t("connection.unreachable")}</p>
+			<p className="text-[12px] text-th-text-muted max-w-xs leading-relaxed">
 				{hint}
 			</p>
 			{onRetry && (
@@ -59,7 +59,7 @@ export function ServerUnreachableNotice({
 					{t("connection.retry")}
 				</button>
 			)}
-			<p className="text-[11px] text-zinc-600 mt-1">
+			<p className="text-[11px] text-th-text-faint mt-1">
 				{t("connection.retryingAutomatically")}
 			</p>
 		</div>
@@ -72,9 +72,9 @@ export function ServerUnreachableBanner() {
 	const hint = useHint();
 
 	return (
-		<div className="mb-3 p-2.5 bg-amber-900/20 border border-amber-700/30 rounded-lg text-[12px] text-amber-400">
+		<div className="mb-3 p-2.5 bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 rounded-lg text-[12px] text-amber-400 light:text-amber-700">
 			<div>{t("connection.staleList")}</div>
-			<div className="text-amber-400/70 mt-0.5">{hint}</div>
+			<div className="text-amber-400/70 light:text-amber-700 mt-0.5">{hint}</div>
 		</div>
 	);
 }
