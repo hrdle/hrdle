@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.256] - 2026-12-03
+
+### Fixed
+- On tablets and desktops, where the session list has two columns, a line
+  now separates the columns and each row's line runs across without a gap.
+
 ## [0.3.255] - 2026-12-03
 
 ### Changed
