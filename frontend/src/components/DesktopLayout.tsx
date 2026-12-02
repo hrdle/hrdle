@@ -107,16 +107,16 @@ const KEYBOARD_VISIBLE_KEY = storageKey("floating-keyboard-visible");
 // Agent colour to a Tailwind text class. The names are the server's; the class
 // strings have to be written out because Tailwind scans source text.
 const AGENT_TEXT_COLOR: Record<string, string> = {
-	red: "text-red-400",
-	orange: "text-orange-400",
-	amber: "text-amber-400",
-	green: "text-green-400",
-	teal: "text-teal-400",
-	blue: "text-blue-400",
-	cyan: "text-cyan-400",
-	indigo: "text-indigo-400",
-	purple: "text-purple-400",
-	pink: "text-pink-400",
+	red: "text-red-400 light:text-red-700",
+	orange: "text-orange-400 light:text-orange-700",
+	amber: "text-amber-400 light:text-amber-700",
+	green: "text-green-400 light:text-green-700",
+	teal: "text-teal-400 light:text-teal-700",
+	blue: "text-blue-400 light:text-blue-700",
+	cyan: "text-cyan-400 light:text-cyan-700",
+	indigo: "text-indigo-400 light:text-indigo-700",
+	purple: "text-purple-400 light:text-purple-700",
+	pink: "text-pink-400 light:text-pink-700",
 };
 
 export function DesktopLayout({
@@ -1543,7 +1543,7 @@ export function DesktopLayout({
 				    has none: its bar is at the bottom, under the thumb, and a strip
 				    here would cost rows on the smallest screen there is. */}
 				{variant === "desktop" && (
-					<div className="flex items-center justify-end px-2 py-0.5 bg-[#0a0a0a] border-b border-white/[0.06] shrink-0 select-none">
+					<div className="flex items-center justify-end px-2 py-0.5 bg-th-bg border-b border-th-tint/[0.06] shrink-0 select-none">
 						<SessionActionBar
 							variant="desktop"
 							className="flex items-center gap-0.5"
@@ -1565,14 +1565,14 @@ export function DesktopLayout({
 					</div>
 				)}
 				{isTablet && (
-					<div className="shrink-0 select-none bg-[#0a0a0a] border-b border-white/[0.06]">
+					<div className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
 						{/* Top bar: session selector + core actions */}
 						<div className="flex items-center gap-2 px-3 py-1.5">
 							{/* Left: Session selector */}
 							<button
 								type="button"
 								onClick={() => setShowSessionModal((prev) => !prev)}
-								className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white/[0.06] transition-colors"
+								className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 								data-onboarding="session-list"
 							>
 								<div
@@ -1584,13 +1584,13 @@ export function DesktopLayout({
 															activeSession?.state === "waiting_permission"
 													)
 												? "bg-amber-400 animate-pulse"
-												: "bg-zinc-600"
+												: "bg-th-text-faint"
 									}`}
 								/>
-								<span className="text-[13px] font-medium text-white truncate max-w-[200px]">
+								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
 									{activeSession?.name || "Hrdle"}
 								</span>
-								<ChevronDown className="w-3 h-3 text-zinc-500" />
+								<ChevronDown className="w-3 h-3 text-th-text-muted" />
 							</button>
 
 							<div className="flex-1" />
@@ -1627,7 +1627,7 @@ export function DesktopLayout({
 				    the last frame of processes that no longer exist. Saying so is the
 				    difference between a wait and a hang. */}
 				{controlTerminal.herdrRestarting && (
-					<div className="shrink-0 px-3 py-1.5 bg-amber-500/15 border-b border-amber-500/30 text-[11px] text-amber-200 flex items-center gap-2">
+					<div className="shrink-0 px-3 py-1.5 bg-amber-500/15 border-b border-amber-500/30 text-[11px] text-amber-200 light:text-amber-800 flex items-center gap-2">
 						<span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
 						{t("terminal.herdrRestarting")}
 					</div>

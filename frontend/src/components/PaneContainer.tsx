@@ -448,7 +448,7 @@ function TerminalPane({
 	// smallest screen there is. `TerminalComponent` places it, so it stays put
 	// while the soft keyboard comes and goes.
 	const bottomBar = isMobile ? (
-		<div className="flex items-center gap-2 px-3 py-1.5 bg-[#0a0a0a] border-b border-white/[0.06]">
+		<div className="flex items-center gap-2 px-3 py-1.5 bg-th-bg border-b border-th-tint/[0.06]">
 			{/* Session selector. Takes the bar's free space so the name gets every
 			    pixel the action buttons don't need - a fixed cap truncated names
 			    while the bar sat half empty. The action group is shrink-0, so this
@@ -456,7 +456,7 @@ function TerminalPane({
 			<button
 				type="button"
 				onClick={() => controlModeContext.onShowSessions?.()}
-				className="flex flex-1 min-w-0 min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white/[0.06] transition-colors"
+				className="flex flex-1 min-w-0 min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 				data-onboarding="session-list"
 			>
 				<div
@@ -468,13 +468,13 @@ function TerminalPane({
 											session?.state === "waiting_permission"
 									)
 								? "bg-amber-400 animate-pulse"
-								: "bg-zinc-600"
+								: "bg-th-text-faint"
 					}`}
 				/>
-				<span className="text-[13px] font-medium text-white truncate min-w-0">
+				<span className="text-[13px] font-medium text-th-text truncate min-w-0">
 					{session?.name || "-"}
 				</span>
-				<ChevronDown className="w-3 h-3 text-zinc-500 shrink-0" />
+				<ChevronDown className="w-3 h-3 text-th-text-muted shrink-0" />
 			</button>
 
 			<SessionActionBar
@@ -530,7 +530,7 @@ function TerminalPane({
 								</span>
 							)}
 							{session?.indicatorState === "waiting_input" && (
-								<span className="inline-flex items-center gap-1 text-[10px] text-amber-500 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0">
+								<span className="inline-flex items-center gap-1 text-[10px] text-amber-500 light:text-amber-700 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0">
 									Waiting for input
 								</span>
 							)}
@@ -577,8 +577,8 @@ function TerminalPane({
 			<div
 				className={`flex items-center px-2 py-1 text-base select-none ${
 					isTablet
-						? "absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-[var(--color-overlay)] backdrop-blur-sm rounded-bl-lg"
-						: "justify-between bg-[var(--color-overlay)] border-b border-th-border shrink-0"
+						? "absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-[var(--color-overlay)] light:bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
+						: "justify-between bg-[var(--color-overlay)] light:bg-th-surface border-b border-th-border shrink-0"
 				}`}
 			>
 				{!isTablet && (
@@ -601,8 +601,8 @@ function TerminalPane({
 								disabled={chatDisabled}
 								className={`${isTablet ? TABLET_TAP_TARGET : "p-1"} rounded transition-colors ${
 									chatDisabled
-										? "text-white/20 cursor-not-allowed"
-										: "text-white/60 hover:text-th-text hover:bg-white/[0.06]"
+										? "text-th-text/20 cursor-not-allowed"
+										: "text-th-text/60 hover:text-th-text hover:bg-th-tint/[0.06]"
 								}`}
 								title={
 									showConversation
@@ -637,7 +637,7 @@ function TerminalPane({
 								if (!bridgeId) return;
 								openClaudeAppSession(bridgeId);
 							}}
-							className={`${isTablet ? TABLET_TAP_TARGET : "p-1"} rounded transition-colors text-violet-300/80 hover:text-violet-200 hover:bg-violet-500/10`}
+							className={`${isTablet ? TABLET_TAP_TARGET : "p-1"} rounded transition-colors text-violet-300/80 light:text-violet-700 hover:text-violet-200 light:hover:text-violet-800 hover:bg-violet-500/10`}
 							title={t("session.openInClaudeApp")}
 							aria-label={t("session.openInClaudeApp")}
 						>
@@ -653,7 +653,7 @@ function TerminalPane({
 							type="button"
 							data-testid={actionTestId("files")}
 							onClick={handleOpenFileViewer}
-							className="p-1.5 text-white/50 hover:text-th-text transition-colors"
+							className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
 							title={t("files.title")}
 							data-onboarding="file-browser"
 						>
@@ -679,7 +679,7 @@ function TerminalPane({
 							type="button"
 							data-testid={actionTestId("reload")}
 							onClick={handleReload}
-							className="p-1.5 text-white/50 hover:text-th-text transition-colors"
+							className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
 							title={t("files.reload")}
 						>
 							<svg
@@ -715,8 +715,8 @@ function TerminalPane({
 								}}
 								className={`${isTablet ? "p-2.5" : "p-1.5"} transition-colors ${
 									controlModeContext.isZoomed
-										? "text-blue-400 hover:text-blue-300"
-										: "text-white/50 hover:text-th-text"
+										? "text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700"
+										: "text-th-text/50 hover:text-th-text"
 								}`}
 								title={controlModeContext.isZoomed ? "Unzoom" : "Zoom"}
 							>
@@ -763,7 +763,7 @@ function TerminalPane({
 									e.stopPropagation();
 									controlModeContext.splitPane(paneId, "h");
 								}}
-								className="p-1.5 text-white/50 hover:text-th-text transition-colors"
+								className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
 								title="Split vertically (Ctrl+Shift+E)"
 								data-onboarding="split-pane"
 							>
@@ -786,7 +786,7 @@ function TerminalPane({
 									e.stopPropagation();
 									controlModeContext.splitPane(paneId, "v");
 								}}
-								className="p-1.5 text-white/50 hover:text-th-text transition-colors"
+								className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
 								title="Split horizontally (Ctrl+Shift+D)"
 							>
 								<svg
@@ -830,8 +830,8 @@ function TerminalPane({
 							}}
 							className={`${isTablet ? "p-2.5" : "p-1.5"} transition-colors ${
 								confirmClose
-									? "text-red-400 bg-red-900/50 rounded"
-									: "text-white/50 hover:text-red-400"
+									? "text-red-400 light:text-red-700 bg-red-900/50 light:bg-red-500/10 rounded"
+									: "text-th-text/50 hover:text-red-400 light:hover:text-red-700"
 							}`}
 							title={confirmClose ? t("pane.confirmClose") : t("common.close")}
 						>
@@ -917,7 +917,7 @@ function TerminalPane({
 									mobileChat
 								) : controlModeContext.remoteControl ? (
 									<div className="h-full flex flex-col items-center justify-center gap-2 p-4 text-center select-none">
-										<Unplug className="w-8 h-8 text-zinc-600" aria-hidden />
+										<Unplug className="w-8 h-8 text-th-text-faint" aria-hidden />
 										<p className="text-th-text-secondary text-sm font-medium">
 											{t("remoteControl.active")}
 										</p>
@@ -928,7 +928,7 @@ function TerminalPane({
 											<button
 												type="button"
 												onClick={() => setShowConversation(true)}
-												className="mt-2 px-3 py-1.5 bg-white/[0.06] hover:bg-white/[0.1] text-th-text-secondary hover:text-th-text rounded-md text-xs transition-colors"
+												className="mt-2 px-3 py-1.5 bg-th-tint/[0.06] hover:bg-th-tint/[0.1] text-th-text-secondary hover:text-th-text rounded-md text-xs transition-colors"
 											>
 												{t("remoteControl.openChat")}
 											</button>
@@ -1271,7 +1271,7 @@ function SplitContainer({
 					<div
 						className={`
             ${isHorizontal ? "w-0.5 h-8" : "h-0.5 w-8"}
-            bg-gray-500 rounded-full pointer-events-none
+            bg-th-text-muted rounded-full pointer-events-none
           `}
 					/>
 				</div>,

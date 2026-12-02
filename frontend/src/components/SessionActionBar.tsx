@@ -34,32 +34,32 @@ const CHROME: Record<
 > = {
 	mobile: {
 		button: "p-3 transition-colors",
-		idle: "text-zinc-300 hover:text-white active:text-white",
-		on: "text-zinc-300 hover:text-white active:text-white",
+		idle: "text-th-text-soft hover:text-th-text active:text-th-text",
+		on: "text-th-text-soft hover:text-th-text active:text-th-text",
 		icon: "w-5 h-5",
 	},
 	tablet: {
 		button: "p-2 transition-colors",
-		idle: "text-zinc-500 hover:text-zinc-300 active:text-zinc-200",
-		on: "text-blue-400",
+		idle: "text-th-text-muted hover:text-th-text-soft active:text-th-text",
+		on: "text-blue-400 light:text-blue-700",
 		icon: "w-[18px] h-[18px]",
 	},
 	desktop: {
 		button: "p-1.5 rounded-md transition-colors",
-		idle: "text-zinc-600 hover:text-zinc-400",
-		on: "text-blue-400 bg-blue-500/20",
+		idle: "text-th-text-faint hover:text-th-text-secondary",
+		on: "text-blue-400 light:text-blue-700 bg-blue-500/20",
 		icon: "w-[18px] h-[18px]",
 	},
 };
 
 const TONES: Record<string, { idle: string; on: string }> = {
 	violet: {
-		idle: "text-violet-400 hover:text-violet-300 active:text-violet-200",
-		on: "text-violet-400 hover:text-violet-300 active:text-violet-200",
+		idle: "text-violet-400 light:text-violet-700 hover:text-violet-300 light:hover:text-violet-700 active:text-violet-200 light:active:text-violet-800",
+		on: "text-violet-400 light:text-violet-700 hover:text-violet-300 light:hover:text-violet-700 active:text-violet-200 light:active:text-violet-800",
 	},
 	amber: {
-		idle: "text-zinc-600 hover:text-zinc-400",
-		on: "text-amber-400 bg-amber-500/20",
+		idle: "text-th-text-faint hover:text-th-text-secondary",
+		on: "text-amber-400 light:text-amber-700 bg-amber-500/20",
 	},
 };
 
@@ -102,7 +102,7 @@ export function SessionActionBar({
 				return (
 					<div key={action.id} className="flex items-center">
 						{action.separatorBefore && (
-							<div className="w-px h-4 bg-white/[0.06] mx-0.5" />
+							<div className="w-px h-4 bg-th-tint/[0.06] mx-0.5" />
 						)}
 						<button
 							type="button"

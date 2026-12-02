@@ -12,6 +12,13 @@ import { join } from "node:path";
  * until it is every component.
  */
 const MIGRATED = [
+	"components/DesktopLayout.tsx",
+	"components/InputBar.tsx",
+	"components/PaneContainer.tsx",
+	"components/SessionActionBar.tsx",
+	"components/SessionModal.tsx",
+	"components/Terminal.tsx",
+	"components/UpdatePrompt.tsx",
 	"components/WorkspaceList.tsx",
 	"components/WorkspaceBoard.tsx",
 	"components/workspace-list/CreateSessionModal.tsx",

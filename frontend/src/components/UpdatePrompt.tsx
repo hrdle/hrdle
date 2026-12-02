@@ -34,7 +34,7 @@ export function UpdatePrompt() {
 				<button
 					type="button"
 					onClick={reload}
-					className="pointer-events-auto flex min-h-8 items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900/90 px-3 text-xs text-zinc-300 shadow-lg backdrop-blur"
+					className="pointer-events-auto flex min-h-8 items-center gap-1.5 rounded-full border border-th-border bg-th-surface/90 px-3 text-xs text-th-text-soft shadow-lg backdrop-blur"
 				>
 					<RefreshCw className="h-3 w-3" />
 					{t("update.pending", "更新あり")}
@@ -45,16 +45,16 @@ export function UpdatePrompt() {
 
 	return (
 		<div role="alertdialog" aria-labelledby="hrdle-update-title" className={frame}>
-			<div className="pointer-events-auto w-full max-w-md rounded-lg border border-zinc-700 bg-zinc-900 px-4 py-3 shadow-xl">
-				<p id="hrdle-update-title" className="text-sm font-medium text-zinc-200">
+			<div className="pointer-events-auto w-full max-w-md rounded-lg border border-th-border bg-th-surface px-4 py-3 shadow-xl">
+				<p id="hrdle-update-title" className="text-sm font-medium text-th-text">
 					{t("update.available")}
 				</p>
-				<p className="mt-1 text-xs text-zinc-400">{t("update.description")}</p>
+				<p className="mt-1 text-xs text-th-text-secondary">{t("update.description")}</p>
 				<div className="mt-3 flex justify-end gap-2">
 					<button
 						type="button"
 						onClick={dismiss}
-						className="min-h-11 px-4 text-sm text-zinc-400 hover:text-zinc-200"
+						className="min-h-11 px-4 text-sm text-th-text-secondary hover:text-th-text"
 					>
 						{t("update.later")}
 					</button>
