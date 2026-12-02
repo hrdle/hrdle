@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
  * The dashboard's one box.
  *
  * Every widget used to draw its own: the panel wrapped each in
- * `bg-white/[0.03] rounded-lg p-4 border`, and then the widget drew a second
+ * `bg-th-tint/[0.03] rounded-lg p-4 border`, and then the widget drew a second
  * `p-3 bg-th-surface rounded-md` inside it — two borders and 28px of padding
  * around a chart 80px tall, in a panel narrow enough that the space was the
  * scarce thing. Titles had drifted too: some `text-sm font-medium text-th-text`
@@ -41,7 +41,7 @@ export function Card({
 	// reader's region list.
 	return (
 		<div
-			className={`bg-white/[0.03] rounded-lg border border-white/[0.06] p-3.5 ${className}`}
+			className={`bg-th-tint/[0.03] rounded-lg border border-th-tint/[0.06] p-3.5 ${className}`}
 		>
 			{(title || aside) && (
 				<div className="flex items-center justify-between gap-2 mb-2.5">
@@ -51,7 +51,7 @@ export function Card({
 			)}
 			{children}
 			{footnote && (
-				<p className="mt-3 pt-2.5 border-t border-white/[0.05] text-[10px] leading-relaxed text-th-text-muted">
+				<p className="mt-3 pt-2.5 border-t border-th-tint/[0.05] text-[10px] leading-relaxed text-th-text-muted">
 					{footnote}
 				</p>
 			)}
@@ -75,7 +75,7 @@ export function StatTile({
 	children: ReactNode;
 }) {
 	return (
-		<div className="bg-white/[0.03] rounded-md px-2.5 py-2 border border-white/[0.06]">
+		<div className="bg-th-tint/[0.03] rounded-md px-2.5 py-2 border border-th-tint/[0.06]">
 			<div className="text-[11px] text-th-text-muted mb-0.5">{label}</div>
 			{children}
 		</div>

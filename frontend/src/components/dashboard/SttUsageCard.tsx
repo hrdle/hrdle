@@ -138,7 +138,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 			{/* A silent switch onto the billed target otherwise surfaces on the
 			    invoice - while the fallback is standing in, say so where it is seen. */}
 			{usage.primaryDown && (
-				<div className="mb-2 px-2.5 py-2 rounded-lg bg-amber-900/20 border border-amber-700/30 text-[12px] text-amber-400">
+				<div className="mb-2 px-2.5 py-2 rounded-lg bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 text-[12px] text-amber-400 light:text-amber-700">
 					{t("dashboard.sttFallbackActive", { provider: usage.provider })}
 				</div>
 			)}
@@ -155,7 +155,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 				</StatTile>
 				<StatTile label={t("dashboard.groqSttCost")}>
 					<div
-						className="text-lg font-semibold text-emerald-300 tabular-nums"
+						className="text-lg font-semibold text-emerald-300 light:text-emerald-700 tabular-nums"
 						title={today.costUsd === undefined ? t("dashboard.groqSttCostUnknown") : undefined}
 					>
 						{/* Four decimals is right for a figure that spends whole days
@@ -210,7 +210,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 										{quota.format(remaining)} / {quota.format(limit)}
 									</span>
 								</div>
-								<div className="mt-1 h-1 rounded-full bg-white/[0.06] overflow-hidden">
+								<div className="mt-1 h-1 rounded-full bg-th-tint/[0.06] overflow-hidden">
 									<div
 										className={`h-full rounded-full ${
 											ratio < 0.15 ? "bg-red-400" : "bg-sky-400/70"

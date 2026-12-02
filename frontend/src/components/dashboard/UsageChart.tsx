@@ -97,11 +97,11 @@ function getStatusTextColor(status: string): string {
 	switch (status) {
 		case "exceeded":
 		case "danger":
-			return "text-red-400";
+			return "text-red-400 light:text-red-700";
 		case "warning":
-			return "text-yellow-400";
+			return "text-yellow-400 light:text-yellow-700";
 		default:
-			return "text-green-400";
+			return "text-green-400 light:text-green-700";
 	}
 }
 
@@ -110,14 +110,14 @@ function getStatusTextColor(status: string): string {
 function getOverlayTextColor(overlay: UsageChartOverlay): string {
 	switch (overlay.severity) {
 		case "critical":
-			return "text-red-400 font-medium";
+			return "text-red-400 light:text-red-700 font-medium";
 		case "warning":
-			return "text-yellow-400";
+			return "text-yellow-400 light:text-yellow-700";
 		case "normal":
 			return "text-th-text-secondary";
 		default:
-			if (overlay.utilization >= 100) return "text-red-400 font-medium";
-			if (overlay.utilization >= 75) return "text-yellow-400";
+			if (overlay.utilization >= 100) return "text-red-400 light:text-red-700 font-medium";
+			if (overlay.utilization >= 75) return "text-yellow-400 light:text-yellow-700";
 			return "text-th-text-secondary";
 	}
 }

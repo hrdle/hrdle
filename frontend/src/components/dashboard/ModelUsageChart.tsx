@@ -13,7 +13,7 @@ const FAMILY_SHADES: Record<string, string[]> = {
 	sonnet: ["bg-blue-500", "bg-sky-400", "bg-cyan-500"],
 	haiku: ["bg-emerald-500", "bg-teal-400", "bg-green-500"],
 	fable: ["bg-amber-500", "bg-orange-400"],
-	other: ["bg-gray-500", "bg-slate-400", "bg-zinc-400"],
+	other: ["bg-th-text-muted", "bg-slate-400", "bg-zinc-400"],
 };
 
 function buildColorMap(models: string[]): Map<string, string> {

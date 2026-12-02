@@ -117,7 +117,7 @@ function MetricRow({
 }) {
 	return (
 		<div className="flex items-center gap-2">
-			<span className="text-[11px] text-zinc-500 w-[4.5rem] shrink-0">
+			<span className="text-[11px] text-th-text-muted w-[4.5rem] shrink-0">
 				{label}
 			</span>
 			<span className={`text-[11px] tabular-nums shrink-0 ${valueClass}`}>
@@ -249,7 +249,7 @@ function MiniChart({
 // ─── Progress bar ───
 function ProgressBar({ percent, color }: { percent: number; color: string }) {
 	return (
-		<div className="h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
+		<div className="h-1.5 bg-th-tint/[0.06] rounded-full overflow-hidden">
 			<div
 				className={`h-full rounded-full ${color}`}
 				style={{ width: `${Math.min(percent, 100)}%` }}
@@ -350,9 +350,9 @@ function HerdrUpdateNotice({
 	return (
 		<div className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5">
 			<div className="flex items-start gap-1.5">
-				<AlertTriangle className="w-3 h-3 text-amber-400 mt-0.5 shrink-0" />
+				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
-					<p className="text-[11px] font-medium text-amber-300">
+					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
 						{isNewRelease
 							? t("dashboard.herdrReleaseTitle", {
 									version: status.latestVersion,
@@ -361,7 +361,7 @@ function HerdrUpdateNotice({
 					</p>
 					{isNewRelease
 						? status.binaryVersion && (
-								<p className="text-[10px] text-amber-200/60 font-mono tabular-nums">
+								<p className="text-[10px] text-amber-200/60 light:text-amber-800 font-mono tabular-nums">
 									{t("dashboard.herdrReleaseVersions", {
 										installed: status.binaryVersion,
 										latest: status.latestVersion,
@@ -370,14 +370,14 @@ function HerdrUpdateNotice({
 							)
 						: status.serverVersion &&
 							status.binaryVersion && (
-								<p className="text-[10px] text-amber-200/60 font-mono tabular-nums">
+								<p className="text-[10px] text-amber-200/60 light:text-amber-800 font-mono tabular-nums">
 									{t("dashboard.herdrUpdateVersions", {
 										server: status.serverVersion,
 										binary: status.binaryVersion,
 									})}
 								</p>
 							)}
-					<p className="text-[10px] text-amber-200/70 leading-snug">
+					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
 						{t("dashboard.herdrUpdateCost")}
 					</p>
 				</div>
@@ -387,7 +387,7 @@ function HerdrUpdateNotice({
 					type="button"
 					onClick={apply}
 					disabled={applying}
-					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
 					{applying
 						? t("dashboard.herdrUpdateApplying")
@@ -397,13 +397,13 @@ function HerdrUpdateNotice({
 				</button>
 			) : (
 				allowApply && (
-					<p className="text-[10px] text-amber-200/50 leading-snug">
+					<p className="text-[10px] text-amber-200/50 light:text-amber-800 leading-snug">
 						{t("dashboard.herdrUpdateManualHint")}
 					</p>
 				)
 			)}
 			{error && (
-				<p className="text-[10px] text-red-400 leading-snug break-words">
+				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
 					{t("dashboard.herdrUpdateFailed", { error })}
 				</p>
 			)}
@@ -461,12 +461,12 @@ function HerdrIntegrationNotice({
 			data-testid="herdr-integration-notice"
 		>
 			<div className="flex items-start gap-1.5">
-				<AlertTriangle className="w-3 h-3 text-amber-400 mt-0.5 shrink-0" />
+				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
-					<p className="text-[11px] font-medium text-amber-300">
+					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
 						{t("dashboard.herdrIntegrationTitle")}
 					</p>
-					<ul className="text-[10px] text-amber-200/70 font-mono tabular-nums">
+					<ul className="text-[10px] text-amber-200/70 light:text-amber-800 font-mono tabular-nums">
 						{issues.map((issue) => (
 							<li key={issue.target}>
 								{issue.state === "outdated"
@@ -483,7 +483,7 @@ function HerdrIntegrationNotice({
 							</li>
 						))}
 					</ul>
-					<p className="text-[10px] text-amber-200/70 leading-snug">
+					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
 						{t(
 							allowApply
 								? "dashboard.herdrIntegrationWhyApply"
@@ -497,7 +497,7 @@ function HerdrIntegrationNotice({
 					type="button"
 					onClick={apply}
 					disabled={applying}
-					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
 					{applying
 						? t("dashboard.herdrIntegrationApplying")
@@ -505,7 +505,7 @@ function HerdrIntegrationNotice({
 				</button>
 			) : (
 			<div className="flex items-center gap-1">
-				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-black/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80">
+				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
 					{command}
 				</code>
 				<button
@@ -516,7 +516,7 @@ function HerdrIntegrationNotice({
 							setTimeout(() => setCopied(false), 1500);
 						}
 					}}
-					className="shrink-0 rounded p-1 text-amber-200 hover:bg-amber-500/20"
+					className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
 					aria-label={t("dashboard.herdrIntegrationCopy")}
 					title={t("dashboard.herdrIntegrationCopy")}
 				>
@@ -525,7 +525,7 @@ function HerdrIntegrationNotice({
 			</div>
 			)}
 			{error && (
-				<p className="text-[10px] text-red-400 leading-snug break-words">
+				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
 					{t("dashboard.herdrIntegrationFailed", { error })}
 				</p>
 			)}
@@ -567,11 +567,11 @@ function VersionRow({
 			</span>
 			<span className="ml-auto shrink-0 text-[10px]">
 				{updateAvailable === true ? (
-					<span className="text-amber-400">
+					<span className="text-amber-400 light:text-amber-700">
 						{t("dashboard.versionOutdated", { latest })}
 					</span>
 				) : updateAvailable === false ? (
-					<span className="text-emerald-500/80">
+					<span className="text-emerald-500/80 light:text-emerald-700">
 						{t("dashboard.versionCurrent")}
 					</span>
 				) : (
@@ -744,7 +744,7 @@ export function ServerInfo({
 					<MetricRow
 						label="CPU"
 						value={`${cur.cpuPercent.toFixed(1)}%`}
-						valueClass="text-blue-400"
+						valueClass="text-blue-400 light:text-blue-700"
 					>
 						<Sparkline
 							snapshots={history}
@@ -755,7 +755,7 @@ export function ServerInfo({
 					<MetricRow
 						label="Memory"
 						value={`${(cur.memUsedMB / 1024).toFixed(1)} / ${(cur.memTotalMB / 1024).toFixed(1)} GB`}
-						valueClass="text-purple-400"
+						valueClass="text-purple-400 light:text-purple-700"
 					>
 						<Sparkline
 							snapshots={history}
@@ -767,7 +767,7 @@ export function ServerInfo({
 						<MetricRow
 							label="Throughput"
 							value={formatSpeed(throughput)}
-							valueClass="text-teal-400"
+							valueClass="text-teal-400 light:text-teal-700"
 						/>
 					)}
 				</div>
@@ -779,8 +779,8 @@ export function ServerInfo({
 					{/* CPU */}
 					<div>
 						<div className="flex items-baseline justify-between mb-0.5">
-							<span className="text-[11px] text-zinc-500">CPU</span>
-							<span className="text-[12px] font-medium text-blue-400 tabular-nums">
+							<span className="text-[11px] text-th-text-muted">CPU</span>
+							<span className="text-[12px] font-medium text-blue-400 light:text-blue-700 tabular-nums">
 								{cur.cpuPercent.toFixed(1)}%
 							</span>
 						</div>
@@ -796,8 +796,8 @@ export function ServerInfo({
 					{/* Memory */}
 					<div>
 						<div className="flex items-baseline justify-between mb-0.5">
-							<span className="text-[11px] text-zinc-500">Memory</span>
-							<span className="text-[12px] font-medium text-purple-400 tabular-nums">
+							<span className="text-[11px] text-th-text-muted">Memory</span>
+							<span className="text-[12px] font-medium text-purple-400 light:text-purple-700 tabular-nums">
 								{(cur.memUsedMB / 1024).toFixed(1)} /{" "}
 								{(cur.memTotalMB / 1024).toFixed(1)} GB
 							</span>
@@ -815,8 +815,8 @@ export function ServerInfo({
 					{!hideThroughput && (
 					<div>
 						<div className="flex items-baseline justify-between mb-0.5">
-							<span className="text-[11px] text-zinc-500">Throughput</span>
-							<span className="text-[12px] font-medium text-teal-400 tabular-nums">
+							<span className="text-[11px] text-th-text-muted">Throughput</span>
+							<span className="text-[12px] font-medium text-teal-400 light:text-teal-700 tabular-nums">
 								{formatSpeed(throughput)}
 							</span>
 						</div>
@@ -874,7 +874,7 @@ export function ServerInfo({
 							})()
 						) : (
 							<div className="h-[17px] flex items-center">
-								<span className="text-[10px] text-zinc-600">
+								<span className="text-[10px] text-th-text-faint">
 									Collecting data...
 								</span>
 							</div>
@@ -887,12 +887,12 @@ export function ServerInfo({
 			{/* Swap + Disk. The bar rides on the row rather than under it: these
 			    are ratios of a fixed total, so the number carries the fact and the
 			    bar only has to show how full it is. */}
-			<div className="space-y-1.5 pt-2 border-t border-white/[0.04]">
+			<div className="space-y-1.5 pt-2 border-t border-th-tint/[0.04]">
 				{cur && cur.swapTotalMB > 0 && (
 					<MetricRow
 						label="Swap"
 						value={`${(cur.swapUsedMB / 1024).toFixed(1)} / ${(cur.swapTotalMB / 1024).toFixed(1)} GB`}
-						valueClass="text-amber-400"
+						valueClass="text-amber-400 light:text-amber-700"
 					>
 						<div className="w-[72px] shrink-0">
 							<ProgressBar percent={swapPercent} color="bg-amber-500" />
@@ -905,10 +905,10 @@ export function ServerInfo({
 						value={`${formatBytes(diskUsage.used)} / ${formatBytes(diskUsage.total)}`}
 						valueClass={
 							diskPercent > 90
-								? "text-red-400"
+								? "text-red-400 light:text-red-700"
 								: diskPercent > 75
-									? "text-amber-400"
-									: "text-emerald-400"
+									? "text-amber-400 light:text-amber-700"
+									: "text-emerald-400 light:text-emerald-700"
 						}
 					>
 						<div className="w-[72px] shrink-0">

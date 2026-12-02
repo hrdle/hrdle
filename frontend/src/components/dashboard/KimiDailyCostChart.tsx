@@ -113,7 +113,7 @@ export function KimiDailyCostChart({ daily }: KimiDailyCostChartProps) {
 			aside={
 				<span className="text-[11px] text-th-text-muted shrink-0">
 					{t("dashboard.today")}{" "}
-					<span className="text-emerald-300 tabular-nums font-medium">
+					<span className="text-emerald-300 light:text-emerald-700 tabular-nums font-medium">
 						{today?.costUsd === undefined ? "—" : formatUsd(today.costUsd)}
 					</span>
 				</span>

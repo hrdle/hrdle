@@ -85,7 +85,7 @@ function ErrorMessage({ status }: { status: UsageLimitsStatus }) {
 	const isRateLimited = status.errorReason === "rate-limited";
 
 	return (
-		<div className="text-[11px] text-amber-400/90 mb-2 leading-relaxed">
+		<div className="text-[11px] text-amber-400/90 light:text-amber-700 mb-2 leading-relaxed">
 			<div>{message}</div>
 			{isRateLimited && (
 				<div className="text-th-text-muted mt-0.5">
@@ -153,10 +153,10 @@ function Banner({
 }) {
 	const toneClass =
 		banner.tone === "danger"
-			? "border-red-500/40 bg-red-500/10 text-red-300"
+			? "border-red-500/40 bg-red-500/10 text-red-300 light:text-red-700"
 			: banner.tone === "warning"
-				? "border-amber-500/40 bg-amber-500/10 text-amber-300"
-				: "border-blue-500/40 bg-blue-500/10 text-blue-300";
+				? "border-amber-500/40 bg-amber-500/10 text-amber-300 light:text-amber-700"
+				: "border-blue-500/40 bg-blue-500/10 text-blue-300 light:text-blue-700";
 	return (
 		<div className={`text-[11px] mb-2 px-2 py-1.5 rounded border ${toneClass}`}>
 			{banner.message}
@@ -180,7 +180,7 @@ export function UsageLimits({
 		<div className="flex items-center gap-2 min-w-0">
 			<CardTitle>{heading}</CardTitle>
 			{badge && (
-				<span className="text-[10px] text-th-text-muted uppercase tracking-wide px-1.5 py-0.5 bg-white/[0.06] rounded shrink-0">
+				<span className="text-[10px] text-th-text-muted uppercase tracking-wide px-1.5 py-0.5 bg-th-tint/[0.06] rounded shrink-0">
 					{badge}
 				</span>
 			)}
