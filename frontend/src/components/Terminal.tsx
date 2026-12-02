@@ -234,6 +234,7 @@ export const TerminalComponent = memo(
 		// scrolling to the app (SGR mouse wheel) instead of paging tmux scrollback,
 		// because the alt screen has no tmux scrollback and the app scrolls itself.
 		const altScreenRef = useRef(false);
+		const lastViewportRef = useRef<PaneViewport | null>(null);
 		const hideKeyboardRef = useRef(hideKeyboard);
 		hideKeyboardRef.current = hideKeyboard;
 
@@ -372,7 +373,7 @@ export const TerminalComponent = memo(
 			const term = new Terminal({
 				fontSize: initialFontSize,
 				fontFamily:
-					'"JetBrains Mono", "M PLUS 1 Code", Menlo, Monaco, monospace',
+					'"JetBrains Mono", "M PLUS 1 Code", "Noto Sans Symbols 2", Menlo, Monaco, monospace',
 				fontWeight: "normal",
 				fontWeightBold: "bold",
 				letterSpacing: 0,
@@ -518,6 +519,18 @@ export const TerminalComponent = memo(
 			terminalRef.current = term;
 			fitAddonRef.current = fitAddon;
 			setIsInitialized(true);
+			// The symbol font is subset to a unicode-range, so nothing loads it until
+			// a glyph from it is drawn in the DOM, and the canvas renderer never
+			// does: it would paint tofu and keep it in its glyph atlas. Load it
+			// here and redraw once it is in.
+			document.fonts
+				?.load('16px "Noto Sans Symbols 2"', "\u23f5")
+				.then(() => {
+					if (terminalRef.current !== term) return;
+					term.clearTextureAtlas();
+					term.refresh(0, term.rows - 1);
+				})
+				.catch(() => {});
 			// Dev-only: expose the xterm instance for browser-console debugging.
 			if (import.meta.env.DEV) {
 				(window as unknown as { __hrdle_term?: Terminal }).__hrdle_term = term;
@@ -1238,7 +1251,8 @@ export const TerminalComponent = memo(
 				if (term.cols !== viewport.cols || term.rows !== viewport.rows) {
 					applyResize(viewport.cols, viewport.rows);
 				}
-				const vt = viewportToVTSequence(viewport);
+				lastViewportRef.current = viewport;
+				const vt = viewportToVTSequence(viewport, { light: isLightMode() });
 				const t0 = bench.recordWriteStart();
 				term.write(vt, () => {
 					bench.recordWriteEnd(t0, vt.length);
@@ -1395,8 +1409,14 @@ export const TerminalComponent = memo(
 
 			const observer = new MutationObserver((mutations) => {
 				for (const m of mutations) {
-					if (m.type === "attributes" && m.attributeName === "data-theme")
+					if (m.type === "attributes" && m.attributeName === "data-theme") {
 						applyTerminalTheme();
+						// Colors fixed for a dark terminal are rewritten per frame in
+						// light mode, so the frame on screen is repainted in the new
+						// theme rather than waiting for the pane to draw again.
+						const shown = lastViewportRef.current;
+						if (shown) term.write(viewportToVTSequence(shown, { light: isLightMode() }));
+					}
 				}
 			});
 			observer.observe(document.documentElement, {
