@@ -123,7 +123,7 @@ export function JumpSheet({
 
 	return (
 		<div
-			className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 sm:items-center"
+			className="fixed inset-0 z-[60] flex items-end justify-center bg-th-bg/60 sm:items-center"
 			onClick={onClose}
 			onKeyDown={(e) => e.key === "Escape" && onClose()}
 			role="presentation"
@@ -135,7 +135,7 @@ export function JumpSheet({
 				role="dialog"
 				aria-label={t("files.jumpTitle")}
 			>
-				<div className="mx-auto mb-1 mt-2 h-1 w-10 rounded bg-zinc-700 sm:hidden" />
+				<div className="mx-auto mb-1 mt-2 h-1 w-10 rounded bg-th-surface-active sm:hidden" />
 				<div className="flex items-center py-1.5 pl-5 pr-3">
 					<h2 className="m-0 text-base font-semibold">{t("files.jumpTitle")}</h2>
 					<button
@@ -190,9 +190,9 @@ export function JumpSheet({
 								{t("files.jumpOpen")}
 							</button>
 						</div>
-						{error && <div className="ml-1 mt-1.5 text-xs text-red-400">{error}</div>}
+						{error && <div className="ml-1 mt-1.5 text-xs text-red-400 light:text-red-700">{error}</div>}
 						{suggestions.length > 0 && (
-							<div className="mt-1.5 overflow-hidden rounded-xl border border-th-border bg-[#0f0f0f]">
+							<div className="mt-1.5 overflow-hidden rounded-xl border border-th-border bg-th-surface">
 								{suggestions.map((path) => (
 									<button
 										key={path}
@@ -200,7 +200,7 @@ export function JumpSheet({
 										onClick={() => complete(path)}
 										className="flex min-h-11 w-full items-center gap-3 px-4 text-left active:bg-th-surface-hover"
 									>
-										<Folder className="h-[18px] w-[18px] shrink-0 text-yellow-400" />
+										<Folder className="h-[18px] w-[18px] shrink-0 text-yellow-400 light:text-yellow-700" />
 										<span className="truncate font-mono text-sm text-th-text">
 											{path.slice(path.lastIndexOf("/") + 1)}/
 										</span>
@@ -212,7 +212,7 @@ export function JumpSheet({
 
 					<div className={section}>{t("files.jumpThisSession")}</div>
 					<button type="button" className={row} onClick={() => onNavigate(workingDir)}>
-						<Home className="h-[18px] w-[18px] shrink-0 text-blue-400" />
+						<Home className="h-[18px] w-[18px] shrink-0 text-blue-400 light:text-blue-700" />
 						<span className="flex min-w-0 flex-col">
 							<span className="text-sm">{t("files.jumpWorkingDir")}</span>
 							<span className="truncate font-mono text-xs text-th-text-muted">
@@ -248,7 +248,7 @@ export function JumpSheet({
 							<div className={section}>{t("files.jumpBookmarks")}</div>
 							{bookmarks.map((path) => (
 								<button key={path} type="button" className={row} onClick={() => onNavigate(path)}>
-									<Star className="h-[18px] w-[18px] shrink-0 text-amber-500" />
+									<Star className="h-[18px] w-[18px] shrink-0 text-amber-500 light:text-amber-700" />
 									<span className="truncate font-mono text-sm">{toHomeShortPath(path)}</span>
 								</button>
 							))}

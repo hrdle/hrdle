@@ -737,15 +737,15 @@ export function FileViewer({
 			<div
 				className={`fixed inset-0 z-50 flex items-center justify-center ${hidden ? "hidden" : ""}`}
 			>
-				<div className="bg-[#0a0a0a] w-full h-full overflow-hidden flex flex-col">
+				<div className="bg-th-bg w-full h-full overflow-hidden flex flex-col">
 					{/* Header - 2 rows: session bar on top, file controls below */}
-					<div className="border-b border-white/[0.06]">
+					<div className="border-b border-th-tint/[0.06]">
 						{/* Row 1: Session bar (same as terminal toolbar) */}
 						<div className="flex items-center gap-2 px-3 py-1.5">
 							<button
 								type="button"
 								onClick={onShowSessions}
-								className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white/[0.06] transition-colors"
+								className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 							>
 								<div
 									className={`w-2 h-2 rounded-full ${
@@ -756,13 +756,13 @@ export function FileViewer({
 															sessionStatus === "waiting_permission"
 													)
 												? "bg-amber-400 animate-pulse"
-												: "bg-zinc-600"
+												: "bg-th-text-faint"
 									}`}
 								/>
-								<span className="text-[13px] font-medium text-white truncate max-w-[200px]">
+								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
 									{sessionName || "-"}
 								</span>
-								<ChevronDown className="w-3 h-3 text-zinc-500" />
+								<ChevronDown className="w-3 h-3 text-th-text-muted" />
 							</button>
 
 							<div className="flex-1" />
@@ -771,7 +771,7 @@ export function FileViewer({
 								<button
 									type="button"
 									onClick={onClose}
-									className="p-2 text-zinc-300 transition-colors"
+									className="p-2 text-th-text-soft transition-colors"
 									title={t("files.file")}
 								>
 									<FileText className="w-[18px] h-[18px]" />
@@ -780,7 +780,7 @@ export function FileViewer({
 									<button
 										type="button"
 										onClick={onShowDashboard}
-										className="p-2 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+										className="p-2 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 										title={t("dashboard.title")}
 									>
 										<BarChart3 className="w-[18px] h-[18px]" />
@@ -789,7 +789,7 @@ export function FileViewer({
 								<button
 									type="button"
 									onClick={refresh}
-									className="p-2 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+									className="p-2 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 									title={t("files.reload")}
 								>
 									<RotateCw className="w-[18px] h-[18px]" />
@@ -803,24 +803,24 @@ export function FileViewer({
 								<button
 									type="button"
 									onClick={handleBack}
-									className="p-1 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 rounded transition-colors"
+									className="p-1 text-th-text-muted hover:text-th-text-soft active:text-th-text rounded transition-colors"
 								>
 									<ArrowLeft className="w-4 h-4" />
 								</button>
-								<h2 className="text-[13px] font-medium text-zinc-300">
+								<h2 className="text-[13px] font-medium text-th-text-soft">
 									{t("files.title")}
 								</h2>
 							</div>
 
 							<div className="flex items-center gap-1.5">
-								<div className="inline-flex items-center bg-white/[0.04] rounded-md p-0.5">
+								<div className="inline-flex items-center bg-th-tint/[0.04] rounded-md p-0.5">
 									<button
 										type="button"
 										onClick={handleShowBrowser}
 										className={`px-2.5 py-1 text-xs rounded font-medium transition-colors ${
 											listMode === "browser"
-												? "bg-white/[0.08] text-zinc-300"
-												: "text-zinc-600 hover:text-zinc-400"
+												? "bg-th-tint/[0.08] text-th-text-soft"
+												: "text-th-text-faint hover:text-th-text-secondary"
 										}`}
 									>
 										{t("files.browser")}
@@ -830,8 +830,8 @@ export function FileViewer({
 										onClick={handleShowChanges}
 										className={`px-2.5 py-1 text-xs rounded font-medium transition-colors ${
 											listMode === "changes"
-												? "bg-white/[0.08] text-zinc-300"
-												: "text-zinc-600 hover:text-zinc-400"
+												? "bg-th-tint/[0.08] text-th-text-soft"
+												: "text-th-text-faint hover:text-th-text-secondary"
 										}`}
 									>
 										{t("files.changes")}
@@ -857,7 +857,7 @@ export function FileViewer({
 										<button
 											type="button"
 											onClick={() => setShowHidden(!showHidden)}
-											className={`p-1.5 rounded transition-colors ${showHidden ? "bg-blue-600 text-white" : "text-zinc-500 hover:text-zinc-300"}`}
+											className={`p-1.5 rounded transition-colors ${showHidden ? "bg-blue-600 text-white" : "text-th-text-muted hover:text-th-text-soft"}`}
 											title={t("files.showHidden")}
 										>
 											{showHidden ? (
@@ -871,7 +871,7 @@ export function FileViewer({
 								<button
 									type="button"
 									onClick={onClose}
-									className="p-1.5 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+									className="p-1.5 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 								>
 									<X className="w-4 h-4" />
 								</button>
@@ -881,7 +881,7 @@ export function FileViewer({
 
 					{/* Error */}
 					{error && (
-						<div className="px-3 py-2 bg-red-900/50 text-red-300 text-sm border-b border-red-800">
+						<div className="px-3 py-2 bg-red-900/50 light:bg-red-500/10 text-red-300 light:text-red-700 text-sm border-b border-red-800">
 							{error}
 						</div>
 					)}
@@ -889,7 +889,7 @@ export function FileViewer({
 					{/* Upload toast */}
 					{uploadMessage && (
 						<div
-							className={`px-3 py-2 text-sm border-b ${uploadMessage.isError ? "bg-red-900/50 text-red-300 border-red-800" : "bg-green-900/50 text-green-300 border-green-800"}`}
+							className={`px-3 py-2 text-sm border-b ${uploadMessage.isError ? "bg-red-900/50 light:bg-red-500/10 text-red-300 light:text-red-700 border-red-800" : "bg-green-900/50 light:bg-green-500/10 text-green-300 light:text-green-700 border-green-800"}`}
 						>
 							{uploadMessage.text}
 						</div>
@@ -996,7 +996,7 @@ export function FileViewer({
 												type="button"
 												onClick={() => setMenuTarget(asFileInfo(selectedFile))}
 												aria-label={t("files.moreActions")}
-												className="flex h-10 w-10 items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-300"
+												className="flex h-10 w-10 items-center justify-center rounded-lg text-th-text-muted hover:text-th-text-soft"
 											>
 												<MoreHorizontal className="h-5 w-5" />
 											</button>
@@ -1057,7 +1057,7 @@ export function FileViewer({
 			<div className="bg-th-bg w-full h-full overflow-hidden flex flex-col">
 				{/* Error */}
 				{error && (
-					<div className="px-3 py-2 bg-red-900/50 text-red-300 text-sm border-b border-red-800">
+					<div className="px-3 py-2 bg-red-900/50 light:bg-red-500/10 text-red-300 light:text-red-700 text-sm border-b border-red-800">
 						{error}
 					</div>
 				)}
@@ -1065,7 +1065,7 @@ export function FileViewer({
 				{/* Upload toast */}
 				{uploadMessage && (
 					<div
-						className={`px-3 py-2 text-sm border-b ${uploadMessage.isError ? "bg-red-900/50 text-red-300 border-red-800" : "bg-green-900/50 text-green-300 border-green-800"}`}
+						className={`px-3 py-2 text-sm border-b ${uploadMessage.isError ? "bg-red-900/50 light:bg-red-500/10 text-red-300 light:text-red-700 border-red-800" : "bg-green-900/50 light:bg-green-500/10 text-green-300 light:text-green-700 border-green-800"}`}
 					>
 						{uploadMessage.text}
 					</div>
@@ -1107,7 +1107,7 @@ export function FileViewer({
 					</div>
 
 					{viewMode === "file" && selectedFile && (
-						<div className="flex shrink-0 items-center gap-2.5 border-b border-[#1a1a1a] bg-[#0f0f0f] px-4 py-2">
+						<div className="flex shrink-0 items-center gap-2.5 border-b border-th-border-dim bg-th-surface px-4 py-2">
 							<FileText className="h-[18px] w-[18px] shrink-0 text-th-text-secondary" />
 							<div className="flex min-w-0 flex-col">
 								<span className="truncate text-sm font-semibold">
@@ -1156,14 +1156,14 @@ export function FileViewer({
 
 				{/* Footer controls - 2 rows for consistency with terminal toolbar */}
 				{!editingNow && (
-				<div className="border-t border-white/[0.06] bg-[#0a0a0a]">
+				<div className="border-t border-th-tint/[0.06] bg-th-bg">
 					{/* Row 1: File viewer controls */}
-					<div className="flex items-center gap-1 border-b border-white/[0.06] px-1.5 py-1">
+					<div className="flex items-center gap-1 border-b border-th-tint/[0.06] px-1.5 py-1">
 						<button
 							type="button"
 							onClick={handleBack}
 							aria-label={t("common.back")}
-							className="p-2.5 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 rounded transition-colors"
+							className="p-2.5 text-th-text-muted hover:text-th-text-soft active:text-th-text rounded transition-colors"
 						>
 							<ArrowLeft className="w-5 h-5" />
 						</button>
@@ -1189,7 +1189,7 @@ export function FileViewer({
 									type="button"
 									onClick={() => setMenuTarget(asFileInfo(selectedFile))}
 									aria-label={t("files.moreActions")}
-									className="p-2.5 text-zinc-500 hover:text-zinc-300"
+									className="p-2.5 text-th-text-muted hover:text-th-text-soft"
 								>
 									<MoreHorizontal className="w-5 h-5" />
 								</button>
@@ -1215,7 +1215,7 @@ export function FileViewer({
 									>
 										{t("files.changes")}
 										{latestChange.size > 0 && (
-											<span className="text-[11px] text-amber-500">{latestChange.size}</span>
+											<span className="text-[11px] text-amber-500 light:text-amber-700">{latestChange.size}</span>
 										)}
 									</button>
 								</div>
@@ -1244,7 +1244,7 @@ export function FileViewer({
 										<button
 											type="button"
 											onClick={() => setShowHidden(!showHidden)}
-											className={`p-2.5 rounded transition-colors ${showHidden ? "bg-blue-600 text-white" : "text-zinc-500 hover:text-zinc-300"}`}
+											className={`p-2.5 rounded transition-colors ${showHidden ? "bg-blue-600 text-white" : "text-th-text-muted hover:text-th-text-soft"}`}
 											title={t("files.showHidden")}
 											aria-label={t("files.showHidden")}
 										>
@@ -1256,7 +1256,7 @@ export function FileViewer({
 									type="button"
 									onClick={onClose}
 									aria-label={t("common.close")}
-									className="p-2.5 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+									className="p-2.5 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 								>
 									<X className="w-5 h-5" />
 								</button>
@@ -1270,7 +1270,7 @@ export function FileViewer({
 						<button
 							type="button"
 							onClick={onShowSessions}
-							className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-white/[0.06] transition-colors"
+							className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 						>
 							<div
 								className={`w-2 h-2 rounded-full ${
@@ -1281,13 +1281,13 @@ export function FileViewer({
 														sessionStatus === "waiting_permission"
 												)
 											? "bg-amber-400 animate-pulse"
-											: "bg-zinc-600"
+											: "bg-th-text-faint"
 								}`}
 							/>
-							<span className="text-[13px] font-medium text-white truncate max-w-[140px]">
+							<span className="text-[13px] font-medium text-th-text truncate max-w-[140px]">
 								{sessionName || "-"}
 							</span>
-							<ChevronDown className="w-3 h-3 text-zinc-500" />
+							<ChevronDown className="w-3 h-3 text-th-text-muted" />
 						</button>
 
 						<div className="flex-1" />
@@ -1298,7 +1298,7 @@ export function FileViewer({
 								<button
 									type="button"
 									onClick={onShowConversation}
-									className="p-2.5 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+									className="p-2.5 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 								>
 									<MessageSquare className="w-5 h-5" />
 								</button>
@@ -1306,16 +1306,16 @@ export function FileViewer({
 							<button
 								type="button"
 								onClick={onClose}
-								className="p-2.5 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+								className="p-2.5 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 								title={t("files.file")}
 							>
-								<FileText className="w-5 h-5 text-zinc-300" />
+								<FileText className="w-5 h-5 text-th-text-soft" />
 							</button>
 							{onShowDashboard && (
 								<button
 									type="button"
 									onClick={onShowDashboard}
-									className="p-2.5 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+									className="p-2.5 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 								>
 									<BarChart3 className="w-5 h-5" />
 								</button>
@@ -1323,7 +1323,7 @@ export function FileViewer({
 							<button
 								type="button"
 								onClick={refresh}
-								className="p-2.5 text-zinc-500 hover:text-zinc-300 active:text-zinc-200 transition-colors"
+								className="p-2.5 text-th-text-muted hover:text-th-text-soft active:text-th-text transition-colors"
 								title={t("files.reload")}
 							>
 								<RotateCw className="w-5 h-5" />
@@ -1358,7 +1358,7 @@ function AgentChangeChip({
 	const created = change.toolName === "Write";
 	return (
 		<span
-			className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] ${created ? "border-green-900 bg-green-950/60 text-green-400" : "border-[#3a2a0a] bg-[#1c1405] text-amber-500"}`}
+			className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] ${created ? "border-green-900 bg-green-950/60 text-green-400 light:text-green-700" : "border-amber-500/25 bg-amber-500/10 text-amber-500 light:text-amber-700"}`}
 			data-testid="agent-change-chip"
 		>
 			<span className={`h-[7px] w-[7px] rounded-full ${created ? "bg-green-500" : "bg-amber-500"}`} />

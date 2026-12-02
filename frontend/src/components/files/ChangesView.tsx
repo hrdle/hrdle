@@ -33,37 +33,37 @@ function gitStatusLabel(status: string): {
 		case "A":
 			return {
 				label: "Added",
-				color: "text-green-400",
+				color: "text-green-400 light:text-green-700",
 				dotColor: "bg-green-500",
 			};
 		case "D":
 			return {
 				label: "Deleted",
-				color: "text-red-400",
+				color: "text-red-400 light:text-red-700",
 				dotColor: "bg-red-500",
 			};
 		case "R":
 			return {
 				label: "Renamed",
-				color: "text-blue-400",
+				color: "text-blue-400 light:text-blue-700",
 				dotColor: "bg-blue-500",
 			};
 		case "??":
 			return {
 				label: "Untracked",
 				color: "text-th-text-secondary",
-				dotColor: "bg-gray-500",
+				dotColor: "bg-th-text-muted",
 			};
 		case "U":
 			return {
 				label: "Conflict",
-				color: "text-orange-400",
+				color: "text-orange-400 light:text-orange-700",
 				dotColor: "bg-orange-500",
 			};
 		default:
 			return {
 				label: "Modified",
-				color: "text-yellow-400",
+				color: "text-yellow-400 light:text-yellow-700",
 				dotColor: "bg-yellow-500",
 			};
 	}
@@ -377,7 +377,7 @@ export function ChangesView({
 				</div>
 			) : (
 				<div className="flex-1 overflow-y-auto">
-					<div className="divide-y divide-gray-800">
+					<div className="divide-y divide-th-border">
 						{source === "git"
 							? uniqueGitChanges.map((change, i) => {
 									const statusInfo = gitStatusLabel(change.status);

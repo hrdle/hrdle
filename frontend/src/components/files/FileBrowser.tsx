@@ -151,9 +151,9 @@ function FileIcon({
 }) {
 	if (file.type === "directory") {
 		return isExpanded ? (
-			<FolderOpen className="w-5 h-5 text-yellow-400" />
+			<FolderOpen className="w-5 h-5 text-yellow-400 light:text-yellow-700" />
 		) : (
-			<Folder className="w-5 h-5 text-yellow-400" />
+			<Folder className="w-5 h-5 text-yellow-400 light:text-yellow-700" />
 		);
 	}
 
@@ -166,7 +166,7 @@ function FileIcon({
 			ext || "",
 		)
 	) {
-		return <FileCode className="w-5 h-5 text-blue-400" />;
+		return <FileCode className="w-5 h-5 text-blue-400 light:text-blue-700" />;
 	}
 
 	// Image files
@@ -175,7 +175,7 @@ function FileIcon({
 			ext || "",
 		)
 	) {
-		return <Image className="w-5 h-5 text-green-400" />;
+		return <Image className="w-5 h-5 text-green-400 light:text-green-700" />;
 	}
 
 	// Markdown/text
@@ -266,7 +266,7 @@ function TreeItem({
 				data-path={file.path}
 				className={`flex items-center gap-2 py-2.5 px-2 cursor-pointer select-none [-webkit-touch-callout:none] transition-colors ${
 					isSelected
-						? "bg-blue-500/15 text-blue-200 border-l-2 border-blue-400"
+						? "bg-blue-500/15 text-blue-200 light:text-blue-800 border-l-2 border-blue-400"
 						: "border-l-2 border-transparent hover:bg-th-surface active:bg-th-surface-hover"
 				}`}
 				style={{ paddingLeft: `${depth * 20 + 8}px` }}
@@ -275,7 +275,7 @@ function TreeItem({
 				<div className="w-5 h-5 flex items-center justify-center shrink-0">
 					{isDirectory &&
 						(isLoading ? (
-							<div className="w-4 h-4 border border-gray-500 border-t-transparent rounded-full animate-spin" />
+							<div className="w-4 h-4 border border-th-text-muted border-t-transparent rounded-full animate-spin" />
 						) : (
 							<ChevronIcon isExpanded={isExpanded} />
 						))}
@@ -462,7 +462,7 @@ export function FileBrowser({
 
 	return (
 		<div className="flex flex-col h-full bg-th-bg text-th-text">
-			<div className="flex shrink-0 items-center gap-2 border-b border-[#1a1a1a] px-3 py-2">
+			<div className="flex shrink-0 items-center gap-2 border-b border-th-border-dim px-3 py-2">
 				<label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-th-border bg-th-surface px-2.5 text-th-text-muted">
 					<Search className="h-4 w-4 shrink-0" />
 					<input
@@ -522,7 +522,7 @@ export function FileBrowser({
 			</div>
 
 			{/* Path bar - at bottom, each step a way back up */}
-			<div className="flex h-10 shrink-0 items-center gap-1 border-t border-th-border bg-[#0f0f0f] pl-2 pr-2">
+			<div className="flex h-10 shrink-0 items-center gap-1 border-t border-th-border bg-th-surface pl-2 pr-2">
 				<div
 					ref={crumbsRef}
 					className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]"
@@ -535,7 +535,7 @@ export function FileBrowser({
 					)}
 					{crumbs.map((c, i) => (
 						<span key={c.path} className="flex shrink-0 items-center">
-							{i > 0 && <span className="px-0.5 text-xs text-zinc-700">/</span>}
+							{i > 0 && <span className="px-0.5 text-xs text-th-text-faint">/</span>}
 							<button
 								type="button"
 								onClick={() => onNavigate?.(c.path)}

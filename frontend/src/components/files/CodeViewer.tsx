@@ -81,7 +81,7 @@ export function CodeViewer({
 		<div className="relative flex flex-col h-full bg-th-bg text-th-text font-mono text-sm">
 			{/* Truncation warning */}
 			{truncated && (
-				<div className="px-3 py-1.5 bg-yellow-900/50 text-yellow-300 text-xs border-b border-yellow-800">
+				<div className="px-3 py-1.5 bg-yellow-900/50 light:bg-yellow-500/10 text-yellow-300 light:text-yellow-700 text-xs border-b border-yellow-800">
 					{t("files.fileTooLarge")}
 				</div>
 			)}
@@ -96,7 +96,7 @@ export function CodeViewer({
 							<div
 								// biome-ignore lint/suspicious/noArrayIndexKey: line index is the natural key for source-code rendering
 								key={i}
-								className={`flex ${selected ? "bg-blue-900/30" : ""} ${onCopyPrompt ? "cursor-pointer select-none" : ""}`}
+								className={`flex ${selected ? "bg-blue-900/30 light:bg-blue-500/10" : ""} ${onCopyPrompt ? "cursor-pointer select-none" : ""}`}
 								onClick={
 									onCopyPrompt ? () => handleLineClick(lineNum) : undefined
 								}
@@ -112,7 +112,7 @@ export function CodeViewer({
 									<div
 										className={`shrink-0 select-none text-right border-r border-th-border sticky left-0 px-1.5 ${
 											selected
-												? "bg-blue-800/40 text-blue-300"
+												? "bg-blue-800/40 text-blue-300 light:text-blue-700"
 												: "bg-th-surface/50 text-th-text-muted"
 										}`}
 										style={{

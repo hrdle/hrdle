@@ -34,7 +34,7 @@ export function ViewerSettingsMenu({ fileName, placement }: ViewerSettingsMenuPr
 		return () => document.removeEventListener("pointerdown", onDown);
 	}, [open]);
 
-	const step = "h-8 w-8 rounded-lg border border-[#333] bg-th-surface text-base text-th-text disabled:opacity-40";
+	const step = "h-8 w-8 rounded-lg border border-th-border bg-th-surface text-base text-th-text disabled:opacity-40";
 
 	return (
 		<div ref={ref} className="relative">
@@ -49,7 +49,7 @@ export function ViewerSettingsMenu({ fileName, placement }: ViewerSettingsMenuPr
 			</button>
 			{open && (
 				<div
-					className={`absolute right-0 z-20 w-60 rounded-2xl border border-[#333] bg-[#1a1a1a] py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.6)] ${placement === "up" ? "bottom-12" : "top-12"}`}
+					className={`absolute right-0 z-20 w-60 rounded-2xl border border-th-border bg-th-surface-hover py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.6)] ${placement === "up" ? "bottom-12" : "top-12"}`}
 				>
 					<div className="flex items-center px-3.5 py-2 text-[13px] text-th-text">
 						{t("files.fontSize")}
@@ -85,7 +85,7 @@ export function ViewerSettingsMenu({ fileName, placement }: ViewerSettingsMenuPr
 							onChange={toggleWordWrap}
 							className="peer sr-only"
 						/>
-						<span className="relative ml-auto h-[22px] w-9 rounded-full bg-zinc-700 transition-colors peer-checked:bg-blue-600 after:absolute after:left-[3px] after:top-[3px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-[14px]" />
+						<span className="relative ml-auto h-[22px] w-9 rounded-full bg-th-surface-active transition-colors peer-checked:bg-blue-600 after:absolute after:left-[3px] after:top-[3px] after:h-4 after:w-4 after:rounded-full after:bg-white after:transition-transform peer-checked:after:translate-x-[14px]" />
 					</label>
 				</div>
 			)}

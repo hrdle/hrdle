@@ -199,7 +199,7 @@ export function FileEditor({
 
 	return (
 		<div className="flex h-full flex-col bg-th-bg" data-testid="file-editor">
-			<div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-th-border bg-[#0f0f0f] px-2">
+			<div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-th-border bg-th-surface px-2">
 				<button
 					type="button"
 					onClick={requestClose}
@@ -252,11 +252,11 @@ export function FileEditor({
 
 			{disk && (
 				<div
-					className="flex flex-wrap items-center gap-2 border-b border-[#3a2a0a] bg-[#1c1405] px-3 py-2"
+					className="flex flex-wrap items-center gap-2 border-b border-amber-500/25 bg-amber-500/10 px-3 py-2"
 					data-testid="file-editor-conflict"
 				>
-					<AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
-					<span className="min-w-[12rem] flex-1 text-[13px] font-semibold text-amber-200">
+					<AlertTriangle className="h-4 w-4 shrink-0 text-amber-400 light:text-amber-700" />
+					<span className="min-w-[12rem] flex-1 text-[13px] font-semibold text-amber-200 light:text-amber-800">
 						{disk.hash === null
 							? t("files.editConflictDeleted")
 							: t("files.editConflict")}
@@ -266,7 +266,7 @@ export function FileEditor({
 							<button
 								type="button"
 								onClick={() => setShowDiff((v) => !v)}
-								className="h-8 rounded-lg border border-[#3a2a0a] px-3 text-xs text-amber-300"
+								className="h-8 rounded-lg border border-amber-500/25 px-3 text-xs text-amber-300 light:text-amber-700"
 							>
 								{showDiff ? t("files.editHideDiff") : t("files.editShowDiff")}
 							</button>
@@ -275,7 +275,7 @@ export function FileEditor({
 							<button
 								type="button"
 								onClick={takeDisk}
-								className="h-8 rounded-lg border border-[#3a2a0a] px-3 text-xs text-amber-300"
+								className="h-8 rounded-lg border border-amber-500/25 px-3 text-xs text-amber-300 light:text-amber-700"
 							>
 								{t("files.editTakeDisk")}
 							</button>
@@ -292,7 +292,7 @@ export function FileEditor({
 			)}
 
 			{saveError && (
-				<div className="border-b border-red-800 bg-red-900/50 px-3 py-2 text-sm text-red-300">
+				<div className="border-b border-red-800 bg-red-900/50 light:bg-red-500/10 px-3 py-2 text-sm text-red-300 light:text-red-700">
 					{t("files.editSaveFailed", { error: saveError })}
 				</div>
 			)}
@@ -311,7 +311,7 @@ export function FileEditor({
 					<div className={`relative flex py-2 ${wordWrap ? "" : "min-w-fit"}`}>
 						<div
 							aria-hidden="true"
-							className="shrink-0 select-none text-right font-mono text-[#52525b]"
+							className="shrink-0 select-none text-right font-mono text-th-text-faint"
 							style={{ width: gutterWidth, fontSize: `${Math.max(10, fontSize - 2)}px` }}
 						/>
 						<div className="relative min-w-0 flex-1">
@@ -365,7 +365,7 @@ export function FileEditor({
 			)}
 
 			{coarse && !showDiff && (
-				<div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-th-border bg-[#111] px-2 py-1.5">
+				<div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-th-border bg-th-surface px-2 py-1.5">
 					<button
 						type="button"
 						aria-label={t("files.editUndo")}
@@ -374,7 +374,7 @@ export function FileEditor({
 							textareaRef.current?.focus();
 							document.execCommand("undo");
 						}}
-						className="flex h-9 min-w-10 shrink-0 items-center justify-center rounded-lg border border-[#2a2a2a] bg-[#1a1a1a] text-th-text"
+						className="flex h-9 min-w-10 shrink-0 items-center justify-center rounded-lg border border-th-border bg-th-surface-hover text-th-text"
 					>
 						<Undo2 className="h-4 w-4" />
 					</button>
@@ -386,7 +386,7 @@ export function FileEditor({
 							textareaRef.current?.focus();
 							document.execCommand("redo");
 						}}
-						className="flex h-9 min-w-10 shrink-0 items-center justify-center rounded-lg border border-[#2a2a2a] bg-[#1a1a1a] text-th-text"
+						className="flex h-9 min-w-10 shrink-0 items-center justify-center rounded-lg border border-th-border bg-th-surface-hover text-th-text"
 					>
 						<Redo2 className="h-4 w-4" />
 					</button>
@@ -396,7 +396,7 @@ export function FileEditor({
 							type="button"
 							onPointerDown={(e) => e.preventDefault()}
 							onClick={() => insert(k)}
-							className="h-9 min-w-10 shrink-0 rounded-lg border border-[#2a2a2a] bg-[#1a1a1a] px-2 font-mono text-sm text-th-text"
+							className="h-9 min-w-10 shrink-0 rounded-lg border border-th-border bg-th-surface-hover px-2 font-mono text-sm text-th-text"
 						>
 							{k === "\t" ? "Tab" : k}
 						</button>

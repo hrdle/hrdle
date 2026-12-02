@@ -48,7 +48,7 @@ export function ImageViewer({
 		<div className="flex flex-col h-full bg-th-bg text-th-text">
 			{/* Header */}
 			<div className="flex items-center gap-2 px-3 py-2 border-b border-th-border bg-th-surface">
-				<Image className="w-4 h-4 text-green-400 shrink-0" />
+				<Image className="w-4 h-4 text-green-400 light:text-green-700 shrink-0" />
 				{fileName && (
 					<span className="text-sm text-th-text-secondary truncate flex-1">
 						{fileName}

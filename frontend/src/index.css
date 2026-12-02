@@ -277,63 +277,106 @@ body {
    palette. Two classes deep on purpose — the file viewer imports
    highlight.js/styles/github-dark.css globally, whose single-class rules would
    otherwise paint the transcript in another theme's colours (and its dark
-   greys into light mode). */
+   greys into light mode).
+
+   The same palette serves the file viewer in light mode: github-dark's tokens
+   are pale pinks and blues chosen for a black ground, and on paper they barely
+   read. In dark the file viewer keeps github-dark. */
+[data-theme="light"] .hljs {
+	color: var(--color-text);
+	background: transparent;
+}
 .cv-code .hljs-comment,
-.cv-code .hljs-quote {
+[data-theme="light"] .hljs-comment,
+.cv-code .hljs-quote,
+[data-theme="light"] .hljs-quote {
 	color: var(--conv-tok-comment);
 	font-style: italic;
 }
 .cv-code .hljs-keyword,
+[data-theme="light"] .hljs-keyword,
 .cv-code .hljs-selector-tag,
+[data-theme="light"] .hljs-selector-tag,
 .cv-code .hljs-literal,
+[data-theme="light"] .hljs-literal,
 .cv-code .hljs-type,
+[data-theme="light"] .hljs-type,
 .cv-code .hljs-built_in,
-.cv-code .hljs-name {
+[data-theme="light"] .hljs-built_in,
+.cv-code .hljs-name,
+[data-theme="light"] .hljs-name {
 	color: var(--conv-tok-keyword);
 }
 .cv-code .hljs-string,
+[data-theme="light"] .hljs-string,
 .cv-code .hljs-regexp,
+[data-theme="light"] .hljs-regexp,
 .cv-code .hljs-symbol,
-.cv-code .hljs-template-string {
+[data-theme="light"] .hljs-symbol,
+.cv-code .hljs-template-string,
+[data-theme="light"] .hljs-template-string {
 	color: var(--conv-tok-string);
 }
 .cv-code .hljs-number,
+[data-theme="light"] .hljs-number,
 .cv-code .hljs-variable,
+[data-theme="light"] .hljs-variable,
 .cv-code .hljs-template-variable,
+[data-theme="light"] .hljs-template-variable,
 .cv-code .hljs-bullet,
-.cv-code .hljs-link {
+[data-theme="light"] .hljs-bullet,
+.cv-code .hljs-link,
+[data-theme="light"] .hljs-link {
 	color: var(--conv-tok-number);
 }
 .cv-code .hljs-title,
+[data-theme="light"] .hljs-title,
 .cv-code .hljs-title.function_,
+[data-theme="light"] .hljs-title.function_,
 .cv-code .hljs-title.class_,
+[data-theme="light"] .hljs-title.class_,
 .cv-code .hljs-section,
+[data-theme="light"] .hljs-section,
 .cv-code .hljs-selector-id,
-.cv-code .hljs-selector-class {
+[data-theme="light"] .hljs-selector-id,
+.cv-code .hljs-selector-class,
+[data-theme="light"] .hljs-selector-class {
 	color: var(--conv-tok-title);
 }
 .cv-code .hljs-attr,
+[data-theme="light"] .hljs-attr,
 .cv-code .hljs-attribute,
+[data-theme="light"] .hljs-attribute,
 .cv-code .hljs-property,
-.cv-code .hljs-params {
+[data-theme="light"] .hljs-property,
+.cv-code .hljs-params,
+[data-theme="light"] .hljs-params {
 	color: var(--conv-tok-attr);
 }
 .cv-code .hljs-meta,
+[data-theme="light"] .hljs-meta,
 .cv-code .hljs-doctag,
+[data-theme="light"] .hljs-doctag,
 .cv-code .hljs-punctuation,
-.cv-code .hljs-operator {
+[data-theme="light"] .hljs-punctuation,
+.cv-code .hljs-operator,
+[data-theme="light"] .hljs-operator {
 	color: var(--conv-tok-meta);
 }
-.cv-code .hljs-addition {
+.cv-code .hljs-addition,
+[data-theme="light"] .hljs-addition {
 	color: var(--conv-tok-addition);
 }
-.cv-code .hljs-deletion {
+.cv-code .hljs-deletion,
+[data-theme="light"] .hljs-deletion {
 	color: var(--conv-tok-deletion);
 }
-.cv-code .hljs-strong {
+.cv-code .hljs-strong,
+[data-theme="light"] .hljs-strong {
 	font-weight: 600;
 }
-.cv-code .hljs-emphasis {
+.cv-code .hljs-emphasis,
+[data-theme="light"] .hljs-emphasis {
 	font-style: italic;
 }
 

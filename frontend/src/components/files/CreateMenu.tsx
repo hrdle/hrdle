@@ -66,13 +66,13 @@ export function CreateMenu({
 				onClick={() => setOpen((v) => !v)}
 				aria-label={t("files.createMenu")}
 				aria-expanded={open}
-				className={`${size === "sm" ? "p-1.5" : "p-2.5"} rounded text-zinc-500 transition-colors hover:text-zinc-300`}
+				className={`${size === "sm" ? "p-1.5" : "p-2.5"} rounded text-th-text-muted transition-colors hover:text-th-text-soft`}
 			>
 				<Plus className={iconSize} />
 			</button>
 			{open && (
 				<div
-					className={`absolute right-0 z-20 w-52 overflow-hidden rounded-2xl border border-[#333] bg-[#1a1a1a] py-1 shadow-[0_12px_32px_rgba(0,0,0,0.6)] ${placement === "up" ? "bottom-12" : "top-10"}`}
+					className={`absolute right-0 z-20 w-52 overflow-hidden rounded-2xl border border-th-border bg-th-surface-hover py-1 shadow-[0_12px_32px_rgba(0,0,0,0.6)] ${placement === "up" ? "bottom-12" : "top-10"}`}
 				>
 					<button type="button" className={item} onClick={() => startNaming("file")}>
 						<FilePlus className="h-[18px] w-[18px]" />
@@ -98,7 +98,7 @@ export function CreateMenu({
 			)}
 			{naming && (
 				<div
-					className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 sm:items-center"
+					className="fixed inset-0 z-[60] flex items-end justify-center bg-th-bg/60 sm:items-center"
 					onClick={() => setNaming(null)}
 					onKeyDown={(e) => e.key === "Escape" && setNaming(null)}
 					role="presentation"
@@ -127,7 +127,7 @@ export function CreateMenu({
 							spellCheck={false}
 							className="h-11 w-full rounded-lg border border-th-border bg-th-bg px-3 font-mono text-sm text-th-text outline-none focus:border-blue-500"
 						/>
-						{error && <div className="mt-2 text-sm text-red-400">{error}</div>}
+						{error && <div className="mt-2 text-sm text-red-400 light:text-red-700">{error}</div>}
 						<div className="mt-3 flex justify-end gap-2">
 							<button type="button" onClick={() => setNaming(null)} className="h-9 rounded-lg border border-th-border px-4 text-sm text-th-text-secondary">
 								{t("common.cancel")}
