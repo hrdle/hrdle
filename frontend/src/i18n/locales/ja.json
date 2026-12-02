@@ -169,7 +169,6 @@
   "dashboard": {
     "title": "ダッシュボード",
     "agentUsage": "エージェント使用状況",
-    "settings": "設定",
     "serverStatus": "サーバ状況",
     "usageLimits": "使用量リミット",
     "codexUsageLimits": "Codex 使用量リミット",
@@ -565,7 +564,6 @@
   "appearance": {
     "dark": "ダーク",
     "light": "ライト",
-    "pageVersion": "この画面 v{{version}}",
     "uiScale": "UI拡大率",
     "chatFontSize": "チャットの文字",
     "chatFontSmaller": "チャットの文字を小さく",
@@ -630,5 +628,15 @@
     "reload": "再読み込み",
     "later": "後で",
     "pending": "更新あり"
+  },
+  "settings": {
+    "title": "設定",
+    "appearance": "表示",
+    "theme": "テーマ",
+    "language": "言語",
+    "maintenance": "メンテナンス",
+    "about": "バージョン",
+    "serverVersion": "サーバー",
+    "pageVersion": "この画面"
   }
 }

@@ -12,6 +12,7 @@ import {
 	threadAgentOf,
 } from "../../shared/types";
 import { MobileDashboard } from "./components/dashboard/MobileDashboard";
+import { SettingsScreen } from "./components/settings/SettingsScreen";
 import { DesktopLayout } from "./components/DesktopLayout";
 import { LoginForm } from "./components/LoginForm";
 import { Onboarding, useOnboarding } from "./components/Onboarding";
@@ -258,6 +259,7 @@ export function App() {
 	// The dashboard reached from the session list's own header. The one the
 	// session bar opens belongs to the layout.
 	const [listDashboardOpen, setListDashboardOpen] = useState(false);
+	const [listSettingsOpen, setListSettingsOpen] = useState(false);
 
 	// The session list can name a pane, not just a workspace. The layout owns
 	// which pane is in front, so this is a request rather than a value.
@@ -710,9 +712,14 @@ export function App() {
 					isOnboarding={showSessionListOnboarding}
 					onToggleDashboard={() => setListDashboardOpen((v) => !v)}
 					dashboardOpen={listDashboardOpen}
+					onOpenSettings={() => setListSettingsOpen(true)}
+					settingsOpen={listSettingsOpen}
 				/>
 				{listDashboardOpen && (
 					<MobileDashboard onClose={() => setListDashboardOpen(false)} />
+				)}
+				{listSettingsOpen && (
+					<SettingsScreen variant="full" onClose={() => setListSettingsOpen(false)} />
 				)}
 				{showSessionListOnboarding && (
 					<Onboarding

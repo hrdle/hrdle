@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SessionResponse } from "../../../shared/types";
 import { DashboardPanel } from "./DashboardPanel";
+import { SettingsScreen } from "./settings/SettingsScreen";
 import { WorkspaceList } from "./WorkspaceList";
 
 interface SessionModalProps {
@@ -19,10 +20,11 @@ export function SessionModal({
 	isTablet,
 }: SessionModalProps) {
 	const [showDashboard, setShowDashboard] = useState(false);
+	const [showSettings, setShowSettings] = useState(false);
 
 	// Close on Escape
 	useEffect(() => {
-		if (!isOpen) return;
+		if (!isOpen || showSettings) return;
 		const handleKeyDown = (e: KeyboardEvent) => {
 			if (e.key === "Escape") {
 				e.preventDefault();
@@ -32,7 +34,7 @@ export function SessionModal({
 		};
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [isOpen, onClose]);
+	}, [isOpen, onClose, showSettings]);
 
 	const handleSelectSession = useCallback(
 		(session: SessionResponse) => {
@@ -70,10 +72,26 @@ export function SessionModal({
 					onSelectSession={handleSelectSession}
 					onSelectPane={onSelectPane ? handleSelectPane : undefined}
 					onClose={onClose}
-					onToggleDashboard={() => setShowDashboard((v) => !v)}
+					onToggleDashboard={() => {
+						setShowSettings(false);
+						setShowDashboard((v) => !v);
+					}}
 					dashboardOpen={showDashboard}
+					onOpenSettings={() => {
+						setShowDashboard(false);
+						setShowSettings((v) => !v);
+					}}
+					settingsOpen={showSettings}
 				/>
 			</div>
+
+			{showSettings && (
+				<SettingsScreen
+					variant="panel"
+					onClose={() => setShowSettings(false)}
+					isTablet={isTablet}
+				/>
+			)}
 
 			{/* Dashboard side panel (right) */}
 			{showDashboard && (
