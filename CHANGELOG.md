@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.252] - 2026-12-02
+
+### Added
+- A long press on a pane or tab in the workspace list (a right click on a
+  desktop) opens a menu with herdr's id for it, such as `w2H:p6`, and a copy
+  button, so an instruction to an agent can name the pane exactly. Closing
+  the pane or tab is in the same menu. A workspace's own menu shows its id,
+  and its pane's id when it has only one pane.
+
+### Changed
+- The chat view takes the session's color, lighter than the terminal, so
+  switching to chat keeps telling sessions apart. The terminal, the list's
+  stripe, the color picker and the chat now all take that color from one
+  place.
+- The light theme uses the chat's warm paper tones across the app and as the
+  terminal's background, instead of cold grey and blue-grey side by side.
+  Faint text is darker and easier to read.
+
 ## [0.3.251] - 2026-12-01
 
 ### Fixed
