@@ -152,7 +152,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 	if (error && !data) {
 		return (
 			<div className={`p-2 ${className}`}>
-				<div className="text-red-400 text-xs">
+				<div className="text-red-400 light:text-red-700 text-xs">
 					{t("common.error")}: {error}
 				</div>
 			</div>
@@ -195,7 +195,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 							usage={grokUsage}
 							aside={
 								grokUsage?.planType && (
-									<span className="px-1.5 py-px rounded border text-[10px] font-medium text-emerald-300 bg-emerald-400/10 border-emerald-400/20 shrink-0">
+									<span className="px-1.5 py-px rounded border text-[10px] font-medium text-emerald-300 light:text-emerald-700 bg-emerald-400/10 border-emerald-400/20 shrink-0">
 										{grokUsage.planType}
 									</span>
 								)
@@ -248,7 +248,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 											<span
 												className={
 													openRouterUsage.creditsRemainingUsd <= 0
-														? "text-red-400 font-semibold"
+														? "text-red-400 light:text-red-700 font-semibold"
 														: "text-th-text"
 												}
 											>
@@ -341,7 +341,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 
 			<section
 				aria-labelledby="dashboard-server-status"
-				className="mt-5 pt-4 border-t border-white/[0.06]"
+				className="mt-5 pt-4 border-t border-th-tint/[0.06]"
 			>
 				<SectionHeading
 					id="dashboard-server-status"
@@ -364,7 +364,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 
 			<section
 				aria-labelledby="dashboard-settings"
-				className="mt-5 pt-4 border-t border-white/[0.06]"
+				className="mt-5 pt-4 border-t border-th-tint/[0.06]"
 			>
 				<SectionHeading
 					id="dashboard-settings"
@@ -376,7 +376,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					<button
 						type="button"
 						onClick={toggleTheme}
-						className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-zinc-500 hover:text-zinc-300 bg-white/[0.04] hover:bg-white/[0.06] rounded-md transition-colors"
+						className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-th-text-muted hover:text-th-text-soft bg-th-tint/[0.04] hover:bg-th-tint/[0.06] rounded-md transition-colors"
 						title={
 							theme === "dark" ? t("appearance.light") : t("appearance.dark")
 						}
@@ -396,7 +396,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 							const newLang = i18n.language === "ja" ? "en" : "ja";
 							i18n.changeLanguage(newLang);
 						}}
-						className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-zinc-500 hover:text-zinc-300 bg-white/[0.04] hover:bg-white/[0.06] rounded-md transition-colors"
+						className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] text-th-text-muted hover:text-th-text-soft bg-th-tint/[0.04] hover:bg-th-tint/[0.06] rounded-md transition-colors"
 						title={
 							i18n.language === "ja" ? "Switch to English" : "日本語に切替"
 						}
@@ -407,7 +407,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					<button
 						type="button"
 						onClick={() => setShowResetConfirm(true)}
-						className="text-[12px] text-zinc-600 hover:text-zinc-400 px-3 py-1.5 transition-colors"
+						className="text-[12px] text-th-text-faint hover:text-th-text-secondary px-3 py-1.5 transition-colors"
 					>
 						{t("onboarding.resetTutorial")}
 					</button>
@@ -415,17 +415,17 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 						type="button"
 						onClick={handleClearCache}
 						disabled={cacheClearing}
-						className="text-[12px] text-zinc-600 hover:text-red-400 px-3 py-1.5 transition-colors disabled:opacity-50"
+						className="text-[12px] text-th-text-faint hover:text-red-400 light:hover:text-red-700 px-3 py-1.5 transition-colors disabled:opacity-50"
 					>
 						{cacheClearing ? t("common.loading") : t("dashboard.clearCache")}
 					</button>
 				</div>
 				<div className="mt-2 flex flex-wrap items-center gap-2 max-w-lg">
-					<span className="text-[12px] text-zinc-500">
+					<span className="text-[12px] text-th-text-muted">
 						{t("appearance.uiScale")}
 					</span>
 					<fieldset
-						className="inline-flex items-center rounded-md bg-white/[0.04] p-0.5 border-0"
+						className="inline-flex items-center rounded-md bg-th-tint/[0.04] p-0.5 border-0"
 						aria-label={t("appearance.uiScale")}
 					>
 						{uiScaleOptions.map((opt) => {
@@ -438,8 +438,8 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 									aria-pressed={isActive}
 									className={`px-2.5 py-1 text-[12px] rounded transition-colors ${
 										isActive
-											? "bg-white/[0.10] text-zinc-200"
-											: "text-zinc-500 hover:text-zinc-300"
+											? "bg-th-tint/[0.10] text-th-text"
+											: "text-th-text-muted hover:text-th-text-soft"
 									}`}
 								>
 									{Math.round(opt * 100)}%
@@ -453,18 +453,18 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					    being read is - a phone at arm's length wants the second larger
 					    without the first following it. Reachable here because the pinch
 					    that also sets it is a gesture nobody finds by looking. */}
-					<span className="ml-3 text-[12px] text-zinc-500">
+					<span className="ml-3 text-[12px] text-th-text-muted">
 						{t("appearance.chatFontSize")}
 					</span>
 					<fieldset
-						className="inline-flex items-center rounded-md bg-white/[0.04] p-0.5 border-0"
+						className="inline-flex items-center rounded-md bg-th-tint/[0.04] p-0.5 border-0"
 						aria-label={t("appearance.chatFontSize")}
 					>
 						<button
 							type="button"
 							onClick={() => changeChatFontSize(-1)}
 							aria-label={t("appearance.chatFontSmaller")}
-							className="px-2.5 py-1 text-[12px] rounded text-zinc-500 transition-colors hover:text-zinc-300"
+							className="px-2.5 py-1 text-[12px] rounded text-th-text-muted transition-colors hover:text-th-text-soft"
 						>
 							−
 						</button>
@@ -474,8 +474,8 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 							aria-label={t("appearance.chatFontReset")}
 							className={`px-2 py-1 text-[12px] rounded transition-colors ${
 								chatFontSize === CHAT_FONT_DEFAULT
-									? "text-zinc-500"
-									: "bg-white/[0.10] text-zinc-200"
+									? "text-th-text-muted"
+									: "bg-th-tint/[0.10] text-th-text"
 							}`}
 						>
 							{chatFontSize}px
@@ -484,7 +484,7 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 							type="button"
 							onClick={() => changeChatFontSize(1)}
 							aria-label={t("appearance.chatFontLarger")}
-							className="px-2.5 py-1 text-[12px] rounded text-zinc-500 transition-colors hover:text-zinc-300"
+							className="px-2.5 py-1 text-[12px] rounded text-th-text-muted transition-colors hover:text-th-text-soft"
 						>
 							＋
 						</button>
@@ -502,11 +502,11 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 					    on a phone nobody can reach. */}
 					{data?.version && (
 						<span className="ml-auto shrink-0 text-[11px]">
-							<span className="text-zinc-700">
+							<span className="text-th-text-faint">
 								{IDENTITY.productName} v{data.version}
 							</span>
 							{__APP_VERSION__ !== data.version && (
-								<span className="ml-1.5 text-amber-500/80">
+								<span className="ml-1.5 text-amber-500/80 light:text-amber-700">
 									{t("appearance.pageVersion", "この画面 v{{version}}", {
 										version: __APP_VERSION__,
 									})}

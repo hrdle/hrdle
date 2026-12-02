@@ -43,7 +43,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 			aside={
 				<div className="flex items-center gap-2 shrink-0">
 					{error && (
-						<span className="text-[10px] text-amber-400 truncate" title={error}>
+						<span className="text-[10px] text-amber-400 light:text-amber-700 truncate" title={error}>
 							offline
 						</span>
 					)}
@@ -51,7 +51,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 					    it would be the wrong server's number under the right name. */}
 					{isLocal && <NetworkLatencyInline />}
 					<span
-						className="flex items-center gap-1 text-[11px] text-teal-400 tabular-nums"
+						className="flex items-center gap-1 text-[11px] text-teal-400 light:text-teal-700 tabular-nums"
 						title="Connected clients"
 					>
 						<Users className="w-3 h-3" />

@@ -12,6 +12,20 @@ import { join } from "node:path";
  * until it is every component.
  */
 const MIGRATED = [
+	"components/DashboardPanel.tsx",
+	"components/dashboard/AgentUsageCard.tsx",
+	"components/dashboard/Card.tsx",
+	"components/dashboard/DailyUsageChart.tsx",
+	"components/dashboard/Dashboard.tsx",
+	"components/dashboard/HourlyHeatmap.tsx",
+	"components/dashboard/KimiDailyCostChart.tsx",
+	"components/dashboard/MobileDashboard.tsx",
+	"components/dashboard/NetworkLatency.tsx",
+	"components/dashboard/PeerServerCard.tsx",
+	"components/dashboard/ServerInfo.tsx",
+	"components/dashboard/SttUsageCard.tsx",
+	"components/dashboard/UsageChart.tsx",
+	"components/dashboard/UsageLimits.tsx",
 	"components/DesktopLayout.tsx",
 	"components/InputBar.tsx",
 	"components/PaneContainer.tsx",

@@ -19,17 +19,17 @@ export function MobileDashboard({ onClose }: MobileDashboardProps) {
 	const [tab, setTab] = useState<"dashboard" | "peers">("dashboard");
 
 	return (
-		<div className="fixed inset-0 z-[70] flex flex-col bg-[#0a0a0a] animate-modal-in">
-			<div className="shrink-0 px-4 pt-3 pb-3 border-b border-white/[0.06]">
+		<div className="fixed inset-0 z-[70] flex flex-col bg-th-bg animate-modal-in">
+			<div className="shrink-0 px-4 pt-3 pb-3 border-b border-th-tint/[0.06]">
 				<div className="flex items-center justify-between gap-2">
-					<div className="flex items-center gap-1 bg-white/[0.04] rounded-lg p-0.5">
+					<div className="flex items-center gap-1 bg-th-tint/[0.04] rounded-lg p-0.5">
 						<button
 							type="button"
 							onClick={() => setTab("dashboard")}
 							className={`px-3 py-1.5 rounded-md text-sm font-medium inline-flex items-center gap-1.5 transition-colors ${
 								tab === "dashboard"
-									? "bg-white/[0.08] text-white"
-									: "text-zinc-400 hover:text-zinc-200"
+									? "bg-th-tint/[0.08] text-th-text"
+									: "text-th-text-secondary hover:text-th-text"
 							}`}
 						>
 							<BarChart3 className="w-4 h-4" />
@@ -40,8 +40,8 @@ export function MobileDashboard({ onClose }: MobileDashboardProps) {
 							onClick={() => setTab("peers")}
 							className={`px-3 py-1.5 rounded-md text-sm font-medium inline-flex items-center gap-1.5 transition-colors ${
 								tab === "peers"
-									? "bg-white/[0.08] text-white"
-									: "text-zinc-400 hover:text-zinc-200"
+									? "bg-th-tint/[0.08] text-th-text"
+									: "text-th-text-secondary hover:text-th-text"
 							}`}
 						>
 							<Server className="w-4 h-4" />
@@ -51,7 +51,7 @@ export function MobileDashboard({ onClose }: MobileDashboardProps) {
 					<button
 						type="button"
 						onClick={onClose}
-						className="p-2 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.06] transition-colors"
+						className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
 					>
 						<X className="w-5 h-5" />
 					</button>

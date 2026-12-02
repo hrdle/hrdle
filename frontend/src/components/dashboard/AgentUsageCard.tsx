@@ -40,8 +40,8 @@ export function AgentUsageCard({
 							{t("dashboard.usageTurns", { count: window?.turns ?? 0 })}
 						</div>
 						{window?.costUsd !== undefined && (
-							<div className="mt-1.5 pt-1.5 border-t border-white/[0.06]">
-								<span className="text-sm font-semibold text-emerald-300 tabular-nums">
+							<div className="mt-1.5 pt-1.5 border-t border-th-tint/[0.06]">
+								<span className="text-sm font-semibold text-emerald-300 light:text-emerald-700 tabular-nums">
 									{formatUsd(window.costUsd)}
 								</span>
 								{costLabel && (
@@ -68,7 +68,7 @@ export function AgentUsageCard({
 							<span className="shrink-0 tabular-nums">
 								{formatTokens(m.totalTokens)}
 								{m.costUsd !== undefined && (
-									<span className="ml-2 text-emerald-300">{formatUsd(m.costUsd)}</span>
+									<span className="ml-2 text-emerald-300 light:text-emerald-700">{formatUsd(m.costUsd)}</span>
 								)}
 							</span>
 						</div>

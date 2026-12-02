@@ -2,9 +2,9 @@ import { useTranslation } from "react-i18next";
 import { useNetworkLatency } from "../../hooks/useNetworkLatency";
 
 function getLatencyColor(value: number): string {
-	if (value < 50) return "text-green-400";
-	if (value < 150) return "text-yellow-400";
-	return "text-red-400";
+	if (value < 50) return "text-green-400 light:text-green-700";
+	if (value < 150) return "text-yellow-400 light:text-yellow-700";
+	return "text-red-400 light:text-red-700";
 }
 
 /**
