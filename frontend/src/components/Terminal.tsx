@@ -29,7 +29,7 @@ import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { SelectionOverlay } from "./SelectionOverlay";
 import {
 	DEFAULT_FONT_SIZE,
-	getTerminalThemes,
+	terminalColors,
 	isLightMode,
 	LIGHT_ANSI_COLORS,
 	loadFontSize,
@@ -365,7 +365,7 @@ export const TerminalComponent = memo(
 
 			const container = containerRef.current;
 			const initialFontSize = loadFontSize(sessionId);
-			const themeColors = getTerminalThemes()[sessionTheme || "default"];
+			const themeColors = terminalColors(sessionTheme);
 			// Captured in the effect closure so the cleanup can clear the WebGL
 			// context-loss reload timer if the effect tears down before it fires.
 			let webglReloadTimer: number | null = null;
@@ -1369,7 +1369,7 @@ export const TerminalComponent = memo(
 			if (!term || !container) return;
 
 			const applyTerminalTheme = () => {
-				const themeColors = getTerminalThemes()[sessionTheme || "default"];
+				const themeColors = terminalColors(sessionTheme);
 				const light = isLightMode();
 				term.options.minimumContrastRatio = light ? 4.5 : 1;
 				term.options.theme = {
@@ -1452,7 +1452,7 @@ export const TerminalComponent = memo(
 			[],
 		);
 
-		const themeColors = getTerminalThemes()[sessionTheme || "default"];
+		const themeColors = terminalColors(sessionTheme);
 		const containerStyle: React.CSSProperties = {
 			...(keyboardOffset > 0
 				? { height: `calc(100% - ${keyboardOffset}px)` }

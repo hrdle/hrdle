@@ -4,8 +4,9 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowRight, ExternalLink, GripVertical, Play, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type SessionTheme, type TabInfo } from "../../../../shared/types";
+import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type TabInfo } from "../../../../shared/types";
 import { openClaudeAppSession } from "../../utils/claude-app";
+import { sessionAccent } from "../../utils/session-colors";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
 import { toHomeShortPath } from "../../utils/path";
 import { storageKey } from "../../utils/app-storage";
@@ -17,19 +18,6 @@ import {
 	pickLeadPane,
 	TabRow,
 } from "./PaneRows";
-
-// Accent color hex values for redesigned card left bar
-const ACCENT_HEX: Record<SessionTheme, string> = {
-	red: "#ef4444",
-	orange: "#f97316",
-	amber: "#f59e0b",
-	green: "#22c55e",
-	teal: "#14b8a6",
-	blue: "#3b82f6",
-	indigo: "#6366f1",
-	purple: "#a855f7",
-	pink: "#ec4899",
-};
 
 export const AGENT_FAILURE_KEYS = new Set(["exited", "timeout", "kind_mismatch", "name_lost"]);
 
@@ -309,9 +297,7 @@ function SessionItem({
 		extSession.peerId && extSession.peerId !== "local"
 			? extSession.peerColor
 			: undefined;
-	const accentColor = session.theme
-		? ACCENT_HEX[session.theme]
-		: peerAccentColor;
+	const accentColor = sessionAccent(session.theme) ?? peerAccentColor;
 	const peerBadge =
 		extSession.peerNickname && extSession.peerId && extSession.peerId !== "local"
 			? { nickname: extSession.peerNickname, color: extSession.peerColor ?? "#64748b" }

@@ -4,20 +4,8 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type PaneInfo, type SessionResponse, type SessionTheme } from "../../../../shared/types";
 import { herdrPaneId } from "../../utils/herdr-ids";
+import { SESSION_ACCENTS } from "../../utils/session-colors";
 import { HerdrIdRow } from "./HerdrIdRow";
-
-// Theme color mapping
-const THEME_COLORS: Record<SessionTheme, { border: string; bg: string }> = {
-	red: { border: "border-red-500", bg: "bg-red-500" },
-	orange: { border: "border-orange-500", bg: "bg-orange-500" },
-	amber: { border: "border-amber-500", bg: "bg-amber-500" },
-	green: { border: "border-green-500", bg: "bg-green-500" },
-	teal: { border: "border-teal-500", bg: "bg-teal-500" },
-	blue: { border: "border-blue-500", bg: "bg-blue-500" },
-	indigo: { border: "border-indigo-500", bg: "bg-indigo-500" },
-	purple: { border: "border-purple-500", bg: "bg-purple-500" },
-	pink: { border: "border-pink-500", bg: "bg-pink-500" },
-};
 
 const THEME_OPTIONS: (SessionTheme | null)[] = [
 	null,
@@ -132,10 +120,11 @@ export function SessionMenuDialog({
 								type="button"
 								key={theme ?? "none"}
 								onClick={() => onChangeTheme(theme)}
+								style={theme ? { backgroundColor: SESSION_ACCENTS[theme] } : undefined}
 								className={`w-8 h-8 rounded-full border-2 transition-all ${
 									theme === null
 										? "bg-th-surface-active border-gray-500"
-										: `${THEME_COLORS[theme].bg} border-transparent`
+										: "border-transparent"
 								} ${
 									session.theme === theme ||
 									(session.theme === undefined && theme === null)

@@ -1,39 +1,35 @@
 import type { SessionTheme } from "../../../shared/types";
 import { storageKey } from "../utils/app-storage";
+import { type ColorMode, SESSION_ACCENTS, terminalSurface } from "../utils/session-colors";
 
-// Terminal theme colors based on session theme (dark mode)
-const TERMINAL_THEMES_DARK: Record<
-	SessionTheme | "default",
-	{ background: string; foreground: string; accent: string }
-> = {
-	default: { background: "#1a1a1a", foreground: "#efefef", accent: "#1a1a1a" },
-	red: { background: "#3d1a1f", foreground: "#efefef", accent: "#7f1d1d" },
-	orange: { background: "#3d2415", foreground: "#efefef", accent: "#7c2d12" },
-	amber: { background: "#3d3012", foreground: "#efefef", accent: "#78350f" },
-	green: { background: "#153d20", foreground: "#efefef", accent: "#14532d" },
-	teal: { background: "#153d35", foreground: "#efefef", accent: "#134e4a" },
-	blue: { background: "#15253d", foreground: "#efefef", accent: "#1e3a5f" },
-	indigo: { background: "#221c3d", foreground: "#efefef", accent: "#312e81" },
-	purple: { background: "#2d1a3d", foreground: "#efefef", accent: "#4c1d95" },
-	pink: { background: "#3d1a2d", foreground: "#efefef", accent: "#831843" },
+type TerminalColors = { background: string; foreground: string };
+
+/**
+ * The background a session with no color gets, and the text on it. A colored
+ * session's background is this one tinted (`terminalSurface`). The light
+ * background is the app's warm paper rather than Latte's blue-grey, so a light
+ * terminal sits on the same ground as the chat beside it; the ANSI palette
+ * below stays Latte's, which is built to be read on a light ground.
+ */
+const TERMINAL_BASE: Record<ColorMode, TerminalColors> = {
+	dark: { background: "#1a1a1a", foreground: "#efefef" },
+	light: { background: "#faf9f5", foreground: "#4c4f69" },
 };
 
-// Terminal theme colors (light mode) - soft bg, strong text
-const TERMINAL_THEMES_LIGHT: Record<
-	SessionTheme | "default",
-	{ background: string; foreground: string; accent: string }
-> = {
-	default: { background: "#eff1f5", foreground: "#4c4f69", accent: "#eff1f5" },
-	red: { background: "#f3eced", foreground: "#4c4f69", accent: "#d20f39" },
-	orange: { background: "#f3eeeb", foreground: "#4c4f69", accent: "#fe640b" },
-	amber: { background: "#f3f0e8", foreground: "#4c4f69", accent: "#df8e1d" },
-	green: { background: "#ebf3ec", foreground: "#4c4f69", accent: "#40a02b" },
-	teal: { background: "#ebf3f1", foreground: "#4c4f69", accent: "#179299" },
-	blue: { background: "#ebeff3", foreground: "#4c4f69", accent: "#1e66f5" },
-	indigo: { background: "#eeedf3", foreground: "#4c4f69", accent: "#7287fd" },
-	purple: { background: "#f0edf3", foreground: "#4c4f69", accent: "#8839ef" },
-	pink: { background: "#f3edef", foreground: "#4c4f69", accent: "#ea76cb" },
-};
+function buildThemes(mode: ColorMode): Record<SessionTheme | "default", TerminalColors> {
+	const base = TERMINAL_BASE[mode];
+	const themes = { default: base } as Record<SessionTheme | "default", TerminalColors>;
+	for (const theme of Object.keys(SESSION_ACCENTS) as SessionTheme[]) {
+		themes[theme] = {
+			background: terminalSurface(theme, base.background, mode),
+			foreground: base.foreground,
+		};
+	}
+	return themes;
+}
+
+const TERMINAL_THEMES_DARK = buildThemes("dark");
+const TERMINAL_THEMES_LIGHT = buildThemes("light");
 
 // Official Catppuccin Latte ANSI colors
 export const LIGHT_ANSI_COLORS = {
@@ -59,6 +55,12 @@ export function getTerminalThemes() {
 	const isDark =
 		document.documentElement.getAttribute("data-theme") !== "light";
 	return isDark ? TERMINAL_THEMES_DARK : TERMINAL_THEMES_LIGHT;
+}
+
+/** A session's terminal colors; a name outside the nine gets the default. */
+export function terminalColors(theme: string | undefined | null): TerminalColors {
+	const themes = getTerminalThemes();
+	return (theme && themes[theme as SessionTheme]) || themes.default;
 }
 
 export function isLightMode() {

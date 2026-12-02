@@ -68,16 +68,20 @@
 }
 
 [data-theme="light"] {
-	--color-bg: #ffffff;
-	--color-surface: #fafafa;
-	--color-surface-hover: #f4f4f5;
-	--color-surface-active: #e4e4e7;
+	/* The conversation's warm paper, for the whole app: three neutral scales
+	   on one screen (cold zinc chrome, a warm transcript, a blue-grey terminal)
+	   read as three products. Muted text is dark enough for 4.5:1 on the
+	   background; the zinc it replaces reached 2.6. */
+	--color-bg: #faf9f5;
+	--color-surface: #f3f1ea;
+	--color-surface-hover: #ebe8de;
+	--color-surface-active: #e2dfd3;
 	--color-overlay: rgba(0, 0, 0, 0.5);
-	--color-text: #09090b;
-	--color-text-secondary: #52525b;
-	--color-text-muted: #a1a1aa;
-	--color-border: #e4e4e7;
-	--color-border-dim: #f4f4f5;
+	--color-text: #1f1e1d;
+	--color-text-secondary: #57554f;
+	--color-text-muted: #6f6d66;
+	--color-border: #e2dfd4;
+	--color-border-dim: #ece9df;
 	--color-brand: #2563eb;
 	--color-brand-dim: #1d4ed8;
 	--color-brand-glow: rgba(37, 99, 235, 0.3);
