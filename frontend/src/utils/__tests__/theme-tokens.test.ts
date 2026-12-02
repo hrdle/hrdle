@@ -12,6 +12,22 @@ import { join } from "node:path";
  * until it is every component.
  */
 const MIGRATED = [
+	"components/files/ChangesView.tsx",
+	"components/files/CodeViewer.tsx",
+	"components/files/CreateMenu.tsx",
+	"components/files/DiffViewer.tsx",
+	"components/files/FileActionsSheet.tsx",
+	"components/files/FileBrowser.tsx",
+	"components/files/FileContentView.tsx",
+	"components/files/FileEditor.tsx",
+	"components/files/FileViewer.tsx",
+	"components/files/HtmlViewer.tsx",
+	"components/files/ImageViewer.tsx",
+	"components/files/JumpSheet.tsx",
+	"components/files/MarkdownViewer.tsx",
+	"components/files/PromptComposer.tsx",
+	"components/files/StlViewer.tsx",
+	"components/files/ViewerSettingsMenu.tsx",
 	"components/DashboardPanel.tsx",
 	"components/dashboard/AgentUsageCard.tsx",
 	"components/dashboard/Card.tsx",
@@ -42,6 +58,15 @@ const MIGRATED = [
 	"components/workspace-list/SessionMenuDialog.tsx",
 ];
 
+/**
+ * Neutrals that mean the same thing in both themes: an HTML preview is a page
+ * on its own white, and a switch's knob is white on its colored track.
+ */
+const FIXED: Record<string, string[]> = {
+	"components/files/HtmlViewer.tsx": ["bg-white"],
+	"components/files/ViewerSettingsMenu.tsx": ["after:bg-white"],
+};
+
 const NEUTRAL =
 	/(?<![\w-])(?:[a-z-]+(?:\/[a-z]+)?:)*(?:bg|text|border|ring|divide|placeholder|from|to|via)-(?:zinc|neutral|gray|slate|stone|white|black|\[#[0-9a-fA-F]{3,8}\])(?![\w-]*:)/g;
 /** White text on a saturated button is white in both themes. */
@@ -59,6 +84,7 @@ describe("theme tokens", () => {
 					[...line.matchAll(NEUTRAL)]
 						.map((m) => m[0])
 						.filter((cls) => !(cls === "text-white" && SATURATED_BG.test(line)))
+						.filter((cls) => !FIXED[file]?.includes(cls.trim()))
 						.map((cls) => `${i + 1}: ${cls}`),
 				);
 			expect(offenders).toEqual([]);

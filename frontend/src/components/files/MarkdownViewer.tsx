@@ -111,9 +111,9 @@ export function MarkdownViewer({
 						}
 
 						return isBlock ? (
-							<code className="text-green-300">{children}</code>
+							<code className="text-green-300 light:text-green-700">{children}</code>
 						) : (
-							<code className="bg-th-surface-hover px-1.5 py-0.5 rounded text-blue-300 text-sm">
+							<code className="bg-th-surface-hover px-1.5 py-0.5 rounded text-blue-300 light:text-blue-700 text-sm">
 								{children}
 							</code>
 						);
@@ -159,7 +159,7 @@ export function MarkdownViewer({
 					a: ({ href, children }) => (
 						<a
 							href={href}
-							className="text-blue-400 hover:text-blue-300 underline"
+							className="text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700 underline"
 							target="_blank"
 							rel="noopener noreferrer"
 							onClick={handleExternalLinkClick}
@@ -229,7 +229,7 @@ export function MarkdownViewer({
 	return (
 		<div className="relative flex flex-col h-full bg-th-bg text-th-text">
 			{truncated && (
-				<div className="px-3 py-1.5 bg-yellow-900/50 text-yellow-300 text-xs border-b border-yellow-800">
+				<div className="px-3 py-1.5 bg-yellow-900/50 light:bg-yellow-500/10 text-yellow-300 light:text-yellow-700 text-xs border-b border-yellow-800">
 					{t("files.fileTooLarge")}
 				</div>
 			)}

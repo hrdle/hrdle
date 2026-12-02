@@ -336,7 +336,7 @@ export function DiffViewer({
 		<div className="flex flex-col h-full bg-th-bg text-th-text font-mono text-sm">
 			{/* Header */}
 			<div className="flex items-center gap-2 px-3 py-2 border-b border-th-border bg-th-surface">
-				<FileText className="w-4 h-4 text-yellow-400 shrink-0" />
+				<FileText className="w-4 h-4 text-yellow-400 light:text-yellow-700 shrink-0" />
 				{fileName && (
 					<span className="text-sm text-th-text-secondary truncate flex-1">
 						{fileName}
@@ -346,8 +346,8 @@ export function DiffViewer({
 					<span
 						className={`text-xs px-1.5 py-0.5 rounded ${
 							toolName === "Write"
-								? "bg-green-900 text-green-300"
-								: "bg-yellow-900 text-yellow-300"
+								? "bg-green-900 text-green-300 light:text-green-700"
+								: "bg-yellow-900 text-yellow-300 light:text-yellow-700"
 						}`}
 					>
 						{toolName === "Write" ? t("files.newFile") : t("files.edited")}
@@ -357,11 +357,11 @@ export function DiffViewer({
 
 			{/* Stats */}
 			<div className="flex items-center gap-4 px-3 py-1.5 border-b border-th-border bg-th-surface/50 text-xs">
-				<span className="text-green-400 flex items-center gap-0.5">
+				<span className="text-green-400 light:text-green-700 flex items-center gap-0.5">
 					<Plus className="w-3 h-3" />
 					{stats.added} {t("files.added")}
 				</span>
-				<span className="text-red-400 flex items-center gap-0.5">
+				<span className="text-red-400 light:text-red-700 flex items-center gap-0.5">
 					<Minus className="w-3 h-3" />
 					{stats.removed} {t("files.removed")}
 				</span>
@@ -417,11 +417,11 @@ export function DiffViewer({
 							key={i}
 							className={`flex min-w-full ${
 								line.type === "add"
-									? "bg-green-900/30"
+									? "bg-green-900/30 light:bg-green-500/10"
 									: line.type === "remove"
-										? "bg-red-900/30"
+										? "bg-red-900/30 light:bg-red-500/10"
 										: line.type === "hunk"
-											? "bg-blue-900/20"
+											? "bg-blue-900/20 light:bg-blue-500/10"
 											: ""
 							}`}
 						>
@@ -438,7 +438,7 @@ export function DiffViewer({
 												onCopyPrompt && lineNum
 													? "cursor-pointer hover:text-th-text hover:bg-blue-900/30"
 													: ""
-											} ${lineNum && isLineSelected(lineNum) ? "bg-blue-800/40 text-blue-300" : ""}`}
+											} ${lineNum && isLineSelected(lineNum) ? "bg-blue-800/40 text-blue-300 light:text-blue-700" : ""}`}
 											style={{ fontSize: gutterFontSize, lineHeight }}
 											onClick={
 												onCopyPrompt && lineNum
@@ -459,9 +459,9 @@ export function DiffViewer({
 							<div
 								className={`w-4 shrink-0 text-center ${
 									line.type === "add"
-										? "text-green-400 bg-green-900/50"
+										? "text-green-400 light:text-green-700 bg-green-900/50 light:bg-green-500/10"
 										: line.type === "remove"
-											? "text-red-400 bg-red-900/50"
+											? "text-red-400 light:text-red-700 bg-red-900/50 light:bg-red-500/10"
 											: "text-th-text-muted"
 								}`}
 								style={{ fontSize: gutterFontSize, lineHeight }}

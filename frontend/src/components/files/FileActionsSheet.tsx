@@ -71,7 +71,7 @@ export function FileActionsSheet({
 
 	return (
 		<div
-			className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 sm:items-center"
+			className="fixed inset-0 z-[60] flex items-end justify-center bg-th-bg/60 sm:items-center"
 			onClick={onClose}
 			onKeyDown={(e) => e.key === "Escape" && onClose()}
 			role="presentation"
@@ -83,7 +83,7 @@ export function FileActionsSheet({
 				role="dialog"
 				aria-label={target.name}
 			>
-				<div className="mx-auto mb-1.5 mt-2 h-1 w-10 rounded bg-zinc-700 sm:hidden" />
+				<div className="mx-auto mb-1.5 mt-2 h-1 w-10 rounded bg-th-surface-active sm:hidden" />
 				<div className="flex flex-col px-5 pb-3.5 pt-2">
 					<span className="truncate text-[15px] font-semibold">{target.name}</span>
 					<span className="truncate font-mono text-[11px] text-th-text-muted">
@@ -93,7 +93,7 @@ export function FileActionsSheet({
 
 				{mode === "rename" && (
 					<form
-						className="border-t border-[#222] px-5 py-3"
+						className="border-t border-th-border-dim px-5 py-3"
 						onSubmit={(e) => {
 							e.preventDefault();
 							if (name.trim() && name !== target.name) void run(() => onRename(name.trim()));
@@ -123,7 +123,7 @@ export function FileActionsSheet({
 				)}
 
 				{mode === "delete" && (
-					<div className="border-t border-[#222] px-5 py-3">
+					<div className="border-t border-th-border-dim px-5 py-3">
 						<p className="m-0 text-sm text-th-text">
 							{isDir ? t("files.deleteDirAsk") : t("files.deleteFileAsk")}
 						</p>
@@ -138,13 +138,13 @@ export function FileActionsSheet({
 					</div>
 				)}
 
-				{error && <div className="px-5 pb-2 text-sm text-red-400">{error}</div>}
+				{error && <div className="px-5 pb-2 text-sm text-red-400 light:text-red-700">{error}</div>}
 
 				{mode === "menu" && (
 					<>
-						<div className="border-t border-[#222]">
+						<div className="border-t border-th-border-dim">
 							{onAttach && (
-								<button type="button" className={`${act} text-blue-300`} onClick={() => { onAttach(); onClose(); }}>
+								<button type="button" className={`${act} text-blue-300 light:text-blue-700`} onClick={() => { onAttach(); onClose(); }}>
 									<MessageSquarePlus className={icon} />
 									{t("files.attachToChat")}
 								</button>
@@ -163,7 +163,7 @@ export function FileActionsSheet({
 								)
 							)}
 						</div>
-						<div className="border-t border-[#222]">
+						<div className="border-t border-th-border-dim">
 							<button type="button" className={act} onClick={() => { onCopyPath(); onClose(); }}>
 								<Copy className={icon} />
 								{t("files.copyPath")}
@@ -180,13 +180,13 @@ export function FileActionsSheet({
 							</button>
 							{isDir && (
 								<button type="button" className={act} onClick={() => { onToggleBookmark(); onClose(); }}>
-									<Star className={`${icon} ${bookmarked ? "fill-amber-500 text-amber-500" : ""}`} />
+									<Star className={`${icon} ${bookmarked ? "fill-amber-500 text-amber-500 light:text-amber-700" : ""}`} />
 									{bookmarked ? t("files.unbookmark") : t("files.bookmark")}
 								</button>
 							)}
 						</div>
-						<div className="border-t border-[#222]">
-							<button type="button" className={`${act} text-red-400`} onClick={() => setMode("delete")}>
+						<div className="border-t border-th-border-dim">
+							<button type="button" className={`${act} text-red-400 light:text-red-700`} onClick={() => setMode("delete")}>
 								<Trash2 className={icon} />
 								{t("files.delete")}
 								{isDir && (
