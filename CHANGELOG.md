@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.254] - 2026-12-02
+
+### Fixed
+- In light mode, Claude Code's diffs in the terminal are pale red and green
+  instead of dark bars, and text it draws in white is readable. Colors a
+  program fixes for a dark terminal are now adapted while light mode is on.
+- The mode marker in Claude Code's footer ("auto mode on") no longer shows
+  as empty boxes on phones and tablets.
+
 ## [0.3.253] - 2026-12-02
 
 ### Fixed
