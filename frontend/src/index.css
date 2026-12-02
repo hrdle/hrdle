@@ -12,28 +12,30 @@
 	--color-brand-dim: #2563eb;
 	--color-brand-glow: rgba(59, 130, 246, 0.3);
 
-	/* Surfaces */
-	--color-bg: #0a0a0a;
-	--color-surface: #141414;
-	--color-surface-hover: #1e1e1e;
-	--color-surface-active: #262626;
+	/* Surfaces: the conversation's warm scale, a step darker for chrome. Three
+	   neutral scales on one screen (grey chrome, a warm transcript, a terminal
+	   of its own) read as three products. */
+	--color-bg: #1c1b19;
+	--color-surface: #262624;
+	--color-surface-hover: #2f2f2c;
+	--color-surface-active: #3a3a36;
 	--color-overlay: rgba(0, 0, 0, 0.6);
 
 	/* Text */
-	--color-text: #fafafa;
-	--color-text-soft: #d4d4d8;
-	--color-text-secondary: #a1a1aa;
-	--color-text-muted: #71717a;
+	--color-text: #f0efea;
+	--color-text-soft: #dcdad2;
+	--color-text-secondary: #b5b3aa;
+	--color-text-muted: #8b8981;
 	/* Decoration and labels a value already explains ("ctx", a timestamp), not
 	   text anyone has to read to act. */
-	--color-text-faint: #52525b;
+	--color-text-faint: #64625b;
 	/* What a hover wash or a hairline is a fraction of: light on a dark ground,
 	   dark on a light one. Used with an opacity (`bg-th-tint/[0.04]`). */
 	--color-tint: #ffffff;
 
 	/* Borders */
-	--color-border: #262626;
-	--color-border-dim: #1a1a1a;
+	--color-border: #3a3935;
+	--color-border-dim: #2a2926;
 
 	/* Semantic */
 	--color-success: #22c55e;
@@ -41,9 +43,9 @@
 	--color-error: #ef4444;
 
 	/* Conversation surface.
-	   Its own warm neutral scale rather than the app's greys: this is reading
-	   surface, not chrome, and the terminal's own background is a per-session
-	   color that changes under the same text. */
+	   A step lighter than the app's surfaces: this is reading surface, not
+	   chrome, and the terminal's own background is a per-session color that
+	   changes under the same text. */
 	--color-conv-bg: #262624;
 	--color-conv-surface: #2f2f2c;
 	--color-conv-surface-hover: #3a3a36;
@@ -80,10 +82,8 @@
 }
 
 [data-theme="light"] {
-	/* The conversation's warm paper, for the whole app: three neutral scales
-	   on one screen (cold zinc chrome, a warm transcript, a blue-grey terminal)
-	   read as three products. Muted text is dark enough for 4.5:1 on the
-	   background; the zinc it replaces reached 2.6. */
+	/* The conversation's warm paper, for the whole app, for the same reason as
+	   the dark scale. Muted text is dark enough for 4.5:1 on the background. */
 	--color-bg: #faf9f5;
 	--color-surface: #f3f1ea;
 	--color-surface-hover: #ebe8de;

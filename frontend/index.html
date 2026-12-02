@@ -8,7 +8,7 @@
     <!-- PWA -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icon-192.png" />
-    <meta name="theme-color" content="#1a1a1a" />
+    <meta name="theme-color" content="#1c1b19" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="%PRODUCT_NAME%" />
@@ -26,7 +26,7 @@
         var t = localStorage.getItem('%STORAGE_PREFIX%' + 'theme') || 'dark';
         document.documentElement.setAttribute('data-theme', t);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', t === 'light' ? '#f8fafc' : '#1a1a1a');
+        if (meta) meta.setAttribute('content', t === 'light' ? '#faf9f5' : '#1c1b19');
       })();
     </script>
     <!-- Prevent text selection and callouts on mobile -->
@@ -42,7 +42,7 @@
   <body>
     <div id="root"></div>
     <!-- Fallback UI: if React fails to mount within 4s, show cache clear button -->
-    <div id="fallback" style="display:none;position:fixed;inset:0;z-index:99999;background:#1a1a1a;color:#fff;font-family:'JetBrains Mono',monospace;padding:40px 20px;text-align:center;">
+    <div id="fallback" style="display:none;position:fixed;inset:0;z-index:99999;background:#1c1b19;color:#f0efea;font-family:'JetBrains Mono',monospace;padding:40px 20px;text-align:center;">
       <h2 style="margin-bottom:12px;">%PRODUCT_NAME%</h2>
       <p style="color:#999;margin-bottom:24px;">Something went wrong while loading the app</p>
       <button onclick="clearCacheAndReload()" style="padding:14px 28px;font-size:16px;background:#3b82f6;color:#fff;border:none;border-radius:8px;cursor:pointer;margin:8px;min-width:200px;">Clear cache &amp; reload</button>

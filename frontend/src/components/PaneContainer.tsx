@@ -577,8 +577,8 @@ function TerminalPane({
 			<div
 				className={`flex items-center px-2 py-1 text-base select-none ${
 					isTablet
-						? "absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-[var(--color-overlay)] light:bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
-						: "justify-between bg-[var(--color-overlay)] light:bg-th-surface border-b border-th-border shrink-0"
+						? "absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
+						: "justify-between bg-th-surface border-b border-th-border shrink-0"
 				}`}
 			>
 				{!isTablet && (
