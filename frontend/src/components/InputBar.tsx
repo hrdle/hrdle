@@ -429,9 +429,9 @@ export const InputBar = memo(
 						</div>
 					</div>
 				) : (
-					<div className="bg-[#111111]">
-						<div className="flex items-center justify-between px-2 py-1.5 border-b border-white/[0.04]">
-							<div className="inline-flex bg-white/[0.04] rounded-md p-0.5">
+					<div className="bg-th-surface">
+						<div className="flex items-center justify-between px-2 py-1.5 border-b border-th-tint/[0.04]">
+							<div className="inline-flex bg-th-tint/[0.04] rounded-md p-0.5">
 								<button
 									type="button"
 									onClick={() => {
@@ -444,13 +444,13 @@ export const InputBar = memo(
 											fitTerminal();
 										}, 350);
 									}}
-									className="px-3 py-1 text-[11px] text-zinc-600 rounded font-medium transition-colors"
+									className="px-3 py-1 text-[11px] text-th-text-faint rounded font-medium transition-colors"
 								>
 									Keyboard
 								</button>
 								<button
 									type="button"
-									className="px-3 py-1 text-[11px] bg-white/[0.08] text-zinc-300 rounded font-medium"
+									className="px-3 py-1 text-[11px] bg-th-tint/[0.08] text-th-text-soft rounded font-medium"
 								>
 									Input
 								</button>
@@ -461,7 +461,7 @@ export const InputBar = memo(
 									setInputMode("hidden");
 									fitTerminal();
 								}}
-								className="p-1.5 text-zinc-600 hover:text-zinc-400 rounded transition-colors"
+								className="p-1.5 text-th-text-faint hover:text-th-text-secondary rounded transition-colors"
 							>
 								<X className="w-4 h-4" />
 							</button>
@@ -469,7 +469,7 @@ export const InputBar = memo(
 
 						<div className="px-2.5 pt-2 pb-1.5">
 							{showInputHistory && inputHistoryRef.current.length > 0 && (
-								<div className="max-h-28 overflow-y-auto border border-white/[0.06] rounded-md bg-[#0a0a0a] mb-2">
+								<div className="max-h-28 overflow-y-auto border border-th-tint/[0.06] rounded-md bg-th-bg mb-2">
 									{inputHistoryRef.current.map((item, i) => (
 										<button
 											type="button"
@@ -481,7 +481,7 @@ export const InputBar = memo(
 												inputRef.current?.focus();
 											}}
 											onContextMenu={(e) => e.preventDefault()}
-											className="w-full text-left px-3 py-2 text-[12px] text-zinc-300 hover:bg-white/[0.06] border-b border-white/[0.04] last:border-b-0 truncate transition-colors"
+											className="w-full text-left px-3 py-2 text-[12px] text-th-text-soft hover:bg-th-tint/[0.06] border-b border-th-tint/[0.04] last:border-b-0 truncate transition-colors"
 										>
 											{item}
 										</button>
@@ -503,7 +503,7 @@ export const InputBar = memo(
 								autoFocus
 								placeholder="Enter twice to send"
 								rows={Math.min(Math.max(inputValue.split("\n").length, 1), 5)}
-								className="w-full px-3 py-2 bg-[#0a0a0a] border border-white/[0.08] rounded-md text-[13px] text-white placeholder:text-zinc-700 focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
+								className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
 								style={{ fontSize: "16px" }}
 							/>
 							<div className="flex items-center gap-1.5">
@@ -516,7 +516,7 @@ export const InputBar = memo(
 									className={`h-9 w-14 flex items-center justify-center rounded-md transition-colors ${
 										showInputHistory
 											? "bg-blue-600 text-white"
-											: "bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+											: "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 									}`}
 								>
 									<Clock className="w-4 h-4" />
@@ -527,8 +527,8 @@ export const InputBar = memo(
 									disabled={isUploading}
 									className={`h-9 w-14 flex items-center justify-center rounded-md ${
 										isUploading
-											? "bg-white/[0.06] text-zinc-600"
-											: "bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+											? "bg-th-tint/[0.06] text-th-text-faint"
+											: "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 									}`}
 								>
 									<FileText className="w-4 h-4" />
@@ -540,7 +540,7 @@ export const InputBar = memo(
 											setInputValue("");
 											inputRef.current?.focus();
 										}}
-										className="h-9 w-14 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-500 active:bg-white/[0.1]"
+										className="h-9 w-14 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-muted active:bg-th-tint/[0.1]"
 									>
 										<X className="w-4 h-4" />
 									</button>
@@ -549,28 +549,28 @@ export const InputBar = memo(
 								<button
 									type="button"
 									onClick={() => sendRef.current("\x1b[D")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 								>
 									<ChevronLeft className="w-4 h-4" />
 								</button>
 								<button
 									type="button"
 									onClick={() => sendRef.current("\x1b[A")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 								>
 									<ChevronUp className="w-4 h-4" />
 								</button>
 								<button
 									type="button"
 									onClick={() => sendRef.current("\x1b[B")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 								>
 									<ChevronDown className="w-4 h-4" />
 								</button>
 								<button
 									type="button"
 									onClick={() => sendRef.current("\x1b[C")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-white/[0.06] text-zinc-400 active:bg-white/[0.1]"
+									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 								>
 									<ChevronRight className="w-4 h-4" />
 								</button>

@@ -1484,7 +1484,7 @@ export const TerminalComponent = memo(
             subscription mounted; toggle visibility via display style. */}
 					{terminalAreaOverlay && (
 						<div
-							className="absolute inset-0 z-20 bg-[#0a0a0a]"
+							className="absolute inset-0 z-20 bg-th-bg"
 							style={{
 								display: hideTerminalArea ? "block" : "none",
 								// The bottom bar is fixed and floats over this. The xterm
@@ -1507,14 +1507,14 @@ export const TerminalComponent = memo(
 					    mode keeps isConnected=false by design — no live subscription). */}
 					{!hideTerminalArea && (!isInitialized || !isConnected) && (
 						<div className="absolute top-2 left-2 z-30 pointer-events-none">
-							<div className="flex items-center gap-2 bg-yellow-900/80 text-yellow-200 text-xs px-2.5 py-1 rounded-lg shadow">
+							<div className="flex items-center gap-2 bg-yellow-900/80 light:bg-yellow-500/10 text-yellow-200 light:text-yellow-800 text-xs px-2.5 py-1 rounded-lg shadow">
 								<div className="w-3 h-3 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
 								{!isInitialized ? "Loading..." : "Connecting..."}
 							</div>
 						</div>
 					)}
 					{showFontSizeIndicator && (
-						<div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 bg-[var(--color-overlay)] px-4 py-2 rounded-lg pointer-events-none">
+						<div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active light:shadow-md px-4 py-2 rounded-lg pointer-events-none">
 							<span className="text-th-text text-lg font-medium">
 								{fontSize}px
 							</span>
@@ -1522,10 +1522,10 @@ export const TerminalComponent = memo(
 					)}
 					{scrollIndicator && (
 						<div
-							className={`absolute top-2 right-2 z-30 bg-[var(--color-overlay)] px-2 py-1 rounded text-xs pointer-events-none font-mono ${
+							className={`absolute top-2 right-2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active px-2 py-1 rounded text-xs pointer-events-none font-mono ${
 								scrollIndicator.loading
-									? "text-blue-300/90"
-									: "text-yellow-400/80"
+									? "text-blue-300/90 light:text-blue-700"
+									: "text-yellow-400/80 light:text-amber-700"
 							}`}
 						>
 							{scrollIndicator.text}
@@ -1544,15 +1544,15 @@ export const TerminalComponent = memo(
 							<div className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2">
 								{urlsOpen && (
 									<div
-										className="w-full overflow-hidden rounded-lg border border-blue-500/50 bg-black/90 shadow-xl"
+										className="w-full overflow-hidden rounded-lg border border-blue-500/50 bg-th-bg/90 shadow-xl"
 										onMouseDown={(e) => e.stopPropagation()}
 									>
 										{screenUrls.map((url) => (
 											<div
 												key={url}
-												className="border-b border-white/10 px-2.5 py-2 last:border-b-0"
+												className="border-b border-th-tint/10 px-2.5 py-2 last:border-b-0"
 											>
-												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-blue-200">
+												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-blue-200 light:text-blue-800">
 													{url}
 												</div>
 												<div className="mt-1.5 flex gap-2">
@@ -1572,7 +1572,7 @@ export const TerminalComponent = memo(
 														href={url}
 														target="_blank"
 														rel="noreferrer"
-														className="rounded bg-gray-600 px-3 py-1 text-xs font-medium text-white active:bg-gray-700"
+														className="rounded bg-th-surface-active px-3 py-1 text-xs font-medium text-th-text active:bg-th-surface-hover"
 														onClick={(e) => {
 															e.stopPropagation();
 															handleExternalLinkClick(e);
@@ -1589,7 +1589,7 @@ export const TerminalComponent = memo(
 									type="button"
 									aria-label="URLs on screen"
 									aria-expanded={urlsOpen}
-									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] px-2.5 py-1.5 text-xs text-blue-300/90 active:bg-blue-700/60"
+									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] light:bg-th-surface-active px-2.5 py-1.5 text-xs text-blue-300/90 light:text-blue-700 active:bg-blue-700/60"
 									onTouchEnd={(e) => {
 										e.preventDefault();
 										e.stopPropagation();
@@ -1667,7 +1667,7 @@ export const TerminalComponent = memo(
 				{/* Tap area at bottom when keyboard hidden */}
 				{!hideKeyboard && effectiveInputMode === "hidden" && !overlayContent && (
 					<div
-						className="fixed bottom-0 left-0 right-0 h-8 z-40 bg-[var(--color-overlay)] flex items-center justify-center"
+						className="fixed bottom-0 left-0 right-0 h-8 z-40 bg-[var(--color-overlay)] light:bg-th-surface flex items-center justify-center"
 						onClick={handleShowKeyboard}
 					>
 						<svg

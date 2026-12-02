@@ -58,7 +58,7 @@ export function SessionModal({
 	const desktopZoom = isTablet ? undefined : { zoom: 1.25 };
 
 	return (
-		<div className="fixed inset-0 z-50 flex bg-[#0a0a0a]">
+		<div className="fixed inset-0 z-50 flex bg-th-bg">
 			{/* Workspace list: takes the free space and shrinks to the left when the
 			    dashboard opens, so it stays fully visible beside the panel instead
 			    of being covered by it. */}
