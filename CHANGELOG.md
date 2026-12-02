@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.257] - 2026-12-03
+
+### Fixed
+- A tool call in the chat shows its input field by field instead of as one
+  line of JSON: a command keeps its line breaks and is highlighted as shell,
+  a file being written is highlighted as that file's language, and an edit
+  shows the removed and added lines in red and green. The file path comes
+  first, and the description already in the card's header is not repeated.
+
 ## [0.3.256] - 2026-12-03
 
 ### Fixed
