@@ -62,14 +62,9 @@
     "panes_other": "{{count}} ペイン",
     "paneFocused": "フォーカス中",
     "newTab": "新規タブ",
-    "closePaneTitle": "ペインを閉じる",
-    "closePaneBody": "{{name}} を閉じます。よろしいですか？",
-    "closePaneAction": "閉じる",
     "closePaneLast": "ワークスペースに残る最後のペインです。閉じるにはワークスペースごと閉じてください。",
     "closePaneFailed": "ペインを閉じられませんでした（{{reason}}）",
     "closeTabTitle": "タブを閉じる",
-    "closeTabConfirm": "タブ {{label}} と、その中のすべてのペインを閉じますか？",
-    "closeTabAction": "閉じる",
     "activeSessions": "アクティブ",
     "noSessions": "ワークスペースがありません",
     "noSessionsHint": "新規作成してください",
@@ -130,7 +125,12 @@
     "waitingQuestionShort": "質問",
     "waitingPlanShort": "計画",
     "waitingPermissionShort": "許可",
-    "waitingInputShort": "入力"
+    "waitingInputShort": "入力",
+    "herdrPaneId": "ペインID",
+    "herdrTabId": "タブID",
+    "herdrWorkspaceId": "ワークスペースID",
+    "copyHerdrId": "{{id}} をコピー",
+    "closeTabNote": "タブを閉じると、中のペインもすべて閉じます。"
   },
   "history": {
     "title": "履歴",

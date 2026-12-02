@@ -35,10 +35,11 @@ const AGENT_NAME_COLORS: Record<string, string> = {
 };
 
 /**
- * Long-press (600ms) handlers shared by the tab / pane rows. The timer lives in
- * a ref because the session list re-renders on every 5s server push: a render
+ * Long-press (600ms) handlers shared by the tab / pane rows, which open the
+ * row's menu; a right click does the same on a desktop. The timer lives in a
+ * ref because the session list re-renders on every 5s server push: a render
  * mid-press would hand the DOM fresh handlers whose local timer is null, so the
- * pending close would never be cancelled on release.
+ * pending menu would never be cancelled on release.
  */
 function useRowLongPress(onLongPress: (() => void) | undefined) {
 	const timerRef = useRef<number | null>(null);
@@ -70,7 +71,12 @@ function useRowLongPress(onLongPress: (() => void) | undefined) {
 			},
 			onTouchEnd: cancel,
 			onTouchMove: cancel,
-			onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+			onContextMenu: (e: React.MouseEvent) => {
+				e.preventDefault();
+				// A touch long press fires contextmenu too; the timer owns that one.
+				if (timerRef.current || firedRef.current) return;
+				onLongPress?.();
+			},
 		},
 	};
 }
@@ -263,14 +269,15 @@ export function PaneRow({
 	pane,
 	onSelect,
 	onSelectPane,
-	onClosePane,
+	onPaneMenu,
 	activateTab,
 }: {
 	session: ExtendedSessionResponse;
 	pane: PaneInfo;
 	onSelect: (session: ExtendedSessionResponse) => void;
 	onSelectPane?: (session: ExtendedSessionResponse, paneId: string) => void;
-	onClosePane?: (sessionId: string, paneId: string, name: string) => void;
+	/** Long press: the pane's menu (its herdr id, close). */
+	onPaneMenu?: (session: ExtendedSessionResponse, pane: PaneInfo, name: string) => void;
 	/**
 	 * Set only when this pane sits in a tab the workspace is not rendering.
 	 * Awaited before opening the pane so the terminal is already on the right
@@ -285,9 +292,7 @@ export function PaneRow({
 	const dotClass = paneDotClass(paneIndicator);
 
 	const { consumeLongPress, handlers } = useRowLongPress(
-		onClosePane
-			? () => onClosePane(session.id, pane.paneId, displayName)
-			: undefined,
+		onPaneMenu ? () => onPaneMenu(session, pane, displayName) : undefined,
 	);
 
 	return (
@@ -369,34 +374,35 @@ export function PaneRow({
  * The heading a tab's panes sit under. Every tab lists its panes, so there is
  * nothing here to open or expand — tapping a pane is what switches the
  * workspace to the tab that owns it. The highlight marks the tab the terminal
- * is currently rendering; the row itself only closes (long press, or the ✕ on
- * hover for desktop, which has no long press).
+ * is currently rendering; the row itself only opens its menu (long press or
+ * right click, or the ✕ on hover for desktop).
  */
 export function TabRow({
 	session,
 	tab,
 	isActive,
 	canClose,
-	onCloseTab,
+	onTabMenu,
 }: {
 	session: ExtendedSessionResponse;
 	tab: TabInfo;
 	isActive: boolean;
 	canClose: boolean;
-	onCloseTab?: (
+	/** The tab's menu: its herdr id, and close when `canClose`. */
+	onTabMenu?: (
 		session: ExtendedSessionResponse,
-		tabId: string,
-		label: string,
+		tab: TabInfo,
+		canClose: boolean,
 	) => void;
 }) {
 	const { t } = useTranslation();
 	const label = tabDisplayLabel(tab.label, t);
 
-	const closeTab =
-		canClose && onCloseTab
-			? () => onCloseTab(session, tab.id, tab.label)
-			: undefined;
-	const { handlers } = useRowLongPress(closeTab);
+	const openMenu = onTabMenu
+		? () => onTabMenu(session, tab, canClose)
+		: undefined;
+	const closeTab = canClose ? openMenu : undefined;
+	const { handlers } = useRowLongPress(openMenu);
 
 	return (
 		<div className="group/tab flex items-center gap-1">

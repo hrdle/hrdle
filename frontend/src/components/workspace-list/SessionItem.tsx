@@ -4,7 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowRight, ExternalLink, GripVertical, Play, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider } from "../../../../shared/types";
+import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type TabInfo } from "../../../../shared/types";
 import { openClaudeAppSession } from "../../utils/claude-app";
 import { SESSION_ACCENTS } from "../../utils/session-colors";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
@@ -89,10 +89,10 @@ function SessionItem({
 	onShowMenu,
 	onResume,
 	onDelete,
-	onClosePane,
+	onPaneMenu,
 	onSelectTab,
 	onCreateTab,
-	onCloseTab,
+	onTabMenu,
 }: {
 	session: ExtendedSessionResponse;
 	onSelect: (session: ExtendedSessionResponse) => void;
@@ -112,14 +112,14 @@ function SessionItem({
 		paneId: string,
 		direction?: "h" | "v",
 	) => void;
-	onClosePane?: (sessionId: string, paneId: string, name: string) => void;
+	onPaneMenu?: (session: ExtendedSessionResponse, pane: PaneInfo, name: string) => void;
 	/** Switch the workspace to a tab. Awaited before opening a pane it owns. */
 	onSelectTab?: (
 		session: ExtendedSessionResponse,
 		tabId: string,
 	) => void | Promise<void>;
 	onCreateTab?: (session: ExtendedSessionResponse) => void;
-	onCloseTab?: (session: ExtendedSessionResponse, tabId: string, label: string) => void;
+	onTabMenu?: (session: ExtendedSessionResponse, tab: TabInfo, canClose: boolean) => void;
 }) {
 	const { t, i18n } = useTranslation();
 	const longPressTimerRef = useRef<number | null>(null);
@@ -588,7 +588,7 @@ function SessionItem({
 											tab={tab}
 											isActive={isActive}
 											canClose={(extSession.tabs?.length ?? 0) > 1}
-											onCloseTab={onCloseTab}
+											onTabMenu={onTabMenu}
 										/>
 										{/* `panes` spans every tab now, so each tab takes its
                         own. Rendering them all under the active one would
@@ -608,7 +608,7 @@ function SessionItem({
 															pane={pane}
 															onSelect={onSelect}
 															onSelectPane={onSelectPane}
-															onClosePane={onClosePane}
+															onPaneMenu={onPaneMenu}
 															activateTab={
 																isActive
 																	? undefined
@@ -628,7 +628,7 @@ function SessionItem({
 									pane={pane}
 									onSelect={onSelect}
 									onSelectPane={onSelectPane}
-									onClosePane={onClosePane}
+									onPaneMenu={onPaneMenu}
 								/>
 							))}
 					{onCreateTab && (

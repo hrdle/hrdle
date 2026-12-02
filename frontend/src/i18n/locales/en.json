@@ -64,14 +64,9 @@
     "panes_other": "{{count}} panes",
     "paneFocused": "focused",
     "newTab": "New tab",
-    "closePaneTitle": "Close pane",
-    "closePaneBody": "{{name}} will be closed. Continue?",
-    "closePaneAction": "Close",
     "closePaneLast": "This is the workspace's only pane. Close the workspace instead.",
     "closePaneFailed": "Could not close the pane ({{reason}})",
     "closeTabTitle": "Close tab",
-    "closeTabConfirm": "Close tab {{label}} and all of its panes?",
-    "closeTabAction": "Close tab",
     "activeSessions": "Active",
     "noSessions": "No workspaces",
     "noSessionsHint": "Create a new session to get started",
@@ -132,7 +127,12 @@
     "waitingQuestionShort": "Q",
     "waitingPlanShort": "Plan",
     "waitingPermissionShort": "Perm",
-    "waitingInputShort": "Input"
+    "waitingInputShort": "Input",
+    "herdrPaneId": "Pane ID",
+    "herdrTabId": "Tab ID",
+    "herdrWorkspaceId": "Workspace ID",
+    "copyHerdrId": "Copy {{id}}",
+    "closeTabNote": "Closing the tab closes every pane in it."
   },
   "history": {
     "title": "History",
