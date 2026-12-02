@@ -847,7 +847,7 @@ export function WorkspaceList({
 												strategy={verticalListSortingStrategy}
 												disabled={!isDraggable}
 											>
-												<div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+												<div className="grid grid-cols-1 sm:grid-cols-2 [&>*]:border-b [&>*]:border-th-border-dim sm:[&>*:nth-child(odd)]:border-r">
 													{filteredSessions.map((session, index) => (
 														<SortableSessionItem
 															key={sessionCompositeKey(session)}
