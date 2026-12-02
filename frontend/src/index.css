@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+/* `light:` - a class for the light theme only. Neutrals go through the th-*
+   tokens; a hue keeps its dark-theme shade and names a deeper one here, since
+   the 300-400 shades that read on black wash out on paper. */
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
 /* Theme CSS variables: dark = default, light = data-theme="light" */
 :root {
 	/* Brand / Accent */
@@ -16,8 +21,15 @@
 
 	/* Text */
 	--color-text: #fafafa;
+	--color-text-soft: #d4d4d8;
 	--color-text-secondary: #a1a1aa;
 	--color-text-muted: #71717a;
+	/* Decoration and labels a value already explains ("ctx", a timestamp), not
+	   text anyone has to read to act. */
+	--color-text-faint: #52525b;
+	/* What a hover wash or a hairline is a fraction of: light on a dark ground,
+	   dark on a light one. Used with an opacity (`bg-th-tint/[0.04]`). */
+	--color-tint: #ffffff;
 
 	/* Borders */
 	--color-border: #262626;
@@ -78,8 +90,11 @@
 	--color-surface-active: #e2dfd3;
 	--color-overlay: rgba(0, 0, 0, 0.5);
 	--color-text: #1f1e1d;
+	--color-text-soft: #3d3b37;
 	--color-text-secondary: #57554f;
 	--color-text-muted: #6f6d66;
+	--color-text-faint: #8a877f;
+	--color-tint: #000000;
 	--color-border: #e2dfd4;
 	--color-border-dim: #ece9df;
 	--color-brand: #2563eb;
@@ -114,8 +129,11 @@
   --color-th-surface-hover: var(--color-surface-hover);
   --color-th-surface-active: var(--color-surface-active);
   --color-th-text: var(--color-text);
+  --color-th-text-soft: var(--color-text-soft);
   --color-th-text-secondary: var(--color-text-secondary);
   --color-th-text-muted: var(--color-text-muted);
+  --color-th-text-faint: var(--color-text-faint);
+  --color-th-tint: var(--color-tint);
   --color-th-border: var(--color-border);
   --color-th-border-dim: var(--color-border-dim);
   --color-th-brand: var(--color-brand);

@@ -525,7 +525,7 @@ export function WorkspaceList({
 	if (serverReachable === false && sessions.length === 0 && !isOnboarding) {
 		return (
 			<div
-				className="h-full flex items-center justify-center bg-[#0a0a0a]"
+				className="h-full flex items-center justify-center bg-th-bg"
 			>
 				<ServerUnreachableNotice onRetry={() => void refreshPeers()} />
 			</div>
@@ -536,9 +536,9 @@ export function WorkspaceList({
 	if (isLoading && sessions.length === 0 && !isOnboarding) {
 		return (
 			<div
-				className="h-full flex items-center justify-center bg-[#0a0a0a]"
+				className="h-full flex items-center justify-center bg-th-bg"
 			>
-				<div className="text-zinc-500">{t("common.loading")}</div>
+				<div className="text-th-text-muted">{t("common.loading")}</div>
 			</div>
 		);
 	}
@@ -564,20 +564,20 @@ export function WorkspaceList({
 	// button (narrow header); both edit the same query.
 	const renderSearchInput = (autoFocus: boolean) => (
 		<div className="relative">
-			<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+			<Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-th-text-muted" />
 			<input
 				// biome-ignore lint/a11y/noAutofocus: only the narrow header's input autofocuses, and it is mounted by the user's own tap on the search button
 				autoFocus={autoFocus}
 				value={searchQuery}
 				onChange={(e) => setSearchQuery(e.target.value)}
 				placeholder={`${t("session.title")}...`}
-				className="w-full pl-9 pr-8 py-1.5 bg-white/[0.05] border border-white/[0.08] rounded-lg text-[13px] text-white placeholder:text-zinc-600 focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all"
+				className="w-full pl-9 pr-8 py-1.5 bg-th-tint/[0.05] border border-th-tint/[0.08] rounded-lg text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all"
 			/>
 			{searchQuery && (
 				<button
 					type="button"
 					onClick={() => setSearchQuery("")}
-					className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-zinc-500 hover:text-zinc-300"
+					className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-th-text-muted hover:text-th-text-soft"
 				>
 					<X className="w-3.5 h-3.5" />
 				</button>
@@ -586,7 +586,7 @@ export function WorkspaceList({
 	);
 
 	return (
-		<div className="h-full flex flex-col bg-[#0a0a0a] text-white overflow-hidden">
+		<div className="h-full flex flex-col bg-th-bg text-th-text overflow-hidden">
 			{/* ─── Header: frosted glass ─── */}
 			{/* The first line holds what means the same on every tab; the second
 			    holds the workspace list's own view switch and search, and exists
@@ -594,26 +594,26 @@ export function WorkspaceList({
 			    join into one. That is decided by the header's own width rather
 			    than the device, because a dashboard opened beside the list
 			    narrows it on a tablet. */}
-			<div className="@container shrink-0 px-4 pt-3 pb-2 bg-[#0a0a0a]/80 backdrop-blur-xl border-b border-white/[0.06] sticky top-0 z-10">
+			<div className="@container shrink-0 px-4 pt-3 pb-2 bg-th-bg/80 backdrop-blur-xl border-b border-th-tint/[0.06] sticky top-0 z-10">
 				<div className="flex flex-wrap items-center gap-x-1 gap-y-2 mb-2">
 					<div className="order-1 flex items-center gap-2 min-w-0">
 						{onBack && (
 							<button
 								type="button"
 								onClick={onBack}
-								className="p-1.5 -ml-1.5 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.06] transition-colors shrink-0"
+								className="p-1.5 -ml-1.5 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors shrink-0"
 							>
 								<ChevronLeft className="w-[18px] h-[18px]" />
 							</button>
 						)}
-						<div className="inline-flex bg-white/[0.04] rounded-lg p-0.5">
+						<div className="inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
 							<button
 								type="button"
 								onClick={() => setActiveTab("sessions")}
 								className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
 									activeTab === "sessions"
-										? "bg-white/[0.09] text-white shadow-sm"
-										: "text-zinc-500 hover:text-zinc-400"
+										? "bg-th-tint/[0.09] text-th-text shadow-sm"
+										: "text-th-text-muted hover:text-th-text-secondary"
 								}`}
 							>
 								{t("session.title")}
@@ -623,8 +623,8 @@ export function WorkspaceList({
 								onClick={() => setActiveTab("history")}
 								className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
 									activeTab === "history"
-										? "bg-white/[0.09] text-white shadow-sm"
-										: "text-zinc-500 hover:text-zinc-400"
+										? "bg-th-tint/[0.09] text-th-text shadow-sm"
+										: "text-th-text-muted hover:text-th-text-secondary"
 								}`}
 								data-onboarding="history-tab"
 							>
@@ -638,17 +638,17 @@ export function WorkspaceList({
 							<div aria-hidden className="order-3 basis-full h-0 @3xl:hidden" />
 							<span
 								aria-hidden
-								className="hidden @3xl:block order-4 w-px h-5 mx-2 bg-white/[0.1]"
+								className="hidden @3xl:block order-4 w-px h-5 mx-2 bg-th-tint/[0.1]"
 							/>
-							<div className="order-4 inline-flex bg-white/[0.04] rounded-lg p-0.5">
+							<div className="order-4 inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
 								<button
 									type="button"
 									onClick={() => chooseBoardView(false)}
 									aria-pressed={!boardView}
 									className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
 										!boardView
-											? "bg-white/[0.09] text-white shadow-sm"
-											: "text-zinc-500 hover:text-zinc-400"
+											? "bg-th-tint/[0.09] text-th-text shadow-sm"
+											: "text-th-text-muted hover:text-th-text-secondary"
 									}`}
 								>
 									<LayoutGrid className="w-3.5 h-3.5" />
@@ -660,8 +660,8 @@ export function WorkspaceList({
 									aria-pressed={boardView}
 									className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
 										boardView
-											? "bg-white/[0.09] text-white shadow-sm"
-											: "text-zinc-500 hover:text-zinc-400"
+											? "bg-th-tint/[0.09] text-th-text shadow-sm"
+											: "text-th-text-muted hover:text-th-text-secondary"
 									}`}
 								>
 									<Rows3 className="w-3.5 h-3.5" />
@@ -675,8 +675,8 @@ export function WorkspaceList({
 									title={t("common.search")}
 									className={`@3xl:hidden p-2 rounded-lg transition-colors ${
 										showSearch
-											? "text-blue-400"
-											: "text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.06]"
+											? "text-blue-400 light:text-blue-700"
+											: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
 									}`}
 								>
 									<Search className="w-[18px] h-[18px]" />
@@ -699,8 +699,8 @@ export function WorkspaceList({
 								onClick={onToggleDashboard}
 								className={`p-2 rounded-lg transition-colors ${
 									dashboardOpen
-										? "text-blue-400"
-										: "text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.06]"
+										? "text-blue-400 light:text-blue-700"
+										: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
 								}`}
 								title={t("dashboard.title")}
 								aria-pressed={dashboardOpen}
@@ -711,7 +711,7 @@ export function WorkspaceList({
 						<button
 							type="button"
 							onClick={() => setShowCreateModal(true)}
-							className="p-2 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.06] transition-colors"
+							className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
 							data-onboarding="new-session"
 						>
 							<Plus className="w-[18px] h-[18px]" />
@@ -720,7 +720,7 @@ export function WorkspaceList({
 							<button
 								type="button"
 								onClick={onClose}
-								className="p-2 rounded-lg text-zinc-500 hover:text-zinc-300 hover:bg-white/[0.06] transition-colors"
+								className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
 							>
 								<X className="w-[18px] h-[18px]" />
 							</button>
@@ -737,7 +737,7 @@ export function WorkspaceList({
 
 			{/* Error message */}
 			{error && activeTab === "sessions" && (
-				<div className="px-4 py-2.5 bg-red-900/30 text-red-400 text-[12px] border-b border-red-500/20 shrink-0">
+				<div className="px-4 py-2.5 bg-red-900/30 light:bg-red-500/10 text-red-400 light:text-red-700 text-[12px] border-b border-red-500/20 shrink-0">
 					{error}
 				</div>
 			)}
@@ -766,7 +766,7 @@ export function WorkspaceList({
 
 								{/* Hook configuration banner */}
 								{hookConfigured === false && !hookBannerDismissed && (
-									<div className="mb-3 p-2.5 bg-amber-900/20 border border-amber-700/30 rounded-lg text-[12px] text-amber-400 flex items-start gap-2">
+									<div className="mb-3 p-2.5 bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 rounded-lg text-[12px] text-amber-400 light:text-amber-700 flex items-start gap-2">
 										<span className="flex-1">
 											{t("onboarding.hookNotConfigured")}
 										</span>
@@ -799,7 +799,7 @@ export function WorkspaceList({
 													}
 												} catch {}
 											}}
-											className="shrink-0 text-blue-400 hover:text-blue-300"
+											className="shrink-0 text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700"
 										>
 											{t("onboarding.hookSetupAction")}
 										</button>
@@ -812,7 +812,7 @@ export function WorkspaceList({
 													"1",
 												);
 											}}
-											className="shrink-0 text-amber-500 hover:text-amber-300"
+											className="shrink-0 text-amber-500 light:text-amber-700 hover:text-amber-300 light:hover:text-amber-700"
 										>
 											{t("onboarding.hookNotConfiguredDismiss")}
 										</button>
@@ -820,14 +820,14 @@ export function WorkspaceList({
 								)}
 
 								{filteredSessions.length === 0 && sessions.length === 0 ? (
-									<div className="text-center text-zinc-600 py-12">
+									<div className="text-center text-th-text-faint py-12">
 										<p className="text-[14px]">{t("session.noSessions")}</p>
 										<p className="text-[12px] mt-1">
 											{t("session.noSessionsHint")}
 										</p>
 									</div>
 								) : filteredSessions.length === 0 && searchQuery ? (
-									<div className="text-center text-zinc-600 py-12">
+									<div className="text-center text-th-text-faint py-12">
 										<p className="text-[13px]">No matching sessions</p>
 									</div>
 								) : boardView ? (
@@ -893,7 +893,7 @@ export function WorkspaceList({
 										<button
 											type="button"
 											onClick={() => setShowCreateModal(true)}
-											className="mt-4 sm:mt-3 sm:w-auto inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-dashed border-white/[0.08] text-zinc-500 hover:text-zinc-400 hover:border-white/[0.12] hover:bg-white/[0.02] transition-all max-sm:w-full max-sm:justify-center"
+											className="mt-4 sm:mt-3 sm:w-auto inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-dashed border-th-tint/[0.08] text-th-text-muted hover:text-th-text-secondary hover:border-th-tint/[0.12] hover:bg-th-tint/[0.02] transition-all max-sm:w-full max-sm:justify-center"
 										>
 											<Plus className="w-4 h-4" />
 											<span className="text-[13px]">
@@ -955,7 +955,7 @@ export function WorkspaceList({
 						{closePaneError && (
 							<p
 								role="alert"
-								className="mb-4 rounded-md bg-red-500/15 px-3 py-2 text-[13px] text-red-400"
+								className="mb-4 rounded-md bg-red-500/15 px-3 py-2 text-[13px] text-red-400 light:text-red-700"
 							>
 								{closePaneError}
 							</p>
