@@ -1,6 +1,6 @@
 import { type CSSProperties, useMemo } from "react";
 import type { SessionTheme } from "../../../shared/types";
-import { chatSurface } from "../utils/session-colors";
+import { chatSurface, sessionAccent } from "../utils/session-colors";
 import { useIsLightMode } from "./useIsLightMode";
 
 /**
@@ -14,7 +14,7 @@ import { useIsLightMode } from "./useIsLightMode";
 export function useChatTint(theme: SessionTheme | undefined): CSSProperties | undefined {
 	const light = useIsLightMode();
 	return useMemo(() => {
-		if (!theme) return undefined;
+		if (!sessionAccent(theme)) return undefined;
 		const root = getComputedStyle(document.documentElement);
 		const read = (name: string) => root.getPropertyValue(name).trim();
 		const bg = read("--color-conv-bg");

@@ -57,6 +57,12 @@ export function getTerminalThemes() {
 	return isDark ? TERMINAL_THEMES_DARK : TERMINAL_THEMES_LIGHT;
 }
 
+/** A session's terminal colors; a name outside the nine gets the default. */
+export function terminalColors(theme: string | undefined | null): TerminalColors {
+	const themes = getTerminalThemes();
+	return (theme && themes[theme as SessionTheme]) || themes.default;
+}
+
 export function isLightMode() {
 	return document.documentElement.getAttribute("data-theme") === "light";
 }

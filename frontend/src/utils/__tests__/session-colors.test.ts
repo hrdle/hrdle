@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { chatSurface, mixHex, terminalSurface } from "../session-colors";
+import { chatSurface, mixHex, sessionAccent, terminalSurface } from "../session-colors";
 
 describe("mixHex", () => {
 	test("is the base at 0 and the color at 1", () => {
@@ -40,5 +40,13 @@ describe("session surfaces", () => {
 		// Same base for both, so only the share differs.
 		expect(terminalSurface("blue", "#000000", "dark")).toBe(mixHex("#3b82f6", "#000000", 0.16));
 		expect(terminalSurface("blue", "#000000", "light")).toBe(mixHex("#3b82f6", "#000000", 0.09));
+	});
+
+	test("a color name outside the nine is no color", () => {
+		expect(sessionAccent("ocean")).toBeUndefined();
+		expect(sessionAccent("default")).toBeUndefined();
+		expect(sessionAccent("toString")).toBeUndefined();
+		expect(terminalSurface("ocean", "#faf9f5", "light")).toBe("#faf9f5");
+		expect(chatSurface("default", "#262624", "dark")).toBe("#262624");
 	});
 });

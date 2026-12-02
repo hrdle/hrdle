@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type TabInfo } from "../../../../shared/types";
 import { openClaudeAppSession } from "../../utils/claude-app";
-import { SESSION_ACCENTS } from "../../utils/session-colors";
+import { sessionAccent } from "../../utils/session-colors";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
 import { toHomeShortPath } from "../../utils/path";
 import { storageKey } from "../../utils/app-storage";
@@ -297,9 +297,7 @@ function SessionItem({
 		extSession.peerId && extSession.peerId !== "local"
 			? extSession.peerColor
 			: undefined;
-	const accentColor = session.theme
-		? SESSION_ACCENTS[session.theme]
-		: peerAccentColor;
+	const accentColor = sessionAccent(session.theme) ?? peerAccentColor;
 	const peerBadge =
 		extSession.peerNickname && extSession.peerId && extSession.peerId !== "local"
 			? { nickname: extSession.peerNickname, color: extSession.peerColor ?? "#64748b" }
