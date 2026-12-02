@@ -9,8 +9,12 @@
  */
 
 import type { PaneViewport } from "../../../shared/types";
+import { adaptLineForLight } from "./light-truecolor";
 
-export function viewportToVTSequence(viewport: PaneViewport): string {
+export function viewportToVTSequence(
+	viewport: PaneViewport,
+	options: { light?: boolean } = {},
+): string {
 	let s = "";
 	// Hide cursor while we paint to avoid a flicker train.
 	s += "\x1b[?25l";
@@ -22,7 +26,8 @@ export function viewportToVTSequence(viewport: PaneViewport): string {
 	for (let i = 0; i < viewport.rows; i++) {
 		// Position at column 1 of row (i+1), then erase the row before writing
 		// so leftover content from the previous viewport can't show through.
-		s += `\x1b[${i + 1};1H\x1b[2K${viewport.lines[i] ?? ""}`;
+		const line = viewport.lines[i] ?? "";
+		s += `\x1b[${i + 1};1H\x1b[2K${options.light ? adaptLineForLight(line) : line}`;
 	}
 
 	// Cursor: only painted when the client is viewing the live edge. In
