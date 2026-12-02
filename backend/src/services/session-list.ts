@@ -1,5 +1,7 @@
 import { ClaudeBackgroundReader } from './claude-footer';
 import { readPaneText, toHerdrPaneId } from './herdr-client';
+import { readPaneQuestion } from './pane-readers';
+import { readClaudePermission } from './pane-readers/claude-permission';
 import { paneStatusClock } from './pane-status-since';
 import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, type IndicatorState, type PaneInfo, type ExtendedSessionResponse, type SessionState } from '../../../shared/types';
 import { HerdrService } from './herdr';
@@ -118,6 +120,26 @@ export function sessionStateOf(indicator?: IndicatorState): SessionState {
   }
 }
 
+/** A Claude screen showing a question or a permission prompt. */
+export function claudeScreenAsks(screen: string): boolean {
+  const lines = screen.split('\n');
+  return !!readPaneQuestion('claude', { lines }) || !!readClaudePermission(lines);
+}
+
+/**
+ * herdr's status, corrected by what the screen shows.
+ *
+ * herdr reports `idle` for the whole of an AskUserQuestion that asks more than
+ * one question (the tabbed form), and goes `blocked` only on the last tab -
+ * measured on herdr 0.9.5. Everything that waits on `blocked` (the chat's
+ * question card first) then waits for nothing. A question on screen is the
+ * stronger evidence. Only `idle` and `done` are corrected: the screen is read
+ * every few seconds, and a `working` pane has just been answered.
+ */
+export function statusWithScreen(status: string | undefined, asking: boolean): string | undefined {
+  return asking && (status === 'idle' || status === 'done') ? 'blocked' : status;
+}
+
 /** `true` or absent, so a seen pane adds nothing to the payload. */
 export function isUnseen(status?: string): true | undefined {
   return status === 'done' ? true : undefined;
@@ -156,7 +178,7 @@ export function paneIndicatorState(opts: {
   return herdrState ?? opts.hookState ?? 'idle';
 }
 
-const claudeBackground = new ClaudeBackgroundReader((id) => readPaneText(id, 'visible'));
+const claudeBackground = new ClaudeBackgroundReader((id) => readPaneText(id, 'visible'), claudeScreenAsks);
 
 /** Re-read a Claude pane's background count now, for the next list built. */
 export function refreshClaudeBackground(herdrPaneId: string): Promise<void> {
@@ -225,10 +247,25 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     // fails to fire, or the agent is killed mid-turn. Hooks only fill in what
     // herdr can't see (an agent it hasn't detected) and carry the notification
     // text / tool name.
+    const paneStatus = new Map<string, string | undefined>();
+    for (const p of s.panes ?? []) {
+      if (p.agent !== 'claude') {
+        paneStatus.set(p.paneId, p.agentStatus);
+        continue;
+      }
+      const herdrPaneId = toHerdrPaneId(s.id, p.paneId);
+      claudeBackground.get(herdrPaneId, now, p.agentStatus);
+      paneStatus.set(p.paneId, statusWithScreen(p.agentStatus, claudeBackground.asking(herdrPaneId, p.agentStatus)));
+    }
+    const askedOnScreen = (s.panes ?? []).some(
+      (p) => paneStatus.get(p.paneId) === 'blocked' && p.agentStatus !== 'blocked',
+    );
+    const sessionAgentStatus = statusWithScreen(s.agentStatus, askedOnScreen);
+
     const hookResult = conversationSessionId ? getIndicatorOverride(conversationSessionId) : null;
     const hookState = hookResult?.state ?? null;
     const hookToolName = hookResult?.toolName;
-    const indicatorState: IndicatorState = herdrStatusToIndicator(s.agentStatus) ?? hookState ?? 'completed';
+    const indicatorState: IndicatorState = herdrStatusToIndicator(sessionAgentStatus) ?? hookState ?? 'completed';
     // Only while the pane is actually waiting, and herdr is what says so.
     //
     // The transcript-derived name is whatever tool the record stopped on, and a
@@ -256,7 +293,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     // the moment it fired. Thread agents used to read hooks first, which left a
     // Kimi pane at `completed` for a whole turn — its only registered hook is
     // `Stop`, so "finished" was the only thing hrdle ever heard.
-    const sessionIndicatorState = sessionIndicatorOf(s.agent ?? s.currentCommand, s.agentStatus, hookState);
+    const sessionIndicatorState = sessionIndicatorOf(s.agent ?? s.currentCommand, sessionAgentStatus, hookState);
 
     const panePids: (number | undefined)[] = s.panes ? s.panes.map((p: { pid?: number }) => p.pid) : [];
     const metrics = await computeSessionMetrics({
@@ -327,7 +364,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         const isSessionAgentOnPane = !!p.agent;
         const paneIndicator = paneIndicatorState({
           paneAgent: p.agent,
-          paneAgentStatus: p.agentStatus,
+          paneAgentStatus: paneStatus.get(p.paneId),
           sessionIndicator: indicatorState,
           hookState,
         });
@@ -363,7 +400,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         const statusSince = witnessed !== null
           ? new Date(witnessed).toISOString()
           : (p.agent && finished ? lastWrite : undefined);
-        const background = p.agent === 'claude' ? claudeBackground.get(herdrPaneId, now) : [];
+        const background = p.agent === 'claude' ? claudeBackground.get(herdrPaneId, now, p.agentStatus) : [];
         if (p.agent === 'claude') liveClaudePanes.add(herdrPaneId);
         const pane: PaneInfo = {
           paneId: p.paneId,

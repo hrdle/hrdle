@@ -59,15 +59,49 @@ const REFRESH_AFTER_MS = 10_000;
  * So a build takes whatever was read last and starts the next read without
  * waiting for it; a badge is at most one refresh behind.
  */
+interface ScreenEntry {
+  at: number;
+  value: string[];
+  asking: boolean;
+  /** herdr's status for the pane when the screen was read. */
+  readIn?: string;
+  /** herdr's status when the pane was last asked about. */
+  seenIn?: string;
+  reading: boolean;
+}
+
 export class ClaudeBackgroundReader {
-  private cache = new Map<string, { at: number; value: string[]; reading: boolean }>();
+  private cache = new Map<string, ScreenEntry>();
 
-  constructor(private readScreen: (herdrPaneId: string) => Promise<string | null>) {}
+  /**
+   * @param isAsking whether a screen is a question waiting on the person. The
+   * same read answers it, so a pane's screen is fetched once for both.
+   */
+  constructor(
+    private readScreen: (herdrPaneId: string) => Promise<string | null>,
+    private isAsking: (screen: string) => boolean = () => false,
+  ) {}
 
-  get(herdrPaneId: string, now: number): string[] {
+  /**
+   * @param status herdr's status for the pane now. A change re-reads at once:
+   * a question appearing or going away is what moves it.
+   */
+  get(herdrPaneId: string, now: number, status?: string): string[] {
     const entry = this.entry(herdrPaneId);
-    if (!entry.reading && now - entry.at >= REFRESH_AFTER_MS) void this.read(herdrPaneId, entry);
+    const moved = status !== undefined && status !== entry.seenIn;
+    entry.seenIn = status;
+    if (!entry.reading && (moved || now - entry.at >= REFRESH_AFTER_MS)) void this.read(herdrPaneId, entry);
     return entry.value;
+  }
+
+  /**
+   * Whether the last read showed a question, and only if it was read while the
+   * pane was in the status it is in now: a question dismissed with Esc leaves
+   * the pane `done`, and the read from before that still shows it.
+   */
+  asking(herdrPaneId: string, status?: string): boolean {
+    const entry = this.cache.get(herdrPaneId);
+    return !!entry?.asking && entry.readIn === status;
   }
 
   /** Read now rather than on the next schedule: after a key that may have stopped a task. */
@@ -79,20 +113,24 @@ export class ClaudeBackgroundReader {
   private entry(herdrPaneId: string) {
     let entry = this.cache.get(herdrPaneId);
     if (!entry) {
-      entry = { at: 0, value: [], reading: false };
+      entry = { at: 0, value: [], asking: false, reading: false };
       this.cache.set(herdrPaneId, entry);
     }
     return entry;
   }
 
-  private read(herdrPaneId: string, target: { at: number; value: string[]; reading: boolean }): Promise<void> {
+  private read(herdrPaneId: string, target: ScreenEntry): Promise<void> {
     target.reading = true;
+    const readIn = target.seenIn;
     return this.readScreen(herdrPaneId)
       .then((screen) => {
         if (!screen) {
           target.value = [];
+          target.asking = false;
           return;
         }
+        target.asking = this.isAsking(screen);
+        target.readIn = readIn;
         // A panel drawn in the input box's place (the task list itself) hides
         // the footer; that says nothing about the count, so it stands.
         if (claudeFooterLines(screen) === null) return;
@@ -100,6 +138,7 @@ export class ClaudeBackgroundReader {
       })
       .catch(() => {
         target.value = [];
+        target.asking = false;
       })
       .finally(() => {
         target.at = Date.now();
