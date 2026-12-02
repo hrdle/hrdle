@@ -56,6 +56,7 @@ import {
 	languageFromClassName,
 } from "../utils/codeHighlight";
 import { getToolSummary } from "../utils/toolSummary";
+import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -537,6 +538,73 @@ function ToolResultBody({
 	);
 }
 
+const CODE_TEXT =
+	"cv-code whitespace-pre-wrap [overflow-wrap:anywhere] [tab-size:2] font-mono text-[length:var(--cv-fs-meta,12px)]";
+
+function DiffLines({ text, sign }: { text: string; sign: "-" | "+" }) {
+	const tone =
+		sign === "-"
+			? "bg-red-500/10 text-red-300 light:text-red-800"
+			: "bg-green-500/10 text-green-300 light:text-green-800";
+	return (
+		<div className={tone}>
+			{text.split("\n").map((line, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: lines of a fixed string
+				<div key={i} className="flex gap-2 px-2">
+					<span className="select-none opacity-60">{sign}</span>
+					<span className="min-w-0">{line || " "}</span>
+				</div>
+			))}
+		</div>
+	);
+}
+
+/** A tool call's input, one field at a time (see `toolInputFields`). */
+function ToolInputView({ fields }: { fields: ToolInputField[] }) {
+	const labelled = fields.length > 1;
+	return (
+		<div className="space-y-2">
+			{fields.map((field, i) => {
+				const key = `${field.key}-${i}`;
+				if (field.kind === "line") {
+					return (
+						<div
+							key={key}
+							className="flex gap-2 font-mono text-[length:var(--cv-fs-meta,12px)]"
+						>
+							<span className="shrink-0 text-cv-text-muted">{field.key}</span>
+							<span className="min-w-0 break-all text-cv-text-secondary">
+								{field.value}
+							</span>
+						</div>
+					);
+				}
+				return (
+					<div key={key} className="space-y-1">
+						{labelled && (
+							<div className="font-mono text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted">
+								{field.key}
+							</div>
+						)}
+						{field.kind === "block" ? (
+							<pre className={`${CODE_TEXT} text-cv-text-secondary`}>
+								<HighlightedCode code={field.text} language={field.language} />
+							</pre>
+						) : (
+							<pre
+								className={`${CODE_TEXT} overflow-hidden rounded-md border border-cv-border py-1`}
+							>
+								<DiffLines text={field.removed} sign="-" />
+								<DiffLines text={field.added} sign="+" />
+							</pre>
+						)}
+					</div>
+				);
+			})}
+		</div>
+	);
+}
+
 /**
  * A tool call and its result as one card.
  *
@@ -599,12 +667,7 @@ function ToolCard({
 				<div className="space-y-3 border-t border-cv-border px-3 py-2.5">
 					{todos && <TodoChecklist items={todos} />}
 					{call && !todos && (
-						<pre className="cv-code overflow-x-auto whitespace-pre-wrap break-all font-mono text-[length:var(--cv-fs-meta,12px)] text-cv-text-secondary">
-							<HighlightedCode
-								code={JSON.stringify(call.input, null, 2)}
-								language="json"
-							/>
-						</pre>
+						<ToolInputView fields={toolInputFields(call.input, summary)} />
 					)}
 					{result && (
 						<div className={call ? "border-t border-cv-border pt-2.5" : ""}>
