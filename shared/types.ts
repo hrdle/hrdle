@@ -1182,6 +1182,12 @@ export interface ConversationMessage {
   system?: boolean;
   /** The summary a compaction carries the conversation forward with. */
   summary?: boolean;
+  /**
+   * What a slash command printed, with its ANSI colors; `content` is the same
+   * text without them. The person's turn in the transcript, but not words they
+   * wrote.
+   */
+  commandOutput?: string;
   timestamp?: string;
   thinking?: string;
   toolUse?: ToolUseInfo[];

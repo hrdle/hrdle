@@ -13,6 +13,7 @@ import { scanLastRecap } from '../utils/recap-scanner';
 import { homeShortPath } from '../utils/home-path';
 import { slashCommandText } from '../utils/slash-command-record';
 import { taskNotificationText } from './task-notification';
+import { stripAnsi } from './pane-state';
 
 /**
  * Some local commands (`/model` closed without a change, `/clear`) are written
@@ -85,6 +86,24 @@ interface SessionsIndex {
     modified?: string;
     projectPath?: string;
   }>;
+}
+
+const LOCAL_COMMAND_OUTPUT = /^\s*<local-command-(stdout|stderr)>([\s\S]*?)<\/local-command-\1>\s*$/;
+/** Longer than any built-in command prints; past it the card is a wall rather than an answer. */
+const COMMAND_OUTPUT_MAX = 20_000;
+
+/**
+ * What a slash command printed (`/context`, `/cost`), with its colors, or null
+ * when the turn is not one. Kept whole rather than run through the prompt
+ * clean-up below: that flattens it into one paragraph, and a `<` anywhere in
+ * the output (`(<0.1%)`) left the tags on screen.
+ */
+function localCommandOutput(content: string): string | null {
+  const match = LOCAL_COMMAND_OUTPUT.exec(content);
+  if (!match) return null;
+  const output = match[2].replace(/^\s*\n|\s+$/g, '');
+  if (!stripAnsi(output).trim()) return null;
+  return output.length > COMMAND_OUTPUT_MAX ? `${output.slice(0, COMMAND_OUTPUT_MAX)}\n...(truncated)` : output;
 }
 
 /**
@@ -196,6 +215,17 @@ export function createConversationLineParser(): (line: string) => ConversationMe
       }
       if (notice !== null) {
         return { id: entry.uuid, role, content: notice, timestamp: entry.timestamp, system: true };
+      }
+
+      const output = role === 'user' ? localCommandOutput(content) : null;
+      if (output !== null) {
+        return {
+          id: entry.uuid,
+          role,
+          content: stripAnsi(output),
+          commandOutput: output,
+          timestamp: entry.timestamp,
+        };
       }
 
       // Format command-related messages for readability
