@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.259] - 2026-12-04
+
+### Changed
+- The chat view keeps up with a long session. Each write to the transcript
+  used to re-read the whole file, which for a session of a few thousand
+  messages put about half a second between the terminal and the chat; now
+  only the new lines are read, and a tool call reaches the chat in well under
+  a tenth of a second whatever the session's length.
+
 ## [0.3.258] - 2026-12-03
 
 ### Added
