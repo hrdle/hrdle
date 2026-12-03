@@ -87,6 +87,161 @@ interface SessionsIndex {
   }>;
 }
 
+/**
+ * One transcript line as a conversation message, or null for a line that is
+ * not one. Stateful: a tool result names its tool from the call seen on an
+ * earlier line, so lines go through one parser in file order.
+ */
+export function createConversationLineParser(): (line: string) => ConversationMessage | null {
+  const toolNameMap = new Map<string, string>();
+  return (line) => {
+    try {
+      const entry = asConversationEntry(JSON.parse(line));
+
+      // Skip non-message entries
+      if (entry.type !== 'user' && entry.type !== 'assistant') return null;
+      if (!entry.message) return null;
+      // What Claude Code adds to a turn rather than what anyone said: a
+      // skill's expanded body, the caveat before a local command's output.
+      if (entry.isMeta === true) return null;
+
+      const role = entry.type as 'user' | 'assistant';
+      let content = '';
+      let thinking: string | undefined;
+      const toolUse: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
+      const toolResult: Array<{ toolUseId: string; toolName?: string; output: string; isError?: boolean }> = [];
+
+      // Extract content from message
+      if (typeof entry.message === 'string') {
+        content = entry.message;
+      } else if (entry.message.content) {
+        if (typeof entry.message.content === 'string') {
+          content = entry.message.content;
+        } else if (Array.isArray(entry.message.content)) {
+          // Handle array of content blocks - extract all types
+          const textParts: string[] = [];
+          const thinkingParts: string[] = [];
+
+          for (const block of entry.message.content) {
+            if (block.type === 'text') {
+              textParts.push(block.text);
+            } else if (block.type === 'thinking') {
+              thinkingParts.push(block.thinking);
+            } else if (block.type === 'tool_use') {
+              // Store tool name for later reference
+              toolNameMap.set(block.id, block.name);
+              toolUse.push({
+                id: block.id,
+                name: block.name,
+                input: block.input || {},
+              });
+            } else if (block.type === 'tool_result') {
+              // Extract tool result content
+              let output = '';
+              const images: ToolResultImage[] = [];
+              if (typeof block.content === 'string') {
+                output = block.content;
+              } else if (Array.isArray(block.content)) {
+                const textParts: string[] = [];
+                for (const c of block.content as Array<{ type: string; text?: string; source?: { type: string; media_type: string; data: string } }>) {
+                  if (c.type === 'text' && c.text) {
+                    textParts.push(c.text);
+                  } else if (c.type === 'image' && c.source?.type === 'base64') {
+                    images.push({ mediaType: c.source.media_type, data: c.source.data });
+                  }
+                }
+                output = textParts.join('\n');
+              }
+              toolResult.push({
+                toolUseId: block.tool_use_id,
+                toolName: toolNameMap.get(block.tool_use_id),
+                output,
+                ...(images.length > 0 ? { images } : {}),
+                isError: block.is_error,
+              });
+            }
+          }
+
+          content = textParts.join('\n');
+          if (thinkingParts.length > 0) {
+            thinking = thinkingParts.join('\n\n');
+          }
+        } else if (entry.message.content.type === 'text') {
+          content = entry.message.content.text;
+        } else if (entry.message.content.type === 'tool_use') {
+          toolNameMap.set(entry.message.content.id, entry.message.content.name);
+          toolUse.push({
+            id: entry.message.content.id,
+            name: entry.message.content.name,
+            input: entry.message.content.input || {},
+          });
+        }
+      }
+
+      // Skip messages with no meaningful content
+      const hasContent = content || thinking || toolUse.length > 0 || toolResult.length > 0;
+      if (!hasContent) return null;
+
+      // Skip internal meta messages
+      if (content.startsWith('<system-reminder>')) return null;
+      if (content.startsWith('<local-command-caveat>')) return null;
+
+      const notice =
+        role === 'user' &&
+        (entry.origin?.kind === 'task-notification' || content.startsWith('<task-notification>'))
+          ? taskNotificationText(content)
+          : null;
+      if (role === 'user' && entry.isCompactSummary === true) {
+        return { id: entry.uuid, role, content, timestamp: entry.timestamp, summary: true };
+      }
+      if (notice !== null) {
+        return { id: entry.uuid, role, content: notice, timestamp: entry.timestamp, system: true };
+      }
+
+      // Format command-related messages for readability
+      const command = content ? slashCommandText(content) : null;
+      if (command) {
+        content = command;
+      } else if (content) {
+        content = content
+          .replace(/<local-command-stdout>([^<]*)<\/local-command-stdout>/g, '$1')
+          .replace(/<task-notification>.*?<status>([^<]*)<\/status>.*?<summary>([^<]*)<\/summary>.*?<\/task-notification>.*/gs, 'Task ($1): $2')
+          .replace(/<bash-notification>.*?<status>([^<]*)<\/status>.*?<summary>([^<]*)<\/summary>.*/gs, 'Background ($1): $2')
+          .replace(/<bash-input>([^<]*)<\/bash-input>/g, 'Input: $1')
+          // Handle incomplete notification fragments
+          .replace(/<status>([^<]*)<\/status>/g, '[$1]')
+          .replace(/<summary>([^<]*)<\/summary>/g, '$1')
+          .replace(/<task-id>[^<]*<\/task-id>/g, '')
+          .replace(/<output-file>[^<]*<\/output-file>/g, '')
+          .replace(/<shell-id>[^<]*<\/shell-id>/g, '')
+          // biome-ignore lint/suspicious/noControlCharactersInRegex: removing terminal escape sequences requires matching ESC char
+          .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
+          .replace(/\[\?[0-9]+[hl]/g, '');
+
+        // Clean up long content
+        if (content.length > 5000) {
+          content = `${content.substring(0, 2000)}\n...(truncated)...`;
+        }
+      }
+
+      return {
+        // The record's own uuid, present on both roles. `message.id` exists
+        // too but only on assistant turns, so it cannot address half a
+        // conversation.
+        id: entry.uuid,
+        role,
+        content,
+        timestamp: entry.timestamp,
+        thinking,
+        toolUse: toolUse.length > 0 ? toolUse : undefined,
+        toolResult: toolResult.length > 0 ? toolResult : undefined,
+      };
+    } catch {
+      return null;
+    }
+  };
+}
+
 export class SessionHistoryService {
   private projectsDir: string;
 
@@ -609,8 +764,7 @@ export class SessionHistoryService {
 
   private async parseJsonlFile(filePath: string): Promise<ConversationMessage[]> {
     const messages: ConversationMessage[] = [];
-    // Track tool names by tool_use id for tool_result display
-    const toolNameMap = new Map<string, string>();
+    const parseLine = createConversationLineParser();
 
     try {
       const fileStream = createReadStream(filePath);
@@ -620,152 +774,8 @@ export class SessionHistoryService {
       });
 
       for await (const line of rl) {
-        try {
-          const entry = asConversationEntry(JSON.parse(line));
-
-          // Skip non-message entries
-          if (entry.type !== 'user' && entry.type !== 'assistant') continue;
-          if (!entry.message) continue;
-          // What Claude Code adds to a turn rather than what anyone said: a
-          // skill's expanded body, the caveat before a local command's output.
-          if (entry.isMeta === true) continue;
-
-          const role = entry.type as 'user' | 'assistant';
-          let content = '';
-          let thinking: string | undefined;
-          const toolUse: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
-          const toolResult: Array<{ toolUseId: string; toolName?: string; output: string; isError?: boolean }> = [];
-
-          // Extract content from message
-          if (typeof entry.message === 'string') {
-            content = entry.message;
-          } else if (entry.message.content) {
-            if (typeof entry.message.content === 'string') {
-              content = entry.message.content;
-            } else if (Array.isArray(entry.message.content)) {
-              // Handle array of content blocks - extract all types
-              const textParts: string[] = [];
-              const thinkingParts: string[] = [];
-
-              for (const block of entry.message.content) {
-                if (block.type === 'text') {
-                  textParts.push(block.text);
-                } else if (block.type === 'thinking') {
-                  thinkingParts.push(block.thinking);
-                } else if (block.type === 'tool_use') {
-                  // Store tool name for later reference
-                  toolNameMap.set(block.id, block.name);
-                  toolUse.push({
-                    id: block.id,
-                    name: block.name,
-                    input: block.input || {},
-                  });
-                } else if (block.type === 'tool_result') {
-                  // Extract tool result content
-                  let output = '';
-                  const images: ToolResultImage[] = [];
-                  if (typeof block.content === 'string') {
-                    output = block.content;
-                  } else if (Array.isArray(block.content)) {
-                    const textParts: string[] = [];
-                    for (const c of block.content as Array<{ type: string; text?: string; source?: { type: string; media_type: string; data: string } }>) {
-                      if (c.type === 'text' && c.text) {
-                        textParts.push(c.text);
-                      } else if (c.type === 'image' && c.source?.type === 'base64') {
-                        images.push({ mediaType: c.source.media_type, data: c.source.data });
-                      }
-                    }
-                    output = textParts.join('\n');
-                  }
-                  toolResult.push({
-                    toolUseId: block.tool_use_id,
-                    toolName: toolNameMap.get(block.tool_use_id),
-                    output,
-                    ...(images.length > 0 ? { images } : {}),
-                    isError: block.is_error,
-                  });
-                }
-              }
-
-              content = textParts.join('\n');
-              if (thinkingParts.length > 0) {
-                thinking = thinkingParts.join('\n\n');
-              }
-            } else if (entry.message.content.type === 'text') {
-              content = entry.message.content.text;
-            } else if (entry.message.content.type === 'tool_use') {
-              toolNameMap.set(entry.message.content.id, entry.message.content.name);
-              toolUse.push({
-                id: entry.message.content.id,
-                name: entry.message.content.name,
-                input: entry.message.content.input || {},
-              });
-            }
-          }
-
-          // Skip messages with no meaningful content
-          const hasContent = content || thinking || toolUse.length > 0 || toolResult.length > 0;
-          if (!hasContent) continue;
-
-          // Skip internal meta messages
-          if (content.startsWith('<system-reminder>')) continue;
-          if (content.startsWith('<local-command-caveat>')) continue;
-
-          const notice =
-            role === 'user' &&
-            (entry.origin?.kind === 'task-notification' || content.startsWith('<task-notification>'))
-              ? taskNotificationText(content)
-              : null;
-          if (role === 'user' && entry.isCompactSummary === true) {
-            messages.push({ id: entry.uuid, role, content, timestamp: entry.timestamp, summary: true });
-            continue;
-          }
-          if (notice !== null) {
-            messages.push({ id: entry.uuid, role, content: notice, timestamp: entry.timestamp, system: true });
-            continue;
-          }
-
-          // Format command-related messages for readability
-          const command = content ? slashCommandText(content) : null;
-          if (command) {
-            content = command;
-          } else if (content) {
-            content = content
-              .replace(/<local-command-stdout>([^<]*)<\/local-command-stdout>/g, '$1')
-              .replace(/<task-notification>.*?<status>([^<]*)<\/status>.*?<summary>([^<]*)<\/summary>.*?<\/task-notification>.*/gs, 'Task ($1): $2')
-              .replace(/<bash-notification>.*?<status>([^<]*)<\/status>.*?<summary>([^<]*)<\/summary>.*/gs, 'Background ($1): $2')
-              .replace(/<bash-input>([^<]*)<\/bash-input>/g, 'Input: $1')
-              // Handle incomplete notification fragments
-              .replace(/<status>([^<]*)<\/status>/g, '[$1]')
-              .replace(/<summary>([^<]*)<\/summary>/g, '$1')
-              .replace(/<task-id>[^<]*<\/task-id>/g, '')
-              .replace(/<output-file>[^<]*<\/output-file>/g, '')
-              .replace(/<shell-id>[^<]*<\/shell-id>/g, '')
-              // biome-ignore lint/suspicious/noControlCharactersInRegex: removing terminal escape sequences requires matching ESC char
-              .replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '')
-              .replace(/\[\?[0-9]+[hl]/g, '');
-
-            // Clean up long content
-            if (content.length > 5000) {
-              content = `${content.substring(0, 2000)}\n...(truncated)...`;
-            }
-          }
-
-          messages.push({
-            // The record's own uuid, present on both roles. `message.id` exists
-            // too but only on assistant turns, so it cannot address half a
-            // conversation.
-            id: entry.uuid,
-            role,
-            content,
-            timestamp: entry.timestamp,
-            thinking,
-            toolUse: toolUse.length > 0 ? toolUse : undefined,
-            toolResult: toolResult.length > 0 ? toolResult : undefined,
-          });
-        } catch {
-          // Skip invalid lines
-        }
+        const message = parseLine(line);
+        if (message) messages.push(message);
       }
     } catch {
       // File not found or read error
