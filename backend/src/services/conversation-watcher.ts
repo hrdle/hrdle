@@ -2,10 +2,11 @@ import { watch, type FSWatcher } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { SessionHistoryService } from './session-history';
+import { createConversationLineParser } from './session-history';
 import { ClaudeCodeService } from './claude-code';
 import type { ConversationMessage } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
+import { readCompleteLines } from '../utils/jsonl-tail';
 
 type ConversationListener = (newMessages: ConversationMessage[]) => void;
 type FoundListener = (ccSessionId: string) => void;
@@ -14,8 +15,14 @@ type FoundListener = (ccSessionId: string) => void;
 const AWAIT_TRANSCRIPT_MS = 2000;
 const AWAIT_TRANSCRIPT_FOR_MS = 10 * 60_000;
 
+/**
+ * How long after a write the new lines are read. Not reset by further writes:
+ * an agent running tools writes several times a second, and a delay that
+ * restarts on each one holds the chat back for as long as the burst lasts.
+ */
+const READ_AFTER_WRITE_MS = 50;
+
 const defaultProjectsDir = join(homedir(), '.claude', 'projects');
-const defaultHistory = new SessionHistoryService();
 const defaultClaudeCode = new ClaudeCodeService();
 
 function pathToProjectName(path: string): string {
@@ -24,28 +31,26 @@ function pathToProjectName(path: string): string {
 
 export class ConversationWatcher {
   private claudeProjectsDir: string;
-  private sessionHistoryService: SessionHistoryService;
   private claudeCodeService: ClaudeCodeService;
 
   /** `projectsDir` is for tests, which cannot redirect Bun's cached `os.homedir()`. */
   constructor(projectsDir?: string) {
     this.claudeProjectsDir = projectsDir ?? defaultProjectsDir;
-    this.sessionHistoryService = projectsDir ? new SessionHistoryService(projectsDir) : defaultHistory;
     this.claudeCodeService = projectsDir ? new ClaudeCodeService(projectsDir) : defaultClaudeCode;
   }
 
   private watcher: FSWatcher | null = null;
   private filePath: string | null = null;
-  private projectDirName: string | null = null;
   private ccSessionId: string | null = null;
-  private parsedCount = 0;
+  /** Bytes of the transcript already read; everything before it has been sent. */
+  private offset = 0;
+  private parseLine = createConversationLineParser();
   private listeners = new Set<ConversationListener>();
   private foundListeners = new Set<FoundListener>();
   private awaitTimer: ReturnType<typeof setInterval> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
-  private reparsing = false;
-  private pendingReparse = false;
-  private lastMtimeMs = 0;
+  private reading = false;
+  private pendingRead = false;
 
   /**
    * Start watching a conversation jsonl.
@@ -94,18 +99,11 @@ export class ConversationWatcher {
       session.filePath ?? join(this.claudeProjectsDir, projectDirName, `${session.sessionId}.jsonl`);
 
     this.filePath = filePath;
-    this.projectDirName = projectDirName;
     this.ccSessionId = session.sessionId;
 
-    const messages = await this.sessionHistoryService.getConversation(session.sessionId, projectDirName);
-    this.parsedCount = messages.length;
-
-    try {
-      const fileStat = await stat(filePath);
-      this.lastMtimeMs = fileStat.mtimeMs;
-    } catch {
-      this.lastMtimeMs = 0;
-    }
+    this.offset = 0;
+    this.parseLine = createConversationLineParser();
+    const messages = await this.readNewMessages();
 
     try {
       this.watcher = watch(filePath, { persistent: false }, () => this.onChange());
@@ -172,47 +170,55 @@ export class ConversationWatcher {
   }
 
   private onChange() {
-    if (this.debounceTimer) clearTimeout(this.debounceTimer);
+    if (this.debounceTimer) return;
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null;
-      void this.reparseAndNotify();
-    }, 150);
+      void this.readAndNotify();
+    }, READ_AFTER_WRITE_MS);
   }
 
-  private async reparseAndNotify(): Promise<void> {
-    if (!this.filePath || !this.ccSessionId || !this.projectDirName) return;
-    if (this.reparsing) {
-      this.pendingReparse = true;
+  /**
+   * The messages in lines written since the last read. A transcript is only
+   * ever appended to, so reading from where the last read stopped costs the
+   * size of the new lines, not of the conversation - which runs to a hundred
+   * megabytes in a long session and took half a second to re-read whole.
+   */
+  private async readNewMessages(): Promise<ConversationMessage[]> {
+    const filePath = this.filePath;
+    if (!filePath) return [];
+    const messages: ConversationMessage[] = [];
+    const collect = (line: string) => {
+      const message = this.parseLine(line);
+      if (message) messages.push(message);
+    };
+    try {
+      let next = await readCompleteLines(filePath, this.offset, collect);
+      if (next === null) {
+        // Shorter than what was read: not the file that was read. Start it
+        // over, and send nothing - the client already holds a conversation and
+        // cannot tell which of these messages it has.
+        this.parseLine = createConversationLineParser();
+        next = await readCompleteLines(filePath, 0, (line) => this.parseLine(line));
+        messages.length = 0;
+      }
+      if (filePath === this.filePath && next !== null) this.offset = next;
+    } catch {
+      return [];
+    }
+    return messages;
+  }
+
+  private async readAndNotify(): Promise<void> {
+    if (!this.filePath || !this.ccSessionId) return;
+    if (this.reading) {
+      this.pendingRead = true;
       return;
     }
-    this.reparsing = true;
+    this.reading = true;
     try {
-      let mtimeMs = 0;
-      try {
-        const fileStat = await stat(this.filePath);
-        mtimeMs = fileStat.mtimeMs;
-      } catch {
-        return;
-      }
-      if (mtimeMs === this.lastMtimeMs) {
-        return;
-      }
-      this.lastMtimeMs = mtimeMs;
-
-      const messages = await this.sessionHistoryService.getConversation(
-        this.ccSessionId,
-        this.projectDirName,
-      );
-
-      if (messages.length <= this.parsedCount) {
-        if (messages.length < this.parsedCount) {
-          this.parsedCount = messages.length;
-        }
-        return;
-      }
-
-      const newMessages = messages.slice(this.parsedCount);
-      this.parsedCount = messages.length;
+      const filePath = this.filePath;
+      const newMessages = await this.readNewMessages();
+      if (newMessages.length === 0 || filePath !== this.filePath) return;
       for (const listener of this.listeners) {
         try {
           listener(newMessages);
@@ -221,10 +227,10 @@ export class ConversationWatcher {
         }
       }
     } finally {
-      this.reparsing = false;
-      if (this.pendingReparse) {
-        this.pendingReparse = false;
-        void this.reparseAndNotify();
+      this.reading = false;
+      if (this.pendingRead) {
+        this.pendingRead = false;
+        void this.readAndNotify();
       }
     }
   }
@@ -250,10 +256,8 @@ export class ConversationWatcher {
     this.listeners.clear();
     this.foundListeners.clear();
     this.filePath = null;
-    this.projectDirName = null;
     this.ccSessionId = null;
-    this.parsedCount = 0;
-    this.lastMtimeMs = 0;
+    this.offset = 0;
   }
 
   getCcSessionId(): string | null {
