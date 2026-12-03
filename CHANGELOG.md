@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.260] - 2026-12-04
+
+### Fixed
+- What a slash command prints (`/context`, `/cost`) shows in the chat as a
+  monospace card with its line breaks, spacing and colors, instead of a
+  speech bubble flattened into one paragraph that sometimes still carried
+  its `<local-command-stdout>` tags.
+
 ## [0.3.259] - 2026-12-04
 
 ### Changed
