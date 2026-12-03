@@ -255,3 +255,35 @@ describe('what the transcript hides', () => {
     expect(messages[0].content.length).toBeLessThan(long.length);
   });
 });
+
+describe('what a slash command printed', () => {
+  it('keeps its lines and colors, and drops the tags even with a < inside', async () => {
+    const stdout = ' \x1b[1mContext usage\x1b[22m\n\x1b[38;2;255;193;7m⛁ ⛁\x1b[39m  Custom agents: 241 (<0.1%)\n';
+    const path = await write([
+      {
+        type: 'system',
+        subtype: 'local_command',
+        uuid: 's1',
+        timestamp: '2026-12-04T00:00:00Z',
+        content: `<local-command-stdout>${stdout}</local-command-stdout>`,
+      },
+    ]);
+    const [message] = await parse(path);
+    expect(message.role).toBe('user');
+    expect(message.content).toBe(' Context usage\n⛁ ⛁  Custom agents: 241 (<0.1%)');
+    expect(message.commandOutput).toBe(stdout.trimEnd());
+  });
+
+  it('is not a card when it printed nothing', async () => {
+    const path = await write([
+      {
+        type: 'user',
+        uuid: 'u1',
+        timestamp: '2026-12-04T00:00:00Z',
+        message: { role: 'user', content: '<local-command-stdout>\x1b[2m\x1b[22m</local-command-stdout>' },
+      },
+    ]);
+    const messages = await parse(path);
+    expect(messages.every((m) => m.commandOutput === undefined)).toBe(true);
+  });
+});

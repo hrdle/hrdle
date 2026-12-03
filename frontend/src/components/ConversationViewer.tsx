@@ -21,6 +21,7 @@ import {
 	Wrench,
 } from "lucide-react";
 import {
+	type CSSProperties,
 	createContext,
 	lazy,
 	memo,
@@ -56,6 +57,7 @@ import {
 	languageFromClassName,
 } from "../utils/codeHighlight";
 import { getToolSummary } from "../utils/toolSummary";
+import { ansiSegments } from "../utils/ansi-segments";
 import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
@@ -733,6 +735,39 @@ function SummaryCard({ text }: { text: string }) {
 }
 
 /**
+ * What a slash command printed (`/context`, `/cost`): laid out in columns for
+ * a terminal and colored to be read, so it keeps its line breaks, its spacing
+ * and its colors, and scrolls sideways rather than wrapping on a narrow
+ * screen.
+ */
+function CommandOutputCard({ output }: { output: string }) {
+	const segments = useMemo(() => ansiSegments(output), [output]);
+	return (
+		<div
+			className="overflow-x-auto rounded-xl border border-cv-border bg-cv-surface px-3 py-2.5"
+			data-testid="chat-command-output"
+		>
+			<pre className="w-max font-mono text-[length:var(--cv-fs-meta,12px)] leading-relaxed text-cv-text-secondary">
+				{segments.map((seg, i) => (
+					<span
+						// biome-ignore lint/suspicious/noArrayIndexKey: segments are positional and never reorder
+						key={i}
+						className={`${seg.color ? "text-[color:var(--ansi-dark)] light:text-[color:var(--ansi-light)]" : ""}${seg.bold ? " font-semibold text-cv-text" : ""}${seg.dim ? " opacity-70" : ""}`}
+						style={
+							seg.color
+								? ({ "--ansi-dark": seg.color.dark, "--ansi-light": seg.color.light } as CSSProperties)
+								: undefined
+						}
+					>
+						{seg.text}
+					</span>
+				))}
+			</pre>
+		</div>
+	);
+}
+
+/**
  * A turn the agent's harness wrote rather than the person: a background task
  * finishing, a Monitor event. The agent acts on it, so it stays in place as a
  * line saying what happened, not as something the person said.
@@ -827,6 +862,7 @@ const MessageRow = memo(function MessageRow({
 
 	if (msg.role === "user") {
 		if (msg.system) return <NoticeRow text={msg.content} />;
+		if (msg.commandOutput) return <CommandOutputCard output={msg.commandOutput} />;
 		if (msg.summary || (msg.content && isSystemSummary(msg.content))) {
 			return <SummaryCard text={msg.content} />;
 		}
