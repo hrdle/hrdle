@@ -28,6 +28,8 @@ import { makeSessionKey, parseSessionKey } from "../utils/sessionKey";
 import { toHomeShortPath } from "../utils/path";
 import { ChatView } from "./chat/ChatView";
 import { SessionActionBar } from "./SessionActionBar";
+import { useSpacesAvailable } from "../hooks/useMainSettings";
+import { requestOpenSpaces } from "../utils/spaces";
 import type { ControlModeConfig } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
@@ -440,6 +442,8 @@ function TerminalPane({
 		return () => onChatOpenChange?.(paneId, false);
 	}, [onChatOpenChange, paneId]);
 
+	const spacesAvailable = useSpacesAvailable();
+
 	// The phone's controls, at the bottom of the screen rather than in a header:
 	// they sit under the thumb, and a strip at the top would cost rows on the
 	// smallest screen there is. `TerminalComponent` places it, so it stays put
@@ -490,6 +494,7 @@ function TerminalPane({
 						},
 					},
 					files: { onSelect: openFileViewer },
+					spaces: { hidden: !spacesAvailable, onSelect: () => requestOpenSpaces() },
 					dashboard: {
 						onSelect: () => controlModeContext.onShowDashboard?.(),
 					},

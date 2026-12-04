@@ -10,6 +10,7 @@ import {
   updateMainSettings,
 } from '../services/main-settings';
 import { pushSessionsNow } from './mux/sessions-push';
+import { listSpaces } from '../services/spaces/space-list';
 
 export const main = new Hono();
 
@@ -28,6 +29,13 @@ async function view(): Promise<MainSettingsResponse> {
 }
 
 main.get('/', async (c) => c.json(await view()));
+
+main.get('/spaces', async (c) => {
+  if (!mainAvailable()) return c.json({ error: 'Not available' }, 404);
+  const settings = await loadMainSettings();
+  const folder = settings.enabled ? resolveMainFolder(settings.folder) : null;
+  return c.json({ spaces: folder ? await listSpaces(folder) : [] });
+});
 
 const UpdateSchema = z.object({
   enabled: z.boolean(),

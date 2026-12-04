@@ -3,6 +3,7 @@ import {
 	ExternalLink,
 	FileText,
 	Keyboard,
+	LayoutGrid,
 	List,
 	MessageSquare,
 	RefreshCw,
@@ -110,6 +111,12 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		labelKey: "action.files",
 		surface: { mobile: "bar", tablet: "bar", desktop: "pane" },
 		onboarding: "file-browser",
+	},
+	{
+		id: "spaces",
+		icon: LayoutGrid,
+		labelKey: "action.spaces",
+		surface: BAR_EVERYWHERE,
 	},
 	{
 		id: "dashboard",

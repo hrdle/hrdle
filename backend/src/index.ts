@@ -18,6 +18,8 @@ import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
 import { herdr } from './routes/herdr';
 import { agents } from './routes/agents';
 import { main } from './routes/main';
+import { spaces } from './routes/spaces';
+import { setMainServerUrl } from './services/main-folder';
 import { glasses } from './routes/glasses';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -206,6 +208,8 @@ app.use('/api/peers', conditionalAuthMiddleware);
 app.use('/api/peers/*', conditionalAuthMiddleware);
 app.use('/api/herdr/*', conditionalAuthMiddleware);
 app.use('/api/agents/*', conditionalAuthMiddleware);
+app.use('/api/main', conditionalAuthMiddleware);
+app.use('/api/main/*', conditionalAuthMiddleware);
 // Posts to `/api/glasses/relay*` stay OUTSIDE the auth glob: local agents post
 // self-notes via `hrdle glasses` from inside panes where no token exists —
 // unauthenticated local trust, same pattern as /api/notify. Only the posts:
@@ -240,6 +244,7 @@ app.route('/api/peers', peers);
 app.route('/api/herdr', herdr);
 app.route('/api/agents', agents);
 app.route('/api/main', main);
+app.route('/spaces', spaces);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
@@ -389,11 +394,6 @@ console.log(`herdr ${herdrPong.version ?? '?'} (protocol ${herdrPong.protocol ??
 // awaited: nothing about serving depends on it.
 void migrateSessionIds();
 startPaneStatusClock();
-// The main's workspace may have been closed while the server was down, and its
-// managed files may be from an older release.
-ensureMain({ startIfIdle: true, prepareFolder: true }).catch((err) => {
-  console.warn('[main] could not prepare the main workspace:', err);
-});
 scheduleUpdateJobReregistration();
 if (herdrPong.protocol !== undefined && herdrPong.protocol !== HERDR_TESTED_PROTOCOL) {
   console.warn(
@@ -514,6 +514,14 @@ const host = args.host;
 process.env[envVar('PORT')] = String(port);
 
 const serverUrl = `https://${tailscaleHostname}:${port}`;
+
+// The main's workspace may have been closed while the server was down, and its
+// managed files may be from an older release. After the URL is known, because
+// the files tell the main where its spaces are served.
+setMainServerUrl(serverUrl);
+ensureMain({ startIfIdle: true, prepareFolder: true }).catch((err) => {
+  console.warn('[main] could not prepare the main workspace:', err);
+});
 
 const serverOptions = {
   port,

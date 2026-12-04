@@ -165,7 +165,8 @@ export default defineConfig({
         // SPA. navigateFallback defaults to answering EVERY navigation with
         // our index.html, so without this the glasses simulator opens as CC
         // Hub on any browser that has already installed the service worker.
-        navigateFallbackDenylist: [/^\/glasses/],
+        // A space is a separate app served under /spaces/ the same way.
+        navigateFallbackDenylist: [/^\/glasses/, /^\/spaces\//],
         importScripts: ['sw-notification.js'],
         runtimeCaching: [
           {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { MANAGED_FILES, prepareMainFolder } from '../main-folder';
+import { managedFiles, prepareMainFolder } from '../main-folder';
 import { resolveMainFolder } from '../main-settings';
 import {
   ensureMainWorkspaceWith,
@@ -116,6 +116,7 @@ describe('prepareMainFolder', () => {
   test('writes CLAUDE.md once and keeps the managed files current', async () => {
     const dir = join(await mkdtemp(join(tmpdir(), 'main-folder-')), 'main');
     const first = await prepareMainFolder(dir);
+    const MANAGED_FILES = managedFiles();
     expect(first).toEqual(['CLAUDE.md', ...MANAGED_FILES.map((f) => f.path)]);
 
     await writeFile(join(dir, 'CLAUDE.md'), 'mine');

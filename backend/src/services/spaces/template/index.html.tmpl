@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>New space</title>
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #1c1b19; --surface: #262522; --border: #3a3834; --text: #ece9e2; --muted: #9b968c; --accent: #d97757;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #faf9f5; --surface: #f0eee6; --border: #e0ddd2; --text: #1f1e1c; --muted: #6b675e; --accent: #c15f3c; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: max(16px, env(safe-area-inset-top)) 16px 32px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 600; margin: 8px 0 16px; }
+  form { display: flex; gap: 8px; margin-bottom: 16px; }
+  input[type=text] {
+    flex: 1; min-width: 0; padding: 10px 12px; font: inherit; color: inherit;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  }
+  button {
+    min-height: 44px; padding: 0 16px; font: inherit; border: 0; border-radius: 10px;
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: flex; align-items: center; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--border);
+  }
+  li.done span { color: var(--muted); text-decoration: line-through; }
+  li span { flex: 1; }
+  li input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .remove { background: none; color: var(--muted); padding: 0 8px; min-height: 36px; }
+  .empty { color: var(--muted); padding: 24px 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>New space</h1>
+  <form id="add">
+    <input type="text" name="text" placeholder="Add an item" autocomplete="off" required>
+    <button type="submit">Add</button>
+  </form>
+  <ul id="items"></ul>
+</main>
+<script>
+  // Relative URLs only: the page is served under /spaces/<name>/.
+  const list = document.getElementById("items");
+
+  async function load() {
+    const items = await (await fetch("api/items")).json();
+    list.replaceChildren();
+    if (items.length === 0) {
+      list.innerHTML = '<li class="empty">Nothing here yet.</li>';
+      return;
+    }
+    for (const item of items) {
+      const li = document.createElement("li");
+      li.className = item.done ? "done" : "";
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = !!item.done;
+      box.onchange = async () => {
+        await fetch(`api/items/${item.id}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: box.checked }),
+        });
+        load();
+      };
+      const text = document.createElement("span");
+      text.textContent = item.text;
+      const remove = document.createElement("button");
+      remove.className = "remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", "Remove");
+      remove.onclick = async () => {
+        await fetch(`api/items/${item.id}`, { method: "DELETE" });
+        load();
+      };
+      li.append(box, text, remove);
+      list.append(li);
+    }
+  }
+
+  document.getElementById("add").onsubmit = async (e) => {
+    e.preventDefault();
+    const input = e.target.text;
+    await fetch("api/items", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: input.value }),
+    });
+    input.value = "";
+    load();
+  };
+
+  load();
+</script>
+</body>
+</html>

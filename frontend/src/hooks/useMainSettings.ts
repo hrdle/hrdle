@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import type { MainSettingsResponse } from "../../../shared/types";
 import { API_BASE, authFetch } from "../services/api";
 
@@ -15,18 +15,37 @@ export async function fetchMainSettings(): Promise<MainSettingsResponse | null> 
 	}
 }
 
+/**
+ * One copy for the page: the settings screen switches the main on, and the
+ * session bars that offer its spaces have to hear about it without a reload.
+ */
+let current: MainSettingsResponse | null = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function set(next: MainSettingsResponse | null): void {
+	current = next;
+	for (const listener of listeners) listener();
+}
+
+function load(): Promise<void> {
+	loading ??= fetchMainSettings().then((s) => {
+		set(s);
+	});
+	return loading;
+}
+
+function subscribe(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
 /** The server's main setting. Null until read, and when the server cannot say. */
 export function useMainSettings() {
-	const [settings, setSettings] = useState<MainSettingsResponse | null>(null);
+	const settings = useSyncExternalStore(subscribe, () => current);
 
 	useEffect(() => {
-		let cancelled = false;
-		fetchMainSettings().then((s) => {
-			if (!cancelled) setSettings(s);
-		});
-		return () => {
-			cancelled = true;
-		};
+		void load();
 	}, []);
 
 	const update = useCallback(
@@ -41,7 +60,7 @@ export function useMainSettings() {
 				if (!res.ok) {
 					return { ok: false, error: typeof data?.error === "string" ? data.error : `HTTP ${res.status}` };
 				}
-				setSettings(data as MainSettingsResponse);
+				set(data as MainSettingsResponse);
 				return { ok: true, settings: data as MainSettingsResponse };
 			} catch (err) {
 				return { ok: false, error: err instanceof Error ? err.message : String(err) };
@@ -51,4 +70,10 @@ export function useMainSettings() {
 	);
 
 	return { settings, update };
+}
+
+/** Whether the spaces list has anywhere to come from on this server. */
+export function useSpacesAvailable(): boolean {
+	const { settings } = useMainSettings();
+	return !!settings?.available && settings.enabled;
 }

@@ -1041,6 +1041,17 @@ export type MainSettingsResponse =
       workspaceId?: string;
     };
 
+/** One space in the main's folder, as its list shows it. */
+export interface SpaceSummary {
+  /** Its folder name, and its URL: `/spaces/<name>/`. */
+  name: string;
+  /** From `space.json`; the name when it has none. */
+  title: string;
+  description?: string;
+  /** The last change to any of its files, not to its data. */
+  updatedAt: string;
+}
+
 export interface ExtendedSessionResponse extends SessionResponse {
   /** This workspace is the main: kept first in the list and shown under its own name. */
   main?: boolean;

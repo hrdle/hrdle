@@ -13,6 +13,7 @@ import {
 } from "../../shared/types";
 import { MobileDashboard } from "./components/dashboard/MobileDashboard";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
+import { SpacesOverlay } from "./components/spaces/SpacesOverlay";
 import { DesktopLayout } from "./components/DesktopLayout";
 import { LoginForm } from "./components/LoginForm";
 import { Onboarding, useOnboarding } from "./components/Onboarding";
@@ -805,6 +806,8 @@ export function App() {
 			{sessionListOverlay}
 
 			<LinkMenu />
+
+			<SpacesOverlay />
 
 			{showOnboarding && (
 				<Onboarding

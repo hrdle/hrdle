@@ -8,13 +8,15 @@
  *
  * The skill is the way in for "make me a screen for ...": a rule with `paths`
  * is read only once a file under those paths is touched, so a rule scoped to
- * `spaces/**` cannot answer the first request, which touches nothing yet.
+ * `spaces/**` cannot answer the first request, which touches nothing yet. Both
+ * carry the same contract, because either may be the only one read.
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { IDENTITY } from '../../../shared/identity';
 import { atomicWriteFile } from '../utils/storage';
+import { SPACE_TEMPLATE } from './spaces/template/template';
 
 const MANAGED_NOTE = `<!-- Managed by ${IDENTITY.productName}. Edits here are overwritten; put your own rules in CLAUDE.md. -->`;
 
@@ -35,7 +37,46 @@ each in its own herdr workspace.
   so a workspace naming convention written for task sessions does not apply here.
 `;
 
-const SPACES_RULE = `---
+let serverUrl: string | null = null;
+
+/** Where this server is reached, for the files that tell the main how to check a space. */
+export function setMainServerUrl(url: string): void {
+  serverUrl = url;
+}
+
+const SPACE_CONTRACT = `- A space lives in \`spaces/<name>/\`. \`<name>\` is its URL: lowercase ASCII
+  letters, digits, \`-\` and \`_\`, starting with a letter or digit.
+- \`app.ts\` default-exports a Hono app. ${IDENTITY.productName} runs it in its own process
+  on the first request, and restarts it when a \`.ts\`, \`.js\`, \`.sql\` or \`.json\`
+  file in the folder changes. \`index.html\` is read per request, so it needs no
+  restart.
+- Data goes in \`c.env.DB\`, which speaks Cloudflare D1's API:
+  \`prepare(sql).bind(...).all()\` (\`{ results }\`), \`.first()\`, \`.first("col")\`,
+  \`.run()\`, \`.raw()\`, plus \`DB.batch([...])\`. Never write the database file
+  directly.
+- \`schema.sql\` runs on every start: every statement must be safe to repeat
+  (\`CREATE TABLE IF NOT EXISTS\`, \`CREATE INDEX IF NOT EXISTS\`). To change a
+  table later, add an \`ALTER TABLE\` only through a guard the app checks itself,
+  or a new table.
+- The page is served under \`/spaces/<name>/\`, so it uses relative URLs only
+  (\`fetch("api/items")\`, never \`"/api/items"\`).
+- The page runs sandboxed in its own origin: \`localStorage\`, \`sessionStorage\`
+  and cookies are not available. Keep state in the database.
+- Packages are imported by name and fetched on first run. Do not add a
+  \`package.json\` or run \`bun install\`: a \`node_modules\` folder turns that off.
+- \`space.json\` holds the \`title\` and one-line \`description\` shown in the
+  person's list of spaces. Write both in the person's language.
+- Design for a phone first, dark and light (\`prefers-color-scheme\`), with
+  touch targets at least 44px tall.`;
+
+function checkLine(): string {
+  const base = serverUrl ?? 'https://<this server>';
+  return `\`curl -s ${base}/spaces/<name>/\` and its API routes. A failed start
+  answers 502 with the error.`;
+}
+
+function spacesRule(): string {
+  return `---
 paths:
   - "spaces/**"
 ---
@@ -43,23 +84,38 @@ ${MANAGED_NOTE}
 
 # Spaces
 
-A space is a small web app with its own database, kept under \`spaces/<name>/\`.
-This version of ${IDENTITY.productName} cannot serve one yet. Do not write files here
-until it can; describe what the person asked for instead.
-`;
+${SPACE_CONTRACT}
 
-const NEW_SPACE_SKILL = `---
+After a change, check it: ${checkLine()}
+`;
+}
+
+function newSpaceSkill(): string {
+  return `---
 name: new-space
-description: Make a space - a small saved web app with its own database - when the person asks for a screen, a page or an app of their own ("make me a screen for ...").
+description: Make a space - a small saved web app with its own database - when the person asks for a screen, a page, a tracker or an app of their own ("make me a screen for ...", "...を管理する画面を作って").
 ---
 ${MANAGED_NOTE}
 
 # new-space
 
-This version of ${IDENTITY.productName} cannot serve spaces yet. Say so in one line, then
-ask what the screen should show and do, and keep the answer in
-\`ideas/spaces.md\` so it can be built once spaces arrive.
+1. Ask only what you cannot reasonably decide. A first version the person can
+   try beats a long interview.
+2. Pick \`<name>\` and copy \`.claude/skills/new-space/template/\` to
+   \`spaces/<name>/\`. The template is a working list with add, check and
+   delete; keep what fits and replace the rest.
+3. Write \`space.json\`, \`schema.sql\`, \`app.ts\` and \`index.html\` for what was
+   asked.
+4. Check it: ${checkLine()}
+5. Tell the person it is ready, in one or two lines, with a link:
+   \`[<title>](/spaces/<name>/)\`. It is also in the spaces list in
+   ${IDENTITY.productName}.
+
+## The contract
+
+${SPACE_CONTRACT}
 `;
+}
 
 const INITIAL_CLAUDE_MD = `# Main
 
@@ -67,11 +123,15 @@ Yours and the main's: ${IDENTITY.productName} writes this file once and never to
 Write here how the main should talk to you and what it should remember.
 `;
 
-export const MANAGED_FILES: ReadonlyArray<{ path: string; content: string }> = [
-  { path: '.claude/rules/hrdle-main.md', content: MAIN_RULE },
-  { path: '.claude/rules/spaces.md', content: SPACES_RULE },
-  { path: '.claude/skills/new-space/SKILL.md', content: NEW_SPACE_SKILL },
-];
+/** hrdle's files in the main's folder, by path relative to it. */
+export function managedFiles(): Array<{ path: string; content: string }> {
+  return [
+    { path: '.claude/rules/hrdle-main.md', content: MAIN_RULE },
+    { path: '.claude/rules/spaces.md', content: spacesRule() },
+    { path: '.claude/skills/new-space/SKILL.md', content: newSpaceSkill() },
+    ...SPACE_TEMPLATE.map((f) => ({ path: `.claude/skills/new-space/template/${f.name}`, content: f.content })),
+  ];
+}
 
 async function readOrNull(path: string): Promise<string | null> {
   try {
@@ -94,7 +154,7 @@ export async function prepareMainFolder(folder: string): Promise<string[]> {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }
 
-  for (const file of MANAGED_FILES) {
+  for (const file of managedFiles()) {
     const target = join(folder, file.path);
     if ((await readOrNull(target)) === file.content) continue;
     await mkdir(dirname(target), { recursive: true });
