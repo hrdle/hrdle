@@ -1192,6 +1192,12 @@ export interface ConversationMessage {
   thinking?: string;
   toolUse?: ToolUseInfo[];
   toolResult?: ToolResultInfo[];
+  /**
+   * Images the person attached to their turn. `content` keeps the
+   * `[Image #N]` placeholders that stand for them, for readers that show text
+   * only.
+   */
+  images?: ToolResultImage[];
 }
 
 export interface ConversationResponse {

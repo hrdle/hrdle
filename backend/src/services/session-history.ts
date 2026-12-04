@@ -144,6 +144,7 @@ export function createConversationLineParser(): (line: string) => ConversationMe
       let thinking: string | undefined;
       const toolUse: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
       const toolResult: Array<{ toolUseId: string; toolName?: string; output: string; isError?: boolean }> = [];
+      const images: ToolResultImage[] = [];
 
       // Extract content from message
       if (typeof entry.message === 'string') {
@@ -161,6 +162,8 @@ export function createConversationLineParser(): (line: string) => ConversationMe
               textParts.push(block.text);
             } else if (block.type === 'thinking') {
               thinkingParts.push(block.thinking);
+            } else if (block.type === 'image' && role === 'user' && block.source?.type === 'base64') {
+              images.push({ mediaType: block.source.media_type, data: block.source.data });
             } else if (block.type === 'tool_use') {
               // Store tool name for later reference
               toolNameMap.set(block.id, block.name);
@@ -213,7 +216,7 @@ export function createConversationLineParser(): (line: string) => ConversationMe
       }
 
       // Skip messages with no meaningful content
-      const hasContent = content || thinking || toolUse.length > 0 || toolResult.length > 0;
+      const hasContent = content || thinking || toolUse.length > 0 || toolResult.length > 0 || images.length > 0;
       if (!hasContent) return null;
 
       // Skip internal meta messages
@@ -280,6 +283,7 @@ export function createConversationLineParser(): (line: string) => ConversationMe
         thinking,
         toolUse: toolUse.length > 0 ? toolUse : undefined,
         toolResult: toolResult.length > 0 ? toolResult : undefined,
+        ...(images.length > 0 ? { images } : {}),
       };
     } catch {
       return null;

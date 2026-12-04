@@ -251,6 +251,24 @@ describe('what the transcript hides', () => {
       ['q2', 'user', '[Image #1] ここも', false],
       ['q3', 'user', 'no origin recorded', false],
     ]);
+    expect(messages[1].images).toEqual([{ mediaType: 'image/png', data: 'AAAA' }]);
+  });
+
+  it('carries the images the person attached', async () => {
+    const image = (data: string) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } });
+    const messages = await parse(
+      await write([
+        { type: 'user', uuid: 'u1', message: { role: 'user', content: [{ type: 'text', text: ' [Image #9] [Image #10]' }, image('A'), image('B')] } },
+        { type: 'user', uuid: 'u2', message: { role: 'user', content: [{ type: 'text', text: '[Image #3] これって何？' }, image('C')] } },
+        { type: 'user', uuid: 'u3', message: { role: 'user', content: [{ type: 'text', text: 'typed [Image #1] by hand' }] } },
+      ]),
+    );
+
+    expect(messages.map((m) => [m.id, m.content, m.images?.map((i) => i.data)])).toEqual([
+      ['u1', ' [Image #9] [Image #10]', ['A', 'B']],
+      ['u2', '[Image #3] これって何？', ['C']],
+      ['u3', 'typed [Image #1] by hand', undefined],
+    ]);
   });
 
   it('drops what Claude Code adds to a turn, such as an expanded skill', async () => {
