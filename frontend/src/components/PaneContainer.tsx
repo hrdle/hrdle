@@ -4,6 +4,7 @@ import {
 	ChevronDown,
 	ExternalLink,
 	MessageSquare,
+	PanelLeft,
 	Terminal as TerminalIcon,
 	Unplug,
 } from "lucide-react";
@@ -511,15 +512,29 @@ function TerminalPane({
 		isMobile && sessionTarget && conversationAvailable ? (
 			<div className="h-full flex flex-col bg-cv-bg" style={chatTint}>
 				<div className="flex items-center gap-2 px-3 py-2 border-b border-cv-border shrink-0">
-					<button
-						type="button"
-						onClick={() => setShowConversation(false)}
-						className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
-						title="Switch to terminal"
-						aria-label="Switch to Terminal"
-					>
-						<TerminalIcon className="w-5 h-5" />
-					</button>
+					{/* With spaces on offer the corner opens their side menu, as a
+					    chat app's does; the bar below still switches to the terminal. */}
+					{spacesAvailable ? (
+						<button
+							type="button"
+							onClick={() => requestOpenSpaces()}
+							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
+							aria-label={t("spaces.title")}
+							title={t("spaces.title")}
+						>
+							<PanelLeft className="w-5 h-5" />
+						</button>
+					) : (
+						<button
+							type="button"
+							onClick={() => setShowConversation(false)}
+							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
+							title="Switch to terminal"
+							aria-label="Switch to Terminal"
+						>
+							<TerminalIcon className="w-5 h-5" />
+						</button>
+					)}
 					<div className="flex-1 min-w-0">
 						<div className="flex items-center gap-2">
 							<h2 className="text-[13px] font-medium text-cv-text truncate">

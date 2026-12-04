@@ -243,7 +243,7 @@ function SpaceList({
 				</button>
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-				<div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-4">
+				<div className="w-full space-y-6 px-3 py-3">
 					{failed && data === null && (
 						<p className="px-1 py-6 text-sm text-th-text-muted">{t("spaces.loadFailed")}</p>
 					)}
@@ -430,23 +430,29 @@ export function SpacesOverlay() {
 	const all = [...(data?.spaces ?? []), ...(data?.hidden ?? [])];
 	const shown = current ? (all.find((s) => s.name === current) ?? { name: current, title: current }) : null;
 
+	// The list is a side menu over whatever was on screen, like a chat app's
+	// list of conversations; a space, once opened, takes the whole screen.
 	return (
-		<div
-			className="fixed inset-0 z-[70] flex flex-col bg-th-bg animate-modal-in"
-			role="dialog"
-			aria-label={t("spaces.title")}
-		>
+		<div className="fixed inset-0 z-[70]" role="dialog" aria-label={t("spaces.title")}>
 			{shown ? (
-				<SpaceView space={shown} onBack={back} onFix={mainId ? () => askToFix(shown) : undefined} />
+				<div className="flex h-full flex-col bg-th-bg animate-modal-in">
+					<SpaceView space={shown} onBack={back} onFix={mainId ? () => askToFix(shown) : undefined} />
+				</div>
 			) : (
-				<SpaceList
-					data={data}
-					failed={failed}
-					onOpen={setCurrent}
-					onClose={close}
-					onReorder={(names) => void reorder(names)}
-					onMenu={(space, hidden) => setMenu({ space, hidden })}
-				/>
+				<>
+					{/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the backdrop is a pointer target; Escape closes from the keyboard */}
+					<div className="absolute inset-0 bg-[var(--color-overlay)] animate-backdrop-in" onClick={close} />
+					<div className="absolute inset-y-0 left-0 flex w-[85vw] max-w-sm flex-col border-r border-th-border bg-th-bg shadow-2xl animate-drawer-in">
+						<SpaceList
+							data={data}
+							failed={failed}
+							onOpen={setCurrent}
+							onClose={close}
+							onReorder={(names) => void reorder(names)}
+							onMenu={(space, hidden) => setMenu({ space, hidden })}
+						/>
+					</div>
+				</>
 			)}
 			{menu && (
 				<SpaceMenu
