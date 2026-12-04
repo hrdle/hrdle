@@ -401,9 +401,9 @@ function SessionItem({
 			<div
 				{...press}
 				style={pressStyle}
-				aria-label={displayTitle}
 				className="px-2 py-1.5 cursor-pointer select-none"
 			>
+				<span className="sr-only">{displayTitle}</span>
 				<div
 					className="rounded-xl border px-3 py-2.5 flex flex-col gap-1.5 transition-[filter] active:brightness-95"
 					style={{
