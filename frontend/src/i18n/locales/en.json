@@ -40,8 +40,7 @@
     "showKeyboard": "Show keyboard",
     "hideKeyboard": "Hide keyboard",
     "remoteControlOn": "Remote control mode ON - terminal rendered by local herdr",
-    "remoteControlOff": "Remote control mode OFF",
-    "spaces": "Spaces"
+    "remoteControlOff": "Remote control mode OFF"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -663,12 +662,14 @@
     "pinned": "Pinned"
   },
   "spaces": {
+    "openMenu": "Open spaces",
+    "closeMenu": "Close spaces",
     "title": "Spaces",
     "emptyTitle": "No spaces yet",
     "emptyHint": "Ask the main for one, like \"make me a screen to log ...\", and it will build a space that shows up here.",
     "loadFailed": "Could not read the list of spaces.",
     "updated": "Updated {{when}}",
-    "back": "Back to spaces",
+    "back": "Back",
     "reload": "Reload",
     "openInTab": "Open in a new tab",
     "reorder": "Reorder",

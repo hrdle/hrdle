@@ -40,8 +40,7 @@
     "showKeyboard": "キーボードを表示",
     "hideKeyboard": "キーボードを隠す",
     "remoteControlOn": "リモートコントロール ON — ターミナルはローカルの herdr が描画",
-    "remoteControlOff": "リモートコントロール OFF",
-    "spaces": "スペース"
+    "remoteControlOff": "リモートコントロール OFF"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -660,12 +659,14 @@
     "pinned": "先頭に固定"
   },
   "spaces": {
+    "openMenu": "スペースを開く",
+    "closeMenu": "スペースを閉じる",
     "title": "スペース",
     "emptyTitle": "まだスペースはありません",
     "emptyHint": "メインに「〜を記録する画面を作って」のように頼むと、メインがスペースを作り、ここに並びます。",
     "loadFailed": "スペースの一覧を読めませんでした。",
     "updated": "{{when}}に更新",
-    "back": "スペース一覧に戻る",
+    "back": "戻る",
     "reload": "再読み込み",
     "openInTab": "新しいタブで開く",
     "reorder": "並べ替え",

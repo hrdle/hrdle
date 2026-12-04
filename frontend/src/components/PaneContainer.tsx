@@ -3,8 +3,8 @@
 import {
 	ChevronDown,
 	ExternalLink,
+	Menu,
 	MessageSquare,
-	PanelLeft,
 	Terminal as TerminalIcon,
 	Unplug,
 } from "lucide-react";
@@ -31,6 +31,7 @@ import { ChatView } from "./chat/ChatView";
 import { SessionActionBar } from "./SessionActionBar";
 import { useSpacesAvailable } from "../hooks/useMainSettings";
 import { requestOpenSpaces } from "../utils/spaces";
+import { SpacesMenu } from "./spaces/SpacesOverlay";
 import type { ControlModeConfig } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
@@ -38,6 +39,8 @@ import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
 
 /** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
+const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
+
 function readConversationMode(key: string | null, isMain: boolean): boolean {
 	if (!key) return false;
 	try {
@@ -444,6 +447,24 @@ function TerminalPane({
 	}, [onChatOpenChange, paneId]);
 
 	const spacesAvailable = useSpacesAvailable();
+	// Beside the main's chat on a wider screen the spaces stay open until put
+	// away, and stay put away until opened: a choice, remembered per browser.
+	const [spacesPanelOpen, setSpacesPanelOpen] = useState(() => {
+		try {
+			return localStorage.getItem(SPACES_PANEL_KEY) !== "0";
+		} catch {
+			return true;
+		}
+	});
+	const setSpacesPanel = useCallback((open: boolean) => {
+		setSpacesPanelOpen(open);
+		try {
+			localStorage.setItem(SPACES_PANEL_KEY, open ? "1" : "0");
+		} catch {
+			/* ignore */
+		}
+	}, []);
+	const spacesPanel = !isMobile && isMain && spacesAvailable && spacesPanelOpen;
 
 	// The phone's controls, at the bottom of the screen rather than in a header:
 	// they sit under the thumb, and a strip at the top would cost rows on the
@@ -495,7 +516,6 @@ function TerminalPane({
 						},
 					},
 					files: { onSelect: openFileViewer },
-					spaces: { hidden: !spacesAvailable, onSelect: () => requestOpenSpaces() },
 					dashboard: {
 						onSelect: () => controlModeContext.onShowDashboard?.(),
 					},
@@ -512,27 +532,17 @@ function TerminalPane({
 		isMobile && sessionTarget && conversationAvailable ? (
 			<div className="h-full flex flex-col bg-cv-bg" style={chatTint}>
 				<div className="flex items-center gap-2 px-3 py-2 border-b border-cv-border shrink-0">
-					{/* With spaces on offer the corner opens their side menu, as a
-					    chat app's does; the bar below still switches to the terminal. */}
-					{spacesAvailable ? (
+					{/* The main's corner opens its spaces, as a chat app's opens its
+					    list. Elsewhere it stays empty: the bar below has the terminal. */}
+					{isMain && spacesAvailable && (
 						<button
 							type="button"
 							onClick={() => requestOpenSpaces()}
 							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
-							aria-label={t("spaces.title")}
-							title={t("spaces.title")}
+							aria-label={t("spaces.openMenu")}
+							title={t("spaces.openMenu")}
 						>
-							<PanelLeft className="w-5 h-5" />
-						</button>
-					) : (
-						<button
-							type="button"
-							onClick={() => setShowConversation(false)}
-							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
-							title="Switch to terminal"
-							aria-label="Switch to Terminal"
-						>
-							<TerminalIcon className="w-5 h-5" />
+							<Menu className="w-5 h-5" />
 						</button>
 					)}
 					<div className="flex-1 min-w-0">
@@ -884,7 +894,27 @@ function TerminalPane({
 			{/* Terminal, conversation, or session selector */}
 			<div className="flex-1 min-h-0">
 				{showConversation && !isMobile && sessionTarget && (
-					<div className="h-full" style={chatTint}>
+					<div className="h-full flex" style={chatTint}>
+					{spacesPanel && (
+						<nav
+							aria-label={t("spaces.title")}
+							className="w-72 shrink-0 flex flex-col border-r border-th-border bg-th-bg"
+						>
+							<SpacesMenu onClose={() => setSpacesPanel(false)} closeIcon="collapse" />
+						</nav>
+					)}
+					<div className="relative min-w-0 flex-1">
+					{isMain && spacesAvailable && !spacesPanel && (
+						<button
+							type="button"
+							onClick={() => setSpacesPanel(true)}
+							className={`absolute top-1 left-1 z-40 ${isTablet ? TABLET_TAP_TARGET : "p-1.5"} rounded text-cv-text-muted hover:text-cv-text hover:bg-th-tint/[0.06]`}
+							aria-label={t("spaces.openMenu")}
+							title={t("spaces.openMenu")}
+						>
+							<Menu className="w-5 h-5" />
+						</button>
+					)}
 					<ChatView
 						sessionId={sessionTarget.id}
 						title={t("conversation.history")}
@@ -900,6 +930,7 @@ function TerminalPane({
 						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
 					/>
+					</div>
 					</div>
 				)}
 				{sessionTarget ? (

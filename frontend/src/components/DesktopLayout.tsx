@@ -8,8 +8,6 @@ import { useMultiplexedTerminal } from "../hooks/useMultiplexedTerminal";
 import { usePeerConnection } from "../hooks/usePeerConnection";
 import { useRemoteControlMode } from "../hooks/useRemoteControlMode";
 import { SessionActionBar } from "./SessionActionBar";
-import { useSpacesAvailable } from "../hooks/useMainSettings";
-import { requestOpenSpaces } from "../utils/spaces";
 import { sessionFetch } from "../services/peer-fetch";
 import { nukeClientCache } from "../utils/nuke-cache";
 import { shouldFollowSessionDir } from "../utils/file-viewer-follow";
@@ -234,7 +232,6 @@ export function DesktopLayout({
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, close);
 	}, []);
 	const [showDashboard, setShowDashboard] = useState(false);
-	const spacesAvailable = useSpacesAvailable();
 
 	// Which panes are showing a transcript rather than a terminal. The panes own
 	// that state; this is the layout's copy of it, so the file browser's chat
@@ -1596,7 +1593,6 @@ export function DesktopLayout({
 									active: showSessionModal,
 									onSelect: () => setShowSessionModal((prev) => !prev),
 								},
-								spaces: { hidden: !spacesAvailable, onSelect: () => requestOpenSpaces() },
 								dashboard: {
 									active: showDashboard,
 									onSelect: () => setShowDashboard((prev) => !prev),
@@ -1651,7 +1647,6 @@ export function DesktopLayout({
 											if (dir) openFileViewer(dir, activeSession?.peerId);
 										},
 									},
-									spaces: { hidden: !spacesAvailable, onSelect: () => requestOpenSpaces() },
 									dashboard: {
 										active: showDashboard,
 										onSelect: () => setShowDashboard((prev) => !prev),

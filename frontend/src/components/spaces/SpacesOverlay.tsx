@@ -9,6 +9,7 @@ import {
 	GripVertical,
 	LayoutGrid,
 	MoreHorizontal,
+	PanelLeftClose,
 	RefreshCw,
 	Wrench,
 	X,
@@ -20,7 +21,7 @@ import { useMainSettings } from "../../hooks/useMainSettings";
 import { API_BASE, authFetch } from "../../services/api";
 import { formatRelativeTime } from "../../utils/format";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
-import { OPEN_SPACES_EVENT, type OpenSpacesDetail, spaceUrl } from "../../utils/spaces";
+import { OPEN_SPACES_EVENT, type OpenSpacesDetail, requestOpenSpaces, spaceUrl } from "../../utils/spaces";
 
 /**
  * A space's own permissions inside the app. Without `allow-same-origin` the
@@ -207,13 +208,15 @@ function SpaceList({
 	failed,
 	onOpen,
 	onClose,
+	closeIcon = "close",
 	onReorder,
 	onMenu,
 }: {
 	data: SpacesResponse | null;
 	failed: boolean;
 	onOpen: (name: string) => void;
-	onClose: () => void;
+	onClose?: () => void;
+	closeIcon?: "close" | "collapse";
 	onReorder: (names: string[]) => void;
 	onMenu: (space: SpaceSummary, hidden: boolean) => void;
 }) {
@@ -238,9 +241,11 @@ function SpaceList({
 					<LayoutGrid className="h-4 w-4 text-th-text-muted" />
 					{t("spaces.title")}
 				</h1>
-				<button type="button" onClick={onClose} aria-label={t("common.close")} className={iconButton}>
-					<X className="h-5 w-5" />
-				</button>
+				{onClose && (
+					<button type="button" onClick={onClose} aria-label={t("spaces.closeMenu")} title={t("spaces.closeMenu")} className={iconButton}>
+						{closeIcon === "collapse" ? <PanelLeftClose className="h-5 w-5" /> : <X className="h-5 w-5" />}
+					</button>
+				)}
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 				<div className="w-full space-y-6 px-3 py-3">
@@ -366,99 +371,60 @@ function SpaceView({
 	);
 }
 
-/**
- * The main's spaces: a list of its own page, and a space opened over the app
- * with a way back. Opened from the session bars and from a space link in the
- * chat, so it lives above every layout rather than in one of them.
- */
-export function SpacesOverlay() {
+function useAskToFix(onBefore?: () => void) {
 	const { t } = useTranslation();
-	const [open, setOpen] = useState(false);
-	const [current, setCurrent] = useState<string | null>(null);
-	const [menu, setMenu] = useState<{ space: SpaceSummary; hidden: boolean } | null>(null);
-	const { data, failed, reload, reorder, setHidden } = useSpaces(open);
 	const { settings } = useMainSettings();
 	const mainId = settings?.available && settings.enabled ? settings.workspaceId : undefined;
-
-	useEffect(() => {
-		const onOpen = (e: Event) => {
-			const detail = (e as CustomEvent<OpenSpacesDetail>).detail;
-			setCurrent(detail?.name ?? null);
-			setOpen(true);
-		};
-		window.addEventListener(OPEN_SPACES_EVENT, onOpen);
-		return () => window.removeEventListener(OPEN_SPACES_EVENT, onOpen);
-	}, []);
-
-	const close = useCallback(() => {
-		setOpen(false);
-		setCurrent(null);
-		setMenu(null);
-	}, []);
-
-	const back = useCallback(() => {
-		setCurrent(null);
-		void reload();
-	}, [reload]);
-
-	const askToFix = useCallback(
+	const ask = useCallback(
 		(space: { name: string; title: string }) => {
 			if (!mainId) return;
-			close();
+			onBefore?.();
 			requestOpenMain(mainId);
 			requestMainChatInsert(mainId, t("spaces.fixPrompt", { title: space.title, name: space.name }));
 		},
-		[mainId, close, t],
+		[mainId, onBefore, t],
 	);
+	return mainId ? ask : undefined;
+}
 
+/**
+ * The main's spaces as a menu: the list, reordering, and each space's own
+ * menu. The phone shows it as a side menu over the chat, a wider screen keeps
+ * it open beside the main's chat; both open a space through the overlay.
+ */
+export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; closeIcon?: "close" | "collapse" }) {
+	const [menu, setMenu] = useState<{ space: SpaceSummary; hidden: boolean } | null>(null);
+	const { data, failed, reload, reorder, setHidden } = useSpaces(true);
+	const closeAll = useCallback(() => {
+		setMenu(null);
+		onClose?.();
+	}, [onClose]);
+	const askToFix = useAskToFix(closeAll);
+
+	// The list is read when it opens; a space the main has just made, or one
+	// put back from past spaces elsewhere, shows on the next look.
 	useEffect(() => {
-		if (!open) return;
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== "Escape") return;
-			e.preventDefault();
-			e.stopPropagation();
-			if (menu) setMenu(null);
-			else if (current) back();
-			else close();
-		};
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, [open, current, menu, back, close]);
+		const onFocus = () => void reload();
+		window.addEventListener("focus", onFocus);
+		return () => window.removeEventListener("focus", onFocus);
+	}, [reload]);
 
-	if (!open) return null;
-
-	const all = [...(data?.spaces ?? []), ...(data?.hidden ?? [])];
-	const shown = current ? (all.find((s) => s.name === current) ?? { name: current, title: current }) : null;
-
-	// The list is a side menu over whatever was on screen, like a chat app's
-	// list of conversations; a space, once opened, takes the whole screen.
 	return (
-		<div className="fixed inset-0 z-[70]" role="dialog" aria-label={t("spaces.title")}>
-			{shown ? (
-				<div className="flex h-full flex-col bg-th-bg animate-modal-in">
-					<SpaceView space={shown} onBack={back} onFix={mainId ? () => askToFix(shown) : undefined} />
-				</div>
-			) : (
-				<>
-					{/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the backdrop is a pointer target; Escape closes from the keyboard */}
-					<div className="absolute inset-0 bg-[var(--color-overlay)] animate-backdrop-in" onClick={close} />
-					<div className="absolute inset-y-0 left-0 flex w-[85vw] max-w-sm flex-col border-r border-th-border bg-th-bg shadow-2xl animate-drawer-in">
-						<SpaceList
-							data={data}
-							failed={failed}
-							onOpen={setCurrent}
-							onClose={close}
-							onReorder={(names) => void reorder(names)}
-							onMenu={(space, hidden) => setMenu({ space, hidden })}
-						/>
-					</div>
-				</>
-			)}
+		<>
+			<SpaceList
+				data={data}
+				failed={failed}
+				onOpen={(name) => requestOpenSpaces(name)}
+				onClose={onClose}
+				closeIcon={closeIcon}
+				onReorder={(names) => void reorder(names)}
+				onMenu={(space, hidden) => setMenu({ space, hidden })}
+			/>
 			{menu && (
 				<SpaceMenu
 					space={menu.space}
 					hidden={menu.hidden}
-					onFix={() => askToFix(menu.space)}
+					onFix={() => askToFix?.(menu.space)}
 					onSetHidden={(hidden) => {
 						const name = menu.space.name;
 						setMenu(null);
@@ -466,6 +432,85 @@ export function SpacesOverlay() {
 					}}
 					onClose={() => setMenu(null)}
 				/>
+			)}
+		</>
+	);
+}
+
+/**
+ * Above every layout: the phone's side menu of spaces, and a space opened
+ * over the app. Back from a space returns to where it was opened from - the
+ * side menu when it came from there, otherwise the screen underneath.
+ */
+export function SpacesOverlay() {
+	const { t } = useTranslation();
+	const [drawer, setDrawer] = useState(false);
+	const [current, setCurrent] = useState<{ name: string; title: string } | null>(null);
+	const close = useCallback(() => {
+		setDrawer(false);
+		setCurrent(null);
+	}, []);
+	const askToFix = useAskToFix(close);
+
+	useEffect(() => {
+		const onOpen = (e: Event) => {
+			const name = (e as CustomEvent<OpenSpacesDetail>).detail?.name;
+			if (name) setCurrent({ name, title: name });
+			else setDrawer(true);
+		};
+		window.addEventListener(OPEN_SPACES_EVENT, onOpen);
+		return () => window.removeEventListener(OPEN_SPACES_EVENT, onOpen);
+	}, []);
+
+	// The title is the space's own once the list has it.
+	useEffect(() => {
+		if (!current || current.title !== current.name) return;
+		let live = true;
+		authFetch(`${API_BASE}/api/main/spaces`)
+			.then((res) => (res.ok ? (res.json() as Promise<SpacesResponse>) : null))
+			.then((data) => {
+				const found = data && [...data.spaces, ...data.hidden].find((s) => s.name === current.name);
+				if (live && found) setCurrent((cur) => (cur?.name === found.name ? { name: found.name, title: found.title } : cur));
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [current]);
+
+	useEffect(() => {
+		if (!drawer && !current) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape") return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (current) setCurrent(null);
+			else setDrawer(false);
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [drawer, current]);
+
+	if (!drawer && !current) return null;
+
+	return (
+		<div className="fixed inset-0 z-[70]" role="dialog" aria-label={t("spaces.title")}>
+			{current ? (
+				<div className="flex h-full flex-col bg-th-bg animate-modal-in">
+					<SpaceView
+						space={current}
+						onBack={() => setCurrent(null)}
+						onFix={askToFix ? () => askToFix(current) : undefined}
+					/>
+				</div>
+			) : (
+				<>
+					{/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the backdrop is a pointer target; Escape closes from the keyboard */}
+					<div className="absolute inset-0 bg-[var(--color-overlay)] animate-backdrop-in" onClick={close} />
+					<div className="absolute inset-y-0 left-0 flex w-[85vw] max-w-sm flex-col border-r border-th-border bg-th-bg shadow-2xl animate-drawer-in">
+						<SpacesMenu onClose={close} />
+					</div>
+				</>
 			)}
 		</div>
 	);
