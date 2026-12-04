@@ -755,8 +755,9 @@ function TerminalPane({
 								)}
 							</button>
 						)}
-					{/* Split buttons */}
-					{onPane("split-h") && (
+					{/* Split buttons. Not on the main: it is one conversation, and a
+					    second pane there would be a terminal nobody asked for. */}
+					{onPane("split-h") && !isMain && (
 						<div className="flex items-center" data-onboarding="split-pane">
 							<button
 								type="button"

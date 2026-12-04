@@ -194,6 +194,7 @@ export function DesktopLayout({
 								bridgeSessionId: apiSession.bridgeSessionId,
 								indicatorState: apiSession.indicatorState,
 								activity: apiSession.activity,
+								main: apiSession.main,
 							};
 				})
 			: propSessions;
@@ -954,7 +955,10 @@ export function DesktopLayout({
 		remoteControl,
 	};
 
+	const activeIsMainRef = useRef(false);
 	const handleSplit = useCallback((direction: "horizontal" | "vertical") => {
+		// The shortcut reaches here with the buttons hidden on the main.
+		if (activeIsMainRef.current) return;
 		const activeId = activePaneRef.current;
 		const dir = direction === "horizontal" ? "h" : "v";
 		if (remoteControlRef.current) {
@@ -1412,6 +1416,7 @@ export function DesktopLayout({
 					samePeerId(s.peerId, activePaneTarget.peerId),
 			) ?? null)
 		: null;
+	activeIsMainRef.current = !!activeSession?.main;
 
 	// The phone's back gesture closes what is on top rather than leaving the app.
 	// Once something has been opened there is always a history entry to pop, and
@@ -1651,8 +1656,14 @@ export function DesktopLayout({
 										active: showDashboard,
 										onSelect: () => setShowDashboard((prev) => !prev),
 									},
-									"split-h": { onSelect: () => handleSplit("horizontal") },
-									"split-v": { onSelect: () => handleSplit("vertical") },
+									"split-h": {
+										hidden: !!activeSession?.main,
+										onSelect: () => handleSplit("horizontal"),
+									},
+									"split-v": {
+										hidden: !!activeSession?.main,
+										onSelect: () => handleSplit("vertical"),
+									},
 									reload: { onSelect: handleGlobalReload },
 									keyboard: {
 										active: showKeyboard,
