@@ -12,11 +12,13 @@
  * longer news.
  */
 
-import { IDENTITY } from '../../../shared/identity';
 import { herdrRpc, listPanes, listWorkspaces } from './herdr-client';
 import { addAgentStatusListener } from './herdr-agent-status';
 import { loadMainSettings, mainAvailable, resolveMainFolder } from './main-settings';
 import { findMainWorkspace } from './main-workspace';
+import { composeWakePrompt } from './main-wake-prompt';
+
+export { composeWakePrompt, readWakeNews, workspaceLink } from './main-wake-prompt';
 
 export type WakeKind = 'blocked' | 'done' | 'interrupted';
 
@@ -41,7 +43,7 @@ export interface MainState {
 }
 
 export const BATCH_MS = 30_000;
-export const MAX_ITEMS = 10;
+export { MAX_ITEMS } from './main-wake-prompt';
 const SCAN_INTERVAL_MS = 15_000;
 
 /**
@@ -74,37 +76,6 @@ export function diffSnapshots(
     }
   }
   return items;
-}
-
-const KIND_TEXT: Record<WakeKind, string> = {
-  blocked: 'is waiting for an answer',
-  done: 'marked its task done',
-  interrupted: 'marked its task interrupted',
-};
-
-/**
- * The link the app opens a workspace from. Spelled out in the prompt itself:
- * the main reads its rules when it starts, so a rule added since has not
- * reached a main that has been running for days.
- */
-export function workspaceLink(workspaceId: string): string {
-  return `/?workspace=${encodeURIComponent(workspaceId)}`;
-}
-
-export function composeWakePrompt(items: WakeItem[]): string {
-  const shown = items.slice(0, MAX_ITEMS);
-  // A bracket in a label would end the link text early.
-  const lines = shown.map(
-    (i) => `- [${i.label.replace(/[[\]]/g, '')}](${workspaceLink(i.workspaceId)}): ${KIND_TEXT[i.kind]}`,
-  );
-  if (items.length > shown.length) lines.push(`- and ${items.length - shown.length} more`);
-  return [
-    `[${IDENTITY.binaryName}] News from other workspaces, sent automatically:`,
-    ...lines,
-    '',
-    'Read what you need (`herdr pane read`), then tell me in a line or two what I need to know or decide. ' +
-      'Mention each workspace as a Markdown link written exactly as above, so a tap opens it. If nothing needs me, say so in one line.',
-  ].join('\n');
 }
 
 export interface MainWakerDeps {

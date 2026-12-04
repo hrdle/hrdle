@@ -1218,6 +1218,12 @@ export interface ConversationMessage {
    * turn to the agent, so `role` stays `user`.
    */
   system?: boolean;
+  /**
+   * News hrdle sent the main about other workspaces (`system` too). `content`
+   * is its Markdown list, links included; the instructions to the main are
+   * left out.
+   */
+  news?: boolean;
   /** The summary a compaction carries the conversation forward with. */
   summary?: boolean;
   /**

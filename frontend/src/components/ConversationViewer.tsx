@@ -777,6 +777,28 @@ function CommandOutputCard({ output }: { output: string }) {
  * finishing, a Monitor event. The agent acts on it, so it stays in place as a
  * line saying what happened, not as something the person said.
  */
+/**
+ * News hrdle sent the main: a notice, since the person did not write it, but
+ * with its links live, since each one is the way into the workspace it names.
+ */
+function NewsRow({ text }: { text: string }) {
+	const { t } = useTranslation();
+	return (
+		<div
+			className="flex items-start gap-2 text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted"
+			data-testid="chat-news"
+		>
+			<Bell className="mt-[0.2em] h-3 w-3 shrink-0" />
+			<div className="min-w-0 break-words">
+				<div>{t("conversation.news")}</div>
+				<div className="text-cv-text-secondary">
+					<Markdown content={text} />
+				</div>
+			</div>
+		</div>
+	);
+}
+
 function NoticeRow({ text }: { text: string }) {
 	const [head, ...rest] = text.split("\n");
 	const detail = rest.join("\n").trim();
@@ -904,6 +926,7 @@ const MessageRow = memo(function MessageRow({
 	));
 
 	if (msg.role === "user") {
+		if (msg.news) return <NewsRow text={msg.content} />;
 		if (msg.system) return <NoticeRow text={msg.content} />;
 		if (msg.commandOutput) return <CommandOutputCard output={msg.commandOutput} />;
 		if (msg.summary || (msg.content && isSystemSummary(msg.content))) {

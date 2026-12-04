@@ -200,7 +200,9 @@ function SessionItem({
 			(session.panes && session.panes.length > 1) ||
 			(session.tabs && session.tabs.length > 1);
 
-		if (session.bridgeSessionId) {
+		// The main opens straight onto its chat: a choice between its terminal
+		// and the Claude app is a choice about a terminal it does not show.
+		if (session.bridgeSessionId && !session.main) {
 			if (canExpand) {
 				setPanesExpanded((prev) => !prev);
 			} else {

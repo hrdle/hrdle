@@ -400,6 +400,7 @@
     "saveFirst": "Save or close the file you are editing first"
   },
   "conversation": {
+    "news": "From hrdle: other workspaces",
     "title": "Conversation",
     "history": "Conversation History",
     "you": "You",

@@ -397,6 +397,7 @@
     "saveFirst": "編集中のファイルを保存するか閉じてください"
   },
   "conversation": {
+    "news": "hrdle から: ほかのワークスペース",
     "title": "会話",
     "history": "会話履歴",
     "you": "You",

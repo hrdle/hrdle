@@ -7,8 +7,10 @@ import {
   MAX_ITEMS,
   type MainState,
   MainWaker,
+  readWakeNews,
   type WorkspaceSnapshot,
 } from '../main-wake';
+import { createConversationLineParser } from '../session-history';
 
 const ws = (id: string, label: string, blocked = false): WorkspaceSnapshot => ({ id, label, blocked });
 
@@ -134,5 +136,33 @@ describe('MainWaker', () => {
     h.advance(BATCH_MS);
     expect(await h.waker.tick()).toBe('idle');
     expect(h.sent).toEqual([]);
+  });
+});
+
+describe('reading a wake back out of the transcript', () => {
+  const item = { workspaceId: 'w1', label: 'a — 完了済', kind: 'done' as const };
+
+  test('the news lines round-trip, the instructions do not', () => {
+    expect(readWakeNews(composeWakePrompt([item]))).toBe('- [a — 完了済](/?workspace=w1): marked its task done');
+    expect(readWakeNews('hello')).toBeNull();
+  });
+
+  test('a wake typed into the terminal is unwrapped and shown as news', () => {
+    const parse = createConversationLineParser();
+    const pasted = `<pasted_content id="3ed8">${composeWakePrompt([item])}</pasted_content id="3ed8">`;
+    const line = JSON.stringify({ type: 'user', uuid: 'u1', message: { role: 'user', content: pasted } });
+    expect(parse(line)).toMatchObject({ role: 'user', system: true, news: true, content: expect.stringContaining('/?workspace=w1') });
+  });
+
+  test('a person\'s own paste loses only the wrapper', () => {
+    const parse = createConversationLineParser();
+    const line = JSON.stringify({
+      type: 'user',
+      uuid: 'u2',
+      message: { role: 'user', content: '<pasted_content>line one\nline two</pasted_content>' },
+    });
+    const message = parse(line);
+    expect(message?.content).toBe('line one\nline two');
+    expect(message?.news).toBeUndefined();
   });
 });
