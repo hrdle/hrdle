@@ -30,6 +30,9 @@ interface ChatViewProps {
 	working?: boolean;
 	/** The pane's agent is waiting on the person: a question may be up. */
 	waiting?: boolean;
+	/** The agent may be asking something its status does not report as
+	 *  `waiting_input` (Hermes keeps the turn open while its clarify waits). */
+	mayAsk?: boolean;
 	/** Background work Claude Code counts for the pane (`"2 shells"`). */
 	background?: string[];
 	/** Text to add to the composer, from the file viewer. */
@@ -124,6 +127,7 @@ export function ChatView({
 	paneId,
 	working = false,
 	waiting = false,
+	mayAsk = false,
 	background,
 	insert,
 	onInsertApplied,
@@ -214,6 +218,7 @@ export function ChatView({
 					peerId={peerId}
 					working={working}
 					waiting={waiting}
+					mayAsk={mayAsk}
 					background={agent === "claude" ? background : undefined}
 					showMode={agent === "claude"}
 					stopCommand={agent === "hermes" ? "/stop" : undefined}

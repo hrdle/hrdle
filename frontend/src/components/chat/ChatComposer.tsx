@@ -50,6 +50,13 @@ interface ChatComposerProps {
 	working?: boolean;
 	/** The pane's agent is waiting on the person. */
 	waiting?: boolean;
+	/**
+	 * The pane's agent may be asking something its status does not report as
+	 * `waiting_input`. Hermes draws its clarify panel inside a turn it keeps
+	 * open, so its pane reads `processing` while it waits - and the question
+	 * would never be read.
+	 */
+	mayAsk?: boolean;
 	/** Background work Claude Code counts for the pane; a tap opens its task list. */
 	background?: string[];
 	/** Claude Code has a permission mode the composer can show and change. */
@@ -87,6 +94,7 @@ export function ChatComposer({
 	peerId,
 	working = false,
 	waiting = false,
+	mayAsk = false,
 	background,
 	showMode = false,
 	stopCommand,
@@ -214,7 +222,7 @@ export function ChatComposer({
 		answer,
 		busy: answering,
 		error: answerError,
-	} = usePaneQuestion(sessionId, paneId, peerId, waiting);
+	} = usePaneQuestion(sessionId, paneId, peerId, waiting || mayAsk);
 	// While a single-choice question with a free-text row is up, what is
 	// written answers it rather than going in as a prompt: typed into the
 	// picker, a prompt's keys would move the selection instead.
