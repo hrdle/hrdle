@@ -9,10 +9,11 @@
  */
 
 import type { Subprocess } from 'bun';
+import { createHash } from 'node:crypto';
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { IDENTITY } from '../../../../shared/identity';
+import { envVar, IDENTITY } from '../../../../shared/identity';
 import { getDataDir } from '../../utils/storage';
 import { SPACE_RUNNER_SOURCE, SPACE_RUNTIME } from './space-runner-source';
 
@@ -67,7 +68,12 @@ export class SpaceHost {
   private get socketDir(): string {
     return (
       this.opts.socketDir ??
-      join(process.env.XDG_RUNTIME_DIR || tmpdir(), `${IDENTITY.tmpPrefix}-spaces`)
+      // Per server: two servers on one machine (a dev server beside the
+      // service) would otherwise bind over each other's sockets.
+      join(
+        process.env.XDG_RUNTIME_DIR || tmpdir(),
+        `${IDENTITY.tmpPrefix}-spaces-${process.env[envVar('PORT')] ?? process.pid}`,
+      )
     );
   }
 
@@ -83,7 +89,9 @@ export class SpaceHost {
 
   private async start(name: string, dir: string, signature: string): Promise<Running> {
     await mkdir(this.socketDir, { recursive: true, mode: 0o700 });
-    const socket = join(this.socketDir, `${name}.sock`);
+    // A hash, not the name: a socket path is capped at 104 bytes on macOS,
+    // whose temp directory alone is near half of that, and a name may be 64.
+    const socket = join(this.socketDir, `${createHash('sha256').update(name).digest('hex').slice(0, 16)}.sock`);
     const proc = Bun.spawn([process.execPath, 'run', await this.runner(), dir, socket], {
       cwd: dir,
       env: spaceEnv(),
@@ -164,13 +172,23 @@ export class SpaceHost {
     }
     const url = new URL(request.url);
     const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
-    return fetch(`http://space${path}${url.search}`, {
-      method: request.method,
-      headers: request.headers,
-      body: hasBody ? await request.arrayBuffer() : undefined,
-      redirect: 'manual',
-      unix: space.socket,
-    });
+    try {
+      return await fetch(`http://space${path}${url.search}`, {
+        method: request.method,
+        headers: request.headers,
+        body: hasBody ? await request.arrayBuffer() : undefined,
+        redirect: 'manual',
+        unix: space.socket,
+      });
+    } catch (err) {
+      // Ready once, gone since: the same answer as a space that never started.
+      this.stop(name);
+      const tail = space.stderrTail.length ? `\n\n${space.stderrTail.join('\n')}` : '';
+      return new Response(`This space stopped.\n\n${(err as Error).message}${tail}`, {
+        status: 502,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
   }
 
   stop(name: string): void {

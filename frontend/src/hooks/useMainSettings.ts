@@ -28,6 +28,16 @@ function set(next: MainSettingsResponse | null): void {
 	for (const listener of listeners) listener();
 }
 
+/**
+ * Read the setting again. The workspace id changes when the server makes the
+ * main anew, so whatever addresses the main by id reads it at the moment of use.
+ */
+export async function refreshMainSettings(): Promise<MainSettingsResponse | null> {
+	const next = await fetchMainSettings();
+	if (next) set(next);
+	return next;
+}
+
 function load(): Promise<void> {
 	loading ??= fetchMainSettings().then((s) => {
 		set(s);

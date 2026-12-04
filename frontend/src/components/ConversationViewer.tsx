@@ -1190,7 +1190,6 @@ export function ConversationViewer({
 		// threshold would read that as "the reader scrolled away" and stop
 		// following after the first message.
 		const BOTTOM_THRESHOLD = CV_BOTTOM_SPACE + 48;
-		let settle: number | undefined;
 		let lastTop = el.scrollTop;
 		const onScroll = () => {
 			const top = el.scrollTop;
@@ -1202,22 +1201,30 @@ export function ConversationViewer({
 			else if (fromEnd <= CV_BOTTOM_SPACE + 8) leftEdgeRef.current = false;
 			lastTop = top;
 			atBottomRef.current = !leftEdgeRef.current && fromEnd <= BOTTOM_THRESHOLD;
-			// A row that arrived mid-gesture was not followed; once the list
-			// comes to rest at the bottom, catch up with it.
-			window.clearTimeout(settle);
-			settle = window.setTimeout(() => {
-				if (followPendingRef.current && atBottomRef.current && !userScrolling()) {
-					followPendingRef.current = false;
-					followEndRef.current();
-				}
-			}, FLING_MS);
+			settleRef.current();
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
-		return () => {
-			window.clearTimeout(settle);
-			el.removeEventListener("scroll", onScroll);
-		};
+		return () => el.removeEventListener("scroll", onScroll);
 	}, [userScrolling]);
+
+	// A row that arrived mid-gesture was not followed; once the list comes to
+	// rest at the bottom, catch up with it. Armed by the deferral itself as
+	// well as by scrolling, because a tap moves nothing and fires no scroll.
+	const settleTimerRef = useRef<number | undefined>(undefined);
+	const settleRef = useRef(() => {});
+	settleRef.current = () => {
+		window.clearTimeout(settleTimerRef.current);
+		settleTimerRef.current = window.setTimeout(() => {
+			if (!followPendingRef.current) return;
+			if (userScrolling()) {
+				settleRef.current();
+				return;
+			}
+			followPendingRef.current = false;
+			if (atBottomRef.current) followEndRef.current();
+		}, FLING_MS);
+	};
+	useEffect(() => () => window.clearTimeout(settleTimerRef.current), []);
 
 	const virtualizer = useVirtualizer({
 		count: rows.length,
@@ -1254,6 +1261,7 @@ export function ConversationViewer({
 				if (atBottomRef.current) {
 					if (userScrolling()) {
 						followPendingRef.current = true;
+						settleRef.current();
 					} else {
 						requestAnimationFrame(() => {
 							scrollToEnd();

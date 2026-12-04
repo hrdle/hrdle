@@ -235,6 +235,12 @@ export default defineConfig({
         changeOrigin: true,
         secure: false,
       },
+      // A space's page and API, framed by the app at the same origin.
+      '/spaces': {
+        target: process.env.HRDLE_PROXY || `https://localhost:${IDENTITY.devPort}`,
+        changeOrigin: true,
+        secure: false,
+      },
       '/ws': {
         target: process.env.HRDLE_PROXY?.replace(/^http/, 'ws') || `wss://localhost:${IDENTITY.devPort}`,
         ws: true,

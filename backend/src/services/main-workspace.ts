@@ -8,6 +8,7 @@
  * several in the same folder.
  */
 
+import { realpathSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -29,8 +30,23 @@ export interface MainCandidate {
   panes?: Array<{ path: string; agent?: string; herdrPaneId?: string }>;
 }
 
+/**
+ * The folder as herdr will report it. A pane's cwd is the resolved path, so a
+ * folder reached through a symlink would never match the workspace made for
+ * it, and the repair below would make another one on every list push.
+ */
+function canonical(folder: string): string {
+  try {
+    return realpathSync.native(folder);
+  } catch {
+    return folder;
+  }
+}
+
 function samePath(a: string | undefined, b: string): boolean {
-  return !!a && a.replace(/\/+$/, '') === b;
+  if (!a) return false;
+  const path = a.replace(/\/+$/, '');
+  return path === b || path === canonical(b);
 }
 
 function inFolder(ws: MainCandidate, folder: string): boolean {
@@ -152,8 +168,12 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
 }
 
 let inflight: Promise<EnsureResult | null> | null = null;
+let inflightOpts: { startIfIdle: boolean; prepareFolder: boolean } | null = null;
 let lastFailureAt = 0;
+let lastRepairAt = 0;
 const RETRY_AFTER_FAILURE_MS = 30_000;
+/** A repair that succeeded and still left the list without a main is not run again at once. */
+const REPAIR_INTERVAL_MS = 30_000;
 
 /**
  * Prepare the folder and the workspace from the stored setting. One at a time:
@@ -161,7 +181,15 @@ const RETRY_AFTER_FAILURE_MS = 30_000;
  * workspace. Null when the main is off or unavailable.
  */
 export function ensureMain(opts: { startIfIdle: boolean; prepareFolder: boolean }): Promise<EnsureResult | null> {
-  if (inflight) return inflight;
+  if (inflight && inflightOpts) {
+    // A repair from the list may be running on settings read before the main
+    // was switched on, and does not write the folder: a caller asking for more
+    // waits for it and then runs its own.
+    const covered = (!opts.prepareFolder || inflightOpts.prepareFolder) && (!opts.startIfIdle || inflightOpts.startIfIdle);
+    if (covered) return inflight;
+    return inflight.catch(() => null).then(() => ensureMain(opts));
+  }
+  inflightOpts = opts;
   inflight = (async () => {
     if (!mainAvailable()) return null;
     const settings = await loadMainSettings();
@@ -181,6 +209,7 @@ export function ensureMain(opts: { startIfIdle: boolean; prepareFolder: boolean 
     })
     .finally(() => {
       inflight = null;
+      inflightOpts = null;
     });
   return inflight;
 }
@@ -201,7 +230,13 @@ export async function mainWorkspaceIdIn(
   if (!folder) return undefined;
   const found = findMainWorkspace(workspaces, folder, s.workspaceId);
   const needsRepair = !found || workspaces.indexOf(found) !== 0;
-  if (needsRepair && !inflight && Date.now() - lastFailureAt > RETRY_AFTER_FAILURE_MS) {
+  if (
+    needsRepair &&
+    !inflight &&
+    Date.now() - lastFailureAt > RETRY_AFTER_FAILURE_MS &&
+    Date.now() - lastRepairAt > REPAIR_INTERVAL_MS
+  ) {
+    lastRepairAt = Date.now();
     ensureMain({ startIfIdle: false, prepareFolder: false }).catch((err) => {
       console.warn('[main] could not prepare the main workspace:', err);
     });

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { managedFiles, prepareMainFolder } from '../main-folder';
@@ -60,6 +60,15 @@ describe('findMainWorkspace', () => {
 
   test('a subdirectory is not the folder', () => {
     expect(findMainWorkspace([{ id: 'w1', panes: [{ path: `${FOLDER}/spaces` }] }], FOLDER)).toBeUndefined();
+  });
+
+  test('a folder reached through a symlink matches the resolved path herdr reports', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'main-link-'));
+    const real = join(root, 'real');
+    const link = join(root, 'link');
+    await mkdir(real);
+    await symlink(real, link);
+    expect(findMainWorkspace([{ id: 'w1', panes: [{ path: real, agent: 'claude' }] }], link)?.id).toBe('w1');
   });
 });
 

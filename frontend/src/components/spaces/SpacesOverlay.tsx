@@ -18,7 +18,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SpaceSummary, SpacesResponse } from "../../../../shared/types";
-import { useMainSettings } from "../../hooks/useMainSettings";
+import { refreshMainSettings, useMainSettings } from "../../hooks/useMainSettings";
 import { API_BASE, authFetch } from "../../services/api";
 import { formatRelativeTime } from "../../utils/format";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
@@ -383,13 +383,15 @@ function useAskToFix(onBefore?: () => void) {
 	const { settings } = useMainSettings();
 	const mainId = settings?.available && settings.enabled ? settings.workspaceId : undefined;
 	const ask = useCallback(
-		(space: { name: string; title: string }) => {
-			if (!mainId) return;
+		async (space: { name: string; title: string }) => {
+			const fresh = await refreshMainSettings();
+			const id = fresh?.available && fresh.enabled ? fresh.workspaceId : undefined;
+			if (!id) return;
 			onBefore?.();
-			requestOpenMain(mainId);
-			requestMainChatInsert(mainId, t("spaces.fixPrompt", { title: space.title, name: space.name }));
+			requestOpenMain(id);
+			requestMainChatInsert(id, t("spaces.fixPrompt", { title: space.title, name: space.name }));
 		},
-		[mainId, onBefore, t],
+		[onBefore, t],
 	);
 	return mainId ? ask : undefined;
 }
@@ -431,7 +433,7 @@ export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; close
 				<SpaceMenu
 					space={menu.space}
 					hidden={menu.hidden}
-					onFix={() => askToFix?.(menu.space)}
+					onFix={() => void askToFix?.(menu.space)}
 					onSetHidden={(hidden) => {
 						const name = menu.space.name;
 						setMenu(null);
@@ -507,7 +509,7 @@ export function SpacesOverlay() {
 					<SpaceView
 						space={current}
 						onBack={() => setCurrent(null)}
-						onFix={askToFix ? () => askToFix(current) : undefined}
+						onFix={askToFix ? () => void askToFix(current) : undefined}
 					/>
 				</div>
 			) : (

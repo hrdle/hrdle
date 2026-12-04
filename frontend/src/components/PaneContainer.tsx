@@ -612,7 +612,9 @@ function TerminalPane({
 					<span className="text-th-text-secondary truncate flex-1">
 						{showConversation
 							? t("conversation.history")
-							: session?.name || t("pane.noSession")}
+							: session
+								? sessionTitle(session, t)
+								: t("pane.noSession")}
 					</span>
 				)}
 				<div className={`flex items-center ${isTablet ? "gap-0" : "gap-1.5"}`}>
