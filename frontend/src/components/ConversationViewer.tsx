@@ -34,6 +34,8 @@ import {
 	useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { CARD_LANGUAGE } from "../utils/html-card";
+import { HtmlCard } from "./chat/HtmlCard";
 import ReactMarkdown from "react-markdown";
 import type {
 	ConversationMessage,
@@ -197,10 +199,17 @@ function HighlightedCode({
 	);
 }
 
+/** Whether a fenced block is a card to draw rather than code to show. */
+function isCardBlock(children: React.ReactNode): boolean {
+	const child = Array.isArray(children) ? children[0] : children;
+	if (!child || typeof child !== "object" || !("props" in child)) return false;
+	const className = (child.props as { className?: string }).className;
+	return className?.split(/\s+/).includes(`language-${CARD_LANGUAGE}`) ?? false;
+}
+
 const markdownComponents = {
-	pre: ({ children }: { children?: React.ReactNode }) => (
-		<CodeBlock>{children}</CodeBlock>
-	),
+	pre: ({ children }: { children?: React.ReactNode }) =>
+		isCardBlock(children) ? <>{children}</> : <CodeBlock>{children}</CodeBlock>,
 	code: ({
 		children,
 		className,
@@ -215,6 +224,9 @@ const markdownComponents = {
 					{children}
 				</code>
 			);
+		}
+		if (className?.split(/\s+/).includes(`language-${CARD_LANGUAGE}`)) {
+			return <HtmlCard html={String(children)} />;
 		}
 		return (
 			<HighlightedCode
