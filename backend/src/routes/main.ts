@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import type { MainSettingsResponse } from '../../../shared/types';
+import type { MainSettingsResponse, SpacesResponse } from '../../../shared/types';
 import { ensureMain } from '../services/main-workspace';
 import {
   DEFAULT_MAIN_FOLDER,
@@ -10,7 +10,9 @@ import {
   updateMainSettings,
 } from '../services/main-settings';
 import { pushSessionsNow } from './mux/sessions-push';
+import { SPACE_NAME } from '../services/spaces/space-host';
 import { listSpaces } from '../services/spaces/space-list';
+import { arrangeSpaces, readSpaceMenu, updateSpaceMenu, withHidden, withOrder } from '../services/spaces/space-menu';
 
 export const main = new Hono();
 
@@ -30,11 +32,44 @@ async function view(): Promise<MainSettingsResponse> {
 
 main.get('/', async (c) => c.json(await view()));
 
+async function enabledFolder(): Promise<string | null> {
+  if (!mainAvailable()) return null;
+  const settings = await loadMainSettings();
+  return settings.enabled ? resolveMainFolder(settings.folder) : null;
+}
+
+async function spacesView(folder: string | null): Promise<SpacesResponse> {
+  if (!folder) return { spaces: [], hidden: [] };
+  return arrangeSpaces(await listSpaces(folder), await readSpaceMenu(folder));
+}
+
 main.get('/spaces', async (c) => {
   if (!mainAvailable()) return c.json({ error: 'Not available' }, 404);
-  const settings = await loadMainSettings();
-  const folder = settings.enabled ? resolveMainFolder(settings.folder) : null;
-  return c.json({ spaces: folder ? await listSpaces(folder) : [] });
+  return c.json(await spacesView(await enabledFolder()));
+});
+
+const OrderSchema = z.object({ names: z.array(z.string().regex(SPACE_NAME)).max(500) });
+
+main.put('/spaces/order', async (c) => {
+  const folder = await enabledFolder();
+  if (!folder) return c.json({ error: 'Not available' }, 404);
+  const parsed = OrderSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: 'Invalid request' }, 400);
+  await updateSpaceMenu(folder, (s) => withOrder(s, parsed.data.names));
+  return c.json(await spacesView(folder));
+});
+
+const HiddenSchema = z.object({ hidden: z.boolean() });
+
+main.put('/spaces/:name/hidden', async (c) => {
+  const folder = await enabledFolder();
+  const name = c.req.param('name');
+  if (!folder) return c.json({ error: 'Not available' }, 404);
+  if (!SPACE_NAME.test(name)) return c.json({ error: 'Invalid space' }, 400);
+  const parsed = HiddenSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!parsed.success) return c.json({ error: 'Invalid request' }, 400);
+  await updateSpaceMenu(folder, (s) => withHidden(s, name, parsed.data.hidden));
+  return c.json(await spacesView(folder));
 });
 
 const UpdateSchema = z.object({

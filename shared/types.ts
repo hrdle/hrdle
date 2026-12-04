@@ -1052,6 +1052,12 @@ export interface SpaceSummary {
   updatedAt: string;
 }
 
+/** The spaces list as arranged: the list itself, and the ones taken off it. */
+export interface SpacesResponse {
+  spaces: SpaceSummary[];
+  hidden: SpaceSummary[];
+}
+
 export interface ExtendedSessionResponse extends SessionResponse {
   /** This workspace is the main: kept first in the list and shown under its own name. */
   main?: boolean;

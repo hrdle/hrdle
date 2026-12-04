@@ -666,6 +666,13 @@
     "updated": "{{when}}に更新",
     "back": "スペース一覧に戻る",
     "reload": "再読み込み",
-    "openInTab": "新しいタブで開く"
+    "openInTab": "新しいタブで開く",
+    "reorder": "並べ替え",
+    "more": "{{title}} の操作",
+    "fix": "直してもらう",
+    "hide": "一覧から外す",
+    "restore": "一覧に戻す",
+    "past": "過去のスペース（{{count}}）",
+    "fixPrompt": "スペース「{{title}}」（spaces/{{name}}）を直して: "
   }
 }

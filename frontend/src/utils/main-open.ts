@@ -36,3 +36,17 @@ export function requestOpenMain(workspaceId: string): void {
 		new CustomEvent<OpenMainDetail>(OPEN_MAIN_EVENT, { detail: { workspaceId } }),
 	);
 }
+
+/** Asks the layout to put `text` in the main's chat composer once it is in front. */
+export const MAIN_CHAT_INSERT_EVENT = storageKey("main-chat-insert");
+
+export interface MainChatInsertDetail {
+	workspaceId: string;
+	text: string;
+}
+
+export function requestMainChatInsert(workspaceId: string, text: string): void {
+	window.dispatchEvent(
+		new CustomEvent<MainChatInsertDetail>(MAIN_CHAT_INSERT_EVENT, { detail: { workspaceId, text } }),
+	);
+}

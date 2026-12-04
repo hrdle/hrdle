@@ -16,6 +16,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { IDENTITY } from '../../../shared/identity';
 import { atomicWriteFile } from '../utils/storage';
+import { SPACE_MENU_FILE } from './spaces/space-menu';
 import { SPACE_TEMPLATE } from './spaces/template/template';
 
 const MANAGED_NOTE = `<!-- Managed by ${IDENTITY.productName}. Edits here are overwritten; put your own rules in CLAUDE.md. -->`;
@@ -66,6 +67,9 @@ const SPACE_CONTRACT = `- A space lives in \`spaces/<name>/\`. \`<name>\` is its
   \`package.json\` or run \`bun install\`: a \`node_modules\` folder turns that off.
 - \`space.json\` holds the \`title\` and one-line \`description\` shown in the
   person's list of spaces. Write both in the person's language.
+- The order of that list and which spaces are off it are kept in
+  \`${SPACE_MENU_FILE}\`, which ${IDENTITY.productName} writes. Leave it alone; a space
+  taken off the list is still there and still served.
 - Design for a phone first, dark and light (\`prefers-color-scheme\`), with
   touch targets at least 44px tall.`;
 

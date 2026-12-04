@@ -669,6 +669,13 @@
     "updated": "Updated {{when}}",
     "back": "Back to spaces",
     "reload": "Reload",
-    "openInTab": "Open in a new tab"
+    "openInTab": "Open in a new tab",
+    "reorder": "Reorder",
+    "more": "Actions for {{title}}",
+    "fix": "Ask the main",
+    "hide": "Take off the list",
+    "restore": "Put back on the list",
+    "past": "Past spaces ({{count}})",
+    "fixPrompt": "Fix the space \"{{title}}\" (spaces/{{name}}): "
   }
 }

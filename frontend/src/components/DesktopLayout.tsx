@@ -41,7 +41,7 @@ import {
 	matchDesktopShortcut,
 } from "../utils/desktop-shortcuts";
 import { sessionTitle } from "../utils/main-session";
-import { OPEN_MAIN_EVENT } from "../utils/main-open";
+import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 
 const DESKTOP_STATE_KEY = storageKey("desktop-state");
 interface OpenSession {
@@ -1371,6 +1371,31 @@ export function DesktopLayout({
 				: { ...prev, activePane: zoomedPaneId },
 		);
 	}, [isMobile, zoomedPaneId]);
+
+	// "Ask the main to fix this" from a space: the main is being brought to the
+	// front as this arrives, so the text waits until its pane is active, with its
+	// chat open, before it goes into the composer.
+	const [pendingMainInsert, setPendingMainInsert] = useState<MainChatInsertDetail | null>(null);
+	useEffect(() => {
+		const onInsert = (e: Event) => setPendingMainInsert((e as CustomEvent<MainChatInsertDetail>).detail);
+		window.addEventListener(MAIN_CHAT_INSERT_EVENT, onInsert);
+		return () => window.removeEventListener(MAIN_CHAT_INSERT_EVENT, onInsert);
+	}, []);
+	useEffect(() => {
+		if (!pendingMainInsert) return;
+		const paneId = desktopState.activePane;
+		const pane = findPaneById(desktopState.root, paneId);
+		if (pane?.type !== "terminal" || !pane.sessionKey) return;
+		const target = parseSessionKey(pane.sessionKey);
+		if (target.id !== pendingMainInsert.workspaceId || !samePeerId(target.peerId, null)) return;
+		if (!chatOpenPanes.has(paneId)) {
+			requestPaneChat(paneId, true);
+			return;
+		}
+		chatInsertIdRef.current += 1;
+		setChatInsert({ paneId, text: pendingMainInsert.text, id: chatInsertIdRef.current });
+		setPendingMainInsert(null);
+	}, [pendingMainInsert, desktopState.activePane, desktopState.root, chatOpenPanes, requestPaneChat]);
 
 	// Get active session for file viewer — the pane's composite key carries the
 	// owning peer, so a same-name session on another peer can't match.

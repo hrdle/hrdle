@@ -1,9 +1,25 @@
-import { ChevronLeft, ChevronRight, ExternalLink, LayoutGrid, RefreshCw, X } from "lucide-react";
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	ExternalLink,
+	GripVertical,
+	LayoutGrid,
+	MoreHorizontal,
+	RefreshCw,
+	Wrench,
+	X,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { SpaceSummary } from "../../../../shared/types";
+import type { SpaceSummary, SpacesResponse } from "../../../../shared/types";
+import { useMainSettings } from "../../hooks/useMainSettings";
 import { API_BASE, authFetch } from "../../services/api";
 import { formatRelativeTime } from "../../utils/format";
+import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
 import { OPEN_SPACES_EVENT, type OpenSpacesDetail, spaceUrl } from "../../utils/spaces";
 
 /**
@@ -17,40 +33,204 @@ const iconButton =
 	"inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-th-text-muted transition-colors hover:bg-th-tint/[0.06] hover:text-th-text-soft";
 
 function useSpaces(open: boolean) {
-	const [spaces, setSpaces] = useState<SpaceSummary[] | null>(null);
+	const [data, setData] = useState<SpacesResponse | null>(null);
 	const [failed, setFailed] = useState(false);
 
-	const reload = useCallback(async () => {
+	const call = useCallback(async (path: string, init?: RequestInit) => {
 		try {
-			const res = await authFetch(`${API_BASE}/api/main/spaces`);
+			const res = await authFetch(`${API_BASE}/api/main/spaces${path}`, init);
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
-			const data = (await res.json()) as { spaces: SpaceSummary[] };
-			setSpaces(data.spaces);
+			setData((await res.json()) as SpacesResponse);
 			setFailed(false);
 		} catch {
 			setFailed(true);
 		}
 	}, []);
 
+	const reload = useCallback(() => call(""), [call]);
+
 	useEffect(() => {
 		if (open) void reload();
 	}, [open, reload]);
 
-	return { spaces, failed, reload };
+	const reorder = useCallback(
+		(names: string[]) => {
+			// Shown at once: waiting on the server would drop the row back where
+			// the finger lifted it from before it jumps to where it was put.
+			setData((cur) => {
+				if (!cur) return cur;
+				const byName = new Map(cur.spaces.map((s) => [s.name, s]));
+				return { ...cur, spaces: names.flatMap((n) => byName.get(n) ?? []) };
+			});
+			return call("/order", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ names }),
+			});
+		},
+		[call],
+	);
+
+	const setHidden = useCallback(
+		(name: string, hidden: boolean) =>
+			call(`/${encodeURIComponent(name)}/hidden`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ hidden }),
+			}),
+		[call],
+	);
+
+	return { data, failed, reload, reorder, setHidden };
+}
+
+function SpaceRow({
+	space,
+	sortable,
+	onOpen,
+	onMenu,
+}: {
+	space: SpaceSummary;
+	sortable: boolean;
+	onOpen: (name: string) => void;
+	onMenu: (space: SpaceSummary) => void;
+}) {
+	const { t, i18n } = useTranslation();
+	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+		id: space.name,
+		disabled: !sortable,
+	});
+	return (
+		<li
+			ref={setNodeRef}
+			style={{
+				transform: CSS.Transform.toString(transform),
+				transition,
+				opacity: isDragging ? 0.6 : 1,
+				zIndex: isDragging ? 10 : undefined,
+				position: "relative",
+			}}
+			className="flex items-stretch bg-th-surface"
+		>
+			{sortable && (
+				<button
+					type="button"
+					aria-label={t("spaces.reorder")}
+					className="flex w-9 shrink-0 touch-none items-center justify-center text-th-text-faint hover:text-th-text-secondary cursor-grab active:cursor-grabbing"
+					{...attributes}
+					{...listeners}
+				>
+					<GripVertical className="h-4 w-4" />
+				</button>
+			)}
+			<button
+				type="button"
+				onClick={() => onOpen(space.name)}
+				className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 text-left transition-colors hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] ${sortable ? "" : "pl-4"}`}
+			>
+				<div className="min-w-0 flex-1">
+					<div className="truncate text-[15px] text-th-text">{space.title}</div>
+					{space.description && (
+						<p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-th-text-muted">
+							{space.description}
+						</p>
+					)}
+					<p className="mt-1 text-[11px] text-th-text-faint">
+						{t("spaces.updated", { when: formatRelativeTime(space.updatedAt, t, i18n.language) })}
+					</p>
+				</div>
+				<ChevronRight className="h-4 w-4 shrink-0 text-th-text-faint" />
+			</button>
+			<button
+				type="button"
+				onClick={() => onMenu(space)}
+				aria-label={t("spaces.more", { title: space.title })}
+				className="flex w-11 shrink-0 items-center justify-center text-th-text-muted transition-colors hover:text-th-text-soft"
+			>
+				<MoreHorizontal className="h-5 w-5" />
+			</button>
+		</li>
+	);
+}
+
+function SpaceMenu({
+	space,
+	hidden,
+	onFix,
+	onSetHidden,
+	onClose,
+}: {
+	space: SpaceSummary;
+	hidden: boolean;
+	onFix: () => void;
+	onSetHidden: (hidden: boolean) => void;
+	onClose: () => void;
+}) {
+	const { t } = useTranslation();
+	const item =
+		"flex min-h-12 w-full items-center px-4 text-left text-sm text-th-text transition-colors hover:bg-th-tint/[0.06]";
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: a tap on the backdrop closes the sheet; the keyboard closes it with Escape and the cancel item
+		<div
+			className="fixed inset-0 z-[80] flex items-end justify-center bg-[var(--color-overlay)] sm:items-center"
+			onClick={onClose}
+			onKeyDown={(e) => e.key === "Escape" && onClose()}
+			role="presentation"
+		>
+			<div
+				className="w-full max-w-sm overflow-hidden rounded-t-2xl bg-th-surface pb-[env(safe-area-inset-bottom)] shadow-xl sm:mx-4 sm:rounded-2xl"
+				onClick={(e) => e.stopPropagation()}
+				onKeyDown={(e) => e.stopPropagation()}
+				role="menu"
+			>
+				<div className="truncate border-b border-th-border px-4 py-3 text-xs text-th-text-muted">{space.title}</div>
+				<button type="button" role="menuitem" className={item} onClick={onFix}>
+					{t("spaces.fix")}
+				</button>
+				<button type="button" role="menuitem" className={item} onClick={() => onSetHidden(!hidden)}>
+					{hidden ? t("spaces.restore") : t("spaces.hide")}
+				</button>
+				<button
+					type="button"
+					className={`${item} border-t border-th-border text-th-text-secondary`}
+					onClick={onClose}
+				>
+					{t("main.cancel")}
+				</button>
+			</div>
+		</div>
+	);
 }
 
 function SpaceList({
-	spaces,
+	data,
 	failed,
 	onOpen,
 	onClose,
+	onReorder,
+	onMenu,
 }: {
-	spaces: SpaceSummary[] | null;
+	data: SpacesResponse | null;
 	failed: boolean;
 	onOpen: (name: string) => void;
 	onClose: () => void;
+	onReorder: (names: string[]) => void;
+	onMenu: (space: SpaceSummary, hidden: boolean) => void;
 }) {
-	const { t, i18n } = useTranslation();
+	const { t } = useTranslation();
+	const [showHidden, setShowHidden] = useState(false);
+	const spaces = data?.spaces ?? null;
+	const hidden = data?.hidden ?? [];
+
+	const onDragEnd = (e: DragEndEvent) => {
+		if (!spaces || !e.over || e.active.id === e.over.id) return;
+		const names = spaces.map((s) => s.name);
+		const from = names.indexOf(String(e.active.id));
+		const to = names.indexOf(String(e.over.id));
+		if (from < 0 || to < 0) return;
+		onReorder(arrayMove(names, from, to));
+	};
+
 	return (
 		<>
 			<div className="flex shrink-0 items-center justify-between gap-2 border-b border-th-tint/[0.06] px-4 py-2">
@@ -63,8 +243,8 @@ function SpaceList({
 				</button>
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-				<div className="mx-auto w-full max-w-2xl px-4 py-4">
-					{failed && spaces === null && (
+				<div className="mx-auto w-full max-w-2xl space-y-6 px-4 py-4">
+					{failed && data === null && (
 						<p className="px-1 py-6 text-sm text-th-text-muted">{t("spaces.loadFailed")}</p>
 					)}
 					{spaces?.length === 0 && (
@@ -74,32 +254,47 @@ function SpaceList({
 						</div>
 					)}
 					{spaces && spaces.length > 0 && (
-						<ul className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim bg-th-surface">
-							{spaces.map((space) => (
-								<li key={space.name}>
-									<button
-										type="button"
-										onClick={() => onOpen(space.name)}
-										className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06]"
-									>
-										<div className="min-w-0 flex-1">
-											<div className="truncate text-[15px] text-th-text">{space.title}</div>
-											{space.description && (
-												<p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-th-text-muted">
-													{space.description}
-												</p>
-											)}
-											<p className="mt-1 text-[11px] text-th-text-faint">
-												{t("spaces.updated", {
-													when: formatRelativeTime(space.updatedAt, t, i18n.language),
-												})}
-											</p>
-										</div>
-										<ChevronRight className="h-4 w-4 shrink-0 text-th-text-faint" />
-									</button>
-								</li>
-							))}
-						</ul>
+						<DndContext collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+							<SortableContext items={spaces.map((s) => s.name)} strategy={verticalListSortingStrategy}>
+								<ul className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim">
+									{spaces.map((space) => (
+										<SpaceRow
+											key={space.name}
+											space={space}
+											sortable={spaces.length > 1}
+											onOpen={onOpen}
+											onMenu={(s) => onMenu(s, false)}
+										/>
+									))}
+								</ul>
+							</SortableContext>
+						</DndContext>
+					)}
+					{hidden.length > 0 && (
+						<section className="space-y-1.5">
+							<button
+								type="button"
+								onClick={() => setShowHidden((v) => !v)}
+								aria-expanded={showHidden}
+								className="inline-flex min-h-10 items-center gap-1 px-1 text-xs font-medium text-th-text-muted hover:text-th-text-soft"
+							>
+								{showHidden ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+								{t("spaces.past", { count: hidden.length })}
+							</button>
+							{showHidden && (
+								<ul className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim opacity-80">
+									{hidden.map((space) => (
+										<SpaceRow
+											key={space.name}
+											space={space}
+											sortable={false}
+											onOpen={onOpen}
+											onMenu={(s) => onMenu(s, true)}
+										/>
+									))}
+								</ul>
+							)}
+						</section>
 					)}
 				</div>
 			</div>
@@ -110,9 +305,11 @@ function SpaceList({
 function SpaceView({
 	space,
 	onBack,
+	onFix,
 }: {
 	space: { name: string; title: string };
 	onBack: () => void;
+	onFix?: () => void;
 }) {
 	const { t } = useTranslation();
 	const [nonce, setNonce] = useState(0);
@@ -127,6 +324,16 @@ function SpaceView({
 					<ChevronLeft className="h-5 w-5" />
 				</button>
 				<h1 className="min-w-0 flex-1 truncate text-sm font-medium text-th-text">{space.title}</h1>
+				{onFix && (
+					<button
+						type="button"
+						onClick={onFix}
+						className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-th-text-secondary transition-colors hover:bg-th-tint/[0.06] hover:text-th-text"
+					>
+						<Wrench className="h-4 w-4" />
+						{t("spaces.fix")}
+					</button>
+				)}
 				<button
 					type="button"
 					onClick={() => setNonce((n) => n + 1)}
@@ -168,7 +375,10 @@ export function SpacesOverlay() {
 	const { t } = useTranslation();
 	const [open, setOpen] = useState(false);
 	const [current, setCurrent] = useState<string | null>(null);
-	const { spaces, failed, reload } = useSpaces(open);
+	const [menu, setMenu] = useState<{ space: SpaceSummary; hidden: boolean } | null>(null);
+	const { data, failed, reload, reorder, setHidden } = useSpaces(open);
+	const { settings } = useMainSettings();
+	const mainId = settings?.available && settings.enabled ? settings.workspaceId : undefined;
 
 	useEffect(() => {
 		const onOpen = (e: Event) => {
@@ -183,6 +393,7 @@ export function SpacesOverlay() {
 	const close = useCallback(() => {
 		setOpen(false);
 		setCurrent(null);
+		setMenu(null);
 	}, []);
 
 	const back = useCallback(() => {
@@ -190,24 +401,34 @@ export function SpacesOverlay() {
 		void reload();
 	}, [reload]);
 
+	const askToFix = useCallback(
+		(space: { name: string; title: string }) => {
+			if (!mainId) return;
+			close();
+			requestOpenMain(mainId);
+			requestMainChatInsert(mainId, t("spaces.fixPrompt", { title: space.title, name: space.name }));
+		},
+		[mainId, close, t],
+	);
+
 	useEffect(() => {
 		if (!open) return;
 		const onKey = (e: KeyboardEvent) => {
 			if (e.key !== "Escape") return;
 			e.preventDefault();
 			e.stopPropagation();
-			if (current) back();
+			if (menu) setMenu(null);
+			else if (current) back();
 			else close();
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [open, current, back, close]);
+	}, [open, current, menu, back, close]);
 
 	if (!open) return null;
 
-	const shown = current
-		? (spaces?.find((s) => s.name === current) ?? { name: current, title: current })
-		: null;
+	const all = [...(data?.spaces ?? []), ...(data?.hidden ?? [])];
+	const shown = current ? (all.find((s) => s.name === current) ?? { name: current, title: current }) : null;
 
 	return (
 		<div
@@ -216,9 +437,29 @@ export function SpacesOverlay() {
 			aria-label={t("spaces.title")}
 		>
 			{shown ? (
-				<SpaceView space={shown} onBack={back} />
+				<SpaceView space={shown} onBack={back} onFix={mainId ? () => askToFix(shown) : undefined} />
 			) : (
-				<SpaceList spaces={spaces} failed={failed} onOpen={setCurrent} onClose={close} />
+				<SpaceList
+					data={data}
+					failed={failed}
+					onOpen={setCurrent}
+					onClose={close}
+					onReorder={(names) => void reorder(names)}
+					onMenu={(space, hidden) => setMenu({ space, hidden })}
+				/>
+			)}
+			{menu && (
+				<SpaceMenu
+					space={menu.space}
+					hidden={menu.hidden}
+					onFix={() => askToFix(menu.space)}
+					onSetHidden={(hidden) => {
+						const name = menu.space.name;
+						setMenu(null);
+						void setHidden(name, hidden);
+					}}
+					onClose={() => setMenu(null)}
+				/>
 			)}
 		</div>
 	);
