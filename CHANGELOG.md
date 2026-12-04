@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.262] - 2026-12-04
+
+### Fixed
+- A message sent to Claude Code while it is working shows in the chat.
+  Claude Code records it differently from a normal prompt, so it never
+  appeared, and the dimmed bubble left for it after sending stayed forever.
+
+### Added
+- Images attached to a prompt show in the chat above its words, and open full
+  size on a tap. They used to show only as `[Image #1]`. A prompt sent from
+  the chat shows its images while it waits for the transcript too.
+
 ## [0.3.261] - 2026-12-04
 
 ### Fixed
