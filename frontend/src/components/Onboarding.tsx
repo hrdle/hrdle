@@ -5,6 +5,9 @@ import { storageKey } from "../utils/app-storage";
 
 const ONBOARDING_KEY = storageKey("onboarding-completed");
 const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed");
+// Its own key: the main arrives switched on with an update, for people who
+// finished the rest of the tutorial long ago.
+const ONBOARDING_MAIN_CARD_KEY = storageKey("onboarding-main-card-completed");
 
 interface SpotlightStep {
 	// CSS selector for the target element
@@ -99,6 +102,22 @@ const sessionListSteps: SpotlightStep[] = [
 	},
 ];
 
+const mainCardSteps: SpotlightStep[] = [
+	{
+		target: '[data-onboarding="main-card"]',
+		titleKey: "onboarding.mainCardTitle",
+		descriptionKey: "onboarding.mainCardDescription",
+		position: "bottom",
+	},
+];
+
+const STEPS = { main: null, sessionList: sessionListSteps, mainCard: mainCardSteps } as const;
+const COMPLETED_KEY = {
+	main: ONBOARDING_KEY,
+	sessionList: ONBOARDING_SESSIONLIST_KEY,
+	mainCard: ONBOARDING_MAIN_CARD_KEY,
+} as const;
+
 interface SpotlightRect {
 	top: number;
 	left: number;
@@ -106,7 +125,7 @@ interface SpotlightRect {
 	height: number;
 }
 
-type OnboardingType = "main" | "sessionList";
+type OnboardingType = "main" | "sessionList" | "mainCard";
 
 interface OnboardingProps {
 	onComplete: () => void;
@@ -125,7 +144,7 @@ export function Onboarding({
 	const [isReady, setIsReady] = useState(false);
 
 	// Get steps based on type
-	const stepsForType = type === "sessionList" ? sessionListSteps : mainSteps;
+	const stepsForType = STEPS[type] ?? mainSteps;
 
 	// Filter steps to only include those with existing target elements
 	const [availableSteps, setAvailableSteps] = useState<SpotlightStep[]>([]);
@@ -178,9 +197,7 @@ export function Onboarding({
 	// Save completion and cleanup
 	const handleComplete = useCallback(() => {
 		onStepAction?.("cleanup");
-		const key =
-			type === "sessionList" ? ONBOARDING_SESSIONLIST_KEY : ONBOARDING_KEY;
-		localStorage.setItem(key, "true");
+		localStorage.setItem(COMPLETED_KEY[type], "true");
 		onComplete();
 	}, [onStepAction, type, onComplete]);
 
@@ -496,6 +513,10 @@ export function useOnboarding() {
 		},
 	);
 
+	const [showMainCardOnboarding, setShowMainCardOnboarding] = useState(
+		() => !skipParam && !localStorage.getItem(ONBOARDING_MAIN_CARD_KEY),
+	);
+
 	const completeOnboarding = useCallback(() => {
 		setShowOnboarding(false);
 	}, []);
@@ -504,11 +525,17 @@ export function useOnboarding() {
 		setShowSessionListOnboarding(false);
 	}, []);
 
+	const completeMainCardOnboarding = useCallback(() => {
+		setShowMainCardOnboarding(false);
+	}, []);
+
 	const resetOnboarding = useCallback(() => {
 		localStorage.removeItem(ONBOARDING_KEY);
 		localStorage.removeItem(ONBOARDING_SESSIONLIST_KEY);
+		localStorage.removeItem(ONBOARDING_MAIN_CARD_KEY);
 		setShowOnboarding(true);
 		setShowSessionListOnboarding(true);
+		setShowMainCardOnboarding(true);
 	}, []);
 
 	return {
@@ -516,6 +543,8 @@ export function useOnboarding() {
 		completeOnboarding,
 		showSessionListOnboarding,
 		completeSessionListOnboarding,
+		showMainCardOnboarding,
+		completeMainCardOnboarding,
 		resetOnboarding,
 	};
 }

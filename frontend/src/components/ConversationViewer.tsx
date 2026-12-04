@@ -36,6 +36,7 @@ import {
 	useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../utils/clipboard";
 import { CARD_LANGUAGE } from "../utils/html-card";
 import { HtmlCard } from "./chat/HtmlCard";
 import ReactMarkdown from "react-markdown";
@@ -138,6 +139,7 @@ function openLightbox(src: string) {
  * innerText is what the reader actually sees.
  */
 function CodeBlock({ children }: { children?: React.ReactNode }) {
+	const { t } = useTranslation();
 	const preRef = useRef<HTMLPreElement>(null);
 	const [copied, setCopied] = useState(false);
 
@@ -145,36 +147,31 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
 		// biome-ignore lint/performance/useDomNodeTextContent: textContent would copy hidden markup, not what is on screen.
 		const text = preRef.current?.innerText ?? "";
 		if (!text) return;
-		navigator.clipboard
-			.writeText(text)
-			.then(() => {
-				setCopied(true);
-				window.setTimeout(() => setCopied(false), 1500);
-			})
-			.catch(() => {
-				// clipboard unavailable (insecure context) — nothing useful to say
-			});
+		void copyText(text).then((ok) => {
+			if (!ok) return;
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 1500);
+		});
 	}, []);
 
+	// Wrapped, not scrolled sideways: on a phone the end of each line was out
+	// of sight, and a block is as often a draft to read and paste as it is code.
+	// The button is shown wherever there is no hover to reveal it.
 	return (
 		<div className="group relative my-3">
 			<pre
 				ref={preRef}
-				className="cv-code overflow-x-auto rounded-xl border border-cv-border bg-cv-surface px-3.5 py-3 font-mono text-[0.85em] leading-relaxed text-cv-text-secondary"
+				className="cv-code whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl border border-cv-border bg-cv-surface py-3 pl-3.5 pr-11 font-mono text-[0.85em] leading-relaxed text-cv-text-secondary"
 			>
 				{children}
 			</pre>
 			<button
 				type="button"
 				onClick={copy}
-				aria-label="Copy code"
-				className="absolute right-2 top-2 rounded-md border border-cv-border bg-cv-bg/80 p-1.5 text-cv-text-muted opacity-0 transition-opacity hover:text-cv-text focus:opacity-100 group-hover:opacity-100"
+				aria-label={copied ? t("conversation.codeCopied") : t("conversation.copyCode")}
+				className="absolute right-1.5 top-1.5 rounded-md border border-cv-border bg-cv-bg/80 p-2 text-cv-text-muted transition-opacity hover:text-cv-text focus:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
 			>
-				{copied ? (
-					<Check className="h-3.5 w-3.5" />
-				) : (
-					<Copy className="h-3.5 w-3.5" />
-				)}
+				{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
 			</button>
 		</div>
 	);

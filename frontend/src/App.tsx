@@ -38,7 +38,7 @@ import {
 import { storageKey } from "./utils/app-storage";
 import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
 import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
-import { fetchMainSettings } from "./hooks/useMainSettings";
+import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -219,7 +219,14 @@ export function App() {
 		completeOnboarding,
 		showSessionListOnboarding,
 		completeSessionListOnboarding,
+		showMainCardOnboarding,
+		completeMainCardOnboarding,
 	} = useOnboarding();
+	const mainOn = useSpacesAvailable();
+	// After the rest of the tour, never over it: two spotlights at once fight
+	// for the same touches.
+	const mainCardTour =
+		showMainCardOnboarding && mainOn && !showOnboarding && !showSessionListOnboarding;
 
 	// Keyboard control for onboarding. The layout registers it - a tablet's is
 	// FloatingKeyboard, a phone's is the InputBar inside the pane - so which one
@@ -826,6 +833,7 @@ export function App() {
 						onComplete={completeSessionListOnboarding}
 					/>
 				)}
+				{mainCardTour && <Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />}
 			</div>
 		) : null;
 
@@ -858,6 +866,9 @@ export function App() {
 					onComplete={completeOnboarding}
 					onStepAction={onboardingStepAction}
 				/>
+			)}
+			{mainCardTour && deviceType !== "mobile" && (
+				<Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />
 			)}
 		</>
 	);

@@ -13,6 +13,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, normalize, relative } from 'node:path';
 import { envVar } from '../../../shared/identity';
 import { atomicWriteFile, createMutationLock, ensureDataDir, getDataDir } from '../utils/storage';
+import { getAgentAvailability } from './agent-availability';
 import { expandHome } from '../utils/shell';
 
 export interface MainSettings {
@@ -31,13 +32,13 @@ export interface MainSettings {
 export const DEFAULT_MAIN_FOLDER = '~/main';
 
 /**
- * Hidden until it settles: only a server started with this set offers the
- * switch, and everything else behaves as if the setting were off.
+ * `0` hides the main altogether: no switch, and everything behaves as if the
+ * setting were off. For a server whose owner wants none of it on any device.
  */
 export const MAIN_ENV = envVar('MAIN');
 
 export function mainAvailable(): boolean {
-  return process.env[MAIN_ENV] === '1';
+  return process.env[MAIN_ENV] !== '0';
 }
 
 const FILE_NAME = 'main.json';
@@ -65,9 +66,18 @@ async function readMainSettings(): Promise<MainSettings> {
       enabledAt: typeof parsed.enabledAt === 'string' ? parsed.enabledAt : undefined,
       workspaceId: typeof parsed.workspaceId === 'string' ? parsed.workspaceId : undefined,
     };
-  } catch {
-    return { enabled: false, folder: DEFAULT_MAIN_FOLDER };
+  } catch (err) {
+    // Never set: on by default, the settings screen being where it is turned
+    // off. Not on a machine without Claude Code, though, where the main would
+    // be a workspace holding a shell and a failed start.
+    const missing = (err as NodeJS.ErrnoException).code === 'ENOENT';
+    return { enabled: missing && (await claudeInstalled()), folder: DEFAULT_MAIN_FOLDER };
   }
+}
+
+async function claudeInstalled(): Promise<boolean> {
+  const { agents } = await getAgentAvailability();
+  return agents.claude?.installed === true;
 }
 
 /** For tests that point the data directory somewhere else. */

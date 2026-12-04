@@ -491,7 +491,9 @@
       "tasks": "バックグラウンドで動いているタスクを見る・止める"
     },
     "backgroundRunning": "バックグラウンドで実行中: {{what}}",
-    "panelStopTask": "このタスクを止める"
+    "panelStopTask": "このタスクを止める",
+    "copyCode": "コードをコピー",
+    "codeCopied": "コピーしました"
   },
   "keyboard": {
     "title": "キーボード",
@@ -616,7 +618,9 @@
     "hookNotConfigured": "Hook通知が未設定です。Claude Code か Codex の hook に {{bin}} notify を追加すると、応答完了時と入力待ちのときに OS 通知を受け取れます。セッションのステータス表示（実行中／完了／入力待ち）は hook なしで動きます。",
     "hookNotConfiguredDismiss": "閉じる",
     "hookSetupAction": "設定する",
-    "hookSetupPrompt": "{{product}} の通知 hook を設定してください。必要なイベントは2つだけです: Stop（通知の本文）と PostToolUse（matcher: AskUserQuestion、質問元のツール名）。セッションのステータス表示（実行中／完了／入力待ち）は herdr から取得しているので hook は要りません。\nhook コマンド: {{command}}\n設定ファイルは Claude Code が ~/.claude/settings.json、Codex が ~/.codex/hooks.json で、どちらも同じ形式です（Codex は config.toml に書くと警告が出るため hooks.json を使ってください）:\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\n既存のファイルにマージしてください。既存の hooks エントリや他の設定は上書きせず、{{command}} を新しいエントリとして追加するか、既存の hooks 配列の末尾に追加します。\nPreToolUse と UserPromptSubmit は不要です（すでに登録されていても害はないので、そのままで構いません）。Grok Build は Claude の settings.json を読むため、追加の設定は要りません。"
+    "hookSetupPrompt": "{{product}} の通知 hook を設定してください。必要なイベントは2つだけです: Stop（通知の本文）と PostToolUse（matcher: AskUserQuestion、質問元のツール名）。セッションのステータス表示（実行中／完了／入力待ち）は herdr から取得しているので hook は要りません。\nhook コマンド: {{command}}\n設定ファイルは Claude Code が ~/.claude/settings.json、Codex が ~/.codex/hooks.json で、どちらも同じ形式です（Codex は config.toml に書くと警告が出るため hooks.json を使ってください）:\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\n既存のファイルにマージしてください。既存の hooks エントリや他の設定は上書きせず、{{command}} を新しいエントリとして追加するか、既存の hooks 配列の末尾に追加します。\nPreToolUse と UserPromptSubmit は不要です（すでに登録されていても害はないので、そのままで構いません）。Grok Build は Claude の settings.json を読むため、追加の設定は要りません。",
+    "mainCardTitle": "メイン",
+    "mainCardDescription": "いつでも戻ってくる会話です。ほかのワークスペースが返事を待っていたり作業を終えたりすると、ここでまとめて知らせます。頼めば小さなアプリ（スペース）も作ります。要らなければ設定画面でオフにできます。"
   },
   "remoteControl": {
     "active": "リモコンモード中",

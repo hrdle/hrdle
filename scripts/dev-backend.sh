@@ -23,6 +23,4 @@ PORT=$(cd "$ROOT" && bun -e 'const id = await Bun.file("identity.json").json();
 # staticRoot is resolved relative to the working directory, so the server has to
 # run from backend/ the way `bun run --filter backend dev` used to start it.
 cd "$ROOT/backend"
-# The main is offered only by dev servers until it settles.
-export HRDLE_MAIN="${HRDLE_MAIN:-1}"
 exec bun run --watch src/index.ts -p "$PORT" "$@"

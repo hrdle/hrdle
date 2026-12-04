@@ -60,7 +60,7 @@ export function SortableSessionItem({
 		<div
 			ref={setNodeRef}
 			style={style}
-			data-onboarding={index === 0 ? "session-item" : undefined}
+			data-onboarding={session.main ? "main-card" : index <= 1 ? "session-item" : undefined}
 		>
 			<div className="flex items-stretch">
 				{isDraggable && !session.main && (

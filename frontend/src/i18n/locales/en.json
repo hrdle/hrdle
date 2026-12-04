@@ -494,7 +494,9 @@
       "tasks": "See and stop the tasks running in the background"
     },
     "backgroundRunning": "Running in the background: {{what}}",
-    "panelStopTask": "Stop this task"
+    "panelStopTask": "Stop this task",
+    "copyCode": "Copy code",
+    "codeCopied": "Copied"
   },
   "keyboard": {
     "title": "Keyboard",
@@ -619,7 +621,9 @@
     "hookNotConfigured": "Hook notifications aren't set up. Add {{bin}} notify to your Claude Code or Codex hooks to get OS notifications when a response finishes or an agent needs input. Session status (running / done / waiting) works without hooks.",
     "hookNotConfiguredDismiss": "Dismiss",
     "hookSetupAction": "Setup",
-    "hookSetupPrompt": "Please set up {{product}}'s notification hooks. Only two events are needed: Stop (the notification text) and PostToolUse (matcher: AskUserQuestion, the name of the tool that asked). Session status (running / done / waiting for input) comes from herdr, so it needs no hook.\nHook command: {{command}}\nThe config file is ~/.claude/settings.json for Claude Code and ~/.codex/hooks.json for Codex; both take the same shape (use hooks.json for Codex — writing these into config.toml makes Codex warn):\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\nMerge this into the existing file. Do not overwrite other settings or existing hook entries — add {{command}} as a new entry, or append to the existing hooks array.\nPreToolUse and UserPromptSubmit are not needed (harmless if already registered — leave them alone). Grok Build reads Claude's settings.json, so it needs no separate config."
+    "hookSetupPrompt": "Please set up {{product}}'s notification hooks. Only two events are needed: Stop (the notification text) and PostToolUse (matcher: AskUserQuestion, the name of the tool that asked). Session status (running / done / waiting for input) comes from herdr, so it needs no hook.\nHook command: {{command}}\nThe config file is ~/.claude/settings.json for Claude Code and ~/.codex/hooks.json for Codex; both take the same shape (use hooks.json for Codex — writing these into config.toml makes Codex warn):\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\nMerge this into the existing file. Do not overwrite other settings or existing hook entries — add {{command}} as a new entry, or append to the existing hooks array.\nPreToolUse and UserPromptSubmit are not needed (harmless if already registered — leave them alone). Grok Build reads Claude's settings.json, so it needs no separate config.",
+    "mainCardTitle": "Main",
+    "mainCardDescription": "The conversation you always come back to. It tells you here when another workspace is waiting for you or has finished, and builds small apps (spaces) when you ask. If you don't want it, switch it off in Settings."
   },
   "remoteControl": {
     "active": "Remote control mode",
