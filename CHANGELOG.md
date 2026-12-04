@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- A Hermes clarify question shows in the chat as a question card and can be
+  answered from it, like Claude Code's picker. Hermes draws the panel in its
+  own CLI and writes the open question to no transcript until it is answered,
+  so it is read off the pane's screen. The reader is Hermes's own and does not
+  touch any other agent's.
+- A `clarify` call in the transcript shows as its question and numbered
+  choices, and its result as the answer that came back, instead of the raw
+  JSON of the tool's arguments and result.
+
 ## [0.3.263] - 2026-12-04
 
 ### Added
