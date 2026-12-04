@@ -24,7 +24,7 @@ Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdl
 ## What you get
 
 - **Start from anywhere** — pick a folder, an agent and a machine on your phone; the agent comes up ready for its first prompt.
-- **A chat for every agent** — questions and permission prompts become cards you tap. Send text, images and slash commands; stop it mid-turn.
+- **A chat for every agent** — questions and permission prompts become cards you tap. Send text, images and slash commands; stop it mid-turn. Codex is the exception: its prompts stay in the terminal, without cards.
 - **Know who needs you** — sessions grouped into waiting on you, done, working and idle. Notifications reach the phone, or the glasses.
 - **Hands-free on the G2** — read the conversation, answer by voice or ring, get one-line notes from the agent itself. Speech is transcribed on your own server.
 - **Several machines, one list** — servers on your tailnet are discovered and merged: sessions, history and usage together.
