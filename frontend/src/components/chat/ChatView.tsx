@@ -4,10 +4,11 @@ import type {
 	AgentSessionMissing,
 	AgentProvider,
 	ConversationMessage,
+	ToolResultImage,
 } from "../../../../shared/types";
 import { useAgentConversation } from "../../hooks/useAgentConversation";
 import type { ConversationStatus } from "../../utils/conversation-status";
-import { ConversationViewer } from "../ConversationViewer";
+import { ConversationViewer, type PendingPrompt } from "../ConversationViewer";
 import { ChatComposer } from "./ChatComposer";
 
 interface ChatViewProps {
@@ -38,6 +39,7 @@ interface ChatViewProps {
 
 interface SentPrompt {
 	text: string;
+	images: ToolResultImage[];
 	/** The conversation's last message when it was sent. */
 	afterId: string | undefined;
 	conversationId: string | null;
@@ -60,7 +62,7 @@ function hasArrived(sent: SentPrompt, messages: ConversationMessage[]): boolean 
 			(m) =>
 				m.role === "user" &&
 				!m.system &&
-				!!m.content &&
+				(!!m.content || !!m.images?.length) &&
 				!m.toolResult?.length,
 		);
 }
@@ -135,12 +137,12 @@ export function ChatView({
 		agentSessionId,
 		peerId,
 	});
-	const pendingPrompt = useMemo(
+	const pendingPrompt = useMemo<PendingPrompt | null>(
 		() =>
 			sent &&
 			sent.conversationId === conversationId &&
 			!hasArrived(sent, messages)
-				? sent.text
+				? { text: sent.text, images: sent.images }
 				: null,
 		[sent, conversationId, messages],
 	);
@@ -217,11 +219,12 @@ export function ChatView({
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}
-					onSent={(prompt) => {
+					onSent={(prompt, images) => {
 						setSent(
-							prompt.trim()
+							prompt.trim() || images.length > 0
 								? {
 										text: prompt,
+										images,
 										afterId: messages[messages.length - 1]?.id,
 										conversationId,
 									}

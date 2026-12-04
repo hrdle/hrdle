@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { ToolResultImage } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
 import { loadInputHistory, pushInputHistory } from "../../utils/input-history";
 import { uploadImage } from "../../utils/upload-image";
@@ -23,8 +24,11 @@ import { usePaneQuestion } from "./usePaneQuestion";
 interface Attachment {
 	key: string;
 	previewUrl: string;
+	mediaType: string;
 	/** Where the upload landed, on the machine the pane is on. */
 	path?: string;
+	/** The upload's name under `/api/images` on that machine. */
+	filename?: string;
 	error?: string;
 }
 
@@ -57,7 +61,7 @@ interface ChatComposerProps {
 	 */
 	stopCommand?: string;
 	/** A prompt went in, as written: the view shows it and follows to its end. */
-	onSent?: (prompt: string) => void;
+	onSent?: (prompt: string, images: ToolResultImage[]) => void;
 	/** Text to add to what is being written, from outside the composer. */
 	insert?: { text: string; id: number } | null;
 	/** Said once the text is in, so it is not added again on a remount. */
@@ -181,14 +185,14 @@ export function ChatComposer({
 			const key = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 			setAttachments((prev) => [
 				...prev,
-				{ key, previewUrl: URL.createObjectURL(file) },
+				{ key, previewUrl: URL.createObjectURL(file), mediaType: file.type },
 			]);
 			void uploadImage(file, peerId).then((result) => {
 				setAttachments((prev) =>
 					prev.map((a) =>
 						a.key === key
 							? result.ok
-								? { ...a, path: result.path }
+								? { ...a, path: result.path, filename: result.filename }
 								: { ...a, error: result.error ?? "upload failed" }
 							: a,
 					),
@@ -349,7 +353,14 @@ export function ChatComposer({
 				throw new Error(data.error || `status ${res.status}`);
 			}
 			if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
-			onSent?.(prompt);
+			onSent?.(
+				prompt,
+				attachments.flatMap((a) =>
+					a.path && a.filename
+						? [{ mediaType: a.mediaType, filename: a.filename }]
+						: [],
+				),
+			);
 			// Claude Code's `/usage`, `/model` and the like answer with a panel on
 			// the screen rather than in the transcript. That panel is Claude's
 			// drawing; another agent's screen has nothing it would recognise.

@@ -37,10 +37,12 @@ import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
 import type {
 	ConversationMessage,
+	ToolResultImage,
 	ToolResultInfo,
 	ToolUseInfo,
 } from "../../../shared/types";
 import { toolImageSrc } from "../utils/tool-image-src";
+import { withoutImagePlaceholders } from "../utils/image-placeholders";
 import { markdownPlugins } from "../utils/markdown-plugins";
 import { prepareMath } from "../utils/math-content";
 import { TMP_PATHS } from "../../../shared/identity";
@@ -836,7 +838,11 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 		const orphanResults = (msg.toolResult ?? []).filter(
 			(r) => !callIds.has(r.toolUseId),
 		);
-		const hasBody = !!msg.content || !!msg.thinking || calls.length > 0;
+		const hasBody =
+			!!msg.content ||
+			!!msg.thinking ||
+			calls.length > 0 ||
+			!!msg.images?.length;
 		if (!hasBody && orphanResults.length === 0) continue;
 		rows.push({
 			msg,
@@ -847,6 +853,40 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 		prevRole = msg.role;
 	}
 	return rows;
+}
+
+/** Images the person attached, above their words as the Claude app puts them. */
+function AttachedImages({ images }: { images: ToolResultImage[] }) {
+	const imagePeerId = useContext(ImagePeerContext);
+	return (
+		<div className="flex max-w-[85%] flex-wrap justify-end gap-2">
+			{images.map((img, i) => {
+				const src = toolImageSrc(img, imagePeerId, API_BASE);
+				if (!src) return null;
+				return (
+					<img
+						// biome-ignore lint/suspicious/noArrayIndexKey: images array is render-only, order-stable
+						key={i}
+						src={src}
+						alt="Attached"
+						onClick={(e) => {
+							e.preventDefault();
+							e.stopPropagation();
+							openLightbox(src);
+						}}
+						onTouchEnd={(e) => {
+							e.preventDefault();
+							e.stopPropagation();
+							openLightbox(src);
+						}}
+						className="max-h-48 max-w-[240px] cursor-zoom-in rounded-xl border border-cv-border object-cover"
+						loading="lazy"
+						draggable={false}
+					/>
+				);
+			})}
+		</div>
+	);
 }
 
 const MessageRow = memo(function MessageRow({
@@ -871,14 +911,18 @@ const MessageRow = memo(function MessageRow({
 		}
 		// The user's own turn: a bubble on the right, the one place in the view
 		// where text is not the full column width.
+		const words = msg.images?.length
+			? withoutImagePlaceholders(msg.content)
+			: msg.content;
 		return (
 			<div
 				className={`flex flex-col items-end gap-1${row.pending ? " opacity-60" : ""}`}
 				data-testid={row.pending ? "chat-pending-prompt" : undefined}
 			>
-				{msg.content && (
+				{!!msg.images?.length && <AttachedImages images={msg.images} />}
+				{words && (
 					<div className="max-w-[85%] rounded-2xl bg-cv-bubble px-4 py-2.5 text-cv-text">
-						<Markdown content={msg.content} />
+						<Markdown content={words} />
 					</div>
 				)}
 				{orphans.length > 0 && <div className="w-full">{orphans}</div>}
@@ -915,6 +959,12 @@ const MessageRow = memo(function MessageRow({
 // Viewer
 // =============================================================================
 
+export interface PendingPrompt {
+	text: string;
+	/** The uploads that went with it, shown until the transcript's copies arrive. */
+	images?: ToolResultImage[];
+}
+
 interface ConversationViewerProps {
 	title: string;
 	subtitle?: string;
@@ -945,10 +995,10 @@ interface ConversationViewerProps {
 	 * A prompt sent from the composer that the transcript does not hold yet,
 	 * shown as the last turn until it does. A slash command is written only
 	 * once it has run - `/compact` a minute later, `/model` once its panel
-	 * closes - and a prompt sent mid-turn only once it is dequeued, so without
-	 * this the view shows nothing for what was just sent.
+	 * closes - and a prompt sent mid-turn only once the agent takes it in, so
+	 * without this the view shows nothing for what was just sent.
 	 */
-	pendingPrompt?: string | null;
+	pendingPrompt?: PendingPrompt | null;
 	isActive?: boolean; // Whether the session is actively running
 	onRefresh?: () => void; // Callback to refresh conversation
 	inline?: boolean; // If true, render inline instead of fullscreen modal
@@ -987,7 +1037,11 @@ export function ConversationViewer({
 		if (!pendingPrompt) return built;
 		const last = built[built.length - 1];
 		built.push({
-			msg: { role: "user", content: pendingPrompt },
+			msg: {
+				role: "user",
+				content: pendingPrompt.text,
+				images: pendingPrompt.images,
+			},
 			results: [],
 			orphanResults: [],
 			showSpeaker: last?.msg.role !== "user",

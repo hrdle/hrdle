@@ -16,14 +16,29 @@ import { taskNotificationText } from './task-notification';
 import { stripAnsi } from './pane-state';
 
 /**
- * Some local commands (`/model` closed without a change, `/clear`) are written
- * as `system` records with the text at the top level rather than as a user
- * turn. They are the person's own commands all the same.
+ * Two shapes of the person's own words that are not written as a user turn:
+ *
+ * - Some local commands (`/model` closed without a change, `/clear`) are
+ *   `system` records with the text at the top level.
+ * - A message sent while a turn is running is an `attachment` record
+ *   (`queued_command`) holding what was typed in `prompt`, a string or content
+ *   blocks when images came with it. Its `rendered` copy is a system reminder
+ *   addressed to the agent. Background task notifications travel the same
+ *   way with another `commandMode`, and are not anyone's words.
  */
 // biome-ignore lint/suspicious/noExplicitAny: a transcript line is untyped JSON
 function asConversationEntry(entry: any): any {
   if (entry?.type === 'system' && entry.subtype === 'local_command' && typeof entry.content === 'string') {
     return { ...entry, type: 'user', message: { role: 'user', content: entry.content } };
+  }
+  const queued = entry?.type === 'attachment' ? entry.attachment : null;
+  if (
+    queued?.type === 'queued_command' &&
+    queued.commandMode === 'prompt' &&
+    (queued.origin === undefined || queued.origin?.kind === 'human') &&
+    (typeof queued.prompt === 'string' || Array.isArray(queued.prompt))
+  ) {
+    return { ...entry, type: 'user', message: { role: 'user', content: queued.prompt } };
   }
   return entry;
 }
@@ -129,6 +144,7 @@ export function createConversationLineParser(): (line: string) => ConversationMe
       let thinking: string | undefined;
       const toolUse: Array<{ id: string; name: string; input: Record<string, unknown> }> = [];
       const toolResult: Array<{ toolUseId: string; toolName?: string; output: string; isError?: boolean }> = [];
+      const images: ToolResultImage[] = [];
 
       // Extract content from message
       if (typeof entry.message === 'string') {
@@ -146,6 +162,8 @@ export function createConversationLineParser(): (line: string) => ConversationMe
               textParts.push(block.text);
             } else if (block.type === 'thinking') {
               thinkingParts.push(block.thinking);
+            } else if (block.type === 'image' && role === 'user' && block.source?.type === 'base64') {
+              images.push({ mediaType: block.source.media_type, data: block.source.data });
             } else if (block.type === 'tool_use') {
               // Store tool name for later reference
               toolNameMap.set(block.id, block.name);
@@ -198,7 +216,7 @@ export function createConversationLineParser(): (line: string) => ConversationMe
       }
 
       // Skip messages with no meaningful content
-      const hasContent = content || thinking || toolUse.length > 0 || toolResult.length > 0;
+      const hasContent = content || thinking || toolUse.length > 0 || toolResult.length > 0 || images.length > 0;
       if (!hasContent) return null;
 
       // Skip internal meta messages
@@ -265,6 +283,7 @@ export function createConversationLineParser(): (line: string) => ConversationMe
         thinking,
         toolUse: toolUse.length > 0 ? toolUse : undefined,
         toolResult: toolResult.length > 0 ? toolResult : undefined,
+        ...(images.length > 0 ? { images } : {}),
       };
     } catch {
       return null;

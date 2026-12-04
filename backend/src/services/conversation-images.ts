@@ -4,8 +4,8 @@ import { TMP_PATHS } from '../../../shared/identity';
 import type { ConversationMessage, ToolResultImage } from '../../../shared/types';
 
 /**
- * Images a tool returned, moved out of the conversation and into files served
- * from `/api/images`.
+ * Images a tool returned or the person attached, moved out of the conversation
+ * and into files served from `/api/images`.
  *
  * A transcript keeps every image an agent looked at as base64, and the chat
  * sends the whole conversation in one WebSocket message on every subscribe and
@@ -48,12 +48,18 @@ function externalize(image: ToolResultImage, dir: string): ToolResultImage {
 
 export function externalizeImages(messages: ConversationMessage[], dir: string = TMP_PATHS.imagesDir): ConversationMessage[] {
   return messages.map((message) => {
-    if (!message.toolResult?.some((r) => r.images?.length)) return message;
+    const inResults = message.toolResult?.some((r) => r.images?.length);
+    if (!inResults && !message.images?.length) return message;
     return {
       ...message,
-      toolResult: message.toolResult.map((result) =>
-        result.images?.length ? { ...result, images: result.images.map((image) => externalize(image, dir)) } : result,
-      ),
+      ...(message.images?.length ? { images: message.images.map((image) => externalize(image, dir)) } : {}),
+      ...(inResults && message.toolResult
+        ? {
+            toolResult: message.toolResult.map((result) =>
+              result.images?.length ? { ...result, images: result.images.map((image) => externalize(image, dir)) } : result,
+            ),
+          }
+        : {}),
     };
   });
 }

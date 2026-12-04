@@ -46,6 +46,16 @@ describe('externalizeImages', () => {
     expect(result.toolResult?.[0].images?.[0]).toEqual({ mediaType: 'image/svg+xml', data: png });
   });
 
+  it('writes an image the person attached the same way', async () => {
+    const [message] = externalizeImages([{ role: 'user', content: 'this one', images: [{ mediaType: 'image/jpeg', data: png }] }], dir);
+    const image = message.images?.[0];
+
+    expect(image?.data).toBeUndefined();
+    expect(image?.filename).toMatch(/^tool-[0-9a-f]{40}\.jpg$/);
+    expect(message.toolResult).toBeUndefined();
+    expect((await readFile(join(dir, image?.filename ?? ''))).toString()).toBe('not really a png');
+  });
+
   it('leaves messages without images as they were', () => {
     const messages: ConversationMessage[] = [{ role: 'user', content: 'hi' }];
 
