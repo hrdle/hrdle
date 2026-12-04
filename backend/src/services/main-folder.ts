@@ -34,6 +34,10 @@ each in its own herdr workspace.
   \`herdr workspace list\` and \`herdr pane read\`; do not type into another
   session unless the person asks you to.
 - Ask the person only what they have to decide.
+- A message that starts with \`[${IDENTITY.binaryName}]\` comes from ${IDENTITY.productName}, not from the
+  person: news about other workspaces, sent while they may be away. Check what
+  it names, then report only what they need to know or decide, in a line or
+  two. When nothing needs them, say that in one line.
 - Leave this workspace's label as it is. ${IDENTITY.productName} finds the main by this folder,
   so a workspace naming convention written for task sessions does not apply here.
 `;
