@@ -38,6 +38,8 @@ import {
 	DEFAULT_FONT_SIZE,
 	matchDesktopShortcut,
 } from "../utils/desktop-shortcuts";
+import { sessionTitle } from "../utils/main-session";
+import { OPEN_MAIN_EVENT } from "../utils/main-open";
 
 const DESKTOP_STATE_KEY = storageKey("desktop-state");
 interface OpenSession {
@@ -51,6 +53,7 @@ interface OpenSession {
 	panes?: PaneInfo[];
 	// Multi-server: peer this session belongs to. Unset = local Hub.
 	peerId?: string;
+	main?: boolean;
 }
 
 interface DesktopState {
@@ -171,6 +174,7 @@ export function DesktopLayout({
 								state: apiSession.state,
 								indicatorState: apiSession.indicatorState,
 								activity: apiSession.activity,
+								main: apiSession.main,
 							}
 						: {
 								id: apiSession.id,
@@ -219,6 +223,13 @@ export function DesktopLayout({
 		});
 	}, []);
 	const [showSessionModal, setShowSessionModal] = useState(false);
+	// Turning the main on from the settings panel inside the session modal
+	// opens the main, which the modal would otherwise keep covering.
+	useEffect(() => {
+		const close = () => setShowSessionModal(false);
+		window.addEventListener(OPEN_MAIN_EVENT, close);
+		return () => window.removeEventListener(OPEN_MAIN_EVENT, close);
+	}, []);
 	const [showDashboard, setShowDashboard] = useState(false);
 
 	// Which panes are showing a transcript rather than a terminal. The panes own
@@ -1588,7 +1599,7 @@ export function DesktopLayout({
 									}`}
 								/>
 								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
-									{activeSession?.name || "Hrdle"}
+									{activeSession ? sessionTitle(activeSession, t) : "Hrdle"}
 								</span>
 								<ChevronDown className="w-3 h-3 text-th-text-muted" />
 							</button>
@@ -1708,7 +1719,7 @@ export function DesktopLayout({
 					onShowSessions={() => {
 						controlModeContext.onShowSessions?.();
 					}}
-					sessionName={activeSession?.name}
+					sessionName={activeSession ? sessionTitle(activeSession, t) : undefined}
 					sessionStatus={activeSession?.state}
 					onShowConversation={
 						activeChatPane
@@ -1723,7 +1734,7 @@ export function DesktopLayout({
 								!!s.currentPath &&
 								s.currentPath !== dir,
 						)
-						.map((s) => ({ name: s.name, path: s.currentPath as string }))}
+						.map((s) => ({ name: sessionTitle(s, t), path: s.currentPath as string }))}
 				/>
 			))}
 

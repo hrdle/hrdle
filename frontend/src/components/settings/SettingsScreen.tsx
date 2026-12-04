@@ -1,5 +1,4 @@
 import { Settings as SettingsIcon, X } from "lucide-react";
-import type { ReactNode } from "react";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
@@ -7,32 +6,13 @@ import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { storageKey } from "../../utils/app-storage";
 import { nukeClientCache } from "../../utils/nuke-cache";
+import { MainSection } from "./MainSection";
+import { Group, Row } from "./parts";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
 const ONBOARDING_KEY = storageKey("onboarding-completed");
 const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed");
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-	return (
-		<section className="space-y-1.5">
-			<h2 className="px-1 text-xs font-medium text-th-text-muted">{title}</h2>
-			<div className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim bg-th-surface">
-				{children}
-			</div>
-		</section>
-	);
-}
-
-/** A setting's name on the left, its control on the right; wraps on a phone. */
-function Row({ label, children }: { label: string; children: ReactNode }) {
-	return (
-		<div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
-			<span className="text-sm text-th-text">{label}</span>
-			<div className="ml-auto">{children}</div>
-		</div>
-	);
-}
 
 function Segmented<T extends string | number>({
 	label,
@@ -131,6 +111,8 @@ function SettingsContent() {
 
 	return (
 		<div className="mx-auto max-w-lg space-y-6 px-4 py-5">
+			<MainSection />
+
 			<Group title={t("settings.appearance")}>
 				<Row label={t("settings.theme")}>
 					<Segmented

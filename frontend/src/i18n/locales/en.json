@@ -641,5 +641,23 @@
     "about": "Version",
     "serverVersion": "Server",
     "pageVersion": "This page"
+  },
+  "main": {
+    "name": "Main",
+    "section": "Main",
+    "switchLabel": "Main",
+    "switchHint": "Make one workspace your main and keep it at the top of the workspace list. Shared by every device",
+    "folder": "Folder",
+    "agent": "Agent",
+    "agentClaude": "Claude Code",
+    "offNote": "Turning it off makes the main an ordinary workspace again. The folder {{folder}} stays as it is.",
+    "enableTitle": "Turn on the main",
+    "folderHint": "Created if missing. Spaces (spaces/) and memory (CLAUDE.md) collect here. An existing folder works too.",
+    "enable": "Turn on",
+    "cancel": "Cancel",
+    "enabling": "Preparing…",
+    "invalidFolder": "Choose a folder inside your home directory (not the home directory itself)",
+    "failed": "Could not prepare the main: {{message}}",
+    "pinned": "Pinned"
   }
 }

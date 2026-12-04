@@ -1022,7 +1022,28 @@ export interface DashboardResponse {
   stale?: boolean;
 }
 
+/**
+ * `GET/PUT /api/main`. `available: false` is a server that does not offer the
+ * main at all, and the settings screen shows nothing for it.
+ */
+export type MainSettingsResponse =
+  | { available: false }
+  | {
+      available: true;
+      enabled: boolean;
+      /** As typed (`~/main`). */
+      folder: string;
+      defaultFolder: string;
+      /** Fixed for now; shown, not chosen. */
+      agent: 'claude';
+      /** When it was last switched on. A device opens the main on its first load after this. */
+      enabledAt?: string;
+      workspaceId?: string;
+    };
+
 export interface ExtendedSessionResponse extends SessionResponse {
+  /** This workspace is the main: kept first in the list and shown under its own name. */
+  main?: boolean;
   indicatorState?: IndicatorState;
   /** Some pane of this workspace is `unseen` (see `PaneInfo.unseen`). */
   unseen?: boolean;

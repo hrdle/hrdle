@@ -32,6 +32,18 @@ import type { ControlModeConfig } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
+import { sessionTitle } from "../utils/main-session";
+
+/** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
+function readConversationMode(key: string | null, isMain: boolean): boolean {
+	if (!key) return false;
+	try {
+		const stored = localStorage.getItem(key);
+		return stored === null ? isMain : stored === "1";
+	} catch {
+		return false;
+	}
+}
 
 /**
  * A pane-header control on a touch viewport.
@@ -81,6 +93,7 @@ interface ExtendedSession {
 	// herdr workspace is focused, so it cannot stand in for this.
 	indicatorState?: IndicatorState;
 	activity?: { tool: string; target?: string };
+	main?: boolean;
 }
 
 // Control mode context passed through the pane tree
@@ -276,14 +289,12 @@ function TerminalPane({
 		sessionKey && activeTmuxPane
 			? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.paneId}`)
 			: null;
-	const [showConversation, setShowConversationState] = useState<boolean>(() => {
-		if (!conversationModeKey) return false;
-		try {
-			return localStorage.getItem(conversationModeKey) === "1";
-		} catch {
-			return false;
-		}
-	});
+	// The main opens on its chat until someone chooses the terminal there, so
+	// a choice is stored either way rather than only when it is "chat".
+	const isMain = !!session?.main;
+	const [showConversation, setShowConversationState] = useState<boolean>(() =>
+		readConversationMode(conversationModeKey, isMain),
+	);
 	const setShowConversation = useCallback<
 		React.Dispatch<React.SetStateAction<boolean>>
 	>(
@@ -295,8 +306,7 @@ function TerminalPane({
 						: next;
 				if (conversationModeKey) {
 					try {
-						if (value) localStorage.setItem(conversationModeKey, "1");
-						else localStorage.removeItem(conversationModeKey);
+						localStorage.setItem(conversationModeKey, value ? "1" : "0");
 					} catch {
 						/* ignore */
 					}
@@ -380,16 +390,8 @@ function TerminalPane({
 	// picks a different session in this pane. Initial mount already hydrated
 	// from localStorage via useState, so this is a no-op then.
 	useEffect(() => {
-		if (!conversationModeKey) {
-			setShowConversationState(false);
-			return;
-		}
-		try {
-			setShowConversationState(localStorage.getItem(conversationModeKey) === "1");
-		} catch {
-			setShowConversationState(false);
-		}
-	}, [conversationModeKey]);
+		setShowConversationState(readConversationMode(conversationModeKey, isMain));
+	}, [conversationModeKey, isMain]);
 
 	// Fall back to terminal view only if pane data has loaded AND no agent is
 	// running on the active pane. Without the loaded check, the very first
@@ -407,15 +409,10 @@ function TerminalPane({
 	const panesLoaded = !!session?.panes;
 	useEffect(() => {
 		if (!panesLoaded || !conversationModeKey) return;
-		try {
-			setShowConversationState(
-				conversationAvailable &&
-					localStorage.getItem(conversationModeKey) === "1",
-			);
-		} catch {
-			/* ignore */
-		}
-	}, [conversationAvailable, panesLoaded, conversationModeKey]);
+		setShowConversationState(
+			conversationAvailable && readConversationMode(conversationModeKey, isMain),
+		);
+	}, [conversationAvailable, panesLoaded, conversationModeKey, isMain]);
 
 	const handleToggleConversation = useCallback(() => {
 		setShowConversation((prev) => !prev);
@@ -472,7 +469,7 @@ function TerminalPane({
 					}`}
 				/>
 				<span className="text-[13px] font-medium text-th-text truncate min-w-0">
-					{session?.name || "-"}
+					{session ? sessionTitle(session, t) : "-"}
 				</span>
 				<ChevronDown className="w-3 h-3 text-th-text-muted shrink-0" />
 			</button>
@@ -521,7 +518,7 @@ function TerminalPane({
 					<div className="flex-1 min-w-0">
 						<div className="flex items-center gap-2">
 							<h2 className="text-[13px] font-medium text-cv-text truncate">
-								{session?.name || "Conversation"}
+								{session ? sessionTitle(session, t) : "Conversation"}
 							</h2>
 							{session?.indicatorState === "processing" && (
 								<span className="inline-flex items-center gap-1 text-[10px] text-cv-accent bg-cv-surface px-1.5 py-0.5 rounded shrink-0">
@@ -544,7 +541,7 @@ function TerminalPane({
 				<div className="flex-1 min-h-0">
 					<ChatView
 						sessionId={sessionTarget.id}
-						title={session?.name}
+						title={session ? sessionTitle(session, t) : undefined}
 						subtitle={
 							session?.currentPath
 								? toHomeShortPath(session.currentPath)
@@ -870,7 +867,7 @@ function TerminalPane({
 					<ChatView
 						sessionId={sessionTarget.id}
 						title={t("conversation.history")}
-						subtitle={session?.name}
+						subtitle={session ? sessionTitle(session, t) : undefined}
 						agent={activeTmuxPane?.agent}
 						agentSessionId={activeTmuxPane?.agentSessionId}
 						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
@@ -971,7 +968,7 @@ function SessionSelector({ sessions, onSelect }: SessionSelectorProps) {
 						onClick={() => onSelect(session)}
 						className="w-full text-left px-3 py-2 bg-th-surface hover:bg-th-surface-hover rounded text-th-text text-sm transition-colors"
 					>
-						<div className="font-medium truncate">{session.name}</div>
+						<div className="font-medium truncate">{sessionTitle(session, t)}</div>
 						{session.currentPath && (
 							<div className="text-xs text-th-text-secondary truncate">
 								{toHomeShortPath(session.currentPath)}

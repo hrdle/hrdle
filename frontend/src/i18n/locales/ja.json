@@ -638,5 +638,23 @@
     "about": "バージョン",
     "serverVersion": "サーバー",
     "pageVersion": "この画面"
+  },
+  "main": {
+    "name": "メイン",
+    "section": "メイン",
+    "switchLabel": "メイン",
+    "switchHint": "ワークスペースを 1 つ「メイン」にして、ワークスペース一覧の先頭に置く。すべての端末で共通",
+    "folder": "フォルダ",
+    "agent": "エージェント",
+    "agentClaude": "Claude Code",
+    "offNote": "切ると、メインは普通のワークスペースに戻ります。フォルダ {{folder}} はそのまま残ります。",
+    "enableTitle": "メインを有効にする",
+    "folderHint": "無ければ作ります。スペース（spaces/）と記憶（CLAUDE.md）はここに溜まります。既存のフォルダも選べます。",
+    "enable": "有効にする",
+    "cancel": "やめる",
+    "enabling": "用意しています…",
+    "invalidFolder": "ホームの中のフォルダを指定してください（ホームそのものは指定できません）",
+    "failed": "メインを用意できませんでした: {{message}}",
+    "pinned": "先頭に固定"
   }
 }

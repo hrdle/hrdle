@@ -13,9 +13,11 @@ import { peers } from './routes/peers';
 import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { migrateSessionIds } from './services/session-id-migration';
 import { startPaneStatusClock } from './services/pane-status-since';
+import { ensureMain } from './services/main-workspace';
 import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
 import { herdr } from './routes/herdr';
 import { agents } from './routes/agents';
+import { main } from './routes/main';
 import { glasses } from './routes/glasses';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -237,6 +239,7 @@ app.route('/api/notify', notify);
 app.route('/api/peers', peers);
 app.route('/api/herdr', herdr);
 app.route('/api/agents', agents);
+app.route('/api/main', main);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
@@ -386,6 +389,11 @@ console.log(`herdr ${herdrPong.version ?? '?'} (protocol ${herdrPong.protocol ??
 // awaited: nothing about serving depends on it.
 void migrateSessionIds();
 startPaneStatusClock();
+// The main's workspace may have been closed while the server was down, and its
+// managed files may be from an older release.
+ensureMain({ startIfIdle: true, prepareFolder: true }).catch((err) => {
+  console.warn('[main] could not prepare the main workspace:', err);
+});
 scheduleUpdateJobReregistration();
 if (herdrPong.protocol !== undefined && herdrPong.protocol !== HERDR_TESTED_PROTOCOL) {
   console.warn(

@@ -19,7 +19,8 @@ const SRC = join(import.meta.dir, "..", "..");
  * Neutrals that mean the same thing in both themes. A photo is viewed on black
  * whatever the page around it is, a control drawn over a picture has to read
  * against the picture, a preview of an HTML page is that page on its own white,
- * and a model's legend color names the model.
+ * a model's legend color names the model, and a switch's knob reads against
+ * its own track.
  */
 const FIXED: Record<string, string[]> = {
 	"components/ConversationViewer.tsx": ["bg-black/90", "bg-black/50", "hover:bg-black/70", "text-white"],
@@ -28,6 +29,7 @@ const FIXED: Record<string, string[]> = {
 	"components/dashboard/ModelUsageChart.tsx": ["bg-slate", "bg-zinc"],
 	"components/files/HtmlViewer.tsx": ["bg-white"],
 	"components/files/ViewerSettingsMenu.tsx": ["after:bg-white"],
+	"components/settings/MainSection.tsx": ["bg-white"],
 };
 
 const NEUTRAL =

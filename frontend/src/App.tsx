@@ -35,6 +35,8 @@ import {
 	type NotificationTarget,
 } from "./utils/notificationNavigation";
 import { storageKey } from "./utils/app-storage";
+import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
+import { fetchMainSettings } from "./hooks/useMainSettings";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -115,6 +117,7 @@ interface OpenSession {
 	activity?: { tool: string; target?: string };
 	// Multi-server: the peer this session lives on. Unset = local Hub.
 	peerId?: string;
+	main?: boolean;
 }
 
 function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
@@ -134,6 +137,7 @@ function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
 		indicatorState: s.indicatorState,
 		activity: s.activity,
 		peerId: s.peerId,
+		main: s.main,
 	};
 }
 
@@ -313,6 +317,7 @@ export function App() {
 					state: apiSession.state,
 					indicatorState: apiSession.indicatorState,
 					activity: apiSession.activity,
+					main: apiSession.main,
 				};
 				// Skip update if nothing actually changed (avoid extra renders)
 				if (
@@ -324,7 +329,8 @@ export function App() {
 					next.agentSessionId === session.agentSessionId &&
 					next.panes === session.panes &&
 					next.state === session.state &&
-					next.indicatorState === session.indicatorState
+					next.indicatorState === session.indicatorState &&
+					next.main === session.main
 				) {
 					return session;
 				}
@@ -403,7 +409,27 @@ export function App() {
 					.filter((s): s is ExtendedSessionResponse => !!s)
 					.map(apiToOpenSession);
 
-				if (sessionsToOpen.length > 0) {
+				// The first load after the main was switched on opens it, once per
+				// device; every other load restores what was open, as before.
+				const main = await fetchMainSettings();
+				const mainSession =
+					main?.available && main.enabled && mainOpenPending(main.enabledAt)
+						? allSessions.find((s) => s.main)
+						: undefined;
+				if (mainSession && !notificationNavigationHandledRef.current) {
+					markMainOpened(main?.available ? main.enabledAt : undefined);
+					const opened = apiToOpenSession(mainSession);
+					const key = sessionKeyOf(opened);
+					setOpenSessions([
+						opened,
+						...sessionsToOpen.filter((s) => sessionKeyOf(s) !== key),
+					]);
+					setActiveSessionKey(key);
+					setDesktopSessionSwitchRequest({
+						sessionKey: key,
+						requestId: ++notificationRequestIdRef.current,
+					});
+				} else if (sessionsToOpen.length > 0) {
 					if (!notificationNavigationHandledRef.current) {
 						setOpenSessions(sessionsToOpen);
 					}
@@ -660,6 +686,34 @@ export function App() {
 		});
 		setShowSessionList(false);
 	}, [apiSessions, openSessions, pendingNotificationTarget]);
+
+	// Switching the main on from the settings screen opens it on this device
+	// right away. The list push that carries it may not have arrived yet, so
+	// an entry is made up from the id until it does.
+	useEffect(() => {
+		const onOpenMain = (event: Event) => {
+			const { workspaceId } = (event as CustomEvent<OpenMainDetail>).detail;
+			const listed = apiSessions.find((s) => s.main && s.id === workspaceId);
+			const opened: OpenSession = listed
+				? apiToOpenSession(listed)
+				: { id: workspaceId, name: "main", state: "idle", main: true };
+			const key = sessionKeyOf(opened);
+			setOpenSessions((previous) =>
+				previous.some((session) => sessionKeyOf(session) === key)
+					? previous
+					: [...previous, opened],
+			);
+			setActiveSessionKey(key);
+			setDesktopSessionSwitchRequest({
+				sessionKey: key,
+				requestId: ++notificationRequestIdRef.current,
+			});
+			setListSettingsOpen(false);
+			setShowSessionList(false);
+		};
+		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
+		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);
+	}, [apiSessions]);
 
 	// Diagnostic: log render state for debugging black screen issues
 	useEffect(() => {

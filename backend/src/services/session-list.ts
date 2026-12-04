@@ -18,6 +18,7 @@ import { threadSessionIdsOf, withThreadUsage, type AgentThread, type AgentThread
 import { getAllSessionMetadata, getLastKnownSessions, saveLastKnownSessions, type LastKnownSession } from './session-metadata';
 import { computeSessionMetrics } from './session-metrics';
 import { claudeActivity } from './agent-activity';
+import { mainWorkspaceIdIn } from './main-workspace';
 import { getIndicatorOverride } from '../routes/notify';
 
 export const herdrService = new HerdrService();
@@ -203,6 +204,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       ]),
   );
   const sessionMetadata = await getAllSessionMetadata();
+  const mainId = await mainWorkspaceIdIn(herdrSessions);
 
   // Enrich thread-based agents by the exact native session ids from herdr.
   // A missing integration means no id and therefore no active conversation;
@@ -317,6 +319,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     return {
       id: s.id,
       name: s.name,
+      main: s.id === mainId ? true : undefined,
       instanceId: s.instanceId,
       createdAt: s.createdAt,
       lastAccessedAt: s.createdAt,
@@ -456,6 +459,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     results.push({
       id: lost.id,
       name: lost.name,
+      main: undefined,
       instanceId: undefined,
       createdAt: '',
       lastAccessedAt: '',

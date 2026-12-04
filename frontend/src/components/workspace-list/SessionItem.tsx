@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowRight, ExternalLink, GripVertical, Play, Plus, X } from "lucide-react";
+import { ArrowRight, ExternalLink, GripVertical, Pin, Play, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type TabInfo } from "../../../../shared/types";
@@ -9,6 +9,7 @@ import { openClaudeAppSession } from "../../utils/claude-app";
 import { sessionAccent } from "../../utils/session-colors";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
 import { toHomeShortPath } from "../../utils/path";
+import { sessionTitle } from "../../utils/main-session";
 import { storageKey } from "../../utils/app-storage";
 import {
 	CollapsedWorkspaceSummary,
@@ -45,7 +46,7 @@ export function SortableSessionItem({
 		isDragging,
 	} = useSortable({
 		id: sessionCompositeKey(session),
-		disabled: !isDraggable,
+		disabled: !isDraggable || !!session.main,
 	});
 
 	const style = {
@@ -62,7 +63,7 @@ export function SortableSessionItem({
 			data-onboarding={index === 0 ? "session-item" : undefined}
 		>
 			<div className="flex items-stretch">
-				{isDraggable && (
+				{isDraggable && !session.main && (
 					<button
 						type="button"
 						className="flex items-center px-1 text-th-text-faint hover:text-th-text-secondary touch-none cursor-grab active:cursor-grabbing"
@@ -265,8 +266,7 @@ function SessionItem({
 						: t("session.waitingPermission");
 	const shortPath = toHomeShortPath(extSession.currentPath);
 
-	// Use customTitle if set, otherwise use session name
-	const displayTitle = session.customTitle ? session.customTitle : session.name;
+	const displayTitle = sessionTitle(session, t);
 
 	// Show resume button only when no agent is currently running and we have a
 	// conversation id we can resume from (Claude → ccSessionId, Codex → agentSessionId).
@@ -397,6 +397,12 @@ function SessionItem({
 					>
 						{displayTitle}
 					</h3>
+					{session.main && (
+						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-th-tint/[0.06] text-th-text-secondary">
+							<Pin className="w-3 h-3" aria-hidden="true" />
+							{t("main.pinned")}
+						</span>
+					)}
 					{shortPath && (
 						<span className="text-[12px] text-th-text-muted truncate font-mono flex-1 min-w-0">
 							{shortPath}

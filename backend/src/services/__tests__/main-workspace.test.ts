@@ -1,0 +1,137 @@
+import { describe, expect, test } from 'bun:test';
+import { mkdtemp, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { MANAGED_FILES, prepareMainFolder } from '../main-folder';
+import { resolveMainFolder } from '../main-settings';
+import {
+  ensureMainWorkspaceWith,
+  findMainWorkspace,
+  type MainCandidate,
+  type MainWorkspaceDeps,
+} from '../main-workspace';
+
+const FOLDER = '/home/u/main';
+
+function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean } = {}) {
+  const calls: string[] = [];
+  const deps: MainWorkspaceDeps = {
+    listWorkspaces: async () => workspaces,
+    createWorkspace: async (label, cwd) => {
+      calls.push(`create ${label} ${cwd}`);
+      return { workspaceId: 'wNew', rootPaneId: 'wNew:p1' };
+    },
+    startClaude: async (paneId, args) => {
+      calls.push(`start ${paneId} ${args.join(' ')}`.trim());
+    },
+    moveToTop: async (id) => {
+      calls.push(`top ${id}`);
+    },
+    hasConversation: async () => opts.conversation ?? false,
+    invalidate: () => {},
+  };
+  return { deps, calls };
+}
+
+describe('findMainWorkspace', () => {
+  test('takes the remembered workspace while it is still in the folder', () => {
+    const list = [
+      { id: 'w1', panes: [{ path: FOLDER, agent: 'claude' }] },
+      { id: 'w2', panes: [{ path: FOLDER }] },
+    ];
+    expect(findMainWorkspace(list, FOLDER, 'w2')?.id).toBe('w2');
+  });
+
+  test('ignores a remembered id that now names a workspace elsewhere', () => {
+    const list = [
+      { id: 'w1', panes: [{ path: '/home/u/other', agent: 'claude' }] },
+      { id: 'w2', panes: [{ path: FOLDER }] },
+    ];
+    expect(findMainWorkspace(list, FOLDER, 'w1')?.id).toBe('w2');
+  });
+
+  test('prefers a workspace running Claude Code in the folder', () => {
+    const list = [
+      { id: 'w1', panes: [{ path: FOLDER }] },
+      { id: 'w2', panes: [{ path: `${FOLDER}/`, agent: 'claude' }] },
+    ];
+    expect(findMainWorkspace(list, FOLDER)?.id).toBe('w2');
+  });
+
+  test('a subdirectory is not the folder', () => {
+    expect(findMainWorkspace([{ id: 'w1', panes: [{ path: `${FOLDER}/spaces` }] }], FOLDER)).toBeUndefined();
+  });
+});
+
+describe('ensureMainWorkspaceWith', () => {
+  test('creates the workspace, puts it first and starts a new conversation', async () => {
+    const { deps, calls } = fakeDeps([{ id: 'w1', panes: [{ path: '/x' }] }]);
+    const result = await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: true });
+    expect(result).toEqual({ workspaceId: 'wNew', created: true });
+    expect(calls).toEqual([`create main ${FOLDER}`, 'top wNew', 'start wNew:p1']);
+  });
+
+  test('continues the folder conversation when there is one', async () => {
+    const { deps, calls } = fakeDeps([], { conversation: true });
+    await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: false });
+    expect(calls.at(-1)).toBe('start wNew:p1 --continue');
+  });
+
+  test('moves a found workspace to the top and leaves a running agent alone', async () => {
+    const { deps, calls } = fakeDeps([
+      { id: 'w1', panes: [{ path: '/x' }] },
+      { id: 'w2', panes: [{ path: FOLDER, agent: 'claude', herdrPaneId: 'w2:p1' }] },
+    ]);
+    const result = await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: true });
+    expect(result).toEqual({ workspaceId: 'w2', created: false });
+    expect(calls).toEqual(['top w2']);
+  });
+
+  test('starts Claude Code in an idle found workspace only when asked to', async () => {
+    const list = [{ id: 'w2', panes: [{ path: FOLDER, herdrPaneId: 'w2:p1' }] }];
+    const quiet = fakeDeps(list);
+    await ensureMainWorkspaceWith(FOLDER, undefined, quiet.deps, { startIfIdle: false });
+    expect(quiet.calls).toEqual([]);
+    const started = fakeDeps(list);
+    await ensureMainWorkspaceWith(FOLDER, undefined, started.deps, { startIfIdle: true });
+    expect(started.calls).toEqual(['start w2:p1']);
+  });
+});
+
+describe('resolveMainFolder', () => {
+  const home = '/home/u';
+  test('accepts a folder inside home', () => {
+    expect(resolveMainFolder('/home/u/main/', home)).toBe('/home/u/main');
+  });
+  test('refuses home itself, outside home, relative paths and .claude', () => {
+    expect(resolveMainFolder('/home/u', home)).toBeNull();
+    expect(resolveMainFolder('/home/u/..', home)).toBeNull();
+    expect(resolveMainFolder('/etc', home)).toBeNull();
+    expect(resolveMainFolder('main', home)).toBeNull();
+    expect(resolveMainFolder('/home/u/.claude/x', home)).toBeNull();
+  });
+});
+
+describe('prepareMainFolder', () => {
+  test('writes CLAUDE.md once and keeps the managed files current', async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), 'main-folder-')), 'main');
+    const first = await prepareMainFolder(dir);
+    expect(first).toEqual(['CLAUDE.md', ...MANAGED_FILES.map((f) => f.path)]);
+
+    await writeFile(join(dir, 'CLAUDE.md'), 'mine');
+    await writeFile(join(dir, MANAGED_FILES[0].path), 'edited by hand');
+    const second = await prepareMainFolder(dir);
+    expect(second).toEqual([MANAGED_FILES[0].path]);
+    expect(await readFile(join(dir, 'CLAUDE.md'), 'utf-8')).toBe('mine');
+    expect(await readFile(join(dir, MANAGED_FILES[0].path), 'utf-8')).toBe(MANAGED_FILES[0].content);
+    expect(await prepareMainFolder(dir)).toEqual([]);
+  });
+
+  test('keeps an existing CLAUDE.md from the start', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'main-folder-'));
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'CLAUDE.md'), 'already here');
+    expect(await prepareMainFolder(dir)).not.toContain('CLAUDE.md');
+    expect(await readFile(join(dir, 'CLAUDE.md'), 'utf-8')).toBe('already here');
+  });
+});
