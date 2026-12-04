@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { sessionTitle } from "../utils/main-session";
+import { mainTally, sessionTitle } from "../utils/main-session";
 import {
 	BarChart3,
 	ChevronLeft,
@@ -559,6 +559,8 @@ export function WorkspaceList({
 		);
 	}
 
+	const tally = mainTally(sessions);
+
 	// Filter sessions by search query
 	const filteredSessions = searchQuery
 		? sessions.filter((s) => {
@@ -894,6 +896,7 @@ export function WorkspaceList({
 																deleteSession(id, peerId ?? LOCAL_PEER_ID)
 															}
 															onShowConversation={handleShowConversation}
+															mainTally={session.main ? tally : undefined}
 															onPaneAction={handlePaneAction}
 															onPaneMenu={(s, pane, name) =>
 																setPaneMenu({

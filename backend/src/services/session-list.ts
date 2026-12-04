@@ -19,6 +19,7 @@ import { getAllSessionMetadata, getLastKnownSessions, saveLastKnownSessions, typ
 import { computeSessionMetrics } from './session-metrics';
 import { claudeActivity } from './agent-activity';
 import { mainWorkspaceIdIn } from './main-workspace';
+import { claudeLastReply } from './main-reply';
 import { getIndicatorOverride } from '../routes/notify';
 
 export const herdrService = new HerdrService();
@@ -320,6 +321,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       id: s.id,
       name: s.name,
       main: s.id === mainId ? true : undefined,
+      mainReply: s.id === mainId && includeClaudeInfo && s.agentSessionId ? await claudeLastReply(s.agentSessionId) : undefined,
       instanceId: s.instanceId,
       createdAt: s.createdAt,
       lastAccessedAt: s.createdAt,
@@ -460,6 +462,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       id: lost.id,
       name: lost.name,
       main: undefined,
+      mainReply: undefined,
       instanceId: undefined,
       createdAt: '',
       lastAccessedAt: '',

@@ -1061,6 +1061,8 @@ export interface SpacesResponse {
 export interface ExtendedSessionResponse extends SessionResponse {
   /** This workspace is the main: kept first in the list and shown under its own name. */
   main?: boolean;
+  /** The main's latest reply as plain text, which its card leads with. Only on the main. */
+  mainReply?: { text: string; at?: string };
   indicatorState?: IndicatorState;
   /** Some pane of this workspace is `unseen` (see `PaneInfo.unseen`). */
   unseen?: boolean;

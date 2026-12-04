@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ArrowRight, ExternalLink, GripVertical, Pin, Play, Plus, X } from "lucide-react";
+import { ArrowRight, ChevronRight, ExternalLink, GripVertical, MessageSquare, Play, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type TabInfo } from "../../../../shared/types";
@@ -9,7 +9,7 @@ import { openClaudeAppSession } from "../../utils/claude-app";
 import { sessionAccent } from "../../utils/session-colors";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
 import { toHomeShortPath } from "../../utils/path";
-import { sessionTitle } from "../../utils/main-session";
+import { sessionTitle, workspaceIndicator } from "../../utils/main-session";
 import { storageKey } from "../../utils/app-storage";
 import {
 	CollapsedWorkspaceSummary,
@@ -94,8 +94,11 @@ function SessionItem({
 	onSelectTab,
 	onCreateTab,
 	onTabMenu,
+	mainTally,
 }: {
 	session: ExtendedSessionResponse;
+	/** The other workspaces' standing, counted on the main's card. */
+	mainTally?: { waiting: number; working: number };
 	onSelect: (session: ExtendedSessionResponse) => void;
 	onSelectPane?: (session: ExtendedSessionResponse, paneId: string) => void;
 	onShowMenu: (session: ExtendedSessionResponse) => void;
@@ -241,16 +244,7 @@ function SessionItem({
 			? pickLeadPane(extSession.panes ?? [])
 			: undefined;
 	// Derive card-level indicatorState from panes (priority: waiting_input > processing > idle)
-	const cardIndicator: IndicatorState | undefined = (() => {
-		if (extSession.panes && extSession.panes.length > 0) {
-			if (extSession.panes.some((p) => p.indicatorState === "waiting_input"))
-				return "waiting_input";
-			if (extSession.panes.some((p) => p.indicatorState === "processing"))
-				return "processing";
-		}
-		// Fallback to session-level indicatorState
-		return extSession.indicatorState;
-	})();
+	const cardIndicator: IndicatorState | undefined = workspaceIndicator(extSession);
 
 	// Use indicatorState (not waitingForInput) to determine badge display
 	const isWaiting = cardIndicator === "waiting_input";
@@ -359,22 +353,111 @@ function SessionItem({
 		);
 	}
 
+	const press = {
+		onClick: handleClick,
+		onTouchStart: handleTouchStart,
+		onTouchMove: handleTouchMove,
+		onTouchEnd: handleTouchEnd,
+		onTouchCancel: handleTouchCancel,
+		onMouseDown: handleMouseDown,
+		onMouseUp: handleMouseUp,
+		onMouseLeave: handleMouseLeave,
+		onContextMenu: handleContextMenu,
+	};
+	const pressStyle = {
+		touchAction: "pan-y",
+		WebkitTouchCallout: "none",
+		WebkitUserSelect: "none",
+	} as const;
+
+	const metaRow = !isMultiWorkspace && (agentLabel || extSession.metrics) && (
+		<div className="flex items-center gap-3 flex-wrap text-[11px] text-th-text-muted">
+			{agentLabel && (
+				<span className="inline-flex items-center shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full font-medium bg-th-text-muted/15 text-th-text-secondary">
+					{agentLabel}
+					{extSession.metrics?.model && (
+						<span className="ml-1.5 text-th-text-muted" title={extSession.metrics.model}>
+							{formatModelName(extSession.metrics.model)}
+						</span>
+					)}
+				</span>
+			)}
+			{extSession.metrics && <ContextMeter metrics={extSession.metrics} />}
+			<MemoryLabel bytes={extSession.metrics?.memoryRssBytes} />
+		</div>
+	);
+
+	// The main is someone to talk to: its card leads with what it last said
+	// and what the other workspaces need, and wears the color the long-press
+	// menu sets on every workspace, as a surface rather than a stripe.
+	if (session.main) {
+		const stateLabel = isWaiting
+			? waitingLabel
+			: cardIndicator === "processing"
+				? t("session.processing")
+				: t("main.idle");
+		const reply = extSession.mainReply;
+		return (
+			<div {...press} style={pressStyle} className="p-2 cursor-pointer select-none">
+				<div
+					className="rounded-2xl border px-3.5 py-3 flex flex-col gap-2.5 transition-[filter] active:brightness-95"
+					style={{
+						backgroundColor: accentColor
+							? `color-mix(in srgb, ${accentColor} 12%, var(--color-surface))`
+							: "var(--color-surface)",
+						borderColor: accentColor
+							? `color-mix(in srgb, ${accentColor} 30%, var(--color-border))`
+							: "var(--color-border)",
+					}}
+				>
+					<div className="flex items-center gap-2.5 min-w-0">
+						<span
+							className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+							style={{
+								backgroundColor: accentColor ?? "var(--color-text-secondary)",
+								color: accentColor ? "#fff" : "var(--color-bg)",
+							}}
+						>
+							<MessageSquare className="w-[18px] h-[18px]" aria-hidden="true" />
+						</span>
+						<span className="flex-1 min-w-0 flex flex-col">
+							<span className="text-[16px] font-semibold text-th-text truncate">{displayTitle}</span>
+							<span className="text-[12px] text-th-text-muted truncate">
+								{stateLabel}
+								{reply?.at && ` · ${formatRelativeTime(reply.at, t, i18n.language)}`}
+							</span>
+						</span>
+						<ChevronRight className="w-[18px] h-[18px] text-th-text-muted shrink-0" aria-hidden="true" />
+					</div>
+					{reply && (
+						<p className="text-[14px] leading-relaxed text-th-text line-clamp-2">{reply.text}</p>
+					)}
+					{mainTally && (mainTally.waiting > 0 || mainTally.working > 0) && (
+						<div className="flex gap-1.5 flex-wrap">
+							{mainTally.waiting > 0 && (
+								<span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] bg-amber-500/15 text-amber-400 light:text-amber-700">
+									<span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+									{t("main.tallyWaiting", { count: mainTally.waiting })}
+								</span>
+							)}
+							{mainTally.working > 0 && (
+								<span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] bg-blue-500/15 text-blue-400 light:text-blue-700">
+									<span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+									{t("main.tallyWorking", { count: mainTally.working })}
+								</span>
+							)}
+						</div>
+					)}
+					{metaRow}
+				</div>
+			</div>
+		);
+	}
+
 	return (
 		<div
-			onClick={handleClick}
-			onTouchStart={handleTouchStart}
-			onTouchMove={handleTouchMove}
-			onTouchEnd={handleTouchEnd}
-			onTouchCancel={handleTouchCancel}
-			onMouseDown={handleMouseDown}
-			onMouseUp={handleMouseUp}
-			onMouseLeave={handleMouseLeave}
-			onContextMenu={handleContextMenu}
-			style={{
-				touchAction: "pan-y",
-				WebkitTouchCallout: "none",
-				WebkitUserSelect: "none",
-			}}
+			{...press}
+			style={pressStyle}
 			className="group relative rounded-lg transition-all duration-200 cursor-pointer select-none hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06]"
 		>
 			{/* Accent bar */}
@@ -399,12 +482,6 @@ function SessionItem({
 					>
 						{displayTitle}
 					</h3>
-					{session.main && (
-						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-th-tint/[0.06] text-th-text-secondary">
-							<Pin className="w-3 h-3" aria-hidden="true" />
-							{t("main.pinned")}
-						</span>
-					)}
 					{shortPath && (
 						<span className="text-[12px] text-th-text-muted truncate font-mono flex-1 min-w-0">
 							{shortPath}

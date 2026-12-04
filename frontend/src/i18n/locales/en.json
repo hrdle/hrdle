@@ -659,7 +659,9 @@
     "enabling": "Preparing…",
     "invalidFolder": "Choose a folder inside your home directory (not the home directory itself)",
     "failed": "Could not prepare the main: {{message}}",
-    "pinned": "Pinned"
+    "idle": "Idle",
+    "tallyWaiting": "{{count}} waiting for you",
+    "tallyWorking": "{{count}} working"
   },
   "spaces": {
     "openMenu": "Open spaces",

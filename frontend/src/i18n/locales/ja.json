@@ -656,7 +656,9 @@
     "enabling": "用意しています…",
     "invalidFolder": "ホームの中のフォルダを指定してください（ホームそのものは指定できません）",
     "failed": "メインを用意できませんでした: {{message}}",
-    "pinned": "先頭に固定"
+    "idle": "待機中",
+    "tallyWaiting": "あなた待ち {{count}}",
+    "tallyWorking": "動作中 {{count}}"
   },
   "spaces": {
     "openMenu": "スペースを開く",
