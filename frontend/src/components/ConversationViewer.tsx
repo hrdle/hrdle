@@ -35,13 +35,13 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import type {
 	ConversationMessage,
 	ToolResultInfo,
 	ToolUseInfo,
 } from "../../../shared/types";
 import { toolImageSrc } from "../utils/tool-image-src";
+import { markdownPlugins } from "../utils/markdown-plugins";
 import { prepareMath } from "../utils/math-content";
 import { TMP_PATHS } from "../../../shared/identity";
 import { agentBadge } from "../utils/agentDisplay";
@@ -320,7 +320,10 @@ export function Markdown({ content }: { content: string }) {
 	// Also the fallback: until the chunk is here the message reads as the agent
 	// typed it, which beats a blank where a paragraph was.
 	const plain = (
-		<ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+		<ReactMarkdown
+			remarkPlugins={markdownPlugins}
+			components={markdownComponents}
+		>
 			{source}
 		</ReactMarkdown>
 	);

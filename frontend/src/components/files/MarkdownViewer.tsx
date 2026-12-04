@@ -2,10 +2,10 @@ import hljs from "highlight.js";
 import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import "highlight.js/styles/github-dark.css";
 import { usePinchZoom } from "../../hooks/usePinchZoom";
 import { handleExternalLinkClick } from "../../utils/link-menu";
+import { markdownPlugins } from "../../utils/markdown-plugins";
 import { useScrollRatio } from "../../hooks/useScrollRatio";
 import {
 	MAX_FONTSIZE,
@@ -84,7 +84,7 @@ export function MarkdownViewer({
 	const renderedMarkdown = useMemo(
 		() => (
 			<ReactMarkdown
-				remarkPlugins={[remarkGfm]}
+				remarkPlugins={markdownPlugins}
 				components={{
 					pre: ({ children }) => (
 						<pre className="bg-th-surface p-3 rounded-md overflow-x-auto my-3 text-sm">

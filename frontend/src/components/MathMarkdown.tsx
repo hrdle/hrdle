@@ -1,8 +1,8 @@
 import "katex/dist/katex.min.css";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeKatex from "rehype-katex";
-import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import { markdownPlugins } from "../utils/markdown-plugins";
 
 /**
  * The markdown renderer for a message that actually contains math.
@@ -22,7 +22,7 @@ export default function MathMarkdown({
 }) {
 	return (
 		<ReactMarkdown
-			remarkPlugins={[remarkGfm, remarkMath]}
+			remarkPlugins={[...markdownPlugins, remarkMath]}
 			rehypePlugins={[rehypeKatex]}
 			components={components}
 		>
