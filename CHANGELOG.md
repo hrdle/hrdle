@@ -4,6 +4,33 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.263] - 2026-12-04
+
+### Added
+- The main: one conversation at the top of the workspace list that you
+  always come back to. Its card shows its latest reply and how many other
+  workspaces are waiting for you or working, and it is told when another
+  workspace needs you or finishes, so you hear it in one place. It lives in
+  a folder of its own (`~/main` by default) and runs Claude Code. It is on
+  where Claude Code is installed; switch it off in Settings, or hide it
+  entirely with `HRDLE_MAIN=0`. A tutorial step on its card says so.
+- Spaces: small web apps the main writes for you when asked ("make me a
+  water log"), each with its own database, opened full screen from the
+  main's chat. A space runs in a process of its own, never inside the
+  server, and its picture shows in the chat and in the spaces list. How the
+  main writes them comes from the hrdle/space-template repository, so it can
+  improve without a release.
+- Spaces are served on their own port, two above the server's (5926 beside
+  5924). On a server with a password they ask for the same login as
+  everything else.
+- Code blocks in the chat have a copy button on phones and tablets too.
+
+### Fixed
+- The chat can be scrolled while the agent is working. A small scroll up
+  used to be pulled back to the bottom each time a new message arrived.
+- Code blocks in the chat wrap instead of scrolling sideways, so the end of
+  each line is readable on a phone.
+
 ## [0.3.262] - 2026-12-04
 
 ### Fixed
