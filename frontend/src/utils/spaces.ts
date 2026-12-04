@@ -11,10 +11,6 @@ export function requestOpenSpaces(name?: string): void {
 	window.dispatchEvent(new CustomEvent<OpenSpacesDetail>(OPEN_SPACES_EVENT, { detail: { name } }));
 }
 
-export function spaceUrl(name: string): string {
-	return `/spaces/${encodeURIComponent(name)}/`;
-}
-
 /** The space a link points at, when it is one of this server's. */
 export function spaceNameFromUrl(url: string, origin: string): string | null {
 	let parsed: URL;

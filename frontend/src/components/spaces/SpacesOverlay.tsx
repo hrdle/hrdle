@@ -22,14 +22,38 @@ import { refreshMainSettings, useMainSettings } from "../../hooks/useMainSetting
 import { API_BASE, authFetch } from "../../services/api";
 import { formatRelativeTime } from "../../utils/format";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
-import { OPEN_SPACES_EVENT, type OpenSpacesDetail, requestOpenSpaces, spaceUrl } from "../../utils/spaces";
+import { OPEN_SPACES_EVENT, type OpenSpacesDetail, requestOpenSpaces } from "../../utils/spaces";
 
 /**
  * A space's own permissions inside the app. Without `allow-same-origin` the
  * page gets an opaque origin, the same isolation the server's CSP gives it
  * when opened on its own: it cannot read the app's storage or session.
  */
-const FRAME_SANDBOX = "allow-scripts allow-forms allow-popups allow-modals allow-downloads";
+// `allow-same-origin` keeps the space's own origin - the spaces port, not the
+// app's - which its fetch calls need to carry their login.
+const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads";
+
+/** Where to frame a space. Asked for on every open: the URL may hold a ticket that is good once. */
+function useSpaceUrl(name: string, nonce: number): { url: string | null; page: string | null; failed: boolean } {
+	const [state, setState] = useState<{ url: string | null; page: string | null; failed: boolean }>({
+		url: null,
+		page: null,
+		failed: false,
+	});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: nonce is the reload request itself.
+	useEffect(() => {
+		let cancelled = false;
+		setState((s) => ({ ...s, url: null, failed: false }));
+		authFetch(`${API_BASE}/api/main/spaces/${encodeURIComponent(name)}/open`)
+			.then((res) => (res.ok ? (res.json() as Promise<{ url: string; page: string }>) : Promise.reject(res.status)))
+			.then((r) => !cancelled && setState({ url: r.url, page: r.page, failed: false }))
+			.catch(() => !cancelled && setState({ url: null, page: null, failed: true }));
+		return () => {
+			cancelled = true;
+		};
+	}, [name, nonce]);
+	return state;
+}
 
 const iconButton =
 	"inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-th-text-muted transition-colors hover:bg-th-tint/[0.06] hover:text-th-text-soft";
@@ -325,7 +349,7 @@ function SpaceView({
 }) {
 	const { t } = useTranslation();
 	const [nonce, setNonce] = useState(0);
-	const url = spaceUrl(space.name);
+	const { url, page, failed } = useSpaceUrl(space.name, nonce);
 	// An iframe's `color-scheme` is what `prefers-color-scheme` answers inside it,
 	// so a space follows the app's theme rather than the device's.
 	const scheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
@@ -356,7 +380,7 @@ function SpaceView({
 					<RefreshCw className="h-[18px] w-[18px]" />
 				</button>
 				<a
-					href={url}
+					href={page ?? undefined}
 					target="_blank"
 					rel="noopener noreferrer"
 					aria-label={t("spaces.openInTab")}
@@ -366,14 +390,20 @@ function SpaceView({
 					<ExternalLink className="h-[18px] w-[18px]" />
 				</a>
 			</div>
-			<iframe
-				key={nonce}
-				src={url}
-				title={space.title}
-				sandbox={FRAME_SANDBOX}
-				style={{ colorScheme: scheme }}
-				className="min-h-0 w-full flex-1 border-0 bg-th-bg"
-			/>
+			{url ? (
+				<iframe
+					key={nonce}
+					src={url}
+					title={space.title}
+					sandbox={FRAME_SANDBOX}
+					style={{ colorScheme: scheme }}
+					className="min-h-0 w-full flex-1 border-0 bg-th-bg"
+				/>
+			) : (
+				<div className="flex min-h-0 flex-1 items-center justify-center p-6 text-sm text-th-text-muted">
+					{failed ? t("spaces.openFailed") : null}
+				</div>
+			)}
 		</>
 	);
 }

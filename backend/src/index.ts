@@ -14,12 +14,14 @@ import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { migrateSessionIds } from './services/session-id-migration';
 import { startPaneStatusClock } from './services/pane-status-since';
 import { ensureMain } from './services/main-workspace';
+import { mainAvailable } from './services/main-settings';
 import { startMainWaker } from './services/main-wake';
 import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
 import { herdr } from './routes/herdr';
 import { agents } from './routes/agents';
 import { main } from './routes/main';
-import { spaces } from './routes/spaces';
+import { spaces, spacesOnAppPort } from './routes/spaces';
+import { SPACE_PORT_OFFSET, setSpaceOrigin } from './services/spaces/space-auth';
 import { loadTemplate, setMainServerUrl, startTemplateUpdates } from './services/main-folder';
 import { glasses } from './routes/glasses';
 import { glassesRelay } from './routes/glasses-relay';
@@ -245,7 +247,6 @@ app.route('/api/peers', peers);
 app.route('/api/herdr', herdr);
 app.route('/api/agents', agents);
 app.route('/api/main', main);
-app.route('/spaces', spaces);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
@@ -592,6 +593,10 @@ const serverOptions = {
       return new Response('WebSocket upgrade failed', { status: 500 });
     }
 
+    if (url.pathname === '/spaces' || url.pathname.startsWith('/spaces/')) {
+      return spacesOnAppPort(req, server.requestIP(req)?.address);
+    }
+
     // Handle regular HTTP requests
     return app.fetch(req);
   },
@@ -658,6 +663,29 @@ try {
 console.log(`${IDENTITY.productName} v${VERSION}`);
 console.log(`   URL: ${serverUrl}`);
 console.log(`   Static: ${EMBEDDED_MODE ? '(embedded)' : staticRoot}`);
+
+// Spaces, two ports up: an origin of their own, so a login cookie reaches
+// their own fetch calls (`services/spaces/space-auth.ts`). A refusal costs the
+// spaces and nothing else.
+if (mainAvailable()) {
+  const spacePort = port + SPACE_PORT_OFFSET;
+  try {
+    Bun.serve({
+      port: spacePort,
+      hostname: host,
+      maxRequestBodySize: 100 * 1024 * 1024,
+      idleTimeout: 120,
+      tls: serverOptions.tls,
+      fetch: (req, srv) => spaces.fetch(req, { ip: srv.requestIP(req)?.address }),
+    });
+    setSpaceOrigin(`https://${tailscaleHostname}:${spacePort}`);
+    console.log(`   Spaces: https://${tailscaleHostname}:${spacePort}`);
+  } catch (err) {
+    console.warn(
+      `warning: spaces could not be served on port ${spacePort}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
 
 // The plaintext signpost, one port up. A phone that has only been told
 // `91.210.90` cannot reach the HTTPS port - the certificate is for the FQDN -

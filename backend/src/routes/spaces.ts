@@ -1,26 +1,36 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
+import { IDENTITY } from '../../../shared/identity';
+import { isAuthRequired } from '../middleware/auth';
 import { loadMainSettings, mainAvailable, resolveMainFolder } from '../services/main-settings';
+import {
+  cookieValue,
+  getSpaceOrigin,
+  isOwnAddress,
+  issueSession,
+  redeemTicket,
+  safeNext,
+  sessionCookie,
+  validSession,
+} from '../services/spaces/space-auth';
 import { SPACE_NAME, spaceHost } from '../services/spaces/space-host';
 
 /**
- * A space's pages and API, under hrdle's own origin but kept out of it.
+ * A space's pages and API, on the port spaces are served from
+ * (`services/spaces/space-auth.ts` says why they have one).
  *
- * `sandbox` without `allow-same-origin` gives the page an opaque origin: it
- * cannot read hrdle's storage or cookies, and its own requests arrive as
- * cross-origin (`Origin: null`), which the CORS headers here let through. That
- * is the isolation a second port would have given, without opening one.
+ * The page keeps `sandbox` - no navigating the app's window away, no plugins -
+ * with `allow-same-origin`, because its origin is now its own and is what its
+ * `fetch` needs in order to carry the login cookie. The app's own origin is
+ * the other port's, so the page still cannot read the app's storage or token.
  */
-const SANDBOX = 'sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads';
+const SANDBOX =
+  'sandbox allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads';
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
-};
+type Env = { Bindings: { ip?: string } };
 
-export const spaces = new Hono();
+export const spaces = new Hono<Env>();
 
 async function spaceDir(name: string): Promise<string | null> {
   if (!mainAvailable() || !SPACE_NAME.test(name)) return null;
@@ -37,13 +47,35 @@ async function spaceDir(name: string): Promise<string | null> {
   }
 }
 
-spaces.all('/:name', (c) => c.redirect(`${c.req.path}/`, 308));
+function allowed(c: Context<Env>): boolean {
+  if (!isAuthRequired()) return true;
+  if (isOwnAddress(c.env?.ip)) return true;
+  return validSession(cookieValue(c.req.header('cookie') ?? null));
+}
 
-spaces.all('/:name/*', async (c) => {
+const NEEDS_APP = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Open it from the app</title>
+<p style="font:16px system-ui;margin:2em">This space opens from ${IDENTITY.productName}: sign in there and open it from the spaces list.</p>`;
+
+// A ticket from the app, traded for the cookie, then on to the space.
+spaces.get('/_auth', (c) => {
+  const next = safeNext(c.req.query('next'));
+  if (!next) return c.text('Bad request', 400);
+  if (!isAuthRequired() || validSession(cookieValue(c.req.header('cookie') ?? null))) return c.redirect(next, 302);
+  if (!redeemTicket(c.req.query('t') ?? '')) return c.html(NEEDS_APP, 401);
+  return new Response(null, {
+    status: 302,
+    headers: { Location: next, 'Set-Cookie': sessionCookie(issueSession()), 'Cache-Control': 'no-store' },
+  });
+});
+
+spaces.all('/spaces/:name', (c) => c.redirect(`${c.req.path}/`, 308));
+
+spaces.all('/spaces/:name/*', async (c) => {
+  if (!allowed(c)) return c.html(NEEDS_APP, 401);
   const name = c.req.param('name');
   const dir = await spaceDir(name);
   if (!dir) return c.text('No such space', 404);
-  if (c.req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
 
   const prefix = `/spaces/${name}`;
   const path = c.req.path.slice(prefix.length) || '/';
@@ -51,9 +83,23 @@ spaces.all('/:name/*', async (c) => {
   const headers = new Headers(upstream.headers);
   headers.set('Content-Security-Policy', SANDBOX);
   headers.set('X-Content-Type-Options', 'nosniff');
-  for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
+  headers.set('Referrer-Policy', 'same-origin');
   const location = headers.get('Location');
   // An app that redirects to "/x" means its own "/x".
   if (location?.startsWith('/') && !location.startsWith('//')) headers.set('Location', `${prefix}${location}`);
   return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers });
 });
+
+/**
+ * `/spaces/...` arriving at the app's port, which is what every link the main
+ * writes points at. This machine itself is answered here (the main's `curl`
+ * after a change, which knows only the app's URL); anyone else is sent to the
+ * spaces port, where the login is.
+ */
+export function spacesOnAppPort(req: Request, ip: string | undefined): Response | Promise<Response> {
+  if (isOwnAddress(ip)) return spaces.fetch(req, { ip });
+  const origin = getSpaceOrigin();
+  if (!origin) return new Response('Spaces are not being served', { status: 503 });
+  const url = new URL(req.url);
+  return Response.redirect(`${origin}${url.pathname}${url.search}`, 307);
+}

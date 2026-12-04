@@ -681,6 +681,7 @@
     "hide": "一覧から外す",
     "restore": "一覧に戻す",
     "past": "過去のスペース（{{count}}）",
-    "fixPrompt": "スペース「{{title}}」（spaces/{{name}}）を直して: "
+    "fixPrompt": "スペース「{{title}}」（spaces/{{name}}）を直して: ",
+    "openFailed": "このスペースを開けませんでした。再読み込みしてください。"
   }
 }

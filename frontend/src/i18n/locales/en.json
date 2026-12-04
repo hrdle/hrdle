@@ -684,6 +684,7 @@
     "hide": "Take off the list",
     "restore": "Put back on the list",
     "past": "Past spaces ({{count}})",
-    "fixPrompt": "Fix the space \"{{title}}\" (spaces/{{name}}): "
+    "fixPrompt": "Fix the space \"{{title}}\" (spaces/{{name}}): ",
+    "openFailed": "This space could not be opened. Try reloading it."
   }
 }

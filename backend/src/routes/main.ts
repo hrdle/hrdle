@@ -10,6 +10,8 @@ import {
   updateMainSettings,
 } from '../services/main-settings';
 import { pushSessionsNow } from './mux/sessions-push';
+import { isAuthRequired } from '../middleware/auth';
+import { getSpaceOrigin, issueTicket } from '../services/spaces/space-auth';
 import { SPACE_NAME } from '../services/spaces/space-host';
 import { join } from 'node:path';
 import { listSpaces, SPACE_SCREENSHOT } from '../services/spaces/space-list';
@@ -84,6 +86,24 @@ main.get('/spaces/:name/screenshot', async (c) => {
   return new Response(file, {
     headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=86400' },
   });
+});
+
+/**
+ * Where the app frames a space: its page on the spaces port, by way of a
+ * one-minute ticket when the server asks for a password. Asked for each time a
+ * space is opened, since a ticket is good once.
+ */
+main.get('/spaces/:name/open', async (c) => {
+  const name = c.req.param('name');
+  if (!SPACE_NAME.test(name)) return c.json({ error: 'Invalid space' }, 400);
+  if (!(await enabledFolder())) return c.json({ error: 'Not available' }, 404);
+  const origin = getSpaceOrigin();
+  if (!origin) return c.json({ error: 'Spaces are not being served' }, 503);
+  const page = `/spaces/${name}/`;
+  const url = isAuthRequired()
+    ? `${origin}/_auth?t=${encodeURIComponent(issueTicket())}&next=${encodeURIComponent(page)}`
+    : `${origin}${page}`;
+  return c.json({ url, page: `${origin}${page}` });
 });
 
 const UpdateSchema = z.object({
