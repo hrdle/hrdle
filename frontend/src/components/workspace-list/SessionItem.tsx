@@ -398,9 +398,14 @@ function SessionItem({
 				: t("main.idle");
 		const reply = extSession.mainReply;
 		return (
-			<div {...press} style={pressStyle} className="p-2 cursor-pointer select-none">
+			<div
+				{...press}
+				style={pressStyle}
+				aria-label={displayTitle}
+				className="px-2 py-1.5 cursor-pointer select-none"
+			>
 				<div
-					className="rounded-2xl border px-3.5 py-3 flex flex-col gap-2.5 transition-[filter] active:brightness-95"
+					className="rounded-xl border px-3 py-2.5 flex flex-col gap-1.5 transition-[filter] active:brightness-95"
 					style={{
 						backgroundColor: accentColor
 							? `color-mix(in srgb, ${accentColor} 12%, var(--color-surface))`
@@ -410,43 +415,36 @@ function SessionItem({
 							: "var(--color-border)",
 					}}
 				>
-					<div className="flex items-center gap-2.5 min-w-0">
+					<div className="flex items-center gap-2 min-w-0">
 						<span
-							className="w-9 h-9 rounded-full flex items-center justify-center shrink-0"
+							className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
 							style={{
 								backgroundColor: accentColor ?? "var(--color-text-secondary)",
 								color: accentColor ? "#fff" : "var(--color-bg)",
 							}}
 						>
-							<MessageSquare className="w-[18px] h-[18px]" aria-hidden="true" />
+							<MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
 						</span>
-						<span className="flex-1 min-w-0 flex flex-col">
-							<span className="text-[16px] font-semibold text-th-text truncate">{displayTitle}</span>
-							<span className="text-[12px] text-th-text-muted truncate">
-								{stateLabel}
-								{reply?.at && ` · ${formatRelativeTime(reply.at, t, i18n.language)}`}
+						<span className="text-[12px] text-th-text-muted truncate min-w-0">
+							{stateLabel}
+							{reply?.at && ` · ${formatRelativeTime(reply.at, t, i18n.language)}`}
+						</span>
+						{mainTally && mainTally.waiting > 0 && (
+							<span className="inline-flex items-center gap-1 shrink-0 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/15 text-amber-400 light:text-amber-700">
+								<span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+								{t("main.tallyWaiting", { count: mainTally.waiting })}
 							</span>
-						</span>
-						<ChevronRight className="w-[18px] h-[18px] text-th-text-muted shrink-0" aria-hidden="true" />
+						)}
+						{mainTally && mainTally.working > 0 && (
+							<span className="inline-flex items-center gap-1 shrink-0 px-2 py-0.5 rounded-full text-[11px] bg-blue-500/15 text-blue-400 light:text-blue-700">
+								<span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+								{t("main.tallyWorking", { count: mainTally.working })}
+							</span>
+						)}
+						<ChevronRight className="w-4 h-4 text-th-text-muted shrink-0 ml-auto" aria-hidden="true" />
 					</div>
 					{reply && (
-						<p className="text-[14px] leading-relaxed text-th-text line-clamp-2">{reply.text}</p>
-					)}
-					{mainTally && (mainTally.waiting > 0 || mainTally.working > 0) && (
-						<div className="flex gap-1.5 flex-wrap">
-							{mainTally.waiting > 0 && (
-								<span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] bg-amber-500/15 text-amber-400 light:text-amber-700">
-									<span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-									{t("main.tallyWaiting", { count: mainTally.waiting })}
-								</span>
-							)}
-							{mainTally.working > 0 && (
-								<span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[12px] bg-blue-500/15 text-blue-400 light:text-blue-700">
-									<span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-									{t("main.tallyWorking", { count: mainTally.working })}
-								</span>
-							)}
-						</div>
+						<p className="text-[13px] leading-snug text-th-text line-clamp-2">{reply.text}</p>
 					)}
 					{metaRow}
 				</div>
