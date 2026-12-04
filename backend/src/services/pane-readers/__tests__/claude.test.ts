@@ -519,3 +519,38 @@ describe('a question behind a bar', () => {
     expect(question).not.toContain('│');
   });
 });
+
+describe('a picker beside a preview panel', () => {
+  // Captured from a question whose options carry `preview`: a digit moved the
+  // cursor to its row and the picker stayed open.
+  const frame = [
+    '────────────────────────────────────────────────────────────────────────────────',
+    ' ☐ 案の選択',
+    '',
+    'どれにしますか？',
+    '',
+    '❯ 1. A案                          ┌──────────────────────────────────────────┐',
+    '  2. B案                          │ 【A案】                                  │',
+    '  3. C案                          │ 見出し：はじめに                         │',
+    '                                  │ 本文：要点だけを短くまとめた構成です。   │',
+    '                                  └──────────────────────────────────────────┘',
+    '',
+    '                                  Notes: press n to add notes',
+    '',
+    '────────────────────────────────────────────────────────────────────────────────',
+    '  Chat about this',
+    '',
+    'Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel',
+  ];
+
+  test('is answered by walking the cursor to the row and pressing Enter', () => {
+    const picker = readClaudePicker(frame);
+    expect(picker?.options.map((o) => o.label)).toEqual(['A案', 'B案', 'C案']);
+    expect(picker?.choiceKeys).toEqual(['\r', '\x1b[B\r', '\x1b[B\x1b[B\r']);
+  });
+
+  test('walks from wherever the cursor is', () => {
+    const moved = frame.map((l) => l.replace('❯ 1. A案', '  1. A案').replace('  3. C案', '❯ 3. C案'));
+    expect(readClaudePicker(moved)?.choiceKeys).toEqual(['\x1b[A\x1b[A\r', '\x1b[A\r', '\r']);
+  });
+});

@@ -83,6 +83,17 @@ export interface ClaudePicker {
    * reason.
    */
   choiceSend?: string;
+  /**
+   * The keys each row answers to, set only beside a preview panel.
+   *
+   * There a digit moves the pane's cursor to its row and answers nothing -
+   * measured on Claude Code with a question whose options carry `preview`:
+   * `2` put the cursor on the second row and the picker stayed open. So each
+   * row is reached by walking the cursor from where it was measured, and
+   * Enter takes it. The walk rather than the digit followed by Enter, so a
+   * picker that did answer on the digit could not be handed a stray Enter.
+   */
+  choiceKeys?: string[];
 }
 
 /**
@@ -209,6 +220,7 @@ export function readClaudePicker(lines: string[]): ClaudePicker | undefined {
   const block = lines.slice(chip + 1, footer);
   const options: PickerOption[] = [];
   let firstOptionAt = -1;
+  let previewPanel = false;
   let labelColumn = 0;
   let cursorAt = -1;
   // Every row the pane's own cursor stops on, in the order it walks them. Not
@@ -227,6 +239,7 @@ export function readClaudePicker(lines: string[]): ClaudePicker | undefined {
       const raw = boxed ? `${boxed[1]} ${boxed[2]}` : (plain?.[1] ?? '');
       const label = dropSidePanel(raw).trim();
       if (!label) continue;
+      if (label !== raw.trim()) previewPanel = true;
       if (firstOptionAt < 0) firstOptionAt = i;
       // With the cursor blanked rather than stripped, so the marked row reports
       // the same column as the rows that have none - it is drawn at the left
@@ -299,13 +312,19 @@ export function readClaudePicker(lines: string[]): ClaudePicker | undefined {
 
   const choiceCursor = kept.findIndex(({ at }) => at === cursorAt);
   const choiceSend = walkTo(submitRow, cursorRow);
+  const multiSelect = answerable.some((o) => /^\[[ xX*✓✔]\]/.test(o.label));
+  const choiceKeys =
+    previewPanel && !multiSelect && choiceCursor >= 0
+      ? answerable.map((_, i) => walkTo(i, choiceCursor) ?? '')
+      : undefined;
 
   return {
     question: questionOf(block.slice(0, firstOptionAt < 0 ? block.length : firstOptionAt)),
     options: answerable,
-    multiSelect: answerable.some((o) => /^\[[ xX*✓✔]\]/.test(o.label)),
+    multiSelect,
     ...(choiceCursor >= 0 ? { choiceCursor } : {}),
     ...(choiceSend ? { choiceSend } : {}),
+    ...(choiceKeys ? { choiceKeys } : {}),
   };
 }
 
