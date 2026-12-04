@@ -216,6 +216,43 @@ describe('what the transcript hides', () => {
     ]);
   });
 
+  it('reads a message sent while a turn was running as the person speaking', async () => {
+    const queued = (uuid: string, attachment: Record<string, unknown>) => ({
+      type: 'attachment',
+      uuid,
+      timestamp: '2026-12-04T06:39:53.477Z',
+      attachment: { type: 'queued_command', ...attachment },
+      rendered: [{ content: '<system-reminder>\nThe user sent a new message while you were working:\n...' }],
+      renderedRole: 'system',
+    });
+    const messages = await parse(
+      await write([
+        queued('q1', { prompt: '進捗ってどこかでわかりますか？', commandMode: 'prompt', origin: { kind: 'human' }, humanTurn: true }),
+        queued('q2', {
+          prompt: [
+            { type: 'text', text: '[Image #1] ここも' },
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAA' } },
+          ],
+          commandMode: 'prompt',
+          origin: { kind: 'human' },
+        }),
+        queued('q3', { prompt: 'no origin recorded', commandMode: 'prompt' }),
+        queued('q4', {
+          prompt: '<task-notification><status>completed</status></task-notification>',
+          commandMode: 'task-notification',
+          origin: { kind: 'task-notification', producer: 'session-task' },
+        }),
+        { type: 'attachment', uuid: 'q5', attachment: { type: 'skill_listing', content: 'x' } },
+      ]),
+    );
+
+    expect(messages.map((m) => [m.id, m.role, m.content, !!m.system])).toEqual([
+      ['q1', 'user', '進捗ってどこかでわかりますか？', false],
+      ['q2', 'user', '[Image #1] ここも', false],
+      ['q3', 'user', 'no origin recorded', false],
+    ]);
+  });
+
   it('drops what Claude Code adds to a turn, such as an expanded skill', async () => {
     const messages = await parse(
       await write([
