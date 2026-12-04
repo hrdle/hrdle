@@ -1,0 +1,43 @@
+{
+  "version": "0.1.0",
+  "runtime": 1,
+  "partials": {
+    "contract": "partials/contract.md"
+  },
+  "managed": [
+    {
+      "from": "rules/main.md",
+      "to": ".claude/rules/{{binary}}-main.md"
+    },
+    {
+      "from": "rules/spaces.md",
+      "to": ".claude/rules/spaces.md"
+    },
+    {
+      "from": "skills/new-space/SKILL.md",
+      "to": ".claude/skills/new-space/SKILL.md"
+    },
+    {
+      "from": "skills/new-space/template/app.ts",
+      "to": ".claude/skills/new-space/template/app.ts"
+    },
+    {
+      "from": "skills/new-space/template/index.html",
+      "to": ".claude/skills/new-space/template/index.html"
+    },
+    {
+      "from": "skills/new-space/template/schema.sql",
+      "to": ".claude/skills/new-space/template/schema.sql"
+    },
+    {
+      "from": "skills/new-space/template/space.json",
+      "to": ".claude/skills/new-space/template/space.json"
+    }
+  ],
+  "initial": [
+    {
+      "from": "initial/CLAUDE.md",
+      "to": "CLAUDE.md"
+    }
+  ]
+}

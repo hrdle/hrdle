@@ -20,7 +20,7 @@ import { herdr } from './routes/herdr';
 import { agents } from './routes/agents';
 import { main } from './routes/main';
 import { spaces } from './routes/spaces';
-import { setMainServerUrl } from './services/main-folder';
+import { loadTemplate, setMainServerUrl, startTemplateUpdates } from './services/main-folder';
 import { glasses } from './routes/glasses';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -520,6 +520,8 @@ const serverUrl = `https://${tailscaleHostname}:${port}`;
 // managed files may be from an older release. After the URL is known, because
 // the files tell the main where its spaces are served.
 setMainServerUrl(serverUrl);
+await loadTemplate().catch((err) => console.warn('[template] using the bundled template:', err));
+startTemplateUpdates();
 ensureMain({ startIfIdle: true, prepareFolder: true }).catch((err) => {
   console.warn('[main] could not prepare the main workspace:', err);
 });
