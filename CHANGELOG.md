@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.3.261] - 2026-12-04
+
+### Fixed
+- Bold and italic in Japanese text render in the chat and the markdown file
+  viewer when the phrase ends in full-width punctuation and is followed
+  directly by more text (`**「...」**を`). The asterisks used to show as text.
+
 ## [0.3.260] - 2026-12-04
 
 ### Fixed
