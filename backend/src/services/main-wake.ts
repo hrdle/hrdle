@@ -82,15 +82,28 @@ const KIND_TEXT: Record<WakeKind, string> = {
   interrupted: 'marked its task interrupted',
 };
 
+/**
+ * The link the app opens a workspace from. Spelled out in the prompt itself:
+ * the main reads its rules when it starts, so a rule added since has not
+ * reached a main that has been running for days.
+ */
+export function workspaceLink(workspaceId: string): string {
+  return `/?workspace=${encodeURIComponent(workspaceId)}`;
+}
+
 export function composeWakePrompt(items: WakeItem[]): string {
   const shown = items.slice(0, MAX_ITEMS);
-  const lines = shown.map((i) => `- "${i.label}" (${i.workspaceId}): ${KIND_TEXT[i.kind]}`);
+  // A bracket in a label would end the link text early.
+  const lines = shown.map(
+    (i) => `- [${i.label.replace(/[[\]]/g, '')}](${workspaceLink(i.workspaceId)}): ${KIND_TEXT[i.kind]}`,
+  );
   if (items.length > shown.length) lines.push(`- and ${items.length - shown.length} more`);
   return [
     `[${IDENTITY.binaryName}] News from other workspaces, sent automatically:`,
     ...lines,
     '',
-    'Read what you need (`herdr pane read`), then tell me in a line or two what I need to know or decide, linking each workspace you mention. If nothing needs me, say so in one line.',
+    'Read what you need (`herdr pane read`), then tell me in a line or two what I need to know or decide. ' +
+      'Mention each workspace as a Markdown link written exactly as above, so a tap opens it. If nothing needs me, say so in one line.',
   ].join('\n');
 }
 

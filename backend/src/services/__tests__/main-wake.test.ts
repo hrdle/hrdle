@@ -54,7 +54,7 @@ describe('composeWakePrompt', () => {
       kind: 'done' as const,
     }));
     const text = composeWakePrompt(items);
-    expect(text.split('\n').filter((l) => l.startsWith('- "'))).toHaveLength(MAX_ITEMS);
+    expect(text.split('\n').filter((l) => l.startsWith('- ['))).toHaveLength(MAX_ITEMS);
     expect(text).toContain('- and 2 more');
   });
 });
@@ -97,7 +97,7 @@ describe('MainWaker', () => {
     h.advance(BATCH_MS);
     expect(await h.waker.tick()).toBe('delivered');
     expect(h.sent).toHaveLength(1);
-    expect(h.sent[0]).toContain('"a — 完了済" (w1): marked its task done');
+    expect(h.sent[0]).toContain('- [a — 完了済](/?workspace=w1): marked its task done');
     expect(await h.waker.tick()).toBe('idle');
   });
 
