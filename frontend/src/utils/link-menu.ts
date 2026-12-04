@@ -10,6 +10,7 @@
  */
 
 import { requestOpenSpaces, spaceNameFromUrl } from "./spaces";
+import { requestOpenWorkspace, workspaceIdFromUrl } from "./workspace-link";
 
 export const LINK_MENU_EVENT = "hrdle:link-menu";
 
@@ -39,6 +40,13 @@ export function handleExternalLinkClick(e: {
 	if (space) {
 		e.preventDefault();
 		requestOpenSpaces(space);
+		return;
+	}
+	// A workspace the main mentions in a report opens in place.
+	const workspace = workspaceIdFromUrl(url, window.location.origin);
+	if (workspace) {
+		e.preventDefault();
+		requestOpenWorkspace(workspace);
 		return;
 	}
 	if (!shouldOfferLinkMenu(isStandalone(), url)) return;

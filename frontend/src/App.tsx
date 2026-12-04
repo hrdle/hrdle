@@ -37,6 +37,7 @@ import {
 } from "./utils/notificationNavigation";
 import { storageKey } from "./utils/app-storage";
 import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
+import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
 import { fetchMainSettings } from "./hooks/useMainSettings";
 
 // Loading screen with phase display and timeout detection
@@ -715,6 +716,49 @@ export function App() {
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);
 	}, [apiSessions]);
+
+	// A workspace link from the main's report, or the same URL opened from
+	// outside the app. The list may not have arrived yet on a fresh load, so
+	// the id waits for it, and is dropped if it never shows up.
+	const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(() => {
+		const id = workspaceIdFromUrl(window.location.href, window.location.origin);
+		if (id) {
+			const url = new URL(window.location.href);
+			url.searchParams.delete(WORKSPACE_PARAM);
+			window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+		}
+		return id;
+	});
+	useEffect(() => {
+		const onOpen = (event: Event) =>
+			setPendingWorkspaceId((event as CustomEvent<OpenWorkspaceDetail>).detail.workspaceId);
+		window.addEventListener(OPEN_WORKSPACE_EVENT, onOpen);
+		return () => window.removeEventListener(OPEN_WORKSPACE_EVENT, onOpen);
+	}, []);
+	useEffect(() => {
+		if (!pendingWorkspaceId) return;
+		const timer = window.setTimeout(() => setPendingWorkspaceId(null), 15_000);
+		return () => window.clearTimeout(timer);
+	}, [pendingWorkspaceId]);
+	useEffect(() => {
+		if (!pendingWorkspaceId) return;
+		const listed = apiSessions.find(
+			(s) => s.id === pendingWorkspaceId && isSameNotificationPeer(s.peerId, undefined),
+		);
+		if (!listed) return;
+		const opened = apiToOpenSession(listed);
+		const key = sessionKeyOf(opened);
+		setOpenSessions((previous) =>
+			previous.some((session) => sessionKeyOf(session) === key) ? previous : [...previous, opened],
+		);
+		setActiveSessionKey(key);
+		setDesktopSessionSwitchRequest({
+			sessionKey: key,
+			requestId: ++notificationRequestIdRef.current,
+		});
+		setShowSessionList(false);
+		setPendingWorkspaceId(null);
+	}, [apiSessions, pendingWorkspaceId]);
 
 	// Diagnostic: log render state for debugging black screen issues
 	useEffect(() => {

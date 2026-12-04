@@ -34,6 +34,9 @@ each in its own herdr workspace.
   \`herdr workspace list\` and \`herdr pane read\`; do not type into another
   session unless the person asks you to.
 - Ask the person only what they have to decide.
+- When you mention another workspace, link it so a tap opens it:
+  \`[<its label>](/?workspace=<workspace id>)\`, the id as \`herdr workspace list\`
+  gives it (\`w9A\`).
 - A message that starts with \`[${IDENTITY.binaryName}]\` comes from ${IDENTITY.productName}, not from the
   person: news about other workspaces, sent while they may be away. Check what
   it names, then report only what they need to know or decide, in a line or

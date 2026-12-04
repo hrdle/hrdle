@@ -90,7 +90,7 @@ export function composeWakePrompt(items: WakeItem[]): string {
     `[${IDENTITY.binaryName}] News from other workspaces, sent automatically:`,
     ...lines,
     '',
-    'Read what you need (`herdr pane read`), then tell me in a line or two what I need to know or decide. If nothing needs me, say so in one line.',
+    'Read what you need (`herdr pane read`), then tell me in a line or two what I need to know or decide, linking each workspace you mention. If nothing needs me, say so in one line.',
   ].join('\n');
 }
 
