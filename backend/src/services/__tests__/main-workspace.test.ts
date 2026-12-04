@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { managedFiles, prepareMainFolder } from '../main-folder';
+import { managedFiles, prepareMainFolder, SAMPLES_FILE } from '../main-folder';
 import { resolveMainFolder } from '../main-settings';
 import {
   ensureMainWorkspaceWith,
@@ -126,7 +126,7 @@ describe('prepareMainFolder', () => {
     const dir = join(await mkdtemp(join(tmpdir(), 'main-folder-')), 'main');
     const first = await prepareMainFolder(dir);
     const MANAGED_FILES = managedFiles();
-    expect(first).toEqual(['CLAUDE.md', ...MANAGED_FILES.map((f) => f.path)]);
+    expect(first.filter((p) => !p.startsWith('spaces/'))).toEqual(['CLAUDE.md', ...MANAGED_FILES.map((f) => f.path)]);
 
     await writeFile(join(dir, 'CLAUDE.md'), 'mine');
     await writeFile(join(dir, MANAGED_FILES[0].path), 'edited by hand');
@@ -135,6 +135,29 @@ describe('prepareMainFolder', () => {
     expect(await readFile(join(dir, 'CLAUDE.md'), 'utf-8')).toBe('mine');
     expect(await readFile(join(dir, MANAGED_FILES[0].path), 'utf-8')).toBe(MANAGED_FILES[0].content);
     expect(await prepareMainFolder(dir)).toEqual([]);
+  });
+
+  test('puts a sample space in once, and never back after it is deleted', async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), 'main-folder-')), 'main');
+    const first = await prepareMainFolder(dir);
+    expect(first).toContain('spaces/habits/index.html');
+    expect(JSON.parse(await readFile(join(dir, 'spaces/habits/space.json'), 'utf-8')).template.version).toMatch(/^\d/);
+    expect(JSON.parse(await readFile(join(dir, SAMPLES_FILE), 'utf-8')).placed).toEqual(['habits']);
+
+    await writeFile(join(dir, 'spaces/habits/index.html'), 'changed by the main');
+    expect(await prepareMainFolder(dir)).toEqual([]);
+    expect(await readFile(join(dir, 'spaces/habits/index.html'), 'utf-8')).toBe('changed by the main');
+
+    await rm(join(dir, 'spaces/habits'), { recursive: true });
+    expect(await prepareMainFolder(dir)).toEqual([]);
+  });
+
+  test('leaves a space of the same name alone', async () => {
+    const dir = join(await mkdtemp(join(tmpdir(), 'main-folder-')), 'main');
+    await mkdir(join(dir, 'spaces/habits'), { recursive: true });
+    await writeFile(join(dir, 'spaces/habits/index.html'), 'theirs');
+    expect(await prepareMainFolder(dir)).not.toContain('spaces/habits/index.html');
+    expect(await readFile(join(dir, 'spaces/habits/index.html'), 'utf-8')).toBe('theirs');
   });
 
   test('keeps an existing CLAUDE.md from the start', async () => {

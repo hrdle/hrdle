@@ -21,6 +21,7 @@ const manifest = (over: Partial<TemplateManifest> = {}): TemplateManifest => ({
   runtime: TEMPLATE_RUNTIME,
   managed: [{ from: 'rules/main.md', to: '.claude/rules/{{binary}}-main.md' }],
   initial: [{ from: 'initial/CLAUDE.md', to: 'CLAUDE.md' }],
+  samples: [],
   partials: {},
   ...over,
 });
@@ -32,8 +33,9 @@ describe('the bundled template', () => {
   });
 
   test('renders with nothing left unfilled, and agrees with the names this server uses', () => {
-    const { managed, initial } = renderTemplate(BUNDLED, { server: 'https://host.ts.net:5924' });
-    const all = [...managed, ...initial];
+    const { managed, initial, samples, greeting } = renderTemplate(BUNDLED, { server: 'https://host.ts.net:5924' });
+    const all = [...managed, ...initial, ...samples, { path: 'greeting', content: greeting ?? '' }];
+    expect(greeting).toContain('https://host.ts.net:5924/spaces/habits/');
     for (const file of all) expect(file.content).not.toMatch(/\{\{\w+\}\}/);
     expect(managed.map((f) => f.path)).toContain(`.claude/rules/${IDENTITY.binaryName}-main.md`);
     const spaces = managed.find((f) => f.path === '.claude/rules/spaces.md')?.content ?? '';
@@ -56,6 +58,11 @@ describe('parseManifest', () => {
     expect(bad({ managed: [{ from: 'a.md', to: '.claude/../x' }] })).toThrow();
     expect(bad({ initial: [{ from: 'a.md', to: 'sub/CLAUDE.md' }] })).toThrow();
     expect(bad({ managed: [{ from: '../secret', to: '.claude/x' }] })).toThrow();
+    expect(bad({ samples: [{ from: 'a.html', to: 'spaces/demo/sub/index.html' }] })).toThrow();
+    expect(bad({ samples: [{ from: 'a.html', to: 'spaces/Demo/index.html' }] })).toThrow();
+    expect(bad({ samples: [{ from: 'a.html', to: 'index.html' }] })).toThrow();
+    expect(parseManifest(JSON.stringify(manifest({ samples: [{ from: 'a.html', to: 'spaces/demo/index.html' }] }))).samples)
+      .toHaveLength(1);
     expect(bad({ version: 'latest' })).toThrow();
     expect(parseManifest(JSON.stringify(manifest())).version).toBe('0.2.0');
   });

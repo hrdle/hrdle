@@ -10,6 +10,7 @@ import {
   readWakeNews,
   type WorkspaceSnapshot,
 } from '../main-wake';
+import { composeGreeting } from '../main-wake-prompt';
 import { createConversationLineParser } from '../session-history';
 
 const ws = (id: string, label: string, blocked = false): WorkspaceSnapshot => ({ id, label, blocked });
@@ -165,4 +166,11 @@ describe('reading a wake back out of the transcript', () => {
     expect(message?.content).toBe('line one\nline two');
     expect(message?.news).toBeUndefined();
   });
+});
+
+test('the greeting a new main is sent is left out of the chat', () => {
+  const parse = createConversationLineParser();
+  const pasted = `<pasted_content id="1">${composeGreeting('Introduce yourself.')}</pasted_content id="1">`;
+  const line = JSON.stringify({ type: 'user', uuid: 'g1', message: { role: 'user', content: pasted } });
+  expect(parse(line)).toBeNull();
 });

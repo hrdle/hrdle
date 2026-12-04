@@ -32,6 +32,17 @@ export interface TemplateManifest {
   runtime: number;
   managed: TemplateEntry[];
   initial: TemplateEntry[];
+  /**
+   * Spaces put in the folder as examples, each under `spaces/<name>/`. Written
+   * once per space and never again, even after it is deleted: a sample is the
+   * person's the moment it lands (`main-folder.ts` keeps the record).
+   */
+  samples: TemplateEntry[];
+  /**
+   * What the main is asked when it starts in a folder with no conversation
+   * yet: the file whose text is sent, so its first reply can show what it does.
+   */
+  greeting?: string;
   partials: Record<string, string>;
 }
 
@@ -65,12 +76,24 @@ function safeRelative(path: string): boolean {
  * to the folder it is about: managed files only under `.claude/`, files
  * written once only at the top of the folder.
  */
-function validTarget(to: string, kind: 'managed' | 'initial'): boolean {
+type EntryKind = 'managed' | 'initial' | 'samples';
+
+/** A sample's file: directly inside a folder of `spaces/`, under a name a space may have. */
+const SAMPLE_TARGET = /^spaces\/[a-z0-9][a-z0-9_-]{0,63}\/[^/]+$/;
+
+function validTarget(to: string, kind: EntryKind): boolean {
   if (!safeRelative(to)) return false;
-  return kind === 'managed' ? to.startsWith('.claude/') : !to.includes('/');
+  if (kind === 'managed') return to.startsWith('.claude/');
+  if (kind === 'samples') return SAMPLE_TARGET.test(to);
+  return !to.includes('/');
 }
 
-function entries(value: unknown, kind: 'managed' | 'initial'): TemplateEntry[] {
+/** The space a sample file belongs to. */
+export function sampleSpaceOf(path: string): string {
+  return path.split('/')[1];
+}
+
+function entries(value: unknown, kind: EntryKind): TemplateEntry[] {
   if (!Array.isArray(value)) throw new Error(`template.json: ${kind} is not a list`);
   return value.map((e) => {
     const from = (e as TemplateEntry)?.from;
@@ -94,11 +117,17 @@ export function parseManifest(text: string): TemplateManifest {
       throw new Error(`template.json: bad partial ${name}`);
     }
   }
+  const greeting = raw.greeting;
+  if (greeting !== undefined && (typeof greeting !== 'string' || !safeRelative(greeting))) {
+    throw new Error('template.json: bad greeting');
+  }
   const manifest = {
+    ...(greeting ? { greeting } : {}),
     version,
     runtime,
     managed: entries(raw.managed, 'managed'),
     initial: entries(raw.initial ?? [], 'initial'),
+    samples: entries(raw.samples ?? [], 'samples'),
     partials: partials as Record<string, string>,
   };
   if (sourcesOf(manifest).length > MAX_FILES) throw new Error('template.json: too many files');
@@ -110,6 +139,8 @@ export function sourcesOf(manifest: TemplateManifest): string[] {
     ...new Set([
       ...manifest.managed.map((e) => e.from),
       ...manifest.initial.map((e) => e.from),
+      ...manifest.samples.map((e) => e.from),
+      ...(manifest.greeting ? [manifest.greeting] : []),
       ...Object.values(manifest.partials),
     ]),
   ];
@@ -150,6 +181,8 @@ export interface TemplateVars {
 export function renderTemplate(bundle: TemplateBundle, vars: TemplateVars): {
   managed: RenderedFile[];
   initial: RenderedFile[];
+  samples: RenderedFile[];
+  greeting: string | null;
 } {
   const base: Record<string, string> = {
     product: IDENTITY.productName,
@@ -164,13 +197,18 @@ export function renderTemplate(bundle: TemplateBundle, vars: TemplateVars): {
   for (const [name, from] of Object.entries(bundle.manifest.partials)) {
     values[name] = fill(bundle.files[from] ?? '', base).replace(/\n+$/, '');
   }
-  const render = (list: TemplateEntry[], kind: 'managed' | 'initial') =>
+  const render = (list: TemplateEntry[], kind: EntryKind) =>
     list.map((e) => {
       const path = posix.normalize(fill(e.to, values));
       if (!validTarget(path, kind)) throw new Error(`template: bad target ${path}`);
       return { path, content: fill(bundle.files[e.from] ?? '', values) };
     });
-  return { managed: render(bundle.manifest.managed, 'managed'), initial: render(bundle.manifest.initial, 'initial') };
+  return {
+    managed: render(bundle.manifest.managed, 'managed'),
+    initial: render(bundle.manifest.initial, 'initial'),
+    samples: render(bundle.manifest.samples, 'samples'),
+    greeting: bundle.manifest.greeting ? fill(bundle.files[bundle.manifest.greeting] ?? '', values).trim() || null : null,
+  };
 }
 
 async function readBundleFrom(read: (path: string) => Promise<string>): Promise<TemplateBundle> {
