@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { spaceNameFromUrl } from "../spaces";
+import { spaceLinksIn, spaceNameFromUrl } from "../spaces";
 
 const ORIGIN = "https://host.ts.net:5924";
 
@@ -15,5 +15,13 @@ describe("spaceNameFromUrl", () => {
 		expect(spaceNameFromUrl("/api/spaces", ORIGIN)).toBeNull();
 		expect(spaceNameFromUrl("/spaces/", ORIGIN)).toBeNull();
 		expect(spaceNameFromUrl("/spaces/Bad Name/", ORIGIN)).toBeNull();
+	});
+});
+
+describe("spaceLinksIn", () => {
+	test("the spaces a reply links to, each once, other links ignored", () => {
+		const reply =
+			"[Reflex](/spaces/reflex/) is ready; [water](/spaces/water/) too. See [Reflex](/spaces/reflex/api/best) and [a workspace](/?workspace=w1) or [elsewhere](https://example.com/spaces/x/).";
+		expect(spaceLinksIn(reply, ORIGIN)).toEqual(["reflex", "water"]);
 	});
 });

@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import type { SpaceSummary } from '../../../../shared/types';
 import { SPACE_NAME } from './space-host';
 
+/** The space's picture, written by the main. A PNG, whatever a browser saved. */
+export const SPACE_SCREENSHOT = 'screenshot.png';
+
 async function readMeta(dir: string): Promise<{ title?: string; description?: string }> {
   try {
     const meta = JSON.parse(await readFile(join(dir, 'space.json'), 'utf-8'));
@@ -42,11 +45,13 @@ export async function listSpaces(folder: string): Promise<SpaceSummary[]> {
             .map((f) => stat(join(dir, f)).then((s) => s.mtimeMs).catch(() => 0)),
         );
         const meta = await readMeta(dir);
+        const shot = await stat(join(dir, SPACE_SCREENSHOT)).catch(() => null);
         return {
           name,
           title: meta.title?.trim() || name,
           description: meta.description?.trim() || undefined,
           updatedAt: new Date(Math.max(app.mtimeMs, ...times)).toISOString(),
+          screenshotAt: shot?.isFile() ? shot.mtime.toISOString() : undefined,
         };
       }),
   );

@@ -11,7 +11,8 @@ import {
 } from '../services/main-settings';
 import { pushSessionsNow } from './mux/sessions-push';
 import { SPACE_NAME } from '../services/spaces/space-host';
-import { listSpaces } from '../services/spaces/space-list';
+import { join } from 'node:path';
+import { listSpaces, SPACE_SCREENSHOT } from '../services/spaces/space-list';
 import { arrangeSpaces, readSpaceMenu, updateSpaceMenu, withHidden, withOrder } from '../services/spaces/space-menu';
 
 export const main = new Hono();
@@ -70,6 +71,19 @@ main.put('/spaces/:name/hidden', async (c) => {
   if (!parsed.success) return c.json({ error: 'Invalid request' }, 400);
   await updateSpaceMenu(folder, (s) => withHidden(s, name, parsed.data.hidden));
   return c.json(await spacesView(folder));
+});
+
+main.get('/spaces/:name/screenshot', async (c) => {
+  const folder = await enabledFolder();
+  const name = c.req.param('name');
+  if (!folder) return c.json({ error: 'Not available' }, 404);
+  if (!SPACE_NAME.test(name)) return c.json({ error: 'Invalid space' }, 400);
+  const file = Bun.file(join(folder, 'spaces', name, SPACE_SCREENSHOT));
+  if (!(await file.exists())) return c.json({ error: 'No screenshot' }, 404);
+  // Asked for with its timestamp in the query, so a new picture is a new URL.
+  return new Response(file, {
+    headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=86400' },
+  });
 });
 
 const UpdateSchema = z.object({

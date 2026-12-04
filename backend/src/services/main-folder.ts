@@ -16,6 +16,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { IDENTITY } from '../../../shared/identity';
 import { atomicWriteFile } from '../utils/storage';
+import { SPACE_SCREENSHOT } from './spaces/space-list';
 import { SPACE_MENU_FILE } from './spaces/space-menu';
 import { SPACE_TEMPLATE } from './spaces/template/template';
 
@@ -86,7 +87,11 @@ const SPACE_CONTRACT = `- A space lives in \`spaces/<name>/\`. \`<name>\` is its
   \`${SPACE_MENU_FILE}\`, which ${IDENTITY.productName} writes. Leave it alone; a space
   taken off the list is still there and still served.
 - Design for a phone first, dark and light (\`prefers-color-scheme\`), with
-  touch targets at least 44px tall.`;
+  touch targets at least 44px tall.
+- \`${SPACE_SCREENSHOT}\` in the folder is the space's picture: shown beside it
+  in the list and under every link to it in the chat. After making a space or
+  changing how it looks, save one at phone size (390x844) from a headless
+  browser, showing the space in use rather than empty.`;
 
 function checkLine(): string {
   const base = serverUrl ?? 'https://<this server>';
@@ -126,6 +131,7 @@ ${MANAGED_NOTE}
 3. Write \`space.json\`, \`schema.sql\`, \`app.ts\` and \`index.html\` for what was
    asked.
 4. Check it: ${checkLine()}
+   Then save \`spaces/<name>/${SPACE_SCREENSHOT}\` (see the contract below).
 5. Tell the person it is ready, in one or two lines, with a link:
    \`[<title>](/spaces/<name>/)\`. It is also in the spaces list in
    ${IDENTITY.productName}.

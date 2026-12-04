@@ -1,3 +1,4 @@
+import { SpaceThumbnail } from "./SpacePreviewCard";
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -129,6 +130,12 @@ function SpaceRow({
 				onClick={() => onOpen(space.name)}
 				className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 text-left transition-colors hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] ${sortable ? "" : "pl-4"}`}
 			>
+				{space.screenshotAt && (
+					<SpaceThumbnail
+						space={space}
+						className="h-14 w-10 shrink-0 rounded-md border border-th-border object-cover object-top"
+					/>
+				)}
 				<div className="min-w-0 flex-1">
 					<div className="truncate text-[15px] text-th-text">{space.title}</div>
 					{space.description && (

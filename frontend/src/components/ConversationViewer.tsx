@@ -1,5 +1,7 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images and the lightbox backdrop; keyboard users close it with Escape */
+import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
+import { spaceLinksIn } from "../utils/spaces";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	Bell,
@@ -966,6 +968,7 @@ const MessageRow = memo(function MessageRow({
 	}
 
 	const badge = agentBadge(agent);
+	const spaces = msg.content ? spaceLinksIn(msg.content, window.location.origin) : [];
 	return (
 		<div>
 			{row.showSpeaker && (
@@ -982,6 +985,9 @@ const MessageRow = memo(function MessageRow({
 					<Markdown content={msg.content} />
 				</div>
 			)}
+			{spaces.map((name) => (
+				<SpacePreviewCard key={name} name={name} />
+			))}
 			{calls.map((call, idx) => (
 				<ToolCard key={call.id} call={call} result={results[idx]} />
 			))}

@@ -1050,6 +1050,8 @@ export interface SpaceSummary {
   description?: string;
   /** The last change to any of its files, not to its data. */
   updatedAt: string;
+  /** When its screenshot was saved; absent when it has none. Also its cache key. */
+  screenshotAt?: string;
 }
 
 /** The spaces list as arranged: the list itself, and the ones taken off it. */
