@@ -925,6 +925,9 @@ function AttachedImages({ images }: { images: ToolResultImage[] }) {
 	);
 }
 
+/** How long after the last touch or wheel the list may still be moving on its own. */
+const FLING_MS = 1200;
+
 const MessageRow = memo(function MessageRow({
 	row,
 	agent,
@@ -1139,6 +1142,45 @@ export function ConversationViewer({
 	// Whether the reader is at the live edge. Streaming output only follows the
 	// scroll when they are — otherwise reading older output yanks them back.
 	const atBottomRef = useRef(true);
+	// A finger on the list, or the fling it left behind. Moving the scroll
+	// position under either stops the gesture dead on a phone, which while an
+	// agent works and rows keep arriving reads as a list that will not scroll.
+	const touchingRef = useRef(false);
+	const lastInputRef = useRef(0);
+	const followPendingRef = useRef(false);
+	// Set by a move up by hand and cleared only back at the very end, so the
+	// slack below the last message cannot quietly put the reader back on the
+	// live edge they just left.
+	const leftEdgeRef = useRef(false);
+	const userScrolling = useCallback(
+		() => touchingRef.current || performance.now() - lastInputRef.current < FLING_MS,
+		[],
+	);
+	useEffect(() => {
+		const el = parentRef.current;
+		if (!el) return;
+		const onInput = () => {
+			lastInputRef.current = performance.now();
+		};
+		const onTouchStart = () => {
+			touchingRef.current = true;
+			onInput();
+		};
+		const onTouchEnd = () => {
+			touchingRef.current = false;
+			onInput();
+		};
+		el.addEventListener("touchstart", onTouchStart, { passive: true });
+		el.addEventListener("touchend", onTouchEnd, { passive: true });
+		el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+		el.addEventListener("wheel", onInput, { passive: true });
+		return () => {
+			el.removeEventListener("touchstart", onTouchStart);
+			el.removeEventListener("touchend", onTouchEnd);
+			el.removeEventListener("touchcancel", onTouchEnd);
+			el.removeEventListener("wheel", onInput);
+		};
+	}, []);
 	useEffect(() => {
 		const el = parentRef.current;
 		if (!el) return;
@@ -1148,16 +1190,43 @@ export function ConversationViewer({
 		// threshold would read that as "the reader scrolled away" and stop
 		// following after the first message.
 		const BOTTOM_THRESHOLD = CV_BOTTOM_SPACE + 48;
+		let settle: number | undefined;
+		let lastTop = el.scrollTop;
 		const onScroll = () => {
-			atBottomRef.current =
-				el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD;
+			const top = el.scrollTop;
+			// Moved up by the reader's own hand: they have left the live edge,
+			// however close to it they still are. The threshold is for where a
+			// programmatic follow lands, not for what a finger meant.
+			const fromEnd = el.scrollHeight - top - el.clientHeight;
+			if (userScrolling() && top < lastTop - 1) leftEdgeRef.current = true;
+			else if (fromEnd <= CV_BOTTOM_SPACE + 8) leftEdgeRef.current = false;
+			lastTop = top;
+			atBottomRef.current = !leftEdgeRef.current && fromEnd <= BOTTOM_THRESHOLD;
+			// A row that arrived mid-gesture was not followed; once the list
+			// comes to rest at the bottom, catch up with it.
+			window.clearTimeout(settle);
+			settle = window.setTimeout(() => {
+				if (followPendingRef.current && atBottomRef.current && !userScrolling()) {
+					followPendingRef.current = false;
+					followEndRef.current();
+				}
+			}, FLING_MS);
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
-		return () => el.removeEventListener("scroll", onScroll);
-	}, []);
+		return () => {
+			window.clearTimeout(settle);
+			el.removeEventListener("scroll", onScroll);
+		};
+	}, [userScrolling]);
 
 	const virtualizer = useVirtualizer({
 		count: rows.length,
+		// Measured heights belong to a message, not to a position: a row that
+		// moves (a pending prompt replaced by its transcript copy, tool results
+		// folding into their call) would otherwise inherit another row's height
+		// and be measured again, and every measurement above the fold moves
+		// the scroll position.
+		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? "pending" : index),
 		getScrollElement: () => parentRef.current,
 		estimateSize: (index) => {
 			// Better estimate based on content length to reduce scroll jank
@@ -1183,9 +1252,13 @@ export function ConversationViewer({
 		if (scrollToBottom && rows.length > 0 && !isLoading) {
 			if (rows.length > prevRowCount) {
 				if (atBottomRef.current) {
-					requestAnimationFrame(() => {
-						scrollToEnd();
-					});
+					if (userScrolling()) {
+						followPendingRef.current = true;
+					} else {
+						requestAnimationFrame(() => {
+							scrollToEnd();
+						});
+					}
 				}
 			}
 			setPrevRowCount(rows.length);
@@ -1194,10 +1267,13 @@ export function ConversationViewer({
 
 	const rowsLenRef = useRef(rows.length);
 	rowsLenRef.current = rows.length;
+	const followEndRef = useRef(scrollToEnd);
+	followEndRef.current = scrollToEnd;
 
 	useEffect(() => {
 		if (followSignal === 0) return;
 		atBottomRef.current = true;
+		leftEdgeRef.current = false;
 		requestAnimationFrame(() => {
 			if (rowsLenRef.current > 0) {
 				virtualizer.scrollToIndex(rowsLenRef.current - 1, { align: "end" });
