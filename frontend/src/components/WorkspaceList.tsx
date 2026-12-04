@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { mainTally, sessionTitle } from "../utils/main-session";
 import {
 	BarChart3,
 	ChevronLeft,
@@ -374,6 +375,8 @@ export function WorkspaceList({
 			const moved = sessions[oldIndex];
 			const peerOf = (s: ExtendedSessionResponse) => s.peerId ?? LOCAL_PEER_ID;
 			if (peerOf(moved) !== peerOf(sessions[newIndex])) return;
+			// The main stays first; the server refuses the move as well.
+			if (moved.main || sessions[newIndex].main) return;
 
 			const reordered = [...sessions];
 			reordered.splice(oldIndex, 1);
@@ -556,13 +559,15 @@ export function WorkspaceList({
 		);
 	}
 
+	const tally = mainTally(sessions);
+
 	// Filter sessions by search query
 	const filteredSessions = searchQuery
 		? sessions.filter((s) => {
 				const q = searchQuery.toLowerCase();
 				return (
 					s.name.toLowerCase().includes(q) ||
-					(s.customTitle || "").toLowerCase().includes(q) ||
+					sessionTitle(s, t).toLowerCase().includes(q) ||
 					(s.currentPath || "").toLowerCase().includes(q) ||
 					(s.ccFirstPrompt || "").toLowerCase().includes(q) ||
 					(s.ccSummary || "").toLowerCase().includes(q) ||
@@ -891,6 +896,7 @@ export function WorkspaceList({
 																deleteSession(id, peerId ?? LOCAL_PEER_ID)
 															}
 															onShowConversation={handleShowConversation}
+															mainTally={session.main ? tally : undefined}
 															onPaneAction={handlePaneAction}
 															onPaneMenu={(s, pane, name) =>
 																setPaneMenu({

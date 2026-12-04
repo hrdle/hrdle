@@ -13,6 +13,7 @@ import {
 	groupSessionsForBoard,
 } from "../utils/board-groups";
 import { formatRelativeTime } from "../utils/format";
+import { sessionTitle } from "../utils/main-session";
 
 const GROUP_STYLE: Record<
 	BoardGroup,
@@ -157,7 +158,7 @@ export function WorkspaceBoard({
 											title || background ? "" : "sm:col-span-2"
 										}`}
 									>
-										{session.name}
+										{sessionTitle(session, t)}
 									</span>
 									{(title || background) && (
 										<span className="flex items-center gap-2 min-w-0 max-sm:col-start-2 max-sm:row-start-2 max-sm:col-span-2">

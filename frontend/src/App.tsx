@@ -13,6 +13,7 @@ import {
 } from "../../shared/types";
 import { MobileDashboard } from "./components/dashboard/MobileDashboard";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
+import { SpacesOverlay } from "./components/spaces/SpacesOverlay";
 import { DesktopLayout } from "./components/DesktopLayout";
 import { LoginForm } from "./components/LoginForm";
 import { Onboarding, useOnboarding } from "./components/Onboarding";
@@ -35,6 +36,9 @@ import {
 	type NotificationTarget,
 } from "./utils/notificationNavigation";
 import { storageKey } from "./utils/app-storage";
+import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
+import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
+import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -115,6 +119,7 @@ interface OpenSession {
 	activity?: { tool: string; target?: string };
 	// Multi-server: the peer this session lives on. Unset = local Hub.
 	peerId?: string;
+	main?: boolean;
 }
 
 function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
@@ -134,6 +139,7 @@ function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
 		indicatorState: s.indicatorState,
 		activity: s.activity,
 		peerId: s.peerId,
+		main: s.main,
 	};
 }
 
@@ -213,7 +219,14 @@ export function App() {
 		completeOnboarding,
 		showSessionListOnboarding,
 		completeSessionListOnboarding,
+		showMainCardOnboarding,
+		completeMainCardOnboarding,
 	} = useOnboarding();
+	const mainOn = useSpacesAvailable();
+	// After the rest of the tour, never over it: two spotlights at once fight
+	// for the same touches.
+	const mainCardTour =
+		showMainCardOnboarding && mainOn && !showOnboarding && !showSessionListOnboarding;
 
 	// Keyboard control for onboarding. The layout registers it - a tablet's is
 	// FloatingKeyboard, a phone's is the InputBar inside the pane - so which one
@@ -313,6 +326,7 @@ export function App() {
 					state: apiSession.state,
 					indicatorState: apiSession.indicatorState,
 					activity: apiSession.activity,
+					main: apiSession.main,
 				};
 				// Skip update if nothing actually changed (avoid extra renders)
 				if (
@@ -324,7 +338,8 @@ export function App() {
 					next.agentSessionId === session.agentSessionId &&
 					next.panes === session.panes &&
 					next.state === session.state &&
-					next.indicatorState === session.indicatorState
+					next.indicatorState === session.indicatorState &&
+					next.main === session.main
 				) {
 					return session;
 				}
@@ -403,7 +418,27 @@ export function App() {
 					.filter((s): s is ExtendedSessionResponse => !!s)
 					.map(apiToOpenSession);
 
-				if (sessionsToOpen.length > 0) {
+				// The first load after the main was switched on opens it, once per
+				// device; every other load restores what was open, as before.
+				const main = await fetchMainSettings();
+				const mainSession =
+					main?.available && main.enabled && mainOpenPending(main.enabledAt)
+						? allSessions.find((s) => s.main)
+						: undefined;
+				if (mainSession && !notificationNavigationHandledRef.current) {
+					markMainOpened(main?.available ? main.enabledAt : undefined);
+					const opened = apiToOpenSession(mainSession);
+					const key = sessionKeyOf(opened);
+					setOpenSessions([
+						opened,
+						...sessionsToOpen.filter((s) => sessionKeyOf(s) !== key),
+					]);
+					setActiveSessionKey(key);
+					setDesktopSessionSwitchRequest({
+						sessionKey: key,
+						requestId: ++notificationRequestIdRef.current,
+					});
+				} else if (sessionsToOpen.length > 0) {
 					if (!notificationNavigationHandledRef.current) {
 						setOpenSessions(sessionsToOpen);
 					}
@@ -661,6 +696,77 @@ export function App() {
 		setShowSessionList(false);
 	}, [apiSessions, openSessions, pendingNotificationTarget]);
 
+	// Switching the main on from the settings screen opens it on this device
+	// right away. The list push that carries it may not have arrived yet, so
+	// an entry is made up from the id until it does.
+	useEffect(() => {
+		const onOpenMain = (event: Event) => {
+			const { workspaceId } = (event as CustomEvent<OpenMainDetail>).detail;
+			const listed = apiSessions.find((s) => s.main && s.id === workspaceId);
+			const opened: OpenSession = listed
+				? apiToOpenSession(listed)
+				: { id: workspaceId, name: "main", state: "idle", main: true };
+			const key = sessionKeyOf(opened);
+			setOpenSessions((previous) =>
+				previous.some((session) => sessionKeyOf(session) === key)
+					? previous
+					: [...previous, opened],
+			);
+			setActiveSessionKey(key);
+			setDesktopSessionSwitchRequest({
+				sessionKey: key,
+				requestId: ++notificationRequestIdRef.current,
+			});
+			setListSettingsOpen(false);
+			setShowSessionList(false);
+		};
+		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
+		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);
+	}, [apiSessions]);
+
+	// A workspace link from the main's report, or the same URL opened from
+	// outside the app. The list may not have arrived yet on a fresh load, so
+	// the id waits for it, and is dropped if it never shows up.
+	const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(() => {
+		const id = workspaceIdFromUrl(window.location.href, window.location.origin);
+		if (id) {
+			const url = new URL(window.location.href);
+			url.searchParams.delete(WORKSPACE_PARAM);
+			window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+		}
+		return id;
+	});
+	useEffect(() => {
+		const onOpen = (event: Event) =>
+			setPendingWorkspaceId((event as CustomEvent<OpenWorkspaceDetail>).detail.workspaceId);
+		window.addEventListener(OPEN_WORKSPACE_EVENT, onOpen);
+		return () => window.removeEventListener(OPEN_WORKSPACE_EVENT, onOpen);
+	}, []);
+	useEffect(() => {
+		if (!pendingWorkspaceId) return;
+		const timer = window.setTimeout(() => setPendingWorkspaceId(null), 15_000);
+		return () => window.clearTimeout(timer);
+	}, [pendingWorkspaceId]);
+	useEffect(() => {
+		if (!pendingWorkspaceId) return;
+		const listed = apiSessions.find(
+			(s) => s.id === pendingWorkspaceId && isSameNotificationPeer(s.peerId, undefined),
+		);
+		if (!listed) return;
+		const opened = apiToOpenSession(listed);
+		const key = sessionKeyOf(opened);
+		setOpenSessions((previous) =>
+			previous.some((session) => sessionKeyOf(session) === key) ? previous : [...previous, opened],
+		);
+		setActiveSessionKey(key);
+		setDesktopSessionSwitchRequest({
+			sessionKey: key,
+			requestId: ++notificationRequestIdRef.current,
+		});
+		setShowSessionList(false);
+		setPendingWorkspaceId(null);
+	}, [apiSessions, pendingWorkspaceId]);
+
 	// Diagnostic: log render state for debugging black screen issues
 	useEffect(() => {
 		console.log(
@@ -727,6 +833,7 @@ export function App() {
 						onComplete={completeSessionListOnboarding}
 					/>
 				)}
+				{mainCardTour && <Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />}
 			</div>
 		) : null;
 
@@ -752,11 +859,16 @@ export function App() {
 
 			<LinkMenu />
 
+			<SpacesOverlay />
+
 			{showOnboarding && (
 				<Onboarding
 					onComplete={completeOnboarding}
 					onStepAction={onboardingStepAction}
 				/>
+			)}
+			{mainCardTour && deviceType !== "mobile" && (
+				<Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />
 			)}
 		</>
 	);

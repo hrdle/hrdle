@@ -13,9 +13,16 @@ import { peers } from './routes/peers';
 import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { migrateSessionIds } from './services/session-id-migration';
 import { startPaneStatusClock } from './services/pane-status-since';
+import { ensureMain } from './services/main-workspace';
+import { mainAvailable } from './services/main-settings';
+import { startMainWaker } from './services/main-wake';
 import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
 import { herdr } from './routes/herdr';
 import { agents } from './routes/agents';
+import { main } from './routes/main';
+import { spaces, spacesOnAppPort } from './routes/spaces';
+import { SPACE_PORT_OFFSET, setSpaceOrigin } from './services/spaces/space-auth';
+import { loadTemplate, setMainServerUrl, startTemplateUpdates } from './services/main-folder';
 import { glasses } from './routes/glasses';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -204,6 +211,8 @@ app.use('/api/peers', conditionalAuthMiddleware);
 app.use('/api/peers/*', conditionalAuthMiddleware);
 app.use('/api/herdr/*', conditionalAuthMiddleware);
 app.use('/api/agents/*', conditionalAuthMiddleware);
+app.use('/api/main', conditionalAuthMiddleware);
+app.use('/api/main/*', conditionalAuthMiddleware);
 // Posts to `/api/glasses/relay*` stay OUTSIDE the auth glob: local agents post
 // self-notes via `hrdle glasses` from inside panes where no token exists —
 // unauthenticated local trust, same pattern as /api/notify. Only the posts:
@@ -237,6 +246,7 @@ app.route('/api/notify', notify);
 app.route('/api/peers', peers);
 app.route('/api/herdr', herdr);
 app.route('/api/agents', agents);
+app.route('/api/main', main);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
@@ -507,6 +517,17 @@ process.env[envVar('PORT')] = String(port);
 
 const serverUrl = `https://${tailscaleHostname}:${port}`;
 
+// The main's workspace may have been closed while the server was down, and its
+// managed files may be from an older release. After the URL is known, because
+// the files tell the main where its spaces are served.
+setMainServerUrl(serverUrl);
+await loadTemplate().catch((err) => console.warn('[template] using the bundled template:', err));
+startTemplateUpdates();
+ensureMain({ startIfIdle: true, prepareFolder: true }).catch((err) => {
+  console.warn('[main] could not prepare the main workspace:', err);
+});
+startMainWaker();
+
 const serverOptions = {
   port,
   hostname: host,
@@ -570,6 +591,10 @@ const serverOptions = {
       });
       if (upgraded) return undefined as unknown as Response;
       return new Response('WebSocket upgrade failed', { status: 500 });
+    }
+
+    if (url.pathname === '/spaces' || url.pathname.startsWith('/spaces/')) {
+      return spacesOnAppPort(req, server.requestIP(req)?.address);
     }
 
     // Handle regular HTTP requests
@@ -638,6 +663,29 @@ try {
 console.log(`${IDENTITY.productName} v${VERSION}`);
 console.log(`   URL: ${serverUrl}`);
 console.log(`   Static: ${EMBEDDED_MODE ? '(embedded)' : staticRoot}`);
+
+// Spaces, two ports up: an origin of their own, so a login cookie reaches
+// their own fetch calls (`services/spaces/space-auth.ts`). A refusal costs the
+// spaces and nothing else.
+if (mainAvailable()) {
+  const spacePort = port + SPACE_PORT_OFFSET;
+  try {
+    Bun.serve({
+      port: spacePort,
+      hostname: host,
+      maxRequestBodySize: 100 * 1024 * 1024,
+      idleTimeout: 120,
+      tls: serverOptions.tls,
+      fetch: (req, srv) => spaces.fetch(req, { ip: srv.requestIP(req)?.address }),
+    });
+    setSpaceOrigin(`https://${tailscaleHostname}:${spacePort}`);
+    console.log(`   Spaces: https://${tailscaleHostname}:${spacePort}`);
+  } catch (err) {
+    console.warn(
+      `warning: spaces could not be served on port ${spacePort}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
 
 // The plaintext signpost, one port up. A phone that has only been told
 // `91.210.90` cannot reach the HTTPS port - the certificate is for the FQDN -

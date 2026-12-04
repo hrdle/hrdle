@@ -1,5 +1,7 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images and the lightbox backdrop; keyboard users close it with Escape */
+import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
+import { spaceLinksIn } from "../utils/spaces";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	Bell,
@@ -34,6 +36,9 @@ import {
 	useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { copyText } from "../utils/clipboard";
+import { CARD_LANGUAGE } from "../utils/html-card";
+import { HtmlCard } from "./chat/HtmlCard";
 import ReactMarkdown from "react-markdown";
 import type {
 	ConversationMessage,
@@ -134,6 +139,7 @@ function openLightbox(src: string) {
  * innerText is what the reader actually sees.
  */
 function CodeBlock({ children }: { children?: React.ReactNode }) {
+	const { t } = useTranslation();
 	const preRef = useRef<HTMLPreElement>(null);
 	const [copied, setCopied] = useState(false);
 
@@ -141,36 +147,31 @@ function CodeBlock({ children }: { children?: React.ReactNode }) {
 		// biome-ignore lint/performance/useDomNodeTextContent: textContent would copy hidden markup, not what is on screen.
 		const text = preRef.current?.innerText ?? "";
 		if (!text) return;
-		navigator.clipboard
-			.writeText(text)
-			.then(() => {
-				setCopied(true);
-				window.setTimeout(() => setCopied(false), 1500);
-			})
-			.catch(() => {
-				// clipboard unavailable (insecure context) — nothing useful to say
-			});
+		void copyText(text).then((ok) => {
+			if (!ok) return;
+			setCopied(true);
+			window.setTimeout(() => setCopied(false), 1500);
+		});
 	}, []);
 
+	// Wrapped, not scrolled sideways: on a phone the end of each line was out
+	// of sight, and a block is as often a draft to read and paste as it is code.
+	// The button is shown wherever there is no hover to reveal it.
 	return (
 		<div className="group relative my-3">
 			<pre
 				ref={preRef}
-				className="cv-code overflow-x-auto rounded-xl border border-cv-border bg-cv-surface px-3.5 py-3 font-mono text-[0.85em] leading-relaxed text-cv-text-secondary"
+				className="cv-code whitespace-pre-wrap [overflow-wrap:anywhere] rounded-xl border border-cv-border bg-cv-surface py-3 pl-3.5 pr-11 font-mono text-[0.85em] leading-relaxed text-cv-text-secondary"
 			>
 				{children}
 			</pre>
 			<button
 				type="button"
 				onClick={copy}
-				aria-label="Copy code"
-				className="absolute right-2 top-2 rounded-md border border-cv-border bg-cv-bg/80 p-1.5 text-cv-text-muted opacity-0 transition-opacity hover:text-cv-text focus:opacity-100 group-hover:opacity-100"
+				aria-label={copied ? t("conversation.codeCopied") : t("conversation.copyCode")}
+				className="absolute right-1.5 top-1.5 rounded-md border border-cv-border bg-cv-bg/80 p-2 text-cv-text-muted transition-opacity hover:text-cv-text focus:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0"
 			>
-				{copied ? (
-					<Check className="h-3.5 w-3.5" />
-				) : (
-					<Copy className="h-3.5 w-3.5" />
-				)}
+				{copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
 			</button>
 		</div>
 	);
@@ -197,10 +198,17 @@ function HighlightedCode({
 	);
 }
 
+/** Whether a fenced block is a card to draw rather than code to show. */
+function isCardBlock(children: React.ReactNode): boolean {
+	const child = Array.isArray(children) ? children[0] : children;
+	if (!child || typeof child !== "object" || !("props" in child)) return false;
+	const className = (child.props as { className?: string }).className;
+	return className?.split(/\s+/).includes(`language-${CARD_LANGUAGE}`) ?? false;
+}
+
 const markdownComponents = {
-	pre: ({ children }: { children?: React.ReactNode }) => (
-		<CodeBlock>{children}</CodeBlock>
-	),
+	pre: ({ children }: { children?: React.ReactNode }) =>
+		isCardBlock(children) ? <>{children}</> : <CodeBlock>{children}</CodeBlock>,
 	code: ({
 		children,
 		className,
@@ -215,6 +223,9 @@ const markdownComponents = {
 					{children}
 				</code>
 			);
+		}
+		if (className?.split(/\s+/).includes(`language-${CARD_LANGUAGE}`)) {
+			return <HtmlCard html={String(children)} />;
 		}
 		return (
 			<HighlightedCode
@@ -777,6 +788,28 @@ function CommandOutputCard({ output }: { output: string }) {
  * finishing, a Monitor event. The agent acts on it, so it stays in place as a
  * line saying what happened, not as something the person said.
  */
+/**
+ * News hrdle sent the main: a notice, since the person did not write it, but
+ * with its links live, since each one is the way into the workspace it names.
+ */
+function NewsRow({ text }: { text: string }) {
+	const { t } = useTranslation();
+	return (
+		<div
+			className="flex items-start gap-2 text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted"
+			data-testid="chat-news"
+		>
+			<Bell className="mt-[0.2em] h-3 w-3 shrink-0" />
+			<div className="min-w-0 break-words">
+				<div>{t("conversation.news")}</div>
+				<div className="text-cv-text-secondary">
+					<Markdown content={text} />
+				</div>
+			</div>
+		</div>
+	);
+}
+
 function NoticeRow({ text }: { text: string }) {
 	const [head, ...rest] = text.split("\n");
 	const detail = rest.join("\n").trim();
@@ -889,6 +922,9 @@ function AttachedImages({ images }: { images: ToolResultImage[] }) {
 	);
 }
 
+/** How long after the last touch or wheel the list may still be moving on its own. */
+const FLING_MS = 1200;
+
 const MessageRow = memo(function MessageRow({
 	row,
 	agent,
@@ -904,6 +940,7 @@ const MessageRow = memo(function MessageRow({
 	));
 
 	if (msg.role === "user") {
+		if (msg.news) return <NewsRow text={msg.content} />;
 		if (msg.system) return <NoticeRow text={msg.content} />;
 		if (msg.commandOutput) return <CommandOutputCard output={msg.commandOutput} />;
 		if (msg.summary || (msg.content && isSystemSummary(msg.content))) {
@@ -931,6 +968,7 @@ const MessageRow = memo(function MessageRow({
 	}
 
 	const badge = agentBadge(agent);
+	const spaces = msg.content ? spaceLinksIn(msg.content, window.location.origin) : [];
 	return (
 		<div>
 			{row.showSpeaker && (
@@ -947,6 +985,9 @@ const MessageRow = memo(function MessageRow({
 					<Markdown content={msg.content} />
 				</div>
 			)}
+			{spaces.map((name) => (
+				<SpacePreviewCard key={name} name={name} />
+			))}
 			{calls.map((call, idx) => (
 				<ToolCard key={call.id} call={call} result={results[idx]} />
 			))}
@@ -1098,6 +1139,45 @@ export function ConversationViewer({
 	// Whether the reader is at the live edge. Streaming output only follows the
 	// scroll when they are — otherwise reading older output yanks them back.
 	const atBottomRef = useRef(true);
+	// A finger on the list, or the fling it left behind. Moving the scroll
+	// position under either stops the gesture dead on a phone, which while an
+	// agent works and rows keep arriving reads as a list that will not scroll.
+	const touchingRef = useRef(false);
+	const lastInputRef = useRef(0);
+	const followPendingRef = useRef(false);
+	// Set by a move up by hand and cleared only back at the very end, so the
+	// slack below the last message cannot quietly put the reader back on the
+	// live edge they just left.
+	const leftEdgeRef = useRef(false);
+	const userScrolling = useCallback(
+		() => touchingRef.current || performance.now() - lastInputRef.current < FLING_MS,
+		[],
+	);
+	useEffect(() => {
+		const el = parentRef.current;
+		if (!el) return;
+		const onInput = () => {
+			lastInputRef.current = performance.now();
+		};
+		const onTouchStart = () => {
+			touchingRef.current = true;
+			onInput();
+		};
+		const onTouchEnd = () => {
+			touchingRef.current = false;
+			onInput();
+		};
+		el.addEventListener("touchstart", onTouchStart, { passive: true });
+		el.addEventListener("touchend", onTouchEnd, { passive: true });
+		el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+		el.addEventListener("wheel", onInput, { passive: true });
+		return () => {
+			el.removeEventListener("touchstart", onTouchStart);
+			el.removeEventListener("touchend", onTouchEnd);
+			el.removeEventListener("touchcancel", onTouchEnd);
+			el.removeEventListener("wheel", onInput);
+		};
+	}, []);
 	useEffect(() => {
 		const el = parentRef.current;
 		if (!el) return;
@@ -1107,16 +1187,50 @@ export function ConversationViewer({
 		// threshold would read that as "the reader scrolled away" and stop
 		// following after the first message.
 		const BOTTOM_THRESHOLD = CV_BOTTOM_SPACE + 48;
+		let lastTop = el.scrollTop;
 		const onScroll = () => {
-			atBottomRef.current =
-				el.scrollHeight - el.scrollTop - el.clientHeight <= BOTTOM_THRESHOLD;
+			const top = el.scrollTop;
+			// Moved up by the reader's own hand: they have left the live edge,
+			// however close to it they still are. The threshold is for where a
+			// programmatic follow lands, not for what a finger meant.
+			const fromEnd = el.scrollHeight - top - el.clientHeight;
+			if (userScrolling() && top < lastTop - 1) leftEdgeRef.current = true;
+			else if (fromEnd <= CV_BOTTOM_SPACE + 8) leftEdgeRef.current = false;
+			lastTop = top;
+			atBottomRef.current = !leftEdgeRef.current && fromEnd <= BOTTOM_THRESHOLD;
+			settleRef.current();
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
 		return () => el.removeEventListener("scroll", onScroll);
-	}, []);
+	}, [userScrolling]);
+
+	// A row that arrived mid-gesture was not followed; once the list comes to
+	// rest at the bottom, catch up with it. Armed by the deferral itself as
+	// well as by scrolling, because a tap moves nothing and fires no scroll.
+	const settleTimerRef = useRef<number | undefined>(undefined);
+	const settleRef = useRef(() => {});
+	settleRef.current = () => {
+		window.clearTimeout(settleTimerRef.current);
+		settleTimerRef.current = window.setTimeout(() => {
+			if (!followPendingRef.current) return;
+			if (userScrolling()) {
+				settleRef.current();
+				return;
+			}
+			followPendingRef.current = false;
+			if (atBottomRef.current) followEndRef.current();
+		}, FLING_MS);
+	};
+	useEffect(() => () => window.clearTimeout(settleTimerRef.current), []);
 
 	const virtualizer = useVirtualizer({
 		count: rows.length,
+		// Measured heights belong to a message, not to a position: a row that
+		// moves (a pending prompt replaced by its transcript copy, tool results
+		// folding into their call) would otherwise inherit another row's height
+		// and be measured again, and every measurement above the fold moves
+		// the scroll position.
+		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? "pending" : index),
 		getScrollElement: () => parentRef.current,
 		estimateSize: (index) => {
 			// Better estimate based on content length to reduce scroll jank
@@ -1142,9 +1256,14 @@ export function ConversationViewer({
 		if (scrollToBottom && rows.length > 0 && !isLoading) {
 			if (rows.length > prevRowCount) {
 				if (atBottomRef.current) {
-					requestAnimationFrame(() => {
-						scrollToEnd();
-					});
+					if (userScrolling()) {
+						followPendingRef.current = true;
+						settleRef.current();
+					} else {
+						requestAnimationFrame(() => {
+							scrollToEnd();
+						});
+					}
 				}
 			}
 			setPrevRowCount(rows.length);
@@ -1153,10 +1272,13 @@ export function ConversationViewer({
 
 	const rowsLenRef = useRef(rows.length);
 	rowsLenRef.current = rows.length;
+	const followEndRef = useRef(scrollToEnd);
+	followEndRef.current = scrollToEnd;
 
 	useEffect(() => {
 		if (followSignal === 0) return;
 		atBottomRef.current = true;
+		leftEdgeRef.current = false;
 		requestAnimationFrame(() => {
 			if (rowsLenRef.current > 0) {
 				virtualizer.scrollToIndex(rowsLenRef.current - 1, { align: "end" });

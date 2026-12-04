@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { panes } from './panes';
 import { sessionHistory } from './session-history';
 import { buildSessionsList, herdrService, isUnseen, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
+import { mainWorkspaceIdIn } from '../services/main-workspace';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
 import { promptAgent, startAgent, waitForAgentReady, type StartedAgent } from '../services/agent-launch';
@@ -378,7 +379,10 @@ sessions.post('/:id/move', async (c) => {
     return c.json({ error: 'Invalid index' }, 400);
   }
   try {
-    const moved = await herdrService.moveWorkspace(id, index);
+    // The main stays first: it does not move, and nothing moves above it.
+    const mainId = await mainWorkspaceIdIn(await herdrService.listWorkspaces());
+    if (mainId && id === mainId) return c.json({ success: true });
+    const moved = await herdrService.moveWorkspace(id, mainId ? Math.max(index, 1) : index);
     if (!moved) return c.json({ error: 'Session not found' }, 404);
     pushSessionsNow();
     return c.json({ success: true });

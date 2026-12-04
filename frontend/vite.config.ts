@@ -165,7 +165,8 @@ export default defineConfig({
         // SPA. navigateFallback defaults to answering EVERY navigation with
         // our index.html, so without this the glasses simulator opens as CC
         // Hub on any browser that has already installed the service worker.
-        navigateFallbackDenylist: [/^\/glasses/],
+        // A space is a separate app served under /spaces/ the same way.
+        navigateFallbackDenylist: [/^\/glasses/, /^\/spaces\//],
         importScripts: ['sw-notification.js'],
         runtimeCaching: [
           {
@@ -230,6 +231,12 @@ export default defineConfig({
       // Outside /api, so it needs its own entry: the latency probe and the
       // settings screen's server version both read it.
       '/health': {
+        target: process.env.HRDLE_PROXY || `https://localhost:${IDENTITY.devPort}`,
+        changeOrigin: true,
+        secure: false,
+      },
+      // A space's page and API, framed by the app at the same origin.
+      '/spaces': {
         target: process.env.HRDLE_PROXY || `https://localhost:${IDENTITY.devPort}`,
         changeOrigin: true,
         secure: false,

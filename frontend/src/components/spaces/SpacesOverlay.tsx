@@ -1,0 +1,556 @@
+import { SpaceThumbnail } from "./SpacePreviewCard";
+import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
+import { arrayMove, SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
+	ChevronDown,
+	ChevronLeft,
+	ChevronRight,
+	ExternalLink,
+	GripVertical,
+	LayoutGrid,
+	MoreHorizontal,
+	PanelLeftClose,
+	RefreshCw,
+	Wrench,
+	X,
+} from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { SpaceSummary, SpacesResponse } from "../../../../shared/types";
+import { refreshMainSettings, useMainSettings } from "../../hooks/useMainSettings";
+import { API_BASE, authFetch } from "../../services/api";
+import { formatRelativeTime } from "../../utils/format";
+import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
+import { OPEN_SPACES_EVENT, type OpenSpacesDetail, requestOpenSpaces } from "../../utils/spaces";
+
+/**
+ * A space's own permissions inside the app. Without `allow-same-origin` the
+ * page gets an opaque origin, the same isolation the server's CSP gives it
+ * when opened on its own: it cannot read the app's storage or session.
+ */
+// `allow-same-origin` keeps the space's own origin - the spaces port, not the
+// app's - which its fetch calls need to carry their login.
+const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads";
+
+/** Where to frame a space. Asked for on every open: the URL may hold a ticket that is good once. */
+function useSpaceUrl(name: string, nonce: number): { url: string | null; page: string | null; failed: boolean } {
+	const [state, setState] = useState<{ url: string | null; page: string | null; failed: boolean }>({
+		url: null,
+		page: null,
+		failed: false,
+	});
+	// biome-ignore lint/correctness/useExhaustiveDependencies: nonce is the reload request itself.
+	useEffect(() => {
+		let cancelled = false;
+		setState((s) => ({ ...s, url: null, failed: false }));
+		authFetch(`${API_BASE}/api/main/spaces/${encodeURIComponent(name)}/open`)
+			.then((res) => (res.ok ? (res.json() as Promise<{ url: string; page: string }>) : Promise.reject(res.status)))
+			.then((r) => !cancelled && setState({ url: r.url, page: r.page, failed: false }))
+			.catch(() => !cancelled && setState({ url: null, page: null, failed: true }));
+		return () => {
+			cancelled = true;
+		};
+	}, [name, nonce]);
+	return state;
+}
+
+const iconButton =
+	"inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-th-text-muted transition-colors hover:bg-th-tint/[0.06] hover:text-th-text-soft";
+
+function useSpaces(open: boolean) {
+	const [data, setData] = useState<SpacesResponse | null>(null);
+	const [failed, setFailed] = useState(false);
+
+	const call = useCallback(async (path: string, init?: RequestInit) => {
+		try {
+			const res = await authFetch(`${API_BASE}/api/main/spaces${path}`, init);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			setData((await res.json()) as SpacesResponse);
+			setFailed(false);
+		} catch {
+			setFailed(true);
+		}
+	}, []);
+
+	const reload = useCallback(() => call(""), [call]);
+
+	useEffect(() => {
+		if (open) void reload();
+	}, [open, reload]);
+
+	const reorder = useCallback(
+		(names: string[]) => {
+			// Shown at once: waiting on the server would drop the row back where
+			// the finger lifted it from before it jumps to where it was put.
+			setData((cur) => {
+				if (!cur) return cur;
+				const byName = new Map(cur.spaces.map((s) => [s.name, s]));
+				return { ...cur, spaces: names.flatMap((n) => byName.get(n) ?? []) };
+			});
+			return call("/order", {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ names }),
+			});
+		},
+		[call],
+	);
+
+	const setHidden = useCallback(
+		(name: string, hidden: boolean) =>
+			call(`/${encodeURIComponent(name)}/hidden`, {
+				method: "PUT",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ hidden }),
+			}),
+		[call],
+	);
+
+	return { data, failed, reload, reorder, setHidden };
+}
+
+function SpaceRow({
+	space,
+	sortable,
+	onOpen,
+	onMenu,
+}: {
+	space: SpaceSummary;
+	sortable: boolean;
+	onOpen: (name: string) => void;
+	onMenu: (space: SpaceSummary) => void;
+}) {
+	const { t, i18n } = useTranslation();
+	const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+		id: space.name,
+		disabled: !sortable,
+	});
+	return (
+		<li
+			ref={setNodeRef}
+			style={{
+				transform: CSS.Transform.toString(transform),
+				transition,
+				opacity: isDragging ? 0.6 : 1,
+				zIndex: isDragging ? 10 : undefined,
+				position: "relative",
+			}}
+			className="flex items-stretch bg-th-surface"
+		>
+			{sortable && (
+				<button
+					type="button"
+					aria-label={t("spaces.reorder")}
+					className="flex w-9 shrink-0 touch-none items-center justify-center text-th-text-faint hover:text-th-text-secondary cursor-grab active:cursor-grabbing"
+					{...attributes}
+					{...listeners}
+				>
+					<GripVertical className="h-4 w-4" />
+				</button>
+			)}
+			<button
+				type="button"
+				onClick={() => onOpen(space.name)}
+				className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 text-left transition-colors hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] ${sortable ? "" : "pl-4"}`}
+			>
+				{space.screenshotAt && (
+					<SpaceThumbnail
+						space={space}
+						className="h-14 w-10 shrink-0 rounded-md border border-th-border object-cover object-top"
+					/>
+				)}
+				<div className="min-w-0 flex-1">
+					<div className="truncate text-[15px] text-th-text">{space.title}</div>
+					{space.description && (
+						<p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-th-text-muted">
+							{space.description}
+						</p>
+					)}
+					<p className="mt-1 text-[11px] text-th-text-faint">
+						{t("spaces.updated", { when: formatRelativeTime(space.updatedAt, t, i18n.language) })}
+					</p>
+				</div>
+				<ChevronRight className="h-4 w-4 shrink-0 text-th-text-faint" />
+			</button>
+			<button
+				type="button"
+				onClick={() => onMenu(space)}
+				aria-label={t("spaces.more", { title: space.title })}
+				className="flex w-11 shrink-0 items-center justify-center text-th-text-muted transition-colors hover:text-th-text-soft"
+			>
+				<MoreHorizontal className="h-5 w-5" />
+			</button>
+		</li>
+	);
+}
+
+function SpaceMenu({
+	space,
+	hidden,
+	onFix,
+	onSetHidden,
+	onClose,
+}: {
+	space: SpaceSummary;
+	hidden: boolean;
+	onFix: () => void;
+	onSetHidden: (hidden: boolean) => void;
+	onClose: () => void;
+}) {
+	const { t } = useTranslation();
+	const item =
+		"flex min-h-12 w-full items-center px-4 text-left text-sm text-th-text transition-colors hover:bg-th-tint/[0.06]";
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: a tap on the backdrop closes the sheet; the keyboard closes it with Escape and the cancel item
+		<div
+			className="fixed inset-0 z-[80] flex items-end justify-center bg-[var(--color-overlay)] sm:items-center"
+			onClick={onClose}
+			onKeyDown={(e) => e.key === "Escape" && onClose()}
+			role="presentation"
+		>
+			<div
+				className="w-full max-w-sm overflow-hidden rounded-t-2xl bg-th-surface pb-[env(safe-area-inset-bottom)] shadow-xl sm:mx-4 sm:rounded-2xl"
+				onClick={(e) => e.stopPropagation()}
+				onKeyDown={(e) => e.stopPropagation()}
+				role="menu"
+			>
+				<div className="truncate border-b border-th-border px-4 py-3 text-xs text-th-text-muted">{space.title}</div>
+				<button type="button" role="menuitem" className={item} onClick={onFix}>
+					{t("spaces.fix")}
+				</button>
+				<button type="button" role="menuitem" className={item} onClick={() => onSetHidden(!hidden)}>
+					{hidden ? t("spaces.restore") : t("spaces.hide")}
+				</button>
+				<button
+					type="button"
+					className={`${item} border-t border-th-border text-th-text-secondary`}
+					onClick={onClose}
+				>
+					{t("main.cancel")}
+				</button>
+			</div>
+		</div>
+	);
+}
+
+function SpaceList({
+	data,
+	failed,
+	onOpen,
+	onClose,
+	closeIcon = "close",
+	onReorder,
+	onMenu,
+}: {
+	data: SpacesResponse | null;
+	failed: boolean;
+	onOpen: (name: string) => void;
+	onClose?: () => void;
+	closeIcon?: "close" | "collapse";
+	onReorder: (names: string[]) => void;
+	onMenu: (space: SpaceSummary, hidden: boolean) => void;
+}) {
+	const { t } = useTranslation();
+	const [showHidden, setShowHidden] = useState(false);
+	const spaces = data?.spaces ?? null;
+	const hidden = data?.hidden ?? [];
+
+	const onDragEnd = (e: DragEndEvent) => {
+		if (!spaces || !e.over || e.active.id === e.over.id) return;
+		const names = spaces.map((s) => s.name);
+		const from = names.indexOf(String(e.active.id));
+		const to = names.indexOf(String(e.over.id));
+		if (from < 0 || to < 0) return;
+		onReorder(arrayMove(names, from, to));
+	};
+
+	return (
+		<>
+			<div className="flex shrink-0 items-center justify-between gap-2 border-b border-th-tint/[0.06] px-4 py-2">
+				<h1 className="inline-flex items-center gap-2 text-sm font-medium text-th-text">
+					<LayoutGrid className="h-4 w-4 text-th-text-muted" />
+					{t("spaces.title")}
+				</h1>
+				{onClose && (
+					<button type="button" onClick={onClose} aria-label={t("spaces.closeMenu")} title={t("spaces.closeMenu")} className={iconButton}>
+						{closeIcon === "collapse" ? <PanelLeftClose className="h-5 w-5" /> : <X className="h-5 w-5" />}
+					</button>
+				)}
+			</div>
+			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+				<div className="w-full space-y-6 px-3 py-3">
+					{failed && data === null && (
+						<p className="px-1 py-6 text-sm text-th-text-muted">{t("spaces.loadFailed")}</p>
+					)}
+					{spaces?.length === 0 && (
+						<div className="space-y-2 px-1 py-6">
+							<p className="text-sm text-th-text">{t("spaces.emptyTitle")}</p>
+							<p className="text-sm leading-relaxed text-th-text-muted">{t("spaces.emptyHint")}</p>
+						</div>
+					)}
+					{spaces && spaces.length > 0 && (
+						<DndContext collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+							<SortableContext items={spaces.map((s) => s.name)} strategy={verticalListSortingStrategy}>
+								<ul className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim">
+									{spaces.map((space) => (
+										<SpaceRow
+											key={space.name}
+											space={space}
+											sortable={spaces.length > 1}
+											onOpen={onOpen}
+											onMenu={(s) => onMenu(s, false)}
+										/>
+									))}
+								</ul>
+							</SortableContext>
+						</DndContext>
+					)}
+					{hidden.length > 0 && (
+						<section className="space-y-1.5">
+							<button
+								type="button"
+								onClick={() => setShowHidden((v) => !v)}
+								aria-expanded={showHidden}
+								className="inline-flex min-h-10 items-center gap-1 px-1 text-xs font-medium text-th-text-muted hover:text-th-text-soft"
+							>
+								{showHidden ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+								{t("spaces.past", { count: hidden.length })}
+							</button>
+							{showHidden && (
+								<ul className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim opacity-80">
+									{hidden.map((space) => (
+										<SpaceRow
+											key={space.name}
+											space={space}
+											sortable={false}
+											onOpen={onOpen}
+											onMenu={(s) => onMenu(s, true)}
+										/>
+									))}
+								</ul>
+							)}
+						</section>
+					)}
+				</div>
+			</div>
+		</>
+	);
+}
+
+function SpaceView({
+	space,
+	onBack,
+	onFix,
+}: {
+	space: { name: string; title: string };
+	onBack: () => void;
+	onFix?: () => void;
+}) {
+	const { t } = useTranslation();
+	const [nonce, setNonce] = useState(0);
+	const { url, page, failed } = useSpaceUrl(space.name, nonce);
+	// An iframe's `color-scheme` is what `prefers-color-scheme` answers inside it,
+	// so a space follows the app's theme rather than the device's.
+	const scheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+	return (
+		<>
+			<div className="flex shrink-0 items-center gap-1 border-b border-th-tint/[0.06] px-2 py-1">
+				<button type="button" onClick={onBack} aria-label={t("spaces.back")} className={iconButton}>
+					<ChevronLeft className="h-5 w-5" />
+				</button>
+				<h1 className="min-w-0 flex-1 truncate text-sm font-medium text-th-text">{space.title}</h1>
+				{onFix && (
+					<button
+						type="button"
+						onClick={onFix}
+						className="inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-th-text-secondary transition-colors hover:bg-th-tint/[0.06] hover:text-th-text"
+					>
+						<Wrench className="h-4 w-4" />
+						{t("spaces.fix")}
+					</button>
+				)}
+				<button
+					type="button"
+					onClick={() => setNonce((n) => n + 1)}
+					aria-label={t("spaces.reload")}
+					title={t("spaces.reload")}
+					className={iconButton}
+				>
+					<RefreshCw className="h-[18px] w-[18px]" />
+				</button>
+				<a
+					href={page ?? undefined}
+					target="_blank"
+					rel="noopener noreferrer"
+					aria-label={t("spaces.openInTab")}
+					title={t("spaces.openInTab")}
+					className={iconButton}
+				>
+					<ExternalLink className="h-[18px] w-[18px]" />
+				</a>
+			</div>
+			{url ? (
+				<iframe
+					key={nonce}
+					src={url}
+					title={space.title}
+					sandbox={FRAME_SANDBOX}
+					style={{ colorScheme: scheme }}
+					className="min-h-0 w-full flex-1 border-0 bg-th-bg"
+				/>
+			) : (
+				<div className="flex min-h-0 flex-1 items-center justify-center p-6 text-sm text-th-text-muted">
+					{failed ? t("spaces.openFailed") : null}
+				</div>
+			)}
+		</>
+	);
+}
+
+function useAskToFix(onBefore?: () => void) {
+	const { t } = useTranslation();
+	const { settings } = useMainSettings();
+	const mainId = settings?.available && settings.enabled ? settings.workspaceId : undefined;
+	const ask = useCallback(
+		async (space: { name: string; title: string }) => {
+			const fresh = await refreshMainSettings();
+			const id = fresh?.available && fresh.enabled ? fresh.workspaceId : undefined;
+			if (!id) return;
+			onBefore?.();
+			requestOpenMain(id);
+			requestMainChatInsert(id, t("spaces.fixPrompt", { title: space.title, name: space.name }));
+		},
+		[onBefore, t],
+	);
+	return mainId ? ask : undefined;
+}
+
+/**
+ * The main's spaces as a menu: the list, reordering, and each space's own
+ * menu. The phone shows it as a side menu over the chat, a wider screen keeps
+ * it open beside the main's chat; both open a space through the overlay.
+ */
+export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; closeIcon?: "close" | "collapse" }) {
+	const [menu, setMenu] = useState<{ space: SpaceSummary; hidden: boolean } | null>(null);
+	const { data, failed, reload, reorder, setHidden } = useSpaces(true);
+	const closeAll = useCallback(() => {
+		setMenu(null);
+		onClose?.();
+	}, [onClose]);
+	const askToFix = useAskToFix(closeAll);
+
+	// The list is read when it opens; a space the main has just made, or one
+	// put back from past spaces elsewhere, shows on the next look.
+	useEffect(() => {
+		const onFocus = () => void reload();
+		window.addEventListener("focus", onFocus);
+		return () => window.removeEventListener("focus", onFocus);
+	}, [reload]);
+
+	return (
+		<>
+			<SpaceList
+				data={data}
+				failed={failed}
+				onOpen={(name) => requestOpenSpaces(name)}
+				onClose={onClose}
+				closeIcon={closeIcon}
+				onReorder={(names) => void reorder(names)}
+				onMenu={(space, hidden) => setMenu({ space, hidden })}
+			/>
+			{menu && (
+				<SpaceMenu
+					space={menu.space}
+					hidden={menu.hidden}
+					onFix={() => void askToFix?.(menu.space)}
+					onSetHidden={(hidden) => {
+						const name = menu.space.name;
+						setMenu(null);
+						void setHidden(name, hidden);
+					}}
+					onClose={() => setMenu(null)}
+				/>
+			)}
+		</>
+	);
+}
+
+/**
+ * Above every layout: the phone's side menu of spaces, and a space opened
+ * over the app. Back from a space returns to where it was opened from - the
+ * side menu when it came from there, otherwise the screen underneath.
+ */
+export function SpacesOverlay() {
+	const { t } = useTranslation();
+	const [drawer, setDrawer] = useState(false);
+	const [current, setCurrent] = useState<{ name: string; title: string } | null>(null);
+	const close = useCallback(() => {
+		setDrawer(false);
+		setCurrent(null);
+	}, []);
+	const askToFix = useAskToFix(close);
+
+	useEffect(() => {
+		const onOpen = (e: Event) => {
+			const name = (e as CustomEvent<OpenSpacesDetail>).detail?.name;
+			if (name) setCurrent({ name, title: name });
+			else setDrawer(true);
+		};
+		window.addEventListener(OPEN_SPACES_EVENT, onOpen);
+		return () => window.removeEventListener(OPEN_SPACES_EVENT, onOpen);
+	}, []);
+
+	// The title is the space's own once the list has it.
+	useEffect(() => {
+		if (!current || current.title !== current.name) return;
+		let live = true;
+		authFetch(`${API_BASE}/api/main/spaces`)
+			.then((res) => (res.ok ? (res.json() as Promise<SpacesResponse>) : null))
+			.then((data) => {
+				const found = data && [...data.spaces, ...data.hidden].find((s) => s.name === current.name);
+				if (live && found) setCurrent((cur) => (cur?.name === found.name ? { name: found.name, title: found.title } : cur));
+			})
+			.catch(() => {});
+		return () => {
+			live = false;
+		};
+	}, [current]);
+
+	useEffect(() => {
+		if (!drawer && !current) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape") return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (current) setCurrent(null);
+			else setDrawer(false);
+		};
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, [drawer, current]);
+
+	if (!drawer && !current) return null;
+
+	return (
+		<div className="fixed inset-0 z-[70]" role="dialog" aria-label={t("spaces.title")}>
+			{current ? (
+				<div className="flex h-full flex-col bg-th-bg animate-modal-in">
+					<SpaceView
+						space={current}
+						onBack={() => setCurrent(null)}
+						onFix={askToFix ? () => void askToFix(current) : undefined}
+					/>
+				</div>
+			) : (
+				<>
+					{/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the backdrop is a pointer target; Escape closes from the keyboard */}
+					<div className="absolute inset-0 bg-[var(--color-overlay)] animate-backdrop-in" onClick={close} />
+					<div className="absolute inset-y-0 left-0 flex w-[85vw] max-w-sm flex-col border-r border-th-border bg-th-bg shadow-2xl animate-drawer-in">
+						<SpacesMenu onClose={close} />
+					</div>
+				</>
+			)}
+		</div>
+	);
+}

@@ -29,6 +29,8 @@ export const IDENTITY = {
   tagline: raw.tagline,
   binaryName: raw.binaryName,
   repo: raw.repo,
+  /** What the main's folder is given: its rules, the new-space skill and the space template. */
+  templateRepo: raw.templateRepo,
   assetPrefix: raw.assetPrefix,
   defaultPort: raw.defaultPort,
   devPort: raw.devPort,

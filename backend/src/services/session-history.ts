@@ -12,6 +12,7 @@ import { readLastLines } from '../utils/read-last-lines';
 import { scanLastRecap } from '../utils/recap-scanner';
 import { homeShortPath } from '../utils/home-path';
 import { slashCommandText } from '../utils/slash-command-record';
+import { readWakeNews } from './main-wake-prompt';
 import { taskNotificationText } from './task-notification';
 import { stripAnsi } from './pane-state';
 
@@ -222,6 +223,16 @@ export function createConversationLineParser(): (line: string) => ConversationMe
       // Skip internal meta messages
       if (content.startsWith('<system-reminder>')) return null;
       if (content.startsWith('<local-command-caveat>')) return null;
+
+      // A multi-line prompt typed through the terminal comes back wrapped in
+      // the tag Claude Code marks a paste with; the person never wrote it.
+      if (role === 'user' && content.includes('<pasted_content')) {
+        content = content.replace(/<\/?pasted_content\b[^>]*>/g, '').trim();
+      }
+      const news = role === 'user' ? readWakeNews(content) : null;
+      if (news !== null) {
+        return { id: entry.uuid, role, content: news, timestamp: entry.timestamp, system: true, news: true };
+      }
 
       const notice =
         role === 'user' &&

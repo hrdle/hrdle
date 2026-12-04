@@ -1022,7 +1022,49 @@ export interface DashboardResponse {
   stale?: boolean;
 }
 
+/**
+ * `GET/PUT /api/main`. `available: false` is a server that does not offer the
+ * main at all, and the settings screen shows nothing for it.
+ */
+export type MainSettingsResponse =
+  | { available: false }
+  | {
+      available: true;
+      enabled: boolean;
+      /** As typed (`~/main`). */
+      folder: string;
+      defaultFolder: string;
+      /** Fixed for now; shown, not chosen. */
+      agent: 'claude';
+      /** When it was last switched on. A device opens the main on its first load after this. */
+      enabledAt?: string;
+      workspaceId?: string;
+    };
+
+/** One space in the main's folder, as its list shows it. */
+export interface SpaceSummary {
+  /** Its folder name, and its URL: `/spaces/<name>/`. */
+  name: string;
+  /** From `space.json`; the name when it has none. */
+  title: string;
+  description?: string;
+  /** The last change to any of its files, not to its data. */
+  updatedAt: string;
+  /** When its screenshot was saved; absent when it has none. Also its cache key. */
+  screenshotAt?: string;
+}
+
+/** The spaces list as arranged: the list itself, and the ones taken off it. */
+export interface SpacesResponse {
+  spaces: SpaceSummary[];
+  hidden: SpaceSummary[];
+}
+
 export interface ExtendedSessionResponse extends SessionResponse {
+  /** This workspace is the main: kept first in the list and shown under its own name. */
+  main?: boolean;
+  /** The main's latest reply as plain text, which its card leads with. Only on the main. */
+  mainReply?: { text: string; at?: string };
   indicatorState?: IndicatorState;
   /** Some pane of this workspace is `unseen` (see `PaneInfo.unseen`). */
   unseen?: boolean;
@@ -1180,6 +1222,12 @@ export interface ConversationMessage {
    * turn to the agent, so `role` stays `user`.
    */
   system?: boolean;
+  /**
+   * News hrdle sent the main about other workspaces (`system` too). `content`
+   * is its Markdown list, links included; the instructions to the main are
+   * left out.
+   */
+  news?: boolean;
   /** The summary a compaction carries the conversation forward with. */
   summary?: boolean;
   /**

@@ -4,6 +4,7 @@
   "tagline": "Coding Agent Session Manager",
   "binaryName": "hrdle",
   "repo": "hrdle/hrdle",
+  "templateRepo": "hrdle/space-template",
   "assetPrefix": "hrdle",
   "defaultPort": 5924,
   "devPort": 3457,

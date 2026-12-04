@@ -9,6 +9,9 @@
  * In a browser tab the ordinary link is already right and is left alone.
  */
 
+import { requestOpenSpaces, spaceNameFromUrl } from "./spaces";
+import { requestOpenWorkspace, workspaceIdFromUrl } from "./workspace-link";
+
 export const LINK_MENU_EVENT = "hrdle:link-menu";
 
 /** Exported for the test; components call `handleExternalLinkClick`. */
@@ -32,6 +35,20 @@ export function handleExternalLinkClick(e: {
 	preventDefault(): void;
 }): void {
 	const url = e.currentTarget.href;
+	// A space the main made opens in the app's own space view, on any screen.
+	const space = spaceNameFromUrl(url, window.location.origin);
+	if (space) {
+		e.preventDefault();
+		requestOpenSpaces(space);
+		return;
+	}
+	// A workspace the main mentions in a report opens in place.
+	const workspace = workspaceIdFromUrl(url, window.location.origin);
+	if (workspace) {
+		e.preventDefault();
+		requestOpenWorkspace(workspace);
+		return;
+	}
 	if (!shouldOfferLinkMenu(isStandalone(), url)) return;
 	e.preventDefault();
 	window.dispatchEvent(new CustomEvent(LINK_MENU_EVENT, { detail: url }));

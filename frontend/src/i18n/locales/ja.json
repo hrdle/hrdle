@@ -396,6 +396,7 @@
     "saveFirst": "編集中のファイルを保存するか閉じてください"
   },
   "conversation": {
+    "news": "hrdle から: ほかのワークスペース",
     "title": "会話",
     "history": "会話履歴",
     "you": "You",
@@ -490,7 +491,9 @@
       "tasks": "バックグラウンドで動いているタスクを見る・止める"
     },
     "backgroundRunning": "バックグラウンドで実行中: {{what}}",
-    "panelStopTask": "このタスクを止める"
+    "panelStopTask": "このタスクを止める",
+    "copyCode": "コードをコピー",
+    "codeCopied": "コピーしました"
   },
   "keyboard": {
     "title": "キーボード",
@@ -615,7 +618,9 @@
     "hookNotConfigured": "Hook通知が未設定です。Claude Code か Codex の hook に {{bin}} notify を追加すると、応答完了時と入力待ちのときに OS 通知を受け取れます。セッションのステータス表示（実行中／完了／入力待ち）は hook なしで動きます。",
     "hookNotConfiguredDismiss": "閉じる",
     "hookSetupAction": "設定する",
-    "hookSetupPrompt": "{{product}} の通知 hook を設定してください。必要なイベントは2つだけです: Stop（通知の本文）と PostToolUse（matcher: AskUserQuestion、質問元のツール名）。セッションのステータス表示（実行中／完了／入力待ち）は herdr から取得しているので hook は要りません。\nhook コマンド: {{command}}\n設定ファイルは Claude Code が ~/.claude/settings.json、Codex が ~/.codex/hooks.json で、どちらも同じ形式です（Codex は config.toml に書くと警告が出るため hooks.json を使ってください）:\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\n既存のファイルにマージしてください。既存の hooks エントリや他の設定は上書きせず、{{command}} を新しいエントリとして追加するか、既存の hooks 配列の末尾に追加します。\nPreToolUse と UserPromptSubmit は不要です（すでに登録されていても害はないので、そのままで構いません）。Grok Build は Claude の settings.json を読むため、追加の設定は要りません。"
+    "hookSetupPrompt": "{{product}} の通知 hook を設定してください。必要なイベントは2つだけです: Stop（通知の本文）と PostToolUse（matcher: AskUserQuestion、質問元のツール名）。セッションのステータス表示（実行中／完了／入力待ち）は herdr から取得しているので hook は要りません。\nhook コマンド: {{command}}\n設定ファイルは Claude Code が ~/.claude/settings.json、Codex が ~/.codex/hooks.json で、どちらも同じ形式です（Codex は config.toml に書くと警告が出るため hooks.json を使ってください）:\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\n既存のファイルにマージしてください。既存の hooks エントリや他の設定は上書きせず、{{command}} を新しいエントリとして追加するか、既存の hooks 配列の末尾に追加します。\nPreToolUse と UserPromptSubmit は不要です（すでに登録されていても害はないので、そのままで構いません）。Grok Build は Claude の settings.json を読むため、追加の設定は要りません。",
+    "mainCardTitle": "メイン",
+    "mainCardDescription": "いつでも戻ってくる会話です。ほかのワークスペースが返事を待っていたり作業を終えたりすると、ここでまとめて知らせます。頼めば小さなアプリ（スペース）も作ります。要らなければ設定画面でオフにできます。"
   },
   "remoteControl": {
     "active": "リモコンモード中",
@@ -638,5 +643,45 @@
     "about": "バージョン",
     "serverVersion": "サーバー",
     "pageVersion": "この画面"
+  },
+  "main": {
+    "name": "メイン",
+    "section": "メイン",
+    "switchLabel": "メイン",
+    "switchHint": "ワークスペースを 1 つ「メイン」にして、ワークスペース一覧の先頭に置く。すべての端末で共通",
+    "folder": "フォルダ",
+    "agent": "エージェント",
+    "agentClaude": "Claude Code",
+    "offNote": "切ると、メインは普通のワークスペースに戻ります。フォルダ {{folder}} はそのまま残ります。",
+    "enableTitle": "メインを有効にする",
+    "folderHint": "無ければ作ります。スペース（spaces/）と記憶（CLAUDE.md）はここに溜まります。既存のフォルダも選べます。",
+    "enable": "有効にする",
+    "cancel": "やめる",
+    "enabling": "用意しています…",
+    "invalidFolder": "ホームの中のフォルダを指定してください（ホームそのものは指定できません）",
+    "failed": "メインを用意できませんでした: {{message}}",
+    "idle": "待機中",
+    "tallyWaiting": "あなた待ち {{count}}",
+    "tallyWorking": "動作中 {{count}}"
+  },
+  "spaces": {
+    "openMenu": "スペースを開く",
+    "closeMenu": "スペースを閉じる",
+    "title": "スペース",
+    "emptyTitle": "まだスペースはありません",
+    "emptyHint": "メインに「〜を記録する画面を作って」のように頼むと、メインがスペースを作り、ここに並びます。",
+    "loadFailed": "スペースの一覧を読めませんでした。",
+    "updated": "{{when}}に更新",
+    "back": "戻る",
+    "reload": "再読み込み",
+    "openInTab": "新しいタブで開く",
+    "reorder": "並べ替え",
+    "more": "{{title}} の操作",
+    "fix": "直してもらう",
+    "hide": "一覧から外す",
+    "restore": "一覧に戻す",
+    "past": "過去のスペース（{{count}}）",
+    "fixPrompt": "スペース「{{title}}」（spaces/{{name}}）を直して: ",
+    "openFailed": "このスペースを開けませんでした。再読み込みしてください。"
   }
 }

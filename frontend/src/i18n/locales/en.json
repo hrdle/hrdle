@@ -399,6 +399,7 @@
     "saveFirst": "Save or close the file you are editing first"
   },
   "conversation": {
+    "news": "From hrdle: other workspaces",
     "title": "Conversation",
     "history": "Conversation History",
     "you": "You",
@@ -493,7 +494,9 @@
       "tasks": "See and stop the tasks running in the background"
     },
     "backgroundRunning": "Running in the background: {{what}}",
-    "panelStopTask": "Stop this task"
+    "panelStopTask": "Stop this task",
+    "copyCode": "Copy code",
+    "codeCopied": "Copied"
   },
   "keyboard": {
     "title": "Keyboard",
@@ -618,7 +621,9 @@
     "hookNotConfigured": "Hook notifications aren't set up. Add {{bin}} notify to your Claude Code or Codex hooks to get OS notifications when a response finishes or an agent needs input. Session status (running / done / waiting) works without hooks.",
     "hookNotConfiguredDismiss": "Dismiss",
     "hookSetupAction": "Setup",
-    "hookSetupPrompt": "Please set up {{product}}'s notification hooks. Only two events are needed: Stop (the notification text) and PostToolUse (matcher: AskUserQuestion, the name of the tool that asked). Session status (running / done / waiting for input) comes from herdr, so it needs no hook.\nHook command: {{command}}\nThe config file is ~/.claude/settings.json for Claude Code and ~/.codex/hooks.json for Codex; both take the same shape (use hooks.json for Codex — writing these into config.toml makes Codex warn):\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\nMerge this into the existing file. Do not overwrite other settings or existing hook entries — add {{command}} as a new entry, or append to the existing hooks array.\nPreToolUse and UserPromptSubmit are not needed (harmless if already registered — leave them alone). Grok Build reads Claude's settings.json, so it needs no separate config."
+    "hookSetupPrompt": "Please set up {{product}}'s notification hooks. Only two events are needed: Stop (the notification text) and PostToolUse (matcher: AskUserQuestion, the name of the tool that asked). Session status (running / done / waiting for input) comes from herdr, so it needs no hook.\nHook command: {{command}}\nThe config file is ~/.claude/settings.json for Claude Code and ~/.codex/hooks.json for Codex; both take the same shape (use hooks.json for Codex — writing these into config.toml makes Codex warn):\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\nMerge this into the existing file. Do not overwrite other settings or existing hook entries — add {{command}} as a new entry, or append to the existing hooks array.\nPreToolUse and UserPromptSubmit are not needed (harmless if already registered — leave them alone). Grok Build reads Claude's settings.json, so it needs no separate config.",
+    "mainCardTitle": "Main",
+    "mainCardDescription": "The conversation you always come back to. It tells you here when another workspace is waiting for you or has finished, and builds small apps (spaces) when you ask. If you don't want it, switch it off in Settings."
   },
   "remoteControl": {
     "active": "Remote control mode",
@@ -641,5 +646,45 @@
     "about": "Version",
     "serverVersion": "Server",
     "pageVersion": "This page"
+  },
+  "main": {
+    "name": "Main",
+    "section": "Main",
+    "switchLabel": "Main",
+    "switchHint": "Make one workspace your main and keep it at the top of the workspace list. Shared by every device",
+    "folder": "Folder",
+    "agent": "Agent",
+    "agentClaude": "Claude Code",
+    "offNote": "Turning it off makes the main an ordinary workspace again. The folder {{folder}} stays as it is.",
+    "enableTitle": "Turn on the main",
+    "folderHint": "Created if missing. Spaces (spaces/) and memory (CLAUDE.md) collect here. An existing folder works too.",
+    "enable": "Turn on",
+    "cancel": "Cancel",
+    "enabling": "Preparing…",
+    "invalidFolder": "Choose a folder inside your home directory (not the home directory itself)",
+    "failed": "Could not prepare the main: {{message}}",
+    "idle": "Idle",
+    "tallyWaiting": "{{count}} waiting for you",
+    "tallyWorking": "{{count}} working"
+  },
+  "spaces": {
+    "openMenu": "Open spaces",
+    "closeMenu": "Close spaces",
+    "title": "Spaces",
+    "emptyTitle": "No spaces yet",
+    "emptyHint": "Ask the main for one, like \"make me a screen to log ...\", and it will build a space that shows up here.",
+    "loadFailed": "Could not read the list of spaces.",
+    "updated": "Updated {{when}}",
+    "back": "Back",
+    "reload": "Reload",
+    "openInTab": "Open in a new tab",
+    "reorder": "Reorder",
+    "more": "Actions for {{title}}",
+    "fix": "Ask the main",
+    "hide": "Take off the list",
+    "restore": "Put back on the list",
+    "past": "Past spaces ({{count}})",
+    "fixPrompt": "Fix the space \"{{title}}\" (spaces/{{name}}): ",
+    "openFailed": "This space could not be opened. Try reloading it."
   }
 }

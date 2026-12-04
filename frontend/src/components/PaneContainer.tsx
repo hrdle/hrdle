@@ -3,6 +3,7 @@
 import {
 	ChevronDown,
 	ExternalLink,
+	Menu,
 	MessageSquare,
 	Terminal as TerminalIcon,
 	Unplug,
@@ -28,10 +29,27 @@ import { makeSessionKey, parseSessionKey } from "../utils/sessionKey";
 import { toHomeShortPath } from "../utils/path";
 import { ChatView } from "./chat/ChatView";
 import { SessionActionBar } from "./SessionActionBar";
+import { useSpacesAvailable } from "../hooks/useMainSettings";
+import { requestOpenSpaces } from "../utils/spaces";
+import { SpacesMenu } from "./spaces/SpacesOverlay";
 import type { ControlModeConfig } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
+import { sessionTitle } from "../utils/main-session";
+
+/** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
+const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
+
+function readConversationMode(key: string | null, isMain: boolean): boolean {
+	if (!key) return false;
+	try {
+		const stored = localStorage.getItem(key);
+		return stored === null ? isMain : stored === "1";
+	} catch {
+		return false;
+	}
+}
 
 /**
  * A pane-header control on a touch viewport.
@@ -81,6 +99,7 @@ interface ExtendedSession {
 	// herdr workspace is focused, so it cannot stand in for this.
 	indicatorState?: IndicatorState;
 	activity?: { tool: string; target?: string };
+	main?: boolean;
 }
 
 // Control mode context passed through the pane tree
@@ -276,14 +295,12 @@ function TerminalPane({
 		sessionKey && activeTmuxPane
 			? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.paneId}`)
 			: null;
-	const [showConversation, setShowConversationState] = useState<boolean>(() => {
-		if (!conversationModeKey) return false;
-		try {
-			return localStorage.getItem(conversationModeKey) === "1";
-		} catch {
-			return false;
-		}
-	});
+	// The main opens on its chat until someone chooses the terminal there, so
+	// a choice is stored either way rather than only when it is "chat".
+	const isMain = !!session?.main;
+	const [showConversation, setShowConversationState] = useState<boolean>(() =>
+		readConversationMode(conversationModeKey, isMain),
+	);
 	const setShowConversation = useCallback<
 		React.Dispatch<React.SetStateAction<boolean>>
 	>(
@@ -295,8 +312,7 @@ function TerminalPane({
 						: next;
 				if (conversationModeKey) {
 					try {
-						if (value) localStorage.setItem(conversationModeKey, "1");
-						else localStorage.removeItem(conversationModeKey);
+						localStorage.setItem(conversationModeKey, value ? "1" : "0");
 					} catch {
 						/* ignore */
 					}
@@ -380,16 +396,8 @@ function TerminalPane({
 	// picks a different session in this pane. Initial mount already hydrated
 	// from localStorage via useState, so this is a no-op then.
 	useEffect(() => {
-		if (!conversationModeKey) {
-			setShowConversationState(false);
-			return;
-		}
-		try {
-			setShowConversationState(localStorage.getItem(conversationModeKey) === "1");
-		} catch {
-			setShowConversationState(false);
-		}
-	}, [conversationModeKey]);
+		setShowConversationState(readConversationMode(conversationModeKey, isMain));
+	}, [conversationModeKey, isMain]);
 
 	// Fall back to terminal view only if pane data has loaded AND no agent is
 	// running on the active pane. Without the loaded check, the very first
@@ -407,15 +415,10 @@ function TerminalPane({
 	const panesLoaded = !!session?.panes;
 	useEffect(() => {
 		if (!panesLoaded || !conversationModeKey) return;
-		try {
-			setShowConversationState(
-				conversationAvailable &&
-					localStorage.getItem(conversationModeKey) === "1",
-			);
-		} catch {
-			/* ignore */
-		}
-	}, [conversationAvailable, panesLoaded, conversationModeKey]);
+		setShowConversationState(
+			conversationAvailable && readConversationMode(conversationModeKey, isMain),
+		);
+	}, [conversationAvailable, panesLoaded, conversationModeKey, isMain]);
 
 	const handleToggleConversation = useCallback(() => {
 		setShowConversation((prev) => !prev);
@@ -442,6 +445,26 @@ function TerminalPane({
 	useEffect(() => {
 		return () => onChatOpenChange?.(paneId, false);
 	}, [onChatOpenChange, paneId]);
+
+	const spacesAvailable = useSpacesAvailable();
+	// Beside the main's chat on a wider screen the spaces stay open until put
+	// away, and stay put away until opened: a choice, remembered per browser.
+	const [spacesPanelOpen, setSpacesPanelOpen] = useState(() => {
+		try {
+			return localStorage.getItem(SPACES_PANEL_KEY) !== "0";
+		} catch {
+			return true;
+		}
+	});
+	const setSpacesPanel = useCallback((open: boolean) => {
+		setSpacesPanelOpen(open);
+		try {
+			localStorage.setItem(SPACES_PANEL_KEY, open ? "1" : "0");
+		} catch {
+			/* ignore */
+		}
+	}, []);
+	const spacesPanel = !isMobile && isMain && spacesAvailable && spacesPanelOpen;
 
 	// The phone's controls, at the bottom of the screen rather than in a header:
 	// they sit under the thumb, and a strip at the top would cost rows on the
@@ -472,7 +495,7 @@ function TerminalPane({
 					}`}
 				/>
 				<span className="text-[13px] font-medium text-th-text truncate min-w-0">
-					{session?.name || "-"}
+					{session ? sessionTitle(session, t) : "-"}
 				</span>
 				<ChevronDown className="w-3 h-3 text-th-text-muted shrink-0" />
 			</button>
@@ -509,19 +532,23 @@ function TerminalPane({
 		isMobile && sessionTarget && conversationAvailable ? (
 			<div className="h-full flex flex-col bg-cv-bg" style={chatTint}>
 				<div className="flex items-center gap-2 px-3 py-2 border-b border-cv-border shrink-0">
-					<button
-						type="button"
-						onClick={() => setShowConversation(false)}
-						className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
-						title="Switch to terminal"
-						aria-label="Switch to Terminal"
-					>
-						<TerminalIcon className="w-5 h-5" />
-					</button>
+					{/* The main's corner opens its spaces, as a chat app's opens its
+					    list. Elsewhere it stays empty: the bar below has the terminal. */}
+					{isMain && spacesAvailable && (
+						<button
+							type="button"
+							onClick={() => requestOpenSpaces()}
+							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
+							aria-label={t("spaces.openMenu")}
+							title={t("spaces.openMenu")}
+						>
+							<Menu className="w-5 h-5" />
+						</button>
+					)}
 					<div className="flex-1 min-w-0">
 						<div className="flex items-center gap-2">
 							<h2 className="text-[13px] font-medium text-cv-text truncate">
-								{session?.name || "Conversation"}
+								{session ? sessionTitle(session, t) : "Conversation"}
 							</h2>
 							{session?.indicatorState === "processing" && (
 								<span className="inline-flex items-center gap-1 text-[10px] text-cv-accent bg-cv-surface px-1.5 py-0.5 rounded shrink-0">
@@ -544,7 +571,7 @@ function TerminalPane({
 				<div className="flex-1 min-h-0">
 					<ChatView
 						sessionId={sessionTarget.id}
-						title={session?.name}
+						title={session ? sessionTitle(session, t) : undefined}
 						subtitle={
 							session?.currentPath
 								? toHomeShortPath(session.currentPath)
@@ -585,7 +612,9 @@ function TerminalPane({
 					<span className="text-th-text-secondary truncate flex-1">
 						{showConversation
 							? t("conversation.history")
-							: session?.name || t("pane.noSession")}
+							: session
+								? sessionTitle(session, t)
+								: t("pane.noSession")}
 					</span>
 				)}
 				<div className={`flex items-center ${isTablet ? "gap-0" : "gap-1.5"}`}>
@@ -753,8 +782,9 @@ function TerminalPane({
 								)}
 							</button>
 						)}
-					{/* Split buttons */}
-					{onPane("split-h") && (
+					{/* Split buttons. Not on the main: it is one conversation, and a
+					    second pane there would be a terminal nobody asked for. */}
+					{onPane("split-h") && !isMain && (
 						<div className="flex items-center" data-onboarding="split-pane">
 							<button
 								type="button"
@@ -866,11 +896,31 @@ function TerminalPane({
 			{/* Terminal, conversation, or session selector */}
 			<div className="flex-1 min-h-0">
 				{showConversation && !isMobile && sessionTarget && (
-					<div className="h-full" style={chatTint}>
+					<div className="h-full flex" style={chatTint}>
+					{spacesPanel && (
+						<nav
+							aria-label={t("spaces.title")}
+							className="w-72 shrink-0 flex flex-col border-r border-th-border bg-th-bg"
+						>
+							<SpacesMenu onClose={() => setSpacesPanel(false)} closeIcon="collapse" />
+						</nav>
+					)}
+					<div className="relative min-w-0 flex-1">
+					{isMain && spacesAvailable && !spacesPanel && (
+						<button
+							type="button"
+							onClick={() => setSpacesPanel(true)}
+							className={`absolute top-1 left-1 z-40 ${isTablet ? TABLET_TAP_TARGET : "p-1.5"} rounded text-cv-text-muted hover:text-cv-text hover:bg-th-tint/[0.06]`}
+							aria-label={t("spaces.openMenu")}
+							title={t("spaces.openMenu")}
+						>
+							<Menu className="w-5 h-5" />
+						</button>
+					)}
 					<ChatView
 						sessionId={sessionTarget.id}
 						title={t("conversation.history")}
-						subtitle={session?.name}
+						subtitle={session ? sessionTitle(session, t) : undefined}
 						agent={activeTmuxPane?.agent}
 						agentSessionId={activeTmuxPane?.agentSessionId}
 						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
@@ -882,6 +932,7 @@ function TerminalPane({
 						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
 					/>
+					</div>
 					</div>
 				)}
 				{sessionTarget ? (
@@ -971,7 +1022,7 @@ function SessionSelector({ sessions, onSelect }: SessionSelectorProps) {
 						onClick={() => onSelect(session)}
 						className="w-full text-left px-3 py-2 bg-th-surface hover:bg-th-surface-hover rounded text-th-text text-sm transition-colors"
 					>
-						<div className="font-medium truncate">{session.name}</div>
+						<div className="font-medium truncate">{sessionTitle(session, t)}</div>
 						{session.currentPath && (
 							<div className="text-xs text-th-text-secondary truncate">
 								{toHomeShortPath(session.currentPath)}

@@ -69,6 +69,8 @@ export async function startAgent(
   opts: {
     paneId: string;
     kind: AgentProvider;
+    /** Passed to the agent's command line (`--continue`). */
+    args?: string[];
     timeoutMs?: number;
     /** How long a pane that is not yet a bare shell is retried. */
     busyWaitMs?: number;
@@ -92,6 +94,7 @@ export async function startAgent(
         name,
         kind: opts.kind,
         pane_id: opts.paneId,
+        ...(opts.args?.length ? { args: opts.args } : {}),
         timeout_ms: opts.timeoutMs ?? DEFAULT_AGENT_START_TIMEOUT_MS,
       });
       const terminalId = res?.agent?.terminal_id;

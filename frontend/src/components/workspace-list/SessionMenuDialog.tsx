@@ -6,6 +6,7 @@ import { type PaneInfo, type SessionResponse, type SessionTheme } from "../../..
 import { herdrPaneId } from "../../utils/herdr-ids";
 import { SESSION_ACCENTS } from "../../utils/session-colors";
 import { HerdrIdRow } from "./HerdrIdRow";
+import { sessionTitle } from "../../utils/main-session";
 
 const THEME_OPTIONS: (SessionTheme | null)[] = [
 	null,
@@ -95,7 +96,7 @@ export function SessionMenuDialog({
 				className="bg-th-surface rounded-lg p-4 max-w-sm w-full mx-4 shadow-xl animate-modal-in"
 				onClick={(e) => e.stopPropagation()}
 			>
-				<h3 className="text-lg font-bold text-th-text mb-3">{session.name}</h3>
+				<h3 className="text-lg font-bold text-th-text mb-3">{sessionTitle(session, t)}</h3>
 
 				{/* A one-pane workspace has no pane rows to long-press, so its pane
 				    id is offered here. */}
