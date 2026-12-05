@@ -14,6 +14,13 @@ import { t } from '../i18n';
 import type { UsageLimits } from './anthropic-usage';
 
 export interface GlassesWidgetData {
+  /**
+   * Card, whole: what waits on the wearer, the counts, then the main's reply
+   * in every line left. The layout cannot resize a container by its content,
+   * so the card is one container and the lines are shared out here: with
+   * nothing waiting, the main gets the room.
+   */
+  card: string;
   /** Card: what is waiting on the wearer, headed by its count. */
   needs: string;
   /** Card: how many are working and how many finished unseen. */
@@ -36,6 +43,8 @@ export interface GlassesWidgetData {
 const CARD_UNITS = 30;
 const WIDE_UNITS = 50;
 const CARD_NAMES = 3;
+/** The card's one container: 280px at a 28px line height. */
+const CARD_LINES = 10;
 /** Lines the main's reply gets: under its heading on the card, beside it when expanded. */
 const CARD_REPLY_LINES = 3;
 const WIDE_REPLY_LINES = 3;
@@ -78,9 +87,21 @@ export function composeGlassesWidget(
     .filter(([, list]) => list.length > 0)
     .map(([key, list]) => fit(`${label(`widget.${key}`)} ${list.map(displayName).join(' / ')}`, WIDE_UNITS));
 
+  const status = label('widget.status', { working: board.working.length, unseen: board.unseen.length });
+  const head = waiting.length === 0 ? [`${label('widget.needsNone')} · ${status}`] : [...needsLines, status];
+  // A head line that wraps takes two; counted, so the reply is cut to the
+  // lines it really has rather than clipped mid-sentence by the container.
+  const used = head.reduce((n, line) => n + Math.max(1, Math.ceil(width(line) / CARD_UNITS)), 0);
+  const replyLines = Math.max(1, CARD_LINES - used - 1);
+  const card = [
+    ...head,
+    reply ? `${label('widget.main')}\n${fit(reply, CARD_UNITS * replyLines)}` : label('widget.mainNone'),
+  ];
+
   return {
+    card: capBytes(card.join('\n')),
     needs: capBytes(needsLines.join('\n')),
-    status: label('widget.status', { working: board.working.length, unseen: board.unseen.length }),
+    status,
     main: capBytes(reply ? `${label('widget.main')}\n${fit(reply, CARD_UNITS * CARD_REPLY_LINES)}` : label('widget.mainNone')),
     groups: capBytes((groupLines.length > 0 ? groupLines : [label('widget.needsNone')]).join('\n')),
     mainWide: capBytes(reply ? fit(`${label('widget.main')} ${reply}`, WIDE_UNITS * WIDE_REPLY_LINES) : label('widget.mainNone')),

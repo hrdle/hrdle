@@ -89,4 +89,38 @@ describe('fit', () => {
     expect(fit('abc', 6)).toBe('abc');
     expect(fit('あいう', 6)).toBe('あいう');
   });
+
+});
+
+describe('the card', () => {
+  test('gives the main the room when nothing waits', () => {
+    const reply = 'あ'.repeat(200);
+    const idle = composeGlassesWidget([ws('m', 'main', { main: true, mainReply: { text: reply } })], null, label).card;
+    const busy = composeGlassesWidget(
+      [
+        ws('m', 'main', { main: true, mainReply: { text: reply } }),
+        ws('w1', 'a', { indicatorState: 'waiting_input' }),
+        ws('w2', 'b', { indicatorState: 'waiting_input' }),
+      ],
+      null,
+      label,
+    ).card;
+    expect(idle.split('\n')[0]).toBe('widget.needsNone · widget.status(0,0)');
+    expect(busy.split('\n').slice(0, 4)).toEqual([
+      'widget.needsYou(2)',
+      '・a widget.permission',
+      '・b widget.permission',
+      'widget.status(0,0)',
+    ]);
+    const replyOf = (card: string) => card.split('\n').at(-1) ?? '';
+    expect(replyOf(idle).length).toBeGreaterThan(replyOf(busy).length);
+    // The head line wraps (37 units on a 30-unit line) and the heading takes
+    // one: 7 lines of 15 full-width characters, the last ending in the ellipsis.
+    expect(replyOf(idle)).toHaveLength(15 * 7);
+  });
+
+  test('stays inside the refreshed-text byte cap', () => {
+    const data = composeGlassesWidget([ws('m', 'main', { main: true, mainReply: { text: '漢'.repeat(400) } })], null, label);
+    expect(new TextEncoder().encode(data.card).length).toBeLessThanOrEqual(512);
+  });
 });

@@ -1,19 +1,49 @@
 {
   "card": {
-    "containerTotalNum": 3,
+    "containerTotalNum": 1,
     "textObject": [
-      { "containerID": 1, "containerName": "needs", "xPosition": 16, "yPosition": 4, "width": 320, "height": 140, "content": "" },
-      { "containerID": 2, "containerName": "status", "xPosition": 16, "yPosition": 144, "width": 320, "height": 28, "content": "" },
-      { "containerID": 3, "containerName": "main", "xPosition": 16, "yPosition": 176, "width": 320, "height": 112, "content": "" }
+      {
+        "containerID": 1,
+        "containerName": "card",
+        "xPosition": 16,
+        "yPosition": 4,
+        "width": 320,
+        "height": 280,
+        "content": ""
+      }
     ],
     "imageObject": []
   },
   "expanded": {
     "containerTotalNum": 3,
     "textObject": [
-      { "containerID": 1, "containerName": "groups", "xPosition": 24, "yPosition": 4, "width": 528, "height": 140, "content": "" },
-      { "containerID": 2, "containerName": "mainWide", "xPosition": 24, "yPosition": 148, "width": 528, "height": 84, "content": "" },
-      { "containerID": 3, "containerName": "usage", "xPosition": 24, "yPosition": 236, "width": 528, "height": 28, "content": "" }
+      {
+        "containerID": 1,
+        "containerName": "groups",
+        "xPosition": 24,
+        "yPosition": 4,
+        "width": 528,
+        "height": 140,
+        "content": ""
+      },
+      {
+        "containerID": 2,
+        "containerName": "mainWide",
+        "xPosition": 24,
+        "yPosition": 148,
+        "width": 528,
+        "height": 84,
+        "content": ""
+      },
+      {
+        "containerID": 3,
+        "containerName": "usage",
+        "xPosition": 24,
+        "yPosition": 236,
+        "width": 528,
+        "height": 28,
+        "content": ""
+      }
     ],
     "imageObject": []
   }
