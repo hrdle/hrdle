@@ -2,7 +2,7 @@
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type PaneInfo, samePeerId, type SessionState, type SessionTheme, type TmuxLayoutNode } from "../../../shared/types";
+import { type AgentProvider, type PaneInfo, samePeerId, type SessionState, type SessionTheme, type TmuxLayoutNode } from "../../../shared/types";
 import type { LayoutVariant } from "../actions/sessionActions";
 import { useMultiplexedTerminal } from "../hooks/useMultiplexedTerminal";
 import { usePeerConnection } from "../hooks/usePeerConnection";
@@ -50,6 +50,7 @@ interface OpenSession {
 	currentPath?: string;
 	ccSessionId?: string;
 	theme?: SessionTheme;
+	agent?: AgentProvider;
 	panes?: PaneInfo[];
 	// Multi-server: peer this session belongs to. Unset = local Hub.
 	peerId?: string;
@@ -1711,13 +1712,17 @@ export function DesktopLayout({
 			    where it takes the screen. */}
 			{isMobile ? (
 				showDashboard && (
-					<MobileDashboard onClose={() => setShowDashboard(false)} />
+					<MobileDashboard
+						onClose={() => setShowDashboard(false)}
+						defaultAgent={activeSession?.agent}
+					/>
 				)
 			) : (
 				<DashboardPanel
 					isOpen={showDashboard}
 					onClose={() => setShowDashboard(false)}
 					isTablet={variant === "tablet"}
+					defaultAgent={activeSession?.agent}
 				/>
 			)}
 

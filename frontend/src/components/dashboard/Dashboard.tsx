@@ -2,7 +2,7 @@ import { Bot, Server } from "lucide-react";
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { agentDisplayName } from "../../../../shared/types";
+import { type AgentProvider, agentDisplayName } from "../../../../shared/types";
 import { useDashboard } from "../../hooks/useDashboard";
 import { usePeers } from "../../hooks/usePeers";
 import { formatTokens, formatUsd } from "../../utils/format";
@@ -19,6 +19,8 @@ import { UsageLimits } from "./UsageLimits";
 interface DashboardProps {
 	className?: string;
 	compact?: boolean; // true when in narrow side panel
+	/** The agent in use. It leads the picker until the reader changes it. */
+	defaultAgent?: AgentProvider;
 }
 
 type AgentTab = "claude" | "codex" | "grok" | "kimi" | "opencode" | "pi" | "hermes";
@@ -55,7 +57,7 @@ const ICON_CLASS = "w-3.5 h-3.5 text-th-text-muted";
 const gridClass = (compact: boolean) =>
 	compact ? "space-y-3" : "md:grid md:grid-cols-2 md:gap-3 space-y-3 md:space-y-0";
 
-export function Dashboard({ className = "", compact = false }: DashboardProps) {
+export function Dashboard({ className = "", compact = false, defaultAgent }: DashboardProps) {
 	const { t } = useTranslation();
 	const { peers } = usePeers();
 	const sortedPeers = useMemo(
@@ -63,7 +65,9 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 		[peers],
 	);
 	const { data, isLoading, error } = useDashboard(30000);
-	const [agentTab, setAgentTab] = useState<AgentTab>("claude");
+	// Nothing picked yet: the tabs open on the agent in use, so a Hermes-only
+	// reader is not shown Claude's empty figures first.
+	const [agentTab, setAgentTab] = useState<AgentTab | null>(null);
 	const codexLimits = data?.codexUsageLimits;
 	const grokUsage = data?.grokUsage;
 	const kimiUsage = data?.kimiUsage;
@@ -93,9 +97,14 @@ export function Dashboard({ className = "", compact = false }: DashboardProps) {
 		...(hermesUsage ? (["hermes"] as const) : []),
 	];
 	const showAgentTabs = availableTabs.length > 1;
-	const effectiveTab: AgentTab = availableTabs.includes(agentTab)
-		? agentTab
-		: (availableTabs[0] ?? "claude");
+	// A tab the reader chose wins; otherwise the agent in use; otherwise the
+	// first provider that has anything to show.
+	const preferred = availableTabs.find((id) => id === defaultAgent);
+	const effectiveTab: AgentTab =
+		(agentTab && availableTabs.includes(agentTab) ? agentTab : undefined) ??
+		preferred ??
+		availableTabs[0] ??
+		"claude";
 
 	if (isLoading && !data) {
 		return (

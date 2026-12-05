@@ -1,10 +1,13 @@
 import { BarChart3, Server, X } from "lucide-react";
 import { useState } from "react";
+import type { AgentProvider } from "../../../../shared/types";
 import { PeerManager } from "../PeerManager";
 import { Dashboard } from "./Dashboard";
 
 interface MobileDashboardProps {
 	onClose: () => void;
+	/** The agent in use, shown first in the dashboard's picker. */
+	defaultAgent?: AgentProvider;
 }
 
 /**
@@ -15,7 +18,7 @@ interface MobileDashboardProps {
  * dashboard button of its own, and closing this drops the reader back onto
  * whichever of the two opened it.
  */
-export function MobileDashboard({ onClose }: MobileDashboardProps) {
+export function MobileDashboard({ onClose, defaultAgent }: MobileDashboardProps) {
 	const [tab, setTab] = useState<"dashboard" | "peers">("dashboard");
 
 	return (
@@ -64,7 +67,7 @@ export function MobileDashboard({ onClose }: MobileDashboardProps) {
 			    PC or tablet does not end at the edge of the screen. */}
 			<div className="flex-1 min-h-0 flex flex-col">
 				{tab === "dashboard" ? (
-					<Dashboard className="flex-1 min-h-0 scroll-bottom-room" />
+					<Dashboard className="flex-1 min-h-0 scroll-bottom-room" defaultAgent={defaultAgent} />
 				) : (
 					<div className="flex-1 min-h-0 overflow-y-auto scroll-bottom-room">
 						<PeerManager />
