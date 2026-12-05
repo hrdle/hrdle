@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HermesService, HermesSessionStore, hermesDbPaths, sessionFromRow } from '../hermes';
@@ -137,6 +137,61 @@ describe('parseHermesMessages', () => {
   test('reads text out of a multimodal content list', () => {
     const rows = [{ id: 1, role: 'user', content: JSON.stringify([{ type: 'text', text: 'look' }, { type: 'image_url' }]) }];
     expect(parseHermesMessages(rows)[0].content).toBe('look');
+  });
+});
+
+describe('getConversation attaches Hermes image notes', () => {
+  function insertSession(db: Database) {
+    db.run(`INSERT INTO sessions (id, source, cwd, started_at, last_activity_at) VALUES ('s1', 'local', '/work', 1000, 1010)`);
+  }
+
+  test('reads the path notes into served images and takes them out of the words', async () => {
+    const db = makeDb(join(home, 'state.db'));
+    insertSession(db);
+    const imagePath = join(home, 'shot.png');
+    writeFileSync(imagePath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    db.prepare('INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, ?, ?, ?)').run(
+      's1',
+      'user',
+      `look here\n\n[Image attached at: ${imagePath}]\n[screenshot]`,
+      1001,
+    );
+    db.close();
+
+    const imagesDir = join(home, 'images');
+    const messages = await new HermesHistoryService(
+      new HermesSessionStore(() => hermesDbPaths(home)),
+      imagesDir,
+    ).getConversation('s1');
+
+    expect(messages.map((m) => m.content)).toEqual(['look here']);
+    const [image] = messages[0].images ?? [];
+    // Written out by content hash, so the bytes do not ride in the conversation.
+    expect(image?.mediaType).toBe('image/png');
+    expect(image?.data).toBeUndefined();
+    expect(image?.filename).toStartWith('tool-');
+    expect(existsSync(join(imagesDir, image?.filename as string))).toBe(true);
+  });
+
+  test('a note whose file is gone is left in the words', async () => {
+    const db = makeDb(join(home, 'state.db'));
+    insertSession(db);
+    const content = 'look\n\n[Image attached at: /does/not/exist.png]\n[screenshot]';
+    db.prepare('INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, ?, ?, ?)').run(
+      's1',
+      'user',
+      content,
+      1001,
+    );
+    db.close();
+
+    const messages = await new HermesHistoryService(
+      new HermesSessionStore(() => hermesDbPaths(home)),
+      join(home, 'images'),
+    ).getConversation('s1');
+
+    expect(messages[0].content).toBe(content);
+    expect(messages[0].images).toBeUndefined();
   });
 });
 

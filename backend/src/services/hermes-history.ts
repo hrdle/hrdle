@@ -1,5 +1,10 @@
-import type { ConversationMessage, ToolResultInfo, ToolUseInfo } from '../../../shared/types';
+import type { ConversationMessage, ToolResultImage, ToolResultInfo, ToolUseInfo } from '../../../shared/types';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { TMP_PATHS } from '../../../shared/identity';
 import { ListedHistoryProvider } from './agent-history-listing';
+import { externalizeImages } from './conversation-images';
+import { imageMediaType, splitNativeImageNotes } from './hermes-image-hints';
 import { HermesSessionStore, type HermesSessionInfo } from './hermes';
 
 type Row = Record<string, unknown>;
@@ -176,7 +181,11 @@ export function parseHermesMessages(rows: Row[]): ConversationMessage[] {
 
 /** Hermes session history across the default store and every profile's. */
 export class HermesHistoryService extends ListedHistoryProvider<HermesSessionInfo> {
-  constructor(private readonly store = new HermesSessionStore()) {
+  constructor(
+    private readonly store = new HermesSessionStore(),
+    /** Where attached images are written out, for tests that cannot use /tmp. */
+    private readonly imagesDir: string = TMP_PATHS.imagesDir,
+  ) {
     super('hermes');
   }
 
@@ -185,6 +194,46 @@ export class HermesHistoryService extends ListedHistoryProvider<HermesSessionInf
   }
 
   async getConversation(sessionId: string): Promise<ConversationMessage[]> {
-    return parseHermesMessages(await this.store.getMessageRows(sessionId));
+    const messages = parseHermesMessages(await this.store.getMessageRows(sessionId));
+    await attachNativeImages(messages);
+    // The images are read into bytes here, so they are written out and served
+    // by name: the phone polls this every few seconds, and base64 in every
+    // reply is the payload the file route exists to avoid.
+    return externalizeImages(messages, this.imagesDir);
+  }
+}
+
+/** A local image file read into a `ToolResultImage`, or null when it is not one. */
+async function readImageFile(path: string): Promise<ToolResultImage | null> {
+  const mediaType = imageMediaType(path);
+  if (!mediaType) return null;
+  try {
+    return { mediaType, data: (await readFile(path)).toString('base64') };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Turn Hermes's image notes on a user turn into drawn images: the paths and
+ * client-sent names are read and attached, and the notes come out of the words.
+ * A turn whose files are all gone is left as it was, so an unreadable image
+ * still says something rather than showing nothing.
+ */
+async function attachNativeImages(messages: ConversationMessage[]): Promise<void> {
+  for (const message of messages) {
+    if (message.role !== 'user' || message.system) continue;
+    const { text, paths, names } = splitNativeImageNotes(message.content);
+    if (paths.length === 0 && names.length === 0) continue;
+    // A `[User attached image:]` names a basename in this server's upload
+    // directory (the same one `/api/images` serves); a path note is already
+    // absolute, on the machine the conversation runs on.
+    const sources = [...paths, ...names.map((name) => join(TMP_PATHS.imagesDir, name))];
+    const images = (await Promise.all(sources.map(readImageFile))).filter(
+      (image): image is ToolResultImage => image !== null,
+    );
+    if (images.length === 0) continue;
+    message.content = text;
+    message.images = [...(message.images ?? []), ...images];
   }
 }
