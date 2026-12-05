@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.279] - 2026-12-05
+
+### Added
+- What you say to Even AI's custom agent reaches the main marked
+  `[Even AI]`, and the main's chat shows that exchange as a card in the
+  glasses' green on black, so it is clear which turns came from the glasses.
+
 ## [0.3.278] - 2026-12-05
 
 ### Changed
