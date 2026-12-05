@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.274] - 2026-12-05
+
+### Changed
+- The expanded G2 widget shares its lines like the card does: the groups,
+  then the main's latest reply in every line left, instead of an empty block
+  under a group or two.
+
 ## [0.3.273] - 2026-12-05
 
 ### Added
