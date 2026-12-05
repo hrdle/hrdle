@@ -7,6 +7,7 @@ import {
   toHerdrPaneId,
 } from '../herdr-client';
 import { HerdrService } from '../herdr';
+import { addAgentStatusListener } from '../herdr-agent-status';
 import type { AgentPane, TerminalBackend } from './types';
 
 /** The one herdr service everything shares (its caches are per instance). */
@@ -64,4 +65,5 @@ export const herdrBackend: TerminalBackend = {
   closeSession: (id) => herdrService.killWorkspace(id),
   prompt: (id, paneId, text, images) => herdrService.promptPane(id, paneId, text, images),
   pressKeys: (id, paneId, keys) => herdrService.pressPaneKeys(id, paneId, keys),
+  onPanesChanged: (listener) => addAgentStatusListener(listener),
 };

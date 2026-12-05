@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import { VERSION } from '../../cli';
-import { startAgentStatusWatcher, stopAgentStatusWatcher } from '../../services/herdr-agent-status';
+import { backend } from '../../services/backend';
 import { resetGlassesRelayTracker, trackGlassesRelay } from '../../services/glasses-relay';
 import { recordGlassesFocus } from '../../services/glasses-screen-recorder';
 import { sessionsWithPeers } from '../../services/peer-sessions';
@@ -172,11 +172,13 @@ let lastSessionsJson = '';
  *  sessions and therefore changes when theirs do. */
 let lastGlassesSessionsJson = '';
 
+let stopPanesWatch: (() => void) | null = null;
+
 export function startSessionsPush() {
   if (sessionsPushTimer) return;
-  // herdr tells us the instant an agent changes state; the interval below is
-  // the floor (metrics, recap, anything herdr doesn't emit), not the ceiling.
-  startAgentStatusWatcher(() => {
+  // The backend tells us the instant an agent changes state; the interval below
+  // is the floor (metrics, recap, anything it doesn't emit), not the ceiling.
+  stopPanesWatch ??= backend.onPanesChanged(() => {
     if (activeMuxConnections.size > 0) pushSessionsNow();
     // Relay tracker rides the same event: it diffs pane statuses and,
     // while glasses are subscribed, turns blocked transitions into relay items.
@@ -221,7 +223,8 @@ export function stopSessionsPush() {
     clearInterval(sessionsPushTimer);
     sessionsPushTimer = null;
   }
-  stopAgentStatusWatcher();
+  stopPanesWatch?.();
+  stopPanesWatch = null;
   // No observers at all: drop tracker state so the next start re-baselines
   // silently instead of firing stale transitions. Store items survive; the
   // subscribe-time snapshot prunes any whose blocked epoch ended meanwhile.

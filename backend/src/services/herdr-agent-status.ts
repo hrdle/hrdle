@@ -212,16 +212,3 @@ function teardown(): void {
   resubscribeTimer = clearTimer(resubscribeTimer);
   retryTimer = clearTimer(retryTimer);
 }
-
-let removeSessionPushListener: (() => void) | null = null;
-
-/** Idempotent single-listener form, for the session push. */
-export function startAgentStatusWatcher(onChange: () => void): void {
-  if (removeSessionPushListener) return;
-  removeSessionPushListener = addAgentStatusListener(onChange);
-}
-
-export function stopAgentStatusWatcher(): void {
-  removeSessionPushListener?.();
-  removeSessionPushListener = null;
-}
