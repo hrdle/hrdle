@@ -33,6 +33,12 @@ export interface GlassesWidgetData {
   mainWide: string;
   /** Expanded: Claude's usage windows, empty when they could not be read. */
   usage: string;
+  /**
+   * Expanded: date, weekday and time on this server's clock. As of the fetch,
+   * and the Even app fetches no more than once a minute, so it can run a
+   * minute or two behind; minutes are all it claims.
+   */
+  clock: string;
 }
 
 /**
@@ -57,6 +63,7 @@ export function composeGlassesWidget(
   sessions: ExtendedSessionResponse[],
   usage: UsageLimits | null,
   label: Label = t,
+  now: Date = new Date(),
 ): GlassesWidgetData {
   const main = sessions.find((s) => s.main);
   const board = groupSessionsForBoard(sessions.filter((s) => !s.main && s.state !== 'lost'));
@@ -92,10 +99,11 @@ export function composeGlassesWidget(
   // A head line that wraps takes two; counted, so the reply is cut to the
   // lines it really has rather than clipped mid-sentence by the container.
   const used = head.reduce((n, line) => n + Math.max(1, Math.ceil(width(line) / CARD_UNITS)), 0);
-  const replyLines = Math.max(1, CARD_LINES - used - 1);
+  const replyLines = Math.max(1, CARD_LINES - used);
   const card = [
     ...head,
-    reply ? `${label('widget.main')}\n${fit(reply, CARD_UNITS * replyLines)}` : label('widget.mainNone'),
+    // The heading leads the reply's first line rather than taking one of its own.
+    reply ? fit(`${label('widget.main')} ${reply}`, CARD_UNITS * replyLines) : label('widget.mainNone'),
   ];
 
   return {
@@ -111,7 +119,14 @@ export function composeGlassesWidget(
           sevenDay: Math.round(usage.sevenDay.utilization),
         })
       : '',
+    clock: clock(now, label),
   };
+}
+
+function clock(now: Date, label: Label): string {
+  const weekday = label('widget.weekdays').split(',')[now.getDay()] ?? '';
+  const time = `${now.getHours()}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return label('widget.clock', { month: now.getMonth() + 1, day: now.getDate(), weekday, time });
 }
 
 /**
