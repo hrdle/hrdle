@@ -147,7 +147,9 @@ const translations: Record<string, Translations> = {
       groupNeedsYou: "Waiting",
       groupUnseen: "Unseen",
       groupWorking: "Working",
-      usage: "Claude 5h {{fiveHour}}% · week {{sevenDay}}%"
+      usage: "Claude 5h {{fiveHour}}% · week {{sevenDay}}%",
+      weekdays: "Sun,Mon,Tue,Wed,Thu,Fri,Sat",
+      clock: "{{weekday}} {{month}}/{{day}} {{time}}"
     }
   },
   ja: {
@@ -288,7 +290,9 @@ const translations: Record<string, Translations> = {
       groupNeedsYou: "あなた待ち",
       groupUnseen: "未読",
       groupWorking: "作業中",
-      usage: "Claude 5h {{fiveHour}}% · 週 {{sevenDay}}%"
+      usage: "Claude 5h {{fiveHour}}% · 週 {{sevenDay}}%",
+      weekdays: "日,月,火,水,木,金,土",
+      clock: "{{month}}/{{day}}({{weekday}}) {{time}}"
     }
   }
 };

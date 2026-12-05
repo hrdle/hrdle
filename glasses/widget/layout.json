@@ -15,7 +15,7 @@
     "imageObject": []
   },
   "expanded": {
-    "containerTotalNum": 3,
+    "containerTotalNum": 4,
     "textObject": [
       {
         "containerID": 1,
@@ -40,7 +40,16 @@
         "containerName": "usage",
         "xPosition": 24,
         "yPosition": 236,
-        "width": 528,
+        "width": 340,
+        "height": 28,
+        "content": ""
+      },
+      {
+        "containerID": 4,
+        "containerName": "clock",
+        "xPosition": 380,
+        "yPosition": 236,
+        "width": 172,
         "height": 28,
         "content": ""
       }

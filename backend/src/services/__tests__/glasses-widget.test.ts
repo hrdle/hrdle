@@ -114,13 +114,26 @@ describe('the card', () => {
     ]);
     const replyOf = (card: string) => card.split('\n').at(-1) ?? '';
     expect(replyOf(idle).length).toBeGreaterThan(replyOf(busy).length);
-    // The head line wraps (37 units on a 30-unit line) and the heading takes
-    // one: 7 lines of 15 full-width characters, the last ending in the ellipsis.
-    expect(replyOf(idle)).toHaveLength(15 * 7);
+    // The head line wraps (37 units on a 30-unit line), leaving 8 lines: 240
+    // units, the heading inline at the front and the ellipsis at the end.
+    expect(replyOf(idle).startsWith('widget.main あ')).toBe(true);
+    expect(replyOf(idle)).toHaveLength('widget.main '.length + (240 - 2 - 12) / 2 + 1);
   });
 
   test('stays inside the refreshed-text byte cap', () => {
     const data = composeGlassesWidget([ws('m', 'main', { main: true, mainReply: { text: '漢'.repeat(400) } })], null, label);
     expect(new TextEncoder().encode(data.card).length).toBeLessThanOrEqual(512);
+  });
+});
+
+describe('the clock', () => {
+  const ja = (key: string, params?: Record<string, string | number>) =>
+    key === 'widget.weekdays'
+      ? '日,月,火,水,木,金,土'
+      : `${params?.month}/${params?.day}(${params?.weekday}) ${params?.time}`;
+
+  test('date, weekday and time to the minute, on the server clock', () => {
+    const data = composeGlassesWidget([], null, ja, new Date(2026, 11, 5, 18, 4, 59));
+    expect(data.clock).toBe('12/5(土) 18:04');
   });
 });
