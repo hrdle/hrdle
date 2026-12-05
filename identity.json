@@ -5,6 +5,7 @@
   "binaryName": "hrdle",
   "repo": "hrdle/hrdle",
   "templateRepo": "hrdle/space-template",
+  "relayUrl": "https://hrdle-relay.abe00makoto.workers.dev",
   "assetPrefix": "hrdle",
   "defaultPort": 5924,
   "devPort": 3457,

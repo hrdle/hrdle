@@ -46,26 +46,29 @@ function buildCommit(): string {
 const BUILD_COMMIT = buildCommit()
 
 /**
- * The dashboard widget, built only when its data endpoint is named.
+ * The dashboard widget.
  *
- * The Even app fetches `data.endpoint` itself, and the packer wants it as one
- * absolute URL in the package, while every install of this app talks to a
- * server on its owner's own tailnet. Until there is one address that serves
- * them all, a widget is a build for one server: set the variable to that
- * server's `/api/glasses/widget` and the files appear under `widget/`, served
- * by the dev server for the phone's Widget preview and emitted into `dist/`.
- * Without it the build is the plugin alone, as before.
+ * The Even app fetches `data.endpoint` itself from one absolute URL packed into
+ * the package, while every install talks to a server on its owner's own
+ * tailnet. So the URL is the relay, which answers with a redirect to the server
+ * named in `u`; the app follows it from the phone, which is on the tailnet. `u`
+ * and `lang` are read by the Even app from this app's own store, where the
+ * setup screen writes the server address and the phone UI writes the language.
+ *
+ * `<BINARY>_WIDGET_ENDPOINT` replaces the relay, for previewing against a dev
+ * relay.
  */
-const WIDGET_ENDPOINT = process.env[`${IDENTITY.binaryName.toUpperCase()}_WIDGET_ENDPOINT`]
-// Fixed per build for now; the app's own language lives in the WebView's
-// storage, which the widget cannot read.
-const WIDGET_LANG = process.env[`${IDENTITY.binaryName.toUpperCase()}_WIDGET_LANG`] || 'ja'
+const WIDGET_ENDPOINT =
+  process.env[`${IDENTITY.binaryName.toUpperCase()}_WIDGET_ENDPOINT`] || `${IDENTITY.relayUrl}/widget`
 
-function widgetFiles(endpoint: string): Record<string, string> {
+function widgetFiles(): Record<string, string> {
   const read = (name: string) => readFileSync(new URL(`./widget/${name}`, import.meta.url), 'utf-8')
   return {
     'widget/layout.json': read('layout.json'),
-    'widget/manifest.json': read('manifest.template.json').replaceAll('__ENDPOINT__', endpoint).replaceAll('__LANG__', WIDGET_LANG),
+    'widget/manifest.json': read('manifest.template.json')
+      .replaceAll('__ENDPOINT__', WIDGET_ENDPOINT)
+      .replaceAll('__URL_KEY__', `${IDENTITY.storagePrefix}url`)
+      .replaceAll('__LANG_KEY__', `${IDENTITY.storagePrefix}lang`),
   }
 }
 
@@ -73,8 +76,7 @@ function widget(): Plugin {
   return {
     name: 'widget',
     configureServer(server) {
-      if (!WIDGET_ENDPOINT) return
-      const files = widgetFiles(WIDGET_ENDPOINT)
+      const files = widgetFiles()
       server.middlewares.use((req, res, next) => {
         const body = files[(req.url ?? '').split('?')[0].replace(/^\//, '')]
         if (body === undefined) return next()
@@ -83,8 +85,7 @@ function widget(): Plugin {
       })
     },
     generateBundle() {
-      if (!WIDGET_ENDPOINT) return
-      for (const [fileName, source] of Object.entries(widgetFiles(WIDGET_ENDPOINT))) {
+      for (const [fileName, source] of Object.entries(widgetFiles())) {
         this.emitFile({ type: 'asset', fileName, source })
       }
     },

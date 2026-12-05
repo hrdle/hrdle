@@ -15,6 +15,7 @@ import { startPhoneUI } from './phone-ui.ts'
 import { startDebugUI } from './debug-ui.ts'
 import { startPlayerUI } from './player-ui.ts'
 import { readStored, storageKey } from './storage.ts'
+import { getLang } from './i18n.ts'
 import { DriftMonitor } from './drift.ts'
 
 const URL_SUFFIX = 'url'
@@ -89,6 +90,10 @@ function installCrashReporting(): void {
 async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof initDisplay>>>) {
   // Load the server URL from LocalStorage
   let savedUrl = await readStored((key) => bridge.getLocalStorage(key), URL_SUFFIX)
+  // The dashboard widget asks for its lines in this language. The Even app
+  // reads it from the host's store; the app's own choice lives in the
+  // WebView's, which the widget cannot see.
+  void bridge.setLocalStorage(storageKey('lang'), getLang())
   // Dev mode: use proxy (relative URL) when running via Vite dev server
   if (!savedUrl && location.hostname === 'localhost') {
     savedUrl = location.origin

@@ -31,6 +31,11 @@ export const IDENTITY = {
   repo: raw.repo,
   /** What the main's folder is given: its rules, the new-space skill and the space template. */
   templateRepo: raw.templateRepo,
+  /**
+   * The one public address clients share (hrdle/hrdle-relay). Packed into
+   * published glasses builds, so it never changes.
+   */
+  relayUrl: raw.relayUrl,
   assetPrefix: raw.assetPrefix,
   defaultPort: raw.defaultPort,
   devPort: raw.devPort,

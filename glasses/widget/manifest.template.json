@@ -1,16 +1,41 @@
 {
   "layout": "layout.json",
   "config": {
-    "lang": { "type": "string", "source": { "value": "__LANG__" }, "enum": ["ja", "en"] }
+    "u": {
+      "type": "string",
+      "source": {
+        "localStorage": "__URL_KEY__"
+      },
+      "required": true
+    },
+    "lang": {
+      "type": "string",
+      "source": {
+        "localStorage": "__LANG_KEY__"
+      },
+      "enum": [
+        "ja",
+        "en"
+      ]
+    }
   },
-  "interval": { "seconds": 60 },
+  "interval": {
+    "seconds": 60
+  },
   "data": {
     "interval": 60,
     "endpoint": "__ENDPOINT__",
     "request": {
       "method": "GET",
       "url": "__ENDPOINT__",
-      "query": { "lang": { "from": "config.lang" } }
+      "query": {
+        "u": {
+          "from": "config.u"
+        },
+        "lang": {
+          "from": "config.lang"
+        }
+      }
     },
     "responseMap": {
       "needs": "$.needs",
@@ -22,7 +47,10 @@
     }
   },
   "defaultData": {
-    "config": { "lang": "__LANG__" },
+    "config": {
+      "u": "https://example.tail0000.ts.net:5924",
+      "lang": "ja"
+    },
     "response": {
       "needs": "あなた待ち 2\n・フレーム設計 質問\n・PayPay送金 許可",
       "status": "作業中 3 · 未読 1",
@@ -33,11 +61,23 @@
     }
   },
   "bindings": {
-    "needs": { "from": "data.needs" },
-    "status": { "from": "data.status" },
-    "main": { "from": "data.main" },
-    "groups": { "from": "data.groups" },
-    "mainWide": { "from": "data.mainWide" },
-    "usage": { "from": "data.usage" }
+    "needs": {
+      "from": "data.needs"
+    },
+    "status": {
+      "from": "data.status"
+    },
+    "main": {
+      "from": "data.main"
+    },
+    "groups": {
+      "from": "data.groups"
+    },
+    "mainWide": {
+      "from": "data.mainWide"
+    },
+    "usage": {
+      "from": "data.usage"
+    }
   }
 }
