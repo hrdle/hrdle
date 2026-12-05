@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.266] - 2026-12-05
+
+### Fixed
+- A question whose options carry a preview can be answered from the chat and
+  the glasses. Beside a preview, Claude Code's picker moves its cursor on a
+  digit without answering, so a tap on an option did nothing; the row is now
+  reached with the arrow keys and taken with Enter.
+- The spaces list beside the main's chat is wider on a tablet, so titles are
+  no longer cut to a few characters.
+
 ## [0.3.265] - 2026-12-05
 
 ### Fixed
