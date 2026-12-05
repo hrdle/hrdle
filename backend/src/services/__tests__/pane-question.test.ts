@@ -395,3 +395,68 @@ describe('a claude permission prompt', () => {
     expect(plan.ok).toBe(false);
   });
 });
+
+describe('a claude folder trust prompt', () => {
+  const UP = '\x1b[A';
+  const trust = (folder: string, cursorRow = 0) =>
+    [
+      '─'.repeat(60),
+      ' Accessing workspace:',
+      '',
+      ` ${folder}`,
+      '',
+      ' Quick safety check: Is this a project you created or one you trust?',
+      '',
+      ' Security guide',
+      '',
+      `${cursorRow === 0 ? ' ❯' : '  '} No, exit`,
+      `${cursorRow === 1 ? ' ❯' : '  '} Yes, I trust this folder`,
+      '',
+      ' Enter to confirm · Esc to cancel',
+    ].join('\n');
+
+  test('is served as a permission, naming the folder', async () => {
+    const r = question(await read(claude(trust('/Users/someone/main'))));
+    expect(r.question.kind).toBe('permission');
+    expect(r.question.title).toBe('Accessing workspace:');
+    expect(r.question.detail).toBe('/Users/someone/main');
+    expect(r.question.question).toBe('Quick safety check: Is this a project you created or one you trust?');
+    expect(r.question.options).toEqual([
+      { index: 0, label: 'No, exit' },
+      { index: 1, label: 'Yes, I trust this folder' },
+    ]);
+  });
+
+  test('is read before herdr reports the session, which it cannot until this is answered', async () => {
+    const r = await read({ agent: 'claude', agentStatus: 'blocked', text: trust('/work') });
+    expect(r.status).toBe('question');
+  });
+
+  test('two folders are two questions', async () => {
+    const a = question(await read(claude(trust('/a'))));
+    const b = question(await read(claude(trust('/b'))));
+    expect(a.question.questionId).not.toBe(b.question.questionId);
+  });
+
+  test('a row is answered by walking the cursor to it, since nothing is numbered', async () => {
+    const r = question(await read(claude(trust('/work'))));
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [1] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: `${DOWN}\r` }],
+    });
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [0] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: '\r' }],
+    });
+  });
+
+  test('the walk starts where the cursor is now, and the id does not move with it', async () => {
+    const before = question(await read(claude(trust('/work', 0))));
+    const r = question(await read(claude(trust('/work', 1))));
+    expect(r.question.questionId).toBe(before.question.questionId);
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [0] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: `${UP}\r` }],
+    });
+  });
+});

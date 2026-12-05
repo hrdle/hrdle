@@ -108,6 +108,17 @@ const REASON_KEYS: Partial<
 };
 
 /**
+ * `no-session-id` while the agent waits on the person. An agent stopped on a
+ * question it asks before starting (Claude's folder trust prompt) has not begun
+ * the session it would report, so sending the person to install herdr's
+ * integration points at the wrong thing.
+ */
+const WAITING_TO_START = {
+	title: "conversation.reasonWaitingToStartTitle",
+	body: "conversation.reasonWaitingToStartBody",
+};
+
+/**
  * A pane's conversation, read from the agent's own transcript, with a
  * composer under it.
  *
@@ -158,7 +169,10 @@ export function ChatView({
 			? `${agent ?? "agent"}:${conversationId.slice(0, 8)}`
 			: undefined);
 
-	const reason = REASON_KEYS[status];
+	const reason =
+		status === "no-session-id" && waiting && !agentSessionMissing
+			? WAITING_TO_START
+			: REASON_KEYS[status];
 	let content: React.ReactNode;
 	if (reason) {
 		content = (
@@ -167,7 +181,7 @@ export function ChatView({
 				data-conversation-status={status}
 			>
 				<div className="mb-2 text-sm font-medium text-cv-text">
-					{t(reason.title)}
+					{t(reason.title, { agent: agent ?? "" })}
 				</div>
 				<div className="max-w-sm whitespace-pre-line text-xs leading-relaxed text-cv-text-muted">
 					{t(

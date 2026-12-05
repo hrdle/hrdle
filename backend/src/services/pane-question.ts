@@ -5,6 +5,7 @@ import { choiceKeysOf, fieldRowsOf } from './pane-readers/picker-keys';
 import type { HerdrAgentStatus } from './herdr-client';
 import { type PaneQuestion, readPaneQuestion } from './pane-readers';
 import { type ClaudePermission, readClaudePermission } from './pane-readers/claude-permission';
+import { type ClaudeTrust, readClaudeTrust } from './pane-readers/claude-trust';
 
 /**
  * The question a pane is waiting on, as data a program can relay and answer.
@@ -20,8 +21,9 @@ import { type ClaudePermission, readClaudePermission } from './pane-readers/clau
  * footer below - because Claude Code does not write an open `AskUserQuestion`
  * to its transcript until it is answered. Kimi's question is read from its wire
  * (`agent-question.ts`). Claude's permission prompt has a frame of its own too
- * (`pane-readers/claude-permission.ts`) and is served as `kind: 'permission'`.
- * Hermes's clarify panel is read off its CLI screen (`pane-readers/hermes.ts`):
+ * (`pane-readers/claude-permission.ts`) and is served as `kind: 'permission'`,
+ * and so is its folder trust prompt (`pane-readers/claude-trust.ts`), which
+ * asks the same thing of a whole folder. Hermes's clarify panel is read off its CLI screen (`pane-readers/hermes.ts`):
  * it reaches no transcript either, and it is the one agent here that wraps by
  * column, so the reader re-joins a word the box broke. Every other agent's
  * prompts are left out: there the screen is read by its shape, and a guess
@@ -189,6 +191,30 @@ function fromPermission(p: ClaudePermission): PaneQuestionRead {
   };
 }
 
+function fromTrust(t: ClaudeTrust): PaneQuestionRead {
+  const options: StructuredOption[] = t.options.map((label, index) => ({ index, label }));
+  const walk = (to: number) => {
+    const steps = to - t.cursor;
+    return `${(steps > 0 ? '\x1b[B' : '\x1b[A').repeat(Math.abs(steps))}\r`;
+  };
+  const question = t.body.join('\n') || t.title;
+  return {
+    status: 'question',
+    question: {
+      questionId: questionIdOf('claude', question, false, options.map((o) => o.label), `${t.title}\n${t.folder}`),
+      agent: 'claude',
+      source: 'screen',
+      kind: 'permission',
+      title: t.title,
+      detail: t.folder,
+      question,
+      multiSelect: false,
+      options,
+    },
+    keys: { keys: options.map((_, i) => walk(i)), fieldRows: [], actionRows: [] },
+  };
+}
+
 function fromRecord(agent: AgentProvider, q: OpenQuestion): PaneQuestionRead {
   const options: StructuredOption[] = q.options.map((o, i) => ({
     index: i,
@@ -224,6 +250,8 @@ export async function readStructuredQuestion(
     if (picker) return fromPicker(picker, 'claude');
     const permission = pane.text ? readClaudePermission(pane.text.split('\n')) : undefined;
     if (permission) return fromPermission(permission);
+    const trust = pane.text ? readClaudeTrust(pane.text.split('\n')) : undefined;
+    if (trust) return fromTrust(trust);
     return blocked ? { status: 'none' } : { status: 'not-blocked' };
   }
   if (pane.agent === 'hermes') {
