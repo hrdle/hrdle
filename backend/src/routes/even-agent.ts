@@ -190,6 +190,30 @@ const limit = bodyLimit({ maxSize: 64 * 1024 });
 evenAgent.post('/chat/completions', limit, handle);
 evenAgent.post('/v1/chat/completions', limit, handle);
 evenAgent.post('/', limit, handle);
+evenAgent.post('/v1', limit, handle);
+
+/**
+ * The Even app's check before it saves the settings: a GET of the URL as
+ * typed, and anything but a 2xx reads as "could not connect". Answered with
+ * an OpenAI-style model list. A wrong token is refused so the check can say
+ * so; whether the app sends one at all is logged, because nothing documents it.
+ */
+async function check(c: import('hono').Context) {
+  const auth = c.req.header('Authorization');
+  const given = auth?.replace(/^Bearer\s+/i, '');
+  const valid = given ? tokenMatches(given, await evenAgentToken()) : false;
+  console.log(`[even-agent] check ${c.req.path} auth=${given ? (valid ? 'valid' : 'invalid') : 'absent'}`);
+  if (given && !valid) {
+    return c.json({ error: { message: 'invalid token', type: 'invalid_request_error' } }, 401);
+  }
+  c.header('Cache-Control', 'no-store');
+  return c.json({ object: 'list', data: [{ id: 'hrdle-main', object: 'model', owned_by: 'hrdle' }] });
+}
+
+evenAgent.get('/', check);
+evenAgent.get('/v1', check);
+evenAgent.get('/models', check);
+evenAgent.get('/v1/models', check);
 
 // The settings screen's copy of what to type into the Even app. Behind the
 // password like the rest of the API (index.ts), unlike the chat route.
