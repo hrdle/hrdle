@@ -25,12 +25,8 @@ interface UseHistoryActionsArgs {
 }
 
 /**
- * Resume / navigate / open-conversation behavior shared by the history views.
- * Extracted from the V1 SessionHistory so the V2 (faceted) view can reuse the
- * exact same resume sequence, active-session matching, and modal lifecycle.
- *
- * NOTE: V1 still has its own inline copy of this logic; both are kept until V1
- * is removed (PR6), at which point only this hook remains.
+ * Resume / navigate / open-conversation behavior for the history view: the
+ * resume sequence, active-session matching, and modal lifecycle.
  */
 export function useHistoryActions({
 	activeSessions,

@@ -11,7 +11,6 @@ import { dashboard, getDashboard } from './routes/dashboard';
 import { notify } from './routes/notify';
 import { peers } from './routes/peers';
 import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
-import { migrateSessionIds } from './services/session-id-migration';
 import { startPaneStatusClock } from './services/pane-status-since';
 import { ensureMain } from './services/main-workspace';
 import { mainAvailable } from './services/main-settings';
@@ -399,7 +398,6 @@ console.log(`herdr ${herdrPong.version ?? '?'} (protocol ${herdrPong.protocol ??
 // Settings written against a workspace name move onto its workspace id.
 // Needs herdr, so it runs here rather than at import time, and it is not
 // awaited: nothing about serving depends on it.
-void migrateSessionIds();
 startPaneStatusClock();
 scheduleUpdateJobReregistration();
 if (herdrPong.protocol !== undefined && herdrPong.protocol !== HERDR_TESTED_PROTOCOL) {
