@@ -2,7 +2,7 @@
   "package_id": "com.hrdle.glasses",
   "edition": "202601",
   "name": "Hrdle",
-  "version": "0.0.88",
+  "version": "0.0.89",
   "min_app_version": "2.5.0",
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
