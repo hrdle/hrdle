@@ -28,7 +28,7 @@ import { herdrService } from './backend/herdr';
  *  Called after a mutation (e.g. a tab op) that must reflect in the pushed list
  *  immediately rather than after the 2s cache TTL. */
 export function invalidateWorkspacesCache(): void {
-  herdrService.invalidateCache();
+  backend.invalidate();
 }
 
 export const claudeCodeService = new ClaudeCodeService();
@@ -189,7 +189,7 @@ export function refreshClaudeBackground(herdrPaneId: string): Promise<void> {
 
 /** The full sessions list, shared by the HTTP handler and the WS push. */
 export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
-  const herdrSessions = await herdrService.listWorkspaces();
+  const herdrSessions = await backend.listSessions();
   // pi has no hook to announce a finished turn; its live session files are watched instead.
   void piTurnWatcher.track(
     herdrSessions

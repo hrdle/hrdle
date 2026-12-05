@@ -22,7 +22,8 @@ import {
 } from '../services/even-agent';
 import { claudeLastReply } from '../services/main-reply';
 import { loadMainSettings, mainAvailable } from '../services/main-settings';
-import { buildSessionsList, herdrService } from '../services/session-list';
+import { buildSessionsList } from '../services/session-list';
+import { backend } from '../services/backend';
 import { tIn } from '../i18n';
 
 export const evenAgent = new Hono();
@@ -119,7 +120,7 @@ async function handle(c: import('hono').Context) {
       listSessions: buildSessionsList,
       prompt: async (sessionId, paneId, prompt) => {
         try {
-          return await herdrService.promptPane(sessionId, paneId, `${EVEN_AI_MARKER} ${prompt}`);
+          return await backend.prompt(sessionId, paneId, `${EVEN_AI_MARKER} ${prompt}`);
         } catch (error) {
           if (isAgentBlocked(error)) return 'blocked';
           throw error;

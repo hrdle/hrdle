@@ -50,4 +50,18 @@ export const herdrBackend: TerminalBackend = {
     }
     return panes;
   },
+
+  listSessions: () => herdrService.listWorkspaces(),
+  invalidate: () => herdrService.invalidateCache(),
+  sessionExists: (id) => herdrService.workspaceExists(id),
+  addressStatus: (id) => herdrService.addressStatus(id),
+  async createSession(name, cwd) {
+    const { workspaceId, rootPaneId } = await herdrService.createWorkspaceWithRoot(name, cwd);
+    return { sessionId: workspaceId, rootPaneId };
+  },
+  renameSession: (id, name) => herdrService.renameWorkspace(id, name),
+  moveSession: (id, index) => herdrService.moveWorkspace(id, index),
+  closeSession: (id) => herdrService.killWorkspace(id),
+  prompt: (id, paneId, text, images) => herdrService.promptPane(id, paneId, text, images),
+  pressKeys: (id, paneId, keys) => herdrService.pressPaneKeys(id, paneId, keys),
 };

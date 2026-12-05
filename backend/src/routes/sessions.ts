@@ -1,7 +1,8 @@
 import { Hono } from 'hono';
 import { panes } from './panes';
 import { sessionHistory } from './session-history';
-import { buildSessionsList, herdrService, isUnseen, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
+import { backend } from '../services/backend';
+import { buildSessionsList, isUnseen, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
 import { mainWorkspaceIdIn } from '../services/main-workspace';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
@@ -63,7 +64,7 @@ sessions.post('/', async (c) => {
   }
   const { agent, workingDir, initialPrompt, wait } = parsed.data;
 
-  const herdrSessions = await herdrService.listWorkspaces();
+  const herdrSessions = await backend.listSessions();
   // The label is free text and need not be unique: a session is addressed by
   // its workspace id, and herdr allows two workspaces the same label.
   const name = parsed.data.name ?? `session-${herdrSessions.length + 1}`;
@@ -73,13 +74,13 @@ sessions.post('/', async (c) => {
     return c.json({ error: 'working_dir_not_found', workingDir }, 400);
   }
 
-  let created: { workspaceId: string; rootPaneId?: string };
+  let created: { sessionId: string; rootPaneId?: string };
   try {
-    created = await herdrService.createWorkspaceWithRoot(name, cwd);
+    created = await backend.createSession(name, cwd);
   } catch (_error) {
     return c.json({ error: 'Failed to create session' }, 500);
   }
-  const instanceId = created.workspaceId;
+  const instanceId = created.sessionId;
 
   // A new workspace takes a copy of the glossary and stops sharing: from
   // here its vocabulary is one list it owns, and terms it will never say
@@ -164,7 +165,7 @@ sessions.post('/', async (c) => {
 // GET /sessions/:id - Get a specific session
 sessions.get('/:id', async (c) => {
   const id = c.req.param('id');
-  const herdrSessions = await herdrService.listWorkspaces();
+  const herdrSessions = await backend.listSessions();
   // By id, then by name - the same two ways every other route accepts, and
   // for the same reason: a name is what a person types and what an
   // older client still holds. An ambiguous name resolves to nothing rather
@@ -201,7 +202,7 @@ sessions.delete('/:id', async (c) => {
   pushSessionsNow();
   const id = c.req.param('id');
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     // Already lost — purge from last-known so it disappears from the list.
     await removeLastKnownSession(id).catch(() => {});
@@ -209,7 +210,7 @@ sessions.delete('/:id', async (c) => {
   }
 
   try {
-    await herdrService.killWorkspace(id);
+    await backend.closeSession(id);
     // Keep the entry in last-known so the session shows up as "Lost" and can
     // be resumed via the Resume button without going to the history tab.
     // To purge entirely, delete the Lost session again.
@@ -225,7 +226,7 @@ sessions.post('/:id/resume', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = ResumeSessionSchema.safeParse(body);
 
-  const herdrSessions = await herdrService.listWorkspaces();
+  const herdrSessions = await backend.listSessions();
   const { session, ambiguous } = findSessionByAddress(herdrSessions, id);
   if (!session) {
     return c.json({ error: ambiguous ? 'Ambiguous session name' : 'Session not found' }, 404);
@@ -259,7 +260,7 @@ sessions.put('/:id/theme', async (c) => {
     return c.json({ error: 'Invalid theme' }, 400);
   }
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
@@ -293,7 +294,7 @@ sessions.put('/:id/title', async (c) => {
     return c.json({ error: 'Title must not be empty' }, 400);
   }
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
@@ -302,7 +303,7 @@ sessions.put('/:id/title', async (c) => {
     // The id does not change with the name, so nothing is rekeyed and
     // nothing has to switch addresses, which is the whole point: a rename
     // must not retire the session's address mid-conversation.
-    const sessionId = await herdrService.renameWorkspace(id, title);
+    const sessionId = await backend.renameSession(id, title);
     return c.json({ success: true, title, id: sessionId });
   } catch (_error) {
     return c.json({ error: 'Failed to update title' }, 500);
@@ -336,7 +337,7 @@ sessions.put('/:id/stt-prompt', async (c) => {
     return c.json({ error: 'Invalid STT prompt' }, 400);
   }
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
@@ -380,9 +381,9 @@ sessions.post('/:id/move', async (c) => {
   }
   try {
     // The main stays first: it does not move, and nothing moves above it.
-    const mainId = await mainWorkspaceIdIn(await herdrService.listWorkspaces());
+    const mainId = await mainWorkspaceIdIn(await backend.listSessions());
     if (mainId && id === mainId) return c.json({ success: true });
-    const moved = await herdrService.moveWorkspace(id, mainId ? Math.max(index, 1) : index);
+    const moved = await backend.moveSession(id, mainId ? Math.max(index, 1) : index);
     if (!moved) return c.json({ error: 'Session not found' }, 404);
     pushSessionsNow();
     return c.json({ success: true });
@@ -426,7 +427,7 @@ sessions.post('/:id/prompt', async (c) => {
   // The delivery paths say *why* nothing was reached: a name that now points at
   // two workspaces has to be answered differently from one that points at none
   //, because only one of them is fixed by saying which session.
-  const status = await herdrService.addressStatus(id);
+  const status = await backend.addressStatus(id);
   if (status !== 'ok') {
     return c.json(
       status === 'ambiguous'

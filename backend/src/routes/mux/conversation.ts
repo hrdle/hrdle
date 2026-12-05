@@ -1,11 +1,11 @@
 import type { ServerWebSocket } from 'bun';
 import { ConversationWatcher } from '../../services/conversation-watcher';
-import { HerdrService, findSessionByAddress } from '../../services/herdr';
+import { findSessionByAddress } from '../../services/herdr';
+import { backend } from '../../services/backend';
 import type { ConversationMessage } from '../../../../shared/types';
 import { externalizeImages } from '../../services/conversation-images';
 import { activeMuxConnections, type MuxData } from './connections';
 
-const herdrService = new HerdrService();
 
 /**
  * Watcher key.
@@ -34,7 +34,7 @@ export async function handleSubscribeConversation(
 
   let workingDir: string | undefined;
   try {
-    const sessions = await herdrService.listWorkspaces();
+    const sessions = await backend.listSessions();
     const { session } = findSessionByAddress(sessions, sessionId);
     // The pane's own directory, not the workspace's. `currentPath` is the
     // first agent pane's, so a second pane working elsewhere would have been

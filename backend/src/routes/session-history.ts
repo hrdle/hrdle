@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { claudeCodeService, herdrService } from '../services/session-list';
+import { claudeCodeService } from '../services/session-list';
+import { backend } from '../services/backend';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome, shellQuote } from '../utils/shell';
 import { z } from 'zod';
@@ -249,7 +250,7 @@ sessionHistory.post('/history/resume', async (c) => {
   try {
     // Generate a unique session name based on project
     const projectName = projectPath.split('/').pop() || 'session';
-    const herdrSessions = await herdrService.listWorkspaces();
+    const herdrSessions = await backend.listSessions();
 
     // The conversation is already live in a workspace: that workspace is what
     // was asked for. Resuming it again would put one conversation in two panes.
@@ -272,7 +273,7 @@ sessionHistory.post('/history/resume', async (c) => {
     }
 
     // Create new session
-    const workspaceId = await herdrService.createWorkspace(sessionName);
+    const workspaceId = (await backend.createSession(sessionName)).sessionId;
 
     // Change to project directory and run the agent's resume command
     const command = `cd ${shellQuote(expandHome(projectPath))} && ${agentResumeCommand(agent, sessionId)}`;
@@ -280,7 +281,7 @@ sessionHistory.post('/history/resume', async (c) => {
       await sendTextToSession(workspaceId, command);
     } catch {
       // Clean up the session if command failed
-      await herdrService.killWorkspace(workspaceId);
+      await backend.closeSession(workspaceId);
       return c.json({ error: 'Failed to start agent session' }, 500);
     }
 

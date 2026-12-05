@@ -34,7 +34,7 @@ import {
   optionBlockStart,
 } from './pane-readers/screen-shape';
 import { MAX_CHOICES } from './pane-readers/shared';
-import { HerdrService, type WorkspaceInfo } from './herdr';
+import type { SessionInfo as WorkspaceInfo } from './backend';
 import { detectPaneState } from './pane-state';
 // The glasses talk to one machine, so the other machines' questions join here.
 import { listPeerRelayItems } from './peer-sessions';
@@ -1353,13 +1353,10 @@ export async function subscribeGlassesRelay(
   }
 }
 
-// Own HerdrService instance (same pattern as terminal-mux.ts): its 2s
-// listWorkspaces cache dedups the tracker bursts (status event + 5s tick).
-const herdrService = new HerdrService();
 
 /** Dependency seams — unit tests swap these so no herdr RPC fires. */
 export const glassesRelayDeps = {
-  listWorkspaces: (): Promise<WorkspaceInfo[]> => herdrService.listWorkspaces(),
+  listWorkspaces: (): Promise<WorkspaceInfo[]> => backend.listSessions(),
   /** The other machines' questions - see `trackPeerRelay`. */
   listPeerRelayItems: (): Promise<GlassesRelayItem[]> => listPeerRelayItems(),
   readPaneText: (herdrPaneId: string): Promise<string | null> =>

@@ -165,12 +165,11 @@ async function hasClaudeConversation(folder: string): Promise<boolean> {
 }
 
 async function defaultDeps(): Promise<MainWorkspaceDeps> {
-  // Imported here: session-list imports this module, and it owns the shared HerdrService.
-  const { herdrService } = await import('./session-list');
+  // Imported here: session-list imports this module, and the backend sits under session-list.
   const { backend } = await import('./backend');
   return {
     async listWorkspaces() {
-      const list = await herdrService.listWorkspaces();
+      const list = await backend.listSessions();
       return list.map((ws) => ({
         id: ws.id,
         currentPath: ws.currentPath,
@@ -181,7 +180,10 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
         })),
       }));
     },
-    createWorkspace: (label, cwd) => herdrService.createWorkspaceWithRoot(label, cwd),
+    createWorkspace: async (label, cwd) => {
+      const { sessionId, rootPaneId } = await backend.createSession(label, cwd);
+      return { workspaceId: sessionId, rootPaneId };
+    },
     async startClaude(paneId, args) {
       const agent = await startAgent({ paneId, kind: 'claude', args });
       // A start with nothing to continue is the main's first: it is asked to
@@ -190,10 +192,10 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
       if (args.length === 0) void greet(agent);
     },
     async moveToTop(workspaceId) {
-      await herdrService.moveWorkspace(workspaceId, 0);
+      await backend.moveSession(workspaceId, 0);
     },
     hasConversation: hasClaudeConversation,
-    invalidate: () => herdrService.invalidateCache(),
+    invalidate: () => backend.invalidate(),
   };
 }
 
