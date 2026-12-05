@@ -238,6 +238,14 @@ export function ChatComposer({
 		peerId,
 		showMode && !working && !waiting && !question,
 	);
+	const promptRefusal = async (res: Response): Promise<Error> => {
+		const data = await res.json().catch(() => ({}));
+		return new Error(
+			data.code === "agent-blocked"
+				? t("conversation.composerAgentBlocked")
+				: data.error || `status ${res.status}`,
+		);
+	};
 	const openTasks = async () => {
 		setError(null);
 		try {
@@ -248,10 +256,7 @@ export function ChatComposer({
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ text: "/tasks", images: [] }),
 			});
-			if (!res.ok) {
-				const data = await res.json().catch(() => ({}));
-				throw new Error(data.error || `status ${res.status}`);
-			}
+			if (!res.ok) throw await promptRefusal(res);
 			panel.watch();
 		} catch (err) {
 			setError(
@@ -356,10 +361,7 @@ export function ChatComposer({
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ text: prompt, images }),
 			});
-			if (!res.ok) {
-				const data = await res.json().catch(() => ({}));
-				throw new Error(data.error || `status ${res.status}`);
-			}
+			if (!res.ok) throw await promptRefusal(res);
 			if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
 			onSent?.(
 				prompt,
