@@ -9,7 +9,11 @@ All notable changes to this project will be documented in this file.
   `[Image attached at: <path>]` / `[screenshot]` notes as the person's words.
   Hermes writes those notes into the stored prompt, and the chat read the
   transcript, so the paths stood in for the message. They are split off and the
-  images drawn in the chat, the way Hermes's own surfaces draw them.
+  images drawn in the chat, the way Hermes's own surfaces draw them. A Hermes
+  history row's first prompt is stripped of the notes the same way.
+- The usage card's "limit reached" line now says when the cycle resets, as the
+  other usage states already did, so a reached limit no longer leaves you
+  guessing when it lifts.
 
 ### Changed
 - The dashboard's agent picker opens on the agent in use rather than always on

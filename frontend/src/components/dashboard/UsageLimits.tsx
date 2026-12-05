@@ -114,7 +114,7 @@ function getStatusMessage(
 ): string {
 	switch (status) {
 		case "exceeded":
-			return t("dashboard.statusExceeded");
+			return t("dashboard.statusExceeded", { time: timeRemaining });
 		case "danger":
 			return t("dashboard.statusDanger", {
 				time: estimatedHitTime || timeRemaining,
