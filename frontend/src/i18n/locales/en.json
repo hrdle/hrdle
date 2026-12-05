@@ -26,7 +26,6 @@
     "back": "Back"
   },
   "action": {
-    "sessions": "Sessions",
     "chat": "Switch to Chat",
     "terminal": "Switch to Terminal",
     "files": "Files",
@@ -38,9 +37,7 @@
     "closePane": "Close pane",
     "reload": "Reload",
     "showKeyboard": "Show keyboard",
-    "hideKeyboard": "Hide keyboard",
-    "remoteControlOn": "Remote control mode ON - terminal rendered by local herdr",
-    "remoteControlOff": "Remote control mode OFF"
+    "hideKeyboard": "Hide keyboard"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -636,11 +633,6 @@
     "workspaceListTitle": "Workspaces",
     "workspaceListDescription": "Coding agents each run in a workspace of their own. Open the list from here to switch between them or start a new one.",
     "openList": "Open the list"
-  },
-  "remoteControl": {
-    "active": "Remote control mode",
-    "hint": "The terminal is rendered by your local herdr client. Pane operations and prompts still work from here. To render it here instead, use the plug button in the toolbar.",
-    "openChat": "View conversation in Chat"
   },
   "update": {
     "available": "A new version is available",

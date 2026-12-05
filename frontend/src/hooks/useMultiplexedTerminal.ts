@@ -84,7 +84,7 @@ interface UseMultiplexedTerminalReturn {
 		}>,
 	) => void;
 	equalizePanes: (direction: "horizontal" | "vertical") => void;
-	sendClientInfo: (deviceType: "mobile" | "tablet" | "desktop") => void;
+	sendClientInfo: (deviceType: "mobile" | "tablet") => void;
 	// Report the sizes at which this client currently renders each pane it shows
 	// (per-client sizing). Additive to `resize`; the server reconciles one PTY
 	// size per pane across clients.
@@ -250,7 +250,7 @@ export function useMultiplexedTerminal(
 	}, []);
 
 	const sendClientInfo = useCallback(
-		(deviceType: "mobile" | "tablet" | "desktop") => {
+		(deviceType: "mobile" | "tablet") => {
 			declareClient(deviceType);
 		},
 		[],

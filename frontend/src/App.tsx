@@ -181,11 +181,11 @@ function getSavedOpenSessionKeys(): string[] {
 	}
 }
 
-// Device type detection
-// - desktop: a PC (non-touch device), so no soft keyboard is needed
-// - tablet: a touch device with width >= 640px && height >= 500px
-// - mobile: any other touch device
-type DeviceType = "mobile" | "tablet" | "desktop";
+// Device type detection. A PC gets the tablet layout: there is no desktop one.
+// - tablet: a touch device with width >= 640px && height >= 500px, or a
+//   non-touch window at least 640px wide
+// - mobile: anything smaller
+type DeviceType = "mobile" | "tablet";
 
 function checkIsTouchDevice(): boolean {
 	const hasTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
@@ -202,10 +202,7 @@ function checkDeviceType(): DeviceType {
 		return "mobile";
 	}
 	// Non-touch device (a PC, including DevTools emulation): decided by viewport width
-	const w = window.innerWidth;
-	if (w < 640) return "mobile";
-	if (w < 1024) return "tablet";
-	return "desktop";
+	return window.innerWidth < 640 ? "mobile" : "tablet";
 }
 
 export function App() {
@@ -315,9 +312,6 @@ export function App() {
 
 	const [deviceType, setDeviceType] = useState<DeviceType>(checkDeviceType);
 
-	// Both tablet and mobile need keyboard control during onboarding
-	const onboardingStepAction =
-		deviceType === "desktop" ? undefined : handleKeyboardStepAction;
 
 	const mainChatStepAction = useCallback(
 		(action: string) => {
@@ -903,7 +897,7 @@ export function App() {
 			{terminalTour && !sessionModalOpen && (
 				<Onboarding
 					onComplete={completeOnboarding}
-					onStepAction={onboardingStepAction}
+					onStepAction={handleKeyboardStepAction}
 				/>
 			)}
 			{mainChatTour && !(deviceType === "mobile" ? showSessionList : sessionModalOpen) && (

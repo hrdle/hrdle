@@ -26,7 +26,6 @@
     "back": "戻る"
   },
   "action": {
-    "sessions": "セッション",
     "chat": "チャットに切り替え",
     "terminal": "ターミナルに切り替え",
     "files": "ファイル",
@@ -38,9 +37,7 @@
     "closePane": "ペインを閉じる",
     "reload": "再読み込み",
     "showKeyboard": "キーボードを表示",
-    "hideKeyboard": "キーボードを隠す",
-    "remoteControlOn": "リモートコントロール ON — ターミナルはローカルの herdr が描画",
-    "remoteControlOff": "リモートコントロール OFF"
+    "hideKeyboard": "キーボードを隠す"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -633,11 +630,6 @@
     "workspaceListTitle": "ワークスペース",
     "workspaceListDescription": "コーディングエージェントは、ワークスペースごとに動きます。ここから一覧を開いて、切り替えたり新しく作ったりできます。",
     "openList": "一覧を開く"
-  },
-  "remoteControl": {
-    "active": "リモコンモード中",
-    "hint": "ターミナルはローカルの herdr クライアントに表示されています。ペイン操作やプロンプト送信はここから可能です。ここに描画したい場合はツールバーのプラグアイコンで切り替えます。",
-    "openChat": "会話を Chat で見る"
   },
   "update": {
     "available": "新しいバージョンがあります",

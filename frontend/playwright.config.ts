@@ -33,10 +33,9 @@ export default defineConfig({
       testIgnore: RESPONSIVE,
     },
     // The responsive specs stub the backend, so they run anywhere — including
-    // CI. Mobile renders a different component tree from desktop and tablet,
-    // and until these existed no width other than desktop was ever exercised.
+    // CI. A PC is given the tablet layout, so it is checked as one.
     {
-      name: 'responsive-desktop',
+      name: 'responsive-pc',
       use: { ...devices['Desktop Chrome'] },
       testMatch: RESPONSIVE,
     },

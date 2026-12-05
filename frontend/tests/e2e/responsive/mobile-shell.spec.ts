@@ -4,8 +4,8 @@ import { bootApp } from './fixtures';
 /**
  * What the phone's shell does, written down before it is rebuilt.
  *
- * `App.tsx` renders mobile from a component tree of its own while tablet and
- * desktop share `DesktopLayout`, and #7 merges the two. The merge is the kind
+ * `App.tsx` renders mobile from a component tree of its own while the tablet
+ * uses `DesktopLayout`, and #7 merges the two. The merge is the kind
  * that looks finished long before it is: the trees agree on what the controls
  * *are* (that is `SESSION_ACTIONS` now) and disagree on where everything sits -
  * the bar is at the bottom here and at the top there, a session list is a page
@@ -67,7 +67,7 @@ test.describe('mobile shell', () => {
     await expect(list).toBeVisible();
 
     // The list's own header rather than one tab's label width: a merged
-    // layout that swapped the screen for the desktop's modal would fail here
+    // layout that swapped the screen for the tablet's modal would fail here
     // rather than on someone's phone.
     const box = await list
       .locator('xpath=ancestor::div[contains(@class,"@container")][1]')
@@ -81,7 +81,7 @@ test.describe('mobile shell', () => {
     await bootApp(page);
     await page.getByTestId('action-dashboard').click();
 
-    // The desktop opens this as a side panel beside the terminal; the phone
+    // The tablet opens this as a side panel beside the terminal; the phone
     // gives it the screen, because half of 393px is not a dashboard.
     await expect(
       page.getByRole('heading', { name: '使用量リミット' }),

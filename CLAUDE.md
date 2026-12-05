@@ -298,7 +298,7 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 ### Frontend Components
 
 **Layout**:
-- **DesktopLayout.tsx** - The layout, for all three screens. `variant` (`desktop` / `tablet` / `mobile`) is what differs; herdr control mode, the pane tree and the keyboard shortcuts are shared. The phone's differences are the ones a phone actually has: no header (its bar is at the bottom, drawn by `TerminalComponent` so the soft keyboard cannot push it off), one pane at a time chosen from a tab bar, a full-screen dashboard rather than a side panel, and no remembered pane tree - its tree is whichever session the app says is active. **One pane at a time is a server zoom, not a narrowed render**: the resize this client sends is the whole window's, so a split would divide it again and the PTY would be half the screen
+- **DesktopLayout.tsx** - The layout, for both screens. `variant` (`tablet` / `mobile`) is what differs; herdr control mode, the pane tree and the keyboard shortcuts are shared. **There is no desktop layout**: a PC gets the tablet one, floating keyboard included (`checkDeviceType` in `App.tsx`). On a PC the terminal is already on screen in herdr, and what Hrdle is for is not opening one. The phone's differences are the ones a phone actually has: no header (its bar is at the bottom, drawn by `TerminalComponent` so the soft keyboard cannot push it off), one pane at a time chosen from a tab bar, a full-screen dashboard rather than a side panel, and no remembered pane tree - its tree is whichever session the app says is active. **One pane at a time is a server zoom, not a narrowed render**: the resize this client sends is the whole window's, so a split would divide it again and the PTY would be half the screen
 - **PaneContainer.tsx** - Tree-based pane renderer with `ControlModeContext` for pane operations (split, close, zoom, resize)
 - **SessionModal.tsx** - Session picker modal (Ctrl+B) with pane count badges and expandable pane list
 
@@ -378,7 +378,6 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - **useFileViewer.ts** - File viewing state
 - **useAuth.ts** - Authentication state management
 - **useTheme.ts** - Dark/light theme management
-- **useRemoteControlMode.ts** - Whether the desktop renders the terminal itself. **Default: it does not.** On a desktop the terminal is already on screen in herdr, and a second copy of it painted over a WebSocket is the slowest thing here for the least it buys; what the desktop is for is the part herdr has no answer to — the session list, history, the dashboard, starting a session. Everything except the live render still works in this mode (focus, split/close via REST, tabs, prompts, Files, Dashboard, Chat), so it is a narrower desktop rather than a read-only one. Tablets and phones have no local herdr, so the gate is `variant === 'desktop' && flag` in `DesktopLayout`, and the toggle stays for a desktop browser away from the herdr host. Stored under `hrdle-desktop-terminal`, written only by a deliberate toggle — the previous key was written on mount, so it held an explicit value nobody had chosen and the default could not be changed
 - **useUiScale.ts** - Persists and applies the global UI scale factor
 - **useNetworkLatency.ts** - WebSocket latency tracking
 - **useLineSelection.ts** - Text line selection utilities
@@ -398,7 +397,7 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - **usePinchZoom.ts** - Pinch-to-zoom gesture handling for touch devices
 - **useScrollRatio.ts** - Tracks scroll position ratio of a scrollable element
 
-### Keyboard Shortcuts (Desktop)
+### Keyboard Shortcuts (hardware keyboard)
 
 **Every chord here is listed in `isAppShortcut` (`utils/terminal-filters.ts`),
 and adding one to this table without adding it there does not give you a

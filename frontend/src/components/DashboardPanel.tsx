@@ -8,7 +8,6 @@ import { PeerManager } from "./PeerManager";
 interface DashboardPanelProps {
 	isOpen: boolean;
 	onClose: () => void;
-	isTablet?: boolean;
 	/** The agent in use, shown first in the dashboard's picker. */
 	defaultAgent?: AgentProvider;
 }
@@ -18,7 +17,6 @@ type PanelTab = "dashboard" | "peers";
 export function DashboardPanel({
 	isOpen,
 	onClose,
-	isTablet,
 	defaultAgent,
 }: DashboardPanelProps) {
 	const { t } = useTranslation();
@@ -26,15 +24,9 @@ export function DashboardPanel({
 
 	if (!isOpen) return null;
 
-	// Desktop typography is too small for monitor viewing distance — scale the
-	// panel up. Tablets stay at native size so finger reach areas aren't
-	// distorted.
-	const desktopZoom = isTablet ? undefined : { zoom: 1.25 };
-
 	return (
 		<div
 			className="w-[360px] xl:w-[420px] 2xl:w-[480px] shrink-0 flex flex-col bg-th-bg border-l border-th-border z-[60]"
-			style={desktopZoom}
 		>
 			{/* Header */}
 			<div className="shrink-0 px-4 pt-3 pb-3 border-b border-th-tint/[0.06]">

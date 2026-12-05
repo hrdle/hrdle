@@ -1,13 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { bootApp } from './fixtures';
 
-// Runs once per viewport project (desktop / tablet / mobile). Mobile renders a
-// different component tree from desktop and tablet, so "it booted at one width"
-// has never implied the others work.
+// Runs once per viewport project (PC / tablet / mobile). A PC gets the tablet
+// layout; "it booted at one width" has never implied the others work.
 
 /** Which layout tree each viewport project is expected to land on. */
 const EXPECTED_LAYOUT: Record<string, string> = {
-  'responsive-desktop': 'desktop',
+  'responsive-pc': 'tablet',
   'responsive-tablet': 'tablet',
   'responsive-mobile': 'mobile',
 };

@@ -6,9 +6,7 @@ import { type AgentProvider, type PaneInfo, samePeerId, type SessionState, type 
 import type { LayoutVariant } from "../actions/sessionActions";
 import { useMultiplexedTerminal } from "../hooks/useMultiplexedTerminal";
 import { usePeerConnection } from "../hooks/usePeerConnection";
-import { useRemoteControlMode } from "../hooks/useRemoteControlMode";
 import { SessionActionBar } from "./SessionActionBar";
-import { sessionFetch } from "../services/peer-fetch";
 import { nukeClientCache } from "../utils/nuke-cache";
 import { shouldFollowSessionDir } from "../utils/file-viewer-follow";
 import { makeSessionKey, parseSessionKey } from "../utils/sessionKey";
@@ -132,7 +130,7 @@ export function DesktopLayout({
 	activeSessionKey,
 	sessionSwitchRequest,
 	onSessionStateChange,
-	variant = "desktop",
+	variant = "tablet",
 	keyboardControlRef,
 	onShowSessionList,
 	sessionListOpen = false,
@@ -271,14 +269,6 @@ export function DesktopLayout({
 		chatRequestIdRef.current += 1;
 		setChatRequest({ paneId, open, requestId: chatRequestIdRef.current });
 	}, []);
-
-	// Remote-control mode (PC only): stop the live terminal render so the local
-	// herdr client keeps ownership of the panes. Tablet keeps normal terminals.
-	const { remoteControl: remoteControlFlag, toggleRemoteControl } =
-		useRemoteControlMode();
-	const remoteControl = variant === "desktop" && remoteControlFlag;
-	const remoteControlRef = useRef(remoteControl);
-	remoteControlRef.current = remoteControl;
 
 	// Floating keyboard state (for tablet mode)
 	const [showKeyboard, setShowKeyboard] = useState(() => {
@@ -505,7 +495,7 @@ export function DesktopLayout({
 		sessionInstanceId: controlSessionInstanceId,
 		peerWsBase: peerConn.wsBase,
 		token: peerConn.token,
-		live: !remoteControl,
+		live: true,
 		onPaneViewport: (paneId, viewport) => viewports.receive(paneId, viewport),
 		onLayoutChange: (layout, serverZoomedPaneId) => {
 			setControlLayout(layout);
@@ -622,31 +612,6 @@ export function DesktopLayout({
 	const controlTerminalRef = useRef(controlTerminal);
 	controlTerminalRef.current = controlTerminal;
 
-	// Remote-control mode: pane operations go over REST (pure RPC — no control
-	// stream, no PaneController). The WS path requires an active subscription,
-	// which remote-control mode deliberately never opens.
-	const restPaneOp = useCallback(
-		(op: "focus" | "split" | "close", body: Record<string, unknown>) => {
-			const sid = controlSessionIdRef.current;
-			if (!sid) return;
-			// sessionFetch only looks at peerId, so pass the peer from the composite key through
-			const session = { peerId: controlPeerIdRef.current };
-			sessionFetch(
-				session,
-				peersRef.current,
-				`/api/workspaces/${encodeURIComponent(sid)}/panes/${op}`,
-				{
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(body),
-				},
-			).catch((err) => {
-				console.error(`[remote-control] panes/${op} failed:`, err);
-			});
-		},
-		[],
-	);
-
 	// Reset control mode state when session changes (but NOT on initial mount).
 	// On initial mount, child Terminal components register callbacks before this
 	// parent effect runs (React runs child effects first). Clearing on initial mount
@@ -665,22 +630,13 @@ export function DesktopLayout({
 	}, [controlSessionKey, controlSessionInstanceId]);
 
 	// Connect/disconnect control mode.
-	// Remote-control mode: drop the live subscription (disconnect sends only an
-	// unsubscribe — sessionId is preserved) but still run connect() so the shared
-	// WS stays up for hook events / conversation streams; subscribeToSession is
-	// gated by `live: false`, so no PaneController is ever spawned.
 	useEffect(() => {
-		if (controlSessionId) {
-			if (remoteControl) {
-				controlTerminal.disconnect();
-			}
-			controlTerminal.connect();
-		}
+		if (controlSessionId) controlTerminal.connect();
 		return () => {
 			controlTerminal.disconnect();
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [controlSessionKey, controlSessionInstanceId, remoteControl]);
+	}, [controlSessionKey, controlSessionInstanceId]);
 
 	// Control mode resize: compute TOTAL window size from layout tree.
 	// The resize message carries cols×rows for the entire session window,
@@ -903,29 +859,17 @@ export function DesktopLayout({
 			};
 		},
 		splitPane: (paneId: string, direction: "h" | "v") => {
-			if (remoteControl) {
-				restPaneOp("split", { paneId, direction });
-				return;
-			}
 			controlTerminalRef.current.splitPane(paneId, direction);
 		},
 		closePane: (paneId: string) => {
-			if (remoteControl) {
-				restPaneOp("close", { paneId });
-				return;
-			}
 			controlTerminalRef.current.closePane(paneId);
 		},
-		// Zoom is meaningless while the xterm area shows the remote-control
-		// placeholder — leaving the handler unset also hides the zoom button.
-		zoomPane: remoteControl
-			? undefined
-			: (paneId: string) => {
-					console.log(`[zoom] ${paneId} (current=${zoomedPaneId})`);
-					// Send explicit intent only; the zoom state flips when the server's
-					// layout push confirms it, so all clients stay in sync.
-					controlTerminalRef.current.zoomPane(paneId, zoomedPaneId !== paneId);
-				},
+		zoomPane: (paneId: string) => {
+			console.log(`[zoom] ${paneId} (current=${zoomedPaneId})`);
+			// Send explicit intent only; the zoom state flips when the server's
+			// layout push confirms it, so all clients stay in sync.
+			controlTerminalRef.current.zoomPane(paneId, zoomedPaneId !== paneId);
+		},
 		isZoomed: zoomedPaneId !== null,
 		setKeyboardVisible: isTablet
 			? (visible: boolean) => setShowKeyboard(visible)
@@ -962,7 +906,6 @@ export function DesktopLayout({
 		onChatInsertApplied: (id: number) =>
 			setChatInsert((cur) => (cur?.id === id ? null : cur)),
 		onChatOpenChange: handleChatOpenChange,
-		remoteControl,
 	};
 
 	const activeIsMainRef = useRef(false);
@@ -971,20 +914,12 @@ export function DesktopLayout({
 		if (activeIsMainRef.current) return;
 		const activeId = activePaneRef.current;
 		const dir = direction === "horizontal" ? "h" : "v";
-		if (remoteControlRef.current) {
-			restPaneOp("split", { paneId: activeId, direction: dir });
-			return;
-		}
 		controlTerminalRef.current.splitPane(activeId, dir);
 		// The server responds with a layout message
 	}, []);
 
 	const handleClosePane = useCallback((paneId?: string) => {
 		const targetId = paneId || activePaneRef.current;
-		if (remoteControlRef.current) {
-			restPaneOp("close", { paneId: targetId });
-			return;
-		}
 		controlTerminalRef.current.closePane(targetId);
 		// The server responds with a layout message
 	}, []);
@@ -1116,9 +1051,6 @@ export function DesktopLayout({
 					setShowDashboard((prev) => !prev);
 					return;
 				case "resize-pane":
-					// Pane sizes belong to the local herdr client in remote-control
-					// mode, and the WS path would reject the unsubscribed session.
-					if (remoteControlRef.current) return;
 					controlTerminalRef.current.adjustPane(
 						activePaneRef.current,
 						shortcut.direction,
@@ -1126,7 +1058,6 @@ export function DesktopLayout({
 					);
 					return;
 				case "equalize-panes": {
-					if (remoteControlRef.current) return;
 					const root = desktopStateRef.current.root;
 					const dir =
 						root.type === "split" && root.direction === "vertical"
@@ -1206,11 +1137,7 @@ export function DesktopLayout({
 			ref?.clearSelection();
 		}
 		setDesktopState((prev) => ({ ...prev, activePane: paneId }));
-		if (remoteControlRef.current) {
-			restPaneOp("focus", { paneId });
-		} else {
-			controlTerminalRef.current.selectPane(paneId);
-		}
+		controlTerminalRef.current.selectPane(paneId);
 	}, []);
 	// Reached from an effect declared above this point.
 	const handleFocusPaneRef = useRef(handleFocusPane);
@@ -1360,10 +1287,8 @@ export function DesktopLayout({
 	// Pane ids repeat across workspaces (`%1` is in most of them), so finding
 	// the pane in the tree is not evidence the tree is the right session's: a
 	// request made while opening a session matched the one being left, and the
-	// focus went out before the subscribe it depended on. The REST path of
-	// remote-control mode needs no subscription.
-	const paneFocusReady =
-		remoteControl || controlTerminal.connectedSessionId === controlSessionId;
+	// focus went out before the subscribe it depended on.
+	const paneFocusReady = controlTerminal.connectedSessionId === controlSessionId;
 	useEffect(() => {
 		if (!pendingPaneFocus || !paneFocusReady) return;
 		if (!findPaneById(desktopState.root, pendingPaneFocus)) return;
@@ -1593,31 +1518,9 @@ export function DesktopLayout({
 		<div className="h-full flex bg-th-bg" data-layout={variant}>
 			{/* Main content */}
 			<div className="flex-1 flex flex-col min-w-0">
-				{/* Header - desktop: minimal icons, tablet: full toolbar. The phone
-				    has none: its bar is at the bottom, under the thumb, and a strip
-				    here would cost rows on the smallest screen there is. */}
-				{variant === "desktop" && (
-					<div className="flex items-center justify-end px-2 py-0.5 bg-th-bg border-b border-th-tint/[0.06] shrink-0 select-none">
-						<SessionActionBar
-							variant="desktop"
-							className="flex items-center gap-0.5"
-							handlers={{
-								sessions: {
-									active: showSessionModal,
-									onSelect: () => setShowSessionModal((prev) => !prev),
-								},
-								dashboard: {
-									active: showDashboard,
-									onSelect: () => setShowDashboard((prev) => !prev),
-								},
-								"remote-control": {
-									active: remoteControl,
-									onSelect: toggleRemoteControl,
-								},
-							}}
-						/>
-					</div>
-				)}
+				{/* Header on a tablet. The phone has none: its bar is at the bottom,
+				    under the thumb, and a strip here would cost rows on the smallest
+				    screen there is. */}
 				{isTablet && (
 					<div className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
 						{/* Top bar: session selector + core actions */}
@@ -1733,7 +1636,6 @@ export function DesktopLayout({
 				<DashboardPanel
 					isOpen={showDashboard}
 					onClose={() => setShowDashboard(false)}
-					isTablet={variant === "tablet"}
 					defaultAgent={activeSession?.agent}
 				/>
 			)}
@@ -1746,7 +1648,6 @@ export function DesktopLayout({
 					onClose={() => setShowSessionModal(false)}
 					onSelectSession={handleModalSelectSession}
 					onSelectPane={handleModalSelectPane}
-					isTablet={variant === "tablet"}
 				/>
 			)}
 

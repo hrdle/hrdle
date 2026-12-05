@@ -3,14 +3,12 @@ import {
 	ExternalLink,
 	FileText,
 	Keyboard,
-	List,
 	MessageSquare,
 	RefreshCw,
 	SplitSquareHorizontal,
 	SplitSquareVertical,
 	Maximize2,
 	Terminal as TerminalIcon,
-	Unplug,
 	X,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -21,17 +19,17 @@ import type { LucideIcon } from "lucide-react";
  * All three share `DesktopLayout` and differ by `variant`. Three names because
  * what a control should do is a question about the screen.
  */
-export type LayoutVariant = "mobile" | "tablet" | "desktop";
+export type LayoutVariant = "mobile" | "tablet";
 
 /**
  * Which of a layout's two surfaces draws a control.
  *
- * `bar` is the session bar - the phone's at the bottom, the tablet's and the
- * desktop's at the top. `pane` is the header on a pane itself, which a phone
+ * `bar` is the session bar - the phone's at the bottom, the tablet's at the
+ * top. `pane` is the header on a pane itself, which a phone
  * does not draw at all.
  *
  * No action is on both surfaces of one layout: the phone carries in its bar
- * what the other two carry on the pane. That is why one value per layout is
+ * what the tablet carries on the pane. That is why one value per layout is
  * enough, and it is worth knowing - the two surfaces look like duplicates of
  * each other and are not.
  */
@@ -49,9 +47,8 @@ export interface SessionAction {
 	/** Onboarding spotlights target the DOM, so the attribute has to travel
 	 *  with the action rather than with whichever bar used to carry it. */
 	onboarding?: string;
-	/** Not every control is neutral: the Claude app link and the remote-control
-	 *  toggle have carried their own colour since before this table existed. */
-	tone?: "violet" | "amber";
+	/** Not every control is neutral: the Claude app link carries its own colour. */
+	tone?: "violet";
 	/** Keeps the rule that separates the pane operations from the rest. */
 	separatorBefore?: boolean;
 }
@@ -60,23 +57,18 @@ export interface SessionAction {
 const BAR_EVERYWHERE = {
 	mobile: "bar",
 	tablet: "bar",
-	desktop: "bar",
 } as const;
 
 /**
  * Every control in a session bar, in one place.
  *
- * Mobile and desktop/tablet used to be separate component trees, so each action
- * was wired by hand into each of them - and a new one reached whichever tree the
- * person adding it happened to be looking at. That is the source of "the phone
- * never got it": not carelessness, but a structure with no single place to put
- * the answer. The trees are one now; this table is still where the answer goes.
+ * One table, so a new action reaches the phone and the tablet alike instead of
+ * whichever layout the person adding it was looking at.
  *
  * `surface` records where each action is **today**, not where it ought to be.
  * The `null`s below look like omissions rather than decisions - a phone can
- * neither zoom nor close a pane, the remote-control toggle is desktop-only -
- * and closing one is a change to the product that someone should choose, one
- * at a time. Recording the current shape first is what makes them visible.
+ * neither zoom nor close a pane - and closing one is a change to the product
+ * that someone should choose, one at a time.
  *
  * A surface says where a control *may* appear, not that it always does: chat
  * needs an agent to talk to, and zoom and close need a second pane to be worth
@@ -84,31 +76,25 @@ const BAR_EVERYWHERE = {
  */
 export const SESSION_ACTIONS: readonly SessionAction[] = [
 	{
-		id: "sessions",
-		icon: List,
-		labelKey: "action.sessions",
-		surface: { mobile: null, tablet: null, desktop: "bar" },
-	},
-	{
 		id: "chat",
 		icon: MessageSquare,
 		labelKey: "action.chat",
 		labelKeyActive: "action.terminal",
-		surface: { mobile: "bar", tablet: "pane", desktop: "pane" },
+		surface: { mobile: "bar", tablet: "pane" },
 		onboarding: "conversation",
 	},
 	{
 		id: "claude-app",
 		icon: ExternalLink,
 		labelKey: "session.openInClaudeApp",
-		surface: { mobile: "bar", tablet: "pane", desktop: "pane" },
+		surface: { mobile: "bar", tablet: "pane" },
 		tone: "violet",
 	},
 	{
 		id: "files",
 		icon: FileText,
 		labelKey: "action.files",
-		surface: { mobile: "bar", tablet: "bar", desktop: "pane" },
+		surface: { mobile: "bar", tablet: "bar" },
 		onboarding: "file-browser",
 	},
 	{
@@ -121,7 +107,7 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		id: "split-h",
 		icon: SplitSquareHorizontal,
 		labelKey: "action.splitVertically",
-		surface: { mobile: null, tablet: "bar", desktop: "pane" },
+		surface: { mobile: null, tablet: "bar" },
 		onboarding: "split-pane",
 		separatorBefore: true,
 	},
@@ -129,26 +115,26 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		id: "split-v",
 		icon: SplitSquareVertical,
 		labelKey: "action.splitHorizontally",
-		surface: { mobile: null, tablet: "bar", desktop: "pane" },
+		surface: { mobile: null, tablet: "bar" },
 	},
 	{
 		id: "zoom",
 		icon: Maximize2,
 		labelKey: "action.zoom",
 		labelKeyActive: "action.unzoom",
-		surface: { mobile: null, tablet: "pane", desktop: "pane" },
+		surface: { mobile: null, tablet: "pane" },
 	},
 	{
 		id: "close-pane",
 		icon: X,
 		labelKey: "action.closePane",
-		surface: { mobile: null, tablet: "pane", desktop: "pane" },
+		surface: { mobile: null, tablet: "pane" },
 	},
 	{
 		id: "reload",
 		icon: RefreshCw,
 		labelKey: "action.reload",
-		surface: { mobile: "bar", tablet: "bar", desktop: "pane" },
+		surface: { mobile: "bar", tablet: "bar" },
 		onboarding: "reload",
 	},
 	{
@@ -156,16 +142,8 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		icon: Keyboard,
 		labelKey: "action.showKeyboard",
 		labelKeyActive: "action.hideKeyboard",
-		surface: { mobile: null, tablet: "bar", desktop: null },
+		surface: { mobile: null, tablet: "bar" },
 		onboarding: "keyboard",
-	},
-	{
-		id: "remote-control",
-		icon: Unplug,
-		labelKey: "action.remoteControlOff",
-		labelKeyActive: "action.remoteControlOn",
-		surface: { mobile: null, tablet: null, desktop: "bar" },
-		tone: "amber",
 	},
 ] as const;
 
