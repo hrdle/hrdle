@@ -40,7 +40,7 @@ function readFlag(): boolean {
  * needs a terminal.
  *
  * Listens for the storage event so toggling in another tab updates this one
- * live, following `useHistoryV2Flag`.
+ * live.
  */
 export function useRemoteControlMode(): {
 	remoteControl: boolean;
