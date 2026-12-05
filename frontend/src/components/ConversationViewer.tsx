@@ -66,6 +66,13 @@ import {
 import { getToolSummary } from "../utils/toolSummary";
 import { ansiSegments } from "../utils/ansi-segments";
 import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
+import {
+	type ClarifyOutcome,
+	type ClarifyQuestion,
+	isClarifyCall,
+	parseClarifyInput,
+	parseClarifyResult,
+} from "../utils/clarify";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -623,6 +630,62 @@ function ToolInputView({ fields }: { fields: ToolInputField[] }) {
 	);
 }
 
+/** A clarify call: the question and its choices, as the tool's schema holds them. */
+function ClarifyQuestions({
+	questions,
+	showChoices,
+}: {
+	questions: ClarifyQuestion[];
+	/** False once every question has an answer: the card is a record then, and
+	 *  its numbered choices read as something still to pick. */
+	showChoices: boolean;
+}) {
+	return (
+		<div className="space-y-2.5">
+			{questions.map((q, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: questions are render-only, order-stable
+				<div key={i} className="space-y-1">
+					<div className="whitespace-pre-wrap text-cv-text">{q.question}</div>
+					{showChoices && q.choices.length > 0 && (
+						<ul className="space-y-0.5 pl-1">
+							{q.choices.map((choice, j) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: choices are render-only, order-stable
+								<li key={j} className="flex gap-2 font-mono text-[length:var(--cv-fs-meta,12px)]">
+									<span className="shrink-0 text-cv-text-muted">{j + 1}.</span>
+									<span className="min-w-0 break-words text-cv-text-secondary">{choice}</span>
+								</li>
+							))}
+						</ul>
+					)}
+				</div>
+			))}
+		</div>
+	);
+}
+
+/** What came back: the answer chosen, or that the question was not answered. */
+function ClarifyAnswers({ result }: { result: ClarifyOutcome }) {
+	const { t } = useTranslation();
+	return (
+		<div className="space-y-2">
+			{result.responses.map((response, i) => (
+				// biome-ignore lint/suspicious/noArrayIndexKey: responses are render-only, order-stable
+				<div key={i} className="space-y-0.5">
+					<div className="text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted">{response.question}</div>
+					<div className="whitespace-pre-wrap text-cv-text">
+						{response.answer ??
+							t(
+								response.status === "skipped"
+									? "conversation.clarifySkipped"
+									: "conversation.clarifyUnanswered",
+							)}
+					</div>
+				</div>
+			))}
+		</div>
+	);
+}
+
 /**
  * A tool call and its result as one card.
  *
@@ -640,11 +703,18 @@ function ToolCard({
 }) {
 	const { t } = useTranslation();
 	const todos = call ? parseTodoInput(call.name, call.input) : null;
+	const clarify = call && isClarifyCall(call.name) ? parseClarifyInput(call.input) : null;
+	const clarifyResult = result ? parseClarifyResult(result.output) : null;
+	// A card whose questions all have an answer is a record, so its choices are
+	// left out; one still waiting keeps them, which is what was on offer.
+	const clarifyAnswered = !!clarifyResult && clarifyResult.responses.every((r) => r.answer !== null);
 	const isError = !!result?.isError;
-	const [open, setOpen] = useState(!!todos || isError);
+	const [open, setOpen] = useState(!!todos || !!clarify || isError);
 
 	const name = call?.name ?? result?.toolName ?? t("conversation.toolResult");
-	const summary = call ? getToolSummary(call.input) : "";
+	// A clarify call's own words are the question: the generic summary finds
+	// nothing in a `questions` array and would leave the row blank.
+	const summary = call ? (clarify?.[0]?.question ?? getToolSummary(call.input)) : "";
 	// Read/Write/Edit name a file; its extension is what tells the output what
 	// language it is looking at.
 	const calledPath = call
@@ -684,12 +754,17 @@ function ToolCard({
 			{open && (
 				<div className="space-y-3 border-t border-cv-border px-3 py-2.5">
 					{todos && <TodoChecklist items={todos} />}
-					{call && !todos && (
+					{clarify && <ClarifyQuestions questions={clarify} showChoices={!clarifyAnswered} />}
+					{call && !todos && !clarify && (
 						<ToolInputView fields={toolInputFields(call.input, summary)} />
 					)}
 					{result && (
 						<div className={call ? "border-t border-cv-border pt-2.5" : ""}>
-							<ToolResultBody result={result} filePath={calledPath} />
+							{clarifyResult ? (
+								<ClarifyAnswers result={clarifyResult} />
+							) : (
+								<ToolResultBody result={result} filePath={calledPath} />
+							)}
 						</div>
 					)}
 				</div>

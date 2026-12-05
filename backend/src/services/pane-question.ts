@@ -21,8 +21,11 @@ import { type ClaudePermission, readClaudePermission } from './pane-readers/clau
  * to its transcript until it is answered. Kimi's question is read from its wire
  * (`agent-question.ts`). Claude's permission prompt has a frame of its own too
  * (`pane-readers/claude-permission.ts`) and is served as `kind: 'permission'`.
- * Every other agent's prompts are left out: there the screen is read by its
- * shape, and a guess handed to another program is relayed to a person as fact.
+ * Hermes's clarify panel is read off its CLI screen (`pane-readers/hermes.ts`):
+ * it reaches no transcript either, and it is the one agent here that wraps by
+ * column, so the reader re-joins a word the box broke. Every other agent's
+ * prompts are left out: there the screen is read by its shape, and a guess
+ * handed to another program is relayed to a person as fact.
  */
 
 export interface StructuredOption {
@@ -111,7 +114,7 @@ function questionIdOf(
     .slice(0, 16);
 }
 
-function fromPicker(picker: PaneQuestion): PaneQuestionRead {
+function fromPicker(picker: PaneQuestion, agent: AgentProvider): PaneQuestionRead {
   const fieldRows = fieldRowsOf(picker) ?? [];
   const pickerKeys = choiceKeysOf(picker, fieldRows.length > 0 ? fieldRows : undefined) ?? [];
   const actionRows: number[] = [];
@@ -130,8 +133,8 @@ function fromPicker(picker: PaneQuestion): PaneQuestionRead {
   return {
     status: 'question',
     question: {
-      questionId: questionIdOf('claude', question, picker.multiSelect, options.map((o) => o.label)),
-      agent: 'claude',
+      questionId: questionIdOf(agent, question, picker.multiSelect, options.map((o) => o.label)),
+      agent,
       source: 'screen',
       question,
       multiSelect: picker.multiSelect,
@@ -218,9 +221,17 @@ export async function readStructuredQuestion(
     // status can lag the screen by a poll, and the next tab of the call is
     // already drawn.
     const picker = pane.text ? readPaneQuestion('claude', { lines: pane.text.split('\n') }) : undefined;
-    if (picker) return fromPicker(picker);
+    if (picker) return fromPicker(picker, 'claude');
     const permission = pane.text ? readClaudePermission(pane.text.split('\n')) : undefined;
     if (permission) return fromPermission(permission);
+    return blocked ? { status: 'none' } : { status: 'not-blocked' };
+  }
+  if (pane.agent === 'hermes') {
+    // Hermes keeps no record of an open question either: its clarify panel is
+    // drawn by its CLI and written down only once answered. Its own frame is
+    // the evidence, as Claude's is, so herdr's status is not consulted.
+    const picker = pane.text ? readPaneQuestion('hermes', { lines: pane.text.split('\n') }) : undefined;
+    if (picker) return fromPicker(picker, 'hermes');
     return blocked ? { status: 'none' } : { status: 'not-blocked' };
   }
   if (pane.agent === 'kimi') {

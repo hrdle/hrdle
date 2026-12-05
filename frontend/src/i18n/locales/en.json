@@ -415,6 +415,8 @@
     "toolUse": "Tool Use",
     "toolResult": "Tool Result",
     "noOutput": "(no output)",
+    "clarifySkipped": "Skipped",
+    "clarifyUnanswered": "Not answered",
     "noMessages": "No messages",
     "showAll": "Show all",
     "collapse": "Collapse",

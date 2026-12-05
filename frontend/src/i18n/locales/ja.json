@@ -412,6 +412,8 @@
     "toolUse": "ツール使用",
     "toolResult": "ツール結果",
     "noOutput": "(出力なし)",
+    "clarifySkipped": "スキップ",
+    "clarifyUnanswered": "未回答",
     "noMessages": "メッセージがありません",
     "showAll": "すべて表示",
     "collapse": "折りたたむ",

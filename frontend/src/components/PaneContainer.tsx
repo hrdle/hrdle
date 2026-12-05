@@ -584,6 +584,9 @@ function TerminalPane({
 						paneId={activeTmuxPane?.paneId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+						// Hermes keeps the turn open while its clarify panel waits, so the
+						// pane reads `processing` and the question has to be read anyway.
+						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
 						background={activeTmuxPane?.background}
 						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
@@ -928,6 +931,9 @@ function TerminalPane({
 						paneId={activeTmuxPane?.paneId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+						// Hermes keeps the turn open while its clarify panel waits, so the
+						// pane reads `processing` and the question has to be read anyway.
+						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
 						background={activeTmuxPane?.background}
 						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}

@@ -288,6 +288,56 @@ describe('carrying the answer out', () => {
   });
 });
 
+/** Hermes's clarify panel, captured live from a Hermes CLI pane (herdr 0.9.5). */
+const HERMES = [
+  '╭─ Hermes Agent needs your input ────────────────╮',
+  '│ 1 question                                     │',
+  '│ ▸ Hermes の clarify                            │',
+  '│   は1画面に最大5問をまとめて出します（Tab      │',
+  '│   で移動、回答ごとに次の未回答へ自動で進みます │',
+  '│   ）。hrdle の QuestionCard                    │',
+  '│   は1問前提です。どう扱いますか？              │',
+  '│ ❯ 1.                                           │',
+  '│       アクティブな1問だけ出し、回答ごとに次の  │',
+  '│       質問へ進む（既存UIのまま・推奨）         │',
+  '│       (Recommended)                            │',
+  '│ 2.                                             │',
+  '│       1枚のカードに複数質問をまとめて表示（Que │',
+  '│       stionCard を拡張）                       │',
+  '│ 3. 複数質問のときは回答不可、単一質問のみ対応  │',
+  '│     4. Other (type your answer)                │',
+  '╰────────────────────────────────────────────────╯',
+].join('\n');
+
+describe('a hermes clarify panel', () => {
+  test('is read off its frame, with the last row opening a field', async () => {
+    const r = question(await read({ agent: 'hermes', agentStatus: 'blocked', text: HERMES }));
+    expect(r.question.agent).toBe('hermes');
+    expect(r.question.source).toBe('screen');
+    expect(r.question.multiSelect).toBe(false);
+    expect(r.question.options.map((o) => o.label)).toEqual([
+      'アクティブな1問だけ出し、回答ごとに次の質問へ進む（既存UIのまま・推奨）(Recommended)',
+      '1枚のカードに複数質問をまとめて表示（QuestionCard を拡張）',
+      '複数質問のときは回答不可、単一質問のみ対応',
+      'Other (type your answer)',
+    ]);
+    expect(r.question.options.at(-1)?.freeText).toBe(true);
+    expect(r.keys.keys).toEqual(['1', '2', '3', '4']);
+  });
+
+  test('a choice is answered by its digit, like every other screen reader', async () => {
+    const r = question(await read({ agent: 'hermes', agentStatus: 'blocked', text: HERMES }));
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [1] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: '2' }],
+    });
+  });
+
+  test('a hermes pane with no panel on it is not a question', async () => {
+    expect((await read({ agent: 'hermes', agentStatus: 'blocked', text: '● done.' })).status).toBe('none');
+  });
+});
+
 describe('a claude permission prompt', () => {
   const bash = (command: string, cursorRow = 1) =>
     [
