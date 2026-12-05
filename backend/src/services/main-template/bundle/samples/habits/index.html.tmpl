@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Habits</title>
+<style>
+  :root {
+    color-scheme: dark light;
+    --bg: #1c1b19; --surface: #262522; --border: #3a3834; --text: #ece9e2; --muted: #9b968c; --accent: #d97757;
+    --dot: #3a3834;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #faf9f5; --surface: #f0eee6; --border: #e0ddd2; --text: #1f1e1c; --muted: #6b675e; --accent: #c15f3c; --dot: #e0ddd2; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: max(16px, env(safe-area-inset-top)) 16px 32px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin: 8px 0 4px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .about {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    padding: 12px 14px; margin-bottom: 20px; font-size: 14px;
+  }
+  .about p { margin: 0 0 8px; }
+  .about ul { margin: 0; padding-left: 1.2em; color: var(--muted); }
+  .about li { margin: 2px 0; }
+  .days, .habit { display: grid; grid-template-columns: 1fr repeat(7, 36px) 28px; align-items: center; gap: 4px; }
+  .days { color: var(--muted); font-size: 11px; text-align: center; padding: 0 0 4px; }
+  .days .today { color: var(--accent); font-weight: 600; }
+  .habit { padding: 8px 0; border-top: 1px solid var(--border); }
+  .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .streak { display: block; color: var(--muted); font-size: 12px; }
+  .dot {
+    width: 36px; height: 44px; border: 0; padding: 0; background: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .dot::before {
+    content: ""; width: 24px; height: 24px; border-radius: 50%; background: var(--dot);
+    transition: transform .15s, background .15s;
+  }
+  .dot.on::before { background: var(--accent); }
+  .dot.today::before { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .dot:active::before { transform: scale(.85); }
+  .remove { border: 0; background: none; color: var(--muted); font-size: 18px; height: 44px; cursor: pointer; }
+  form { display: flex; gap: 8px; margin-top: 16px; }
+  input[type=text] {
+    flex: 1; min-width: 0; padding: 10px 12px; font: inherit; color: inherit;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  }
+  form button {
+    min-height: 44px; padding: 0 16px; font: inherit; border: 0; border-radius: 10px;
+    background: var(--accent); color: #fff; cursor: pointer;
+  }
+  .empty { color: var(--muted); padding: 16px 0; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-t="title"></h1>
+  <p class="sub" data-t="sub"></p>
+  <div class="about">
+    <p data-t="about"></p>
+    <ul id="asks"></ul>
+  </div>
+  <div class="days" id="days"></div>
+  <div id="habits"></div>
+  <form id="add">
+    <input type="text" name="habit" autocomplete="off" maxlength="40" required>
+    <button type="submit" data-t="add"></button>
+  </form>
+</main>
+<script>
+  // Relative URLs only: the page is served under /spaces/<name>/.
+  const TEXT = {
+    en: {
+      title: "Habits",
+      sub: "Tap a circle to mark that day done.",
+      about: "This is a sample space: a small app the main wrote, keeping its data on this server. Ask the main in the chat to change it, or to make another one:",
+      asks: ["Add a weekly goal to the habits space", "Show the habits as a month calendar", "Make me a space for tracking my reading"],
+      add: "Add", placeholder: "A new habit", streak: (n) => `${n} day streak`,
+      remove: "Remove", empty: "No habits yet. Add one below.",
+      seed: ["Drink water", "Walk", "Read"],
+    },
+    ja: {
+      title: "習慣チェック",
+      sub: "丸をタップすると、その日の分が付きます。",
+      about: "これはスペースの見本です。メインが書いた小さなアプリで、データはこのサーバーに残ります。チャットでメインに頼めば、作り変えたり、別のものを作ったりできます。例えば:",
+      asks: ["習慣チェックに週の目標を足して", "習慣を月のカレンダーで見せて", "読んだ本を記録するスペースを作って"],
+      add: "追加", placeholder: "新しい習慣", streak: (n) => `${n}日連続`,
+      remove: "削除", empty: "まだ何もありません。下から追加できます。",
+      seed: ["水を飲む", "散歩", "読書"],
+    },
+  };
+  const lang = (navigator.language || "en").toLowerCase().startsWith("ja") ? "ja" : "en";
+  const T = TEXT[lang];
+  document.documentElement.lang = lang;
+  document.title = T.title;
+  for (const el of document.querySelectorAll("[data-t]")) el.textContent = T[el.dataset.t];
+  document.getElementById("asks").replaceChildren(...T.asks.map((a) => {
+    const li = document.createElement("li");
+    li.textContent = `"${a}"`;
+    return li;
+  }));
+  document.querySelector("#add input").placeholder = T.placeholder;
+
+  const pad = (n) => String(n).padStart(2, "0");
+  const dayOf = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  function lastDays(n) {
+    const out = [];
+    const d = new Date();
+    for (let i = n - 1; i >= 0; i--) {
+      const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i);
+      out.push(x);
+    }
+    return out;
+  }
+
+  const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+
+  async function load() {
+    // A streak can run past the week shown, so a longer stretch is read.
+    const span = lastDays(60);
+    const week = span.slice(-7);
+    let state = await (await fetch(`api/state?from=${dayOf(span[0])}`)).json();
+    if (!state.seeded) {
+      await fetch("api/seed", json("POST", { names: T.seed }));
+      state = await (await fetch(`api/state?from=${dayOf(span[0])}`)).json();
+    }
+    const done = new Set(state.checks.map((c) => `${c.habit_id}:${c.day}`));
+    const weekday = new Intl.DateTimeFormat(lang, { weekday: "narrow" });
+
+    const days = document.getElementById("days");
+    days.replaceChildren(document.createElement("span"));
+    week.forEach((d, i) => {
+      const s = document.createElement("span");
+      s.textContent = i === week.length - 1 ? String(d.getDate()) : weekday.format(d);
+      if (i === week.length - 1) s.className = "today";
+      days.append(s);
+    });
+    days.append(document.createElement("span"));
+
+    const list = document.getElementById("habits");
+    list.replaceChildren();
+    if (state.habits.length === 0) {
+      const p = document.createElement("div");
+      p.className = "empty";
+      p.textContent = T.empty;
+      list.append(p);
+    }
+    for (const h of state.habits) {
+      const row = document.createElement("div");
+      row.className = "habit";
+      const name = document.createElement("div");
+      name.className = "name";
+      name.textContent = h.name;
+      let streak = 0;
+      for (let i = span.length - 1; i >= 0; i--) {
+        const has = done.has(`${h.id}:${dayOf(span[i])}`);
+        if (has) streak++;
+        else if (i < span.length - 1) break;
+      }
+      if (streak > 0) {
+        const s = document.createElement("span");
+        s.className = "streak";
+        s.textContent = T.streak(streak);
+        name.append(s);
+      }
+      row.append(name);
+      week.forEach((d, i) => {
+        const day = dayOf(d);
+        const on = done.has(`${h.id}:${day}`);
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `dot${on ? " on" : ""}${i === week.length - 1 ? " today" : ""}`;
+        b.setAttribute("aria-label", `${h.name} ${day}`);
+        b.setAttribute("aria-pressed", String(on));
+        b.onclick = async () => {
+          await fetch("api/checks", json("PUT", { habitId: h.id, day, done: !on }));
+          load();
+        };
+        row.append(b);
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", T.remove);
+      remove.onclick = async () => {
+        await fetch(`api/habits/${h.id}`, { method: "DELETE" });
+        load();
+      };
+      row.append(remove);
+      list.append(row);
+    }
+  }
+
+  document.getElementById("add").onsubmit = async (e) => {
+    e.preventDefault();
+    const input = e.target.elements.habit;
+    await fetch("api/habits", json("POST", { name: input.value }));
+    input.value = "";
+    load();
+  };
+
+  load();
+</script>
+</body>
+</html>

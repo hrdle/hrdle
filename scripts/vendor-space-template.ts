@@ -28,12 +28,16 @@ const manifest = JSON.parse(await readFile(join(root, 'template.json'), 'utf-8')
   version: string;
   managed: Entry[];
   initial: Entry[];
+  samples?: Entry[];
+  greeting?: string;
   partials: Record<string, string>;
 };
 const paths = [
   'template.json',
   ...manifest.managed.map((e) => e.from),
   ...manifest.initial.map((e) => e.from),
+  ...(manifest.samples ?? []).map((e) => e.from),
+  ...(manifest.greeting ? [manifest.greeting] : []),
   ...Object.values(manifest.partials),
 ];
 

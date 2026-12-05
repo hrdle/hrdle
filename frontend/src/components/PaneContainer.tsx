@@ -32,6 +32,7 @@ import { SessionActionBar } from "./SessionActionBar";
 import { useSpacesAvailable } from "../hooks/useMainSettings";
 import { requestOpenSpaces } from "../utils/spaces";
 import { SpacesMenu } from "./spaces/SpacesOverlay";
+import { useMarkMainChat } from "../utils/main-chat-presence";
 import type { ControlModeConfig } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
@@ -465,6 +466,7 @@ function TerminalPane({
 		}
 	}, []);
 	const spacesPanel = !isMobile && isMain && spacesAvailable && spacesPanelOpen;
+	useMarkMainChat(isMain && showConversation && !!sessionTarget && conversationAvailable);
 
 	// The phone's controls, at the bottom of the screen rather than in a header:
 	// they sit under the thumb, and a strip at the top would cost rows on the
@@ -530,13 +532,14 @@ function TerminalPane({
 	// being read and whether its agent is busy have nowhere else to appear.
 	const mobileChat =
 		isMobile && sessionTarget && conversationAvailable ? (
-			<div className="h-full flex flex-col bg-cv-bg" style={chatTint}>
+			<div className="h-full flex flex-col bg-cv-bg" style={chatTint} data-onboarding={isMain ? "main-chat" : undefined}>
 				<div className="flex items-center gap-2 px-3 py-2 border-b border-cv-border shrink-0">
 					{/* The main's corner opens its spaces, as a chat app's opens its
 					    list. Elsewhere it stays empty: the bar below has the terminal. */}
 					{isMain && spacesAvailable && (
 						<button
 							type="button"
+							data-onboarding="spaces"
 							onClick={() => requestOpenSpaces()}
 							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
 							aria-label={t("spaces.openMenu")}
@@ -902,16 +905,18 @@ function TerminalPane({
 					<div className="h-full flex" style={chatTint}>
 					{spacesPanel && (
 						<nav
+							data-onboarding="spaces"
 							aria-label={t("spaces.title")}
 							className="w-80 lg:w-96 shrink-0 flex flex-col border-r border-th-border bg-th-bg"
 						>
 							<SpacesMenu onClose={() => setSpacesPanel(false)} closeIcon="collapse" />
 						</nav>
 					)}
-					<div className="relative min-w-0 flex-1">
+					<div className="relative min-w-0 flex-1" data-onboarding={isMain ? "main-chat" : undefined}>
 					{isMain && spacesAvailable && !spacesPanel && (
 						<button
 							type="button"
+							data-onboarding="spaces"
 							onClick={() => setSpacesPanel(true)}
 							className={`absolute top-1 left-1 z-40 ${isTablet ? TABLET_TAP_TARGET : "p-1.5"} rounded text-cv-text-muted hover:text-cv-text hover:bg-th-tint/[0.06]`}
 							aria-label={t("spaces.openMenu")}

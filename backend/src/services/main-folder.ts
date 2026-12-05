@@ -13,11 +13,26 @@
  * carry the same contract, because either may be the only one read.
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { IDENTITY } from '../../../shared/identity';
 import { atomicWriteFile } from '../utils/storage';
 import { loadMainSettings, mainAvailable, resolveMainFolder } from './main-settings';
-import { currentTemplate, loadTemplate, refreshTemplate, type RenderedFile, renderTemplate } from './main-template/template';
+import {
+  currentTemplate,
+  loadTemplate,
+  type RenderedFile,
+  refreshTemplate,
+  renderTemplate,
+  sampleSpaceOf,
+} from './main-template/template';
+
+/**
+ * The sample spaces already put in this folder. A sample is written once and
+ * is the person's from then on: deleted, it stays deleted, and a newer sample
+ * of the same name does not overwrite what they made of it.
+ */
+export const SAMPLES_FILE = `.${IDENTITY.binaryName}/samples.json`;
 
 let serverUrl: string | null = null;
 
@@ -28,6 +43,11 @@ export function setMainServerUrl(url: string): void {
 
 function rendered() {
   return renderTemplate(currentTemplate(), { server: serverUrl ?? 'https://<this server>' });
+}
+
+/** What the main is asked on its first start, or null when the template asks nothing. */
+export function mainGreeting(): string | null {
+  return rendered().greeting;
 }
 
 /** hrdle's files in the main's folder, by path relative to it. */
@@ -47,7 +67,7 @@ async function readOrNull(path: string): Promise<string | null> {
 export async function prepareMainFolder(folder: string): Promise<string[]> {
   await mkdir(join(folder, 'spaces'), { recursive: true });
   const written: string[] = [];
-  const { managed, initial } = rendered();
+  const { managed, initial, samples } = rendered();
 
   for (const file of initial) {
     try {
@@ -66,6 +86,51 @@ export async function prepareMainFolder(folder: string): Promise<string[]> {
     await atomicWriteFile(target, file.content);
     written.push(file.path);
   }
+
+  written.push(...(await placeSamples(folder, samples)));
+  return written;
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function placeSamples(folder: string, samples: RenderedFile[]): Promise<string[]> {
+  const ledgerPath = join(folder, SAMPLES_FILE);
+  let placed: string[] = [];
+  try {
+    const parsed = JSON.parse((await readOrNull(ledgerPath)) ?? '{}') as { placed?: unknown };
+    if (Array.isArray(parsed.placed)) placed = parsed.placed.filter((n): n is string => typeof n === 'string');
+  } catch {
+    // Unreadable is treated as empty: at worst a sample is offered again.
+  }
+  const bySpace = new Map<string, RenderedFile[]>();
+  for (const file of samples) {
+    const name = sampleSpaceOf(file.path);
+    if (placed.includes(name)) continue;
+    bySpace.set(name, [...(bySpace.get(name) ?? []), file]);
+  }
+  if (bySpace.size === 0) return [];
+  const written: string[] = [];
+  for (const [name, files] of bySpace) {
+    // A space of that name made by the person or the main is theirs.
+    if (!(await exists(join(folder, 'spaces', name)))) {
+      for (const file of files) {
+        const target = join(folder, file.path);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, file.content, { flag: 'wx' });
+        written.push(file.path);
+      }
+    }
+    placed.push(name);
+  }
+  await mkdir(dirname(ledgerPath), { recursive: true });
+  await atomicWriteFile(ledgerPath, `${JSON.stringify({ placed }, null, 2)}\n`);
   return written;
 }
 

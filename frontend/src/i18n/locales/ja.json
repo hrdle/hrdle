@@ -625,7 +625,14 @@
     "hookSetupAction": "設定する",
     "hookSetupPrompt": "{{product}} の通知 hook を設定してください。必要なイベントは2つだけです: Stop（通知の本文）と PostToolUse（matcher: AskUserQuestion、質問元のツール名）。セッションのステータス表示（実行中／完了／入力待ち）は herdr から取得しているので hook は要りません。\nhook コマンド: {{command}}\n設定ファイルは Claude Code が ~/.claude/settings.json、Codex が ~/.codex/hooks.json で、どちらも同じ形式です（Codex は config.toml に書くと警告が出るため hooks.json を使ってください）:\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\n既存のファイルにマージしてください。既存の hooks エントリや他の設定は上書きせず、{{command}} を新しいエントリとして追加するか、既存の hooks 配列の末尾に追加します。\nPreToolUse と UserPromptSubmit は不要です（すでに登録されていても害はないので、そのままで構いません）。Grok Build は Claude の settings.json を読むため、追加の設定は要りません。",
     "mainCardTitle": "メイン",
-    "mainCardDescription": "いつでも戻ってくる会話です。ほかのワークスペースが返事を待っていたり作業を終えたりすると、ここでまとめて知らせます。頼めば小さなアプリ（スペース）も作ります。要らなければ設定画面でオフにできます。"
+    "mainCardDescription": "いつでも戻ってくる会話（メイン）は、いつも一覧の一番上にあります。最新の返事と、返事待ち・作業中のワークスペースの数がここに出ます。要らなければ設定画面でオフにできます。",
+    "mainChatTitle": "メイン",
+    "mainChatDescription": "いつでも戻ってくる会話です。ここで何でも頼めます。ほかのワークスペースが返事を待ったり作業を終えたりすると、ここで知らせます。",
+    "spacesTitle": "スペース",
+    "spacesDescription": "メインが作った小さなアプリは、ここから開けます。新しく作るのも作り変えるのも、チャットで頼むだけです。",
+    "workspaceListTitle": "ワークスペース",
+    "workspaceListDescription": "コーディングエージェントは、ワークスペースごとに動きます。ここから一覧を開いて、切り替えたり新しく作ったりできます。",
+    "openList": "一覧を開く"
   },
   "remoteControl": {
     "active": "リモコンモード中",

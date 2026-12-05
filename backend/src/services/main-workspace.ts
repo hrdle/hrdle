@@ -13,8 +13,9 @@ import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { claudeProjectDirName } from '../utils/claude-project-path';
-import { startAgent } from './agent-launch';
-import { prepareMainFolder } from './main-folder';
+import { promptAgent, type StartedAgent, startAgent, waitForAgentReady } from './agent-launch';
+import { mainGreeting, prepareMainFolder } from './main-folder';
+import { composeGreeting } from './main-wake-prompt';
 import {
   loadMainSettings,
   mainAvailable,
@@ -129,6 +130,31 @@ export async function ensureMainWorkspaceWith(
   return { workspaceId: found.id, created: false };
 }
 
+const GREETING_WAIT_MS = 30 * 60_000;
+
+async function greet(agent: StartedAgent): Promise<void> {
+  try {
+    const text = mainGreeting();
+    if (!text) return;
+    // A new folder opens on Claude Code's trust question, which the person
+    // answers in the chat; the greeting waits for that rather than giving up.
+    const deadline = Date.now() + GREETING_WAIT_MS;
+    for (;;) {
+      const ready = await waitForAgentReady({ ...agent, kind: 'claude' }, { timeoutMs: 60_000 });
+      if (ready.ready && !ready.blocked) break;
+      if ((ready.ready && ready.blocked) || (!ready.ready && ready.code === 'timeout')) {
+        if (Date.now() > deadline) return;
+        await new Promise((r) => setTimeout(r, 2_000));
+        continue;
+      }
+      return;
+    }
+    await promptAgent(agent.name, composeGreeting(text));
+  } catch (err) {
+    console.warn('[main] could not send the greeting:', err instanceof Error ? err.message : err);
+  }
+}
+
 async function hasClaudeConversation(folder: string): Promise<boolean> {
   try {
     const dir = join(homedir(), '.claude', 'projects', claudeProjectDirName(folder));
@@ -157,7 +183,11 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
     },
     createWorkspace: (label, cwd) => herdrService.createWorkspaceWithRoot(label, cwd),
     async startClaude(paneId, args) {
-      await startAgent({ paneId, kind: 'claude', args });
+      const agent = await startAgent({ paneId, kind: 'claude', args });
+      // A start with nothing to continue is the main's first: it is asked to
+      // introduce itself, so the person opens onto what it can do rather than
+      // an empty chat. Not awaited - turning the main on answers at once.
+      if (args.length === 0) void greet(agent);
     },
     async moveToTop(workspaceId) {
       await herdrService.moveWorkspace(workspaceId, 0);
