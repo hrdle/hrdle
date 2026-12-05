@@ -14,6 +14,7 @@ import {
 	CircleDot,
 	Copy,
 	FileText,
+	Glasses,
 	Globe,
 	ListTodo,
 	Pencil,
@@ -52,6 +53,7 @@ import { markdownPlugins } from "../utils/markdown-plugins";
 import { prepareMath } from "../utils/math-content";
 import { TMP_PATHS } from "../../../shared/identity";
 import { agentBadge } from "../utils/agentDisplay";
+import { evenAiUtterance } from "../utils/even-ai";
 import { handleExternalLinkClick } from "../utils/link-menu";
 import {
 	chatFontStyle,
@@ -926,6 +928,10 @@ interface DisplayRow {
 	showSpeaker: boolean;
 	/** Sent from here and not yet in the transcript. */
 	pending?: boolean;
+	/** A turn spoken to Even AI, drawn with the main's answer as one card. */
+	evenAi?: { utterance: string; reply?: string };
+	/** The main's work on an Even AI turn: its words are in the card above. */
+	evenAiWork?: boolean;
 }
 
 function buildRows(messages: ConversationMessage[]): DisplayRow[] {
@@ -941,7 +947,24 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 
 	const rows: DisplayRow[] = [];
 	let prevRole: ConversationMessage["role"] | null = null;
+	// What the main says until the person's next turn is its answer to Even
+	// AI; the last of it is what went back, so the card shows that.
+	let evenAi: { utterance: string; reply?: string } | null = null;
 	for (const msg of messages) {
+		if (msg.role === "user" && !msg.toolResult?.length) {
+			const utterance = evenAiUtterance(msg.content);
+			if (utterance !== null) {
+				evenAi = { utterance };
+				rows.push({ msg, results: [], orphanResults: [], showSpeaker: true, evenAi });
+				prevRole = null;
+				continue;
+			}
+			evenAi = null;
+		}
+		if (evenAi && msg.role === "assistant") {
+			if (msg.content) evenAi.reply = msg.content;
+			if (!(msg.toolUse ?? []).length) continue;
+		}
 		const calls = msg.toolUse ?? [];
 		const orphanResults = (msg.toolResult ?? []).filter(
 			(r) => !callIds.has(r.toolUseId),
@@ -957,6 +980,7 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 			results: calls.map((c) => resultByCallId.get(c.id)),
 			orphanResults,
 			showSpeaker: msg.role !== prevRole,
+			evenAiWork: evenAi !== null && msg.role === "assistant",
 		});
 		prevRole = msg.role;
 	}
@@ -997,6 +1021,56 @@ function AttachedImages({ images }: { images: ToolResultImage[] }) {
 	);
 }
 
+/**
+ * A turn spoken to Even AI on the glasses and the main's answer, drawn as the
+ * G2 showed it: green on black. The answer is the main's last words of the
+ * turn, the ones that went back; until they exist the card says it is waiting.
+ */
+/**
+ * The G2's own colours, not the theme's: the card is a picture of the glasses
+ * display, so it is the same in a light theme as in a dark one.
+ */
+const G2_GREEN = "#5dff86";
+const G2_CARD = {
+	background: "#050a06",
+	borderColor: "#1f3a26",
+	color: G2_GREEN,
+	boxShadow: "inset 0 0 24px rgba(93,255,134,0.06)",
+} as const;
+const G2_DIM = { color: "rgba(93,255,134,0.6)" } as const;
+
+function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string }) {
+	const { t } = useTranslation();
+	return (
+		<div
+			className="rounded-2xl border px-4 py-3 font-mono"
+			style={G2_CARD}
+			data-testid="chat-even-ai-card"
+		>
+			<div
+				className="mb-2 flex items-center gap-1.5 text-[length:var(--cv-fs-meta,12px)]"
+				style={G2_DIM}
+			>
+				<Glasses size={14} aria-hidden="true" />
+				{t("evenAgent.chatLabel")}
+			</div>
+			<div className="whitespace-pre-wrap break-words">
+				<span aria-hidden="true">{"\u25B8 "}</span>
+				{utterance}
+			</div>
+			<div className="my-2 border-t border-dashed" style={{ borderColor: "rgba(93,255,134,0.3)" }} />
+			<div className="whitespace-pre-wrap break-words" style={reply ? undefined : G2_DIM}>
+				{reply ? withoutFences(reply) : t("evenAgent.chatWaiting")}
+			</div>
+		</div>
+	);
+}
+
+/** A fenced block is something to look at here, not words the glasses showed. */
+function withoutFences(text: string): string {
+	return text.replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 /** How long after the last touch or wheel the list may still be moving on its own. */
 const FLING_MS = 1200;
 
@@ -1021,6 +1095,7 @@ const MessageRow = memo(function MessageRow({
 		if (msg.summary || (msg.content && isSystemSummary(msg.content))) {
 			return <SummaryCard text={msg.content} />;
 		}
+		if (row.evenAi) return <EvenAiCard {...row.evenAi} />;
 		// The user's own turn: a bubble on the right, the one place in the view
 		// where text is not the full column width.
 		const words = msg.images?.length
@@ -1054,8 +1129,8 @@ const MessageRow = memo(function MessageRow({
 					</span>
 				</div>
 			)}
-			{msg.thinking && <ThinkingBlock text={msg.thinking} />}
-			{msg.content && (
+			{msg.thinking && !row.evenAiWork && <ThinkingBlock text={msg.thinking} />}
+			{msg.content && !row.evenAiWork && (
 				<div className="text-cv-text">
 					<Markdown content={msg.content} />
 				</div>
