@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.275] - 2026-12-05
+
+### Added
+- Even AI can use the main as a custom agent:
+  `/api/even-agent/v1/chat/completions` sends what you say to the main and
+  answers with its reply once it is done, or says the answer will be in the
+  main's chat when it takes longer than the Even app waits. It has its own
+  token, kept in `even-agent.json` in the data directory; delete the file to
+  revoke it.
+
 ## [0.3.274] - 2026-12-05
 
 ### Changed
