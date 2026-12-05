@@ -28,6 +28,7 @@ const DEDUPE_MS = 30_000;
 
 export type AskOutcome =
   | { kind: 'answer'; text: string }
+  | { kind: 'busy' }
   | { kind: 'no-main' }
   | { kind: 'blocked' }
   | { kind: 'failed' }
@@ -48,7 +49,12 @@ function mainPane(sessions: ExtendedSessionResponse[]) {
   return pane ? { main, pane } : undefined;
 }
 
-export async function askMain(text: string, deps: AskDeps, within = ANSWER_WITHIN_MS): Promise<AskOutcome> {
+export async function askMain(
+  text: string,
+  deps: AskDeps,
+  within = ANSWER_WITHIN_MS,
+  signal?: AbortSignal,
+): Promise<AskOutcome> {
   const target = mainPane(await deps.listSessions());
   if (!target) return { kind: 'no-main' };
 
@@ -62,16 +68,39 @@ export async function askMain(text: string, deps: AskDeps, within = ANSWER_WITHI
 
   while (deps.now() - sentAt < within) {
     await deps.sleep(POLL_MS);
+    // Nobody is waiting for the answer any more; it is in the main's chat.
+    if (signal?.aborted) return { kind: 'still-working' };
     const now = mainPane(await deps.listSessions());
     if (!now?.pane.agentSessionId) continue;
     if (now.pane.indicatorState === 'processing') continue;
     const reply = await deps.lastReply(now.pane.agentSessionId);
     if (!reply) continue;
+    // Only a reply stamped after the prompt: anything else may be the owner's
+    // own conversation with the main, which must not go to Even.
     const at = reply.at ? Date.parse(reply.at) : Number.NaN;
-    const isNew = reply.at !== before?.at && (Number.isNaN(at) || at >= sentAt - 1000);
+    const isNew = reply.at !== before?.at && !Number.isNaN(at) && at >= sentAt - 1000;
     if (isNew) return { kind: 'answer', text: reply.text };
   }
   return { kind: 'still-working' };
+}
+
+/**
+ * One ask at a time. A second utterance while the main is still answering the
+ * first is refused rather than queued: two prompts in flight make "the reply
+ * after mine" ambiguous, and a token holder could otherwise stack up prompts
+ * and pollers without bound.
+ */
+export function createSingleFlight() {
+  let busy = false;
+  return async (ask: () => Promise<AskOutcome>): Promise<AskOutcome> => {
+    if (busy) return { kind: 'busy' };
+    busy = true;
+    try {
+      return await ask();
+    } finally {
+      busy = false;
+    }
+  };
 }
 
 /**
@@ -120,14 +149,26 @@ const TOKEN_FILE = 'even-agent.json';
  */
 export async function evenAgentToken(): Promise<string> {
   const path = join(await ensureDataDir(), TOKEN_FILE);
+  // Read each time rather than cached, so deleting the file revokes at once.
+  // Only a missing file issues a new token: anything else (a full fd table, a
+  // half-read) would otherwise silently revoke the one in the Even app.
+  let raw: string;
   try {
-    const stored = JSON.parse(await readFile(path, 'utf-8')) as { token?: unknown };
-    if (typeof stored.token === 'string' && stored.token.length >= 32) return stored.token;
-  } catch {
-    // Missing or unreadable: issue one.
+    raw = await readFile(path, 'utf-8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    issuing ??= rotateEvenAgentToken().finally(() => {
+      issuing = null;
+    });
+    return issuing;
   }
-  return rotateEvenAgentToken();
+  const stored = JSON.parse(raw) as { token?: unknown };
+  if (typeof stored.token === 'string' && stored.token.length >= 32) return stored.token;
+  throw new Error(`${TOKEN_FILE} holds no token`);
 }
+
+/** Two first requests at once issue one token, not two that disagree. */
+let issuing: Promise<string> | null = null;
 
 /** A new token; the old one stops working at once. */
 export async function rotateEvenAgentToken(): Promise<string> {

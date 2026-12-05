@@ -34,7 +34,7 @@ export function getWidget(lang: string): Promise<Record<string, string>> {
 }
 
 /** The Even AI custom agent's token, for the setup guide to show. */
-export function getEvenAgentConfig(): Promise<{ token: string }> {
+export function getEvenAgentConfig(): Promise<{ token: string; mainEnabled?: boolean }> {
   return fetchJson('/api/even-agent/config')
 }
 

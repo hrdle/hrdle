@@ -234,8 +234,8 @@ export async function startPhoneUI(bridge: Bridge | null): Promise<void> {
         // on the same phone has to use. A server from before the agent
         // answers 404, and the guide then leaves the card out.
         try {
-          const { token } = await getEvenAgentConfig()
-          reply({ type: 'hrdle:even-agent-result', url: `${getBaseUrl()}/api/even-agent/v1`, token })
+          const { token, mainEnabled } = await getEvenAgentConfig()
+          reply({ type: 'hrdle:even-agent-result', url: `${getBaseUrl()}/api/even-agent/v1`, token, mainEnabled })
         } catch (err) {
           reply({ type: 'hrdle:even-agent-result', error: reason(err) })
         }
