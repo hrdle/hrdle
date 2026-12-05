@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.284] - 2026-12-06
+
+### Added
+- A space can be deleted from its menu, after a confirmation. Its folder and
+  its data go with it; this cannot be undone.
+
 ## [0.3.283] - 2026-12-05
 
 ### Changed
