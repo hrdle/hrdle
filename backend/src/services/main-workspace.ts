@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { claudeProjectDirName } from '../utils/claude-project-path';
 import { promptAgent, type StartedAgent, startAgent, waitForAgentReady } from './agent-launch';
 import { mainGreeting, prepareMainFolder } from './main-folder';
-import { composeGreeting } from './main-wake-prompt';
+import { composeGreeting } from './main-greeting';
 import {
   loadMainSettings,
   mainAvailable,

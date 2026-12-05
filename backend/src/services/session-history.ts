@@ -12,7 +12,8 @@ import { readLastLines } from '../utils/read-last-lines';
 import { scanLastRecap } from '../utils/recap-scanner';
 import { homeShortPath } from '../utils/home-path';
 import { slashCommandText } from '../utils/slash-command-record';
-import { isGreeting, readWakeNews } from './main-wake-prompt';
+import { isGreeting } from './main-greeting';
+import { readWakeNews } from './main-wake-prompt';
 import { taskNotificationText } from './task-notification';
 import { stripAnsi } from './pane-state';
 
