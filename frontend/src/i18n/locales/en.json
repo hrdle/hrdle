@@ -200,7 +200,7 @@
     "sevenDayCycle": "7-Day Cycle",
     "today": "Today",
     "resetInTime": "Reset in {{time}}",
-    "statusExceeded": "Limit reached",
+    "statusExceeded": "Limit reached (resets in {{time}})",
     "statusDanger": "Will hit limit in {{time}} at this pace (resets in {{resetTime}} if idle)",
     "statusWarning": "Some margin (reset in {{time}})",
     "statusNormal": "On track (reset in {{time}})",

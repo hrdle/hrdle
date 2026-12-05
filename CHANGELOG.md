@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- A Hermes turn that carried an attached image no longer shows the raw
+  `[Image attached at: <path>]` / `[screenshot]` notes as the person's words.
+  Hermes writes those notes into the stored prompt, and the chat read the
+  transcript, so the paths stood in for the message. They are split off and the
+  images drawn in the chat, the way Hermes's own surfaces draw them. A Hermes
+  history row's first prompt is stripped of the notes the same way.
+- The usage card's "limit reached" line now says when the cycle resets, as the
+  other usage states already did, so a reached limit no longer leaves you
+  guessing when it lifts.
+
+### Changed
+- The dashboard's agent picker opens on the agent in use rather than always on
+  Claude, so a Hermes (or Codex, …) reader is not shown another agent's empty
+  figures first.
+
 ## [0.3.264] - 2026-12-05
 
 ### Added

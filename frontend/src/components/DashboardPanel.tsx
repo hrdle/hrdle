@@ -1,6 +1,7 @@
 import { X, Server, BarChart3 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { AgentProvider } from "../../../shared/types";
 import { Dashboard } from "./dashboard/Dashboard";
 import { PeerManager } from "./PeerManager";
 
@@ -8,6 +9,8 @@ interface DashboardPanelProps {
 	isOpen: boolean;
 	onClose: () => void;
 	isTablet?: boolean;
+	/** The agent in use, shown first in the dashboard's picker. */
+	defaultAgent?: AgentProvider;
 }
 
 type PanelTab = "dashboard" | "peers";
@@ -16,6 +19,7 @@ export function DashboardPanel({
 	isOpen,
 	onClose,
 	isTablet,
+	defaultAgent,
 }: DashboardPanelProps) {
 	const { t } = useTranslation();
 	const [tab, setTab] = useState<PanelTab>("dashboard");
@@ -78,7 +82,7 @@ export function DashboardPanel({
 			    depended on where the finger landed. */}
 			<div className="flex-1 min-h-0 flex flex-col">
 				{tab === "dashboard" ? (
-					<Dashboard className="flex-1 min-h-0" compact />
+					<Dashboard className="flex-1 min-h-0" compact defaultAgent={defaultAgent} />
 				) : (
 					<div className="flex-1 min-h-0 overflow-y-auto">
 						<PeerManager />
