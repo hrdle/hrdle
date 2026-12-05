@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.268] - 2026-12-05
+
+### Fixed
+- Claude Code's folder trust prompt can be answered from the chat. A session
+  started where the folder is not yet trusted - the main on a machine whose
+  home directory is not trusted, or a session started from the phone - waited
+  on it with no way to answer except at the terminal: the chat said to install
+  herdr's integration, and sending failed. The prompt now shows as a card in
+  the chat.
+- While an agent has not yet reported its session and is waiting for an
+  answer, the chat says it may be stopped on a question asked before starting,
+  rather than only pointing at herdr's integration.
+- A message refused because the agent is waiting for an answer on its screen
+  says so, instead of showing herdr's own error text.
+
 ## [0.3.267] - 2026-12-05
 
 ### Changed
