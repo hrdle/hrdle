@@ -6,9 +6,17 @@
  * the one thing a reader cannot use. The tool's schema is fixed (`tools/clarify_tool.py`
  * in Hermes), so the question and its choices can be shown as what they are.
  *
- * Read by shape rather than by tool name: any call carrying `questions` of
- * `{question, choices?}` is a question, whoever made it.
+ * The input is read by shape, but the call is only handed here once its tool
+ * name is known (`isClarifyCall`). Shape alone is not enough: Claude Code's
+ * `AskUserQuestion` carries a `questions` array too, with `options` where this
+ * has `choices` - and reading it here would drop every choice it offered.
  */
+
+/** Whether a tool call is Hermes's `clarify`, whose input this module reads. */
+export function isClarifyCall(name: string | undefined): boolean {
+  return name === 'clarify';
+}
+
 
 export interface ClarifyQuestion {
   question: string;

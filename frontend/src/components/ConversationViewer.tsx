@@ -69,6 +69,7 @@ import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
 import {
 	type ClarifyOutcome,
 	type ClarifyQuestion,
+	isClarifyCall,
 	parseClarifyInput,
 	parseClarifyResult,
 } from "../utils/clarify";
@@ -702,7 +703,7 @@ function ToolCard({
 }) {
 	const { t } = useTranslation();
 	const todos = call ? parseTodoInput(call.name, call.input) : null;
-	const clarify = call ? parseClarifyInput(call.input) : null;
+	const clarify = call && isClarifyCall(call.name) ? parseClarifyInput(call.input) : null;
 	const clarifyResult = result ? parseClarifyResult(result.output) : null;
 	// A card whose questions all have an answer is a record, so its choices are
 	// left out; one still waiting keeps them, which is what was on offer.
