@@ -1,0 +1,150 @@
+/**
+ * `POST /api/even-agent[/v1]/chat/completions` - Even AI's custom agent.
+ *
+ * Authenticated by its own bearer token (`services/even-agent.ts`), not by the
+ * server password, so it is mounted outside the password middleware.
+ */
+
+import { Hono } from 'hono';
+import { HerdrRpcError } from '../services/herdr-client';
+import {
+  ANSWER_MAX_CHARS,
+  type AskOutcome,
+  askMain,
+  createDeduper,
+  evenAgentToken,
+  latestUtterance,
+  tokenMatches,
+} from '../services/even-agent';
+import { claudeLastReply } from '../services/main-reply';
+import { buildSessionsList, herdrService } from '../services/session-list';
+import { tIn } from '../i18n';
+
+export const evenAgent = new Hono();
+
+const dedupe = createDeduper();
+
+/**
+ * Bytes while the main works. Bun closes a request after `idleTimeout`
+ * (120s) without traffic, and an answer can take longer than that; a JSON
+ * parser skips leading whitespace, and SSE skips comment lines.
+ */
+const KEEPALIVE_MS = 20_000;
+
+/**
+ * The wearer's language, from what they said: the server's locale is the
+ * machine's, and Even sends no language of its own.
+ */
+export function replyLanguage(utterance: string): 'ja' | 'en' {
+  return /[\u3040-\u30ff\u3400-\u9fff]/.test(utterance) ? 'ja' : 'en';
+}
+
+function outcomeText(outcome: AskOutcome, lang: 'ja' | 'en'): string {
+  const t = (key: string) => tIn(lang, key);
+  switch (outcome.kind) {
+    case 'answer':
+      return outcome.text;
+    case 'no-main':
+      return t('evenAgent.noMain');
+    case 'blocked':
+      return t('evenAgent.blocked');
+    case 'still-working':
+      return t('evenAgent.stillWorking');
+    default:
+      return t('evenAgent.failed');
+  }
+}
+
+async function handle(c: import('hono').Context) {
+  const auth = c.req.header('Authorization');
+  const given = auth?.replace(/^Bearer\s+/i, '');
+  if (!tokenMatches(given, await evenAgentToken())) {
+    console.warn('[even-agent] refused: bad or missing token');
+    return c.json({ error: { message: 'invalid token', type: 'invalid_request_error' } }, 401);
+  }
+
+  const body = await c.req.json().catch(() => null);
+  const messages = (body as { messages?: unknown[] } | null)?.messages;
+  // The shape, never the words: the protocol is read off the app, and this
+  // is how a change in what it sends gets noticed.
+  console.log(
+    `[even-agent] ${c.req.path} model=${(body as { model?: string } | null)?.model ?? '-'} ` +
+      `stream=${(body as { stream?: boolean } | null)?.stream === true} ` +
+      `messages=${Array.isArray(messages) ? messages.map((m) => (m as { role?: string })?.role).join(',') : '-'} ` +
+      `keys=${body ? Object.keys(body).join(',') : '-'}`,
+  );
+
+  const text = latestUtterance(body);
+  if (!text) return c.json({ error: { message: 'no user message', type: 'invalid_request_error' } }, 400);
+  const stream = (body as { stream?: boolean }).stream === true;
+  const model = (body as { model?: string }).model ?? 'hrdle-main';
+
+  const started = Date.now();
+  const result = dedupe(text, () =>
+    askMain(text, {
+      listSessions: buildSessionsList,
+      prompt: async (sessionId, paneId, prompt) => {
+        try {
+          return await herdrService.promptPane(sessionId, paneId, prompt);
+        } catch (error) {
+          if (error instanceof HerdrRpcError && error.code === 'agent_blocked') return 'blocked';
+          throw error;
+        }
+      },
+      lastReply: (id) => claudeLastReply(id, undefined, ANSWER_MAX_CHARS),
+      now: Date.now,
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    }).catch((error) => {
+      console.error(`[even-agent] ask failed: ${error}`);
+      return { kind: 'failed' } as AskOutcome;
+    }),
+  );
+
+  const id = `chatcmpl-${started.toString(36)}`;
+  const created = Math.floor(started / 1000);
+  const encoder = new TextEncoder();
+
+  const body$ = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const keepalive = setInterval(() => {
+        controller.enqueue(encoder.encode(stream ? ': waiting\n\n' : ' '));
+      }, KEEPALIVE_MS);
+      const outcome = await result;
+      clearInterval(keepalive);
+      const content = outcomeText(outcome, replyLanguage(text));
+      console.log(`[even-agent] ${outcome.kind} after ${Math.round((Date.now() - started) / 1000)}s`);
+      if (stream) {
+        const chunk = (delta: object, finish: string | null) =>
+          `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
+        controller.enqueue(encoder.encode(chunk({ role: 'assistant', content }, null)));
+        controller.enqueue(encoder.encode(chunk({}, 'stop')));
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+      } else {
+        controller.enqueue(
+          encoder.encode(
+            JSON.stringify({
+              id,
+              object: 'chat.completion',
+              created,
+              model,
+              choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+              usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
+            }),
+          ),
+        );
+      }
+      controller.close();
+    },
+  });
+
+  return new Response(body$, {
+    headers: {
+      'Content-Type': stream ? 'text/event-stream; charset=utf-8' : 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+evenAgent.post('/chat/completions', handle);
+evenAgent.post('/v1/chat/completions', handle);
+evenAgent.post('/', handle);
