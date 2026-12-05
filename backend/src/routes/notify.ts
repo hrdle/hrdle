@@ -62,6 +62,25 @@ export async function isAllowedTranscriptPath(path: string): Promise<boolean> {
 }
 
 /**
+ * The line a hook event is announced with. Claude Code's Stop hook carries the
+ * answer itself, which beats the transcript: the final message may not be
+ * written there yet. An agent with no transcript file (Hermes keeps SQLite) is
+ * described by the in-process watcher that saw the turn end.
+ */
+export async function turnMessage(body: Record<string, unknown>): Promise<string | undefined> {
+  if (typeof body.last_assistant_message === 'string') {
+    const line = firstAnswerLine(body.last_assistant_message);
+    if (line) return line;
+  }
+  const transcriptPath = body.transcript_path;
+  if (typeof transcriptPath === 'string' && (await isAllowedTranscriptPath(transcriptPath))) {
+    const line = await generateSmartMessage(transcriptPath);
+    if (line) return line;
+  }
+  return typeof body.turn_summary === 'string' ? body.turn_summary : undefined;
+}
+
+/**
  * Grok Build sends hook JSON with camelCase keys and snake_case event names
  * (`{"hookEventName":"stop","sessionId":...,"transcriptPath":...}`) — even for
  * hooks it loaded from Claude's settings.json via its compat layer. Map that
@@ -98,7 +117,6 @@ export function normalizeHookBody(body: Record<string, unknown>): Record<string,
  * user_message_chunk are concatenated and treated as the final response.
  */
 function generateGrokSmartMessage(entries: Array<Record<string, unknown>>): string | undefined {
-  const tools: string[] = [];
   let responseText = '';
   for (const entry of entries) {
     const update = (entry.params as { update?: Record<string, unknown> } | undefined)?.update;
@@ -113,8 +131,6 @@ function generateGrokSmartMessage(entries: Array<Record<string, unknown>>): stri
         break;
       }
       case 'tool_call': {
-        const name = typeof update.title === 'string' ? update.title : undefined;
-        if (name && !tools.includes(name)) tools.push(name);
         // Chunks before a tool call are intermediate narration; the summary
         // should quote the FINAL message of the turn (same as the Claude path).
         responseText = '';
@@ -123,24 +139,7 @@ function generateGrokSmartMessage(entries: Array<Record<string, unknown>>): stri
     }
   }
 
-  let action: string;
-  const hasTool = (pattern: RegExp) => tools.some((t) => pattern.test(t));
-  if (hasTool(/edit|write|create_file|apply_patch/i)) action = 'Edited files';
-  else if (hasTool(/terminal|bash|command/i)) action = 'Ran a command';
-  else if (hasTool(/read|search|grep|glob/i)) action = 'Finished investigating';
-  else action = 'Done';
-
-  let inCodeBlock = false;
-  for (const line of responseText.split('\n')) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('```')) { inCodeBlock = !inCodeBlock; continue; }
-    if (inCodeBlock) continue;
-    if (trimmed && trimmed.length > 5) {
-      const summary = trimmed.length > 80 ? `${trimmed.slice(0, 77)}...` : trimmed;
-      return `${action}: ${summary}`;
-    }
-  }
-  return action;
+  return firstAnswerLine(responseText);
 }
 
 /**
@@ -149,8 +148,7 @@ function generateGrokSmartMessage(entries: Array<Record<string, unknown>>): stri
  * tool call is a `toolCall` block, and the text that ends the turn is the last
  * assistant text after the last tool call.
  */
-export function generatePiSmartMessage(entries: Array<Record<string, unknown>>): string {
-  const tools: string[] = [];
+export function generatePiSmartMessage(entries: Array<Record<string, unknown>>): string | undefined {
   let responseText = '';
   for (const entry of entries) {
     if (entry.type !== 'message') continue;
@@ -162,43 +160,66 @@ export function generatePiSmartMessage(entries: Array<Record<string, unknown>>):
     }
     if (message.role !== 'assistant' || !Array.isArray(message.content)) continue;
     for (const block of message.content as Array<{ type?: string; name?: string; text?: string }>) {
-      if (block.type === 'toolCall' && block.name) {
-        if (!tools.includes(block.name)) tools.push(block.name);
+      if (block.type === 'toolCall') {
         responseText = '';
       } else if (block.type === 'text' && typeof block.text === 'string') {
         responseText = block.text;
       }
     }
   }
-  return describeTurn(tools, responseText);
+  return firstAnswerLine(responseText);
 }
 
 /**
- * A finished turn as one notification line: what kind of work it was, from the
- * tools it called, and the first prose line of its last answer.
+ * A finished turn as one notification line: the first prose line of its last
+ * answer. Undefined when the answer has none, so the route falls back to the
+ * event's generic text rather than showing an empty body.
  */
-export function describeTurn(tools: string[], responseText: string): string {
-  let action: string;
-  const hasTool = (pattern: RegExp) => tools.some((t) => pattern.test(t));
-  if (hasTool(/edit|write|patch/i)) action = 'Edited files';
-  else if (hasTool(/bash|shell|command|exec|terminal/i)) action = 'Ran a command';
-  else if (hasTool(/read|grep|glob|find|search|ls/i)) action = 'Finished investigating';
-  else action = 'Done';
+export function firstAnswerLine(responseText: string): string | undefined {
   let inCodeBlock = false;
   for (const line of responseText.split('\n')) {
     const trimmed = line.trim();
     if (trimmed.startsWith('```')) { inCodeBlock = !inCodeBlock; continue; }
     if (inCodeBlock) continue;
     if (trimmed && trimmed.length > 5) {
-      const summary = trimmed.length > 80 ? `${trimmed.slice(0, 77)}...` : trimmed;
-      return `${action}: ${summary}`;
+      return trimmed.length > 80 ? `${trimmed.slice(0, 77)}...` : trimmed;
     }
   }
-  return action;
+  return undefined;
+}
+
+/** A person's prompt, as opposed to a tool result, which is also a `user` record. */
+function isPromptEntry(entry: { type?: string; message?: { content?: unknown } }): boolean {
+  if (entry.type !== 'user') return false;
+  const content = entry.message?.content;
+  if (typeof content === 'string') return true;
+  return Array.isArray(content) && !content.some((block) => block?.type === 'tool_result');
+}
+
+/**
+ * The last answer of the current turn in a Claude Code transcript. Claude Code
+ * writes the turn's final message after the Stop hook can already be running,
+ * so walking past the prompt would quote the previous turn's answer.
+ */
+// biome-ignore lint/suspicious/noExplicitAny: parsed JSONL records
+export function generateClaudeSmartMessage(entries: any[]): string | undefined {
+  for (let i = entries.length - 1; i >= 0; i--) {
+    const entry = entries[i];
+    if (isPromptEntry(entry)) return undefined;
+    if (entry.type !== 'assistant') continue;
+    const content = entry.message?.content || [];
+    for (let j = content.length - 1; j >= 0; j--) {
+      if (content[j].type !== 'text') continue;
+      const line = firstAnswerLine(content[j].text || '');
+      if (line) return line;
+    }
+  }
+
+  return undefined;
 }
 
 /** Builds a context-aware notification message from a transcript file */
-async function generateSmartMessage(transcriptPath: string, _event: string): Promise<string | undefined> {
+async function generateSmartMessage(transcriptPath: string): Promise<string | undefined> {
   try {
     const recentLines = await readTrailingLines(transcriptPath, 50);
     const entries = [];
@@ -215,45 +236,7 @@ async function generateSmartMessage(transcriptPath: string, _event: string): Pro
       return generatePiSmartMessage(entries);
     }
 
-    // Collect the tools that were used
-    const tools: string[] = [];
-    for (const entry of entries) {
-      if (entry.type === 'assistant') {
-        for (const block of entry.message?.content || []) {
-          if (block.type === 'tool_use' && block.name && !tools.includes(block.name)) {
-            tools.push(block.name);
-          }
-        }
-      }
-    }
-
-    // Decide which kind of action this was
-    let action: string;
-    if (tools.includes('Edit') || tools.includes('Write')) action = 'Edited files';
-    else if (tools.includes('Bash')) action = 'Ran a command';
-    else if (tools.includes('Grep') || tools.includes('Glob') || tools.includes('Read')) action = 'Finished investigating';
-    else action = 'Done';
-
-    // Take the text of the last assistant message
-    for (let i = entries.length - 1; i >= 0; i--) {
-      if (entries[i].type !== 'assistant') continue;
-      for (const block of entries[i].message?.content || []) {
-        if (block.type !== 'text') continue;
-        // First meaningful line outside a code block
-        let inCodeBlock = false;
-        for (const line of (block.text || '').split('\n')) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('```')) { inCodeBlock = !inCodeBlock; continue; }
-          if (inCodeBlock) continue;
-          if (trimmed && trimmed.length > 5) {
-            const summary = trimmed.length > 80 ? `${trimmed.slice(0, 77)}...` : trimmed;
-            return `${action}: ${summary}`;
-          }
-        }
-      }
-    }
-
-    return action;
+    return generateClaudeSmartMessage(entries);
   } catch {
     return undefined;
   }
@@ -348,8 +331,7 @@ notify.post('/', async (c) => {
     const sessionId = body.session_id as string | undefined;
 
     // Put the hook-specific fields into data
-    const { hook_event_name, cwd: _cwd, session_id: _sid, transcript_path: _tp, turn_summary: _ts, ...rest } = body;
-    const transcriptPath = body.transcript_path as string | undefined;
+    const { hook_event_name, cwd: _cwd, session_id: _sid, transcript_path: _tp, turn_summary: _ts, last_assistant_message: _lam, ...rest } = body;
 
     // Store the indicatorState override
     // session_id must look like a real agent session id (Claude/Codex UUIDs,
@@ -370,13 +352,7 @@ notify.post('/', async (c) => {
     }
 
     // Build a smarter message out of the transcript
-    let message: string | undefined;
-    if (transcriptPath && (await isAllowedTranscriptPath(transcriptPath))) {
-      message = await generateSmartMessage(transcriptPath, event);
-    }
-    // An agent with no transcript file (Hermes keeps SQLite) is described by
-    // the in-process watcher that saw the turn end.
-    if (!message && typeof body.turn_summary === 'string') message = body.turn_summary;
+    const message = await turnMessage(body);
 
     // Skip notification for status-only events (no browser notification needed)
     if (event !== 'UserPromptSubmit' && event !== 'PreToolUse') {

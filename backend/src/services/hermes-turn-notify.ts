@@ -1,4 +1,4 @@
-import { describeTurn, notify } from '../routes/notify';
+import { firstAnswerLine, notify } from '../routes/notify';
 import { HermesTurnWatcher } from './hermes-turn-watcher';
 
 /**
@@ -18,7 +18,7 @@ export const hermesTurnWatcher = new HermesTurnWatcher((turn) => {
         session_id: turn.sessionId,
         cwd: turn.cwd,
         agent: 'hermes',
-        turn_summary: describeTurn(turn.tools, turn.text),
+        turn_summary: firstAnswerLine(turn.text),
       }),
     }),
   ).catch((error: unknown) => console.warn('[hermes-watcher] notify failed:', error));
