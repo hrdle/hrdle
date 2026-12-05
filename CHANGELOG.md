@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.276] - 2026-12-05
+
+### Added
+- The settings screen shows the Even AI agent's URL and token to copy, and
+  can make a new token. The glasses setup guide shows them too. Neither
+  offers them while the main is off, since nothing would answer.
+
+### Fixed
+- The Even AI agent stops waiting when the Even app hangs up, takes one
+  question at a time, only answers with a reply written after the question,
+  limits how much a request can carry, and no longer replaces its token
+  when the token file cannot be read for a moment.
+
 ## [0.3.275] - 2026-12-05
 
 ### Added
