@@ -78,7 +78,10 @@ function widget(): Plugin {
     configureServer(server) {
       const files = widgetFiles()
       server.middlewares.use((req, res, next) => {
-        const body = files[(req.url ?? '').split('?')[0].replace(/^\//, '')]
+        // A query means a module import (`?import`, the emulator's own JSON),
+        // which Vite has to answer as JS rather than this raw file.
+        const url = req.url ?? ''
+        const body = url.includes('?') ? undefined : files[url.replace(/^\//, '')]
         if (body === undefined) return next()
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
         res.end(body)

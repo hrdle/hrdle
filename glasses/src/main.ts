@@ -12,6 +12,7 @@ import { GlassesController, MIC_SAMPLE_RATE } from './controller.ts'
 import { createSetupGate } from './setup-gate.ts'
 import type { GlassesPlatform } from './controller.ts'
 import { startPhoneUI } from './phone-ui.ts'
+import { startWidgetUI } from './widget-ui.ts'
 import { startDebugUI } from './debug-ui.ts'
 import { startPlayerUI } from './player-ui.ts'
 import { readStored, storageKey } from './storage.ts'
@@ -740,6 +741,10 @@ async function main(): Promise<void> {
     startPhoneUI(null)
       .then(() => trace('phone UI ready'))
       .catch((err) => trace(`phone UI failed: ${err}`, 'error', (err as Error)?.stack))
+  } else if (new URLSearchParams(location.search).has('widget')) {
+    // The dashboard widget, which the official simulator cannot show.
+    trace('widget UI (browser)')
+    startWidgetUI()
   } else if (new URLSearchParams(location.search).has('player')) {
     // The recording replay player - its own page, so the transport controls
     // sit under the screen instead of a side panel away.
