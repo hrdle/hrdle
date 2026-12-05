@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.281] - 2026-12-05
+
+### Fixed
+- The Even AI card in the main's chat draws the reply as formatted text
+  (links, lists, bold) instead of showing the markdown symbols. What goes
+  back to Even AI stays plain text.
+
 ## [0.3.280] - 2026-12-05
 
 ### Changed
