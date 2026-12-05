@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.283] - 2026-12-05
+
+### Changed
+- The server reaches herdr through one internal interface instead of calling
+  it from every route, in preparation for running on herdr-core. Nothing
+  should look or behave differently.
+
 ## [0.3.282] - 2026-12-05
 
 ### Changed
