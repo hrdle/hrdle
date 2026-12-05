@@ -21,25 +21,10 @@
 
 import { CTRL_ENTER_INPUT, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
-import {
-  closeTab as herdrCloseTab,
-  createTab as herdrCreateTab,
-  eventWorkspaceId,
-  exportLayout,
-  focusTab as herdrFocusTab,
-  getPane,
-  getWorkspace,
-  type HerdrPane,
-  herdrRpc,
-  herdrSubscribe,
-  listPanes,
-  listWorkspaces,
-  PaneController,
-  readPane,
-  sendPaneKeys,
-  toHerdrPaneId,
-  toTmuxPaneId,
-} from './herdr-client';
+import type { HerdrPane, PaneController } from './herdr-client';
+import { herdrTransport } from './backend/herdr-transport';
+
+const transport = herdrTransport;
 import { herdrLayoutToNode, PaneLayoutTree } from './herdr-layout';
 
 const GRACE_PERIOD_MS = 30_000;
@@ -126,12 +111,9 @@ async function guessInitialAltScreen(
   state: PaneRuntimeState,
 ): Promise<void> {
   try {
-    const res = await herdrRpc<{
-      process_info?: { foreground_processes?: Array<{ name?: string }> };
-    }>('pane.process_info', { pane_id: herdrPaneId });
-    const leader = res.process_info?.foreground_processes?.[0]?.name ?? '';
+    const leader = await transport.foregroundProcess(herdrPaneId);
     if (!leader || SHELL_NAMES.has(leader)) return;
-    const pane = await getPane(herdrPaneId);
+    const pane = await transport.getPane(herdrPaneId);
     if (!pane?.scroll) return;
     const offset = pane.scroll.max_offset_from_bottom;
     // Allow up to one screenful of host scrollback: panes created by the
@@ -290,7 +272,7 @@ export class HerdrControlSession {
   }
 
   private async start(): Promise<void> {
-    const workspaces = await listWorkspaces();
+    const workspaces = await transport.listWorkspaces();
     const ws = workspaces.find(
       (w) => w.label === this.sessionId || w.workspace_id === this.sessionId,
     );
@@ -300,22 +282,22 @@ export class HerdrControlSession {
     this.workspaceId = ws.workspace_id;
     this.activeTabId = ws.active_tab_id ?? null;
 
-    const allPanes = await listPanes(ws.workspace_id);
+    const allPanes = await transport.listPanes(ws.workspace_id);
     const panes = this.filterActiveTab(allPanes);
     const tmuxIds = panes
-      .map((p) => toTmuxPaneId(p.pane_id))
+      .map((p) => transport.paneIdOf(p.pane_id))
       .filter((id): id is string => id !== null);
     await this.hydrateLayout(panes, tmuxIds);
 
     const focused = panes.find((p) => p.focused);
-    this.activePaneId = (focused ? toTmuxPaneId(focused.pane_id) : null) ?? tmuxIds[0] ?? null;
+    this.activePaneId = (focused ? transport.paneIdOf(focused.pane_id) : null) ?? tmuxIds[0] ?? null;
 
     // No controllers yet: reads (REST viewport, previews) are pure RPC and
     // must not take over / resize panes a human may be using elsewhere.
     // Controllers spawn via enableControllers() when a WS client subscribes
     // or input is sent (writing inherently takes control).
     for (const pane of panes) {
-      const tmuxId = toTmuxPaneId(pane.pane_id);
+      const tmuxId = transport.paneIdOf(pane.pane_id);
       if (tmuxId) {
         this.paneSizes.set(tmuxId, {
           cols: this.clientSize.cols,
@@ -332,18 +314,8 @@ export class HerdrControlSession {
     // recognizable workspace still reconciles — a wasted reconcile is
     // harmless, a missed one would cost correctness. tab.* events drive the
     // active-tab switch (reconcile re-reads active_tab_id authoritatively).
-    this.unsubscribeEvents = herdrSubscribe(
-      [
-        { type: 'pane.created' },
-        { type: 'pane.closed' },
-        { type: 'pane.exited' },
-        { type: 'tab.focused' },
-        { type: 'tab.created' },
-        { type: 'tab.closed' },
-        { type: 'tab.moved' },
-      ],
-      (ev) => {
-        const wsId = eventWorkspaceId(ev);
+    this.unsubscribeEvents = transport.subscribeStructure(
+      (wsId) => {
         if (wsId === null || wsId === this.workspaceId) {
           void this.reconcilePanes();
         }
@@ -374,8 +346,8 @@ export class HerdrControlSession {
   private async hydrateLayout(panes: HerdrPane[], tmuxIds: string[]): Promise<void> {
     const anchor = panes[0]?.pane_id;
     if (anchor) {
-      const exported = await exportLayout(anchor);
-      const root = exported ? herdrLayoutToNode(exported.root, toTmuxPaneId) : null;
+      const exported = await transport.exportLayout(anchor);
+      const root = exported ? herdrLayoutToNode(exported.root, (id) => transport.paneIdOf(id)) : null;
       if (root) {
         this.tree.setInitialTree(root);
         const treeIds = this.tree.paneIds();
@@ -383,7 +355,7 @@ export class HerdrControlSession {
           treeIds.length === tmuxIds.length && treeIds.every((id) => tmuxIds.includes(id));
         if (matches) {
           if (exported?.zoomed && exported.focused_pane_id) {
-            const zoomed = toTmuxPaneId(exported.focused_pane_id);
+            const zoomed = transport.paneIdOf(exported.focused_pane_id);
             if (zoomed && this.tree.has(zoomed)) this.tree.toggleZoom(zoomed);
           }
           return;
@@ -396,7 +368,7 @@ export class HerdrControlSession {
   /** Map a tmux-style `%N` pane id to this session's herdr pane id. */
   toHerdr(paneId: string): string {
     if (!this.workspaceId) throw new Error('Control session not active');
-    return toHerdrPaneId(this.workspaceId, paneId);
+    return transport.refOf(this.workspaceId, paneId);
   }
 
   /**
@@ -426,7 +398,7 @@ export class HerdrControlSession {
 
   private startController(herdrPaneId: string, size: { cols: number; rows: number } | null): void {
     if (this.destroyed || this.controllers.get(herdrPaneId)?.isAlive) return;
-    const tmuxId = toTmuxPaneId(herdrPaneId);
+    const tmuxId = transport.paneIdOf(herdrPaneId);
     if (!tmuxId) return;
 
     const existing = this.runtimeStates.get(tmuxId);
@@ -445,7 +417,7 @@ export class HerdrControlSession {
 
     let controller: PaneController;
     try {
-      controller = new PaneController(herdrPaneId, size, {
+      controller = transport.openStream(herdrPaneId, size, {
         onFrame: (bytes, meta) => {
           scanFrameForState(state, bytes);
           // Frame metadata carries the renderer's actual geometry — keep
@@ -513,9 +485,9 @@ export class HerdrControlSession {
 
   private async reconcilePanes(): Promise<void> {
     if (this.destroyed || !this.workspaceId) return;
-    let allPanes: Awaited<ReturnType<typeof listPanes>>;
+    let allPanes: Awaited<ReturnType<typeof transport.listPanes>>;
     try {
-      allPanes = await listPanes(this.workspaceId);
+      allPanes = await transport.listPanes(this.workspaceId);
     } catch {
       // Distinguish "workspace is gone" (terminal) from a transient RPC
       // failure. Swallowing the former leaves this session in the registry
@@ -523,7 +495,7 @@ export class HerdrControlSession {
       // then resolves to it and every read fails (blank terminal until the
       // grace timer finally reaps it).
       try {
-        const workspaces = await listWorkspaces();
+        const workspaces = await transport.listWorkspaces();
         if (!workspaces.some((w) => w.workspace_id === this.workspaceId)) {
           this.handleExit('workspace closed');
         }
@@ -538,7 +510,7 @@ export class HerdrControlSession {
     // authoritatively (it updates the instant a tab is focused), so a tab.*
     // event that brought us here re-points the session at the new tab's
     // geometry rather than merging tabs into one flat tree.
-    const ws = await getWorkspace(this.workspaceId);
+    const ws = await transport.getWorkspace(this.workspaceId);
     const activeTab = ws?.active_tab_id ?? this.activeTabId;
     if (activeTab && activeTab !== this.activeTabId && allPanes.some((p) => p.tab_id === activeTab)) {
       await this.switchActiveTab(activeTab, allPanes);
@@ -550,7 +522,7 @@ export class HerdrControlSession {
     let changed = false;
 
     for (const pane of panes) {
-      const tmuxId = toTmuxPaneId(pane.pane_id);
+      const tmuxId = transport.paneIdOf(pane.pane_id);
       if (!tmuxId) continue;
       live.add(tmuxId);
       if (!this.tree.has(tmuxId)) {
@@ -614,7 +586,7 @@ export class HerdrControlSession {
     this.activeTabId = tabId;
     const panes = this.filterActiveTab(allPanes);
     const tmuxIds = panes
-      .map((p) => toTmuxPaneId(p.pane_id))
+      .map((p) => transport.paneIdOf(p.pane_id))
       .filter((id): id is string => id !== null);
 
     // Tear down the outgoing tab's controllers / runtime state; those panes
@@ -629,10 +601,10 @@ export class HerdrControlSession {
     await this.hydrateLayout(panes, tmuxIds);
 
     const focused = panes.find((p) => p.focused);
-    this.activePaneId = (focused ? toTmuxPaneId(focused.pane_id) : null) ?? tmuxIds[0] ?? null;
+    this.activePaneId = (focused ? transport.paneIdOf(focused.pane_id) : null) ?? tmuxIds[0] ?? null;
 
     for (const pane of panes) {
-      const tmuxId = toTmuxPaneId(pane.pane_id);
+      const tmuxId = transport.paneIdOf(pane.pane_id);
       if (tmuxId) {
         this.paneSizes.set(tmuxId, {
           cols: this.clientSize.cols,
@@ -768,7 +740,7 @@ export class HerdrControlSession {
     // so it is not ordered against bytes written there; a key pressed on its
     // own is far enough behind whatever was typed before it.
     if (data.toString('latin1') === CTRL_ENTER_INPUT) {
-      await sendPaneKeys(this.toHerdr(paneId), ['ctrl+enter']);
+      await transport.sendKeys(this.toHerdr(paneId), ['ctrl+enter']);
       return;
     }
     // Writing requires a control stream; take one lazily for input-only
@@ -795,13 +767,8 @@ export class HerdrControlSession {
 
   async splitPane(paneId: string, direction: 'h' | 'v'): Promise<void> {
     assertPaneId(paneId);
-    const res = await herdrRpc<{ pane?: { pane_id?: string } }>('pane.split', {
-      target_pane_id: this.toHerdr(paneId),
-      direction: direction === 'h' ? 'right' : 'down',
-      focus: true,
-    });
-    const newHerdrId = res.pane?.pane_id;
-    const newTmuxId = newHerdrId ? toTmuxPaneId(newHerdrId) : null;
+    const newHerdrId = await transport.splitPane(this.toHerdr(paneId), direction);
+    const newTmuxId = newHerdrId ? transport.paneIdOf(newHerdrId) : null;
     if (newHerdrId && newTmuxId) {
       this.tree.split(paneId, direction, newTmuxId);
       // pane.split was issued with focus: true — the new pane is focused.
@@ -826,15 +793,15 @@ export class HerdrControlSession {
     // every pane looked like the last. Closing a tab's only pane closes the
     // tab, which herdr does itself; only the workspace's last pane is refused.
     if (this.tree.paneIds().length <= 1 || !this.tree.paneIds().includes(paneId)) {
-      const all = this.workspaceId ? await listPanes(this.workspaceId) : [];
-      const target = all.find((p) => (toTmuxPaneId(p.pane_id) ?? p.pane_id) === paneId);
+      const all = this.workspaceId ? await transport.listPanes(this.workspaceId) : [];
+      const target = all.find((p) => (transport.paneIdOf(p.pane_id) ?? p.pane_id) === paneId);
       if (!target) throw new Error(`Pane ${paneId} not found`);
       if (all.length <= 1) throw new Error('Cannot close the last pane');
-      await herdrRpc('pane.close', { pane_id: target.pane_id });
+      await transport.closePane(target.pane_id);
       await this.reconcilePanes();
       return;
     }
-    await herdrRpc('pane.close', { pane_id: this.toHerdr(paneId) });
+    await transport.closePane(this.toHerdr(paneId));
     this.tree.remove(paneId);
     this.stopController(this.toHerdr(paneId));
     this.paneSizes.delete(paneId);
@@ -896,7 +863,7 @@ export class HerdrControlSession {
     await this.ensurePaneReachable(paneId);
     this.activePaneId = paneId;
     try {
-      await herdrRpc('pane.focus', { pane_id: this.toHerdr(paneId) });
+      await transport.focusPane(this.toHerdr(paneId));
     } catch {
       // focus is best-effort
     }
@@ -911,7 +878,7 @@ export class HerdrControlSession {
    * tree at the new tab (also driven independently by the tab.focused event).
    */
   async selectTab(tabId: string): Promise<void> {
-    await herdrFocusTab(tabId);
+    await transport.focusTab(tabId);
     await this.reconcilePanes();
   }
 
@@ -930,8 +897,8 @@ export class HerdrControlSession {
   async ensurePaneReachable(paneId: string): Promise<boolean> {
     if (this.tree.paneIds().includes(paneId)) return true;
     if (!this.workspaceId) return false;
-    const all = await listPanes(this.workspaceId);
-    const target = all.find((p) => (toTmuxPaneId(p.pane_id) ?? p.pane_id) === paneId);
+    const all = await transport.listPanes(this.workspaceId);
+    const target = all.find((p) => (transport.paneIdOf(p.pane_id) ?? p.pane_id) === paneId);
     if (!target?.tab_id || target.tab_id === this.activeTabId) return false;
     console.log(
       `[herdr-control] ${this.sessionId}: pane ${paneId} lives in ${target.tab_id}, switching from ${this.activeTabId ?? 'n/a'}`,
@@ -943,7 +910,7 @@ export class HerdrControlSession {
   /** Create a new focused tab in this workspace and switch to it. */
   async createTab(): Promise<void> {
     if (!this.workspaceId) throw new Error('Control session not active');
-    await herdrCreateTab(this.workspaceId, true);
+    await transport.createTab(this.workspaceId, true);
     await this.reconcilePanes();
   }
 
@@ -952,7 +919,7 @@ export class HerdrControlSession {
    * to a surviving tab; the workspace is torn down only when its last tab goes.
    */
   async closeTab(tabId: string): Promise<void> {
-    await herdrCloseTab(tabId);
+    await transport.closeTab(tabId);
     await this.reconcilePanes();
   }
 
@@ -1064,12 +1031,12 @@ export class HerdrControlSession {
 
   async capturePane(paneId: string): Promise<string> {
     assertPaneId(paneId);
-    return (await readPane(this.toHerdr(paneId), 'visible')) ?? '';
+    return (await transport.read(this.toHerdr(paneId), 'visible')) ?? '';
   }
 
   async capturePaneWithScrollback(paneId: string): Promise<string> {
     assertPaneId(paneId);
-    return (await readPane(this.toHerdr(paneId), 'recent', HERDR_READ_CAP)) ?? '';
+    return (await transport.read(this.toHerdr(paneId), 'recent', HERDR_READ_CAP)) ?? '';
   }
 
   async listPanes(): Promise<Array<{ paneId: string; width: number; height: number; isActive: boolean }>> {
@@ -1276,7 +1243,7 @@ export async function captureViewportHerdr(
     return null;
   }
 
-  const pane = await getPane(herdrId);
+  const pane = await transport.getPane(herdrId);
   if (!pane) return null;
 
   const rows = size?.rows ?? pane.scroll?.viewport_rows ?? 0;
@@ -1305,12 +1272,12 @@ export async function captureViewportHerdr(
 
   let lines: string[];
   if (clampedOffset === 0) {
-    const text = await readPane(herdrId, 'visible');
+    const text = await transport.read(herdrId, 'visible');
     if (text === null) return null;
     lines = text.split('\n').slice(0, rows);
   } else {
     const want = Math.min(clampedOffset + rows, HERDR_READ_CAP);
-    const text = await readPane(herdrId, 'recent', want);
+    const text = await transport.read(herdrId, 'recent', want);
     if (text === null) return null;
     const all = text.split('\n');
     const end = Math.max(0, all.length - clampedOffset);
