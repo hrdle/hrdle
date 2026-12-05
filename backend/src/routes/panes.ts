@@ -3,13 +3,12 @@ import { herdrService, refreshClaudeBackground } from '../services/session-list'
 import { withControlSession } from '../services/session-input';
 import { cycleToMode, parseClaudeMode } from '../services/claude-mode';
 import { isAgentBlocked } from '../services/backend/types';
-import { getPane, readPane, readPaneText, sendPaneKeys, toHerdrPaneId } from '../services/herdr-client';
+import { backend } from '../services/backend';
 import { parseClaudeProgress } from '../services/claude-progress';
 import { parseClaudeSuggestion } from '../services/claude-suggestion';
 import { panelOffersStop, parseClaudePanel } from '../services/claude-panel';
 import { listSlashCommands } from '../services/slash-commands';
 import { hermesSlashCommands } from '../services/hermes-commands';
-import { herdrRpc } from '../services/herdr-client';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
 import { findSessionByAddress } from '../services/herdr';
@@ -354,7 +353,7 @@ async function questionSnapshot(
   // More than the glasses' 30: a picker whose options carry descriptions can
   // push its own chip out of a shorter window, and without the chip there is
   // no picker.
-  const text = await readPaneText(toHerdrPaneId(ws.instanceId, paneId), 'recent', 60);
+  const text = await backend.read(backend.paneRefIn(ws.instanceId, paneId), 'recent', { lines: 60 });
   return {
     snapshot: {
       agent: pane.agent,
@@ -521,9 +520,9 @@ panes.post('/:id/panes/:paneId/keys', async (c) => {
     );
   }
   if (parsed.data.keys[0] === 'x') {
-    const target = await herdrService.herdrPaneOf(id, paneId);
+    const target = await backend.paneRef(id, paneId);
     if (!target) return c.json({ error: 'Session not found' }, 404);
-    const screen = await readPaneText(target, 'visible');
+    const screen = await backend.read(target, 'visible');
     const panel = screen ? parseClaudePanel(screen) : null;
     if (!panel || !panelOffersStop(panel)) {
       return c.json({ error: 'The pane is not offering to stop a task' }, 409);
@@ -535,7 +534,7 @@ panes.post('/:id/panes/:paneId/keys', async (c) => {
     if (parsed.data.keys.includes('x') || parsed.data.keys.includes('esc')) {
       // A task stopped, or the task list closed over a count that changed
       // under it: the badge should not wait out its ten-second schedule.
-      void herdrService.herdrPaneOf(id, paneId).then(async (target) => {
+      void backend.paneRef(id, paneId).then(async (target) => {
         if (!target) return;
         await new Promise((r) => setTimeout(r, BACKGROUND_SETTLE_MS));
         await refreshClaudeBackground(target);
@@ -565,9 +564,9 @@ panes.get('/:id/panes/:paneId/mode', async (c) => {
   if (!PaneIdSchema.safeParse(paneId).success) {
     return c.json({ error: 'Invalid pane ID' }, 400);
   }
-  const target = await herdrService.herdrPaneOf(id, paneId);
+  const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const screen = await readPaneText(target, 'visible');
+  const screen = await backend.read(target, 'visible');
   return c.json({ mode: screen ? parseClaudeMode(screen) : null });
 });
 
@@ -583,9 +582,9 @@ panes.get('/:id/panes/:paneId/suggestion', async (c) => {
   if (!PaneIdSchema.safeParse(paneId).success) {
     return c.json({ error: 'Invalid pane ID' }, 400);
   }
-  const target = await herdrService.herdrPaneOf(id, paneId);
+  const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const screen = await readPane(target, 'visible');
+  const screen = await backend.read(target, 'visible', { ansi: true });
   return c.json({ suggestion: screen ? parseClaudeSuggestion(screen) : null });
 });
 
@@ -601,9 +600,9 @@ panes.get('/:id/panes/:paneId/progress', async (c) => {
   if (!PaneIdSchema.safeParse(paneId).success) {
     return c.json({ error: 'Invalid pane ID' }, 400);
   }
-  const target = await herdrService.herdrPaneOf(id, paneId);
+  const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const screen = await readPaneText(target, 'visible');
+  const screen = await backend.read(target, 'visible');
   return c.json({ progress: screen ? parseClaudeProgress(screen) : null });
 });
 
@@ -619,9 +618,9 @@ panes.get('/:id/panes/:paneId/panel', async (c) => {
   if (!PaneIdSchema.safeParse(paneId).success) {
     return c.json({ error: 'Invalid pane ID' }, 400);
   }
-  const target = await herdrService.herdrPaneOf(id, paneId);
+  const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const screen = await readPaneText(target, 'visible');
+  const screen = await backend.read(target, 'visible');
   return c.json({ panel: screen ? parseClaudePanel(screen) : null });
 });
 
@@ -644,22 +643,21 @@ panes.post('/:id/panes/:paneId/mode', async (c) => {
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
   }
-  const target = await herdrService.herdrPaneOf(id, paneId);
+  const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const result = await cycleToMode(parsed.data.mode, {
-    read: () => readPaneText(target, 'visible'),
-    pressShiftTab: () => sendPaneKeys(target, ['shift+tab']),
+    read: () => backend.read(target, 'visible'),
+    pressShiftTab: () => backend.sendKeys(target, ['shift+tab']),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   });
   if (!result.ok) return c.json({ error: result.error, mode: result.mode }, 409);
   return c.json({ mode: result.mode });
 });
 
-/** The agent herdr detects in a pane, or undefined when it cannot say. */
-async function paneAgentOf(herdrPaneId: string): Promise<string | undefined> {
+/** The agent the backend detects in a pane, or undefined when it cannot say. */
+async function paneAgentOf(ref: string): Promise<string | undefined> {
   try {
-    const res = await herdrRpc<{ agents?: Array<{ pane_id?: string; agent?: string }> }>('agent.list', {});
-    return res.agents?.find((a) => a.pane_id === herdrPaneId)?.agent;
+    return (await backend.agentPanes()).find((p) => p.ref === ref)?.agent;
   } catch {
     return undefined;
   }
@@ -677,9 +675,9 @@ panes.get('/:id/panes/:paneId/commands', async (c) => {
   if (!PaneIdSchema.safeParse(paneId).success) {
     return c.json({ error: 'Invalid pane ID' }, 400);
   }
-  const target = await herdrService.herdrPaneOf(id, paneId);
+  const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const [pane, agent] = await Promise.all([getPane(target), paneAgentOf(target)]);
+  const [pane, agent] = await Promise.all([backend.paneDetails(target), paneAgentOf(target)]);
   // The pane's own directory: the agent reads `.claude` from where it was
   // started, and the foreground directory moves with every `cd` in a shell.
   const cwd = pane?.cwd ?? null;

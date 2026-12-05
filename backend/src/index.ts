@@ -33,10 +33,10 @@ import { AuthService } from './services/auth';
 import { getDataDir } from './utils/storage';
 import {
   herdrBinaryPath,
-  herdrRpc,
   herdrSessionName,
   herdrSocketPath,
 } from './services/herdr-client';
+import { backend } from './services/backend';
 import { t } from './i18n';
 import { IDENTITY, PASSWORD_ENV, TMP_PATHS, envVar } from '../../shared/identity';
 
@@ -349,12 +349,8 @@ interface HerdrPong {
   protocol?: number;
 }
 
-async function herdrPing(): Promise<HerdrPong | null> {
-  try {
-    return await herdrRpc<HerdrPong>('ping', {});
-  } catch {
-    return null;
-  }
+function herdrPing(): Promise<HerdrPong | null> {
+  return backend.ping();
 }
 
 let herdrPong = await herdrPing();

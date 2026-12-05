@@ -167,7 +167,7 @@ async function hasClaudeConversation(folder: string): Promise<boolean> {
 async function defaultDeps(): Promise<MainWorkspaceDeps> {
   // Imported here: session-list imports this module, and it owns the shared HerdrService.
   const { herdrService } = await import('./session-list');
-  const { toHerdrPaneId } = await import('./herdr-client');
+  const { backend } = await import('./backend');
   return {
     async listWorkspaces() {
       const list = await herdrService.listWorkspaces();
@@ -177,7 +177,7 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
         panes: ws.panes?.map((p) => ({
           path: p.path,
           agent: p.agent,
-          herdrPaneId: toHerdrPaneId(ws.id, p.paneId),
+          herdrPaneId: backend.paneRefIn(ws.id, p.paneId),
         })),
       }));
     },
