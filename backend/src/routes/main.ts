@@ -12,10 +12,10 @@ import {
 import { pushSessionsNow } from './mux/sessions-push';
 import { isAuthRequired } from '../middleware/auth';
 import { getSpaceOrigin, issueTicket } from '../services/spaces/space-auth';
-import { SPACE_NAME } from '../services/spaces/space-host';
+import { SPACE_NAME, spaceHost } from '../services/spaces/space-host';
 import { join } from 'node:path';
-import { listSpaces, SPACE_SCREENSHOT } from '../services/spaces/space-list';
-import { arrangeSpaces, readSpaceMenu, updateSpaceMenu, withHidden, withOrder } from '../services/spaces/space-menu';
+import { deleteSpaceFolder, listSpaces, SPACE_SCREENSHOT } from '../services/spaces/space-list';
+import { arrangeSpaces, readSpaceMenu, updateSpaceMenu, withHidden, withOrder, withoutSpace } from '../services/spaces/space-menu';
 
 export const main = new Hono();
 
@@ -72,6 +72,19 @@ main.put('/spaces/:name/hidden', async (c) => {
   const parsed = HiddenSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) return c.json({ error: 'Invalid request' }, 400);
   await updateSpaceMenu(folder, (s) => withHidden(s, name, parsed.data.hidden));
+  return c.json(await spacesView(folder));
+});
+
+// Not undoable: the folder goes, `data.db` with it.
+main.delete('/spaces/:name', async (c) => {
+  const folder = await enabledFolder();
+  const name = c.req.param('name');
+  if (!folder) return c.json({ error: 'Not available' }, 404);
+  if (!SPACE_NAME.test(name)) return c.json({ error: 'Invalid space' }, 400);
+  spaceHost.stop(name);
+  const removed = await deleteSpaceFolder(folder, name);
+  await updateSpaceMenu(folder, (s) => withoutSpace(s, name));
+  if (!removed) return c.json({ error: 'No such space' }, 404);
   return c.json(await spacesView(folder));
 });
 

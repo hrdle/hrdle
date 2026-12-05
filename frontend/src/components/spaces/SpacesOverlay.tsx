@@ -108,7 +108,9 @@ function useSpaces(open: boolean) {
 		[call],
 	);
 
-	return { data, failed, reload, reorder, setHidden };
+	const remove = useCallback((name: string) => call(`/${encodeURIComponent(name)}`, { method: "DELETE" }), [call]);
+
+	return { data, failed, reload, reorder, setHidden, remove };
 }
 
 function SpaceRow({
@@ -191,17 +193,20 @@ function SpaceMenu({
 	hidden,
 	onFix,
 	onSetHidden,
+	onDelete,
 	onClose,
 }: {
 	space: SpaceSummary;
 	hidden: boolean;
 	onFix: () => void;
 	onSetHidden: (hidden: boolean) => void;
+	onDelete: () => void;
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
-	const item =
-		"flex min-h-12 w-full items-center px-4 text-left text-sm text-th-text transition-colors hover:bg-th-tint/[0.06]";
+	const [confirmDelete, setConfirmDelete] = useState(false);
+	const row = "flex min-h-12 w-full items-center px-4 text-left text-sm transition-colors hover:bg-th-tint/[0.06]";
+	const item = `${row} text-th-text`;
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: a tap on the backdrop closes the sheet; the keyboard closes it with Escape and the cancel item
 		<div
@@ -217,19 +222,51 @@ function SpaceMenu({
 				role="menu"
 			>
 				<div className="truncate border-b border-th-border px-4 py-3 text-xs text-th-text-muted">{space.title}</div>
-				<button type="button" role="menuitem" className={item} onClick={onFix}>
-					{t("spaces.fix")}
-				</button>
-				<button type="button" role="menuitem" className={item} onClick={() => onSetHidden(!hidden)}>
-					{hidden ? t("spaces.restore") : t("spaces.hide")}
-				</button>
-				<button
-					type="button"
-					className={`${item} border-t border-th-border text-th-text-secondary`}
-					onClick={onClose}
-				>
-					{t("main.cancel")}
-				</button>
+				{confirmDelete ? (
+					<div className="space-y-3 px-4 py-4">
+						<p className="text-sm text-th-text">{t("spaces.deleteConfirm", { title: space.title })}</p>
+						<div className="flex justify-end gap-2">
+							<button
+								type="button"
+								onClick={() => setConfirmDelete(false)}
+								className="min-h-10 rounded-md px-4 text-sm text-th-text-muted hover:text-th-text-soft"
+							>
+								{t("common.cancel")}
+							</button>
+							<button
+								type="button"
+								onClick={onDelete}
+								className="min-h-10 rounded-md bg-red-600 px-4 text-sm font-medium text-white"
+							>
+								{t("spaces.delete")}
+							</button>
+						</div>
+					</div>
+				) : (
+					<>
+						<button type="button" role="menuitem" className={item} onClick={onFix}>
+							{t("spaces.fix")}
+						</button>
+						<button type="button" role="menuitem" className={item} onClick={() => onSetHidden(!hidden)}>
+							{hidden ? t("spaces.restore") : t("spaces.hide")}
+						</button>
+						<button
+							type="button"
+							role="menuitem"
+							className={`${row} text-red-400 light:text-red-700`}
+							onClick={() => setConfirmDelete(true)}
+						>
+							{t("spaces.delete")}
+						</button>
+						<button
+							type="button"
+							className={`${item} border-t border-th-border text-th-text-secondary`}
+							onClick={onClose}
+						>
+							{t("main.cancel")}
+						</button>
+					</>
+				)}
 			</div>
 		</div>
 	);
@@ -434,7 +471,7 @@ function useAskToFix(onBefore?: () => void) {
  */
 export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; closeIcon?: "close" | "collapse" }) {
 	const [menu, setMenu] = useState<{ space: SpaceSummary; hidden: boolean } | null>(null);
-	const { data, failed, reload, reorder, setHidden } = useSpaces(true);
+	const { data, failed, reload, reorder, setHidden, remove } = useSpaces(true);
 	const closeAll = useCallback(() => {
 		setMenu(null);
 		onClose?.();
@@ -469,6 +506,11 @@ export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; close
 						const name = menu.space.name;
 						setMenu(null);
 						void setHidden(name, hidden);
+					}}
+					onDelete={() => {
+						const name = menu.space.name;
+						setMenu(null);
+						void remove(name);
 					}}
 					onClose={() => setMenu(null)}
 				/>

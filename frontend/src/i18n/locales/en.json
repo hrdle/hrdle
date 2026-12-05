@@ -687,6 +687,8 @@
     "fix": "Ask the main",
     "hide": "Take off the list",
     "restore": "Put back on the list",
+    "delete": "Delete",
+    "deleteConfirm": "Delete “{{title}}”? Its data goes with it, and this cannot be undone.",
     "past": "Past spaces ({{count}})",
     "fixPrompt": "Fix the space \"{{title}}\" (spaces/{{name}}): ",
     "openFailed": "This space could not be opened. Try reloading it."

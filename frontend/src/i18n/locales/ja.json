@@ -684,6 +684,8 @@
     "fix": "直してもらう",
     "hide": "一覧から外す",
     "restore": "一覧に戻す",
+    "delete": "削除",
+    "deleteConfirm": "「{{title}}」を削除します。データも消え、元に戻せません。",
     "past": "過去のスペース（{{count}}）",
     "fixPrompt": "スペース「{{title}}」（spaces/{{name}}）を直して: ",
     "openFailed": "このスペースを開けませんでした。再読み込みしてください。"
