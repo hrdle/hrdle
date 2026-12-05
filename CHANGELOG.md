@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.269] - 2026-12-05
+
+### Added
+- A new main opens onto something. A sample space (a habit tracker) is put in
+  its folder once, and on its first start the main introduces itself with a
+  card of what it does and a link to the sample, in the language it speaks with
+  you. A deleted sample stays deleted, and a space of the same name is left
+  alone.
+- A first visit that opens on the main's chat gets a tour of its own: the main,
+  its spaces, and the workspace list, whose last button opens the list so its
+  tour carries on there. On a tablet the list's tour now shows too.
+
+### Fixed
+- The terminal's tour no longer appears over the main's chat, where it pointed
+  at the chat, called it a terminal and skipped every step whose button was not
+  there.
+
 ## [0.3.268] - 2026-12-05
 
 ### Fixed
