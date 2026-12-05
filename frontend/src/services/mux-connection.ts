@@ -128,7 +128,7 @@ export function sendSessionMessage(msg: Record<string, unknown>) {
 // Last declared device type, replayed whenever the page is shown or hidden so
 // the server knows which device the user is actually looking at. That decides
 // which client owns the glasses focus.
-let lastDeviceType: "mobile" | "tablet" | "desktop" | null = null;
+let lastDeviceType: "mobile" | "tablet" | null = null;
 
 // False until this page has declared itself once. The declaration is sent again
 // on every reconnect (`onConnect` -> `sendClientInfo`), and the server cannot
@@ -559,7 +559,7 @@ export function dropSessionSubscription() {
 	}
 }
 
-export function declareClient(deviceType: "mobile" | "tablet" | "desktop") {
+export function declareClient(deviceType: "mobile" | "tablet") {
 	lastDeviceType = deviceType;
 	sendClientInfoNow();
 }

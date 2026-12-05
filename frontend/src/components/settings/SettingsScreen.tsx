@@ -266,7 +266,6 @@ interface SettingsScreenProps {
 	onClose: () => void;
 	/** `full` covers the screen (a phone); `panel` sits beside the list. */
 	variant: "full" | "panel";
-	isTablet?: boolean;
 }
 
 /**
@@ -275,7 +274,7 @@ interface SettingsScreenProps {
  * theme switch under the disk usage was found by scrolling past everything
  * else, and only by someone who already knew it was there.
  */
-export function SettingsScreen({ onClose, variant, isTablet }: SettingsScreenProps) {
+export function SettingsScreen({ onClose, variant }: SettingsScreenProps) {
 	const { t } = useTranslation();
 
 	useEffect(() => {
@@ -321,9 +320,6 @@ export function SettingsScreen({ onClose, variant, isTablet }: SettingsScreenPro
 	return (
 		<div
 			className="z-[60] flex w-[360px] shrink-0 flex-col border-l border-th-border bg-th-bg xl:w-[420px]"
-			// Same reasoning as the dashboard panel: monitor distance on a desktop,
-			// native size where a finger has to reach it.
-			style={isTablet ? undefined : { zoom: 1.25 }}
 		>
 			{header}
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">

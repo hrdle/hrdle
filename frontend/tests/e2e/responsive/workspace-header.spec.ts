@@ -7,14 +7,8 @@ import { bootApp } from './fixtures';
  * wherever the header is wide enough to carry both.
  */
 
-// The desktop's toolbar in remote-control mode (its default) has no pane
-// header to carry the session-list button, only its own "sessions" button.
 async function clickListOpener(page: Page): Promise<void> {
-  await page
-    .locator('[data-onboarding="session-list"]')
-    .or(page.getByRole('button', { name: 'セッション', exact: true }))
-    .first()
-    .click();
+  await page.locator('[data-onboarding="session-list"]').first().click();
 }
 
 async function openList(page: Page): Promise<void> {

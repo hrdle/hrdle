@@ -6,7 +6,6 @@ import {
 	Menu,
 	MessageSquare,
 	Terminal as TerminalIcon,
-	Unplug,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -132,9 +131,6 @@ export interface ControlModeContext {
 	/** The composer took the text; it is not to be added a second time. */
 	onChatInsertApplied?: (id: number) => void;
 	onChatOpenChange?: (paneId: string, open: boolean) => void;
-	/** Remote-control mode (PC only): the xterm area shows a placeholder and
-	 * the local herdr client owns the terminal. */
-	remoteControl?: boolean;
 }
 
 interface PaneContainerProps {
@@ -177,7 +173,7 @@ export function PaneContainer({
 	onSplit,
 	sessions,
 	terminalRefs,
-	variant = "desktop",
+	variant = "tablet",
 	paneTabs,
 	globalReloadKey = 0,
 	controlModeContext,
@@ -258,7 +254,7 @@ function TerminalPane({
 	sessions,
 	terminalRefs,
 	globalReloadKey = 0,
-	variant = "desktop",
+	variant = "tablet",
 	paneTabs,
 	controlModeContext,
 }: TerminalPaneProps) {
@@ -604,26 +600,13 @@ function TerminalPane({
 			className={`h-full flex flex-col bg-th-bg relative select-none ${isActive && !isMobile ? "ring-2 ring-blue-500" : ""}`}
 			onMouseDown={onFocus}
 		>
-			{/* Pane header - overlay on tablet, normal on desktop, none on a phone
-			    (its controls are in the bottom bar) */}
+			{/* Pane header: an overlay in the corner. A phone has none - its
+			    controls are in the bottom bar. */}
 			{!isMobile && (
 			<div
-				className={`flex items-center px-2 py-1 text-base select-none ${
-					isTablet
-						? "absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
-						: "justify-between bg-th-surface border-b border-th-border shrink-0"
-				}`}
+				className="flex items-center px-2 py-1 text-base select-none absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
 			>
-				{!isTablet && (
-					<span className="text-th-text-secondary truncate flex-1">
-						{showConversation
-							? t("conversation.history")
-							: session
-								? sessionTitle(session, t)
-								: t("pane.noSession")}
-					</span>
-				)}
-				<div className={`flex items-center ${isTablet ? "gap-0" : "gap-1.5"}`}>
+				<div className={`flex items-center gap-0`}>
 					{/* Terminal / Chat single-icon toggle — shows the destination mode */}
 					{onPane("chat") && (
 							<button
@@ -634,7 +617,7 @@ function TerminalPane({
 									if (!chatDisabled) handleToggleConversation();
 								}}
 								disabled={chatDisabled}
-								className={`${isTablet ? TABLET_TAP_TARGET : "p-1"} rounded transition-colors ${
+								className={`${TABLET_TAP_TARGET} rounded transition-colors ${
 									chatDisabled
 										? "text-th-text/20 cursor-not-allowed"
 										: "text-th-text/60 hover:text-th-text hover:bg-th-tint/[0.06]"
@@ -652,11 +635,11 @@ function TerminalPane({
 							>
 								{showConversation ? (
 									<TerminalIcon
-										className={isTablet ? "w-4 h-4" : "w-[14px] h-[14px]"}
+										className="w-4 h-4"
 									/>
 								) : (
 									<MessageSquare
-										className={isTablet ? "w-4 h-4" : "w-[14px] h-[14px]"}
+										className="w-4 h-4"
 									/>
 								)}
 							</button>
@@ -672,70 +655,16 @@ function TerminalPane({
 								if (!bridgeId) return;
 								openClaudeAppSession(bridgeId);
 							}}
-							className={`${isTablet ? TABLET_TAP_TARGET : "p-1"} rounded transition-colors text-violet-300/80 light:text-violet-700 hover:text-violet-200 light:hover:text-violet-800 hover:bg-violet-500/10`}
+							className={`${TABLET_TAP_TARGET} rounded transition-colors text-violet-300/80 light:text-violet-700 hover:text-violet-200 light:hover:text-violet-800 hover:bg-violet-500/10`}
 							title={t("session.openInClaudeApp")}
 							aria-label={t("session.openInClaudeApp")}
 						>
 							<ExternalLink
-								className={isTablet ? "w-4 h-4" : "w-[14px] h-[14px]"}
+								className="w-4 h-4"
 							/>
 						</button>
 					)}
 
-					{/* File browser */}
-					{onPane("files") && session?.currentPath && !showConversation && (
-						<button
-							type="button"
-							data-testid={actionTestId("files")}
-							onClick={handleOpenFileViewer}
-							className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
-							title={t("files.title")}
-							data-onboarding="file-browser"
-						>
-							<svg
-								aria-hidden="true"
-								className="w-[18px] h-[18px]"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-							>
-								<path
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									strokeWidth={2}
-									d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-								/>
-							</svg>
-						</button>
-					)}
-					{/* Reload */}
-					{onPane("reload") && sessionKey && !showConversation && (
-						<button
-							type="button"
-							data-testid={actionTestId("reload")}
-							onClick={handleReload}
-							className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
-							title={t("files.reload")}
-						>
-							<svg
-								aria-hidden="true"
-								className="w-[18px] h-[18px]"
-								fill="none"
-								stroke="currentColor"
-								viewBox="0 0 24 24"
-							>
-								<path
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									strokeWidth={2}
-									d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-								/>
-							</svg>
-						</button>
-					)}
-					{/* Zoom button — only meaningful when there are multiple panes.
-              Counted among the ones on screen: `panes` spans every tab, and
-              zooming is about the layout in front of you. */}
 					{onPane("zoom") &&
 						sessionKey &&
 						!showConversation &&
@@ -748,7 +677,7 @@ function TerminalPane({
 									e.stopPropagation();
 									controlModeContext.zoomPane?.(paneId);
 								}}
-								className={`${isTablet ? "p-2.5" : "p-1.5"} transition-colors ${
+								className={`p-2.5 transition-colors ${
 									controlModeContext.isZoomed
 										? "text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700"
 										: "text-th-text/50 hover:text-th-text"
@@ -758,7 +687,7 @@ function TerminalPane({
 								{controlModeContext.isZoomed ? (
 									<svg
 										aria-hidden="true"
-										className={isTablet ? "w-5 h-5" : "w-[18px] h-[18px]"}
+										className="w-5 h-5"
 										fill="none"
 										stroke="currentColor"
 										viewBox="0 0 24 24"
@@ -773,7 +702,7 @@ function TerminalPane({
 								) : (
 									<svg
 										aria-hidden="true"
-										className={isTablet ? "w-5 h-5" : "w-[18px] h-[18px]"}
+										className="w-5 h-5"
 										fill="none"
 										stroke="currentColor"
 										viewBox="0 0 24 24"
@@ -788,57 +717,6 @@ function TerminalPane({
 								)}
 							</button>
 						)}
-					{/* Split buttons. Not on the main: it is one conversation, and a
-					    second pane there would be a terminal nobody asked for. */}
-					{onPane("split-h") && !isMain && (
-						<div className="flex items-center" data-onboarding="split-pane">
-							<button
-								type="button"
-								data-testid={actionTestId("split-h")}
-								onClick={(e) => {
-									e.stopPropagation();
-									controlModeContext.splitPane(paneId, "h");
-								}}
-								className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
-								title="Split vertically (Ctrl+Shift+E)"
-								data-onboarding="split-pane"
-							>
-								<svg
-									aria-hidden="true"
-									className="w-[18px] h-[18px]"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth={2}
-								>
-									<rect x="3" y="3" width="18" height="18" rx="2" />
-									<line x1="12" y1="3" x2="12" y2="21" />
-								</svg>
-							</button>
-							<button
-								type="button"
-								data-testid={actionTestId("split-v")}
-								onClick={(e) => {
-									e.stopPropagation();
-									controlModeContext.splitPane(paneId, "v");
-								}}
-								className="p-1.5 text-th-text/50 hover:text-th-text transition-colors"
-								title="Split horizontally (Ctrl+Shift+D)"
-							>
-								<svg
-									aria-hidden="true"
-									className="w-[18px] h-[18px]"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth={2}
-								>
-									<rect x="3" y="3" width="18" height="18" rx="2" />
-									<line x1="3" y1="12" x2="21" y2="12" />
-								</svg>
-							</button>
-						</div>
-					)}
 					{/* Close button with confirmation — only shown when there are
               multiple panes on screen (the backend rejects closing the last
               one). Counting every tab's panes would offer to close the only
@@ -864,7 +742,7 @@ function TerminalPane({
 									}, 3000);
 								}
 							}}
-							className={`${isTablet ? "p-2.5" : "p-1.5"} transition-colors ${
+							className={`p-2.5 transition-colors ${
 								confirmClose
 									? "text-red-400 light:text-red-700 bg-red-900/50 light:bg-red-500/10 rounded"
 									: "text-th-text/50 hover:text-red-400 light:hover:text-red-700"
@@ -873,14 +751,14 @@ function TerminalPane({
 						>
 							{confirmClose ? (
 								<span
-									className={`${isTablet ? "text-xs" : "text-[10px]"} font-bold whitespace-nowrap`}
+									className={`text-xs font-bold whitespace-nowrap`}
 								>
 									{t("pane.confirmClose")}
 								</span>
 							) : (
 								<svg
 									aria-hidden="true"
-									className={isTablet ? "w-5 h-5" : "w-[18px] h-[18px]"}
+									className="w-5 h-5"
 									fill="none"
 									stroke="currentColor"
 									viewBox="0 0 24 24"
@@ -970,32 +848,10 @@ function TerminalPane({
 							onDisconnect={handleDisconnect}
 							theme={session?.theme}
 							controlMode={controlModeContext.getControlConfig(paneId)}
-							hideTerminalArea={
-								!!controlModeContext.remoteControl ||
-								(isMobile && showConversation)
-							}
+							hideTerminalArea={isMobile && showConversation}
 							terminalAreaOverlay={
 								isMobile && showConversation ? (
 									mobileChat
-								) : controlModeContext.remoteControl ? (
-									<div className="h-full flex flex-col items-center justify-center gap-2 p-4 text-center select-none">
-										<Unplug className="w-8 h-8 text-th-text-faint" aria-hidden />
-										<p className="text-th-text-secondary text-sm font-medium">
-											{t("remoteControl.active")}
-										</p>
-										<p className="text-th-text-muted text-xs max-w-[280px]">
-											{t("remoteControl.hint")}
-										</p>
-										{conversationAvailable && (
-											<button
-												type="button"
-												onClick={() => setShowConversation(true)}
-												className="mt-2 px-3 py-1.5 bg-th-tint/[0.06] hover:bg-th-tint/[0.1] text-th-text-secondary hover:text-th-text rounded-md text-xs transition-colors"
-											>
-												{t("remoteControl.openChat")}
-											</button>
-										)}
-									</div>
 								) : undefined
 							}
 						/>
@@ -1085,13 +941,11 @@ function SplitContainer({
 	onSplit,
 	sessions,
 	terminalRefs,
-	variant = "desktop",
+	variant = "tablet",
 	paneTabs,
 	globalReloadKey = 0,
 	controlModeContext,
 }: SplitContainerProps) {
-	// Divider hit areas are a touch question, not a tablet one.
-	const isTouch = variant !== "desktop";
 	const containerRef = useRef<HTMLDivElement>(null);
 	const [isDragging, setIsDragging] = useState<number | null>(null);
 	const draggingRef = useRef<number | null>(null);
@@ -1261,8 +1115,8 @@ function SplitContainer({
 
 	const isHorizontal = node.direction === "horizontal";
 
-	// Divider size: 4px on desktop, 8px under a finger
-	const dividerSize = isTouch ? 8 : 4;
+	// Sized for a finger.
+	const dividerSize = 8;
 
 	// Build elements array with panes and dividers interleaved
 	const elements: React.ReactNode[] = [];
@@ -1321,8 +1175,8 @@ function SplitContainer({
 						onTouchStart={handleTouchStart(index)}
 						style={{
 							position: "absolute",
-							[isHorizontal ? "left" : "top"]: isTouch ? "-16px" : "-8px",
-							[isHorizontal ? "right" : "bottom"]: isTouch ? "-16px" : "-8px",
+							[isHorizontal ? "left" : "top"]: "-16px",
+							[isHorizontal ? "right" : "bottom"]: "-16px",
 							[isHorizontal ? "top" : "left"]: "0",
 							[isHorizontal ? "bottom" : "right"]: "0",
 							touchAction: "none",

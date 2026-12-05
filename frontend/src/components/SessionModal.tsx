@@ -9,7 +9,6 @@ interface SessionModalProps {
 	onClose: () => void;
 	onSelectSession: (session: SessionResponse) => void;
 	onSelectPane?: (session: SessionResponse, paneId: string) => void;
-	isTablet?: boolean;
 }
 
 export function SessionModal({
@@ -17,7 +16,6 @@ export function SessionModal({
 	onClose,
 	onSelectSession,
 	onSelectPane,
-	isTablet,
 }: SessionModalProps) {
 	const [showDashboard, setShowDashboard] = useState(false);
 	const [showSettings, setShowSettings] = useState(false);
@@ -54,11 +52,6 @@ export function SessionModal({
 
 	if (!isOpen) return null;
 
-	// Desktop only: scale up. Tablet keeps native size so touch targets are
-	// unchanged. Applied per-column so the dashboard panel (which self-zooms via
-	// its own isTablet) isn't double-scaled.
-	const desktopZoom = isTablet ? undefined : { zoom: 1.25 };
-
 	return (
 		<div className="fixed inset-0 z-50 flex bg-th-bg">
 			{/* Workspace list: takes the free space and shrinks to the left when the
@@ -66,7 +59,6 @@ export function SessionModal({
 			    of being covered by it. */}
 			<div
 				className="flex-1 min-w-0 min-h-0 overflow-hidden h-full"
-				style={desktopZoom}
 			>
 				<WorkspaceList
 					onSelectSession={handleSelectSession}
@@ -89,7 +81,6 @@ export function SessionModal({
 				<SettingsScreen
 					variant="panel"
 					onClose={() => setShowSettings(false)}
-					isTablet={isTablet}
 				/>
 			)}
 
@@ -98,7 +89,6 @@ export function SessionModal({
 				<DashboardPanel
 					isOpen={true}
 					onClose={() => setShowDashboard(false)}
-					isTablet={isTablet}
 				/>
 			)}
 		</div>

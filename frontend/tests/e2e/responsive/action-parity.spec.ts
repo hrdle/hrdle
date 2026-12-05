@@ -11,14 +11,14 @@ import { bootApp } from './fixtures';
  * The guard the single definition exists for.
  *
  * Layout parity checked that each viewport rendered *a* tree; it could not see
- * that a control the desktop had never reached the phone, because nothing said
+ * that a control the tablet had never reached the phone, because nothing said
  * which controls a layout was supposed to have. `SESSION_ACTIONS` now does, and
- * this reads it: adding an action to the table and forgetting one of the three
+ * this reads it: adding an action to the table and forgetting one of the
  * bars fails here rather than months later, when someone reaches for it on a
  * phone and finds nothing.
  *
  * It asserts the definition is honoured, not that every action is everywhere -
- * `surface` records real differences between a phone and a desktop, and
+ * `surface` records real differences between a phone and a tablet, and
  * widening one is a product decision rather than a parity bug.
  *
  * Both surfaces are checked. A layout draws a control either in its session bar
@@ -27,7 +27,7 @@ import { bootApp } from './fixtures';
  * as broken as one that vanished.
  */
 const VARIANT: Record<string, LayoutVariant> = {
-  'responsive-desktop': 'desktop',
+  'responsive-pc': 'tablet',
   'responsive-tablet': 'tablet',
   'responsive-mobile': 'mobile',
 };

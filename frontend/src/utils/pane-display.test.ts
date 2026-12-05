@@ -73,7 +73,7 @@ describe("displayedPaneRoot", () => {
 		}
 	});
 
-	test("a desktop draws the whole tree until the server zooms", () => {
+	test("a tablet draws the whole tree until the server zooms", () => {
 		expect(
 			displayedPaneRoot(split, {
 				activePane: "%1",

@@ -23,10 +23,8 @@ interface SessionActionBarProps {
 }
 
 /**
- * Per-variant chrome. The three bars were written separately and do not look
- * alike - a phone's controls are finger-sized and light on a dark bar, the
- * desktop's are small and mark their state with a filled background - so the
- * differences are kept, listed in one place instead of three files.
+ * Per-variant chrome: a phone's controls are finger-sized and light on a dark
+ * bar, a tablet's smaller and blue when on.
  */
 const CHROME: Record<
 	LayoutVariant,
@@ -44,22 +42,12 @@ const CHROME: Record<
 		on: "text-blue-400 light:text-blue-700",
 		icon: "w-[18px] h-[18px]",
 	},
-	desktop: {
-		button: "p-1.5 rounded-md transition-colors",
-		idle: "text-th-text-faint hover:text-th-text-secondary",
-		on: "text-blue-400 light:text-blue-700 bg-blue-500/20",
-		icon: "w-[18px] h-[18px]",
-	},
 };
 
 const TONES: Record<string, { idle: string; on: string }> = {
 	violet: {
 		idle: "text-violet-400 light:text-violet-700 hover:text-violet-300 light:hover:text-violet-700 active:text-violet-200 light:active:text-violet-800",
 		on: "text-violet-400 light:text-violet-700 hover:text-violet-300 light:hover:text-violet-700 active:text-violet-200 light:active:text-violet-800",
-	},
-	amber: {
-		idle: "text-th-text-faint hover:text-th-text-secondary",
-		on: "text-amber-400 light:text-amber-700 bg-amber-500/20",
 	},
 };
 
