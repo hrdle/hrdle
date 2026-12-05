@@ -1026,18 +1026,14 @@ function AttachedImages({ images }: { images: ToolResultImage[] }) {
  * G2 showed it: green on black. The answer is the main's last words of the
  * turn, the ones that went back; until they exist the card says it is waiting.
  */
-/**
- * The G2's own colours, not the theme's: the card is a picture of the glasses
- * display, so it is the same in a light theme as in a dark one.
- */
-const G2_GREEN = "#5dff86";
+/** Colours from `--color-g2-*`: the G2's own in the dark theme, quieter in the light one. */
 const G2_CARD = {
-	background: "#050a06",
-	borderColor: "#1f3a26",
-	color: G2_GREEN,
-	boxShadow: "inset 0 0 24px rgba(93,255,134,0.06)",
+	background: "var(--color-g2-bg)",
+	borderColor: "var(--color-g2-border)",
+	color: "var(--color-g2-text)",
+	boxShadow: "var(--color-g2-glow)",
 } as const;
-const G2_DIM = { color: "rgba(93,255,134,0.6)" } as const;
+const G2_DIM = { color: "var(--color-g2-accent)" } as const;
 
 function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string }) {
 	const { t } = useTranslation();
@@ -1055,10 +1051,12 @@ function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string })
 				{t("evenAgent.chatLabel")}
 			</div>
 			<div className="whitespace-pre-wrap break-words">
-				<span aria-hidden="true">{"\u25B8 "}</span>
+				<span aria-hidden="true" style={G2_DIM}>
+					{"\u25B8 "}
+				</span>
 				{utterance}
 			</div>
-			<div className="my-2 border-t border-dashed" style={{ borderColor: "rgba(93,255,134,0.3)" }} />
+			<div className="my-2 border-t border-dashed" style={{ borderColor: "var(--color-g2-rule)" }} />
 			<div className="whitespace-pre-wrap break-words" style={reply ? undefined : G2_DIM}>
 				{reply ? withoutFences(reply) : t("evenAgent.chatWaiting")}
 			</div>

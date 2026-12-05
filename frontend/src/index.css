@@ -56,6 +56,16 @@
 	--color-conv-border: #3d3d39;
 	--color-conv-accent: #d97757;
 
+	/* The Even AI card: the G2's own green on black. In the light theme the
+	   same card would be the loudest thing on the page, so there it keeps the
+	   green only for the accents. */
+	--color-g2-bg: #050a06;
+	--color-g2-border: #1f3a26;
+	--color-g2-text: #5dff86;
+	--color-g2-accent: rgba(93, 255, 134, 0.6);
+	--color-g2-rule: rgba(93, 255, 134, 0.3);
+	--color-g2-glow: inset 0 0 24px rgba(93, 255, 134, 0.06);
+
 	/* Syntax tokens, warm to match the surface above. highlight.js ships its
 	   own themes; every one of them is a different room's lighting. */
 	--conv-tok-comment: #85837c;
@@ -110,6 +120,13 @@
 	--color-conv-text-muted: #83817b;
 	--color-conv-border: #e2dfd4;
 	--color-conv-accent: #c96442;
+
+	--color-g2-bg: #f4f8f3;
+	--color-g2-border: rgba(21, 128, 61, 0.22);
+	--color-g2-text: #1f1e1d;
+	--color-g2-accent: #15803d;
+	--color-g2-rule: rgba(21, 128, 61, 0.25);
+	--color-g2-glow: none;
 
 	--conv-tok-comment: #8a8780;
 	--conv-tok-keyword: #a04a2a;
