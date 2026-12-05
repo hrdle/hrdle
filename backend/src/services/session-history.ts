@@ -163,7 +163,12 @@ export function createConversationLineParser(): (line: string) => ConversationMe
             if (block.type === 'text') {
               textParts.push(block.text);
             } else if (block.type === 'thinking') {
-              thinkingParts.push(block.thinking);
+              // With `thinkingDisplay: "updates"`, a thinking block's text is
+              // the line the terminal prints in the conversation itself (marked
+              // `summary`), often the agent's answer to something said mid-turn.
+              // Folded away as thinking, the chat looked like it never replied.
+              if (entry.thinkingDisplay === 'updates' && block.thinking?.trim()) textParts.push(block.thinking.trim());
+              else thinkingParts.push(block.thinking);
             } else if (block.type === 'image' && role === 'user' && block.source?.type === 'base64') {
               images.push({ mediaType: block.source.media_type, data: block.source.data });
             } else if (block.type === 'tool_use') {

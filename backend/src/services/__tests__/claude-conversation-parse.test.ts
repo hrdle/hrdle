@@ -364,3 +364,24 @@ describe('a prompt pasted through the terminal', () => {
     expect(parse(line)).toBeNull();
   });
 });
+
+describe('thinking the terminal shows as text', () => {
+  const line = (thinkingDisplay: string | undefined, thinking: string) =>
+    JSON.stringify({
+      type: 'assistant',
+      uuid: 'a1',
+      ...(thinkingDisplay ? { thinkingDisplay } : {}),
+      message: { role: 'assistant', content: [{ type: 'thinking', thinking, signature: 'x' }] },
+    });
+
+  it('shows an update as what the agent said', () => {
+    const message = createConversationLineParser()(line('updates', '中身は変わりません。\n\n'));
+    expect(message?.content).toBe('中身は変わりません。');
+    expect(message?.thinking).toBeUndefined();
+  });
+
+  it('keeps other thinking folded, and drops an empty update', () => {
+    expect(createConversationLineParser()(line(undefined, 'weighing it'))?.thinking).toBe('weighing it');
+    expect(createConversationLineParser()(line('updates', ''))).toBeNull();
+  });
+});
