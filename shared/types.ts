@@ -48,6 +48,14 @@ export interface AuthResponse {
 // Session theme colors
 export type SessionTheme = 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'indigo' | 'purple' | 'pink';
 
+/**
+ * Leads every prompt the main receives through Even AI's custom agent, so the
+ * main's Claude and the chat both know the words came from the glasses, not
+ * from someone at a keyboard. The chat draws that turn as a card by this
+ * marker, never by the shape of the words.
+ */
+export const EVEN_AI_MARKER = '[Even AI]';
+
 export const AGENT_PROVIDERS = {
   claude: {
     id: 'claude',

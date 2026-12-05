@@ -709,6 +709,8 @@
     "hide": "Hide token",
     "rotate": "New token",
     "rotateConfirm": "The current token stops working.",
-    "needsMain": "Answered by the main. Turn the main on above to use it."
+    "needsMain": "Answered by the main. Turn the main on above to use it.",
+    "chatLabel": "Even AI",
+    "chatWaiting": "Answering..."
   }
 }

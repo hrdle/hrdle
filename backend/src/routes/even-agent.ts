@@ -6,6 +6,7 @@
  */
 
 import { Hono } from 'hono';
+import { EVEN_AI_MARKER } from '../../../shared/types';
 import { bodyLimit } from 'hono/body-limit';
 import { HerdrRpcError } from '../services/herdr-client';
 import {
@@ -118,7 +119,7 @@ async function handle(c: import('hono').Context) {
       listSessions: buildSessionsList,
       prompt: async (sessionId, paneId, prompt) => {
         try {
-          return await herdrService.promptPane(sessionId, paneId, prompt);
+          return await herdrService.promptPane(sessionId, paneId, `${EVEN_AI_MARKER} ${prompt}`);
         } catch (error) {
           if (error instanceof HerdrRpcError && error.code === 'agent_blocked') return 'blocked';
           throw error;
