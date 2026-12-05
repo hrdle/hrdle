@@ -1,0 +1,142 @@
+/**
+ * What the G2 dashboard widget shows, composed here as finished lines.
+ *
+ * The widget is declarative: the Even app fetches a JSON object every minute or
+ * more and drops each string into a text container, with no expressions and no
+ * way to measure. So everything a screen would normally decide - grouping,
+ * truncation, which workspace is worth a line - is decided on this side, and a
+ * change to it ships with the server rather than with an ehpk and a review.
+ */
+
+import { groupSessionsForBoard } from '../../../shared/board-groups';
+import type { ExtendedSessionResponse } from '../../../shared/types';
+import { t } from '../i18n';
+import type { UsageLimits } from './anthropic-usage';
+
+export interface GlassesWidgetData {
+  /** Card: what is waiting on the wearer, headed by its count. */
+  needs: string;
+  /** Card: how many are working and how many finished unseen. */
+  status: string;
+  /** Card: the main's latest reply. */
+  main: string;
+  /** Expanded: one line per group that has anyone in it. */
+  groups: string;
+  /** Expanded: the main's latest reply, on a wider line. */
+  mainWide: string;
+  /** Expanded: Claude's usage windows, empty when they could not be read. */
+  usage: string;
+}
+
+/**
+ * Line widths in half-width units. The panel's font is proportional and the
+ * widget cannot measure, so these are a little under what the containers hold
+ * (320 and 528 px at size 20); the container clips whatever still overflows.
+ */
+const CARD_UNITS = 30;
+const WIDE_UNITS = 50;
+const CARD_NAMES = 3;
+/** Lines the main's reply gets: under its heading on the card, beside it when expanded. */
+const CARD_REPLY_LINES = 3;
+const WIDE_REPLY_LINES = 3;
+/** Refreshed text is capped at 512 UTF-8 bytes per container. */
+const MAX_BYTES = 500;
+
+type Label = (key: string, params?: Record<string, string | number>) => string;
+
+export function composeGlassesWidget(
+  sessions: ExtendedSessionResponse[],
+  usage: UsageLimits | null,
+  label: Label = t,
+): GlassesWidgetData {
+  const main = sessions.find((s) => s.main);
+  const board = groupSessionsForBoard(sessions.filter((s) => !s.main && s.state !== 'lost'));
+
+  const waiting = board.needsYou;
+  const needsLines = waiting.length === 0
+    ? [label('widget.needsNone')]
+    : [
+        label('widget.needsYou', { count: waiting.length }),
+        ...waiting.slice(0, CARD_NAMES).map((s) => {
+          // The name gives way, not the kind: which answer is wanted is the
+          // part that decides whether to reach for the phone.
+          const kind = waitKind(s, label);
+          return `・${fit(displayName(s), CARD_UNITS - width(kind) - 3)} ${kind}`;
+        }),
+        ...(waiting.length > CARD_NAMES ? [label('widget.more', { count: waiting.length - CARD_NAMES })] : []),
+      ];
+
+  const reply = main?.mainReply?.text.replace(/\s+/g, ' ').trim();
+
+  const groupLines = (
+    [
+      ['groupNeedsYou', board.needsYou],
+      ['groupUnseen', board.unseen],
+      ['groupWorking', board.working],
+    ] as const
+  )
+    .filter(([, list]) => list.length > 0)
+    .map(([key, list]) => fit(`${label(`widget.${key}`)} ${list.map(displayName).join(' / ')}`, WIDE_UNITS));
+
+  return {
+    needs: capBytes(needsLines.join('\n')),
+    status: label('widget.status', { working: board.working.length, unseen: board.unseen.length }),
+    main: capBytes(reply ? `${label('widget.main')}\n${fit(reply, CARD_UNITS * CARD_REPLY_LINES)}` : label('widget.mainNone')),
+    groups: capBytes((groupLines.length > 0 ? groupLines : [label('widget.needsNone')]).join('\n')),
+    mainWide: capBytes(reply ? fit(`${label('widget.main')} ${reply}`, WIDE_UNITS * WIDE_REPLY_LINES) : label('widget.mainNone')),
+    usage: usage
+      ? label('widget.usage', {
+          fiveHour: Math.round(usage.fiveHour.utilization),
+          sevenDay: Math.round(usage.sevenDay.utilization),
+        })
+      : '',
+  };
+}
+
+/**
+ * A workspace label without the status suffix the naming convention appends
+ * (`— 作業中`, `— 完了済`, `— 中断（...）`): on a sixteen-character line the
+ * suffix would take a third of it to say what the group heading already says.
+ */
+export function displayName(session: ExtendedSessionResponse): string {
+  const name = session.name || session.id;
+  return name.replace(/\s*[—–]\s*[^—–]*$/, '').trim() || name;
+}
+
+function waitKind(session: ExtendedSessionResponse, label: Label): string {
+  return session.waitingToolName === 'AskUserQuestion' ? label('widget.question') : label('widget.permission');
+}
+
+function charWidth(ch: string): number {
+  return ch.charCodeAt(0) < 0x80 ? 1 : 2;
+}
+
+function width(text: string): number {
+  let w = 0;
+  for (const ch of text) w += charWidth(ch);
+  return w;
+}
+
+/** Cut to `units` half-width units, counting anything outside ASCII as two. */
+export function fit(text: string, units: number): string {
+  if (width(text) <= units) return text;
+  let used = 0;
+  let out = '';
+  for (const ch of text) {
+    if (used + charWidth(ch) > units - 2) break;
+    used += charWidth(ch);
+    out += ch;
+  }
+  return `${out}…`;
+}
+
+function capBytes(text: string): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(text).length <= MAX_BYTES) return text;
+  let out = '';
+  for (const ch of text) {
+    if (encoder.encode(`${out}${ch}…`).length > MAX_BYTES) break;
+    out += ch;
+  }
+  return `${out}…`;
+}

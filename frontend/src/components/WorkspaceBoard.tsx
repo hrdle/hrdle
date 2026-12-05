@@ -11,7 +11,7 @@ import {
 	type BoardGroup,
 	boardPaneOf,
 	groupSessionsForBoard,
-} from "../utils/board-groups";
+} from "../../../shared/board-groups";
 import { formatRelativeTime } from "../utils/format";
 import { sessionTitle } from "../utils/main-session";
 

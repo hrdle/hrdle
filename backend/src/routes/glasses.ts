@@ -1,4 +1,8 @@
 import { Hono } from 'hono';
+import { anthropicUsageService } from '../services/anthropic-usage';
+import { composeGlassesWidget } from '../services/glasses-widget';
+import { tIn } from '../i18n';
+import { buildSessionsList } from '../services/session-list';
 import { z } from 'zod';
 import {
   noteFallbackUsed,
@@ -278,6 +282,21 @@ glasses.post('/stt', async (c) => {
  *
  * The Groq key is not in it. Nothing reads that back out, including this.
  */
+// The dashboard widget's data, fetched by the Even app itself every minute or
+// more. Its own cache-control: the app keeps the last good response anyway.
+glasses.get('/widget', async (c) => {
+  const [sessions, usage] = await Promise.all([
+    buildSessionsList(),
+    anthropicUsageService.getUsageLimits().catch(() => null),
+  ]);
+  // The wearer's language, which need not be the server's: the app passes
+  // its own setting, and without one the server's locale stands.
+  const lang = c.req.query('lang');
+  const label = lang ? (key: string, params?: Record<string, string | number>) => tIn(lang, key, params) : undefined;
+  c.header('Cache-Control', 'no-store');
+  return c.json(composeGlassesWidget(sessions, usage, label));
+});
+
 glasses.get('/stt-preview', async (c) => {
   const { key } = await resolveGroqApiKey();
   const endpointKey = (await loadGlassesSettings()).sttEndpointKey;

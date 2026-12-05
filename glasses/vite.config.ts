@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { IDENTITY } from '../shared/identity'
 
 // Where the simulator proxies API and WS traffic during development. Both the
@@ -45,7 +45,54 @@ function buildCommit(): string {
 
 const BUILD_COMMIT = buildCommit()
 
+/**
+ * The dashboard widget, built only when its data endpoint is named.
+ *
+ * The Even app fetches `data.endpoint` itself, and the packer wants it as one
+ * absolute URL in the package, while every install of this app talks to a
+ * server on its owner's own tailnet. Until there is one address that serves
+ * them all, a widget is a build for one server: set the variable to that
+ * server's `/api/glasses/widget` and the files appear under `widget/`, served
+ * by the dev server for the phone's Widget preview and emitted into `dist/`.
+ * Without it the build is the plugin alone, as before.
+ */
+const WIDGET_ENDPOINT = process.env[`${IDENTITY.binaryName.toUpperCase()}_WIDGET_ENDPOINT`]
+// Fixed per build for now; the app's own language lives in the WebView's
+// storage, which the widget cannot read.
+const WIDGET_LANG = process.env[`${IDENTITY.binaryName.toUpperCase()}_WIDGET_LANG`] || 'ja'
+
+function widgetFiles(endpoint: string): Record<string, string> {
+  const read = (name: string) => readFileSync(new URL(`./widget/${name}`, import.meta.url), 'utf-8')
+  return {
+    'widget/layout.json': read('layout.json'),
+    'widget/manifest.json': read('manifest.template.json').replaceAll('__ENDPOINT__', endpoint).replaceAll('__LANG__', WIDGET_LANG),
+  }
+}
+
+function widget(): Plugin {
+  return {
+    name: 'widget',
+    configureServer(server) {
+      if (!WIDGET_ENDPOINT) return
+      const files = widgetFiles(WIDGET_ENDPOINT)
+      server.middlewares.use((req, res, next) => {
+        const body = files[(req.url ?? '').split('?')[0].replace(/^\//, '')]
+        if (body === undefined) return next()
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.end(body)
+      })
+    },
+    generateBundle() {
+      if (!WIDGET_ENDPOINT) return
+      for (const [fileName, source] of Object.entries(widgetFiles(WIDGET_ENDPOINT))) {
+        this.emitFile({ type: 'asset', fileName, source })
+      }
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => ({
+  plugins: [widget()],
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
     __BUILD_COMMIT__: JSON.stringify(BUILD_COMMIT),

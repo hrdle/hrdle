@@ -134,6 +134,20 @@ const translations: Record<string, Translations> = {
     usage: {
       limitReached: "Limit reached",
       willHitLimit: "Will hit limit in {{time}} at this pace"
+    },
+    widget: {
+      needsYou: "Waiting on you: {{count}}",
+      needsNone: "Nothing waiting on you",
+      question: "question",
+      permission: "permission",
+      more: "and {{count}} more",
+      status: "Working {{working}} · Unseen {{unseen}}",
+      main: "Main:",
+      mainNone: "Main: nothing yet",
+      groupNeedsYou: "Waiting",
+      groupUnseen: "Unseen",
+      groupWorking: "Working",
+      usage: "Claude 5h {{fiveHour}}% · week {{sevenDay}}%"
     }
   },
   ja: {
@@ -261,6 +275,20 @@ const translations: Record<string, Translations> = {
     usage: {
       limitReached: "リミット到達中",
       willHitLimit: "このペースで{{time}}後にリミット到達"
+    },
+    widget: {
+      needsYou: "あなた待ち {{count}}",
+      needsNone: "あなた待ちなし",
+      question: "質問",
+      permission: "許可",
+      more: "ほか{{count}}件",
+      status: "作業中 {{working}} · 未読 {{unseen}}",
+      main: "メイン:",
+      mainNone: "メイン: まだ報告なし",
+      groupNeedsYou: "あなた待ち",
+      groupUnseen: "未読",
+      groupWorking: "作業中",
+      usage: "Claude 5h {{fiveHour}}% · 週 {{sevenDay}}%"
     }
   }
 };
@@ -320,7 +348,15 @@ const IDENTITY_PARAMS: Record<string, string | number> = {
 };
 
 export function t(key: TranslationKey, params?: Record<string, string | number>): string {
-  const translation = getNestedValue(translations[currentLanguage], key)
+  return tIn(currentLanguage, key, params);
+}
+
+/**
+ * `t` in a language other than this host's, for text read by someone whose
+ * language the request names (the glasses widget). An unknown one is English.
+ */
+export function tIn(language: string, key: TranslationKey, params?: Record<string, string | number>): string {
+  const translation = getNestedValue(translations[language] ?? translations.en, key)
     || getNestedValue(translations.en, key)
     || key;
 

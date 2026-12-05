@@ -2,7 +2,7 @@ import type {
 	ExtendedSessionResponse,
 	IndicatorState,
 	PaneInfo,
-} from "../../../shared/types";
+} from "./types";
 
 /**
  * The four questions a person has about a list of agents, in the order they

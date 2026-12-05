@@ -8,7 +8,7 @@ import {
 	boardGroupOf,
 	boardPaneOf,
 	groupSessionsForBoard,
-} from "../board-groups";
+} from "../../../../shared/board-groups";
 
 function pane(
 	paneId: string,
