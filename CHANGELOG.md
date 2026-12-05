@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.272] - 2026-12-05
+
+### Changed
+- The G2 dashboard widget is part of every glasses build again. Its data is
+  fetched through the relay, which sends it on to the server the setup screen
+  saved, so one build serves every install.
+- The widget card shares its lines out: what is waiting and the counts first
+  (one line when nothing waits), and the main's latest reply in every line
+  left, instead of keeping empty lines above a short reply.
+
+### Fixed
+- On a phone, the back gesture closes an open space, then the spaces list.
+  It used to leave the space open and switch the main's chat behind it to the
+  terminal.
+
 ## [0.3.271] - 2026-12-05
 
 ### Added
