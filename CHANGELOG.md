@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.277] - 2026-12-05
+
+### Fixed
+- Saving the Even AI custom agent in the Even app no longer fails with
+  "could not connect": the app checks the URL with a GET before saving, and
+  the endpoint now answers it.
+
 ## [0.3.276] - 2026-12-05
 
 ### Added
