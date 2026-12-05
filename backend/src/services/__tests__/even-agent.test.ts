@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ExtendedSessionResponse } from '../../../../shared/types';
+import { describeHeaders } from '../../routes/even-agent';
 import { type AskDeps, askMain, createDeduper, createSingleFlight, latestUtterance, tokenMatches } from '../even-agent';
 
 function mainWith(state: string, agentSessionId = 'conv-1'): ExtendedSessionResponse[] {
@@ -138,5 +139,15 @@ describe('guards', () => {
     release();
     expect(await first).toEqual({ kind: 'answer', text: 'a' });
     expect(await single(async () => ({ kind: 'answer', text: 'c' }))).toEqual({ kind: 'answer', text: 'c' });
+  });
+});
+
+describe('describeHeaders', () => {
+  test('every header but the secrets, values quoted', () => {
+    const line = describeHeaders(
+      new Headers({ Authorization: 'Bearer secret', 'User-Agent': 'Dart/3.5', 'X-EvenHub-Device-SN': 'G2-1', Cookie: 'a=b' }),
+    );
+    expect(line).toBe('user-agent="Dart/3.5" x-evenhub-device-sn="G2-1"');
+    expect(line).not.toContain('secret');
   });
 });

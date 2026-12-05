@@ -47,6 +47,24 @@ export function replyLanguage(utterance: string): 'ja' | 'en' {
   return /[\u3040-\u30ff\u3400-\u9fff]/.test(utterance) ? 'ja' : 'en';
 }
 
+/** Never logged: the agent token rides in Authorization. */
+const SECRET_HEADERS = new Set(['authorization', 'cookie', 'proxy-authorization']);
+
+/**
+ * Every header the Even app sent, for telling a request from the glasses apart
+ * from one typed on the phone: the body carries only `model` and `messages`,
+ * so if the app says where it came from at all, it says it here.
+ */
+export function describeHeaders(headers: Headers): string {
+  const parts: string[] = [];
+  headers.forEach((value, name) => {
+    if (SECRET_HEADERS.has(name.toLowerCase())) return;
+    const shown = value.length > 120 ? `${value.slice(0, 119)}…` : value;
+    parts.push(`${name}=${JSON.stringify(shown)}`);
+  });
+  return parts.sort().join(' ');
+}
+
 function outcomeText(outcome: AskOutcome, lang: 'ja' | 'en'): string {
   const t = (key: string) => tIn(lang, key);
   switch (outcome.kind) {
@@ -83,6 +101,7 @@ async function handle(c: import('hono').Context) {
       `messages=${Array.isArray(messages) ? messages.map((m) => (m as { role?: string })?.role).join(',') : '-'} ` +
       `keys=${body ? Object.keys(body).join(',') : '-'}`,
   );
+  console.log(`[even-agent] headers ${describeHeaders(c.req.raw.headers)}`);
 
   const text = latestUtterance(body);
   if (!text) return c.json({ error: { message: 'no user message', type: 'invalid_request_error' } }, 400);
@@ -203,6 +222,7 @@ async function check(c: import('hono').Context) {
   const given = auth?.replace(/^Bearer\s+/i, '');
   const valid = given ? tokenMatches(given, await evenAgentToken()) : false;
   console.log(`[even-agent] check ${c.req.path} auth=${given ? (valid ? 'valid' : 'invalid') : 'absent'}`);
+  console.log(`[even-agent] headers ${describeHeaders(c.req.raw.headers)}`);
   if (given && !valid) {
     return c.json({ error: { message: 'invalid token', type: 'invalid_request_error' } }, 401);
   }
