@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.3.265] - 2026-12-05
 
 ### Fixed
 - A Hermes turn that carried an attached image no longer shows the raw
