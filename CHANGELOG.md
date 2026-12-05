@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.3.264] - 2026-12-05
 
 ### Added
 - A Hermes clarify question shows in the chat as a question card and can be
