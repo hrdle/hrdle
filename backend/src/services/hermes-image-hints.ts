@@ -80,3 +80,12 @@ export function splitNativeImageNotes(content: string): NativeImageNotes {
 	if (paths.length === 0 && names.length === 0) return { text: content, paths, names };
 	return { text: lines.slice(start, end).join('\n').trim(), paths, names };
 }
+
+/**
+ * A prompt with its image notes removed, for the places that show text only
+ * (a history row's first prompt). The images themselves have nowhere to go
+ * there, so only the words are wanted.
+ */
+export function withoutNativeImageNotes(content: string): string {
+	return splitNativeImageNotes(content).text;
+}

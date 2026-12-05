@@ -5,6 +5,7 @@ import { Database } from 'bun:sqlite';
 import { numberOrUndefined } from '../utils/number';
 import type { AgentTokenUsage } from './agent-providers';
 import { CachedSessionStore, StoreThreadService, type ThreadDetails } from './agent-session-store';
+import { withoutNativeImageNotes } from './hermes-image-hints';
 
 /**
  * Hermes Agent (Nous Research) keeps every session in SQLite: `state.db` in its
@@ -154,7 +155,12 @@ export class HermesSessionStore extends CachedSessionStore<HermesSessionInfo> {
           .filter((s): s is HermesSessionInfo => !!s);
         if (sessions.length === 0) return [];
         const prompts = firstTextBySession(db, sessions.map((s) => s.sessionId), 'user', 'MIN');
-        for (const s of sessions) s.firstPrompt = prompts.get(s.sessionId)?.text;
+        // A history row shows words only: an image turn's notes would put a raw
+        // path where the prompt goes. An image-only turn has no words to show.
+        for (const s of sessions) {
+          const first = prompts.get(s.sessionId)?.text;
+          s.firstPrompt = first ? withoutNativeImageNotes(first) || undefined : undefined;
+        }
         return sessions;
       }, [] as HermesSessionInfo[]));
     }

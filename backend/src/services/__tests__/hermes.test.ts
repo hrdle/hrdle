@@ -95,6 +95,23 @@ describe('sessions begun with /new', () => {
   });
 });
 
+describe('a history row shows words, not image notes', () => {
+  test('the first prompt drops the notes a turn carried', async () => {
+    const db = makeDb(join(home, 'state.db'));
+    db.run(`INSERT INTO sessions (id, source, cwd, started_at, last_activity_at) VALUES ('s1', 'local', '/work', 1000, 1010)`);
+    db.prepare('INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, ?, ?, ?)').run(
+      's1',
+      'user',
+      'first words\n\n[Image attached at: /tmp/a.png]\n[screenshot]',
+      1001,
+    );
+    db.close();
+
+    const [session] = await new HermesSessionStore(() => hermesDbPaths(home)).listSessions();
+    expect(session.firstPrompt).toBe('first words');
+  });
+});
+
 describe('parseHermesMessages', () => {
   test('a row Hermes wrote itself is a one-line notice, a mid-turn message loses its wrapper, hidden rows go', () => {
     const conversation = parseHermesMessages([
