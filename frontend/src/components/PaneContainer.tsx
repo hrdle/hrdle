@@ -903,7 +903,7 @@ function TerminalPane({
 					{spacesPanel && (
 						<nav
 							aria-label={t("spaces.title")}
-							className="w-72 shrink-0 flex flex-col border-r border-th-border bg-th-bg"
+							className="w-80 lg:w-96 shrink-0 flex flex-col border-r border-th-border bg-th-bg"
 						>
 							<SpacesMenu onClose={() => setSpacesPanel(false)} closeIcon="collapse" />
 						</nav>
