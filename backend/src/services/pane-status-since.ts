@@ -1,4 +1,3 @@
-import { addAgentStatusListener } from './herdr-agent-status';
 import { backend } from './backend';
 
 /**
@@ -55,5 +54,5 @@ async function stamp(): Promise<void> {
  */
 export function startPaneStatusClock(): void {
   void stamp();
-  addAgentStatusListener(() => void stamp());
+  backend.onPanesChanged(() => void stamp());
 }

@@ -139,4 +139,11 @@ export interface TerminalBackend {
   prompt(sessionId: string, paneId: string, text: string, images?: string[]): Promise<'ok' | 'missing' | 'no-agent'>;
   /** Press keys in a pane one at a time. */
   pressKeys(sessionId: string, paneId: string, keys: string[]): Promise<'ok' | 'missing'>;
+
+  /**
+   * Call `listener` (debounced) when an agent's status changes or a pane comes
+   * or goes, until the returned function is called. It says *when* to look
+   * again, never what changed: a missed event costs latency, not correctness.
+   */
+  onPanesChanged(listener: () => void): () => void;
 }
