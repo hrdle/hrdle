@@ -33,6 +33,11 @@ export function getWidget(lang: string): Promise<Record<string, string>> {
   return fetchJson(`/api/glasses/widget?lang=${encodeURIComponent(lang)}`)
 }
 
+/** The Even AI custom agent's token, for the setup guide to show. */
+export function getEvenAgentConfig(): Promise<{ token: string }> {
+  return fetchJson('/api/even-agent/config')
+}
+
 export function getDashboard(): Promise<DashboardResponse> {
   return fetchJson('/api/dashboard')
 }
