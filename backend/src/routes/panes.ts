@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { herdrService, refreshClaudeBackground } from '../services/session-list';
+import { refreshClaudeBackground } from '../services/session-list';
 import { withControlSession } from '../services/session-input';
 import { cycleToMode, parseClaudeMode } from '../services/claude-mode';
 import { isAgentBlocked } from '../services/backend/types';
@@ -103,14 +103,14 @@ panes.post('/:id/panes/focus', async (c) => {
     return c.json({ error: 'Invalid pane ID' }, 400);
   }
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
 
   try {
     await withControlSession(id, (cs) => cs.selectPane(parsed.data.paneId));
-    herdrService.invalidateCache();
+    backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (_error) {
@@ -128,7 +128,7 @@ panes.post('/:id/panes/close', async (c) => {
     return c.json({ error: 'Invalid pane ID' }, 400);
   }
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
@@ -136,7 +136,7 @@ panes.post('/:id/panes/close', async (c) => {
   try {
     // rejects the last pane itself
     await withControlSession(id, (cs) => cs.closePane(parsed.data.paneId));
-    herdrService.invalidateCache();
+    backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (error) {
@@ -156,14 +156,14 @@ panes.post('/:id/panes/split', async (c) => {
     return c.json({ error: 'Invalid request' }, 400);
   }
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
 
   try {
     await withControlSession(id, (cs) => cs.splitPane(parsed.data.paneId, parsed.data.direction));
-    herdrService.invalidateCache();
+    backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (_error) {
@@ -179,13 +179,13 @@ panes.post('/:id/tabs/select', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid tab ID' }, 400);
   }
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
   try {
     await withControlSession(id, (cs) => cs.selectTab(parsed.data.tabId));
-    herdrService.invalidateCache();
+    backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (_error) {
@@ -196,13 +196,13 @@ panes.post('/:id/tabs/select', async (c) => {
 // POST /sessions/:id/tabs/create - Create and switch to a new tab
 panes.post('/:id/tabs/create', async (c) => {
   const id = c.req.param('id');
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
   try {
     await withControlSession(id, (cs) => cs.createTab());
-    herdrService.invalidateCache();
+    backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (_error) {
@@ -218,13 +218,13 @@ panes.post('/:id/tabs/close', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid tab ID' }, 400);
   }
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
   try {
     await withControlSession(id, (cs) => cs.closeTab(parsed.data.tabId));
-    herdrService.invalidateCache();
+    backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (_error) {
@@ -252,7 +252,7 @@ panes.post('/:id/panes/input', async (c) => {
   }
 
   // Same as /prompt: this delivers keystrokes, so an ambiguous name says so.
-  const status = await herdrService.addressStatus(id);
+  const status = await backend.addressStatus(id);
   if (status !== 'ok') {
     return c.json(
       status === 'ambiguous'
@@ -310,7 +310,7 @@ panes.get('/:id/panes/:paneId/viewport', async (c) => {
     return c.json({ error: 'paneId must start with %' }, 400);
   }
 
-  const exists = await herdrService.workspaceExists(id);
+  const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
@@ -341,7 +341,7 @@ async function questionSnapshot(
   id: string,
   paneId: string,
 ): Promise<{ snapshot: PaneSnapshot } | { error: string; status: 404 }> {
-  const { session: ws, ambiguous } = findSessionByAddress(await herdrService.listWorkspaces(), id);
+  const { session: ws, ambiguous } = findSessionByAddress(await backend.listSessions(), id);
   if (!ws) {
     return {
       error: ambiguous ? `"${id}" names more than one session - address it by session id` : 'Session not found',
@@ -510,7 +510,7 @@ panes.post('/:id/panes/:paneId/keys', async (c) => {
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
   }
-  const status = await herdrService.addressStatus(id);
+  const status = await backend.addressStatus(id);
   if (status !== 'ok') {
     return c.json(
       status === 'ambiguous'
@@ -529,7 +529,7 @@ panes.post('/:id/panes/:paneId/keys', async (c) => {
     }
   }
   try {
-    const result = await herdrService.pressPaneKeys(id, paneId, parsed.data.keys);
+    const result = await backend.pressKeys(id, paneId, parsed.data.keys);
     if (result === 'missing') return c.json({ error: 'Session not found' }, 404);
     if (parsed.data.keys.includes('x') || parsed.data.keys.includes('esc')) {
       // A task stopped, or the task list closed over a count that changed
@@ -711,7 +711,7 @@ panes.post('/:id/panes/:paneId/prompt', async (c) => {
   }
   const { text, images } = parsed.data;
 
-  const status = await herdrService.addressStatus(id);
+  const status = await backend.addressStatus(id);
   if (status !== 'ok') {
     return c.json(
       status === 'ambiguous'
@@ -722,7 +722,7 @@ panes.post('/:id/panes/:paneId/prompt', async (c) => {
   }
 
   try {
-    const result = await herdrService.promptPane(id, paneId, text, images);
+    const result = await backend.prompt(id, paneId, text, images);
     if (result === 'missing') return c.json({ error: 'Session not found' }, 404);
     if (result === 'no-agent') return c.json({ error: 'No agent is running in this pane' }, 409);
     return c.json({ success: true, paneId });

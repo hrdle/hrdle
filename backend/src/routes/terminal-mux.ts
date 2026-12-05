@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from 'bun';
-import { HerdrService } from '../services/herdr';
+import { backend } from '../services/backend';
 import { getOrCreateHerdrControlSession, type HerdrControlSession } from '../services/herdr-control';
 import { subscribeGlassesRelay, unsubscribeGlassesRelay } from '../services/glasses-relay';
 import { recordGlassesInput } from '../services/glasses-screen-recorder';
@@ -24,7 +24,6 @@ import {
 } from './mux/sessions-push';
 import { emitInitialViewports, pushViewport, schedulePush } from './mux/viewport-push';
 
-const herdrService = new HerdrService();
 
 export async function muxOpen(ws: ServerWebSocket<MuxData>) {
   console.log(`[mux] WebSocket opened: ${ws.data.visitorId}`);
@@ -236,7 +235,7 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     return;
   }
 
-  const exists = await herdrService.workspaceExists(sessionId);
+  const exists = await backend.sessionExists(sessionId);
   if (!exists) {
     ws.send(JSON.stringify({ type: 'error', message: 'Session not found', sessionId }));
     return;

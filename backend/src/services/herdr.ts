@@ -32,46 +32,8 @@ const KEY_GAP_MS = 120;
 /** How long an agent TUI is given to turn a pasted image path into an attachment. */
 const IMAGE_PASTE_SETTLE_MS = 600;
 
-interface HerdrPaneInfo {
-  paneId: string;
-  command: string;
-  path: string;
-  agent?: AgentProvider;
-  agentSessionId?: string;
-  agentSessionMissing?: AgentSessionMissing;
-  agentStatus?: HerdrAgentStatus;
-  isActive: boolean;
-  /** Tab the pane belongs to. `panes` spans every tab of the workspace. */
-  tabId?: string;
-  /** User-given name from `herdr pane rename`, absent until they set one. */
-  label?: string;
-  pid?: number;
-}
-
-export interface WorkspaceInfo {
-  id: string;
-  name: string;
-  instanceId?: string;
-  createdAt: string;
-  currentCommand?: string;
-  agent?: AgentProvider;
-  currentPath?: string;
-  preview?: string;
-  panes?: HerdrPaneInfo[];
-  /** Native agent session id (e.g. Claude conversation UUID) reported by the
-   *  herdr agent integration hook. Authoritative for .jsonl matching — two
-   *  sessions in the same workingDir stay distinguishable. */
-  agentSessionId?: string;
-  /** herdr's own agent detection, verified against Claude 2.x on herdr 0.7.3:
-   *  `working` while it responds, `blocked` while a TUI prompt waits on the
-   *  user (AskUserQuestion / permission), `idle` before a turn, `done` after
-   *  one, `unknown` when no agent is on the pane. Drives the indicator, so
-   *  hooks no longer have to report every state transition. */
-  agentStatus?: HerdrAgentStatus;
-  /** Tabs of this workspace, present only when it has more than one tab. */
-  tabs?: TabInfo[];
-  activeTabId?: string;
-}
+export type { SessionInfo as WorkspaceInfo, SessionPane as HerdrPaneInfo } from './backend/types';
+import type { SessionInfo as WorkspaceInfo, SessionPane as HerdrPaneInfo } from './backend/types';
 
 export interface HerdrAgentRecord {
   pane_id?: string;

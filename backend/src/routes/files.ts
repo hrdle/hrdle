@@ -4,7 +4,7 @@ import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
 import { FileConflictError, FileService } from '../services/file-service';
 import { FileChangeTracker } from '../services/file-change-tracker';
-import { HerdrService } from '../services/herdr';
+import { backend } from '../services/backend';
 import type { FileListResponse, FileReadResponse, FileChangesResponse, FileInfo, GitChangesResponse, GitDiffResponse, GitFileChange, GitChangeStatus } from '../../../shared/types';
 import { TMP_PATHS } from '../../../shared/identity';
 
@@ -20,7 +20,7 @@ const fileService = new FileService();
 async function baseFor(path: string): Promise<string | null> {
   const home = homedir();
   if (await fileService.validatePathWithParent(path, home)) return home;
-  const sessions = await herdrService.listWorkspaces();
+  const sessions = await backend.listSessions();
   for (const s of sessions) {
     for (const cand of [s.currentPath, ...(s.panes ?? []).map((p) => p.path)]) {
       if (cand && (await fileService.validatePathWithParent(path, cand))) return cand;
@@ -29,7 +29,6 @@ async function baseFor(path: string): Promise<string | null> {
   return null;
 }
 const changeTracker = new FileChangeTracker();
-const herdrService = new HerdrService();
 
 /**
  * The change and git routes run against a directory the client names, so it
@@ -45,7 +44,7 @@ async function isAllowedSessionDir(sessionWorkingDir: string): Promise<boolean> 
   } catch {
     return false;
   }
-  const sessions = await herdrService.listWorkspaces();
+  const sessions = await backend.listSessions();
   for (const s of sessions) {
     for (const cand of [s.currentPath, ...(s.panes ?? []).map((p) => p.path)]) {
       if (!cand) continue;

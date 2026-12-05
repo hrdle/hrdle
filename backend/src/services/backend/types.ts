@@ -1,3 +1,5 @@
+import type { AgentProvider, AgentSessionMissing, TabInfo } from '../../../../shared/types';
+
 /**
  * The vocabulary the rest of the server uses for the terminal backend, kept
  * free of any one backend's names so that herdr can be swapped for
@@ -57,6 +59,49 @@ export interface PaneDetails {
   cwd?: string;
 }
 
+/** One pane of a session as the session list reports it. */
+export interface SessionPane {
+  paneId: string;
+  command: string;
+  path: string;
+  agent?: AgentProvider;
+  agentSessionId?: string;
+  agentSessionMissing?: AgentSessionMissing;
+  agentStatus?: AgentStatus;
+  isActive: boolean;
+  /** Tab the pane belongs to. `panes` spans every tab of the workspace. */
+  tabId?: string;
+  /** User-given name from `herdr pane rename`, absent until they set one. */
+  label?: string;
+  pid?: number;
+}
+
+/** A session: a group of panes the person works in as one (a herdr workspace). */
+export interface SessionInfo {
+  id: string;
+  name: string;
+  instanceId?: string;
+  createdAt: string;
+  currentCommand?: string;
+  agent?: AgentProvider;
+  currentPath?: string;
+  preview?: string;
+  panes?: SessionPane[];
+  /** Native agent session id (e.g. Claude conversation UUID) reported by the
+   *  herdr agent integration hook. Authoritative for .jsonl matching — two
+   *  sessions in the same workingDir stay distinguishable. */
+  agentSessionId?: string;
+  /** herdr's own agent detection, verified against Claude 2.x on herdr 0.7.3:
+   *  `working` while it responds, `blocked` while a TUI prompt waits on the
+   *  user (AskUserQuestion / permission), `idle` before a turn, `done` after
+   *  one, `unknown` when no agent is on the pane. Drives the indicator, so
+   *  hooks no longer have to report every state transition. */
+  agentStatus?: AgentStatus;
+  /** Tabs of this workspace, present only when it has more than one tab. */
+  tabs?: TabInfo[];
+  activeTabId?: string;
+}
+
 /**
  * The terminal backend, as everything outside its own implementation sees it.
  * Grown one caller at a time: a method is here because something outside the
@@ -76,4 +121,22 @@ export interface TerminalBackend {
   paneDetails(ref: PaneRef): Promise<PaneDetails | null>;
   /** Every pane with an agent in it. Throws when the backend is away. */
   agentPanes(): Promise<AgentPane[]>;
+
+  /** Every session, in the person's order. Cached briefly. */
+  listSessions(): Promise<SessionInfo[]>;
+  /** Drop the cached list, after a change made elsewhere. */
+  invalidate(): void;
+  /** A session id or a label that names exactly one session. */
+  sessionExists(sessionId: string): Promise<boolean>;
+  addressStatus(sessionId: string): Promise<'ok' | 'ambiguous' | 'missing'>;
+  createSession(name: string, cwd?: string): Promise<{ sessionId: string; rootPaneId?: string }>;
+  /** Returns the session's id, which a rename does not change. */
+  renameSession(sessionId: string, name: string): Promise<string>;
+  /** False when the session is not there. */
+  moveSession(sessionId: string, index: number): Promise<boolean>;
+  closeSession(sessionId: string): Promise<void>;
+  /** Submit a prompt to the agent in a pane, images pasted first. */
+  prompt(sessionId: string, paneId: string, text: string, images?: string[]): Promise<'ok' | 'missing' | 'no-agent'>;
+  /** Press keys in a pane one at a time. */
+  pressKeys(sessionId: string, paneId: string, keys: string[]): Promise<'ok' | 'missing'>;
 }
