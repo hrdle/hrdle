@@ -2,7 +2,8 @@ import { Hono } from 'hono';
 import { herdrService, refreshClaudeBackground } from '../services/session-list';
 import { withControlSession } from '../services/session-input';
 import { cycleToMode, parseClaudeMode } from '../services/claude-mode';
-import { getPane, HerdrRpcError, readPane, readPaneText, sendPaneKeys, toHerdrPaneId } from '../services/herdr-client';
+import { isAgentBlocked } from '../services/backend/types';
+import { getPane, readPane, readPaneText, sendPaneKeys, toHerdrPaneId } from '../services/herdr-client';
 import { parseClaudeProgress } from '../services/claude-progress';
 import { parseClaudeSuggestion } from '../services/claude-suggestion';
 import { panelOffersStop, parseClaudePanel } from '../services/claude-panel';
@@ -730,7 +731,7 @@ panes.post('/:id/panes/:paneId/prompt', async (c) => {
   } catch (error) {
     // A code rather than herdr's sentence, so the chat can say it in the
     // person's language and point at the question rather than at herdr.
-    if (error instanceof HerdrRpcError && error.code === 'agent_blocked') {
+    if (isAgentBlocked(error)) {
       return c.json({ error: "The pane's agent is waiting for an answer on its screen", code: 'agent-blocked' }, 409);
     }
     const message = error instanceof Error ? error.message : String(error);

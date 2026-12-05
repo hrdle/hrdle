@@ -22,6 +22,7 @@ import { existsSync } from 'node:fs';
 import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { type AgentStatus, BackendError } from './backend/types';
 
 /**
  * Name of the herdr session to run against, or null for the default one.
@@ -122,12 +123,8 @@ export interface HerdrScroll {
   viewport_rows: number;
 }
 
-/**
- * herdr's AgentStatus enum (protocol 16, `herdr api schema`). Kept as a union
- * of known values plus `string`: herdr may add states, and an unknown one must
- * fall through to the caller's default rather than be mapped to a wrong state.
- */
-export type HerdrAgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown' | (string & {});
+/** herdr's AgentStatus enum (protocol 16, `herdr api schema`). */
+export type HerdrAgentStatus = AgentStatus;
 
 export interface HerdrPane {
   pane_id: string;
@@ -193,12 +190,9 @@ export function createNdjsonReader(onLine: (line: string) => void): (chunk: Buff
 }
 
 /** A herdr API error, carrying its `code` (`agent_name_taken`, ...) for callers that branch on it. */
-export class HerdrRpcError extends Error {
-  constructor(
-    message: string,
-    readonly code: string | undefined,
-  ) {
-    super(message);
+export class HerdrRpcError extends BackendError {
+  constructor(message: string, code: string | undefined) {
+    super(message, code);
     this.name = 'HerdrRpcError';
   }
 }

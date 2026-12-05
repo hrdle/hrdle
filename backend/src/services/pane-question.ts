@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { AgentProvider } from '../../../shared/types';
 import { matchOpenQuestion, type OpenQuestion, type QuestionsRead, readAgentQuestions } from './agent-question';
 import { choiceKeysOf, fieldRowsOf } from './pane-readers/picker-keys';
-import type { HerdrAgentStatus } from './herdr-client';
+import type { AgentStatus } from './backend/types';
 import { type PaneQuestion, readPaneQuestion } from './pane-readers';
 import { type ClaudePermission, readClaudePermission } from './pane-readers/claude-permission';
 import { type ClaudeTrust, readClaudeTrust } from './pane-readers/claude-trust';
@@ -90,7 +90,7 @@ export type PaneQuestionRead =
 export interface PaneSnapshot {
   agent?: AgentProvider;
   agentSessionId?: string;
-  agentStatus?: HerdrAgentStatus;
+  agentStatus?: AgentStatus;
   /** The pane's text, escape sequences stripped. */
   text: string | null;
 }
