@@ -1057,16 +1057,17 @@ function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string })
 				{utterance}
 			</div>
 			<div className="my-2 border-t border-dashed" style={{ borderColor: "var(--color-g2-rule)" }} />
-			<div className="whitespace-pre-wrap break-words" style={reply ? undefined : G2_DIM}>
-				{reply ? withoutFences(reply) : t("evenAgent.chatWaiting")}
-			</div>
+			{/* Drawn as any reply in the chat is: only what goes back to Even is
+			    stripped to plain text, on the server. */}
+			{reply ? (
+				<div className="font-sans">
+					<Markdown content={reply} />
+				</div>
+			) : (
+				<div style={G2_DIM}>{t("evenAgent.chatWaiting")}</div>
+			)}
 		</div>
 	);
-}
-
-/** A fenced block is something to look at here, not words the glasses showed. */
-function withoutFences(text: string): string {
-	return text.replace(/^```[^\n]*\n[\s\S]*?^```[^\n]*$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 /** How long after the last touch or wheel the list may still be moving on its own. */
