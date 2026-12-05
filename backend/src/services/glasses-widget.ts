@@ -107,17 +107,20 @@ export function composeGlassesWidget(
   // A head line that wraps takes two; counted, so the reply is cut to the
   // lines it really has rather than clipped mid-sentence by the container.
   const used = head.reduce((n, line) => n + Math.max(1, Math.ceil(width(line) / CARD_UNITS)), 0);
-  const replyLines = Math.max(1, CARD_LINES - used);
+  // One empty line sets the main's reply apart from the state above it.
+  const replyLines = Math.max(1, CARD_LINES - used - 1);
   const card = [
     ...head,
+    '',
     // The heading leads the reply's first line rather than taking one of its own.
     reply ? fit(`${label('widget.main')} ${reply}`, CARD_UNITS * replyLines) : label('widget.mainNone'),
   ];
 
   const groupsOrNone = groupLines.length > 0 ? groupLines : [label('widget.needsNone')];
-  const wideReplyLines = Math.max(1, WIDE_LINES - groupsOrNone.length);
+  const wideReplyLines = Math.max(1, WIDE_LINES - groupsOrNone.length - 1);
   const expanded = [
     ...groupsOrNone,
+    '',
     reply ? fit(`${label('widget.main')} ${reply}`, WIDE_UNITS * wideReplyLines) : label('widget.mainNone'),
   ];
 

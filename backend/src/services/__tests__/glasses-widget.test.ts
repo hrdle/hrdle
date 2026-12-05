@@ -112,12 +112,15 @@ describe('the card', () => {
       '・b widget.permission',
       'widget.status(0,0)',
     ]);
+    expect(busy.split('\n')[4]).toBe('');
     const replyOf = (card: string) => card.split('\n').at(-1) ?? '';
     expect(replyOf(idle).length).toBeGreaterThan(replyOf(busy).length);
-    // The head line wraps (37 units on a 30-unit line), leaving 8 lines: 240
-    // units, the heading inline at the front and the ellipsis at the end.
+    // The head line wraps (37 units on a 30-unit line) and one empty line
+    // follows it, leaving 7 lines: 210 units, the heading inline at the front
+    // and the ellipsis at the end.
+    expect(idle.split('\n')[1]).toBe('');
     expect(replyOf(idle).startsWith('widget.main あ')).toBe(true);
-    expect(replyOf(idle)).toHaveLength('widget.main '.length + (240 - 2 - 12) / 2 + 1);
+    expect(replyOf(idle)).toHaveLength('widget.main '.length + (210 - 2 - 12) / 2 + 1);
   });
 
   test('stays inside the refreshed-text byte cap', () => {
@@ -150,10 +153,11 @@ describe('the expanded view', () => {
     );
     const lines = data.expanded.split('\n');
     expect(lines[0]).toBe('widget.groupWorking build');
-    expect(lines[1].startsWith('widget.main あ')).toBe(true);
-    // Seven 50-unit lines of Japanese is past the 512-byte cap, so the cap is
+    expect(lines[1]).toBe('');
+    expect(lines[2].startsWith('widget.main あ')).toBe(true);
+    // Six 50-unit lines of Japanese is past the 512-byte cap, so the cap is
     // what ends it.
-    expect(lines[1].endsWith('…')).toBe(true);
+    expect(lines[2].endsWith('…')).toBe(true);
     expect(new TextEncoder().encode(data.expanded).length).toBeLessThanOrEqual(512);
   });
 });
