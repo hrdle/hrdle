@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.280] - 2026-12-05
+
+### Changed
+- In the light theme the Even AI card is a pale card with green accents
+  instead of green on black.
+- The glasses widget leaves an empty line between what is waiting and the
+  main's reply, on the card and the expanded view.
+
 ## [0.3.279] - 2026-12-05
 
 ### Added
