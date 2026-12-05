@@ -366,3 +366,6 @@ export class AnthropicUsageService {
     }
   }
 }
+
+/** One per server, so the dashboard and the glasses widget share the cache and its backoff. */
+export const anthropicUsageService = new AnthropicUsageService();

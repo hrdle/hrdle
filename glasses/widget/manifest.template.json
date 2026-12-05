@@ -1,0 +1,43 @@
+{
+  "layout": "layout.json",
+  "config": {
+    "lang": { "type": "string", "source": { "value": "__LANG__" }, "enum": ["ja", "en"] }
+  },
+  "interval": { "seconds": 60 },
+  "data": {
+    "interval": 60,
+    "endpoint": "__ENDPOINT__",
+    "request": {
+      "method": "GET",
+      "url": "__ENDPOINT__",
+      "query": { "lang": { "from": "config.lang" } }
+    },
+    "responseMap": {
+      "needs": "$.needs",
+      "status": "$.status",
+      "main": "$.main",
+      "groups": "$.groups",
+      "mainWide": "$.mainWide",
+      "usage": "$.usage"
+    }
+  },
+  "defaultData": {
+    "config": { "lang": "__LANG__" },
+    "response": {
+      "needs": "あなた待ち 2\n・フレーム設計 質問\n・PayPay送金 許可",
+      "status": "作業中 3 · 未読 1",
+      "main": "メイン:\n#748 はマージ済みでした。Mac は自動更新を待ちます",
+      "groups": "あなた待ち フレーム設計 / PayPay送金\n未読 孤児qemu回収\n作業中 通知タップ調査 / Macピア調査 / 献立",
+      "mainWide": "メイン: #748 はマージ済みでした。Mac は自動更新を待ちます",
+      "usage": "Claude 5h 42% · 週 18%"
+    }
+  },
+  "bindings": {
+    "needs": { "from": "data.needs" },
+    "status": { "from": "data.status" },
+    "main": { "from": "data.main" },
+    "groups": { "from": "data.groups" },
+    "mainWide": { "from": "data.mainWide" },
+    "usage": { "from": "data.usage" }
+  }
+}

@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { StatsService } from '../services/stats-service';
-import { AnthropicUsageService } from '../services/anthropic-usage';
+import { anthropicUsageService } from '../services/anthropic-usage';
 import { CodexUsageService } from '../services/codex-usage';
 import { GrokUsageService } from '../services/grok-usage';
 import { KimiUsageService } from '../services/kimi-usage';
@@ -21,7 +21,6 @@ import { VERSION } from '../cli';
 import type { DashboardResponse } from '../../../shared/types';
 
 const statsService = new StatsService();
-const anthropicUsageService = new AnthropicUsageService();
 const codexUsageService = new CodexUsageService();
 const grokUsageService = new GrokUsageService();
 const kimiConfigService = new KimiConfigService();
