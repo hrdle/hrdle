@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.270] - 2026-12-05
+
+### Changed
+- The main is no longer sent news about other workspaces. It was prompted each
+  time another workspace started waiting or marked its task done or
+  interrupted, the same news often arrived two or three times, and each one put
+  a reply on screen nobody had asked for. The main now looks at the other
+  sessions itself, when asked or when a request depends on them; its rule says
+  so (template 0.2.1). Notifications to your phone and browser are unchanged.
+
+### Fixed
+- The chat shows what Claude Code says while it works. Much of it is recorded
+  as a summary line that the terminal prints in the conversation, and the chat
+  folded it under "Thinking" - so an answer to something you sent mid-turn was
+  in the terminal and missing from the chat.
+
 ## [0.3.269] - 2026-12-05
 
 ### Added
