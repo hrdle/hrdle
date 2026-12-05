@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.267] - 2026-12-05
+
+### Changed
+- A notification is the first line of the agent's answer and nothing else.
+  The `Edited files:` / `Ran a command:` / `Finished investigating:` label in
+  front of it is gone.
+
+### Fixed
+- A notification no longer quotes the previous turn's answer. Claude Code can
+  report a turn finished before its last message reaches the transcript; the
+  answer now comes from the hook itself, and a transcript that has not caught
+  up gives the generic text instead.
+
 ## [0.3.266] - 2026-12-05
 
 ### Fixed
