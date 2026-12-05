@@ -15,7 +15,6 @@ import { migrateSessionIds } from './services/session-id-migration';
 import { startPaneStatusClock } from './services/pane-status-since';
 import { ensureMain } from './services/main-workspace';
 import { mainAvailable } from './services/main-settings';
-import { startMainWaker } from './services/main-wake';
 import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
 import { herdr } from './routes/herdr';
 import { agents } from './routes/agents';
@@ -526,7 +525,6 @@ startTemplateUpdates();
 ensureMain({ startIfIdle: true, prepareFolder: true }).catch((err) => {
   console.warn('[main] could not prepare the main workspace:', err);
 });
-startMainWaker();
 
 const serverOptions = {
   port,

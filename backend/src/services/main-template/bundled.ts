@@ -1,4 +1,4 @@
-// Written by scripts/vendor-space-template.ts from template 0.2.0. Do not edit.
+// Written by scripts/vendor-space-template.ts from template 0.2.1. Do not edit.
 import f0 from './bundle/template.json.tmpl' with { type: 'text' };
 import f1 from './bundle/rules/main.md.tmpl' with { type: 'text' };
 import f2 from './bundle/rules/spaces.md.tmpl' with { type: 'text' };

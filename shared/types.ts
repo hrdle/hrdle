@@ -1223,7 +1223,7 @@ export interface ConversationMessage {
    */
   system?: boolean;
   /**
-   * News hrdle sent the main about other workspaces (`system` too). `content`
+   * News hrdle used to send the main about other workspaces (`system` too). `content`
    * is its Markdown list, links included; the instructions to the main are
    * left out.
    */

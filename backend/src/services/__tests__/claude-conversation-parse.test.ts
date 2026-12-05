@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ConversationMessage } from '../../../../shared/types';
-import { SessionHistoryService } from '../session-history';
+import { composeGreeting } from '../main-greeting';
+import { createConversationLineParser, SessionHistoryService } from '../session-history';
 
 /**
  * What the Claude `.jsonl` parser does today, pinned before it is changed.
@@ -340,5 +341,26 @@ describe('what a slash command printed', () => {
     ]);
     const messages = await parse(path);
     expect(messages.every((m) => m.commandOutput === undefined)).toBe(true);
+  });
+});
+
+describe('a prompt pasted through the terminal', () => {
+  it('loses only the wrapper Claude Code marks a paste with', () => {
+    const parse = createConversationLineParser();
+    const line = JSON.stringify({
+      type: 'user',
+      uuid: 'u2',
+      message: { role: 'user', content: '<pasted_content>line one\nline two</pasted_content>' },
+    });
+    const message = parse(line);
+    expect(message?.content).toBe('line one\nline two');
+    expect(message?.system).toBeUndefined();
+  });
+
+  it('leaves out the greeting a new main is sent', () => {
+    const parse = createConversationLineParser();
+    const pasted = `<pasted_content id="1">${composeGreeting('Introduce yourself.')}</pasted_content id="1">`;
+    const line = JSON.stringify({ type: 'user', uuid: 'g1', message: { role: 'user', content: pasted } });
+    expect(parse(line)).toBeNull();
   });
 });
