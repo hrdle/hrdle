@@ -27,6 +27,12 @@ export interface GlassesWidgetData {
   status: string;
   /** Card: the main's latest reply. */
   main: string;
+  /**
+   * Expanded, above its footer: one line per group that has anyone in it,
+   * then the main's reply in every line left - shared out here for the same
+   * reason as the card.
+   */
+  expanded: string;
   /** Expanded: one line per group that has anyone in it. */
   groups: string;
   /** Expanded: the main's latest reply, on a wider line. */
@@ -54,6 +60,8 @@ const CARD_LINES = 10;
 /** Lines the main's reply gets: under its heading on the card, beside it when expanded. */
 const CARD_REPLY_LINES = 3;
 const WIDE_REPLY_LINES = 3;
+/** Expanded's upper container: 224px at a 28px line height, above the footer. */
+const WIDE_LINES = 8;
 /** Refreshed text is capped at 512 UTF-8 bytes per container. */
 const MAX_BYTES = 500;
 
@@ -106,8 +114,16 @@ export function composeGlassesWidget(
     reply ? fit(`${label('widget.main')} ${reply}`, CARD_UNITS * replyLines) : label('widget.mainNone'),
   ];
 
+  const groupsOrNone = groupLines.length > 0 ? groupLines : [label('widget.needsNone')];
+  const wideReplyLines = Math.max(1, WIDE_LINES - groupsOrNone.length);
+  const expanded = [
+    ...groupsOrNone,
+    reply ? fit(`${label('widget.main')} ${reply}`, WIDE_UNITS * wideReplyLines) : label('widget.mainNone'),
+  ];
+
   return {
     card: capBytes(card.join('\n')),
+    expanded: capBytes(expanded.join('\n')),
     needs: capBytes(needsLines.join('\n')),
     status,
     main: capBytes(reply ? `${label('widget.main')}\n${fit(reply, CARD_UNITS * CARD_REPLY_LINES)}` : label('widget.mainNone')),
