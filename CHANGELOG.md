@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.273] - 2026-12-05
+
+### Added
+- The expanded G2 widget shows the date, weekday and time beside Claude's
+  usage. It is as of the widget's last refresh, at most a minute or two old.
+- A widget emulator at `/glasses?widget` draws the card and the expanded view
+  from live data, the sample, or JSON edited on the page, and reports lines
+  clipped and the size of each container.
+
+### Changed
+- The widget card puts the main's heading at the start of its reply rather
+  than on a line of its own.
+
 ## [0.3.272] - 2026-12-05
 
 ### Changed
