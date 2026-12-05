@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.271] - 2026-12-05
+
+### Added
+- `GET /api/glasses/widget` serves the lines of a G2 dashboard widget: what
+  is waiting on you first, then how many are working or finished unseen, then
+  the main's latest reply. Expanded, it lists each group and Claude's usage.
+  A glasses build carries the widget only when it is built for one server.
+
 ## [0.3.270] - 2026-12-05
 
 ### Changed
