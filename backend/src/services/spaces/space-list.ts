@@ -1,5 +1,5 @@
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { SpaceSummary } from '../../../../shared/types';
 import { SPACE_NAME } from './space-host';
 
@@ -58,4 +58,25 @@ export async function listSpaces(folder: string): Promise<SpaceSummary[]> {
   return found
     .filter((s): s is SpaceSummary => s !== null)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/**
+ * Remove a space's folder, its data with it. A symlinked space loses the link
+ * and nothing it points at; a real folder is removed only when it is where it
+ * should be, directly under the main's `spaces/`. False when there was none.
+ */
+export async function deleteSpaceFolder(folder: string, name: string): Promise<boolean> {
+  if (!SPACE_NAME.test(name)) return false;
+  const root = join(folder, 'spaces');
+  const dir = join(root, name);
+  const entry = await lstat(dir).catch(() => null);
+  if (!entry) return false;
+  if (entry.isSymbolicLink()) {
+    await rm(dir);
+    return true;
+  }
+  if (!entry.isDirectory()) return false;
+  if (dirname(await realpath(dir)) !== (await realpath(root))) return false;
+  await rm(dir, { recursive: true, force: true });
+  return true;
 }

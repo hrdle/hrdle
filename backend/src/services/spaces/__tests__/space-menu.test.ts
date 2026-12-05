@@ -3,7 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SpaceSummary } from '../../../../../shared/types';
-import { arrangeSpaces, readSpaceMenu, updateSpaceMenu, withHidden, withOrder } from '../space-menu';
+import { arrangeSpaces, readSpaceMenu, updateSpaceMenu, withHidden, withOrder, withoutSpace } from '../space-menu';
 
 const space = (name: string): SpaceSummary => ({ name, title: name, updatedAt: '2026-12-04T00:00:00Z' });
 const names = (list: SpaceSummary[]) => list.map((s) => s.name);
@@ -40,5 +40,11 @@ describe('menu updates', () => {
     await updateSpaceMenu(folder, (s) => withOrder(s, ['x', 'y']));
     await updateSpaceMenu(folder, (s) => withHidden(s, 'y', true));
     expect(await readSpaceMenu(folder)).toEqual({ order: ['x', 'y'], hidden: ['y'] });
+  });
+});
+
+describe('withoutSpace', () => {
+  test('forgets the name in both the order and the hidden list', () => {
+    expect(withoutSpace({ order: ['a', 'b'], hidden: ['b', 'c'] }, 'b')).toEqual({ order: ['a'], hidden: ['c'] });
   });
 });

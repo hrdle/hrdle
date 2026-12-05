@@ -74,3 +74,8 @@ export function withHidden(state: SpaceMenuState, name: string, hidden: boolean)
   const others = state.hidden.filter((n) => n !== name);
   return { ...state, hidden: hidden ? [...others, name] : others };
 }
+
+/** Forget a deleted space, so a new one given its name starts unplaced and shown. */
+export function withoutSpace(state: SpaceMenuState, name: string): SpaceMenuState {
+  return { order: state.order.filter((n) => n !== name), hidden: state.hidden.filter((n) => n !== name) };
+}
