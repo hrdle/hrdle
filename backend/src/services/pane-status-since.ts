@@ -1,5 +1,5 @@
 import { addAgentStatusListener } from './herdr-agent-status';
-import { herdrRpc } from './herdr-client';
+import { backend } from './backend';
 
 /**
  * When each pane entered the status it is in.
@@ -38,13 +38,9 @@ export const paneStatusClock = new PaneStatusClock();
 
 async function stamp(): Promise<void> {
   try {
-    const res = await herdrRpc<{
-      agents?: Array<{ pane_id?: string; agent_status?: string }>;
-    }>('agent.list', {});
+    const panes = await backend.agentPanes();
     const now = Date.now();
-    for (const a of res.agents ?? []) {
-      if (a.pane_id) paneStatusClock.observe(a.pane_id, a.agent_status, now);
-    }
+    for (const p of panes) paneStatusClock.observe(p.ref, p.status, now);
   } catch {
     // herdr away: the next change, or the next list build, catches up
   }

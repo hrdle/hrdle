@@ -1,10 +1,9 @@
 import { ClaudeBackgroundReader } from './claude-footer';
-import { readPaneText, toHerdrPaneId } from './herdr-client';
+import { backend } from './backend';
 import { readPaneQuestion } from './pane-readers';
 import { readClaudePermission } from './pane-readers/claude-permission';
 import { paneStatusClock } from './pane-status-since';
 import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, type IndicatorState, type PaneInfo, type ExtendedSessionResponse, type SessionState } from '../../../shared/types';
-import { HerdrService } from './herdr';
 import { ClaudeCodeService } from './claude-code';
 import { CodexService } from './codex';
 import { GrokService } from './grok';
@@ -22,7 +21,8 @@ import { mainWorkspaceIdIn } from './main-workspace';
 import { claudeLastReply } from './main-reply';
 import { getIndicatorOverride } from '../routes/notify';
 
-export const herdrService = new HerdrService();
+export { herdrService } from './backend/herdr';
+import { herdrService } from './backend/herdr';
 
 /** Drop the workspace-list cache so the next buildSessionsList() re-reads herdr.
  *  Called after a mutation (e.g. a tab op) that must reflect in the pushed list
@@ -180,7 +180,7 @@ export function paneIndicatorState(opts: {
   return herdrState ?? opts.hookState ?? 'idle';
 }
 
-const claudeBackground = new ClaudeBackgroundReader((id) => readPaneText(id, 'visible'), claudeScreenAsks);
+const claudeBackground = new ClaudeBackgroundReader((ref) => backend.read(ref, 'visible'), claudeScreenAsks);
 
 /** Re-read a Claude pane's background count now, for the next list built. */
 export function refreshClaudeBackground(herdrPaneId: string): Promise<void> {
@@ -256,7 +256,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         paneStatus.set(p.paneId, p.agentStatus);
         continue;
       }
-      const herdrPaneId = toHerdrPaneId(s.id, p.paneId);
+      const herdrPaneId = backend.paneRefIn(s.id, p.paneId);
       claudeBackground.get(herdrPaneId, now, p.agentStatus);
       paneStatus.set(p.paneId, statusWithScreen(p.agentStatus, claudeBackground.asking(herdrPaneId, p.agentStatus)));
     }
@@ -392,7 +392,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           isMultiWorkspace && p.agent === 'claude' && p.agentSessionId && p.path
             ? await claudeCodeService.getSessionById(p.agentSessionId, p.path)
             : null;
-        const herdrPaneId = toHerdrPaneId(s.id, p.paneId);
+        const herdrPaneId = backend.paneRefIn(s.id, p.paneId);
         livePaneKeys.add(herdrPaneId);
         const witnessed = p.agent ? paneStatusClock.observe(herdrPaneId, p.agentStatus, now) : null;
         // Finished before this server was watching: the transcript's last

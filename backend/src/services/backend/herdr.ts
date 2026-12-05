@@ -1,0 +1,53 @@
+import {
+  getPane,
+  herdrRpc,
+  readPane,
+  readPaneText,
+  sendPaneKeys,
+  toHerdrPaneId,
+} from '../herdr-client';
+import { HerdrService } from '../herdr';
+import type { AgentPane, TerminalBackend } from './types';
+
+/** The one herdr service everything shares (its caches are per instance). */
+export const herdrService = new HerdrService();
+
+export const herdrBackend: TerminalBackend = {
+  kind: 'herdr',
+
+  async ping() {
+    try {
+      return await herdrRpc<{ version?: string; protocol?: number }>('ping', {});
+    } catch {
+      return null;
+    }
+  },
+
+  paneRef: (sessionId, paneId) => herdrService.herdrPaneOf(sessionId, paneId),
+
+  paneRefIn: (backendSessionId, paneId) => toHerdrPaneId(backendSessionId, paneId),
+
+  read(ref, source, options = {}) {
+    if (options.ansi) return readPane(ref, source, options.lines);
+    // Plain text has no unwrapped variant; herdr rejects the source.
+    return readPaneText(ref, source === 'recent_unwrapped' ? 'recent' : source, options.lines);
+  },
+
+  sendKeys: (ref, keys) => sendPaneKeys(ref, keys),
+
+  async paneDetails(ref) {
+    const pane = await getPane(ref);
+    return pane ? { cwd: pane.cwd } : null;
+  },
+
+  async agentPanes() {
+    const res = await herdrRpc<{
+      agents?: Array<{ pane_id?: string; agent?: string; agent_status?: string }>;
+    }>('agent.list', {});
+    const panes: AgentPane[] = [];
+    for (const a of res.agents ?? []) {
+      if (a.pane_id) panes.push({ ref: a.pane_id, agent: a.agent, status: a.agent_status });
+    }
+    return panes;
+  },
+};

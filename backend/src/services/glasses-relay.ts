@@ -38,7 +38,7 @@ import { HerdrService, type WorkspaceInfo } from './herdr';
 import { detectPaneState } from './pane-state';
 // The glasses talk to one machine, so the other machines' questions join here.
 import { listPeerRelayItems } from './peer-sessions';
-import { readPane, readPaneText, toHerdrPaneId } from './herdr-client';
+import { backend } from './backend';
 
 // =============================================================================
 // Tunables / defenses (unauthenticated local endpoint — see routes)
@@ -420,7 +420,7 @@ async function assembleWaitingPayload(
   // nothing about which session is asking.
   const fallback = `Waiting for input: ${ws.name || ws.id}`;
   if (!ws.instanceId || !/^%[0-9A-Za-z]+$/.test(tmuxPaneId)) return { text: fallback };
-  const herdrPaneId = toHerdrPaneId(ws.instanceId, tmuxPaneId);
+  const herdrPaneId = backend.paneRefIn(ws.instanceId, tmuxPaneId);
   const raw = await glassesRelayDeps.readPaneText(herdrPaneId);
   if (!raw) return { text: fallback };
 
@@ -1363,7 +1363,7 @@ export const glassesRelayDeps = {
   /** The other machines' questions - see `trackPeerRelay`. */
   listPeerRelayItems: (): Promise<GlassesRelayItem[]> => listPeerRelayItems(),
   readPaneText: (herdrPaneId: string): Promise<string | null> =>
-    readPaneText(herdrPaneId, 'recent', 30),
+    backend.read(herdrPaneId, 'recent', { lines: 30 }),
   /** The agent's own record of what it is asking — see agent-question.ts. */
   readAgentQuestions: (
     agent: AgentProvider | undefined,
@@ -1384,7 +1384,7 @@ export const glassesRelayDeps = {
    * the pane would name the wrong row as the one under the cursor.
    */
   readPaneAnsi: (herdrPaneId: string): Promise<string | null> =>
-    readPane(herdrPaneId, 'recent', 30),
+    backend.read(herdrPaneId, 'recent', { lines: 30, ansi: true }),
 };
 
 /** Test hook: wipe all module state. */
