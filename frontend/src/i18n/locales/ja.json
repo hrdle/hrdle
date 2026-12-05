@@ -695,5 +695,16 @@
     "past": "過去のスペース（{{count}}）",
     "fixPrompt": "スペース「{{title}}」（spaces/{{name}}）を直して: ",
     "openFailed": "このスペースを開けませんでした。再読み込みしてください。"
+  },
+  "evenAgent": {
+    "section": "Even AI カスタムエージェント",
+    "hint": "Even アプリの Even AI のエージェント設定に入力します。話しかけた内容はメインに届き、メインの返答がグラスに返ります。",
+    "url": "URL",
+    "token": "トークン",
+    "copy": "コピー",
+    "show": "トークンを表示",
+    "hide": "トークンを隠す",
+    "rotate": "トークンを作り直す",
+    "rotateConfirm": "今のトークンは使えなくなります。"
   }
 }

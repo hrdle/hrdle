@@ -207,6 +207,8 @@ app.use('/api/workspaces', conditionalAuthMiddleware);
 app.use('/api/upload/*', conditionalAuthMiddleware);
 app.use('/api/files/*', conditionalAuthMiddleware);
 app.use('/api/dashboard', conditionalAuthMiddleware);
+app.use('/api/even-agent/config', conditionalAuthMiddleware);
+app.use('/api/even-agent/token/*', conditionalAuthMiddleware);
 app.use('/api/peers', conditionalAuthMiddleware);
 app.use('/api/peers/*', conditionalAuthMiddleware);
 app.use('/api/herdr/*', conditionalAuthMiddleware);

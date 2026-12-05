@@ -698,5 +698,16 @@
     "past": "Past spaces ({{count}})",
     "fixPrompt": "Fix the space \"{{title}}\" (spaces/{{name}}): ",
     "openFailed": "This space could not be opened. Try reloading it."
+  },
+  "evenAgent": {
+    "section": "Even AI custom agent",
+    "hint": "Enter these under Even AI's agent configuration in the Even app. What you say there goes to the main, and its reply comes back to the glasses.",
+    "url": "URL",
+    "token": "Token",
+    "copy": "Copy",
+    "show": "Show token",
+    "hide": "Hide token",
+    "rotate": "New token",
+    "rotateConfirm": "The current token stops working."
   }
 }
