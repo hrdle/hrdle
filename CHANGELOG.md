@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.282] - 2026-12-05
+
+### Changed
+- A PC browser now gets the tablet layout. The desktop layout is gone, and
+  with it remote-control mode and the enlarged panels; keyboard shortcuts
+  still work on any device with a keyboard.
+- The README describes the G2 dashboard widget and Even AI answered by the
+  main.
+
+### Removed
+- Two compatibility paths past their week: re-keying session metadata from
+  workspace labels to ids, and the old history list.
+
 ## [0.3.281] - 2026-12-05
 
 ### Fixed
