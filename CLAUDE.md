@@ -877,6 +877,21 @@ lamps and all three white cores agree to within 0.007 units of 512. Each lamp
 carries its source opacity as an SVG presentation attribute so a stopped
 animation falls back to the artwork as drawn rather than to something flat.
 
+## Rules for agent-specific handling
+
+Anything an agent needs of its own - a question reader, a card in the
+transcript, a branch in the composer - is kept off every other agent's path.
+**Adding one must not change another agent's path**: a shared helper that has
+to move is checked against the other agents' tests, and a branch is taken on
+the agent's name (or the tool's name), never on the shape of what it wrote.
+
+Shape is what breaks this. Claude Code's `AskUserQuestion` carries a
+`questions` array just as Hermes's `clarify` does, so a transcript card that
+read `questions` by shape drew Claude's question with every choice it offered
+dropped. The tool's name is the evidence (`isClarifyCall` in
+`frontend/src/utils/clarify.ts`); the shape is only what gets read once the
+name has said the call is ours.
+
 ## Rules for adding an agent's question reader
 
 A pane's question is read by an agent-specific reader and nothing else:
