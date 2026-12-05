@@ -628,7 +628,14 @@
     "hookSetupAction": "Setup",
     "hookSetupPrompt": "Please set up {{product}}'s notification hooks. Only two events are needed: Stop (the notification text) and PostToolUse (matcher: AskUserQuestion, the name of the tool that asked). Session status (running / done / waiting for input) comes from herdr, so it needs no hook.\nHook command: {{command}}\nThe config file is ~/.claude/settings.json for Claude Code and ~/.codex/hooks.json for Codex; both take the same shape (use hooks.json for Codex — writing these into config.toml makes Codex warn):\n{\"hooks\":{\"Stop\":[{\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}],\"PostToolUse\":[{\"matcher\":\"AskUserQuestion\",\"hooks\":[{\"type\":\"command\",\"command\":\"{{command}}\"}]}]}}\nMerge this into the existing file. Do not overwrite other settings or existing hook entries — add {{command}} as a new entry, or append to the existing hooks array.\nPreToolUse and UserPromptSubmit are not needed (harmless if already registered — leave them alone). Grok Build reads Claude's settings.json, so it needs no separate config.",
     "mainCardTitle": "Main",
-    "mainCardDescription": "The conversation you always come back to. It tells you here when another workspace is waiting for you or has finished, and builds small apps (spaces) when you ask. If you don't want it, switch it off in Settings."
+    "mainCardDescription": "The conversation you always come back to (the main) stays at the top of the list, with its latest reply and how many workspaces are waiting or working. If you don't want it, switch it off in Settings.",
+    "mainChatTitle": "The main",
+    "mainChatDescription": "The conversation you always come back to. Ask it for anything here. When another workspace is waiting for you or has finished, it tells you here.",
+    "spacesTitle": "Spaces",
+    "spacesDescription": "Small apps the main made for you open from here. To make a new one or change one, just ask in the chat.",
+    "workspaceListTitle": "Workspaces",
+    "workspaceListDescription": "Coding agents each run in a workspace of their own. Open the list from here to switch between them or start a new one.",
+    "openList": "Open the list"
   },
   "remoteControl": {
     "active": "Remote control mode",

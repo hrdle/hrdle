@@ -89,6 +89,10 @@ interface DesktopLayoutProps {
 	 *  name a pane, not just a workspace. Held until the server's tree actually
 	 *  carries that pane, which is several messages after the switch. */
 	paneFocusRequest?: { paneId: string; requestId: number } | null;
+	/** Bumped to open the session modal from outside (the tour's last step). */
+	sessionModalRequest?: number;
+	/** Whether the session modal is open, for the list's tour. */
+	onSessionModalChange?: (open: boolean) => void;
 }
 
 // Generate unique ID
@@ -134,6 +138,8 @@ export function DesktopLayout({
 	sessionListOpen = false,
 	onCloseSessionList,
 	paneFocusRequest,
+	sessionModalRequest = 0,
+	onSessionModalChange,
 }: DesktopLayoutProps) {
 	const isTablet = variant === "tablet";
 	const isMobile = variant === "mobile";
@@ -232,6 +238,12 @@ export function DesktopLayout({
 		window.addEventListener(OPEN_MAIN_EVENT, close);
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, close);
 	}, []);
+	useEffect(() => {
+		if (sessionModalRequest > 0) setShowSessionModal(true);
+	}, [sessionModalRequest]);
+	useEffect(() => {
+		onSessionModalChange?.(showSessionModal);
+	}, [showSessionModal, onSessionModalChange]);
 	const [showDashboard, setShowDashboard] = useState(false);
 
 	// Which panes are showing a transcript rather than a terminal. The panes own

@@ -14,4 +14,6 @@ and show rather than tell what you are for:
    change it or make others on request.
 3. End with two or three short things they could ask you for next.
 
-Do not mention this message or {{product}}'s setup.
+Everything you write while doing this is shown to them too, so write it, notes
+between steps included, in the language you reply in. Do not mention this
+message or {{product}}'s setup.

@@ -39,6 +39,7 @@ import { storageKey } from "./utils/app-storage";
 import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
 import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
 import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
+import { useMainChatOnScreen } from "./utils/main-chat-presence";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -221,12 +222,27 @@ export function App() {
 		completeSessionListOnboarding,
 		showMainCardOnboarding,
 		completeMainCardOnboarding,
+		showMainChatOnboarding,
+		completeMainChatOnboarding,
 	} = useOnboarding();
 	const mainOn = useSpacesAvailable();
+	const mainChatOnScreen = useMainChatOnScreen();
+	// A first visit opens onto the main's chat, which gets a tour of its own.
+	// The terminal's tour waits for a terminal: over a chat it points at
+	// buttons that are not there. It also waits for the first screen to
+	// settle, since the main's chat mounts a moment after the layout.
+	const [firstScreenSettled, setFirstScreenSettled] = useState(false);
+	const mainChatTour = showMainChatOnboarding && mainOn && mainChatOnScreen;
 	// After the rest of the tour, never over it: two spotlights at once fight
 	// for the same touches.
 	const mainCardTour =
-		showMainCardOnboarding && mainOn && !showOnboarding && !showSessionListOnboarding;
+		showMainCardOnboarding &&
+		mainOn &&
+		!showOnboarding &&
+		!showSessionListOnboarding &&
+		!mainChatTour;
+	const [sessionModalRequest, setSessionModalRequest] = useState(0);
+	const [sessionModalOpen, setSessionModalOpen] = useState(false);
 
 	// Keyboard control for onboarding. The layout registers it - a tablet's is
 	// FloatingKeyboard, a phone's is the InputBar inside the pane - so which one
@@ -256,6 +272,13 @@ export function App() {
 	// Composite `peerId:id` key of the active session (utils/sessionKey.ts) —
 	// session ids alone collide across peers.
 	const [activeSessionKey, setActiveSessionKey] = useState<string | null>(null);
+	// The main in front is a chat that has not appeared yet: a new main's agent
+	// takes some seconds to start, and until then its pane is a bare terminal.
+	const mainInFront = openSessions.some(
+		(s) => s.main && sessionKeyOf(s) === activeSessionKey,
+	);
+	const terminalTour =
+		showOnboarding && firstScreenSettled && !mainChatOnScreen && !mainInFront;
 	const [pendingNotificationTarget, setPendingNotificationTarget] =
 		useState<NotificationTarget | null>(null);
 	const notificationRequestIdRef = useRef(0);
@@ -266,6 +289,11 @@ export function App() {
 	} | null>(null);
 
 	const [isLoading, setIsLoading] = useState(true);
+	useEffect(() => {
+		if (isLoading || firstScreenSettled) return;
+		const timer = setTimeout(() => setFirstScreenSettled(true), 1500);
+		return () => clearTimeout(timer);
+	}, [isLoading, firstScreenSettled]);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [retryCount, setRetryCount] = useState(0);
 	const [showSessionList, setShowSessionList] = useState(false);
@@ -290,6 +318,15 @@ export function App() {
 	// Both tablet and mobile need keyboard control during onboarding
 	const onboardingStepAction =
 		deviceType === "desktop" ? undefined : handleKeyboardStepAction;
+
+	const mainChatStepAction = useCallback(
+		(action: string) => {
+			if (action !== "open-session-list") return;
+			if (deviceType === "mobile") setShowSessionList(true);
+			else setSessionModalRequest((n) => n + 1);
+		},
+		[deviceType],
+	);
 
 	// Update device type on resize. checkDeviceType is a stable module-level
 	// function, so the listener is registered once for the component's life.
@@ -853,6 +890,8 @@ export function App() {
 				onCloseSessionList={handleBackFromList}
 				sessionListOpen={showSessionList}
 				paneFocusRequest={paneFocusRequest}
+				sessionModalRequest={sessionModalRequest}
+				onSessionModalChange={setSessionModalOpen}
 			/>
 
 			{sessionListOverlay}
@@ -861,11 +900,21 @@ export function App() {
 
 			<SpacesOverlay />
 
-			{showOnboarding && (
+			{terminalTour && !sessionModalOpen && (
 				<Onboarding
 					onComplete={completeOnboarding}
 					onStepAction={onboardingStepAction}
 				/>
+			)}
+			{mainChatTour && !(deviceType === "mobile" ? showSessionList : sessionModalOpen) && (
+				<Onboarding
+					type="mainChat"
+					onComplete={completeMainChatOnboarding}
+					onStepAction={mainChatStepAction}
+				/>
+			)}
+			{showSessionListOnboarding && deviceType !== "mobile" && sessionModalOpen && (
+				<Onboarding type="sessionList" onComplete={completeSessionListOnboarding} />
 			)}
 			{mainCardTour && deviceType !== "mobile" && (
 				<Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />

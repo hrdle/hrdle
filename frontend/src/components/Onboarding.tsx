@@ -8,6 +8,7 @@ const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed"
 // Its own key: the main arrives switched on with an update, for people who
 // finished the rest of the tutorial long ago.
 const ONBOARDING_MAIN_CARD_KEY = storageKey("onboarding-main-card-completed");
+const ONBOARDING_MAIN_CHAT_KEY = storageKey("onboarding-main-chat-completed");
 
 interface SpotlightStep {
 	// CSS selector for the target element
@@ -19,6 +20,8 @@ interface SpotlightStep {
 	position: "top" | "bottom" | "left" | "right";
 	// Action to execute before showing this step (e.g., 'open-keyboard')
 	beforeAction?: string;
+	/** On the last step: what its button does as the tour ends, and its label. */
+	finalAction?: { action: string; labelKey: string };
 }
 
 // Main screen steps (terminal view)
@@ -77,6 +80,12 @@ const mainSteps: SpotlightStep[] = [
 // Session list screen steps
 const sessionListSteps: SpotlightStep[] = [
 	{
+		target: '[data-onboarding="main-card"]',
+		titleKey: "onboarding.mainCardTitle",
+		descriptionKey: "onboarding.mainCardDescription",
+		position: "bottom",
+	},
+	{
 		target: '[data-onboarding="session-item"]',
 		titleKey: "onboarding.sessionItemTitle",
 		descriptionKey: "onboarding.sessionItemDescription",
@@ -111,11 +120,44 @@ const mainCardSteps: SpotlightStep[] = [
 	},
 ];
 
-const STEPS = { main: null, sessionList: sessionListSteps, mainCard: mainCardSteps } as const;
+/**
+ * A first visit lands on the main's chat. The tour says what the main and its
+ * spaces are, and ends by opening the workspace list, where the list's own
+ * tour takes over: without that, nothing on the chat leads there.
+ */
+const mainChatSteps: SpotlightStep[] = [
+	{
+		target: '[data-onboarding="main-chat"]',
+		titleKey: "onboarding.mainChatTitle",
+		descriptionKey: "onboarding.mainChatDescription",
+		position: "bottom",
+	},
+	{
+		target: '[data-onboarding="spaces"]',
+		titleKey: "onboarding.spacesTitle",
+		descriptionKey: "onboarding.spacesDescription",
+		position: "right",
+	},
+	{
+		target: '[data-onboarding="session-list"]',
+		titleKey: "onboarding.workspaceListTitle",
+		descriptionKey: "onboarding.workspaceListDescription",
+		position: "bottom",
+		finalAction: { action: "open-session-list", labelKey: "onboarding.openList" },
+	},
+];
+
+const STEPS = {
+	main: null,
+	sessionList: sessionListSteps,
+	mainCard: mainCardSteps,
+	mainChat: mainChatSteps,
+} as const;
 const COMPLETED_KEY = {
 	main: ONBOARDING_KEY,
 	sessionList: ONBOARDING_SESSIONLIST_KEY,
 	mainCard: ONBOARDING_MAIN_CARD_KEY,
+	mainChat: ONBOARDING_MAIN_CHAT_KEY,
 } as const;
 
 interface SpotlightRect {
@@ -125,7 +167,7 @@ interface SpotlightRect {
 	height: number;
 }
 
-type OnboardingType = "main" | "sessionList" | "mainCard";
+type OnboardingType = "main" | "sessionList" | "mainCard" | "mainChat";
 
 interface OnboardingProps {
 	onComplete: () => void;
@@ -289,6 +331,7 @@ export function Onboarding({
 			setCurrentStep(currentStep + 1);
 		} else {
 			handleComplete();
+			if (step.finalAction) onStepAction?.(step.finalAction.action);
 		}
 	};
 
@@ -484,7 +527,9 @@ export function Onboarding({
 						onClick={handleNext}
 						className="flex-1 py-2 bg-blue-600 hover:bg-blue-500 text-th-text rounded-md text-sm font-medium transition-colors"
 					>
-						{isLastStep ? t("onboarding.start") : t("onboarding.next")}
+						{isLastStep
+							? t(step.finalAction?.labelKey ?? "onboarding.start")
+							: t("onboarding.next")}
 					</button>
 				</div>
 			</div>
@@ -521,8 +566,20 @@ export function useOnboarding() {
 		setShowOnboarding(false);
 	}, []);
 
+	const [showMainChatOnboarding, setShowMainChatOnboarding] = useState(
+		() => !skipParam && !localStorage.getItem(ONBOARDING_MAIN_CHAT_KEY),
+	);
+
+	// The list's tour shows the main's card as its first step, so finishing it
+	// is finishing that card's tour too.
 	const completeSessionListOnboarding = useCallback(() => {
+		localStorage.setItem(ONBOARDING_MAIN_CARD_KEY, "true");
 		setShowSessionListOnboarding(false);
+		setShowMainCardOnboarding(false);
+	}, []);
+
+	const completeMainChatOnboarding = useCallback(() => {
+		setShowMainChatOnboarding(false);
 	}, []);
 
 	const completeMainCardOnboarding = useCallback(() => {
@@ -533,6 +590,8 @@ export function useOnboarding() {
 		localStorage.removeItem(ONBOARDING_KEY);
 		localStorage.removeItem(ONBOARDING_SESSIONLIST_KEY);
 		localStorage.removeItem(ONBOARDING_MAIN_CARD_KEY);
+		localStorage.removeItem(ONBOARDING_MAIN_CHAT_KEY);
+		setShowMainChatOnboarding(true);
 		setShowOnboarding(true);
 		setShowSessionListOnboarding(true);
 		setShowMainCardOnboarding(true);
@@ -545,6 +604,8 @@ export function useOnboarding() {
 		completeSessionListOnboarding,
 		showMainCardOnboarding,
 		completeMainCardOnboarding,
+		showMainChatOnboarding,
+		completeMainChatOnboarding,
 		resetOnboarding,
 	};
 }
