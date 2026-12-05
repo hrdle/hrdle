@@ -15,28 +15,19 @@
     "imageObject": []
   },
   "expanded": {
-    "containerTotalNum": 4,
+    "containerTotalNum": 3,
     "textObject": [
       {
         "containerID": 1,
-        "containerName": "groups",
+        "containerName": "expanded",
         "xPosition": 24,
         "yPosition": 4,
         "width": 528,
-        "height": 140,
+        "height": 224,
         "content": ""
       },
       {
         "containerID": 2,
-        "containerName": "mainWide",
-        "xPosition": 24,
-        "yPosition": 148,
-        "width": 528,
-        "height": 84,
-        "content": ""
-      },
-      {
-        "containerID": 3,
         "containerName": "usage",
         "xPosition": 24,
         "yPosition": 236,
@@ -45,7 +36,7 @@
         "content": ""
       },
       {
-        "containerID": 4,
+        "containerID": 3,
         "containerName": "clock",
         "xPosition": 380,
         "yPosition": 236,

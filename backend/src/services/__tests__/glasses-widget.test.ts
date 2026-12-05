@@ -137,3 +137,23 @@ describe('the clock', () => {
     expect(data.clock).toBe('12/5(土) 18:04');
   });
 });
+
+describe('the expanded view', () => {
+  test('the groups come first and the main takes the lines left', () => {
+    const data = composeGlassesWidget(
+      [
+        ws('m', 'main', { main: true, mainReply: { text: 'あ'.repeat(300) } }),
+        ws('w', 'build', { indicatorState: 'processing' }),
+      ],
+      null,
+      label,
+    );
+    const lines = data.expanded.split('\n');
+    expect(lines[0]).toBe('widget.groupWorking build');
+    expect(lines[1].startsWith('widget.main あ')).toBe(true);
+    // Seven 50-unit lines of Japanese is past the 512-byte cap, so the cap is
+    // what ends it.
+    expect(lines[1].endsWith('…')).toBe(true);
+    expect(new TextEncoder().encode(data.expanded).length).toBeLessThanOrEqual(512);
+  });
+});
