@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.278] - 2026-12-05
+
+### Changed
+- The Even AI agent logs the headers of each request (never the token), to
+  find out whether the Even app says if you spoke on the glasses or typed on
+  the phone.
+
 ## [0.3.277] - 2026-12-05
 
 ### Fixed
