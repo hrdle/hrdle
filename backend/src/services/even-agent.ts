@@ -126,6 +126,12 @@ export async function evenAgentToken(): Promise<string> {
   } catch {
     // Missing or unreadable: issue one.
   }
+  return rotateEvenAgentToken();
+}
+
+/** A new token; the old one stops working at once. */
+export async function rotateEvenAgentToken(): Promise<string> {
+  const path = join(await ensureDataDir(), TOKEN_FILE);
   const token = randomBytes(24).toString('base64url');
   await atomicWriteFile(path, `${JSON.stringify({ token }, null, 2)}\n`, 0o600);
   return token;

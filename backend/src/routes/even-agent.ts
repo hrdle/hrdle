@@ -13,6 +13,7 @@ import {
   askMain,
   createDeduper,
   evenAgentToken,
+  rotateEvenAgentToken,
   latestUtterance,
   tokenMatches,
 } from '../services/even-agent';
@@ -148,3 +149,15 @@ async function handle(c: import('hono').Context) {
 evenAgent.post('/chat/completions', handle);
 evenAgent.post('/v1/chat/completions', handle);
 evenAgent.post('/', handle);
+
+// The settings screen's copy of what to type into the Even app. Behind the
+// password like the rest of the API (index.ts), unlike the chat route.
+evenAgent.get('/config', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  return c.json({ token: await evenAgentToken() });
+});
+
+evenAgent.post('/token/rotate', async (c) => {
+  c.header('Cache-Control', 'no-store');
+  return c.json({ token: await rotateEvenAgentToken() });
+});

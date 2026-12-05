@@ -6,6 +6,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { storageKey } from "../../utils/app-storage";
 import { nukeClientCache } from "../../utils/nuke-cache";
+import { EvenAgentSection } from "./EvenAgentSection";
 import { MainSection } from "./MainSection";
 import { Group, Row } from "./parts";
 
@@ -112,6 +113,7 @@ function SettingsContent() {
 	return (
 		<div className="mx-auto max-w-lg space-y-6 px-4 py-5">
 			<MainSection />
+			<EvenAgentSection />
 
 			<Group title={t("settings.appearance")}>
 				<Row label={t("settings.theme")}>
