@@ -32,7 +32,7 @@ interface Entry {
  * Markdown read as a sentence. A card's HTML and a code listing are things to
  * look at in the chat, not words for a preview, so a fenced block goes whole.
  */
-export function replyPreview(markdown: string): string {
+export function replyPreview(markdown: string, maxChars: number = MAX_CHARS): string {
   const plain = withoutFences(markdown)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -42,7 +42,7 @@ export function replyPreview(markdown: string): string {
     .replace(/\|/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  return plain.length > MAX_CHARS ? `${plain.slice(0, MAX_CHARS - 1)}…` : plain;
+  return plain.length > maxChars ? `${plain.slice(0, maxChars - 1)}…` : plain;
 }
 
 /**
@@ -73,7 +73,11 @@ function textOf(content: unknown): string {
     .join('\n');
 }
 
-export async function claudeLastReply(sessionId: string, projectsDir?: string): Promise<MainReply | undefined> {
+export async function claudeLastReply(
+  sessionId: string,
+  projectsDir?: string,
+  maxChars?: number,
+): Promise<MainReply | undefined> {
   const path = await locateSessionFile(sessionId, projectsDir);
   if (!path) return undefined;
   const lines = (await readLastLines(path, TAIL_LINES)).split('\n');
@@ -87,7 +91,7 @@ export async function claudeLastReply(sessionId: string, projectsDir?: string): 
       continue;
     }
     if (entry.type !== 'assistant') continue;
-    const text = replyPreview(textOf(entry.message?.content));
+    const text = replyPreview(textOf(entry.message?.content), maxChars);
     if (text) return { text, at: entry.timestamp };
   }
   return undefined;

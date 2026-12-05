@@ -150,6 +150,12 @@ const translations: Record<string, Translations> = {
       usage: "Claude 5h {{fiveHour}}% · week {{sevenDay}}%",
       weekdays: "Sun,Mon,Tue,Wed,Thu,Fri,Sat",
       clock: "{{weekday}} {{month}}/{{day}} {{time}}"
+    },
+    evenAgent: {
+      noMain: "The main is not running. Turn it on in Hrdle's settings.",
+      blocked: "The main is waiting for an answer on its screen. Answer it in Hrdle first.",
+      failed: "Could not reach the main.",
+      stillWorking: "Still working on it. The answer will be in the main's chat in Hrdle."
     }
   },
   ja: {
@@ -293,6 +299,12 @@ const translations: Record<string, Translations> = {
       usage: "Claude 5h {{fiveHour}}% · 週 {{sevenDay}}%",
       weekdays: "日,月,火,水,木,金,土",
       clock: "{{month}}/{{day}}({{weekday}}) {{time}}"
+    },
+    evenAgent: {
+      noMain: "メインが動いていません。Hrdle の設定でオンにしてください。",
+      blocked: "メインが画面の質問への答えを待っています。先に Hrdle で答えてください。",
+      failed: "メインに届けられませんでした。",
+      stillWorking: "まだ作業中です。答えは Hrdle のメインのチャットに出ます。"
     }
   }
 };

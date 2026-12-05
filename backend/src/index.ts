@@ -23,6 +23,7 @@ import { spaces, spacesOnAppPort } from './routes/spaces';
 import { SPACE_PORT_OFFSET, setSpaceOrigin } from './services/spaces/space-auth';
 import { loadTemplate, setMainServerUrl, startTemplateUpdates } from './services/main-folder';
 import { glasses } from './routes/glasses';
+import { evenAgent } from './routes/even-agent';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
 import { muxOpen, muxMessage, muxClose } from './routes/terminal-mux';
@@ -249,6 +250,9 @@ app.route('/api/main', main);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
+// Its own bearer token, checked in the route: the password middleware does
+// not cover it.
+app.route('/api/even-agent', evenAgent);
 
 // Static files handling
 const staticRoot = process.env.STATIC_ROOT || '../frontend/dist';
