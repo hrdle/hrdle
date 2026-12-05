@@ -23,8 +23,6 @@ export interface HermesLiveSession {
 export interface HermesTurnEnd {
   sessionId: string;
   cwd?: string;
-  /** Tool names called during the turn, for the kind of work it was. */
-  tools: string[];
   /** The text of the row that ended it. */
   text: string;
   /**
@@ -55,39 +53,23 @@ interface Row {
   display_kind?: string | null;
 }
 
-function toolNames(raw: string | null): string[] {
-  if (!raw) return [];
-  try {
-    const calls = JSON.parse(raw) as Array<{ function?: { name?: unknown } }>;
-    return Array.isArray(calls)
-      ? calls.map((c) => c?.function?.name).filter((n): n is string => typeof n === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-}
-
 /** Rows after `lastId`, and the turn they end, if one ends among them. */
 export function turnEndIn(
   rows: Row[],
   startedInternal = false,
-): { lastId: number; internal: boolean; end?: { tools: string[]; text: string; internal: boolean } } {
+): { lastId: number; internal: boolean; end?: { text: string; internal: boolean } } {
   let lastId = 0;
-  let tools: string[] = [];
   let internal = startedInternal;
-  let end: { tools: string[]; text: string; internal: boolean } | undefined;
+  let end: { text: string; internal: boolean } | undefined;
   for (const row of rows) {
     lastId = Math.max(lastId, row.id);
     if (row.role === 'user') {
-      tools = [];
       // A mid-turn message (`steer`) joins the turn it arrives in.
       if (row.display_kind !== 'steer') internal = !!row.display_kind;
     }
     if (row.role !== 'assistant') continue;
-    for (const name of toolNames(row.tool_calls)) if (!tools.includes(name)) tools.push(name);
     if (row.finish_reason === 'stop') {
-      end = { tools, text: row.content ?? '', internal };
-      tools = [];
+      end = { text: row.content ?? '', internal };
     }
   }
   return { lastId, internal, end };

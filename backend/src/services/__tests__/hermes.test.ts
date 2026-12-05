@@ -213,7 +213,7 @@ describe('getConversation attaches Hermes image notes', () => {
 });
 
 describe('turnEndIn', () => {
-  test('reports the turn a stop row ends, with the tools called on the way', () => {
+  test('reports the turn a stop row ends, past the tool calls on the way', () => {
     const calls = JSON.stringify([{ function: { name: 'write_file' } }]);
     const result = turnEndIn([
       { id: 7, role: 'user', content: 'go', tool_calls: null, finish_reason: null },
@@ -221,7 +221,7 @@ describe('turnEndIn', () => {
       { id: 9, role: 'tool', content: 'ok', tool_calls: null, finish_reason: null },
       { id: 10, role: 'assistant', content: 'done', tool_calls: null, finish_reason: 'stop' },
     ]);
-    expect(result).toEqual({ lastId: 10, internal: false, end: { tools: ['write_file'], text: 'done', internal: false } });
+    expect(result).toEqual({ lastId: 10, internal: false, end: { text: 'done', internal: false } });
   });
 
   test('a turn Hermes began itself is marked, and a mid-turn message does not change that', () => {
@@ -230,7 +230,7 @@ describe('turnEndIn', () => {
       { id: 2, role: 'user', content: 'and also', tool_calls: null, finish_reason: null, display_kind: 'steer' },
       { id: 3, role: 'assistant', content: 'noted', tool_calls: null, finish_reason: 'stop' },
     ]);
-    expect(result.end).toEqual({ tools: [], text: 'noted', internal: true });
+    expect(result.end).toEqual({ text: 'noted', internal: true });
     // A turn that carries over from an earlier read keeps what it was begun as.
     expect(turnEndIn([{ id: 4, role: 'assistant', content: 'x', tool_calls: null, finish_reason: 'stop' }], true).end?.internal).toBe(true);
     expect(turnEndIn([{ id: 5, role: 'user', content: 'hi', tool_calls: null, finish_reason: null }], true).internal).toBe(false);
