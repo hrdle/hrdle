@@ -15,12 +15,13 @@ import {
 	Wrench,
 	X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { SpaceSummary, SpacesResponse } from "../../../../shared/types";
 import { refreshMainSettings, useMainSettings } from "../../hooks/useMainSettings";
 import { API_BASE, authFetch } from "../../services/api";
 import { formatRelativeTime } from "../../utils/format";
+import { createLayerHistory, type LayerHistory } from "../../utils/layer-history";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
 import { OPEN_SPACES_EVENT, type OpenSpacesDetail, requestOpenSpaces } from "../../utils/spaces";
 
@@ -516,6 +517,31 @@ export function SpacesOverlay() {
 			live = false;
 		};
 	}, [current]);
+
+	const layersRef = useRef<LayerHistory | null>(null);
+	layersRef.current ??= createLayerHistory(() =>
+		window.history.pushState({ spaces: true }, "", window.location.href),
+	);
+	const openRef = useRef({ drawer, current });
+	openRef.current = { drawer, current };
+
+	useEffect(() => {
+		layersRef.current?.sync((drawer ? 1 : 0) + (current ? 1 : 0));
+	}, [drawer, current]);
+
+	// Capture phase, and registered once with the app, so it runs before the
+	// layout's handler and any file viewer's (registered when one opens),
+	// which would otherwise act on the screen under the layer.
+	useEffect(() => {
+		const onPop = (e: PopStateEvent) => {
+			if (!layersRef.current?.pop()) return;
+			e.stopImmediatePropagation();
+			if (openRef.current.current) setCurrent(null);
+			else setDrawer(false);
+		};
+		window.addEventListener("popstate", onPop, true);
+		return () => window.removeEventListener("popstate", onPop, true);
+	}, []);
 
 	useEffect(() => {
 		if (!drawer && !current) return;
