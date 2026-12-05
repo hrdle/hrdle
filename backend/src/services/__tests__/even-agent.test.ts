@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ExtendedSessionResponse } from '../../../../shared/types';
-import { type AskDeps, askMain, createDeduper, latestUtterance, tokenMatches } from '../even-agent';
+import { type AskDeps, askMain, createDeduper, createSingleFlight, latestUtterance, tokenMatches } from '../even-agent';
 
 function mainWith(state: string, agentSessionId = 'conv-1'): ExtendedSessionResponse[] {
   return [
@@ -107,5 +107,36 @@ describe('tokenMatches', () => {
     expect(tokenMatches('abc', 'abc')).toBe(true);
     expect(tokenMatches('abd', 'abc')).toBe(false);
     expect(tokenMatches(undefined, 'abc')).toBe(false);
+  });
+});
+
+describe('guards', () => {
+  test('a reply with no timestamp is never taken as the answer', async () => {
+    const { deps } = fakeDeps({ states: ['idle', 'completed'], replies: [old, { text: 'whose?' } as never] });
+    expect(await askMain('hello', deps, 5000)).toEqual({ kind: 'still-working' });
+  });
+
+  test('a cancelled request stops polling', async () => {
+    const { deps } = fakeDeps({ states: ['idle', 'processing'], replies: [old] });
+    let polls = 0;
+    const list = deps.listSessions;
+    deps.listSessions = async () => {
+      polls += 1;
+      return list();
+    };
+    const controller = new AbortController();
+    controller.abort();
+    expect(await askMain('hello', deps, 280_000, controller.signal)).toEqual({ kind: 'still-working' });
+    expect(polls).toBe(1);
+  });
+
+  test('a second ask while one is in flight is refused, not queued', async () => {
+    const single = createSingleFlight();
+    let release: () => void = () => {};
+    const first = single(() => new Promise((r) => (release = () => r({ kind: 'answer', text: 'a' }))));
+    expect(await single(async () => ({ kind: 'answer', text: 'b' }))).toEqual({ kind: 'busy' });
+    release();
+    expect(await first).toEqual({ kind: 'answer', text: 'a' });
+    expect(await single(async () => ({ kind: 'answer', text: 'c' }))).toEqual({ kind: 'answer', text: 'c' });
   });
 });

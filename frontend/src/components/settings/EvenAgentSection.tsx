@@ -12,6 +12,7 @@ import { Group } from "./parts";
 export function EvenAgentSection() {
 	const { t } = useTranslation();
 	const [token, setToken] = useState<string | null>(null);
+	const [mainEnabled, setMainEnabled] = useState(true);
 	const [shown, setShown] = useState(false);
 	const [confirmRotate, setConfirmRotate] = useState(false);
 	const [error, setError] = useState(false);
@@ -20,8 +21,10 @@ export function EvenAgentSection() {
 		let cancelled = false;
 		authFetch(`${API_BASE}/api/even-agent/config`)
 			.then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-			.then((body: { token?: string }) => {
-				if (!cancelled && body.token) setToken(body.token);
+			.then((body: { token?: string; mainEnabled?: boolean }) => {
+				if (cancelled) return;
+				if (body.token) setToken(body.token);
+				setMainEnabled(body.mainEnabled !== false);
 			})
 			.catch(() => {
 				if (!cancelled) setError(true);
@@ -48,6 +51,15 @@ export function EvenAgentSection() {
 	};
 
 	if (error && !token) return null;
+
+	// The agent is answered by the main; with it off there is nothing to set up.
+	if (!mainEnabled) {
+		return (
+			<Group title={t("evenAgent.section")}>
+				<p className="px-4 py-3 text-xs text-th-text-muted">{t("evenAgent.needsMain")}</p>
+			</Group>
+		);
+	}
 
 	return (
 		<Group title={t("evenAgent.section")}>

@@ -6,24 +6,31 @@
  */
 
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { HerdrRpcError } from '../services/herdr-client';
 import {
   ANSWER_MAX_CHARS,
   type AskOutcome,
   askMain,
   createDeduper,
+  createSingleFlight,
   evenAgentToken,
   rotateEvenAgentToken,
   latestUtterance,
   tokenMatches,
 } from '../services/even-agent';
 import { claudeLastReply } from '../services/main-reply';
+import { loadMainSettings, mainAvailable } from '../services/main-settings';
 import { buildSessionsList, herdrService } from '../services/session-list';
 import { tIn } from '../i18n';
 
 export const evenAgent = new Hono();
 
 const dedupe = createDeduper();
+const singleFlight = createSingleFlight();
+
+/** A spoken sentence, with room to spare; anything longer is not one. */
+const MAX_UTTERANCE = 2000;
 
 /**
  * Bytes while the main works. Bun closes a request after `idleTimeout`
@@ -51,6 +58,8 @@ function outcomeText(outcome: AskOutcome, lang: 'ja' | 'en'): string {
       return t('evenAgent.blocked');
     case 'still-working':
       return t('evenAgent.stillWorking');
+    case 'busy':
+      return t('evenAgent.busy');
     default:
       return t('evenAgent.failed');
   }
@@ -77,12 +86,16 @@ async function handle(c: import('hono').Context) {
 
   const text = latestUtterance(body);
   if (!text) return c.json({ error: { message: 'no user message', type: 'invalid_request_error' } }, 400);
+  if (text.length > MAX_UTTERANCE) {
+    return c.json({ error: { message: 'message too long', type: 'invalid_request_error' } }, 413);
+  }
+  const signal = c.req.raw.signal;
   const stream = (body as { stream?: boolean }).stream === true;
   const model = (body as { model?: string }).model ?? 'hrdle-main';
 
   const started = Date.now();
   const result = dedupe(text, () =>
-    askMain(text, {
+    singleFlight(() => askMain(text, {
       listSessions: buildSessionsList,
       prompt: async (sessionId, paneId, prompt) => {
         try {
@@ -95,7 +108,7 @@ async function handle(c: import('hono').Context) {
       lastReply: (id) => claudeLastReply(id, undefined, ANSWER_MAX_CHARS),
       now: Date.now,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-    }).catch((error) => {
+    }, undefined, signal)).catch((error) => {
       console.error(`[even-agent] ask failed: ${error}`);
       return { kind: 'failed' } as AskOutcome;
     }),
@@ -105,24 +118,40 @@ async function handle(c: import('hono').Context) {
   const created = Math.floor(started / 1000);
   const encoder = new TextEncoder();
 
+  // The client can go away mid-wait (the app's own timeout, a dropped
+  // connection); after that every enqueue throws, so each one checks.
+  let closed = false;
+  let keepalive: ReturnType<typeof setInterval> | undefined;
+  const send = (controller: ReadableStreamDefaultController<Uint8Array>, chunk: string) => {
+    if (closed) return;
+    try {
+      controller.enqueue(encoder.encode(chunk));
+    } catch {
+      closed = true;
+      clearInterval(keepalive);
+    }
+  };
+
   const body$ = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const keepalive = setInterval(() => {
-        controller.enqueue(encoder.encode(stream ? ': waiting\n\n' : ' '));
-      }, KEEPALIVE_MS);
+      keepalive = setInterval(() => send(controller, stream ? ': waiting\n\n' : ' '), KEEPALIVE_MS);
       const outcome = await result;
       clearInterval(keepalive);
+      if (closed) {
+        console.log(`[even-agent] ${outcome.kind}, but the client had gone`);
+        return;
+      }
       const content = outcomeText(outcome, replyLanguage(text));
       console.log(`[even-agent] ${outcome.kind} after ${Math.round((Date.now() - started) / 1000)}s`);
       if (stream) {
         const chunk = (delta: object, finish: string | null) =>
           `data: ${JSON.stringify({ id, object: 'chat.completion.chunk', created, model, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
-        controller.enqueue(encoder.encode(chunk({ role: 'assistant', content }, null)));
-        controller.enqueue(encoder.encode(chunk({}, 'stop')));
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+        send(controller, chunk({ role: 'assistant', content }, null));
+        send(controller, chunk({}, 'stop'));
+        send(controller, 'data: [DONE]\n\n');
       } else {
-        controller.enqueue(
-          encoder.encode(
+        send(
+          controller,
             JSON.stringify({
               id,
               object: 'chat.completion',
@@ -131,10 +160,19 @@ async function handle(c: import('hono').Context) {
               choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
               usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 },
             }),
-          ),
         );
       }
-      controller.close();
+      if (!closed) {
+        try {
+          controller.close();
+        } catch {
+          // Already gone.
+        }
+      }
+    },
+    cancel() {
+      closed = true;
+      clearInterval(keepalive);
     },
   });
 
@@ -146,15 +184,21 @@ async function handle(c: import('hono').Context) {
   });
 }
 
-evenAgent.post('/chat/completions', handle);
-evenAgent.post('/v1/chat/completions', handle);
-evenAgent.post('/', handle);
+// A chat request is a sentence or two; this stops a token holder from
+// sending gigabytes before the length check ever runs.
+const limit = bodyLimit({ maxSize: 64 * 1024 });
+evenAgent.post('/chat/completions', limit, handle);
+evenAgent.post('/v1/chat/completions', limit, handle);
+evenAgent.post('/', limit, handle);
 
 // The settings screen's copy of what to type into the Even app. Behind the
 // password like the rest of the API (index.ts), unlike the chat route.
 evenAgent.get('/config', async (c) => {
   c.header('Cache-Control', 'no-store');
-  return c.json({ token: await evenAgentToken() });
+  // Without the main nothing answers, so a screen offering the token would
+  // set up something that can only reply "not running".
+  const mainEnabled = mainAvailable() && (await loadMainSettings()).enabled;
+  return c.json({ token: await evenAgentToken(), mainEnabled });
 });
 
 evenAgent.post('/token/rotate', async (c) => {
