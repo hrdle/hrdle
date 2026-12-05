@@ -28,6 +28,11 @@ export function getSessions(): Promise<SessionsResponse> {
   return fetchJson('/api/sessions')
 }
 
+/** The dashboard widget's lines, as the Even app would fetch them through the relay. */
+export function getWidget(lang: string): Promise<Record<string, string>> {
+  return fetchJson(`/api/glasses/widget?lang=${encodeURIComponent(lang)}`)
+}
+
 export function getDashboard(): Promise<DashboardResponse> {
   return fetchJson('/api/dashboard')
 }

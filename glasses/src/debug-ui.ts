@@ -314,7 +314,7 @@ export function startDebugUI(): void {
           ${settingsPanelHtml()}
 
           <h2>Replay recording</h2>
-          <p class="hint">The recording player is its own page now — the controls sit under the screen there. <a id="rp-open" href="?player">Open the player</a></p>
+          <p class="hint">The recording player is its own page now — the controls sit under the screen there. <a id="rp-open" href="?player">Open the player</a> · <a id="widget-open" href="?widget">Widget emulator</a></p>
 
           <h2>Background</h2>
           <div class="bg-row">
@@ -1314,6 +1314,8 @@ export function startDebugUI(): void {
   // whatever `?hub=` this window was opened with.
   const rpOpen = document.getElementById('rp-open') as HTMLAnchorElement
   rpOpen.href = hubUrl ? `?player&hub=${encodeURIComponent(hubUrl)}` : '?player'
+  const widgetOpen = document.querySelector<HTMLAnchorElement>('#widget-open')
+  if (widgetOpen) widgetOpen.href = hubUrl ? `?widget&hub=${encodeURIComponent(hubUrl)}` : '?widget'
 
   setInterval(() => renderDiag(controller.state), 500)
 

@@ -1014,8 +1014,17 @@ The simulator:
 ```
 https://<host>:5924/glasses          # served by production
 https://<host>:5924/glasses?player   # screen-mirror recording replay player
+https://<host>:5924/glasses?widget   # dashboard widget emulator (Card and Expanded)
 bun run --filter glasses dev         # vite dev -> :8391
 ```
+
+The widget emulator draws both views from `glasses/widget/layout.json` and the
+manifest's `responseMap` / `bindings`, filled from the server's live endpoint, the
+manifest sample, or JSON edited on the page, and reports each container's clipped
+lines and bytes against the 512 cap. The official simulator cannot show a widget
+at all. Its wrapping is the panel's (`splitLines`) at the widget's 28px line, a
+reading of the documented rules rather than the Even app's renderer, so the
+device still has the last word.
 
 The replay player is its own page on purpose — its first version lived in the
 simulator's side panel, a whole screen away from the panel it was driving. It
