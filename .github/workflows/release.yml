@@ -83,6 +83,15 @@ jobs:
         working-directory: dist
         run: sha256sum hrdle-linux-x64 hrdle-macos-arm64 > SHA256SUMS
 
+      # GitHub marks whatever was published last as latest, and install.sh
+      # installs latest: a patch to an older release line, published after a
+      # newer line, would put new installs back on the old one.
+      - name: Decide whether this release is the latest
+        id: latest
+        run: |
+          newest=$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | sort -V | tail -1)
+          if [ "$newest" = "$GITHUB_REF_NAME" ]; then echo "make_latest=true"; else echo "make_latest=false"; fi >> "$GITHUB_OUTPUT"
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -91,3 +100,4 @@ jobs:
             dist/hrdle-macos-arm64
             dist/SHA256SUMS
           generate_release_notes: true
+          make_latest: ${{ steps.latest.outputs.make_latest }}

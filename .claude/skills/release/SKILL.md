@@ -75,6 +75,10 @@ description: Run the Hrdle release procedure - version bump, release PR, tag pus
   for a release that cannot be taken unattended (something to install first, a
   change in what the server runs on). Keep a patch release for everything else,
   or no install gets it
+- The old line can still take a patch after a new line is out: tag it from a
+  branch cut at the old line's last tag (`v0.3.290` after `v0.4.0`). The timer
+  on old-line installs picks it up, and the release is not marked latest, so
+  new installs keep getting the new line
 - Keep the release notes short and factual
 
 ## Release Notes Format

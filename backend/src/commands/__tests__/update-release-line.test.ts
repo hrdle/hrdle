@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isAutoUpdatable } from '../update';
+import { isAutoUpdatable, pickReleases } from '../update';
 
 describe('isAutoUpdatable', () => {
   test('a newer release on the same line is taken by the timer', () => {
@@ -16,5 +16,32 @@ describe('isAutoUpdatable', () => {
   test('nothing newer is nothing to take', () => {
     expect(isAutoUpdatable('0.3.286', '0.3.286')).toBe(false);
     expect(isAutoUpdatable('0.3.285', '0.3.286')).toBe(false);
+  });
+});
+
+describe('pickReleases', () => {
+  const tags = (...names: string[]) => names.map((tag_name) => ({ tag_name }));
+
+  test('a patch to the old line after a new one still reaches the old line', () => {
+    const releases = tags('v0.3.289', 'v0.4.1', 'v0.4.0', 'v0.3.288', 'v0.3.287');
+    const { newest, inLine } = pickReleases(releases, '0.3.287');
+    expect(newest?.tag_name).toBe('v0.4.1');
+    expect(inLine?.tag_name).toBe('v0.3.289');
+  });
+
+  test('picked by version, not by the order GitHub lists them', () => {
+    const { newest, inLine } = pickReleases(tags('v0.3.10', 'v0.3.9', 'v0.3.100'), '0.3.9');
+    expect(newest?.tag_name).toBe('v0.3.100');
+    expect(inLine?.tag_name).toBe('v0.3.100');
+  });
+
+  test('a line with nothing published has no in-line release', () => {
+    const { newest, inLine } = pickReleases(tags('v0.4.0'), '0.3.287');
+    expect(newest?.tag_name).toBe('v0.4.0');
+    expect(inLine).toBeNull();
+  });
+
+  test('no releases is nothing either way', () => {
+    expect(pickReleases([], '0.3.287')).toEqual({ newest: null, inLine: null });
   });
 });
