@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ExtendedSessionResponse } from '../../../../shared/types';
 import { describeHeaders } from '../../routes/even-agent';
-import { type AskDeps, askMain, createDeduper, createSingleFlight, latestUtterance, tokenMatches } from '../even-agent';
+import { type AskDeps, askMain, createDeduper, createSingleFlight, fitForLens, latestUtterance, tokenMatches } from '../even-agent';
 
 function mainWith(state: string, agentSessionId = 'conv-1'): ExtendedSessionResponse[] {
   return [
@@ -149,5 +149,34 @@ describe('describeHeaders', () => {
     );
     expect(line).toBe('user-agent="Dart/3.5" x-evenhub-device-sn="G2-1"');
     expect(line).not.toContain('secret');
+  });
+});
+
+describe('fitForLens', () => {
+  const suffix = '…続きはチャットで';
+
+  test('an answer that fits is untouched, line breaks included', () => {
+    expect(fitForLens('1. 一\n2. 二', 450, suffix)).toBe('1. 一\n2. 二');
+  });
+
+  test('a long answer ends on a whole line, then the suffix, within the limit', () => {
+    const text = Array.from({ length: 50 }, (_, i) => `${i + 1}. ${'あ'.repeat(8)}`).join('\n');
+    const fitted = fitForLens(text, 100, suffix);
+    expect(Array.from(fitted).length).toBeLessThanOrEqual(100);
+    expect(fitted.endsWith(`\n${suffix}`)).toBe(true);
+    const kept = fitted.slice(0, -suffix.length - 1).split('\n');
+    expect(kept.every((line, i) => line === `${i + 1}. ${'あ'.repeat(8)}`)).toBe(true);
+  });
+
+  test('one long line is cut mid-line rather than dropped', () => {
+    const fitted = fitForLens('あ'.repeat(500), 100, suffix);
+    expect(fitted).toBe(`${'あ'.repeat(100 - suffix.length - 1)}\n${suffix}`);
+  });
+
+  test('counts code points, so a surrogate pair is never split', () => {
+    const fitted = fitForLens('😀'.repeat(200), 50, suffix);
+    expect(Array.from(fitted).length).toBe(50);
+    expect(fitted).not.toContain('\uFFFD');
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/.test(fitted)).toBe(false);
   });
 });

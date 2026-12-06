@@ -156,7 +156,8 @@ const translations: Record<string, Translations> = {
       blocked: "The main is waiting for an answer on its screen. Answer it in Hrdle first.",
       failed: "Could not reach the main.",
       stillWorking: "Still working on it. The answer will be in the main's chat in Hrdle.",
-      busy: "The main is still answering the last thing you said. Ask again once it is done."
+      busy: "The main is still answering the last thing you said. Ask again once it is done.",
+      truncated: "… the rest is in {{product}}'s chat"
     }
   },
   ja: {
@@ -306,7 +307,8 @@ const translations: Record<string, Translations> = {
       blocked: "メインが画面の質問への答えを待っています。先に Hrdle で答えてください。",
       failed: "メインに届けられませんでした。",
       stillWorking: "まだ作業中です。答えは Hrdle のメインのチャットに出ます。",
-      busy: "メインはまだ前の話に答えています。終わってからもう一度話しかけてください。"
+      busy: "メインはまだ前の話に答えています。終わってからもう一度話しかけてください。",
+      truncated: "…続きは {{product}} のチャットで"
     }
   }
 };

@@ -16,11 +16,12 @@ import {
   createDeduper,
   createSingleFlight,
   evenAgentToken,
+  fitForLens,
   rotateEvenAgentToken,
   latestUtterance,
   tokenMatches,
 } from '../services/even-agent';
-import { claudeLastReply } from '../services/main-reply';
+import { claudeLastReply, replyPlainText } from '../services/main-reply';
 import { loadMainSettings, mainAvailable } from '../services/main-settings';
 import { buildSessionsList } from '../services/session-list';
 import { backend } from '../services/backend';
@@ -71,7 +72,7 @@ function outcomeText(outcome: AskOutcome, lang: 'ja' | 'en'): string {
   const t = (key: string) => tIn(lang, key);
   switch (outcome.kind) {
     case 'answer':
-      return outcome.text;
+      return fitForLens(outcome.text, ANSWER_MAX_CHARS, t('evenAgent.truncated'));
     case 'no-main':
       return t('evenAgent.noMain');
     case 'blocked':
@@ -126,7 +127,7 @@ async function handle(c: import('hono').Context) {
           throw error;
         }
       },
-      lastReply: (id) => claudeLastReply(id, undefined, ANSWER_MAX_CHARS),
+      lastReply: (id) => claudeLastReply(id, undefined, replyPlainText),
       now: Date.now,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     }, undefined, signal)).catch((error) => {
