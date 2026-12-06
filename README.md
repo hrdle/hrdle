@@ -31,7 +31,7 @@ Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdl
 - **A chat for every agent** — questions and permission prompts become cards you tap. Send text, images and slash commands; stop it mid-turn. Codex is the exception: its prompts stay in the terminal, without cards.
 - **Know who needs you** — sessions grouped into waiting on you, done, working and idle. Notifications reach the phone, or the glasses.
 - **Hands-free on the G2** — read the conversation, answer by voice or ring, get one-line notes from the agent itself. Speech is transcribed on your own server.
-- **On the G2's dashboard, and in Even AI** — a widget shows who is waiting on you and the main's latest reply, without opening the app (Even App 2.5 or later). And Even AI's custom agent can be your main, the Claude Code workspace Hrdle keeps first in the list: ask Even AI, and it answers from your own machine. The URL and token to enter are in Settings and at the end of the glasses setup guide.
+- **On the G2's dashboard, and in Even AI** — a widget shows who is waiting on you and the main's latest reply, without opening the app (Even App 2.5 or later). And Even AI's custom agent can be your main, the Claude Code session Hrdle keeps first in the list: ask Even AI, and it answers from your own machine. The URL and token to enter are in Settings and at the end of the glasses setup guide.
 - **Several machines, one list** — servers on your tailnet are discovered and merged: sessions, history and usage together.
 - **Files, history, usage** — fix a file the agent touched, search and resume past sessions, and see your usage against its limits.
 
@@ -68,8 +68,6 @@ hrdle setup / uninstall  # Register / remove the service
 hrdle update             # Update to the latest release
 hrdle status / restart   # Service status / restart
 hrdle address            # This server's address, for the glasses and a browser
-hrdle send <target> ...  # Type into a pane, on this or another machine
-hrdle peek <target>      # Read a pane
 ```
 
 Run `hrdle --help` for the rest.
