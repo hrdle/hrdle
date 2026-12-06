@@ -199,6 +199,18 @@ describe('RexClient', () => {
     await client.call('server.version');
     expect(seen).toHaveLength(1);
   });
+
+  test('a throwing listener does not stop connection_lost reaching the others', async () => {
+    const { server, client } = setup();
+    const seen: RexEvent[] = [];
+    client.onEvent(() => {
+      throw new Error('listener bug');
+    });
+    client.onEvent((ev) => seen.push(ev));
+    await client.call('server.version');
+    server.dropAll();
+    await until(() => seen.some((e) => e.type === 'connection_lost'));
+  });
 });
 
 describe('unwrapEvent', () => {

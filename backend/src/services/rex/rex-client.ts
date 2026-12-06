@@ -189,14 +189,7 @@ export class RexClient {
         }
         if (msg.type === 'event') {
           const ev = unwrapEvent(msg as Parameters<typeof unwrapEvent>[0]);
-          if (!ev) return;
-          for (const l of this.listeners) {
-            try {
-              l(ev);
-            } catch (err) {
-              console.warn('[rex] event listener failed:', err);
-            }
-          }
+          if (ev) this.emit(ev);
         }
       });
       const fail = (err: unknown) => {
@@ -217,12 +210,24 @@ export class RexClient {
         }
         // A dropped connection loses its event stream: tell listeners so a
         // cached list is rebuilt rather than trusted.
-        for (const l of this.listeners) l({ type: 'connection_lost', payload: {} });
+        this.emit({ type: 'connection_lost', payload: {} });
       };
       ws.on('error', fail);
       ws.on('close', () => fail(new Error('rex connection closed')));
     });
     return this.ready;
+  }
+
+  /** One listener's bug must not keep the event from the others, nor escape
+   *  into the socket's handlers. */
+  private emit(ev: RexEvent): void {
+    for (const l of this.listeners) {
+      try {
+        l(ev);
+      } catch (err) {
+        console.warn('[rex] event listener failed:', err);
+      }
+    }
   }
 }
 
