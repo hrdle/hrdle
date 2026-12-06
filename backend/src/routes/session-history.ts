@@ -252,11 +252,11 @@ sessionHistory.post('/history/resume', async (c) => {
   try {
     // Generate a unique session name based on project
     const projectName = projectPath.split('/').pop() || 'session';
-    const herdrSessions = await backend.listSessions();
+    const listed = await backend.listSessions();
 
     // The conversation is already live in a workspace: that workspace is what
     // was asked for. Resuming it again would put one conversation in two panes.
-    const open = findWorkspaceRunningConversation(herdrSessions, sessionId);
+    const open = findWorkspaceRunningConversation(listed, sessionId);
     if (open) {
       return c.json({
         success: true,
@@ -273,7 +273,7 @@ sessionHistory.post('/history/resume', async (c) => {
       async () => {
         let sessionName = projectName;
         let counter = 1;
-        while (herdrSessions.some(s => s.name === sessionName)) {
+        while (listed.some(s => s.name === sessionName)) {
           sessionName = `${projectName}-${counter++}`;
         }
 

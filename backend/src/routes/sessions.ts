@@ -64,10 +64,10 @@ sessions.post('/', async (c) => {
   }
   const { agent, workingDir, initialPrompt, wait } = parsed.data;
 
-  const herdrSessions = await backend.listSessions();
+  const listed = await backend.listSessions();
   // The label is free text and need not be unique: a session is addressed by
-  // its workspace id, and herdr allows two workspaces the same label.
-  const name = parsed.data.name ?? `session-${herdrSessions.length + 1}`;
+  // its id, and two sessions may share a label.
+  const name = parsed.data.name ?? `session-${listed.length + 1}`;
 
   const cwd = workingDir ? expandHome(workingDir) : undefined;
   if (cwd && !(await isDirectory(cwd))) {
@@ -131,12 +131,12 @@ sessions.post('/', async (c) => {
 // GET /sessions/:id - Get a specific session
 sessions.get('/:id', async (c) => {
   const id = c.req.param('id');
-  const herdrSessions = await backend.listSessions();
+  const listed = await backend.listSessions();
   // By id, then by name - the same two ways every other route accepts, and
   // for the same reason: a name is what a person types and what an
   // older client still holds. An ambiguous name resolves to nothing rather
   // than to whichever workspace happens to sort first.
-  const { session, ambiguous } = findSessionByAddress(herdrSessions, id);
+  const { session, ambiguous } = findSessionByAddress(listed, id);
 
   if (!session) {
     return c.json({ error: ambiguous ? 'Ambiguous session name' : 'Session not found' }, 404);
@@ -192,8 +192,8 @@ sessions.post('/:id/resume', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = ResumeSessionSchema.safeParse(body);
 
-  const herdrSessions = await backend.listSessions();
-  const { session, ambiguous } = findSessionByAddress(herdrSessions, id);
+  const listed = await backend.listSessions();
+  const { session, ambiguous } = findSessionByAddress(listed, id);
   if (!session) {
     return c.json({ error: ambiguous ? 'Ambiguous session name' : 'Session not found' }, 404);
   }
@@ -239,8 +239,8 @@ sessions.put('/:id/theme', async (c) => {
   }
 });
 
-// PUT /sessions/:id/title - Rename the session's herdr workspace. The name
-// lives in herdr (workspace label), not in an hrdle-side store — same rule as
+// PUT /sessions/:id/title - Rename the session. The name lives in the
+// backend (the session's label), not in an hrdle-side store — same rule as
 // the display order. The label is *not* the session id, so a rename
 // changes what it is called and nothing about how it is reached.
 const UpdateTitleSchema = z.object({
@@ -336,8 +336,8 @@ sessions.put('/:id/stt-prompt', async (c) => {
 });
 
 // POST /sessions/:id/move - Move a session to `index` in the display order.
-// The order lives in herdr (workspace order), not in hrdle — so this is a
-// write straight through to herdr rather than to a hrdle-side store.
+// The order lives in the backend (session order), not in hrdle — so this is a
+// write straight through to the backend rather than to a hrdle-side store.
 sessions.post('/:id/move', async (c) => {
   const id = c.req.param('id');
   const body = await c.req.json().catch(() => ({}));

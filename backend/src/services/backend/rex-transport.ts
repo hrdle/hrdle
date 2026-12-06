@@ -63,12 +63,12 @@ async function panesOf(sessionId: string): Promise<TransportPane[]> {
   return out;
 }
 
-function toHerdrLayout(sessionId: string, n: ViewLayout | undefined): ExportedLayoutNode | null {
+function toExportedLayout(sessionId: string, n: ViewLayout | undefined): ExportedLayoutNode | null {
   if (!n) return null;
   if (n.block_id) return { type: 'pane', pane_id: paneRefOf(sessionId, n.block_id) };
   const s = n.split;
-  const first = toHerdrLayout(sessionId, s?.before);
-  const second = toHerdrLayout(sessionId, s?.after);
+  const first = toExportedLayout(sessionId, s?.before);
+  const second = toExportedLayout(sessionId, s?.after);
   if (!first || !second) return first ?? second;
   return { type: 'split', direction: s?.direction === 'vertical' ? 'down' : 'right', ratio: s?.ratio ?? 0.5, first, second };
 }
@@ -203,7 +203,7 @@ export const rexTransport: ControlTransport = {
     const v = await view(p.sessionId).catch(() => null);
     const w = v?.windows?.find((x) => windowBlocks(x).includes(p.blockId));
     const tiled = w?.layers?.find((l) => l.kind === 'tiled') ?? w?.layers?.[0];
-    const root = toHerdrLayout(p.sessionId, tiled?.layout);
+    const root = toExportedLayout(p.sessionId, tiled?.layout);
     if (!w || !root) return null;
     return {
       workspace_id: p.sessionId,

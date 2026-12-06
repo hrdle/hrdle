@@ -65,8 +65,8 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 				hideThroughput={!isLocal}
 				hrdleUpdate={hrdleUpdate}
 				integrations={integrations}
-				allowHerdrApply={isLocal}
-				onHerdrApplied={refetch}
+				allowIntegrationApply={isLocal}
+				onIntegrationsApplied={refetch}
 			/>
 		</Card>
 	);

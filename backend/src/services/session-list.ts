@@ -20,7 +20,7 @@ import { claudeLastReply } from './main-reply';
 import { getIndicatorOverride } from '../routes/notify';
 
 
-/** Drop the workspace-list cache so the next buildSessionsList() re-reads herdr.
+/** Drop the workspace-list cache so the next buildSessionsList() re-reads the backend.
  *  Called after a mutation (e.g. a tab op) that must reflect in the pushed list
  *  immediately rather than after the 2s cache TTL. */
 export function invalidateWorkspacesCache(): void {
@@ -63,7 +63,7 @@ export function liveSessionMatcher(
 }
 
 /**
- * herdr's agent status → Hrdle indicator.
+ * The agent status the backend reports → Hrdle indicator.
  *
  * Verified against Claude 2.x on herdr 0.7.3: `working` while responding,
  * `blocked` while a TUI prompt waits on the user (AskUserQuestion and
@@ -71,7 +71,7 @@ export function liveSessionMatcher(
  * Anything else — `unknown`, or a state a future herdr adds — returns null so
  * the caller falls back instead of showing a confidently wrong indicator.
  */
-export function herdrStatusToIndicator(status?: string): IndicatorState | null {
+export function agentStatusToIndicator(status?: string): IndicatorState | null {
   switch (status) {
     case 'working':
       return 'processing';
@@ -94,9 +94,9 @@ export function sessionIndicatorOf(
   agentStatus: string | undefined,
   hookState: IndicatorState | null,
 ): IndicatorState | undefined {
-  const herdrState = herdrStatusToIndicator(agentStatus);
-  if (agentSupportsConversationMetadata(agent)) return herdrState ?? hookState ?? 'completed';
-  if (threadAgentOf(agent)) return herdrState ?? hookState ?? undefined;
+  const statusState = agentStatusToIndicator(agentStatus);
+  if (agentSupportsConversationMetadata(agent)) return statusState ?? hookState ?? 'completed';
+  if (threadAgentOf(agent)) return statusState ?? hookState ?? undefined;
   return undefined;
 }
 
@@ -159,7 +159,7 @@ export function isUnseen(status?: string): true | undefined {
  * says "finished" — and it then outranked herdr for the next 24 hours.
  * Verified on herdr 0.7.5: a Kimi pane reported `working` through its turn and
  * `done` the moment it ended. An agent with no herdr integration (Grok) has no
- * status to read, so `herdrStatusToIndicator` returns null and hooks still
+ * status to read, so `agentStatusToIndicator` returns null and hooks still
  * carry it.
  */
 export function paneIndicatorState(opts: {
@@ -169,32 +169,32 @@ export function paneIndicatorState(opts: {
   hookState: IndicatorState | null;
 }): IndicatorState {
   if (!opts.paneAgent) return 'idle';
-  const herdrState = herdrStatusToIndicator(opts.paneAgentStatus);
+  const statusState = agentStatusToIndicator(opts.paneAgentStatus);
   if (agentSupportsConversationMetadata(opts.paneAgent)) {
-    return herdrState ?? opts.sessionIndicator;
+    return statusState ?? opts.sessionIndicator;
   }
-  return herdrState ?? opts.hookState ?? 'idle';
+  return statusState ?? opts.hookState ?? 'idle';
 }
 
 const claudeBackground = new ClaudeBackgroundReader((ref) => backend.read(ref, 'visible'), claudeScreenAsks);
 
 /** Re-read a Claude pane's background count now, for the next list built. */
-export function refreshClaudeBackground(herdrPaneId: string): Promise<void> {
-  return claudeBackground.refresh(herdrPaneId);
+export function refreshClaudeBackground(paneRef: string): Promise<void> {
+  return claudeBackground.refresh(paneRef);
 }
 
 /** The full sessions list, shared by the HTTP handler and the WS push. */
 export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
-  const herdrSessions = await backend.listSessions();
+  const listed = await backend.listSessions();
   const sessionMetadata = await getAllSessionMetadata();
-  const mainId = await mainWorkspaceIdIn(herdrSessions);
+  const mainId = await mainWorkspaceIdIn(listed);
 
   // Enrich thread-based agents by the exact native session ids from herdr.
   // A missing integration means no id and therefore no active conversation;
   // never guess from cwd, where multiple sessions are ambiguous.
   const threadsByAgent = new Map<AgentProvider, Map<string, AgentThread>>();
   await Promise.all((Object.entries(threadServices) as [AgentProvider, AgentThreadService][]).map(async ([agentId, service]) => {
-    const sessionIds = threadSessionIdsOf(agentId, herdrSessions);
+    const sessionIds = threadSessionIdsOf(agentId, listed);
     if (sessionIds.length === 0) return;
     threadsByAgent.set(agentId, await service.getThreadsByIds(sessionIds));
   }));
@@ -206,7 +206,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
   const now = Date.now();
   const livePaneKeys = new Set<string>();
   const liveClaudePanes = new Set<string>();
-  const results = await Promise.all(herdrSessions.map(async (s) => {
+  const results = await Promise.all(listed.map(async (s) => {
     let ccSession: Awaited<ReturnType<typeof claudeCodeService.getSessionById>> | undefined;
     const threadAgent = threadAgentOf(s.agent ?? s.currentCommand);
     const agentThread = threadAgent && s.agentSessionId
@@ -238,9 +238,9 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         paneStatus.set(p.paneId, p.agentStatus);
         continue;
       }
-      const herdrPaneId = backend.paneRefIn(s.id, p.paneId);
-      claudeBackground.get(herdrPaneId, now, p.agentStatus);
-      paneStatus.set(p.paneId, statusWithScreen(p.agentStatus, claudeBackground.asking(herdrPaneId, p.agentStatus)));
+      const paneRef = backend.paneRefIn(s.id, p.paneId);
+      claudeBackground.get(paneRef, now, p.agentStatus);
+      paneStatus.set(p.paneId, statusWithScreen(p.agentStatus, claudeBackground.asking(paneRef, p.agentStatus)));
     }
     const askedOnScreen = (s.panes ?? []).some(
       (p) => paneStatus.get(p.paneId) === 'blocked' && p.agentStatus !== 'blocked',
@@ -250,7 +250,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     const hookResult = conversationSessionId ? getIndicatorOverride(conversationSessionId) : null;
     const hookState = hookResult?.state ?? null;
     const hookToolName = hookResult?.toolName;
-    const indicatorState: IndicatorState = herdrStatusToIndicator(sessionAgentStatus) ?? hookState ?? 'completed';
+    const indicatorState: IndicatorState = agentStatusToIndicator(sessionAgentStatus) ?? hookState ?? 'completed';
     // Only while the pane is actually waiting, and herdr is what says so.
     //
     // The transcript-derived name is whatever tool the record stopped on, and a
@@ -374,9 +374,9 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           isMultiWorkspace && p.agent === 'claude' && p.agentSessionId && p.path
             ? await claudeCodeService.getSessionById(p.agentSessionId, p.path)
             : null;
-        const herdrPaneId = backend.paneRefIn(s.id, p.paneId);
-        livePaneKeys.add(herdrPaneId);
-        const witnessed = p.agent ? paneStatusClock.observe(herdrPaneId, p.agentStatus, now) : null;
+        const paneRef = backend.paneRefIn(s.id, p.paneId);
+        livePaneKeys.add(paneRef);
+        const witnessed = p.agent ? paneStatusClock.observe(paneRef, p.agentStatus, now) : null;
         // Finished before this server was watching: the transcript's last
         // write is when it stopped. No such stand-in exists for a pane still
         // working, whose transcript is being written right now.
@@ -387,8 +387,8 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         const statusSince = witnessed !== null
           ? new Date(witnessed).toISOString()
           : (p.agent && finished ? lastWrite : undefined);
-        const background = p.agent === 'claude' ? claudeBackground.get(herdrPaneId, now, p.agentStatus) : [];
-        if (p.agent === 'claude') liveClaudePanes.add(herdrPaneId);
+        const background = p.agent === 'claude' ? claudeBackground.get(paneRef, now, p.agentStatus) : [];
+        if (p.agent === 'claude') liveClaudePanes.add(paneRef);
         const pane: PaneInfo = {
           paneId: p.paneId,
           currentCommand: p.command,
@@ -436,7 +436,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
   // Add lost sessions (existed before reboot but not in herdr now)
   const lastKnown = await getLastKnownSessions();
   const lostSessions: LastKnownSession[] = [];
-  const stillHere = liveSessionMatcher(herdrSessions);
+  const stillHere = liveSessionMatcher(listed);
   for (const lost of lastKnown) {
     if (stillHere(lost)) continue;
     lostSessions.push(lost);

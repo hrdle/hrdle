@@ -420,8 +420,8 @@ async function assembleWaitingPayload(
   // nothing about which session is asking.
   const fallback = `Waiting for input: ${ws.name || ws.id}`;
   if (!ws.instanceId || !/^%[0-9A-Za-z]+$/.test(tmuxPaneId)) return { text: fallback };
-  const herdrPaneId = backend.paneRefIn(ws.instanceId, tmuxPaneId);
-  const raw = await glassesRelayDeps.readPaneText(herdrPaneId);
+  const paneRef = backend.paneRefIn(ws.instanceId, tmuxPaneId);
+  const raw = await glassesRelayDeps.readPaneText(paneRef);
   if (!raw) return { text: fallback };
 
   const lines = raw.split('\n');
@@ -462,7 +462,7 @@ async function assembleWaitingPayload(
     // same pane, and every agent whose cursor is a character in the text has
     // no use for it.
     const painted = readerNeedsPaint(pane?.agent)
-      ? ((await glassesRelayDeps.readPaneAnsi(herdrPaneId))?.split('\n') ?? undefined)
+      ? ((await glassesRelayDeps.readPaneAnsi(paneRef))?.split('\n') ?? undefined)
       : undefined;
     const picker = readPaneQuestion(pane?.agent, { lines, painted });
     if (picker) {
@@ -531,7 +531,7 @@ async function assembleWaitingPayload(
   // sequences left on. Second rather than first on purpose: every agent that
   // already worked keeps the exact read it had, and the extra round trip is
   // spent only where the answer today is "no options at all".
-  const painted = await glassesRelayDeps.readPaneAnsi(herdrPaneId);
+  const painted = await glassesRelayDeps.readPaneAnsi(paneRef);
   const inline = painted ? extractInlineChoices(painted.split('\n')) : undefined;
   if (!inline) {
     // No options, and nothing that reads as a question either: the pane is
@@ -1359,8 +1359,8 @@ export const glassesRelayDeps = {
   listWorkspaces: (): Promise<WorkspaceInfo[]> => backend.listSessions(),
   /** The other machines' questions - see `trackPeerRelay`. */
   listPeerRelayItems: (): Promise<GlassesRelayItem[]> => listPeerRelayItems(),
-  readPaneText: (herdrPaneId: string): Promise<string | null> =>
-    backend.read(herdrPaneId, 'recent', { lines: 30 }),
+  readPaneText: (paneRef: string): Promise<string | null> =>
+    backend.read(paneRef, 'recent', { lines: 30 }),
   /** The agent's own record of what it is asking — see agent-question.ts. */
   readAgentQuestions: (
     agent: AgentProvider | undefined,
@@ -1380,8 +1380,8 @@ export const glassesRelayDeps = {
    * is the nth option matched there - so two windows over different parts of
    * the pane would name the wrong row as the one under the cursor.
    */
-  readPaneAnsi: (herdrPaneId: string): Promise<string | null> =>
-    backend.read(herdrPaneId, 'recent', { lines: 30, ansi: true }),
+  readPaneAnsi: (paneRef: string): Promise<string | null> =>
+    backend.read(paneRef, 'recent', { lines: 30, ansi: true }),
 };
 
 /** Test hook: wipe all module state. */

@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'bun:test';
-import { herdrStatusToIndicator, isUnseen, paneIndicatorState, sessionStateOf } from '../session-list';
+import { agentStatusToIndicator, isUnseen, paneIndicatorState, sessionStateOf } from '../session-list';
 
 /**
  * herdr's own agent detection drives the indicator, so the
  * status-transition hooks (PreToolUse / UserPromptSubmit) are gone. These lock
  * in the mapping and the "don't ask for hooks we no longer need" contract.
  */
-describe('herdrStatusToIndicator', () => {
+describe('agentStatusToIndicator', () => {
   it('maps herdr agent states to indicator states', () => {
     // Verified against Claude 2.x on herdr 0.7.3 (probe: idle -> working ->
     // blocked at an AskUserQuestion prompt -> done).
-    expect(herdrStatusToIndicator('working')).toBe('processing');
-    expect(herdrStatusToIndicator('blocked')).toBe('waiting_input');
-    expect(herdrStatusToIndicator('idle')).toBe('completed');
-    expect(herdrStatusToIndicator('done')).toBe('completed');
+    expect(agentStatusToIndicator('working')).toBe('processing');
+    expect(agentStatusToIndicator('blocked')).toBe('waiting_input');
+    expect(agentStatusToIndicator('idle')).toBe('completed');
+    expect(agentStatusToIndicator('done')).toBe('completed');
   });
 
   it('falls through on states it cannot interpret', () => {
     // `unknown` = no agent on the pane. A future herdr may add states; guessing
     // would show a confidently wrong indicator, so the caller must fall back.
-    expect(herdrStatusToIndicator('unknown')).toBeNull();
-    expect(herdrStatusToIndicator(undefined)).toBeNull();
-    expect(herdrStatusToIndicator('thinking_very_hard')).toBeNull();
+    expect(agentStatusToIndicator('unknown')).toBeNull();
+    expect(agentStatusToIndicator(undefined)).toBeNull();
+    expect(agentStatusToIndicator('thinking_very_hard')).toBeNull();
   });
 });
 

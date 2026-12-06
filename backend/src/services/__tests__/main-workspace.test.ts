@@ -89,7 +89,7 @@ describe('ensureMainWorkspaceWith', () => {
   test('moves a found workspace to the top and leaves a running agent alone', async () => {
     const { deps, calls } = fakeDeps([
       { id: 'w1', panes: [{ path: '/x' }] },
-      { id: 'w2', panes: [{ path: FOLDER, agent: 'claude', herdrPaneId: 'w2:p1' }] },
+      { id: 'w2', panes: [{ path: FOLDER, agent: 'claude', paneRef: 'w2:p1' }] },
     ]);
     const result = await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: true });
     expect(result).toEqual({ workspaceId: 'w2', created: false });
@@ -97,7 +97,7 @@ describe('ensureMainWorkspaceWith', () => {
   });
 
   test('starts Claude Code in an idle found workspace only when asked to', async () => {
-    const list = [{ id: 'w2', panes: [{ path: FOLDER, herdrPaneId: 'w2:p1' }] }];
+    const list = [{ id: 'w2', panes: [{ path: FOLDER, paneRef: 'w2:p1' }] }];
     const quiet = fakeDeps(list);
     await ensureMainWorkspaceWith(FOLDER, undefined, quiet.deps, { startIfIdle: false });
     expect(quiet.calls).toEqual([]);

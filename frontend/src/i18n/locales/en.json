@@ -125,10 +125,10 @@
     "waitingPlanShort": "Plan",
     "waitingPermissionShort": "Perm",
     "waitingInputShort": "Input",
-    "herdrPaneId": "Pane ID",
-    "herdrTabId": "Tab ID",
-    "herdrWorkspaceId": "Workspace ID",
-    "copyHerdrId": "Copy {{id}}",
+    "paneId": "Pane ID",
+    "tabId": "Tab ID",
+    "workspaceId": "Workspace ID",
+    "copyId": "Copy {{id}}",
     "closeTabNote": "Closing the tab closes every pane in it."
   },
   "history": {

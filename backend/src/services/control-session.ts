@@ -1,22 +1,11 @@
 /**
- * ControlSession — herdr-backed drop-in for TmuxControlSession.
- *
- * One instance per Hrdle session (= one herdr workspace). Exposes the same
- * public surface `routes/terminal-mux.ts` consumes from TmuxControlSession,
- * so the WS mux layer and the frontend stay unchanged.
- *
- * Differences from the tmux backend:
- *  - Per-pane transport: one persistent `herdr terminal session control`
- *    subprocess per pane (see PaneStream). It carries raw PTY input
- *    (base64, no sanitization — mouse SGR / bracketed paste / escape
- *    sequences pass through intact), absolute PTY resizes, and streams
- *    terminal.frame records that (a) trigger viewport recaptures and
- *    (b) are scanned for cursor position and alt-screen state.
- *  - Layout: Hrdle owns the split tree (see herdr-layout.ts) because the
- *    herdr workspace grid cannot be resized headlessly.
- *  - Scrollback: herdr's pane.read is capped at 1000 lines, so viewports
- *    clamp history to (1000 - rows) rows above the live edge (see
- *    poc/herdr/FINDINGS.md).
+ * ControlSession: the live view of one session for the terminal WebSocket.
+ * One instance per session. It owns the split tree (see pane-layout.ts),
+ * follows the session's active tab, sizes each pane, and holds one stream per
+ * pane (see PaneStream) that carries raw input, absolute resizes and rendered
+ * frames, which trigger viewport recaptures and are scanned for cursor
+ * position and alt-screen state. The backend is reached only through its
+ * ControlTransport.
  */
 
 import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
@@ -40,10 +29,9 @@ const PER_CLIENT_SIZING = process.env.HRDLE_PER_CLIENT_SIZING === '1';
 // tree slot counts as a real cross-client conflict worth shrinking a pane for.
 // Matches the ±3 tolerance the desktop resize path already uses.
 const SIZING_TOLERANCE = 3;
-// herdr pane.read hard cap (server-side, not configurable in 0.7.x)
-const HERDR_READ_CAP = 1000;
+// How far back a viewport may scroll: no single read asks for more lines.
+const READ_CAP = 1000;
 
-// Base36, not digits: herdr's pane token is `p1`..`p9`, `pA`, `pB`, ...
 const PANE_ID_RE = PANE_ID_PATTERN;
 
 /**
@@ -64,8 +52,8 @@ export function clientOwnsSessionSize(
   return claim || activeClientId === null || activeClientId === clientId || clientCount <= 1;
 }
 
-// Pane ids come from WS/REST clients and end up inside herdr JSON-RPC
-// params (via toHerdr), so reject anything outside the tmux-style `%N`
+// Pane ids come from WS/REST clients and end up inside backend calls
+// (via toRef), so reject anything outside the tmux-style `%N`
 // shape at the boundary. The WS layer validates the same shape
 // (PaneIdSchema) before dispatch; this is the in-process backstop.
 export function assertPaneId(paneId: string): void {
@@ -137,10 +125,8 @@ async function guessInitialAltScreen(
  * until a client attaches with a non-zero size. So "no scroll" is a normal
  * transient state on exactly the panes a subscribe is meant to revive, and
  * refusing to subscribe over it deadlocks: no subscribe → no client size → no
- * resume → still no scroll. It is NOT a signal about the server's version
- * (version skew has its own accurate source in HerdrUpdateService, which reads
- * the real protocol number from `herdr status --json`). Callers must treat a
- * missing scroll as "unknown yet" and fall back to the client's own size.
+ * resume → still no scroll. Callers must treat a missing scroll as "unknown
+ * yet" and fall back to the client's own size.
  */
 export function paneViewportRows(pane: Pick<TransportPane, 'scroll'>, fallbackRows: number): number {
   return pane.scroll?.viewport_rows || fallbackRows;
@@ -235,7 +221,7 @@ export class ControlSession {
   // subscribes or input is sent. Read-only REST access never flips this.
   private controllersEnabled = false;
 
-  // persistent control client per herdr pane id (input + resize + frames)
+  // persistent stream per backend pane ref (input + resize + frames)
   private controllers = new Map<string, PaneStream>();
   // live cursor / alt-screen state per tmux pane id, fed by frame scanning
   private runtimeStates = new Map<string, PaneRuntimeState>();
@@ -277,7 +263,7 @@ export class ControlSession {
       (w) => w.label === this.sessionId || w.workspace_id === this.sessionId,
     );
     if (!ws) {
-      throw new Error(`herdr workspace not found for session: ${this.sessionId}`);
+      throw new Error(`workspace not found for session: ${this.sessionId}`);
     }
     this.workspaceId = ws.workspace_id;
     this.activeTabId = ws.active_tab_id ?? null;
@@ -321,12 +307,12 @@ export class ControlSession {
         }
       },
       () => {
-        if (!this.destroyed) this.handleExit('herdr event stream closed');
+        if (!this.destroyed) this.handleExit('event stream closed');
       },
     );
 
     console.log(
-      `[herdr-control] Session ready: ${this.sessionId} (workspace=${ws.workspace_id}, tab=${this.activeTabId ?? 'n/a'}, panes=${tmuxIds.length})`,
+      `[control-session] Session ready: ${this.sessionId} (workspace=${ws.workspace_id}, tab=${this.activeTabId ?? 'n/a'}, panes=${tmuxIds.length})`,
     );
   }
 
@@ -365,8 +351,8 @@ export class ControlSession {
     this.tree.setInitialPanes(tmuxIds);
   }
 
-  /** Map a tmux-style `%N` pane id to this session's herdr pane id. */
-  toHerdr(paneId: string): string {
+  /** Map a pane id to this session's backend pane ref. */
+  toRef(paneId: string): string {
     if (!this.workspaceId) throw new Error('Control session not active');
     return transport.refOf(this.workspaceId, paneId);
   }
@@ -382,7 +368,7 @@ export class ControlSession {
     this.controllersEnabled = true;
     for (const tmuxId of this.tree.paneIds()) {
       this.startController(
-        this.toHerdr(tmuxId),
+        this.toRef(tmuxId),
         this.clientSizeKnown ? (this.paneSizes.get(tmuxId) ?? null) : null,
       );
     }
@@ -430,7 +416,7 @@ export class ControlSession {
           }
         },
         onExit: () => {
-          console.log(`[herdr-control] controller exited for ${paneRef} (session=${this.sessionId})`);
+          console.log(`[control-session] controller exited for ${paneRef} (session=${this.sessionId})`);
           if (this.controllers.get(paneRef) === controller) {
             this.controllers.delete(paneRef);
           }
@@ -442,12 +428,12 @@ export class ControlSession {
         },
       });
     } catch (err) {
-      console.error(`[herdr-control] control spawn failed for ${paneRef}:`, err);
+      console.error(`[control-session] control spawn failed for ${paneRef}:`, err);
       return;
     }
     this.controllers.set(paneRef, controller);
     console.log(
-      `[herdr-control] controller spawned for ${paneRef} (${size ? `${size.cols}x${size.rows}` : 'attach-size'}, session=${this.sessionId})`,
+      `[control-session] controller spawned for ${paneRef} (${size ? `${size.cols}x${size.rows}` : 'attach-size'}, session=${this.sessionId})`,
     );
 
     // Nudge subscribers to recapture shortly after a controller (re)spawn.
@@ -474,7 +460,7 @@ export class ControlSession {
   }
 
   private controllerFor(paneId: string): PaneStream | undefined {
-    const controller = this.controllers.get(this.toHerdr(paneId));
+    const controller = this.controllers.get(this.toRef(paneId));
     return controller?.isAlive ? controller : undefined;
   }
 
@@ -547,7 +533,7 @@ export class ControlSession {
     for (const tmuxId of this.tree.paneIds()) {
       if (!live.has(tmuxId)) {
         this.tree.remove(tmuxId);
-        this.stopController(this.toHerdr(tmuxId));
+        this.stopController(this.toRef(tmuxId));
         this.paneSizes.delete(tmuxId);
         this.runtimeStates.delete(tmuxId);
         changed = true;
@@ -593,7 +579,7 @@ export class ControlSession {
     // are just off-screen — the new layout tells the client which panes exist
     // now.
     for (const tmuxId of previousPaneIds) {
-      this.stopController(this.toHerdr(tmuxId));
+      this.stopController(this.toRef(tmuxId));
       this.paneSizes.delete(tmuxId);
       this.runtimeStates.delete(tmuxId);
     }
@@ -616,14 +602,14 @@ export class ControlSession {
     if (this.controllersEnabled) {
       for (const tmuxId of this.tree.paneIds()) {
         this.startController(
-          this.toHerdr(tmuxId),
+          this.toRef(tmuxId),
           this.clientSizeKnown ? (this.paneSizes.get(tmuxId) ?? null) : null,
         );
       }
     }
 
     console.log(
-      `[herdr-control] Active tab → ${tabId} (session=${this.sessionId}, panes=${tmuxIds.length})`,
+      `[control-session] Active tab → ${tabId} (session=${this.sessionId}, panes=${tmuxIds.length})`,
     );
     await this.applyLayout();
   }
@@ -718,7 +704,7 @@ export class ControlSession {
       try {
         listener(reason);
       } catch (error) {
-        console.warn(`[herdr-control] exit listener failed for ${this.sessionId}:`, error);
+        console.warn(`[control-session] exit listener failed for ${this.sessionId}:`, error);
       }
     }
     this.destroy();
@@ -740,7 +726,7 @@ export class ControlSession {
     // so it is not ordered against bytes written there; a key pressed on its
     // own is far enough behind whatever was typed before it.
     if (data.toString('latin1') === CTRL_ENTER_INPUT) {
-      await transport.sendKeys(this.toHerdr(paneId), ['ctrl+enter']);
+      await transport.sendKeys(this.toRef(paneId), ['ctrl+enter']);
       return;
     }
     // Writing requires a control stream; take one lazily for input-only
@@ -750,7 +736,7 @@ export class ControlSession {
       this.enableControllers();
     } else if (!this.controllerFor(paneId)) {
       this.startController(
-        this.toHerdr(paneId),
+        this.toRef(paneId),
         this.clientSizeKnown ? (this.paneSizes.get(paneId) ?? null) : null,
       );
     }
@@ -767,9 +753,9 @@ export class ControlSession {
 
   async splitPane(paneId: string, direction: 'h' | 'v'): Promise<void> {
     assertPaneId(paneId);
-    const newHerdrId = await transport.splitPane(this.toHerdr(paneId), direction);
-    const newTmuxId = newHerdrId ? transport.paneIdOf(newHerdrId) : null;
-    if (newHerdrId && newTmuxId) {
+    const newRef = await transport.splitPane(this.toRef(paneId), direction);
+    const newTmuxId = newRef ? transport.paneIdOf(newRef) : null;
+    if (newRef && newTmuxId) {
       this.tree.split(paneId, direction, newTmuxId);
       // pane.split was issued with focus: true — the new pane is focused.
       this.activePaneId = newTmuxId;
@@ -777,7 +763,7 @@ export class ControlSession {
         const rect = this.clientSizeKnown
           ? this.tree.computeRects(this.clientSize.cols, this.clientSize.rows).get(newTmuxId)
           : undefined;
-        this.startController(newHerdrId, rect ? { cols: rect.width, rows: rect.height } : null);
+        this.startController(newRef, rect ? { cols: rect.width, rows: rect.height } : null);
       }
       await this.applyLayout();
     } else {
@@ -801,9 +787,9 @@ export class ControlSession {
       await this.reconcilePanes();
       return;
     }
-    await transport.closePane(this.toHerdr(paneId));
+    await transport.closePane(this.toRef(paneId));
     this.tree.remove(paneId);
-    this.stopController(this.toHerdr(paneId));
+    this.stopController(this.toRef(paneId));
     this.paneSizes.delete(paneId);
     this.runtimeStates.delete(paneId);
     if (this.activePaneId === paneId) {
@@ -863,7 +849,7 @@ export class ControlSession {
     await this.ensurePaneReachable(paneId);
     this.activePaneId = paneId;
     try {
-      await transport.focusPane(this.toHerdr(paneId));
+      await transport.focusPane(this.toRef(paneId));
     } catch {
       // focus is best-effort
     }
@@ -901,7 +887,7 @@ export class ControlSession {
     const target = all.find((p) => (transport.paneIdOf(p.pane_id) ?? p.pane_id) === paneId);
     if (!target?.tab_id || target.tab_id === this.activeTabId) return false;
     console.log(
-      `[herdr-control] ${this.sessionId}: pane ${paneId} lives in ${target.tab_id}, switching from ${this.activeTabId ?? 'n/a'}`,
+      `[control-session] ${this.sessionId}: pane ${paneId} lives in ${target.tab_id}, switching from ${this.activeTabId ?? 'n/a'}`,
     );
     await this.selectTab(target.tab_id);
     return this.tree.paneIds().includes(paneId);
@@ -1031,12 +1017,12 @@ export class ControlSession {
 
   async capturePane(paneId: string): Promise<string> {
     assertPaneId(paneId);
-    return (await transport.read(this.toHerdr(paneId), 'visible')) ?? '';
+    return (await transport.read(this.toRef(paneId), 'visible')) ?? '';
   }
 
   async capturePaneWithScrollback(paneId: string): Promise<string> {
     assertPaneId(paneId);
-    return (await transport.read(this.toHerdr(paneId), 'recent', HERDR_READ_CAP)) ?? '';
+    return (await transport.read(this.toRef(paneId), 'recent', READ_CAP)) ?? '';
   }
 
   async listPanes(): Promise<Array<{ paneId: string; width: number; height: number; isActive: boolean }>> {
@@ -1142,7 +1128,7 @@ export class ControlSession {
       if (this.graceTimer) clearTimeout(this.graceTimer);
       this.graceTimer = setTimeout(() => {
         if (this.clientCount <= 0) {
-          console.log(`[herdr-control] Grace period expired for session: ${this.sessionId}`);
+          console.log(`[control-session] Grace period expired for session: ${this.sessionId}`);
           this.destroy();
         }
       }, GRACE_PERIOD_MS);
@@ -1187,7 +1173,7 @@ export class ControlSession {
     if (controlSessions.get(this.sessionId) === this) {
       controlSessions.delete(this.sessionId);
     }
-    console.log(`[herdr-control] Session destroyed: ${this.sessionId}`);
+    console.log(`[control-session] Session destroyed: ${this.sessionId}`);
   }
 }
 
@@ -1217,7 +1203,7 @@ export async function getOrCreateControlSession(sessionId: string): Promise<Cont
 // =============================================================================
 
 /**
- * Compose a PaneViewport from herdr reads.
+ * Compose a PaneViewport from backend reads.
  *
  *   offset = 0 → pane.read(visible): the actual current surface, correct for
  *                both normal and alt-screen apps. Trailing blank rows are
@@ -1236,14 +1222,14 @@ export async function captureViewport(
 ): Promise<PaneViewport | null> {
   assertPaneId(paneId);
   const size = cs.getPaneSize(paneId);
-  let herdrId: string;
+  let ref: string;
   try {
-    herdrId = cs.toHerdr(paneId);
+    ref = cs.toRef(paneId);
   } catch {
     return null;
   }
 
-  const pane = await transport.getPane(herdrId);
+  const pane = await transport.getPane(ref);
   if (!pane) return null;
 
   const rows = size?.rows ?? pane.scroll?.viewport_rows ?? 0;
@@ -1266,18 +1252,18 @@ export async function captureViewport(
   // what pane.read can actually reach (1000-line cap minus the window).
   const historySize = Math.max(
     0,
-    Math.min(pane.scroll?.max_offset_from_bottom ?? 0, HERDR_READ_CAP - rows),
+    Math.min(pane.scroll?.max_offset_from_bottom ?? 0, READ_CAP - rows),
   );
   const clampedOffset = Math.max(0, Math.min(offset, historySize));
 
   let lines: string[];
   if (clampedOffset === 0) {
-    const text = await transport.read(herdrId, 'visible');
+    const text = await transport.read(ref, 'visible');
     if (text === null) return null;
     lines = text.split('\n').slice(0, rows);
   } else {
-    const want = Math.min(clampedOffset + rows, HERDR_READ_CAP);
-    const text = await transport.read(herdrId, 'recent', want);
+    const want = Math.min(clampedOffset + rows, READ_CAP);
+    const text = await transport.read(ref, 'recent', want);
     if (text === null) return null;
     const all = text.split('\n');
     const end = Math.max(0, all.length - clampedOffset);

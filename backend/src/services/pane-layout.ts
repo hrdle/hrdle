@@ -1,11 +1,8 @@
 /**
- * Hrdle-owned pane layout for herdr sessions.
- *
- * herdr's workspace grid cannot be resized headlessly (it stays at the
- * default client size when no interactive client is attached), so in herdr
- * mode Hrdle owns the split geometry itself: a binary split tree with
- * ratios, rendered to tmux-convention rects (siblings separated by one
- * cell, children partition the parent).
+ * Hrdle-owned pane layout: a binary split tree with ratios, rendered to
+ * tmux-convention rects (siblings separated by one cell, children partition
+ * the parent). Each client's screen is a different size from the backend's
+ * own window, so the geometry the panes are sized to is decided here.
  *
  * **The wire carries cells, not the ratios, and that is the design.** A pane's
  * PTY has a whole-number size, xterm.js has to be set to exactly that size, and
@@ -55,17 +52,17 @@ const MIN_RATIO = 0.1;
 const MAX_RATIO = 0.9;
 
 /**
- * Convert a herdr `layout.export` tree into a Hrdle `LayoutNode`. `mapPaneId`
- * maps a herdr pane id (`wK:pN`) to a tmux-style `%N`, returning null when the
- * id is unmappable. Returns null if *any* node fails to convert, so the caller
+ * Convert a transport's exported split tree into a Hrdle `LayoutNode`.
+ * `mapPaneId` maps a backend pane ref to the pane id the tree is keyed by,
+ * returning null when the ref is unmappable. Returns null if *any* node fails to convert, so the caller
  * can fall back to a flat chain rather than render a partial/corrupt tree.
  *
- * herdr `right`/`down` split directions map to Hrdle `h`/`v`; `first`/`second`
+ * `right`/`down` split directions map to Hrdle `h`/`v`; `first`/`second`
  * children map to `a`/`b`; the ratio is clamped into the tree's valid range.
  */
 export function exportedLayoutToNode(
   node: ExportedLayoutNode,
-  mapPaneId: (herdrPaneId: string) => string | null,
+  mapPaneId: (paneRef: string) => string | null,
 ): LayoutNode | null {
   if (node.type === 'pane') {
     const paneId = mapPaneId(node.pane_id);
@@ -83,7 +80,7 @@ export class PaneLayoutTree {
   private root: LayoutNode | null = null;
   private zoomedPane: string | null = null;
 
-  /** Hydrate directly from a prebuilt tree (e.g. herdr's exported layout). */
+  /** Hydrate directly from a prebuilt tree (e.g. the backend's exported layout). */
   setInitialTree(root: LayoutNode): void {
     this.root = root;
     this.zoomedPane = null;
@@ -397,8 +394,8 @@ export class PaneLayoutTree {
 /**
  * The leaf id as it travels on the wire.
  *
- * herdr pane tokens are base36 (`p1`..`p9`, `pA`, ...), so a pane past the
- * ninth has no number to carry and goes as the whole `%N` string instead —
+ * A tmux-style id whose token is not a number (`%A`, or any id that is not
+ * `%N` at all) has no number to carry and goes as the whole string instead —
  * `Number.parseInt('A')` is NaN, which JSON turns into null and the client
  * read as pane `%0`. A numeric token still goes as a number so an older
  * client on the other end of a peer connection, which only knows how to build

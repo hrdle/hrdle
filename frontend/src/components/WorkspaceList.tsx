@@ -33,8 +33,8 @@ import {
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
 import { SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
-import { HerdrIdRow } from "./workspace-list/HerdrIdRow";
-import { herdrPaneId } from "../utils/herdr-ids";
+import { IdRow } from "./workspace-list/IdRow";
+import { fullPaneId } from "../utils/pane-ids";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -88,7 +88,7 @@ export function WorkspaceList({
 	const [paneMenu, setPaneMenu] = useState<{
 		sessionId: string;
 		paneId: string;
-		herdrId: string;
+		paneRef: string;
 		name: string;
 	} | null>(null);
 	const [closePaneError, setClosePaneError] = useState<string | null>(null);
@@ -820,7 +820,7 @@ export function WorkspaceList({
 																setPaneMenu({
 																	sessionId: s.id,
 																	paneId: pane.paneId,
-																	herdrId: herdrPaneId(s.id, pane.paneId),
+																	paneRef: fullPaneId(s.id, pane.paneId),
 																	name,
 																})
 															}
@@ -892,7 +892,7 @@ export function WorkspaceList({
 							{paneMenu.name}
 						</h3>
 						<div className="mb-4">
-							<HerdrIdRow label={t("session.herdrPaneId")} id={paneMenu.herdrId} />
+							<IdRow label={t("session.paneId")} id={paneMenu.paneRef} />
 						</div>
 						{closePaneError && (
 							<p
@@ -984,7 +984,7 @@ export function WorkspaceList({
 								: tabMenu.label}
 						</h3>
 						<div className="mb-4">
-							<HerdrIdRow label={t("session.herdrTabId")} id={tabMenu.tabId} />
+							<IdRow label={t("session.tabId")} id={tabMenu.tabId} />
 						</div>
 						{tabMenu.canClose && (
 							<p className="text-[13px] text-th-text-muted mb-4">

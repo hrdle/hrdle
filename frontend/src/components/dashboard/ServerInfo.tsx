@@ -496,9 +496,9 @@ interface ServerInfoProps {
 	/** Agent integrations missing for an agent this machine can start. */
 	integrations?: AgentIntegrationIssue[];
 	/** Offer the apply button — local server only; the endpoint restarts this host's herdr. */
-	allowHerdrApply?: boolean;
+	allowIntegrationApply?: boolean;
 	/** Re-poll after an apply so the warning clears once the server is current. */
-	onHerdrApplied?: () => void;
+	onIntegrationsApplied?: () => void;
 }
 
 // Throughput history (kept in module scope so it persists across re-renders)
@@ -532,8 +532,8 @@ export function ServerInfo({
 	hideThroughput = false,
 	hrdleUpdate,
 	integrations,
-	allowHerdrApply = false,
-	onHerdrApplied,
+	allowIntegrationApply = false,
+	onIntegrationsApplied,
 }: ServerInfoProps) {
 	const { t } = useTranslation();
 	const isLight = useIsLightMode();
@@ -592,8 +592,8 @@ export function ServerInfo({
 			{integrations && integrations.length > 0 && (
 				<IntegrationNotice
 					issues={integrations}
-					allowApply={allowHerdrApply}
-					onApplied={onHerdrApplied}
+					allowApply={allowIntegrationApply}
+					onApplied={onIntegrationsApplied}
 				/>
 			)}
 

@@ -2,8 +2,7 @@ import type { AgentProvider, AgentSessionMissing, TabInfo } from '../../../../sh
 
 /**
  * The vocabulary the rest of the server uses for the terminal backend, kept
- * free of any one backend's names so that herdr can be swapped for
- * herdr-core without the callers changing.
+ * free of Rex's own names so the callers do not depend on them.
  */
 
 /**
@@ -33,8 +32,7 @@ export function isAgentBlocked(error: unknown): boolean {
 }
 
 /**
- * A pane as the backend addresses it - herdr's `w1:p3`, or whatever another
- * backend uses. Opaque to callers: they get one from `paneRef` and hand it
+ * A pane as the backend addresses it (on Rex, its session and block ids). Opaque to callers: they get one from `paneRef` and hand it
  * back, and may key per-pane state by it, but never take it apart.
  */
 export type PaneRef = string;
@@ -71,12 +69,12 @@ export interface SessionPane {
   isActive: boolean;
   /** Tab the pane belongs to. `panes` spans every tab of the workspace. */
   tabId?: string;
-  /** User-given name from `herdr pane rename`, absent until they set one. */
+  /** A name the user gave the pane, absent until they set one. */
   label?: string;
   pid?: number;
 }
 
-/** A session: a group of panes the person works in as one (a herdr workspace). */
+/** A session: a group of panes the person works in as one (a Rex session). */
 export interface SessionInfo {
   id: string;
   name: string;
@@ -87,11 +85,12 @@ export interface SessionInfo {
   currentPath?: string;
   preview?: string;
   panes?: SessionPane[];
-  /** Native agent session id (e.g. Claude conversation UUID) reported by the
-   *  herdr agent integration hook. Authoritative for .jsonl matching — two
+  /** Native agent session id (e.g. Claude conversation UUID) the agent
+   *  reported for its pane. Authoritative for .jsonl matching — two
    *  sessions in the same workingDir stay distinguishable. */
   agentSessionId?: string;
-  /** herdr's own agent detection, verified against Claude 2.x on herdr 0.7.3:
+  /** The agent's status as the backend reports it (measured on herdr 0.7.3
+   *  with Claude 2.x):
    *  `working` while it responds, `blocked` while a TUI prompt waits on the
    *  user (AskUserQuestion / permission), `idle` before a turn, `done` after
    *  one, `unknown` when no agent is on the pane. Drives the indicator, so
@@ -131,7 +130,7 @@ export interface TerminalBackend {
   addressStatus(sessionId: string): Promise<'ok' | 'ambiguous' | 'missing'>;
   /** The shell command that starts an agent, on its conversation when one is named. */
   agentCommand(agent: AgentProvider, sessionId?: string): string;
-  /** On Rex the agent is started with the session; herdr starts it separately. */
+  /** `agentCommand` starts the agent with the session, in its first pane. */
   createSession(name: string, cwd?: string, agentCommand?: string): Promise<{ sessionId: string; rootPaneId?: string }>;
   /** Returns the session's id, which a rename does not change. */
   renameSession(sessionId: string, name: string): Promise<string>;

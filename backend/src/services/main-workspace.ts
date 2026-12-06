@@ -1,5 +1,5 @@
 /**
- * Keeping the main's workspace in place: present, first in herdr's order, and
+ * Keeping the main's workspace in place: present, first in the session order, and
  * running Claude Code in the main's folder.
  *
  * The workspace is found by its folder, not remembered by id. herdr reuses a
@@ -26,8 +26,8 @@ import {
 export interface MainCandidate {
   id: string;
   currentPath?: string;
-  /** `herdrPaneId` is what `agent.start` takes; absent in a list that only marks the main. */
-  panes?: Array<{ path: string; agent?: string; herdrPaneId?: string }>;
+  /** `paneRef` is what `agent.start` takes; absent in a list that only marks the main. */
+  panes?: Array<{ path: string; agent?: string; paneRef?: string }>;
 }
 
 /**
@@ -123,8 +123,8 @@ export async function ensureMainWorkspaceWith(
 
   if (workspaces.indexOf(found) !== 0) await deps.moveToTop(found.id);
   if (opts.startIfIdle && !claudeInFolder(found, folder)) {
-    const pane = (found.panes ?? []).find((p) => samePath(p.path, folder) && !p.agent && p.herdrPaneId);
-    if (pane?.herdrPaneId) await deps.startClaude(pane.herdrPaneId, await claudeArgsFor(folder, deps));
+    const pane = (found.panes ?? []).find((p) => samePath(p.path, folder) && !p.agent && p.paneRef);
+    if (pane?.paneRef) await deps.startClaude(pane.paneRef, await claudeArgsFor(folder, deps));
   }
   return { workspaceId: found.id, created: false };
 }
@@ -178,7 +178,7 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
         panes: ws.panes?.map((p) => ({
           path: p.path,
           agent: p.agent,
-          herdrPaneId: backend.paneRefIn(ws.id, p.paneId),
+          paneRef: backend.paneRefIn(ws.id, p.paneId),
         })),
       }));
     },

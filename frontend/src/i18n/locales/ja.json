@@ -123,10 +123,10 @@
     "waitingPlanShort": "計画",
     "waitingPermissionShort": "許可",
     "waitingInputShort": "入力",
-    "herdrPaneId": "ペインID",
-    "herdrTabId": "タブID",
-    "herdrWorkspaceId": "ワークスペースID",
-    "copyHerdrId": "{{id}} をコピー",
+    "paneId": "ペインID",
+    "tabId": "タブID",
+    "workspaceId": "ワークスペースID",
+    "copyId": "{{id}} をコピー",
     "closeTabNote": "タブを閉じると、中のペインもすべて閉じます。"
   },
   "history": {
