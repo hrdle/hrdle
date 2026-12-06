@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { HerdrControlSession, herdrControlSessions } from "../herdr-control";
+import { ControlSession, controlSessions } from "../control-session";
 
 afterEach(() => {
-	for (const session of herdrControlSessions.values()) session.destroy();
-	herdrControlSessions.clear();
+	for (const session of controlSessions.values()) session.destroy();
+	controlSessions.clear();
 });
 
-describe("HerdrControlSession lifecycle", () => {
+describe("ControlSession lifecycle", () => {
 	test("notifies every subscriber before a deleted session is destroyed", () => {
-		const session = new HerdrControlSession("same-name");
-		herdrControlSessions.set("same-name", session);
+		const session = new ControlSession("same-name");
+		controlSessions.set("same-name", session);
 		const reasons: string[] = [];
 
 		let unsubscribeFirst = () => {};
@@ -26,17 +26,17 @@ describe("HerdrControlSession lifecycle", () => {
 			"second:workspace closed",
 		]);
 		expect(session.isDestroyed).toBe(true);
-		expect(herdrControlSessions.has("same-name")).toBe(false);
+		expect(controlSessions.has("same-name")).toBe(false);
 	});
 
 	test("an old delayed cleanup cannot remove a same-name replacement", () => {
-		const oldSession = new HerdrControlSession("same-name");
-		const replacement = new HerdrControlSession("same-name");
-		herdrControlSessions.set("same-name", replacement);
+		const oldSession = new ControlSession("same-name");
+		const replacement = new ControlSession("same-name");
+		controlSessions.set("same-name", replacement);
 
 		oldSession.destroy();
 
-		expect(herdrControlSessions.get("same-name")).toBe(replacement);
+		expect(controlSessions.get("same-name")).toBe(replacement);
 		expect(replacement.isDestroyed).toBe(false);
 	});
 });

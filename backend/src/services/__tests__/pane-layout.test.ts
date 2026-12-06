@@ -1,8 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
-import type { HerdrLayoutNode } from '../herdr-client';
-import { toTmuxPaneId } from '../herdr-client';
-import { herdrLayoutToNode, PaneLayoutTree } from '../herdr-layout';
+import type { ExportedLayoutNode } from '../backend/transport-types';
+import { exportedLayoutToNode, PaneLayoutTree } from '../pane-layout';
+
+/** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
+function paneIdOf(ref: string): string | null {
+  const m = ref.match(/:p([0-9A-Za-z]+)$/);
+  return m ? `%${m[1]}` : null;
+}
 
 function twoPane(): PaneLayoutTree {
   const t = new PaneLayoutTree();
@@ -66,21 +71,21 @@ describe('PaneLayoutTree.setPaneSize', () => {
   });
 });
 
-describe('herdrLayoutToNode', () => {
+describe('exportedLayoutToNode', () => {
   test('a single pane becomes a single leaf', () => {
-    const node: HerdrLayoutNode = { type: 'pane', pane_id: 'w1:p1' };
-    expect(herdrLayoutToNode(node, toTmuxPaneId)).toEqual({ type: 'leaf', paneId: '%1' });
+    const node: ExportedLayoutNode = { type: 'pane', pane_id: 'w1:p1' };
+    expect(exportedLayoutToNode(node, paneIdOf)).toEqual({ type: 'leaf', paneId: '%1' });
   });
 
   test('right split maps to h, down split maps to v; first/second become a/b', () => {
-    const right: HerdrLayoutNode = {
+    const right: ExportedLayoutNode = {
       type: 'split',
       direction: 'right',
       ratio: 0.5,
       first: { type: 'pane', pane_id: 'w1:p1' },
       second: { type: 'pane', pane_id: 'w1:p2' },
     };
-    expect(herdrLayoutToNode(right, toTmuxPaneId)).toEqual({
+    expect(exportedLayoutToNode(right, paneIdOf)).toEqual({
       type: 'split',
       dir: 'h',
       ratio: 0.5,
@@ -88,14 +93,14 @@ describe('herdrLayoutToNode', () => {
       b: { type: 'leaf', paneId: '%2' },
     });
 
-    const down: HerdrLayoutNode = { ...right, direction: 'down' };
-    expect(herdrLayoutToNode(down, toTmuxPaneId)).toMatchObject({ dir: 'v' });
+    const down: ExportedLayoutNode = { ...right, direction: 'down' };
+    expect(exportedLayoutToNode(down, paneIdOf)).toMatchObject({ dir: 'v' });
   });
 
   test('reconstructs the nested tree herdr actually exports', () => {
     // The exact shape observed from a live `layout.export`: split right {p1,
     // split down {p2, p3}} — p1 on the left, p2 over p3 on the right.
-    const exported: HerdrLayoutNode = {
+    const exported: ExportedLayoutNode = {
       type: 'split',
       direction: 'right',
       ratio: 0.5,
@@ -108,7 +113,7 @@ describe('herdrLayoutToNode', () => {
         second: { type: 'pane', pane_id: 'w10:p3' },
       },
     };
-    const root = herdrLayoutToNode(exported, toTmuxPaneId);
+    const root = exportedLayoutToNode(exported, paneIdOf);
     expect(root).not.toBeNull();
 
     const t = new PaneLayoutTree();
@@ -124,27 +129,27 @@ describe('herdrLayoutToNode', () => {
   });
 
   test('an unmappable pane id anywhere collapses the whole tree to null', () => {
-    const bad: HerdrLayoutNode = {
+    const bad: ExportedLayoutNode = {
       type: 'split',
       direction: 'right',
       ratio: 0.5,
       first: { type: 'pane', pane_id: 'w1:p1' },
       second: { type: 'pane', pane_id: 'not-a-herdr-id' },
     };
-    expect(herdrLayoutToNode(bad, toTmuxPaneId)).toBeNull();
+    expect(exportedLayoutToNode(bad, paneIdOf)).toBeNull();
   });
 
   test('ratio is clamped into the tree\'s valid range', () => {
-    const hi: HerdrLayoutNode = {
+    const hi: ExportedLayoutNode = {
       type: 'split',
       direction: 'right',
       ratio: 0.99,
       first: { type: 'pane', pane_id: 'w1:p1' },
       second: { type: 'pane', pane_id: 'w1:p2' },
     };
-    const lo: HerdrLayoutNode = { ...hi, ratio: 0.01 };
-    expect((herdrLayoutToNode(hi, toTmuxPaneId) as { ratio: number }).ratio).toBeCloseTo(0.9);
-    expect((herdrLayoutToNode(lo, toTmuxPaneId) as { ratio: number }).ratio).toBeCloseTo(0.1);
+    const lo: ExportedLayoutNode = { ...hi, ratio: 0.01 };
+    expect((exportedLayoutToNode(hi, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.9);
+    expect((exportedLayoutToNode(lo, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.1);
   });
 });
 

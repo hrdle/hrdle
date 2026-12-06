@@ -2,7 +2,7 @@ import { AlertTriangle, Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
-	HerdrIntegrationIssue,
+	AgentIntegrationIssue,
 	HrdleUpdateStatus,
 	SystemMetrics,
 	SystemMetricsSnapshot,
@@ -276,12 +276,12 @@ function formatSpeed(bps: number): string {
  * tells herdr an agent's session id, so this is the warning that comes before
  * a chat or a resume that cannot find its conversation.
  */
-function HerdrIntegrationNotice({
+function IntegrationNotice({
 	issues,
 	allowApply,
 	onApplied,
 }: {
-	issues: HerdrIntegrationIssue[];
+	issues: AgentIntegrationIssue[];
 	allowApply: boolean;
 	onApplied?: () => void;
 }) {
@@ -293,7 +293,7 @@ function HerdrIntegrationNotice({
 		setApplying(true);
 		setError(null);
 		try {
-			const res = await authFetch(`${API_BASE}/api/herdr/integrations/install`, {
+			const res = await authFetch(`${API_BASE}/api/integrations/install`, {
 				method: "POST",
 			});
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -312,42 +312,32 @@ function HerdrIntegrationNotice({
 			onApplied?.();
 		}
 	}, [onApplied]);
-	const command = issues
-		.map((issue) => issue.command ?? `herdr integration install ${issue.target}`)
-		.join(" && ");
+	const command = [
+		...new Set(issues.map((issue) => issue.command).filter(Boolean)),
+	].join(" && ");
 	return (
 		<div
 			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
-			data-testid="herdr-integration-notice"
+			data-testid="integration-notice"
 		>
 			<div className="flex items-start gap-1.5">
 				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
 					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
-						{t("dashboard.herdrIntegrationTitle")}
+						{t("dashboard.integrationTitle")}
 					</p>
 					<ul className="text-[10px] text-amber-200/70 light:text-amber-800 font-mono tabular-nums">
 						{issues.map((issue) => (
 							<li key={issue.target}>
-								{issue.state === "outdated"
-									? t("dashboard.herdrIntegrationOutdated", {
-											agent: issue.target,
-											installed: issue.installed,
-											latest: issue.latest,
-										})
-									: issue.state === "pane-env"
-										? t("dashboard.hermesPaneEnvMissing")
-										: t("dashboard.herdrIntegrationMissing", {
-											agent: issue.target,
-										})}
+								{t("dashboard.integrationMissing", { agent: issue.target })}
 							</li>
 						))}
 					</ul>
 					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
 						{t(
 							allowApply
-								? "dashboard.herdrIntegrationWhyApply"
-								: "dashboard.herdrIntegrationWhy",
+								? "dashboard.integrationWhyApply"
+								: "dashboard.integrationWhy",
 						)}
 					</p>
 				</div>
@@ -360,8 +350,8 @@ function HerdrIntegrationNotice({
 					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
 					{applying
-						? t("dashboard.herdrIntegrationApplying")
-						: t("dashboard.herdrIntegrationApply")}
+						? t("dashboard.integrationApplying")
+						: t("dashboard.integrationApply")}
 				</button>
 			) : (
 			<div className="flex items-center gap-1">
@@ -377,8 +367,8 @@ function HerdrIntegrationNotice({
 						}
 					}}
 					className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
-					aria-label={t("dashboard.herdrIntegrationCopy")}
-					title={t("dashboard.herdrIntegrationCopy")}
+					aria-label={t("dashboard.integrationCopy")}
+					title={t("dashboard.integrationCopy")}
 				>
 					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
 				</button>
@@ -386,7 +376,7 @@ function HerdrIntegrationNotice({
 			)}
 			{error && (
 				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
-					{t("dashboard.herdrIntegrationFailed", { error })}
+					{t("dashboard.integrationFailed", { error })}
 				</p>
 			)}
 		</div>
@@ -503,8 +493,8 @@ interface ServerInfoProps {
 	hideThroughput?: boolean;
 	/** This server's own version and whether it is the published one. */
 	hrdleUpdate?: HrdleUpdateStatus;
-	/** herdr agent integrations that are outdated, or missing for an installed agent. */
-	herdrIntegrations?: HerdrIntegrationIssue[];
+	/** Agent integrations missing for an agent this machine can start. */
+	integrations?: AgentIntegrationIssue[];
 	/** Offer the apply button — local server only; the endpoint restarts this host's herdr. */
 	allowHerdrApply?: boolean;
 	/** Re-poll after an apply so the warning clears once the server is current. */
@@ -541,7 +531,7 @@ export function ServerInfo({
 	diskUsage,
 	hideThroughput = false,
 	hrdleUpdate,
-	herdrIntegrations,
+	integrations,
 	allowHerdrApply = false,
 	onHerdrApplied,
 }: ServerInfoProps) {
@@ -599,9 +589,9 @@ export function ServerInfo({
 	// muted and once bold, directly above each other.
 	return (
 		<div className="space-y-3">
-			{herdrIntegrations && herdrIntegrations.length > 0 && (
-				<HerdrIntegrationNotice
-					issues={herdrIntegrations}
+			{integrations && integrations.length > 0 && (
+				<IntegrationNotice
+					issues={integrations}
 					allowApply={allowHerdrApply}
 					onApplied={onHerdrApplied}
 				/>

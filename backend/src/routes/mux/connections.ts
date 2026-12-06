@@ -1,10 +1,10 @@
 import type { ServerWebSocket } from 'bun';
-import type { HerdrControlSession } from '../../services/herdr-control';
+import type { ControlSession } from '../../services/control-session';
 import type { ConversationWatcher } from '../../services/conversation-watcher';
 
 /** Per-session subscription state for a mux client */
 export interface MuxSubscription {
-  controlSession: HerdrControlSession;
+  controlSession: ControlSession;
   cleanupFns: Array<() => void>;
   // True once the client has sent at least one `resize` message. The first
   // resize uses setClientSizeImmediate (synchronous PTY size adoption);

@@ -934,24 +934,16 @@ export interface UsageLimitsStatus {
 }
 
 /**
- * A herdr agent integration that needs attention. The integration is what
- * reports an agent's native session id to herdr, so an outdated or missing
- * one shows up as a chat or a resume that cannot find its conversation.
+ * An agent integration this machine is missing: what reports an agent's
+ * conversation id to Rex, so without it the chat or a resume cannot find the
+ * conversation. Reported only for an agent this machine can start.
  */
-export interface HerdrIntegrationIssue {
+export interface AgentIntegrationIssue {
   agent: AgentProvider;
-  /** What `herdr integration install` takes, or `hermes-pane-env`. */
   target: string;
-  /**
-   * `missing` is reported only for an agent this machine can start.
-   * `pane-env`: Hermes is not set to record which pane a session runs in,
-   * which is hrdle's own setting rather than a herdr integration.
-   */
-  state: 'outdated' | 'missing' | 'pane-env';
+  state: 'missing';
   /** The command that fixes it, for a machine whose button is not here. */
   command?: string;
-  installed?: number;
-  latest?: number;
 }
 
 /**
@@ -999,7 +991,7 @@ export interface DashboardResponse {
   connectedClients?: number;
   hrdleUpdate?: HrdleUpdateStatus;
   /** Absent when herdr could not be asked; empty when nothing needs doing. */
-  herdrIntegrations?: HerdrIntegrationIssue[];
+  integrations?: AgentIntegrationIssue[];
   /** When this payload's slow parts were assembled. */
   generatedAt?: string;
   /**

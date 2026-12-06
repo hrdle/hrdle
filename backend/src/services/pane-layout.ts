@@ -25,7 +25,7 @@
  * timing, not about this. Measured before deciding not to migrate.
  */
 
-import type { HerdrLayoutNode } from './herdr-client';
+import type { ExportedLayoutNode } from './backend/transport-types';
 import type { TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
@@ -63,16 +63,16 @@ const MAX_RATIO = 0.9;
  * herdr `right`/`down` split directions map to Hrdle `h`/`v`; `first`/`second`
  * children map to `a`/`b`; the ratio is clamped into the tree's valid range.
  */
-export function herdrLayoutToNode(
-  node: HerdrLayoutNode,
+export function exportedLayoutToNode(
+  node: ExportedLayoutNode,
   mapPaneId: (herdrPaneId: string) => string | null,
 ): LayoutNode | null {
   if (node.type === 'pane') {
     const paneId = mapPaneId(node.pane_id);
     return paneId ? { type: 'leaf', paneId } : null;
   }
-  const a = herdrLayoutToNode(node.first, mapPaneId);
-  const b = herdrLayoutToNode(node.second, mapPaneId);
+  const a = exportedLayoutToNode(node.first, mapPaneId);
+  const b = exportedLayoutToNode(node.second, mapPaneId);
   if (!a || !b) return null;
   const rawRatio = Number.isFinite(node.ratio) ? node.ratio : 0.5;
   const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, rawRatio));

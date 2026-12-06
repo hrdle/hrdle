@@ -31,7 +31,7 @@ const ANSI_RE = /\x1b\[[\d;?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
 /**
  * A row as plain characters.
  *
- * herdr's `pane.read` returns CRLF-terminated rows and `captureViewportHerdr`
+ * herdr's `pane.read` returns CRLF-terminated rows and `captureViewport`
  * splits on `\n`, so every line arrives carrying a trailing `\r`. It renders as
  * nothing, but it is a character: left on, a full 160-column row measures 161
  * and no longer looks full, which silently cost the join for every wrapped URL

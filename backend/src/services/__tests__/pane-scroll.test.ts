@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { paneViewportRows } from '../herdr-control';
+import { paneViewportRows } from '../control-session';
 
 /**
  * A pane has no `scroll` until it has a terminal runtime. herdr leaves restored

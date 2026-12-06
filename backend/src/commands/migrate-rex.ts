@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { AGENT_PROVIDER_IDS, type AgentProvider } from '../../../shared/types';
 import { rexBackend } from '../services/backend/rex';
-import { herdrSocketPath } from '../services/herdr-client';
+import { herdrSocketPath } from './herdr-paths';
 import { rexClient } from '../services/rex/rex-client';
 import { copySessionMetadata } from '../services/session-metadata';
 

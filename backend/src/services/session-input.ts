@@ -1,4 +1,4 @@
-import { getOrCreateHerdrControlSession, type HerdrControlSession } from './herdr-control';
+import { getOrCreateControlSession, type ControlSession } from './control-session';
 
 /**
  * Run `fn` against the session's control session with REST client
@@ -9,9 +9,9 @@ import { getOrCreateHerdrControlSession, type HerdrControlSession } from './herd
  */
 export async function withControlSession<T>(
   sessionId: string,
-  fn: (cs: HerdrControlSession) => Promise<T>,
+  fn: (cs: ControlSession) => Promise<T>,
 ): Promise<T> {
-  const cs = await getOrCreateHerdrControlSession(sessionId);
+  const cs = await getOrCreateControlSession(sessionId);
   cs.addClient();
   try {
     return await fn(cs);

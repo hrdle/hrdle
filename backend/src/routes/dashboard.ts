@@ -13,7 +13,7 @@ import { sttUsageService } from '../services/stt-usage';
 import { UsageHistoryService } from '../services/usage-history';
 import { SystemMetricsService } from '../services/system-metrics';
 import { hrdleUpdateService } from '../services/hrdle-update';
-import { getIntegrationIssues } from '../services/herdr-integrations';
+import { getIntegrationIssues } from '../services/agent-integrations';
 import { getConnectedClientCount } from './mux/connections';
 import { staleWhileRevalidate } from '../utils/stale-while-revalidate';
 import { VERSION } from '../cli';
@@ -83,7 +83,7 @@ export async function leg<T>(label: string, work: () => T | Promise<T>, fallback
 }
 
 export async function buildDashboard(): Promise<DashboardResponse> {
-  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, herdrIntegrations] = await Promise.all([
+  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, integrations] = await Promise.all([
     leg('anthropic usage', () => anthropicUsageService.getUsageLimits(), null),
     leg('codex usage', () => codexUsageService.getUsageLimits(), null),
     leg('grok usage', () => grokUsageService.getUsageSummary(), null),
@@ -133,7 +133,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     diskUsage: diskUsage || undefined,
     connectedClients: getConnectedClientCount(),
     hrdleUpdate,
-    herdrIntegrations,
+    integrations,
     generatedAt: new Date().toISOString(),
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { scanFrameForState, type PaneRuntimeState } from '../herdr-control';
+import { scanFrameForState, type PaneRuntimeState } from '../control-session';
 
 function freshState(): PaneRuntimeState {
   return { altScreen: false, cursorX: 0, cursorY: 0, cursorVisible: false };

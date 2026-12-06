@@ -1,5 +1,5 @@
 import type { ServerWebSocket } from 'bun';
-import { captureViewportHerdr, type HerdrControlSession } from '../../services/herdr-control';
+import { captureViewport, type ControlSession } from '../../services/control-session';
 import type { MuxData, MuxSubscription } from './connections';
 
 // Output → push debounce. Wait this long after the last %output for a pane
@@ -40,9 +40,9 @@ export async function pushViewport(
   offset: number,
 ) {
   if (sub.controlSession.isDestroyed) return;
-  let viewport: Awaited<ReturnType<typeof captureViewportHerdr>> = null;
+  let viewport: Awaited<ReturnType<typeof captureViewport>> = null;
   try {
-    viewport = await captureViewportHerdr(sub.controlSession, paneId, offset);
+    viewport = await captureViewport(sub.controlSession, paneId, offset);
   } catch (err) {
     console.warn(`[mux] captureViewport failed for ${paneId}:`, err);
     return;
@@ -64,7 +64,7 @@ export async function emitInitialViewports(
   sessionId: string,
   sub: MuxSubscription,
 ) {
-  let panes: Awaited<ReturnType<HerdrControlSession['listPanes']>> = [];
+  let panes: Awaited<ReturnType<ControlSession['listPanes']>> = [];
   try {
     panes = await sub.controlSession.listPanes();
   } catch (err) {

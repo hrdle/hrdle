@@ -1,14 +1,22 @@
 import WebSocket from 'ws';
-import type { FrameMeta, HerdrLayoutExport, HerdrLayoutNode, HerdrPane, HerdrWorkspace, PaneControllerHandlers } from '../herdr-client';
+import type {
+  ControlTransport,
+  ExportedLayout,
+  ExportedLayoutNode,
+  FrameMeta,
+  PaneStream,
+  PaneStreamHandlers,
+  TransportPane,
+  TransportWorkspace,
+} from './transport-types';
 import { rexClient, rexSocketPath } from '../rex/rex-client';
 import { paneRefOf, splitPaneRef } from '../rex/rex-ids';
-import type { ControlTransport, PaneStream } from './herdr-transport';
 import { currentStatus, rexBackend, type ProcessInfo, type SessionView, type ViewLayout, windowBlocks } from './rex';
 
 /**
- * The control session's transport on Rex. The control session still speaks
- * herdr's record shapes, so a Rex session becomes a `HerdrWorkspace`, a window
- * a tab and a block a `HerdrPane` whose `pane_id` is the backend's pane ref.
+ * The control session's transport on Rex: a Rex session is a
+ * `TransportWorkspace`, a window a tab, and a block a `TransportPane` whose
+ * `pane_id` is the backend's pane ref.
  */
 
 const SHELL = { flavor: 'com.superlogical.terminal.shell' };
@@ -28,10 +36,10 @@ async function sessionOfWindow(windowId: string): Promise<string | null> {
   return null;
 }
 
-async function panesOf(sessionId: string): Promise<HerdrPane[]> {
+async function panesOf(sessionId: string): Promise<TransportPane[]> {
   const v = await view(sessionId);
   const active = v.windows?.find((w) => w.window_id === v.active_window_id) ?? v.windows?.[0];
-  const out: HerdrPane[] = [];
+  const out: TransportPane[] = [];
   for (const w of v.windows ?? []) {
     for (const blockId of windowBlocks(w)) {
       const [proc, status] = await Promise.all([
@@ -47,7 +55,7 @@ async function panesOf(sessionId: string): Promise<HerdrPane[]> {
         cwd: proc?.child?.cwd ?? '',
         foreground_cwd: proc?.foreground?.cwd,
         focused: w === active && w.focused_block_id === blockId,
-        agent_status: (state ?? 'unknown') as HerdrPane['agent_status'],
+        agent_status: (state ?? 'unknown') as TransportPane['agent_status'],
         revision: 0,
       });
     }
@@ -55,7 +63,7 @@ async function panesOf(sessionId: string): Promise<HerdrPane[]> {
   return out;
 }
 
-function toHerdrLayout(sessionId: string, n: ViewLayout | undefined): HerdrLayoutNode | null {
+function toHerdrLayout(sessionId: string, n: ViewLayout | undefined): ExportedLayoutNode | null {
   if (!n) return null;
   if (n.block_id) return { type: 'pane', pane_id: paneRefOf(sessionId, n.block_id) };
   const s = n.split;
@@ -76,16 +84,16 @@ class RexPaneStream implements PaneStream {
   private exited = false;
 
   constructor(
-    readonly herdrPaneId: string,
+    readonly ref: string,
     size: { cols: number; rows: number } | null,
-    private readonly handlers: PaneControllerHandlers,
+    private readonly handlers: PaneStreamHandlers,
   ) {
     void this.open(size);
   }
 
   private get ids() {
-    const p = splitPaneRef(this.herdrPaneId);
-    if (!p) throw new Error(`bad pane ref ${this.herdrPaneId}`);
+    const p = splitPaneRef(this.ref);
+    if (!p) throw new Error(`bad pane ref ${this.ref}`);
     return p;
   }
 
@@ -152,7 +160,7 @@ class RexPaneStream implements PaneStream {
 }
 
 export const rexTransport: ControlTransport = {
-  async listWorkspaces(): Promise<HerdrWorkspace[]> {
+  async listWorkspaces(): Promise<TransportWorkspace[]> {
     const list = await sessions();
     return Promise.all(
       list.map(async (s, i) => {
@@ -169,14 +177,14 @@ export const rexTransport: ControlTransport = {
       }),
     );
   },
-  async getWorkspace(workspaceId: string): Promise<HerdrWorkspace | null> {
+  async getWorkspace(workspaceId: string): Promise<TransportWorkspace | null> {
     return (await rexTransport.listWorkspaces()).find((w) => w.workspace_id === workspaceId) ?? null;
   },
-  async listPanes(workspaceId?: string): Promise<HerdrPane[]> {
+  async listPanes(workspaceId?: string): Promise<TransportPane[]> {
     if (workspaceId) return panesOf(workspaceId).catch(() => []);
     return (await Promise.all((await sessions()).map((s) => panesOf(s.session_id).catch(() => [])))).flat();
   },
-  async getPane(ref: string): Promise<HerdrPane | null> {
+  async getPane(ref: string): Promise<TransportPane | null> {
     const p = splitPaneRef(ref);
     if (!p) return null;
     const pane = (await panesOf(p.sessionId).catch(() => [])).find((x) => x.pane_id === ref);
@@ -187,9 +195,9 @@ export const rexTransport: ControlTransport = {
     ]);
     const rows = size?.rows ?? 0;
     const total = (content?.content ?? '').replace(/\n$/, '').split('\n').length;
-    return { ...pane, scroll: { viewport_rows: rows, max_offset_from_bottom: Math.max(0, total - rows) } as HerdrPane['scroll'] };
+    return { ...pane, scroll: { viewport_rows: rows, max_offset_from_bottom: Math.max(0, total - rows) } as TransportPane['scroll'] };
   },
-  async exportLayout(ref: string): Promise<HerdrLayoutExport | null> {
+  async exportLayout(ref: string): Promise<ExportedLayout | null> {
     const p = splitPaneRef(ref);
     if (!p) return null;
     const v = await view(p.sessionId).catch(() => null);

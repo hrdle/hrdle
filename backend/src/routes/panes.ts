@@ -12,7 +12,7 @@ import { hermesSlashCommands } from '../services/hermes-commands';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
 import { findSessionByAddress } from '../services/session-address';
-import { captureViewportHerdr, type HerdrControlSession } from '../services/herdr-control';
+import { captureViewport, type ControlSession } from '../services/control-session';
 import { pushSessionsNow } from './mux/sessions-push';
 import { forwardToPeer, parsePeerSessionId, peerSessionPath } from '../services/peer-sessions';
 import { detectPaneState, stripAnsi, type DetectedPaneState } from '../services/pane-state';
@@ -25,7 +25,7 @@ import { explainMismatch, rememberServedQuestion } from '../services/question-mi
  * stripped variants plus a heuristic `detectedState`.
  */
 async function captureViewportSnapshot(
-  cs: HerdrControlSession,
+  cs: ControlSession,
   paneId: string,
   lines: number,
 ): Promise<{
@@ -38,7 +38,7 @@ async function captureViewportSnapshot(
   cursor: { x: number; y: number; visible: boolean };
   detectedState: DetectedPaneState;
 } | null> {
-  const vp = await captureViewportHerdr(cs, paneId, 0);
+  const vp = await captureViewport(cs, paneId, 0);
   if (!vp) return null;
   const slice = lines > 0 ? vp.lines.slice(-lines) : vp.lines;
   const stripped = slice.map(stripAnsi);

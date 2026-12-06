@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { MuxClientMessageSchema } from '../../../shared/types';
-import { assertPaneId } from '../../src/services/herdr-control';
+import { assertPaneId } from '../../src/services/control-session';
 
 // Regression for #231: the /ws/mux dispatch must validate every frame before
 // any field reaches a backend command. paneId is mapped into herdr pane ids

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { herdrBinaryPath } from '../services/herdr-client';
+import { herdrBinaryPath } from './herdr-paths';
 import { hermesPaneEnvProfiles, rollbackHermesPaneEnv } from '../services/hermes-passthrough';
 
 /**

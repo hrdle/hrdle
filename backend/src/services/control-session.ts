@@ -1,5 +1,5 @@
 /**
- * HerdrControlSession — herdr-backed drop-in for TmuxControlSession.
+ * ControlSession — herdr-backed drop-in for TmuxControlSession.
  *
  * One instance per Hrdle session (= one herdr workspace). Exposes the same
  * public surface `routes/terminal-mux.ts` consumes from TmuxControlSession,
@@ -21,12 +21,11 @@
 
 import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
-import type { HerdrPane } from './herdr-client';
-import type { ControlTransport, PaneStream } from './backend/herdr-transport';
+import type { ControlTransport, PaneStream, TransportPane } from './backend/transport-types';
 import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
-import { herdrLayoutToNode, PaneLayoutTree } from './herdr-layout';
+import { exportedLayoutToNode, PaneLayoutTree } from './pane-layout';
 
 const GRACE_PERIOD_MS = 30_000;
 const RESIZE_DEBOUNCE_MS = 50;
@@ -108,19 +107,19 @@ const SHELL_NAMES = new Set(['zsh', 'bash', 'fish', 'sh', 'dash', 'ksh', 'nu', '
  * real transition.
  */
 async function guessInitialAltScreen(
-  herdrPaneId: string,
+  paneRef: string,
   state: PaneRuntimeState,
 ): Promise<void> {
   try {
-    const leader = await transport.foregroundProcess(herdrPaneId);
+    const leader = await transport.foregroundProcess(paneRef);
     if (!leader || SHELL_NAMES.has(leader)) return;
-    const pane = await transport.getPane(herdrPaneId);
+    const pane = await transport.getPane(paneRef);
     if (!pane?.scroll) return;
     const offset = pane.scroll.max_offset_from_bottom;
     // Allow up to one screenful of host scrollback: panes created by the
     // resume/create flows carry a few shell lines (the `cd … && claude -r`
     // echo) from before the agent entered the alt screen. A wrong guess is
-    // self-corrected in captureViewportHerdr when host scrollback GROWS —
+    // self-corrected in captureViewport when host scrollback GROWS —
     // alt screens never add host history.
     if (offset <= pane.scroll.viewport_rows) {
       state.altScreen = true;
@@ -143,7 +142,7 @@ async function guessInitialAltScreen(
  * the real protocol number from `herdr status --json`). Callers must treat a
  * missing scroll as "unknown yet" and fall back to the client's own size.
  */
-export function paneViewportRows(pane: Pick<HerdrPane, 'scroll'>, fallbackRows: number): number {
+export function paneViewportRows(pane: Pick<TransportPane, 'scroll'>, fallbackRows: number): number {
   return pane.scroll?.viewport_rows || fallbackRows;
 }
 
@@ -201,7 +200,7 @@ export function scanFrameForState(state: PaneRuntimeState, bytes: Buffer): void 
   }
 }
 
-export class HerdrControlSession {
+export class ControlSession {
   private sessionId: string;
   private workspaceId: string | null = null;
   // A herdr workspace holds one or more tabs; Hrdle renders a single tab at a
@@ -332,7 +331,7 @@ export class HerdrControlSession {
   }
 
   /** Panes belonging to the live tab (all panes when tabs aren't reported). */
-  private filterActiveTab(panes: HerdrPane[]): HerdrPane[] {
+  private filterActiveTab(panes: TransportPane[]): TransportPane[] {
     if (!this.activeTabId) return panes;
     return panes.filter((p) => p.tab_id === this.activeTabId);
   }
@@ -344,11 +343,11 @@ export class HerdrControlSession {
    * export is unavailable or its pane set disagrees with the live panes — the
    * worst case is then exactly the old behavior, never a corrupt tree.
    */
-  private async hydrateLayout(panes: HerdrPane[], tmuxIds: string[]): Promise<void> {
+  private async hydrateLayout(panes: TransportPane[], tmuxIds: string[]): Promise<void> {
     const anchor = panes[0]?.pane_id;
     if (anchor) {
       const exported = await transport.exportLayout(anchor);
-      const root = exported ? herdrLayoutToNode(exported.root, (id) => transport.paneIdOf(id)) : null;
+      const root = exported ? exportedLayoutToNode(exported.root, (id) => transport.paneIdOf(id)) : null;
       if (root) {
         this.tree.setInitialTree(root);
         const treeIds = this.tree.paneIds();
@@ -397,9 +396,9 @@ export class HerdrControlSession {
   // Pane controller management (input + resize + frame stream)
   // ==========================================================================
 
-  private startController(herdrPaneId: string, size: { cols: number; rows: number } | null): void {
-    if (this.destroyed || this.controllers.get(herdrPaneId)?.isAlive) return;
-    const tmuxId = transport.paneIdOf(herdrPaneId);
+  private startController(paneRef: string, size: { cols: number; rows: number } | null): void {
+    if (this.destroyed || this.controllers.get(paneRef)?.isAlive) return;
+    const tmuxId = transport.paneIdOf(paneRef);
     if (!tmuxId) return;
 
     const existing = this.runtimeStates.get(tmuxId);
@@ -413,12 +412,12 @@ export class HerdrControlSession {
     if (!existing) {
       // Frames only carry alt-screen TRANSITIONS; a pane already inside an
       // alt-screen app when we attach would stay misclassified forever.
-      void guessInitialAltScreen(herdrPaneId, state);
+      void guessInitialAltScreen(paneRef, state);
     }
 
     let controller: PaneStream;
     try {
-      controller = transport.openStream(herdrPaneId, size, {
+      controller = transport.openStream(paneRef, size, {
         onFrame: (bytes, meta) => {
           scanFrameForState(state, bytes);
           // Frame metadata carries the renderer's actual geometry — keep
@@ -431,9 +430,9 @@ export class HerdrControlSession {
           }
         },
         onExit: () => {
-          console.log(`[herdr-control] controller exited for ${herdrPaneId} (session=${this.sessionId})`);
-          if (this.controllers.get(herdrPaneId) === controller) {
-            this.controllers.delete(herdrPaneId);
+          console.log(`[herdr-control] controller exited for ${paneRef} (session=${this.sessionId})`);
+          if (this.controllers.get(paneRef) === controller) {
+            this.controllers.delete(paneRef);
           }
           if (this.destroyed) return;
           // The control client can die without the pane being gone (herdr
@@ -443,12 +442,12 @@ export class HerdrControlSession {
         },
       });
     } catch (err) {
-      console.error(`[herdr-control] control spawn failed for ${herdrPaneId}:`, err);
+      console.error(`[herdr-control] control spawn failed for ${paneRef}:`, err);
       return;
     }
-    this.controllers.set(herdrPaneId, controller);
+    this.controllers.set(paneRef, controller);
     console.log(
-      `[herdr-control] controller spawned for ${herdrPaneId} (${size ? `${size.cols}x${size.rows}` : 'attach-size'}, session=${this.sessionId})`,
+      `[herdr-control] controller spawned for ${paneRef} (${size ? `${size.cols}x${size.rows}` : 'attach-size'}, session=${this.sessionId})`,
     );
 
     // Nudge subscribers to recapture shortly after a controller (re)spawn.
@@ -458,7 +457,7 @@ export class HerdrControlSession {
     // output. Two delayed ticks cover fast and slow repaints.
     for (const delay of [300, 1200]) {
       setTimeout(() => {
-        if (this.destroyed || !this.controllers.get(herdrPaneId)?.isAlive) return;
+        if (this.destroyed || !this.controllers.get(paneRef)?.isAlive) return;
         for (const listener of this.globalOutputListeners) {
           listener(tmuxId, Buffer.alloc(0));
         }
@@ -466,10 +465,10 @@ export class HerdrControlSession {
     }
   }
 
-  private stopController(herdrPaneId: string): void {
-    const controller = this.controllers.get(herdrPaneId);
+  private stopController(paneRef: string): void {
+    const controller = this.controllers.get(paneRef);
     if (controller) {
-      this.controllers.delete(herdrPaneId);
+      this.controllers.delete(paneRef);
       controller.kill();
     }
   }
@@ -581,7 +580,7 @@ export class HerdrControlSession {
    * streams over. Used when herdr's active tab changes (tab focus / the active
    * tab being closed). Mirrors start()'s per-tab setup.
    */
-  private async switchActiveTab(tabId: string, allPanes: HerdrPane[]): Promise<void> {
+  private async switchActiveTab(tabId: string, allPanes: TransportPane[]): Promise<void> {
     if (this.destroyed) return;
     const previousPaneIds = this.tree.paneIds();
     this.activeTabId = tabId;
@@ -1170,8 +1169,8 @@ export class HerdrControlSession {
       this.unsubscribeEvents();
       this.unsubscribeEvents = null;
     }
-    for (const herdrPaneId of [...this.controllers.keys()]) {
-      this.stopController(herdrPaneId);
+    for (const paneRef of [...this.controllers.keys()]) {
+      this.stopController(paneRef);
     }
     this.runtimeStates.clear();
 
@@ -1185,25 +1184,25 @@ export class HerdrControlSession {
 
     // A same-name workspace may already have installed a newer control
     // session. An old delayed cleanup must never evict that replacement.
-    if (herdrControlSessions.get(this.sessionId) === this) {
-      herdrControlSessions.delete(this.sessionId);
+    if (controlSessions.get(this.sessionId) === this) {
+      controlSessions.delete(this.sessionId);
     }
     console.log(`[herdr-control] Session destroyed: ${this.sessionId}`);
   }
 }
 
-export const herdrControlSessions = new Map<string, HerdrControlSession>();
+export const controlSessions = new Map<string, ControlSession>();
 
-export async function getOrCreateHerdrControlSession(sessionId: string): Promise<HerdrControlSession> {
-  let session = herdrControlSessions.get(sessionId);
+export async function getOrCreateControlSession(sessionId: string): Promise<ControlSession> {
+  let session = controlSessions.get(sessionId);
   if (session && !session.isDestroyed) {
     // Concurrent callers during initialization share the same start — no one
     // observes a half-started instance (empty tree, null workspaceId).
     await session.startOnce();
     return session;
   }
-  session = new HerdrControlSession(sessionId);
-  herdrControlSessions.set(sessionId, session);
+  session = new ControlSession(sessionId);
+  controlSessions.set(sessionId, session);
   try {
     await session.startOnce();
   } catch (error) {
@@ -1230,8 +1229,8 @@ export async function getOrCreateHerdrControlSession(sessionId: string): Promise
  * control-stream frames (see scanFrameForState), since herdr's read API
  * exposes neither.
  */
-export async function captureViewportHerdr(
-  cs: HerdrControlSession,
+export async function captureViewport(
+  cs: ControlSession,
   paneId: string,
   offset: number,
 ): Promise<PaneViewport | null> {

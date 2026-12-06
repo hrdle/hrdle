@@ -2,7 +2,7 @@ import { chmod, mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { IDENTITY } from '../../../../shared/identity';
-import type { HerdrIntegrationIssue } from '../../../../shared/types';
+import type { AgentIntegrationIssue } from '../../../../shared/types';
 import { getAgentAvailability } from '../agent-availability';
 import { atomicWriteFile, getDataDir } from '../../utils/storage';
 import { rexClient } from './rex-client';
@@ -189,7 +189,7 @@ export function mergeInitLua(content: string | null): string {
 
 interface Target {
   target: string;
-  agent: HerdrIntegrationIssue['agent'];
+  agent: AgentIntegrationIssue['agent'];
   /** Undefined when this machine has nothing to change for it. */
   plan: () => Promise<Array<{ file: string; content: string; mode?: number }> | undefined>;
   after?: () => Promise<void>;
@@ -279,8 +279,8 @@ async function relevant(targets: Target[]): Promise<Target[]> {
 }
 
 /** The pieces that are missing or differ, as the dashboard lists integrations. */
-export async function getRexIntegrationIssues(targets = rexIntegrationTargets()): Promise<HerdrIntegrationIssue[]> {
-  const issues: HerdrIntegrationIssue[] = [];
+export async function getRexIntegrationIssues(targets = rexIntegrationTargets()): Promise<AgentIntegrationIssue[]> {
+  const issues: AgentIntegrationIssue[] = [];
   for (const t of await relevant(targets)) {
     const plan = await t.plan().catch(() => [{ file: '', content: '' }]);
     if (plan) issues.push({ agent: t.agent, target: t.target, state: 'missing', command: `${IDENTITY.binaryName} setup` });

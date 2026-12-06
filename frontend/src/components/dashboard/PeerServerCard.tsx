@@ -22,7 +22,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 		diskUsage,
 		connectedClients,
 		hrdleUpdate,
-		herdrIntegrations,
+		integrations,
 		error,
 		refetch,
 	} = usePeerServerMetrics(peer.id);
@@ -64,7 +64,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 				diskUsage={diskUsage}
 				hideThroughput={!isLocal}
 				hrdleUpdate={hrdleUpdate}
-				herdrIntegrations={herdrIntegrations}
+				integrations={integrations}
 				allowHerdrApply={isLocal}
 				onHerdrApplied={refetch}
 			/>

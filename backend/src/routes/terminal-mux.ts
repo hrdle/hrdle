@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import { backend } from '../services/backend';
-import { getOrCreateHerdrControlSession, type HerdrControlSession } from '../services/herdr-control';
+import { getOrCreateControlSession, type ControlSession } from '../services/control-session';
 import { subscribeGlassesRelay, unsubscribeGlassesRelay } from '../services/glasses-relay';
 import { recordGlassesInput } from '../services/glasses-screen-recorder';
 import type { ControlClientMessage, MuxClientMessage } from '../../../shared/types';
@@ -241,11 +241,11 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     return;
   }
 
-  let controlSession: HerdrControlSession | null = null;
+  let controlSession: ControlSession | null = null;
   let clientAdded = false;
   const cleanupFns: Array<() => void> = [];
   try {
-    controlSession = await getOrCreateHerdrControlSession(sessionId);
+    controlSession = await getOrCreateControlSession(sessionId);
     controlSession.addClient();
     clientAdded = true;
     // A live terminal client needs the per-pane control streams (raw input,
