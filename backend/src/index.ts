@@ -335,6 +335,10 @@ if (backend.kind === 'rex') {
     process.exit(1);
   }
   console.log(`rex ${pong.version ?? '?'} (api ${pong.protocol ?? '?'})`);
+  // Migration: delete one week after 0.4.0 is released, with notify-hook-cleanup.ts.
+  import('./services/rex/notify-hook-cleanup')
+    .then(({ removeNotifyHooks }) => removeNotifyHooks())
+    .catch((err: unknown) => console.warn('warning: could not remove the notify hooks:', err));
 } else {
   // herdr backend: verify the binary exists, then make sure the headless
   // server is reachable — auto-start it if not (it daemon-izes per user and
