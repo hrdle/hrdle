@@ -56,7 +56,7 @@
     "newSession": "新規セッション",
     "tab": "ウィンドウ",
     "tabsCount_other": "ウィンドウ {{count}}",
-    "panes_other": "{{count}} ブロック",
+    "blocks_other": "{{count}} ブロック",
     "paneFocused": "フォーカス中",
     "newTab": "新規ウィンドウ",
     "closePaneLast": "セッションに残る最後のブロックです。閉じるにはセッションごと閉じてください。",

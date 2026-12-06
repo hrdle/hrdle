@@ -1,6 +1,7 @@
 import WebSocket from 'ws';
 import type {
   ControlTransport,
+  TransportScreen,
   ExportedLayout,
   ExportedLayoutNode,
   FrameMeta,
@@ -159,6 +160,37 @@ class RexPaneStream implements PaneStream {
   }
 }
 
+/**
+ * `format` with `extra_cursor` is the whole scrollback then the screen, ending
+ * with one cursor placement relative to the screen.
+ */
+export function parseScreen(
+  content: string,
+  rows: number,
+  modes: { screen?: string; modes?: Array<{ number: number; set: boolean; ansi?: boolean }> | null } | null,
+): TransportScreen {
+  let body = content;
+  let x = 0;
+  let y = 0;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: ESC is the sequence's introducer
+  const cup = /\x1b\[(\d*)(?:;(\d*))?H$/.exec(body);
+  if (cup) {
+    body = body.slice(0, cup.index);
+    y = Math.max(0, Number.parseInt(cup[1] || '1', 10) - 1);
+    x = Math.max(0, Number.parseInt(cup[2] || '1', 10) - 1);
+  }
+  const lines = body.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
+  const text = (rows > 0 ? lines.slice(-rows) : lines).join('\n');
+  // A terminal whose modes cannot be read is drawn with its cursor: a missing
+  // cursor is the failure people notice, an extra one at the prompt is not.
+  const dectcem = modes?.modes?.find((m) => m.number === 25 && !m.ansi);
+  return {
+    text,
+    cursor: { x, y, visible: dectcem ? dectcem.set : true },
+    altScreen: modes?.screen === 'alternate',
+  };
+}
+
 export const rexTransport: ControlTransport = {
   async listWorkspaces(): Promise<TransportWorkspace[]> {
     const list = await sessions();
@@ -226,6 +258,19 @@ export const rexTransport: ControlTransport = {
     if (sessionId) await rexClient.call('session.close_window', { session_id: sessionId, window_id: windowId });
   },
   read: (ref, source, lines) => rexBackend.read(ref, source, { ansi: true, lines }),
+  async readScreen(ref: string): Promise<TransportScreen | null> {
+    const p = splitPaneRef(ref);
+    if (!p) return null;
+    const [res, size, modes] = await Promise.all([
+      rexClient.blockCall<{ content?: string }>(p.sessionId, p.blockId, 'format', { format: 'vt', extra_cursor: true }).catch(() => null),
+      rexClient.blockCall<{ rows?: number }>(p.sessionId, p.blockId, 'size').catch(() => null),
+      rexClient
+        .blockCall<{ screen?: string; modes?: Array<{ number: number; set: boolean; ansi?: boolean }> | null }>(p.sessionId, p.blockId, 'modes')
+        .catch(() => null),
+    ]);
+    if (!res) return null;
+    return parseScreen(res.content ?? '', size?.rows ?? 0, modes);
+  },
   sendKeys: (ref, keys) => rexBackend.sendKeys(ref, keys),
   subscribeStructure(onEvent: (workspaceId: string | null) => void, onClose: () => void): () => void {
     const structural = new Set(['block_created', 'block_closed', 'window_created', 'window_closed', 'active_window_changed', 'session_view_changed']);

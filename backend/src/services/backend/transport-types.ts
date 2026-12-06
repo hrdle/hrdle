@@ -82,6 +82,14 @@ export interface PaneStreamHandlers {
   onExit: () => void;
 }
 
+export interface TransportScreen {
+  /** The visible rows, top first, ANSI-encoded. */
+  text: string;
+  /** 0-based, within the visible rows. */
+  cursor: { x: number; y: number; visible: boolean };
+  altScreen: boolean;
+}
+
 /** One pane's live stream: output to its handlers, input and size back. */
 export interface PaneStream {
   readonly ref: string;
@@ -102,6 +110,11 @@ export interface ControlTransport {
   createTab(workspaceId: string, focus?: boolean): Promise<string | null>;
   closeTab(windowId: string): Promise<void>;
   read(ref: string, source: 'visible' | 'recent' | 'recent_unwrapped', lines?: number): Promise<string | null>;
+  /** The visible screen with the cursor and the screen in use, as the
+   *  terminal holds them. The output stream is the program's own bytes, which
+   *  move the cursor relatively and rarely say it is shown, so neither can be
+   *  read off it. */
+  readScreen(ref: string): Promise<TransportScreen | null>;
   sendKeys(ref: string, keys: string[]): Promise<void>;
   /** Pane and tab lifecycle events; `onClose` when the stream ends. */
   subscribeStructure(onEvent: (workspaceId: string | null) => void, onClose: () => void): () => void;

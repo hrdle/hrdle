@@ -10,7 +10,7 @@
 
 import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
-import type { ControlTransport, PaneStream, TransportPane } from './backend/transport-types';
+import type { ControlTransport, PaneStream, TransportPane, TransportScreen } from './backend/transport-types';
 import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
@@ -1211,9 +1211,8 @@ export async function getOrCreateControlSession(sessionId: string): Promise<Cont
  *   offset > 0 → pane.read(recent) window slice, clamped to herdr's
  *                1000-line read cap.
  *
- * Cursor position/visibility and alt-screen state come from the pane's
- * control-stream frames (see scanFrameForState), since herdr's read API
- * exposes neither.
+ * At the live edge the cursor and the screen in use are the terminal's own
+ * (transport.readScreen). Scrolled back there is no cursor to show.
  */
 export async function captureViewport(
   cs: ControlSession,
@@ -1257,10 +1256,11 @@ export async function captureViewport(
   const clampedOffset = Math.max(0, Math.min(offset, historySize));
 
   let lines: string[];
+  let screen: TransportScreen | null = null;
   if (clampedOffset === 0) {
-    const text = await transport.read(ref, 'visible');
-    if (text === null) return null;
-    lines = text.split('\n').slice(0, rows);
+    screen = await transport.readScreen(ref);
+    if (screen === null) return null;
+    lines = screen.text.split('\n').slice(0, rows);
   } else {
     const want = Math.min(clampedOffset + rows, READ_CAP);
     const text = await transport.read(ref, 'recent', want);
@@ -1279,12 +1279,10 @@ export async function captureViewport(
   const atTail = clampedOffset === 0;
   // Hide the cursor in scrolled mode so the client doesn't render a stale
   // cursor inside historical content (same rule as the tmux backend).
-  const cursor: PaneCursor = {
-    x: runtime?.cursorX ?? 0,
-    y: runtime?.cursorY ?? 0,
-    visible: atTail && (runtime?.cursorVisible ?? false),
-  };
-  const modes: PaneModes = { altScreen: runtime?.altScreen ?? false };
+  const cursor: PaneCursor = screen
+    ? { ...screen.cursor }
+    : { x: runtime?.cursorX ?? 0, y: runtime?.cursorY ?? 0, visible: false };
+  const modes: PaneModes = { altScreen: screen?.altScreen ?? runtime?.altScreen ?? false };
 
   return {
     blockId,
