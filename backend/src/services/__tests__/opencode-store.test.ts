@@ -519,3 +519,157 @@ describe('OpenCodeUsageService', () => {
     expect(await new OpenCodeUsageService(new OpenCodeSessionStore(dbPath)).getUsageSummary()).toBeNull();
   });
 });
+
+/**
+ * OpenCode 2 schema, with rows shaped as observed on a 2.4.5 install that had
+ * migrated a 1.19 database: the old tables stay behind (and stale), messages
+ * carry their role as `type`, user text lives on the message, and an assistant
+ * message's parts are `session_part` rows when 2.x wrote it but inline in
+ * `data.content` when it was copied from 1.x.
+ */
+function buildDbV2(options: {
+  sessions: Array<{ id: string; directory: string; title?: string; parentId?: string; model?: string; timeUpdated: number }>;
+  messages: Array<{ id: string; sessionId: string; type: string; timeCreated: number; data: unknown }>;
+  parts: Array<{ messageId: string; sessionId: string; ordinal: number; data: Record<string, unknown> }>;
+  staleV1Sessions?: string[];
+}): string {
+  const dir = mkdtempSync(join(tmpdir(), 'opencode-v2-test-'));
+  dirs.push(dir);
+  const dbPath = join(dir, 'opencode.db');
+  const db = new Database(dbPath, { create: true });
+  db.run(`CREATE TABLE session (
+    id text PRIMARY KEY, parent_id text, directory text NOT NULL, title text NOT NULL,
+    cost real DEFAULT 0 NOT NULL, tokens_input integer DEFAULT 0 NOT NULL, tokens_output integer DEFAULT 0 NOT NULL,
+    tokens_cache_read integer DEFAULT 0 NOT NULL, model text,
+    time_created integer NOT NULL, time_updated integer NOT NULL, time_archived integer
+  )`);
+  db.run(`CREATE TABLE session_v2 (
+    id text PRIMARY KEY, project_id text NOT NULL, parent_id text, directory text NOT NULL, title text,
+    cost real DEFAULT 0 NOT NULL, tokens_input integer DEFAULT 0 NOT NULL, tokens_output integer DEFAULT 0 NOT NULL,
+    tokens_cache_read integer DEFAULT 0 NOT NULL, model text,
+    time_created integer NOT NULL, time_updated integer NOT NULL, time_archived integer
+  )`);
+  db.run(`CREATE TABLE session_message (
+    id text PRIMARY KEY, session_id text NOT NULL, type text NOT NULL, seq integer NOT NULL,
+    time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL
+  )`);
+  db.run(`CREATE TABLE session_part (
+    message_id text NOT NULL, session_id text NOT NULL, ordinal integer NOT NULL, type text NOT NULL,
+    call_id text, time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL,
+    PRIMARY KEY (message_id, ordinal)
+  )`);
+  for (const id of options.staleV1Sessions ?? []) {
+    db.run(`INSERT INTO session (id, directory, title, time_created, time_updated) VALUES (?, '/stale', 'stale', 1, 1)`, [id]);
+  }
+  for (const s of options.sessions) {
+    db.run(
+      `INSERT INTO session_v2 (id, project_id, parent_id, directory, title, model, time_created, time_updated)
+       VALUES (?, 'global', ?, ?, ?, ?, ?, ?)`,
+      [s.id, s.parentId ?? null, s.directory, s.title ?? null, s.model ?? null, s.timeUpdated, s.timeUpdated],
+    );
+  }
+  const seq = new Map<string, number>();
+  for (const m of options.messages) {
+    const n = (seq.get(m.sessionId) ?? 0) + 1;
+    seq.set(m.sessionId, n);
+    db.run(
+      `INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [m.id, m.sessionId, m.type, n, m.timeCreated, m.timeCreated, JSON.stringify(m.data)],
+    );
+  }
+  for (const p of options.parts) {
+    db.run(
+      `INSERT INTO session_part (message_id, session_id, ordinal, type, time_created, time_updated, data) VALUES (?, ?, ?, ?, 0, 0, ?)`,
+      [p.messageId, p.sessionId, p.ordinal, String(p.data.type), JSON.stringify(p.data)],
+    );
+  }
+  db.close();
+  return dbPath;
+}
+
+const V2_MODEL = { id: 'subq-savant-1.4-free', providerID: 'opencode', variant: 'default' };
+const V2_TOKENS = { input: 10286, output: 63, reasoning: 21, cache: { read: 768, write: 0 } };
+
+function v2Fixture(): string {
+  return buildDbV2({
+    staleV1Sessions: ['ses_new', 'ses_gone'],
+    sessions: [
+      { id: 'ses_new', directory: '/work/new', title: 'Running the probe', model: JSON.stringify(V2_MODEL), timeUpdated: 2000 },
+      { id: 'ses_old', directory: '/work/old', title: 'Migrated', timeUpdated: 1000 },
+      { id: 'ses_child', directory: '/work/new', parentId: 'ses_new', timeUpdated: 2100 },
+    ],
+    messages: [
+      { id: 'm1', sessionId: 'ses_new', type: 'user', timeCreated: 100, data: { text: 'Run the probe', files: [] } },
+      { id: 'm2', sessionId: 'ses_new', type: 'assistant', timeCreated: 110, data: { model: V2_MODEL, content: [], cost: 0, tokens: V2_TOKENS } },
+      { id: 'm3', sessionId: 'ses_new', type: 'assistant', timeCreated: 120, data: { model: V2_MODEL, content: [], cost: 0.5, tokens: { ...V2_TOKENS, input: 10385 } } },
+      { id: 'm4', sessionId: 'ses_new', type: 'idle', timeCreated: 130, data: { outcome: 'succeeded' } },
+      { id: 'm5', sessionId: 'ses_new', type: 'synthetic', timeCreated: 131, data: { text: 'The available tools have changed.' } },
+      { id: 'o1', sessionId: 'ses_old', type: 'user', timeCreated: 10, data: { text: '  ' } },
+      { id: 'o2', sessionId: 'ses_old', type: 'user', timeCreated: 11, data: { text: 'Why portrait?' } },
+      {
+        id: 'o3', sessionId: 'ses_old', type: 'assistant', timeCreated: 12,
+        data: {
+          model: { id: 'deepseek-v4-flash-free', providerID: 'opencode' },
+          tokens: V2_TOKENS,
+          content: [
+            { type: 'text', text: 'Looking.' },
+            { type: 'tool', id: 'call_r', name: 'read', state: { status: 'error', input: { filePath: '/x' }, error: { type: 'tool.execution', message: 'The user rejected permission to use this specific tool call.' } } },
+            { type: 'text', text: 'It is the manifest.' },
+            { type: 'text', text: '\n\n' },
+          ],
+        },
+      },
+    ],
+    parts: [
+      { messageId: 'm2', sessionId: 'ses_new', ordinal: 0, data: { type: 'reasoning', text: '' } },
+      { messageId: 'm2', sessionId: 'ses_new', ordinal: 1, data: { type: 'tool', id: 'call_s', name: 'shell', state: { status: 'completed', input: { command: 'sleep 6' }, content: [{ type: 'text', text: 'done-probe\n' }] } } },
+      { messageId: 'm3', sessionId: 'ses_new', ordinal: 0, data: { type: 'text', text: 'OK' } },
+    ],
+  });
+}
+
+describe('OpenCode 2 database', () => {
+  test('sessions come from session_v2, not the stale 1.x table', async () => {
+    const sessions = await new OpenCodeSessionStore(v2Fixture()).listSessions();
+    expect(sessions.map((s) => s.sessionId)).toEqual(['ses_new', 'ses_old']);
+    expect(sessions[0].model).toBe('opencode/subq-savant-1.4-free');
+  });
+
+  test('the first prompt is the first non-blank user message text', async () => {
+    const sessions = await new OpenCodeSessionStore(v2Fixture()).listSessions();
+    expect(sessions.find((s) => s.sessionId === 'ses_new')?.firstPrompt).toBe('Run the probe');
+    expect(sessions.find((s) => s.sessionId === 'ses_old')?.firstPrompt).toBe('Why portrait?');
+  });
+
+  test('the recap is the last assistant text, stored or inline', () => {
+    const extras = new OpenCodeSessionStore(v2Fixture()).getThreadExtras(['ses_new', 'ses_old']);
+    expect(extras.get('ses_new')?.recap).toBe('OK');
+    expect(extras.get('ses_new')?.tokens?.input).toBe(10385);
+    expect(extras.get('ses_old')?.recap).toBe('It is the manifest.');
+  });
+
+  test('a conversation reads stored parts, inline parts and both tool shapes', async () => {
+    const history = new OpenCodeHistoryService(new OpenCodeSessionStore(v2Fixture()));
+    const fresh = await history.getConversation('ses_new');
+    expect(fresh.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(fresh[1].toolUse?.[0]).toMatchObject({ id: 'call_s', name: 'shell', input: { command: 'sleep 6' } });
+    expect(fresh[2].toolResult?.[0]).toMatchObject({ toolUseId: 'call_s', output: 'done-probe\n' });
+    expect(fresh[3].content).toBe('OK');
+
+    const migrated = await history.getConversation('ses_old');
+    const result = migrated.flatMap((m) => m.toolResult ?? [])[0];
+    expect(result).toMatchObject({ toolUseId: 'call_r', toolName: 'read', isError: true });
+    expect(result.output).toContain('rejected permission');
+    expect(migrated.some((m) => m.content.includes('tools have changed'))).toBe(false);
+  });
+
+  test('usage reads the nested model and OpenCode\'s own cost', async () => {
+    const turns = new OpenCodeSessionStore(v2Fixture()).listAssistantTurns(0);
+    expect(turns.map((t) => t.model)).toEqual([
+      'opencode/deepseek-v4-flash-free',
+      'opencode/subq-savant-1.4-free',
+      'opencode/subq-savant-1.4-free',
+    ]);
+    expect(turns.map((t) => t.cost)).toEqual([undefined, 0, 0.5]);
+  });
+});

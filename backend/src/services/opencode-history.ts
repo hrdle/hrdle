@@ -2,19 +2,47 @@ import type { ConversationMessage, ToolResultInfo, ToolUseInfo } from '../../../
 import { ListedHistoryProvider } from './agent-history-listing';
 import { OpenCodeSessionStore, type OpenCodeSessionInfo } from './opencode';
 
-/** A `part.data` row, discriminated by `type`. */
+/**
+ * A part, discriminated by `type`. A tool part is `{ tool, callID, state:
+ * { output, error: string } }` in 1.x and `{ name, id, state: { content:
+ * [{ type: 'text', text }], error: { message } } }` in 2.x.
+ */
 interface OpenCodePart {
   type?: unknown;
   text?: unknown;
   tool?: unknown;
   callID?: unknown;
+  name?: unknown;
+  id?: unknown;
   state?: {
     status?: unknown;
     input?: unknown;
     output?: unknown;
+    content?: unknown;
     error?: unknown;
     title?: unknown;
   };
+}
+
+function errorMessageOf(error: unknown): string | undefined {
+  if (typeof error === 'string') return error || undefined;
+  if (error && typeof error === 'object') {
+    const message = (error as { message?: unknown }).message;
+    if (typeof message === 'string' && message) return message;
+  }
+  return undefined;
+}
+
+function outputOf(state: OpenCodePart['state']): string | undefined {
+  if (typeof state?.output === 'string') return state.output || undefined;
+  if (!Array.isArray(state?.content)) return undefined;
+  const text = state.content
+    .map((item) => (item && typeof item === 'object' && (item as { type?: unknown }).type === 'text'
+      ? (item as { text?: unknown }).text
+      : undefined))
+    .filter((t): t is string => typeof t === 'string')
+    .join('');
+  return text || undefined;
 }
 
 /**
@@ -27,10 +55,10 @@ interface OpenCodePart {
  */
 function toolOutcome(state: OpenCodePart['state']): { output: string; isError?: boolean } | undefined {
   if (state?.status === 'error') {
-    const error = typeof state.error === 'string' && state.error ? state.error : 'Tool call failed';
-    return { output: error, isError: true };
+    return { output: errorMessageOf(state.error) ?? 'Tool call failed', isError: true };
   }
-  return typeof state?.output === 'string' && state.output ? { output: state.output } : undefined;
+  const output = outputOf(state);
+  return output ? { output } : undefined;
 }
 
 function parseToolInput(raw: unknown): Record<string, unknown> {
@@ -92,8 +120,8 @@ export function parseOpenCodeMessages(messages: Array<{ id?: string; role: strin
 
       if (part.type !== 'tool') continue;
 
-      const id = typeof part.callID === 'string' ? part.callID : '';
-      const name = typeof part.tool === 'string' ? part.tool : 'tool';
+      const id = typeof part.callID === 'string' ? part.callID : typeof part.id === 'string' ? part.id : '';
+      const name = typeof part.tool === 'string' ? part.tool : typeof part.name === 'string' ? part.name : 'tool';
       const tool: ToolUseInfo = { id, name, input: parseToolInput(part.state?.input) };
       const callTurn = ensureRole('assistant');
       callTurn.toolUse = callTurn.toolUse ? [...callTurn.toolUse, tool] : [tool];
