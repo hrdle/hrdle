@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { HOOK_FILE, mergeInitLua, mergePluginList, mergeSessionStartHook, REX_TRUST_LUA, rexIntegrationTargets } from '../rex-integrations';
+import { HOOK_FILE, HOOK_SCRIPT, mergeInitLua, mergePluginList, mergeSessionStartHook, REX_TRUST_LUA, rexIntegrationTargets } from '../rex-integrations';
 
 describe('mergeSessionStartHook', () => {
   test('adds the hook beside the other hooks', () => {
@@ -80,5 +80,24 @@ describe('rexIntegrationTargets', () => {
     writeFileSync(path.join(home, '.codex', 'hooks.json'), '{ nope');
     const codex = rexIntegrationTargets(home, home).find((t) => t.target === 'codex');
     await expect(codex?.plan()).rejects.toThrow('not JSON');
+  });
+});
+
+describe('HOOK_SCRIPT', () => {
+  // The script's end writes to the agent's terminal; cut there, it says what it would report.
+  const script = HOOK_SCRIPT.replace(/# A hook has no terminal[\s\S]*$/, 'echo "$@"\n');
+  const run = (agent: string, payload: object, env: Record<string, string> = {}) => {
+    const r = Bun.spawnSync(['sh', '-c', script, 'hook', agent], {
+      stdin: new TextEncoder().encode(JSON.stringify(payload)),
+      env: { PATH: process.env.PATH ?? '', HOME: '/home/u', OSC7577_TOKEN: 't', ...env },
+    });
+    return r.stdout.toString().trim();
+  };
+
+  test("reports a Codex conversation, not a thread Codex runs in its own home", () => {
+    expect(run('codex', { session_id: 'a', cwd: '/home/u/project' })).toBe('codex resume a');
+    expect(run('codex', { session_id: 'b', cwd: '/home/u/.codex/memories' })).toBe('');
+    expect(run('codex', { session_id: 'c', cwd: '/srv/codex/memories' }, { CODEX_HOME: '/srv/codex' })).toBe('');
+    expect(run('codex', { session_id: 'd', cwd: '/home/u/.codexfoo' })).toBe('codex resume d');
   });
 });

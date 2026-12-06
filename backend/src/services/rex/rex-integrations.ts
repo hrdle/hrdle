@@ -34,7 +34,13 @@ id=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\\([^"]*\\)".*/\\1/p')
 [ -n "$id" ] || id=$(printf '%s' "$input" | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p')
 [ -n "$id" ] || exit 0
 case "$1" in
-  codex) set -- codex resume "$id" ;;
+  codex)
+    # Codex runs threads of its own (consolidating its memories) inside its
+    # home, in the same process as the pane's conversation, and each starts
+    # with this hook: reporting one would resume that thread instead.
+    cwd=$(printf '%s' "$input" | sed -n 's/.*"cwd" *: *"\\([^"]*\\)".*/\\1/p')
+    case "$cwd/" in "\${CODEX_HOME:-$HOME/.codex}"/*) exit 0 ;; esac
+    set -- codex resume "$id" ;;
   grok) set -- grok --resume "$id" ;;
   *) exit 0 ;;
 esac
