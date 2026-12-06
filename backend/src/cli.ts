@@ -21,7 +21,7 @@ const VERSION = pkg.version;
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'migrate-rex';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'migrate-rex' | 'cleanup-herdr';
   port: number;
   host: string;
   password?: string;
@@ -64,6 +64,8 @@ ${t('cli.usage')}
                             URL for a browser
   ${IDENTITY.binaryName} migrate-rex         Show how herdr's workspaces would be made on Rex
                             (--apply to make them, after stopping herdr)
+  ${IDENTITY.binaryName} cleanup-herdr       Show what the herdr setup left on this machine
+                            (--apply to take it back; herdr itself is kept)
   ${IDENTITY.binaryName} notify              Send hook event (reads JSON from stdin)
   ${IDENTITY.binaryName} glasses <text>      Post a self-note to the G2 glasses relay channel
                             [--kind waiting|info] [--choices "a,b"] [--session <id>]
@@ -137,6 +139,9 @@ export function parseArgs(args: string[]): CliOptions {
         break;
       case 'migrate-rex':
         options.command = 'migrate-rex';
+        break;
+      case 'cleanup-herdr':
+        options.command = 'cleanup-herdr';
         break;
       case '--apply':
         options.migrateApply = true;
@@ -337,6 +342,12 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
     case 'migrate-rex': {
       const { runMigrateRex } = await import('./commands/migrate-rex');
       await runMigrateRex({ apply: !!options.migrateApply, from: options.migrateFrom });
+      return 'exit';
+    }
+
+    case 'cleanup-herdr': {
+      const { runCleanupHerdr } = await import('./commands/cleanup-herdr');
+      await runCleanupHerdr({ apply: !!options.migrateApply });
       return 'exit';
     }
 

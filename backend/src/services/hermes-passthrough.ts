@@ -146,6 +146,11 @@ async function writeLedger(ledger: Ledger): Promise<void> {
   await atomicWriteFile(join(dir, LEDGER_FILE), `${JSON.stringify(ledger, null, 2)}\n`, 0o600);
 }
 
+/** The profiles whose list still carries what `applyHermesPaneEnv` added. */
+export async function hermesPaneEnvProfiles(): Promise<string[]> {
+  return Object.keys((await readLedger()).profiles);
+}
+
 export interface PaneEnvResult {
   configured: string[];
   failed: { profile: string; error: string }[];
