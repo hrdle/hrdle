@@ -10,13 +10,11 @@ import { EVEN_AI_MARKER } from '../../../shared/types';
 import { bodyLimit } from 'hono/body-limit';
 import { isAgentBlocked } from '../services/backend/types';
 import {
-  ANSWER_MAX_CHARS,
   type AskOutcome,
   askMain,
   createDeduper,
   createSingleFlight,
   evenAgentToken,
-  fitForLens,
   rotateEvenAgentToken,
   latestUtterance,
   tokenMatches,
@@ -72,7 +70,7 @@ function outcomeText(outcome: AskOutcome, lang: 'ja' | 'en'): string {
   const t = (key: string) => tIn(lang, key);
   switch (outcome.kind) {
     case 'answer':
-      return fitForLens(outcome.text, ANSWER_MAX_CHARS, t('evenAgent.truncated'));
+      return outcome.text;
     case 'no-main':
       return t('evenAgent.noMain');
     case 'blocked':

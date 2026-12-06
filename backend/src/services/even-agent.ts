@@ -20,10 +20,6 @@ import { atomicWriteFile, ensureDataDir } from '../utils/storage';
 
 /** Under the app's ~300s, so the answer we have is sent before it gives up. */
 export const ANSWER_WITHIN_MS = 280_000;
-/** About what the lens shows of one answer. */
-export const ANSWER_MAX_CHARS = 450;
-/** A cut closer to the start than this throws away too much to end on a line. */
-const MIN_KEPT_AT_LINE = 0.6;
 const POLL_MS = 1500;
 /** The same words again inside this window are the same request. */
 const DEDUPE_MS = 30_000;
@@ -84,23 +80,6 @@ export async function askMain(
     if (isNew) return { kind: 'answer', text: reply.text };
   }
   return { kind: 'still-working' };
-}
-
-/**
- * An answer cut to what the lens shows, ending in `suffix` so the wearer knows
- * there is more and where it is. The cut falls at the end of a line when one is
- * near, so a list never ends on half an item.
- */
-export function fitForLens(text: string, maxChars: number, suffix: string): string {
-  // Code points, not UTF-16 units: a cut through a surrogate pair is a broken
-  // glyph on the lens.
-  const chars = Array.from(text);
-  if (chars.length <= maxChars) return text;
-  const budget = Math.max(0, maxChars - Array.from(suffix).length - 1);
-  const head = chars.slice(0, budget).join('');
-  const lineEnd = head.lastIndexOf('\n');
-  const kept = lineEnd >= head.length * MIN_KEPT_AT_LINE ? head.slice(0, lineEnd) : head;
-  return `${kept.trimEnd()}\n${suffix}`;
 }
 
 /**
