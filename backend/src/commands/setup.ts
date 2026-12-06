@@ -8,14 +8,12 @@ import { homedir, platform } from 'node:os';
 import { IDENTITY, PASSWORD_ENV, SERVICE } from '../../../shared/identity';
 import { t } from '../i18n';
 import { herdrBinaryPath } from '../services/herdr-client';
-import { agentCommandPath } from '../services/agent-availability';
 import {
   isRexReady,
   judgeRex,
   probeRex,
   REX_INSTALL_COMMAND,
   REX_REQUIRED_FROM,
-  REX_SERVER_INSTALL_COMMAND,
 } from '../services/rex-readiness';
 import { installCodexNotifyHooks } from '../services/codex-hook-config';
 import { storePassword as storePasswordInKeychain } from '../utils/keychain';
@@ -421,14 +419,17 @@ export function envFileContent(password?: string): string {
  * someone else's script fetched from the internet, so that stays a command
  * the person runs. Only the server's start-at-boot step, Rex's own command, is.
  */
-async function prepareRex(): Promise<void> {
+export async function prepareRex(): Promise<void> {
   console.log(t('setup.rexTitle', { version: REX_REQUIRED_FROM }));
-  let readiness = judgeRex(await probeRex());
-  if (readiness.command === REX_SERVER_INSTALL_COMMAND) {
-    const rex = await agentCommandPath('rex');
-    const res = rex ? Bun.spawnSync([rex, 'server', 'install'], { stdout: 'inherit', stderr: 'inherit' }) : null;
-    readiness = judgeRex(await probeRex());
-    if (res?.exitCode === 0 && isRexReady(readiness)) console.log(t('setup.rexServerInstalled'));
+  let probe = await probeRex();
+  let readiness = judgeRex(probe);
+  // Linux only: on macOS the app registers its own server, and the CLI there
+  // has no `server install`.
+  if (probe.platform !== 'darwin' && probe.rexPath && !probe.socketExists) {
+    const res = Bun.spawnSync([probe.rexPath, 'server', 'install'], { stdout: 'inherit', stderr: 'inherit' });
+    probe = await probeRex();
+    readiness = judgeRex(probe);
+    if (res.exitCode === 0 && isRexReady(readiness)) console.log(t('setup.rexServerInstalled'));
   }
   if (isRexReady(readiness)) {
     console.log(t('setup.rexReady'));

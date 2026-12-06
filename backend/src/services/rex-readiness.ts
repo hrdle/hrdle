@@ -34,33 +34,51 @@ export function rexSocketPath(
 
 export interface RexProbe {
   platform: NodeJS.Platform;
+  /** The rex CLI, found on a pane shell's PATH or where Rex's installer puts it. */
+  rexPath: string | null;
+  /** Whether `rexPath` came from that PATH, so a bare `rex` would run it. */
   rexOnPath: boolean;
   appInstalled: boolean;
   socketExists: boolean;
 }
 
 export function judgeRex(probe: RexProbe): RexReadiness {
+  // The socket is all the Rex build needs: it dials the server and never runs
+  // the CLI. So a socket answers the question however Rex got installed, even
+  // with the CLI somewhere no PATH here reaches.
+  if (probe.socketExists) return { installed: true, serverReady: true };
   if (probe.platform === 'darwin') {
     // The CLI lives inside the app and is not on PATH, and `rex server
     // install` is Linux-only: the app registers its server with launchd the
     // first time it is opened. So the fix for a missing server is opening the
     // app, which no command here can say.
-    const installed = probe.rexOnPath || probe.appInstalled;
-    if (!installed) return { installed, serverReady: false, url: REX_DOWNLOAD_URL };
-    return { installed, serverReady: probe.socketExists };
+    if (!probe.rexPath && !probe.appInstalled) return { installed: false, serverReady: false, url: REX_DOWNLOAD_URL };
+    return { installed: true, serverReady: false };
   }
-  if (!probe.rexOnPath) return { installed: false, serverReady: false, command: REX_INSTALL_COMMAND };
+  if (!probe.rexPath) return { installed: false, serverReady: false, command: REX_INSTALL_COMMAND };
   // Without `rex server install` a server exists only while something keeps
   // it alive, and it stops seconds after its last client leaves.
-  if (!probe.socketExists) return { installed: true, serverReady: false, command: REX_SERVER_INSTALL_COMMAND };
-  return { installed: true, serverReady: true };
+  const command = probe.rexOnPath ? REX_SERVER_INSTALL_COMMAND : `${probe.rexPath} server install`;
+  return { installed: true, serverReady: false, command };
+}
+
+/**
+ * Where Rex's installer leaves the CLI: `~/.local/bin` with `--user`,
+ * `/usr/local/bin` otherwise. The installer only warns when `~/.local/bin` is
+ * not on PATH, so a login shell can miss a CLI that is there.
+ */
+function installedRexCli(home = homedir()): string | null {
+  const candidates = [path.join(home, '.local', 'bin', 'rex'), '/usr/local/bin/rex'];
+  return candidates.find((file) => existsSync(file)) ?? null;
 }
 
 export async function probeRex(): Promise<RexProbe> {
   const apps = [path.join('/Applications', 'Rex.app'), path.join(homedir(), 'Applications', 'Rex.app')];
+  const onPath = await agentCommandPath('rex');
   return {
     platform: process.platform,
-    rexOnPath: (await agentCommandPath('rex')) !== null,
+    rexPath: onPath ?? installedRexCli(),
+    rexOnPath: onPath !== null,
     appInstalled: process.platform === 'darwin' && apps.some((app) => existsSync(app)),
     socketExists: existsSync(rexSocketPath()),
   };

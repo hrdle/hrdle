@@ -646,7 +646,7 @@
   "notices": {
     "rexInstall": {
       "title": "Set up Rex now",
-      "body": "From 0.4.0, hrdle runs on Rex instead of herdr, and does not start without it. This machine does not have Rex set up yet.\nThe dashboard shows what to run."
+      "body": "From 0.4.0, hrdle runs on Rex instead of herdr, and does not start without it. This machine does not have Rex set up yet.\nThe server status on the dashboard shows the steps."
     },
     "rexMove": {
       "title": "Moving from herdr to Rex",
