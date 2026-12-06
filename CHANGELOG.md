@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.286] - 2026-12-06
+
+### Added
+- A notice that hrdle is moving its terminal layer from herdr to Rex, and
+  will stop running on herdr once the move is done.
+
+### Fixed
+- The notice's close button is large enough to tap.
+
 ## [0.3.285] - 2026-12-06
 
 ### Added
