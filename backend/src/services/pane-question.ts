@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
 import type { AgentProvider } from '../../../shared/types';
-import { matchOpenQuestion, type OpenQuestion, type QuestionsRead, readAgentQuestions } from './agent-question';
 import { choiceKeysOf, fieldRowsOf } from './pane-readers/picker-keys';
 import type { AgentStatus } from './backend/types';
 import { type PaneQuestion, readPaneQuestion } from './pane-readers';
@@ -19,8 +18,7 @@ import { type ClaudeTrust, readClaudeTrust } from './pane-readers/claude-trust';
  * **Only screens with a reader of their own.** Claude's picker is read by its
  * frame (`pane-readers/claude.ts`) - the chip above and the `Enter to select`
  * footer below - because Claude Code does not write an open `AskUserQuestion`
- * to its transcript until it is answered. Kimi's question is read from its wire
- * (`agent-question.ts`). Claude's permission prompt has a frame of its own too
+ * to its transcript until it is answered. Claude's permission prompt has a frame of its own too
  * (`pane-readers/claude-permission.ts`) and is served as `kind: 'permission'`,
  * and so is its folder trust prompt (`pane-readers/claude-trust.ts`), which
  * asks the same thing of a whole folder. Hermes's clarify panel is read off its CLI screen (`pane-readers/hermes.ts`):
@@ -94,12 +92,6 @@ export interface PaneSnapshot {
   /** The pane's text, escape sequences stripped. */
   text: string | null;
 }
-
-export interface PaneQuestionDeps {
-  readAgentQuestions: (agent: AgentProvider | undefined, sessionId: string | undefined) => Promise<QuestionsRead>;
-}
-
-const defaultDeps: PaneQuestionDeps = { readAgentQuestions };
 
 const BOX = /^\[([ xX*✓✔])\]\s*/;
 
@@ -215,32 +207,7 @@ function fromTrust(t: ClaudeTrust): PaneQuestionRead {
   };
 }
 
-function fromRecord(agent: AgentProvider, q: OpenQuestion): PaneQuestionRead {
-  const options: StructuredOption[] = q.options.map((o, i) => ({
-    index: i,
-    label: o.label,
-    ...(o.description ? { description: o.description } : {}),
-  }));
-  return {
-    status: 'question',
-    question: {
-      questionId: questionIdOf(agent, q.question, q.multiSelect, options.map((o) => o.label)),
-      agent,
-      source: 'record',
-      question: q.question,
-      multiSelect: q.multiSelect,
-      options,
-    },
-    // The record carries no keys. Kimi numbers its options in call order, which
-    // is what the glasses have always sent it.
-    keys: { keys: options.map((_, i) => String(i + 1)), fieldRows: [], actionRows: [] },
-  };
-}
-
-export async function readStructuredQuestion(
-  pane: PaneSnapshot,
-  deps: PaneQuestionDeps = defaultDeps,
-): Promise<PaneQuestionRead> {
+export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQuestionRead> {
   const blocked = pane.agentStatus === 'blocked';
   if (pane.agent === 'claude') {
     // The frame is the evidence, not herdr's status: right after an answer the
@@ -261,13 +228,6 @@ export async function readStructuredQuestion(
     const picker = pane.text ? readPaneQuestion('hermes', { lines: pane.text.split('\n') }) : undefined;
     if (picker) return fromPicker(picker, 'hermes');
     return blocked ? { status: 'none' } : { status: 'not-blocked' };
-  }
-  if (pane.agent === 'kimi') {
-    if (!blocked) return { status: 'not-blocked' };
-    const record = await deps.readAgentQuestions('kimi', pane.agentSessionId);
-    if (!record.known || !record.questions?.length) return { status: 'none' };
-    const open = matchOpenQuestion(record.questions, pane.text ?? '');
-    return open ? fromRecord('kimi', open) : { status: 'ambiguous' };
   }
   return { status: 'unsupported', ...(pane.agent ? { agent: pane.agent } : {}) };
 }

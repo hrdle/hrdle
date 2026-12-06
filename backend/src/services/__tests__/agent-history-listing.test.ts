@@ -5,7 +5,7 @@ import { ListedHistoryProvider, type ListedSession } from '../agent-history-list
 
 class FakeHistory extends ListedHistoryProvider<ListedSession> {
   constructor(private readonly sessions: ListedSession[]) {
-    super('kimi');
+    super('grok');
   }
   protected async listSessions(): Promise<ListedSession[]> {
     return this.sessions.map((s) => ({ ...s }));
@@ -72,7 +72,7 @@ describe('ListedHistoryProvider', () => {
       summary: 'Refactor routes',
       modified: '2026-11-24T10:00:00.000Z',
       startTime: '2026-11-24T09:00:00.000Z',
-      agent: 'kimi',
+      agent: 'grok',
     });
   });
 

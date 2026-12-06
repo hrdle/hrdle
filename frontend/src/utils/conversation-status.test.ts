@@ -35,7 +35,7 @@ describe("conversationStatus", () => {
 		// The reader never starts without an id, so isReady never turns true.
 		expect(
 			conversationStatus({
-				agent: "kimi",
+				agent: "grok",
 				agentSessionId: null,
 				isReady: false,
 				messageCount: 0,

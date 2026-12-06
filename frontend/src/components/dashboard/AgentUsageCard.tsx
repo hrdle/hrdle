@@ -62,9 +62,7 @@ export function AgentUsageCard({
 							key={m.model}
 							className="flex justify-between gap-2 text-xs text-th-text-secondary"
 						>
-							<span className="truncate" title={m.pricedAs}>
-								{m.pricedAs ?? m.model}
-							</span>
+							<span className="truncate">{m.model}</span>
 							<span className="shrink-0 tabular-nums">
 								{formatTokens(m.totalTokens)}
 								{m.costUsd !== undefined && (

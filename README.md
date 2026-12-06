@@ -4,13 +4,14 @@
 
 **Start your coding agents from your phone. Answer them from your glasses.**
 
-Hrdle runs Claude Code, Codex, Grok, Kimi, OpenCode, pi and Hermes on a machine of
+Hrdle runs Claude Code, Codex, Grok, OpenCode, pi and Hermes on a machine of
 yours — headless is fine — and puts the controls on your phone, your tablet and EVEN
 Realities G2 glasses. Other tools let you watch work you began at a desk. Hrdle lets you
 begin it without one.
 
-Only Claude Code and Hermes are verified end to end. Codex, Grok, Kimi, OpenCode and pi
-are implemented against their CLIs but have not been verified yet.
+Only Claude Code, the agent Hrdle is used with day to day, is tested. Codex, Grok,
+OpenCode, pi and Hermes are implemented against their CLIs but untested: expect rough
+edges with them.
 
 ![Hrdle demo — a session started from the phone, a question answered with a tap, a file fixed in place, and a spoken reply from the G2 glasses reaching the agent](docs/demo.gif)
 

@@ -52,7 +52,7 @@ export async function isAllowedTranscriptPath(path: string): Promise<boolean> {
   } catch {
     return false;
   }
-  for (const dir of ['.claude', '.codex', '.grok', '.kimi-code', '.pi']) {
+  for (const dir of ['.claude', '.codex', '.grok', '.pi']) {
     const root = await realpath(`${homedir()}/${dir}`).catch(() => null);
     if (root && resolved.startsWith(`${root}/`)) return true;
   }

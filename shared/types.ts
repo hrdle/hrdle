@@ -87,16 +87,6 @@ export const AGENT_PROVIDERS = {
     processPatterns: [/(?:^|\/)grok(?:\s|$)/],
     supportsConversationMetadata: false,
   },
-  kimi: {
-    id: 'kimi',
-    command: 'kimi',
-    resumeCommand: 'kimi --session',
-    labelKey: 'session.agentProvider.kimi',
-    install: { command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash', url: 'https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started' },
-    displayName: 'Kimi',
-    processPatterns: [/(?:^|\/)kimi(?:\s|$)/],
-    supportsConversationMetadata: false,
-  },
   opencode: {
     id: 'opencode',
     command: 'opencode',
@@ -696,16 +686,16 @@ export interface CodexUsageLimits {
 
 /**
  * Token consumption of an agent that exposes no rate-limit windows locally
- * (Grok, Kimi, OpenCode, pi), so the dashboard shows totals aggregated from its
+ * (Grok, OpenCode, pi, Hermes), so the dashboard shows totals aggregated from its
  * own session data instead of cycle utilization bars.
  *
  * Where `costUsd` comes from differs per agent and is the dashboard's to say:
- * Kimi's is our estimate from OpenRouter list prices, OpenCode's and pi's are
- * the figure the agent recorded for each turn, Grok has none. Absent always
+ * OpenCode's and pi's are the figure the agent recorded for each turn, Grok
+ * has none. Absent always
  * means unknown, never free - a free model records a genuine 0.
  */
 export interface AgentUsageWindow {
-  /** Turns (Kimi: usage records; Hermes: model requests) in the window. */
+  /** Turns (Hermes: model requests) in the window. */
   turns: number;
   totalTokens: number;
   inputTokens: number;
@@ -718,13 +708,11 @@ export interface AgentUsageWindow {
 }
 
 export interface AgentUsageModelTotal {
-  /** Model id as the agent recorded it (Kimi: an alias such as `k3`). */
+  /** Model id as the agent recorded it. */
   model: string;
   totalTokens: number;
   /** Spend for this model over the 7-day window, USD. */
   costUsd?: number;
-  /** Kimi only: the provider-side id the alias was priced as (e.g. `moonshotai/kimi-k3`). */
-  pricedAs?: string;
 }
 
 export interface AgentUsageSummary {
@@ -738,48 +726,6 @@ export interface AgentUsageSummary {
   lastTurnAt?: string;
   /** Grok only: 'Free' when the latest turn ran on a `*-free` model id. */
   planType?: string;
-}
-
-/**
- * One calendar day of Kimi usage, in the server's local time.
- *
- * Local rather than UTC because the question this answers is "what did today
- * cost me" — and a day that ends at 09:00 local is not the day anyone means.
- * The rolling windows above cannot answer it: `last24h` at 10:00 is mostly
- * yesterday.
- */
-export interface KimiUsageDay {
-  /** Local calendar day, `YYYY-MM-DD`. */
-  date: string;
-  turns: number;
-  totalTokens: number;
-  /**
-   * Estimated spend for the day, USD. Absent means unknown — a day whose
-   * models could not be priced — never "free". A day with no turns at all is
-   * genuinely 0.
-   */
-  costUsd?: number;
-  /**
-   * False when this server never saw the day at all: it predates the history
-   * file, or the machine was down for the whole week the day belonged to.
-   * Distinct from an observed day with no usage, and a chart must not draw
-   * the two the same way — one is "you spent nothing", the other is "nobody
-   * was watching".
-   */
-  observed: boolean;
-}
-
-export interface KimiUsageSummary extends AgentUsageSummary {
-  /**
-   * Local calendar days, oldest first, today last. Contiguous — a day with no
-   * usage is present with zeroes, because a gap in a bar chart has to be a bar
-   * of height zero rather than a missing column.
-   *
-   * Seven entries on a fresh install, growing daily as completed days are
-   * written to the history file, up to a month. Seven is what the log files
-   * can still be read for; everything older comes from that file.
-   */
-  daily: KimiUsageDay[];
 }
 
 /**
@@ -859,30 +805,6 @@ export interface SttUsageSummary {
   /** Local calendar days, oldest first, today last. Contiguous. */
   daily: SttUsageDay[];
   rateLimit?: GroqSttRateLimit;
-}
-
-/**
- * Actual OpenRouter spend, read from OpenRouter's own accounting for the API
- * key configured in `~/.kimi-code/config.toml`. Unlike the Kimi `AgentUsageWindow.costUsd`
- * (a local estimate over rolling windows), these are billed figures over
- * OpenRouter's calendar windows and cover every request made with that key.
- */
-export interface OpenRouterAccountUsage {
-  /** Key spend in OpenRouter's current day / week / month, USD. */
-  usageDailyUsd?: number;
-  usageWeeklyUsd?: number;
-  usageMonthlyUsd?: number;
-  /** All-time spend on this key, USD. */
-  usageTotalUsd?: number;
-  /** Account-wide credits bought / consumed, USD. */
-  creditsPurchasedUsd?: number;
-  creditsUsedUsd?: number;
-  /** Purchased minus used. Can go negative on a post-paid account. */
-  creditsRemainingUsd?: number;
-  /** Key spending cap, USD. `null` = no cap set; absent = unknown. */
-  limitUsd?: number | null;
-  limitRemainingUsd?: number | null;
-  fetchedAt: string;
 }
 
 // Usage history snapshot for line chart
@@ -1009,13 +931,9 @@ export interface DashboardResponse {
   usageLimitsStatus?: UsageLimitsStatus; // Error/state info for UI
   codexUsageLimits?: CodexUsageLimits | null; // From Codex rollouts
   grokUsage?: AgentUsageSummary | null; // From Grok updates.jsonl turn_completed records
-  kimiUsage?: KimiUsageSummary | null; // From Kimi wire.jsonl usage.record records
   opencodeUsage?: AgentUsageSummary | null; // From OpenCode's assistant message rows
   piUsage?: AgentUsageSummary | null; // From the usage on pi's assistant messages
   hermesUsage?: AgentUsageSummary | null; // From Hermes's session_model_usage table
-  // Billed OpenRouter spend for the key in ~/.kimi-code/config.toml. Null when
-  // no OpenRouter provider is configured or the account can't be reached.
-  openRouterUsage?: OpenRouterAccountUsage | null;
   // Groq speech-to-text spend by the glasses. Null until this server has made
   // a transcription; there is no history to read back from Groq.
   sttUsage?: SttUsageSummary | null;

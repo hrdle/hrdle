@@ -1,6 +1,5 @@
 import { locateSessionFile } from '../utils/locate-session-file';
 import { readLastLines } from '../utils/read-last-lines';
-import { KimiSessionStore, kimiWirePath } from './kimi';
 import type { AgentProvider } from '../../../shared/types';
 
 /**
@@ -15,16 +14,13 @@ import type { AgentProvider } from '../../../shared/types';
  * result scrolled past, one row of it held a line number and a line of code
  * with a gap between them, and a wearer was offered
  * `1039 / const pane = state.selectedPaneId` as the answer to a question
- * nobody had asked. The same reader had already offered a kimi question's tab
- * bar as its own answer.
+ * nobody had asked.
  *
- * Both agents write the question down. Claude's transcript carries the
- * `AskUserQuestion` tool call with its options and their descriptions; kimi's
- * wire carries `interaction.request` with `kind: "question"` in the same
- * shape. Hrdle already reads both files - for the conversation view, the
- * recap and the token usage - so this is a third reading of a file that is
- * open anyway, and it cannot mistake a listing for a menu because it never
- * looks at one.
+ * Claude writes the question down: its transcript carries the
+ * `AskUserQuestion` tool call with its options and their descriptions. Hrdle
+ * already reads that file - for the conversation view, the recap and the token
+ * usage - so this is another reading of a file that is open anyway, and it
+ * cannot mistake a listing for a menu because it never looks at one.
  *
  * What this does **not** replace: a permission prompt ("Do you want to
  * proceed?"). That is the agent's own UI rather than a tool call, and it is
@@ -164,65 +160,6 @@ export async function openClaudeQuestions(sessionId: string, projectsDir?: strin
   return undefined;
 }
 
-interface KimiRecord {
-  type?: string;
-  id?: unknown;
-  kind?: unknown;
-  request?: { questions?: unknown };
-}
-
-/**
- * Kimi's open question, if one is waiting.
- *
- * Same test in kimi's own vocabulary: an `interaction.request` of
- * `kind: "question"` with no `interaction.resolved` carrying its id after it.
- * The `approval` kind is deliberately not read - that is kimi's permission
- * prompt, which the screen still owns.
- */
-export async function openKimiQuestion(sessionId: string, store = new KimiSessionStore()): Promise<OpenQuestion | undefined> {
-  return (await openKimiQuestions(sessionId, store))?.[0];
-}
-
-/** All questions of kimi's open call, in call order — see openClaudeQuestions. */
-export async function openKimiQuestions(sessionId: string, store = new KimiSessionStore()): Promise<OpenQuestion[] | undefined> {
-  const session = await store.findSession(sessionId);
-  if (!session) return undefined;
-  let text: string;
-  try {
-    text = await readLastLines(kimiWirePath(session.dir), TAIL_LINES);
-  } catch {
-    return undefined;
-  }
-  if (!text) return undefined;
-
-  const records: KimiRecord[] = [];
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      records.push(JSON.parse(trimmed) as KimiRecord);
-    } catch {
-      // As above: the slice can open mid-record.
-    }
-  }
-
-  const resolved = new Set<string>();
-  for (const record of records) {
-    if (record.type === 'interaction.resolved' && typeof record.id === 'string') resolved.add(record.id);
-  }
-
-  for (let i = records.length - 1; i >= 0; i--) {
-    const record = records[i];
-    if (record.type !== 'interaction.request' || record.kind !== 'question') continue;
-    if (typeof record.id === 'string' && resolved.has(record.id)) continue;
-    const questions = record.request?.questions;
-    if (!Array.isArray(questions) || questions.length === 0) continue;
-    const open = toOpenQuestions(questions);
-    if (open.length > 0) return open;
-  }
-  return undefined;
-}
-
 /**
  * What an agent's own record says about a question, including whether it is in
  * a position to say anything at all.
@@ -259,7 +196,6 @@ export async function readAgentQuestions(
 ): Promise<QuestionsRead> {
   if (!sessionId) return { known: false };
   if (agent === 'claude') return { known: true, questions: await openClaudeQuestions(sessionId) };
-  if (agent === 'kimi') return { known: true, questions: await openKimiQuestions(sessionId) };
   return { known: false };
 }
 

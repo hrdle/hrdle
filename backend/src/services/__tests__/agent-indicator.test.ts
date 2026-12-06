@@ -113,14 +113,11 @@ describe('paneIndicatorState', () => {
   });
 
   it('lets a working thread agent outrank the hook that said it finished', () => {
-    // A Kimi pane sat at `completed` through an entire turn. Its documented
-    // setup registers `Stop` and nothing else, so "finished" is the only hook
-    // event that ever arrives -- and with a 24h TTL it outranked herdr, which
-    // was reporting `working` the whole time. Verified on herdr 0.7.5: the
-    // pane read `working` through the turn and `done` the moment it ended.
+    // A pane whose hooks register only `Stop` hears "finished" and nothing
+    // else, so that hook must not outrank the pane's own `working`.
     expect(
       paneIndicatorState({
-        paneAgent: 'kimi',
+        paneAgent: 'pi',
         paneAgentStatus: 'working',
         sessionIndicator: 'completed',
         hookState: 'completed',
@@ -148,7 +145,7 @@ describe('paneIndicatorState', () => {
     ).toBe('processing');
     expect(
       paneIndicatorState({
-        paneAgent: 'kimi',
+        paneAgent: 'pi',
         paneAgentStatus: 'idle',
         sessionIndicator: 'completed',
         hookState: null,

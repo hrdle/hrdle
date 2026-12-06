@@ -38,12 +38,6 @@ const AGENT_BADGES: Record<AgentProvider, AgentBadgeStyle> = {
 		barClassName: "bg-emerald-400/70",
 		labelClassName: "text-emerald-300",
 	},
-	kimi: {
-		label: AGENT_PROVIDERS.kimi.displayName,
-		badgeClassName: "text-amber-300 bg-amber-400/10 border-amber-400/20",
-		barClassName: "bg-amber-400/70",
-		labelClassName: "text-amber-300",
-	},
 	opencode: {
 		label: AGENT_PROVIDERS.opencode.displayName,
 		badgeClassName: "text-orange-300 bg-orange-400/10 border-orange-400/20",

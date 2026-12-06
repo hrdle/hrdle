@@ -9,7 +9,6 @@ import { CodexConversationService } from '../services/codex-conversation';
 import { SessionHistoryService } from '../services/session-history';
 import { CodexHistoryService } from '../services/codex-history';
 import { GrokHistoryService } from '../services/grok-history';
-import { KimiHistoryService } from '../services/kimi-history';
 import { OpenCodeHistoryService } from '../services/opencode-history';
 import { PiHistoryService } from '../services/pi-history';
 import { HermesHistoryService } from '../services/hermes-history';
@@ -24,7 +23,6 @@ export const sessionHistoryService = new SessionHistoryService();
 export const agentHistoryProviders: Partial<Record<AgentProvider, AgentHistoryProvider>> = {
   codex: new CodexHistoryService(undefined, codexConversationService),
   grok: new GrokHistoryService(),
-  kimi: new KimiHistoryService(),
   opencode: new OpenCodeHistoryService(),
   pi: new PiHistoryService(),
   hermes: new HermesHistoryService(),

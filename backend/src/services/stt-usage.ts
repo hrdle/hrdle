@@ -4,7 +4,7 @@ import type { GroqSttRateLimit, SttUsageDay, SttUsageSummary } from '../../../sh
 import { atomicWriteFile, createMutationLock, ensureDataDir, migrateDataFileName } from '../utils/storage';
 import { DEFAULT_STT_MODEL, resolveSttModel } from './glasses-settings';
 import { type SttTarget, groqTarget, sttHealth, sttTargets } from './stt-provider';
-import { localDateKey, startOfDayBefore } from './kimi-usage';
+import { localDateKey, startOfDayBefore } from '../utils/local-day';
 
 /**
  * How much transcription the glasses have been spending.
@@ -18,7 +18,7 @@ import { localDateKey, startOfDayBefore } from './kimi-usage';
  * tracks `audioSeconds` on every path but the one where nothing was sent.
  *
  * Unlike every other usage service here, this one cannot read its history back
- * from anywhere. Kimi, Codex and Grok all leave transcripts on disk that can be
+ * from anywhere. Codex and Grok both leave transcripts on disk that can be
  * re-aggregated after the fact; Groq is a remote API with no usage endpoint,
  * and a request that was not recorded as it happened is gone. So the recording
  * is the source of truth, written on the way past in `routes/glasses.ts`, and
@@ -50,15 +50,14 @@ const STORE_VERSION = 1;
  * get back.
  */
 const LEGACY_STORE_FILE = 'groq-stt-usage.json';
-/** Roughly a year, matching the Kimi history file. A day is ~60 bytes. */
+/** Roughly a year. A day is ~60 bytes. */
 const RETAIN_DAYS = 400;
 /** Days of history the summary carries. Two weeks is what the chart shows. */
 const SUMMARY_DAYS = 14;
 
 /**
- * List price per hour of audio, USD, by model. A local estimate, like
- * Kimi's `AgentUsageWindow.costUsd`: Groq bills on its own rounding and this server
- * never sees the invoice.
+ * List price per hour of audio, USD, by model. A local estimate: Groq bills on
+ * its own rounding and this server never sees the invoice.
  *
  * Only the model this ran on before the model became a setting has a rate
  * here. A model with no entry reports no cost rather than a guessed one - a

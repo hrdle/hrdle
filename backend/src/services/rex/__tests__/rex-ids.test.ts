@@ -20,14 +20,14 @@ describe('rex ids', () => {
 
   test('agents are named by the app they report', () => {
     expect(agentOfApp('claude-code')).toBe('claude');
-    expect(agentOfApp('kimi-code')).toBe('kimi');
+    expect(agentOfApp('kimi-code')).toBeUndefined();
     expect(agentOfApp('vim')).toBeUndefined();
   });
 
   test('the session id is read from each agent\'s resume command', () => {
     expect(sessionIdInCommand(['claude', '--resume', 'abc'])).toBe('abc');
     expect(sessionIdInCommand(['codex', 'resume', 'r1'])).toBe('r1');
-    expect(sessionIdInCommand(['kimi', '-r', 'session_k1'])).toBe('session_k1');
+    expect(sessionIdInCommand(['claude', '-r', 'r2'])).toBe('r2');
     expect(
       sessionIdInCommand(['pi', '--session', '/h/.pi/agent/sessions/x/2026_0a1b2c3d-0000-4000-8000-000000000000.jsonl']),
     ).toBe('0a1b2c3d-0000-4000-8000-000000000000');

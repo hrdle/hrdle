@@ -30,8 +30,6 @@ const APP_TO_AGENT: Record<string, AgentProvider> = {
   claude: 'claude',
   codex: 'codex',
   grok: 'grok',
-  'kimi-code': 'kimi',
-  kimi: 'kimi',
   opencode: 'opencode',
   pi: 'pi',
   hermes: 'hermes',
@@ -46,7 +44,6 @@ const PROGRAM_TO_AGENT: Record<string, AgentProvider> = {
   claude: 'claude',
   codex: 'codex',
   grok: 'grok',
-  kimi: 'kimi',
   opencode: 'opencode',
   pi: 'pi',
   hermes: 'hermes',
@@ -60,7 +57,7 @@ const SESSION_FLAGS = new Set(['--resume', '-r', '--session', '-s', 'resume']);
 
 /**
  * The agent's own session id in the command a resume record would run:
- * `claude --resume <id>`, `codex resume <id>`, `kimi -r session_<id>`,
+ * `claude --resume <id>`, `codex resume <id>`, `grok --resume <id>`,
  * `pi --session <dir>/<time>_<id>.jsonl`. Null when the command names none.
  */
 export function sessionIdInCommand(command: string[]): string | null {

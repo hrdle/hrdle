@@ -26,7 +26,6 @@ import { readPiSelect } from './pi';
 import type { PickerOption } from './shared';
 import { readGrokPicker } from './grok';
 import { readHermesClarify } from './hermes';
-import { readKimiPrompt } from './kimi';
 
 export type { PickerOption } from './shared';
 
@@ -53,8 +52,8 @@ export interface PaneQuestion {
   /**
    * How the pane takes an answer, when it is not by the option's own number.
    *
-   * `arrow` is a list with no keys of its own - kimi's trust prompt, OpenCode's
-   * permission row - answered by walking the pane's own cursor to the row and
+   * `arrow` is a list with no keys of its own - OpenCode's permission row -
+   * answered by walking the pane's own cursor to the row and
    * pressing Enter. The walk needs a starting point, which is `choiceSelected`,
    * and an item carrying one without the other cannot be answered at all.
    */
@@ -95,17 +94,12 @@ export interface PaneQuestion {
  * needs the escape sequences this path has already had stripped. What they do
  * not get is a guess made from the shape of their output.
  *
- * kimi has both a reader and a record. The record (`agent-question.ts`) carries
- * its `AskUserQuestion`; the reader carries the two prompts the record knows
- * nothing about, its approval and its trust screens.
- *
  * hermes has a reader and no record: its clarify panel is drawn by its own CLI
  * and the open question reaches no transcript until it is answered, so the
  * screen is the only source.
  */
 const READERS: Partial<Record<AgentProvider, (read: PaneRead) => PaneQuestion | undefined>> = {
   claude: (r) => readClaudePicker(r.lines),
-  kimi: (r) => readKimiPrompt(r.lines),
   grok: (r) => readGrokPicker(r.lines),
   opencode: readOpenCodePicker,
   pi: (r) => readPiSelect(r.lines),

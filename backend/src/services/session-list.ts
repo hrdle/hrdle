@@ -7,7 +7,6 @@ import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, t
 import { ClaudeCodeService } from './claude-code';
 import { CodexService } from './codex';
 import { GrokService } from './grok';
-import { KimiService } from './kimi';
 import { OpenCodeService } from './opencode';
 import { PiService } from './pi';
 import { HermesService } from './hermes';
@@ -34,7 +33,6 @@ export const claudeCodeService = new ClaudeCodeService();
 const threadServices: Partial<Record<AgentProvider, AgentThreadService>> = {
   codex: new CodexService(),
   grok: new GrokService(),
-  kimi: new KimiService(),
   opencode: new OpenCodeService(),
   pi: new PiService(),
   hermes: new HermesService(),
@@ -152,15 +150,10 @@ export function isUnseen(status?: string): true | undefined {
  * live herdr status (a stale `waiting_input` becomes a false
  * permission-pending badge on the workspace card).
  *
- * This now holds for thread agents too. They used to keep hooks first because
- * herdr's accuracy for them was unverified, and the cost of that was a
- * Kimi pane frozen at `completed` while it worked: the documented Kimi setup
- * registers `Stop` and nothing else, so the only hook event that ever arrives
- * says "finished" — and it then outranked herdr for the next 24 hours.
- * Verified on herdr 0.7.5: a Kimi pane reported `working` through its turn and
- * `done` the moment it ended. An agent with no herdr integration (Grok) has no
- * status to read, so `agentStatusToIndicator` returns null and hooks still
- * carry it.
+ * This holds for thread agents too: an agent whose hooks register only `Stop`
+ * would otherwise sit at `completed` through its whole next turn. An agent with
+ * no live status to read makes `agentStatusToIndicator` return null, and hooks
+ * still carry it.
  */
 export function paneIndicatorState(opts: {
   paneAgent?: AgentProvider;
@@ -274,10 +267,8 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       durationMinutes = Math.round((Date.now() - modified.getTime()) / 60000);
     }
 
-    // Same order for every agent: herdr watches the pane, a hook only reports
-    // the moment it fired. Thread agents used to read hooks first, which left a
-    // Kimi pane at `completed` for a whole turn — its only registered hook is
-    // `Stop`, so "finished" was the only thing hrdle ever heard.
+    // Same order for every agent: the pane's status is watched, a hook only
+    // reports the moment it fired.
     const sessionIndicatorState = sessionIndicatorOf(s.agent ?? s.currentCommand, sessionAgentStatus, hookState);
 
     const panePids: (number | undefined)[] = s.panes ? s.panes.map((p: { pid?: number }) => p.pid) : [];

@@ -3,12 +3,9 @@ import { StatsService } from '../services/stats-service';
 import { anthropicUsageService } from '../services/anthropic-usage';
 import { CodexUsageService } from '../services/codex-usage';
 import { GrokUsageService } from '../services/grok-usage';
-import { KimiUsageService } from '../services/kimi-usage';
-import { KimiConfigService } from '../services/kimi-config';
 import { OpenCodeUsageService } from '../services/opencode-usage';
 import { PiUsageService } from '../services/pi-usage';
 import { HermesUsageService } from '../services/hermes-usage';
-import { OpenRouterAccountService } from '../services/openrouter';
 import { sttUsageService } from '../services/stt-usage';
 import { UsageHistoryService } from '../services/usage-history';
 import { SystemMetricsService } from '../services/system-metrics';
@@ -23,15 +20,9 @@ import type { DashboardResponse } from '../../../shared/types';
 const statsService = new StatsService();
 const codexUsageService = new CodexUsageService();
 const grokUsageService = new GrokUsageService();
-const kimiConfigService = new KimiConfigService();
-const kimiUsageService = new KimiUsageService(undefined, kimiConfigService);
 const opencodeUsageService = new OpenCodeUsageService();
 const piUsageService = new PiUsageService();
 const hermesUsageService = new HermesUsageService();
-// Kimi is the only OpenRouter consumer here, so its config supplies the key.
-const openRouterAccountService = new OpenRouterAccountService(() =>
-  kimiConfigService.getOpenRouterApiKey(),
-);
 const usageHistoryService = new UsageHistoryService();
 const systemMetricsService = new SystemMetricsService();
 
@@ -84,15 +75,13 @@ export async function leg<T>(label: string, work: () => T | Promise<T>, fallback
 }
 
 export async function buildDashboard(): Promise<DashboardResponse> {
-  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers] = await Promise.all([
+  const [usageLimits, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers] = await Promise.all([
     leg('anthropic usage', () => anthropicUsageService.getUsageLimits(), null),
     leg('codex usage', () => codexUsageService.getUsageLimits(), null),
     leg('grok usage', () => grokUsageService.getUsageSummary(), null),
-    leg('kimi usage', () => kimiUsageService.getUsageSummary(), null),
     leg('opencode usage', () => opencodeUsageService.getUsageSummary(), null),
     leg('pi usage', () => piUsageService.getUsageSummary(), null),
     leg('hermes usage', () => hermesUsageService.getUsageSummary(), null),
-    leg('openrouter usage', () => openRouterAccountService.getUsage(), null),
     leg('stt usage', () => sttUsageService.getUsageSummary(), null),
     leg('daily activity', () => statsService.getDailyActivity(14), []),
     leg('model usage', () => statsService.getModelUsage(), []),
@@ -122,11 +111,9 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     usageLimitsStatus: anthropicUsageService.getStatus(),
     codexUsageLimits,
     grokUsage,
-    kimiUsage,
     opencodeUsage,
     piUsage,
     hermesUsage,
-    openRouterUsage,
     sttUsage,
     usageHistory,
     dailyActivity,

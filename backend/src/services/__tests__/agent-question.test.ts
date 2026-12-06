@@ -5,24 +5,19 @@ import { join } from 'node:path';
 import {
   openClaudeQuestion,
   openClaudeQuestions,
-  openKimiQuestion,
-  openKimiQuestions,
   readAgentQuestion,
   readAgentQuestions,
 } from '../agent-question';
-import { KimiSessionStore } from '../kimi';
 
 /**
  * A question read from the agent's own record instead of off the screen.
  *
- * The screen reader guesses, and on 2026-08-08 it guessed wrong twice: it
- * offered a kimi question's tab bar as that question's answer, and then - on a
- * Claude pane that was not asking anything at all - a `Read` result that
- * happened to hold a line number and a line of code on one row, as
+ * The screen reader guesses, and on 2026-08-08 it guessed wrong on a Claude
+ * pane that was not asking anything at all: a `Read` result that happened to
+ * hold a line number and a line of code on one row, as
  * `1039 / const pane = state.selectedPaneId`.
  *
- * Both agents write the question down, in the same shape, in files hrdle
- * already reads.
+ * Claude writes the question down, in a file hrdle already reads.
  */
 
 const SESSION = '20da1aaa-f092-4ea8-b13e-9c174a916abf';
@@ -116,65 +111,6 @@ describe('claude', () => {
     ]);
     // The row that was offered to a wearer as a menu. Nothing here is one.
     expect(await openClaudeQuestion(SESSION, home)).toBeUndefined();
-  });
-});
-
-/** A kimi sessions root with one session holding `wire`. */
-function kimiSessions(sessionId: string, wire: unknown[]): KimiSessionStore {
-  const root = mkdtempSync(join(tmpdir(), 'kimi-sessions-'));
-  dirs.push(root);
-  const dir = join(root, 'wd_thing_1111', sessionId);
-  mkdirSync(join(dir, 'agents', 'main'), { recursive: true });
-  writeFileSync(join(dir, 'state.json'), JSON.stringify({ cwd: '/home/dev/thing', updatedAt: 1786134737147 }));
-  writeFileSync(join(dir, 'agents', 'main', 'wire.jsonl'), wire.map((l) => JSON.stringify(l)).join('\n'));
-  return new KimiSessionStore(root);
-}
-
-const KIMI_QUESTION = {
-  question: 'intro.lead(冒頭リード文)をどの案に差し替えますか?',
-  header: 'intro.lead',
-  options: [
-    { label: '案A (Recommended)', description: '現行の動詞列の構成を活かしつつ「スマホやG2から」を明示' },
-    { label: '案B', description: '最短。操作できることを先に言い切る' },
-    { label: '案C', description: '「ふつうはPCの中」→「手元に持ってくる」の対比で始める' },
-  ],
-};
-
-describe('kimi', () => {
-  test('an unresolved question comes back with its descriptions', async () => {
-    const store = kimiSessions('session_1', [
-      { type: 'interaction.request', id: 'AskUserQuestion_17', kind: 'question', request: { questions: [KIMI_QUESTION] } },
-    ]);
-    const q = await openKimiQuestion('session_1', store);
-    expect(q?.question).toBe('intro.lead(冒頭リード文)をどの案に差し替えますか?');
-    expect(q?.options.map((o) => o.label)).toEqual(['案A (Recommended)', '案B', '案C']);
-    // The words that were missing on the G2: three labels naming nothing.
-    expect(q?.options[1].description).toBe('最短。操作できることを先に言い切る');
-  });
-
-  test('a resolved one is gone', async () => {
-    const store = kimiSessions('session_1', [
-      { type: 'interaction.request', id: 'AskUserQuestion_17', kind: 'question', request: { questions: [KIMI_QUESTION] } },
-      { type: 'interaction.resolved', id: 'AskUserQuestion_17', response: {} },
-    ]);
-    expect(await openKimiQuestion('session_1', store)).toBeUndefined();
-  });
-
-  test('an approval prompt is not read as a question', async () => {
-    // kimi's permission prompt is `kind: "approval"`. It is a real thing to
-    // answer, but it is not in this shape and the screen still owns it.
-    const store = kimiSessions('session_1', [
-      { type: 'interaction.request', id: 'Bash_4', kind: 'approval', request: { toolName: 'Bash', action: 'Running: ls' } },
-    ]);
-    expect(await openKimiQuestion('session_1', store)).toBeUndefined();
-  });
-
-  test('the plural read keeps every question of the call', async () => {
-    const store = kimiSessions('session_1', [
-      { type: 'interaction.request', id: 'q', kind: 'question', request: { questions: [KIMI_QUESTION, { ...KIMI_QUESTION, question: '2つめ' }] } },
-    ]);
-    const all = await openKimiQuestions('session_1', store);
-    expect(all?.map((q) => q.question)).toEqual(['intro.lead(冒頭リード文)をどの案に差し替えますか?', '2つめ']);
   });
 });
 
