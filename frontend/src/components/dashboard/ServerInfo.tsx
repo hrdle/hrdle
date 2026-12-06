@@ -383,6 +383,50 @@ function IntegrationNotice({
 	);
 }
 
+/**
+ * What the herdr setup left on this machine. Nothing here does harm, and
+ * herdr may be wanted back, so it is offered as a command to run rather than
+ * a button that stops a server from a phone.
+ */
+function HerdrCleanupNotice({ steps }: { steps: string[] }) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState(false);
+	const command = `${IDENTITY.binaryName} cleanup-herdr --apply`;
+	return (
+		<div
+			className="rounded-md border border-th-border bg-th-bg/40 p-2 space-y-1.5"
+			data-testid="herdr-cleanup-notice"
+		>
+			<p className="text-[11px] font-medium text-th-text">{t("dashboard.herdrCleanupTitle")}</p>
+			<ul className="text-[10px] text-th-text-muted font-mono">
+				{steps.map((step) => (
+					<li key={step}>{step}</li>
+				))}
+			</ul>
+			<p className="text-[10px] text-th-text-muted leading-snug">{t("dashboard.herdrCleanupWhy")}</p>
+			<div className="flex items-center gap-1">
+				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-th-text">
+					{command}
+				</code>
+				<button
+					type="button"
+					onClick={async () => {
+						if (await copyText(command)) {
+							setCopied(true);
+							setTimeout(() => setCopied(false), 1500);
+						}
+					}}
+					className="shrink-0 rounded p-1 text-th-text-muted hover:bg-th-bg/40"
+					aria-label={t("dashboard.integrationCopy")}
+					title={t("dashboard.integrationCopy")}
+				>
+					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+				</button>
+			</div>
+		</div>
+	);
+}
+
 // ─── Versions ───
 /**
  * What this machine is running, and whether it is current — for both halves of
@@ -495,6 +539,8 @@ interface ServerInfoProps {
 	hrdleUpdate?: HrdleUpdateStatus;
 	/** Agent integrations missing for an agent this machine can start. */
 	integrations?: AgentIntegrationIssue[];
+	/** What the herdr setup left behind on this machine. */
+	herdrLeftovers?: string[];
 	/** Offer the apply button — local server only; the endpoint restarts this host's herdr. */
 	allowIntegrationApply?: boolean;
 	/** Re-poll after an apply so the warning clears once the server is current. */
@@ -532,6 +578,7 @@ export function ServerInfo({
 	hideThroughput = false,
 	hrdleUpdate,
 	integrations,
+	herdrLeftovers,
 	allowIntegrationApply = false,
 	onIntegrationsApplied,
 }: ServerInfoProps) {
@@ -595,6 +642,10 @@ export function ServerInfo({
 					allowApply={allowIntegrationApply}
 					onApplied={onIntegrationsApplied}
 				/>
+			)}
+
+			{herdrLeftovers && herdrLeftovers.length > 0 && (
+				<HerdrCleanupNotice steps={herdrLeftovers} />
 			)}
 
 			{hrdleUpdate?.manualUpdate && <ManualUpdateNotice latest={hrdleUpdate.latestVersion} />}

@@ -96,6 +96,18 @@ export async function planHerdrCleanup(
   return steps;
 }
 
+// The plan runs `herdr integration status`, too slow for every dashboard poll,
+// and what it finds changes only when someone runs the cleanup.
+const LEFTOVERS_TTL_MS = 10 * 60_000;
+let leftovers: { at: number; labels: string[] } | null = null;
+
+export async function herdrLeftovers(): Promise<string[] | undefined> {
+  if (!leftovers || Date.now() - leftovers.at > LEFTOVERS_TTL_MS) {
+    leftovers = { at: Date.now(), labels: (await planHerdrCleanup()).map((s) => s.label) };
+  }
+  return leftovers.labels.length > 0 ? leftovers.labels : undefined;
+}
+
 export async function runCleanupHerdr(opts: { apply: boolean }): Promise<void> {
   const steps = await planHerdrCleanup();
   if (steps.length === 0) {

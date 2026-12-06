@@ -227,6 +227,8 @@
     "integrationApplying": "Installing...",
     "integrationFailed": "Install failed: {{error}}",
     "integrationCopy": "Copy command",
+    "herdrCleanupTitle": "Leftovers from herdr",
+    "herdrCleanupWhy": "These are what the herdr setup left on this machine. They do no harm, but nothing uses them any more. herdr itself and its saved state are kept. Run this on the machine to take them back:",
     "versionCurrent": "up to date",
     "versionOutdated": "{{latest}} available",
     "manualUpdateTitle": "{{latest}} needs a manual update",

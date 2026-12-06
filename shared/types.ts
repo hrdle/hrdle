@@ -992,6 +992,8 @@ export interface DashboardResponse {
   hrdleUpdate?: HrdleUpdateStatus;
   /** Absent when herdr could not be asked; empty when nothing needs doing. */
   integrations?: AgentIntegrationIssue[];
+  /** What `cleanup-herdr --apply` would take back; absent when nothing is left. */
+  herdrLeftovers?: string[];
   /** When this payload's slow parts were assembled. */
   generatedAt?: string;
   /**
