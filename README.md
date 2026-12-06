@@ -12,11 +12,6 @@ begin it without one.
 Only Claude Code and Hermes are verified end to end. Codex, Grok, Kimi, OpenCode and pi
 are implemented against their CLIs but have not been verified yet.
 
-> **Moving to Rex.** Hrdle is preparing to replace [herdr](https://herdr.dev/), the
-> terminal multiplexer it runs agents in, with Rex. Until the switch it still runs on
-> herdr, and the install below sets herdr up. Existing installs will be told before
-> anything changes.
-
 ![Hrdle demo — a session started from the phone, a question answered with a tap, a file fixed in place, and a spoken reply from the G2 glasses reaching the agent](docs/demo.gif)
 
 Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-en.mp4) · [53s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-full-en.mp4) — [日本語](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-ja.mp4)
@@ -41,15 +36,15 @@ Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdl
 
 ## Install
 
-Needs [Tailscale](https://tailscale.com/) (run `sudo tailscale set --operator=$USER` once)
-and at least one agent. Then:
+Needs [Tailscale](https://tailscale.com/) (run `sudo tailscale set --operator=$USER` once),
+Rex with its server installed (`rex server install`), and at
+least one agent. Then:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hrdle/hrdle/main/install.sh | bash
 ```
 
-It installs [herdr](https://herdr.dev/) if it is missing, registers a service that
-restarts and updates itself, and prints the URL to open. Add a password with
+It registers a service that restarts and updates itself, and prints the URL to open. Add a password with
 `hrdle setup -P <password>`; without one, anyone on your tailnet can open it.
 
 Using the glasses? [The setup guide](https://hrdle-setup.abe00makoto.workers.dev) takes
@@ -87,7 +82,7 @@ bun run test
 bun run lint
 ```
 
-Bun, Hono and React, on top of herdr's socket API. The full map of services, routes and
+Bun, Hono and React, on top of Rex's control API. The full map of services, routes and
 components is [`architecture.html`](https://raw.githack.com/hrdle/hrdle/main/architecture.html).
 The glasses app is in [`glasses/`](glasses/README.md).
 
