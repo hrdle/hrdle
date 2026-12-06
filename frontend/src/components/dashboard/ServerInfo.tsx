@@ -484,7 +484,6 @@ function VersionRow({
  */
 function ManualUpdateNotice({ latest }: { latest?: string }) {
 	const { t } = useTranslation();
-	const [copied, setCopied] = useState(false);
 	const command = `${IDENTITY.binaryName} update`;
 	return (
 		<div
@@ -502,24 +501,32 @@ function ManualUpdateNotice({ latest }: { latest?: string }) {
 					</p>
 				</div>
 			</div>
-			<div className="flex items-center gap-1">
-				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
-					{command}
-				</code>
-				<button
-					type="button"
-					onClick={async () => {
-						if (await copyText(command)) {
-							setCopied(true);
-							setTimeout(() => setCopied(false), 1500);
-						}
-					}}
-					className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
-					aria-label={t("dashboard.manualUpdateCopy")}
-				>
-					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-				</button>
-			</div>
+			<CopyCommand command={command} />
+		</div>
+	);
+}
+
+function CopyCommand({ command }: { command: string }) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState(false);
+	return (
+		<div className="flex items-center gap-1">
+			<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
+				{command}
+			</code>
+			<button
+				type="button"
+				onClick={async () => {
+					if (await copyText(command)) {
+						setCopied(true);
+						setTimeout(() => setCopied(false), 1500);
+					}
+				}}
+				className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
+				aria-label={t("dashboard.manualUpdateCopy")}
+			>
+				{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+			</button>
 		</div>
 	);
 }

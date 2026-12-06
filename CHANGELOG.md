@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.291] - 2026-12-06
+
+### Added
+- Machines without Rex are told to set it up before 0.4.0, which runs on Rex
+  instead of herdr. The dashboard's server card shows what to do (on Linux the
+  install command or `rex server install`, on a Mac the Rex app to download or
+  open once), a notice at the top points there, and `hrdle setup` prepares Rex.
+- `hrdle update` does not move a machine to 0.4.0 until Rex is ready. A newer
+  0.3 release still installs.
+
+## [0.3.290] - 2026-12-06
+
+### Fixed
+- Answers to Even AI keep their line breaks. A numbered list used to arrive
+  on the glasses as one long line.
+- Answers to Even AI are no longer cut short at about 450 characters. The
+  glasses show a long answer to its end, so the whole answer is sent.
+
 ## [0.3.289] - 2026-12-06
 
 ### Fixed

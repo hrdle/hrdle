@@ -13,6 +13,13 @@ import {
 } from '../../../shared/identity';
 import { VERSION } from '../cli';
 import { t } from '../i18n';
+import type { RexReadiness } from '../../../shared/types';
+import {
+  getRexReadiness,
+  isRexReady,
+  REX_INSTALL_COMMAND,
+  REX_REQUIRED_FROM,
+} from '../services/rex-readiness';
 
 const SHA256SUMS_ASSET = 'SHA256SUMS';
 
@@ -247,6 +254,29 @@ export function isAutoUpdatable(latest: string, current: string): boolean {
   return isNewerVersion(latest, current) && releaseLine(latest) === releaseLine(current);
 }
 
+/** Whether `target` is on the Rex-only line and `current` is not yet. */
+export function crossesIntoRex(target: string, current: string): boolean {
+  return !isNewerVersion(REX_REQUIRED_FROM, target) && isNewerVersion(REX_REQUIRED_FROM, current);
+}
+
+export function rexGapLines(readiness: RexReadiness, target: string): string[] {
+  const why = `${target} runs on Rex and does not start without it.`;
+  if (!readiness.installed && readiness.url) {
+    return [`Rex is not installed on this machine. ${why}`, `Install Rex from ${readiness.url}`];
+  }
+  if (!readiness.installed) {
+    return [`Rex is not installed on this machine. ${why}`, 'Install it with:', `  ${readiness.command ?? REX_INSTALL_COMMAND}`];
+  }
+  if (!readiness.command) {
+    return [`Rex is installed, but its server is not running. ${why}`, 'Open the Rex app once: it registers its server to start at login.'];
+  }
+  return [
+    `Rex is installed, but its server is not set up to start on its own. ${why}`,
+    'Set it up with:',
+    `  ${readiness.command}`,
+  ];
+}
+
 /**
  * The newest release of all, which `hrdle update` by hand installs, and the
  * newest on `current`'s line, which is all the timer may install. They differ
@@ -373,7 +403,7 @@ export async function checkAndUpdate(checkOnly: boolean, autoMode: boolean): Pro
     console.log(`Not installed automatically: ${newest.tag_name} starts a new release line and needs \`${IDENTITY.binaryName} update\` run by hand`);
   }
 
-  const release = autoMode ? inLine : newest;
+  let release = autoMode ? inLine : newest;
   if (!release || !isNewerVersion(release.tag_name, currentVersion)) {
     if (!autoMode) {
       console.log(`Already up to date (v${currentVersion})`);
@@ -381,8 +411,30 @@ export async function checkAndUpdate(checkOnly: boolean, autoMode: boolean): Pro
     return;
   }
 
+  console.log(`A new version is available: ${release.tag_name}`);
+
+  if (crossesIntoRex(release.tag_name, currentVersion)) {
+    const readiness = await getRexReadiness();
+    if (readiness && !isRexReady(readiness)) {
+      console.log('');
+      for (const line of rexGapLines(readiness, release.tag_name)) console.log(line);
+      if (inLine && isNewerVersion(inLine.tag_name, currentVersion)) {
+        // The old line can still get a patch, and that one runs without Rex.
+        console.log('');
+        console.log(`Until then, ${checkOnly ? 'an update installs' : 'installing'} ${inLine.tag_name}, the newest release that does not need Rex.`);
+        release = inLine;
+      } else {
+        if (!checkOnly) {
+          // Replacing the binary now would leave a service that exits on start.
+          console.error(`error: not updated. Run \`${IDENTITY.binaryName} update\` again once Rex is set up.`);
+          process.exitCode = 1;
+        }
+        return;
+      }
+    }
+  }
+
   const latestVersion = release.tag_name;
-  console.log(`A new version is available: ${latestVersion}`);
 
   if (checkOnly) {
     console.log('');
