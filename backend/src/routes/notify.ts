@@ -3,12 +3,10 @@ import { homedir } from 'node:os';
 import { Hono } from 'hono';
 import { broadcastToMuxClients } from './mux/connections';
 import type { IndicatorState } from '../../../shared/types';
-import { getHookStatus } from '../services/hook-status';
 import {
   postHookRelay,
   resolveHookTarget,
 } from '../services/glasses-relay';
-import { resolveNotifyCommand } from '../services/notify-command';
 import { sendPush, type PushResult } from '../services/push';
 import { IDENTITY } from '../../../shared/identity';
 
@@ -437,22 +435,6 @@ notify.post('/', async (c) => {
     return c.json({ ok: true });
   } catch {
     return c.json({ error: 'Invalid request body' }, 400);
-  }
-});
-
-/** Check if hrdle notify is configured in ~/.claude or ~/.codex hooks */
-notify.get('/hook-status', async (c) => {
-  try {
-    const status = await getHookStatus();
-    return c.json(status);
-  } catch {
-    // settings / config files don't exist or are invalid
-    return c.json({
-      configured: false,
-      events: { stop: false, askUserQuestion: false },
-      missing: ['stop', 'askUserQuestion'],
-      command: resolveNotifyCommand(),
-    });
   }
 });
 

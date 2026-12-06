@@ -24,7 +24,6 @@ import { useSessionHistory } from "../hooks/useSessionHistory";
 import { authFetch } from "../services/api";
 import { ConversationViewer } from "./ConversationViewer";
 import { SessionHistoryV2 } from "./history/SessionHistoryV2";
-import { HOOK_COMMAND } from "../../../shared/identity";
 import { storageKey } from "../utils/app-storage";
 import { WorkspaceBoard } from "./WorkspaceBoard";
 import { CreateSessionModal } from "./workspace-list/CreateSessionModal";
@@ -118,14 +117,6 @@ export function WorkspaceList({
 	};
 	const [showSearch, setShowSearch] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
-	const [hookConfigured, setHookConfigured] = useState<boolean | null>(null);
-	// Falls back to the bare name until the server answers with a resolved path.
-	const [hookCommand, setHookCommand] = useState(HOOK_COMMAND);
-	const [hookBannerDismissed, setHookBannerDismissed] = useState(
-		() =>
-			typeof localStorage !== "undefined" &&
-			localStorage.getItem(storageKey("hook-banner-dismissed")) === "1",
-	);
 
 	// Conversation viewer state
 	const [viewingConversation, setViewingConversation] = useState<{
@@ -137,22 +128,6 @@ export function WorkspaceList({
 	} | null>(null);
 	const [conversation, setConversation] = useState<ConversationMessage[]>([]);
 	const [loadingConversation, setLoadingConversation] = useState(false);
-
-	// Check hook configuration status. The server also reports the invocation to
-	// write (an absolute path when it can resolve one) — a bare `hrdle notify`
-	// dies in the hook's non-interactive shell if PATH lacks the install dir.
-	useEffect(() => {
-		if (hookBannerDismissed) return;
-		authFetch(`${API_BASE}/api/notify/hook-status`)
-			.then((r) => r.json())
-			.then((data) => {
-				setHookConfigured(data.configured);
-				if (typeof data.command === "string" && data.command) {
-					setHookCommand(data.command);
-				}
-			})
-			.catch(() => {});
-	}, [hookBannerDismissed]);
 
 	// Resume an agent session, preserving the original agent (claude / codex / ...)
 	const handleResume = useCallback(
@@ -795,60 +770,6 @@ export function WorkspaceList({
 								    answering now, so say so before any of it is acted on. */}
 								{serverReachable === false && <ServerUnreachableBanner />}
 
-								{/* Hook configuration banner */}
-								{hookConfigured === false && !hookBannerDismissed && (
-									<div className="mb-3 p-2.5 bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 rounded-lg text-[12px] text-amber-400 light:text-amber-700 flex items-start gap-2">
-										<span className="flex-1">
-											{t("onboarding.hookNotConfigured")}
-										</span>
-										<button
-											type="button"
-											onClick={async () => {
-												// Find the first available session to send the setup prompt
-												const target = sessions[0];
-												if (!target) return;
-												try {
-													const res = await authFetch(
-														`${API_BASE}/api/workspaces/${encodeURIComponent(target.id)}/prompt`,
-														{
-															method: "POST",
-															headers: { "Content-Type": "application/json" },
-															body: JSON.stringify({
-																text: t("onboarding.hookSetupPrompt", {
-																	command: hookCommand,
-																}),
-															}),
-														},
-													);
-													if (res.ok) {
-														setHookBannerDismissed(true);
-														localStorage.setItem(
-															storageKey("hook-banner-dismissed"),
-															"1",
-														);
-														onSelectSession(target);
-													}
-												} catch {}
-											}}
-											className="shrink-0 text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700"
-										>
-											{t("onboarding.hookSetupAction")}
-										</button>
-										<button
-											type="button"
-											onClick={() => {
-												setHookBannerDismissed(true);
-												localStorage.setItem(
-													storageKey("hook-banner-dismissed"),
-													"1",
-												);
-											}}
-											className="shrink-0 text-amber-500 light:text-amber-700 hover:text-amber-300 light:hover:text-amber-700"
-										>
-											{t("onboarding.hookNotConfiguredDismiss")}
-										</button>
-									</div>
-								)}
 
 								{filteredSessions.length === 0 && sessions.length === 0 ? (
 									<div className="text-center text-th-text-faint py-12">

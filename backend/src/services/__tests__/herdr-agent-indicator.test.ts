@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'bun:test';
 import { herdrStatusToIndicator, isUnseen, paneIndicatorState, sessionStateOf } from '../session-list';
-import { parseHookJson, parseHookToml } from '../hook-status';
-import { HOOK_COMMAND } from '../../../../shared/identity';
 
 /**
  * herdr's own agent detection drives the indicator, so the
@@ -175,41 +173,5 @@ describe('paneIndicatorState', () => {
         hookState: 'processing',
       }),
     ).toBe('idle');
-  });
-});
-
-describe('hook status expectations', () => {
-  it('only requires the hooks herdr cannot replace', () => {
-    const settings = JSON.stringify({
-      hooks: {
-        Stop: [{ hooks: [{ command: HOOK_COMMAND }] }],
-        PostToolUse: [{ matcher: 'AskUserQuestion', hooks: [{ command: HOOK_COMMAND }] }],
-      },
-    });
-    const parsed = parseHookJson(settings);
-    // No PreToolUse / UserPromptSubmit here — this must still be "complete".
-    expect(parsed).toEqual({ stop: true, askUserQuestion: true });
-  });
-
-  it('does not credit an untracked TOML section to the hook parsed before it', () => {
-    // Regression: dropping PreToolUse from the section regex left currentEvent
-    // pointing at Stop, so PreToolUse's notify hook marked stop configured.
-    const toml = `
-[[hooks.PreToolUse]]
-command = "${HOOK_COMMAND}"
-`;
-    expect(parseHookToml(toml)).toEqual({ stop: false, askUserQuestion: false });
-  });
-
-  it('still detects the hooks it does track in TOML', () => {
-    const toml = `
-[[hooks.Stop]]
-command = "${HOOK_COMMAND}"
-
-[[hooks.PostToolUse]]
-matcher = "AskUserQuestion"
-command = "${HOOK_COMMAND}"
-`;
-    expect(parseHookToml(toml)).toEqual({ stop: true, askUserQuestion: true });
   });
 });

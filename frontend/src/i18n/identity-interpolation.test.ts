@@ -24,11 +24,11 @@ describe("identity interpolation", () => {
   });
 
   test("a caller-supplied value still wins", () => {
-    const rendered = i18next.t("onboarding.hookSetupPrompt", {
-      command: "/somewhere/else notify",
+    const rendered = i18next.t("onboarding.welcomePrompt", {
+      product: "Somewhere Else",
     });
-    expect(rendered).toContain("/somewhere/else notify");
-    expect(rendered).not.toContain("{{");
+    expect(rendered).toContain("Somewhere Else");
+    expect(rendered).not.toContain(IDENTITY.productName);
   });
 
   test("no catalog string is left holding an identity placeholder", async () => {
