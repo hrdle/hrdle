@@ -97,7 +97,7 @@ interface UseWorkspacesReturn {
 
 /**
  * Session order comes from each peer's herdr workspace order — every peer's
- * `/api/workspaces` already returns its sessions in it — so the merged list only
+ * `/api/sessions` already returns its sessions in it — so the merged list only
  * has to concatenate peers in their display order. `sessionsByPeer` is keyed
  * by insertion (whichever watcher delivered first), which isn't stable across
  * reconnects, hence the explicit ordering. Peers missing from `peerOrder`
@@ -174,7 +174,7 @@ export function useWorkspaces(): UseWorkspacesReturn {
 			const response = await sessionFetch(
 				peerId ? { peerId } : undefined,
 				peers,
-				"/api/workspaces",
+				"/api/sessions",
 				{
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
@@ -213,7 +213,7 @@ export function useWorkspaces(): UseWorkspacesReturn {
 				const response = await sessionFetch(
 					session,
 					peers,
-					`/api/workspaces/${id}`,
+					`/api/sessions/${encodeURIComponent(id)}`,
 					{ method: "DELETE" },
 				);
 
@@ -252,9 +252,9 @@ export function useWorkspaces(): UseWorkspacesReturn {
 				const response = await sessionFetch(
 					session,
 					peers,
-					`/api/workspaces/${id}/theme`,
+					`/api/sessions/${encodeURIComponent(id)}`,
 					{
-						method: "PUT",
+						method: "PATCH",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ theme }),
 					},

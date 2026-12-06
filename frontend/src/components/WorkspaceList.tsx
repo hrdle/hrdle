@@ -151,12 +151,11 @@ export function WorkspaceList({
 						const response = await sessionFetch(
 							session,
 							peers,
-							`/api/sessions/history/resume`,
+							`/api/conversations/${encodeURIComponent(conversationId)}/resume`,
 							{
 								method: "POST",
 								headers: { "Content-Type": "application/json" },
 								body: JSON.stringify({
-									sessionId: conversationId,
 									projectPath: session.currentPath,
 									agent: session.agent,
 								}),
@@ -168,8 +167,8 @@ export function WorkspaceList({
 							// so we can navigate immediately, instead of waiting for the WS push and
 							// searching `sessions` (which is stale inside this closure).
 							onSelectSession({
-								id: data.tmuxSessionId,
-								name: data.name ?? data.tmuxSessionId,
+								id: data.sessionId,
+								name: data.name ?? data.sessionId,
 								createdAt: "",
 								lastAccessedAt: "",
 								state: "working",
@@ -198,7 +197,7 @@ export function WorkspaceList({
 					const response = await sessionFetch(
 						session,
 						peers,
-						`/api/workspaces/${sessionId}/resume`,
+						`/api/sessions/${encodeURIComponent(sessionId)}/resume`,
 						{
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
@@ -277,16 +276,19 @@ export function WorkspaceList({
 				// sessionFetch so the request reaches the owning Hub/peer with the
 				// right token, not always the local Hub origin.
 				const session = sessions.find((s) => s.id === sessionId);
-				const path =
+				const path = `/api/sessions/${encodeURIComponent(sessionId)}/blocks/${encodeURIComponent(paneId)}`;
+				const request: RequestInit =
 					action === "split"
-						? `/api/workspaces/${sessionId}/panes/split`
-						: `/api/workspaces/${sessionId}/panes/${action}`;
-				const body = action === "split" ? { paneId, direction } : { paneId };
-				const response = await sessionFetch(session, peers, path, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(body),
-				});
+						? { method: "POST", body: JSON.stringify({ direction }) }
+						: action === "focus"
+							? { method: "PATCH", body: JSON.stringify({ focused: true }) }
+							: { method: "DELETE" };
+				const response = await sessionFetch(
+					session,
+					peers,
+					action === "split" ? `${path}/split` : path,
+					{ ...request, headers: { "Content-Type": "application/json" } },
+				);
 				if (!response.ok) {
 					console.error(`Pane ${action} failed: ${response.status}`);
 				}
@@ -308,12 +310,17 @@ export function WorkspaceList({
 		) => {
 			try {
 				const session = sessions.find((s) => s.id === sessionId);
-				const path = `/api/workspaces/${sessionId}/tabs/${action}`;
-				const body = action === "create" ? {} : { tabId };
+				const windows = `/api/sessions/${encodeURIComponent(sessionId)}/windows`;
+				const one = `${windows}/${encodeURIComponent(tabId ?? "")}`;
+				const [path, request]: [string, RequestInit] =
+					action === "create"
+						? [windows, { method: "POST" }]
+						: action === "select"
+							? [one, { method: "PATCH", body: JSON.stringify({ active: true }) }]
+							: [one, { method: "DELETE" }];
 				const response = await sessionFetch(session, peers, path, {
-					method: "POST",
+					...request,
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(body),
 				});
 				if (!response.ok) {
 					console.error(`Tab ${action} failed: ${response.status}`);
@@ -368,9 +375,9 @@ export function WorkspaceList({
 				const res = await sessionFetch(
 					moved,
 					peers,
-					`/api/workspaces/${encodeURIComponent(moved.id)}/move`,
+					`/api/sessions/${encodeURIComponent(moved.id)}`,
 					{
-						method: "POST",
+						method: "PATCH",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ index: targetIndex }),
 					},
@@ -465,9 +472,9 @@ export function WorkspaceList({
 				await sessionFetch(
 					sessionForMenu as ExtendedSessionResponse,
 					peers,
-					`/api/workspaces/${sessionForMenu.id}/title`,
+					`/api/sessions/${encodeURIComponent(sessionForMenu.id)}`,
 					{
-						method: "PUT",
+						method: "PATCH",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ title }),
 					},
@@ -485,7 +492,7 @@ export function WorkspaceList({
 				await sessionFetch(
 					sessionForMenu as ExtendedSessionResponse,
 					peers,
-					`/api/workspaces/${sessionForMenu.id}/stt-prompt`,
+					`/api/sessions/${encodeURIComponent(sessionForMenu.id)}/stt-prompt`,
 					{
 						method: "PUT",
 						headers: { "Content-Type": "application/json" },
@@ -928,12 +935,8 @@ export function WorkspaceList({
 										const res = await sessionFetch(
 											session,
 											peers,
-											`/api/workspaces/${encodeURIComponent(paneMenu.sessionId)}/panes/close`,
-											{
-												method: "POST",
-												headers: { "Content-Type": "application/json" },
-												body: JSON.stringify({ paneId: paneMenu.paneId }),
-											},
+											`/api/sessions/${encodeURIComponent(paneMenu.sessionId)}/blocks/${encodeURIComponent(paneMenu.paneId)}`,
+											{ method: "DELETE" },
 										);
 										if (!res.ok) {
 											const body = (await res.json().catch(() => ({}))) as {

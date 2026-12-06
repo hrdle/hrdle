@@ -63,8 +63,8 @@ export function useThreadConversation({
 			try {
 				const path =
 					peerId && peerId !== LOCAL_PEER_ID
-						? `/api/peers/history/${encodeURIComponent(peerId)}/${encodeURIComponent(threadId)}/conversation`
-						: `/api/sessions/history/${encodeURIComponent(threadId)}/conversation`;
+						? `/api/peers/${encodeURIComponent(peerId)}/conversations/${encodeURIComponent(threadId)}`
+						: `/api/conversations/${encodeURIComponent(threadId)}`;
 				const url = `${API_BASE}${path}?agent=${agent}`;
 				const response = await authFetch(url, { cache: "no-store" });
 				if (!response.ok) throw new Error(`status ${response.status}`);

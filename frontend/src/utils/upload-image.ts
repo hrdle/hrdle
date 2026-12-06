@@ -32,8 +32,8 @@ export async function uploadImage(
 
 	const isRemote = peerId && peerId !== LOCAL_PEER_ID;
 	const url = isRemote
-		? `${API_BASE}/api/peers/${encodeURIComponent(peerId)}/upload/image`
-		: `${API_BASE}/api/upload/image`;
+		? `${API_BASE}/api/peers/${encodeURIComponent(peerId)}/images`
+		: `${API_BASE}/api/images`;
 
 	try {
 		const response = await authFetch(url, { method: "POST", body: formData });

@@ -67,7 +67,7 @@ export function ModeChip({ sessionId, paneId, peerId, readable }: ModeChipProps)
 		setError(null);
 		try {
 			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "mode"), {
-				method: "POST",
+				method: "PUT",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ mode: next }),
 			});

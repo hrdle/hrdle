@@ -385,7 +385,7 @@ export function App() {
 	// stabilizes it, and t is reached through a ref.
 	const createInitialSession = useCallback(async (): Promise<OpenSession | null> => {
 		try {
-			const response = await authFetch(`${API_BASE}/api/workspaces`, {
+			const response = await authFetch(`${API_BASE}/api/sessions`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -426,7 +426,7 @@ export function App() {
 			setLoadError(null);
 			try {
 				// Fetch all sessions (including external)
-				const sessionsRes = await authFetch(`${API_BASE}/api/workspaces`);
+				const sessionsRes = await authFetch(`${API_BASE}/api/sessions`);
 				const allSessions: ExtendedSessionResponse[] = sessionsRes.ok
 					? (await sessionsRes.json()).sessions
 					: [];
@@ -546,12 +546,11 @@ export function App() {
 						: session.ccSessionId;
 					if (conversationId && session.currentPath) {
 						const response = await authFetch(
-							`${API_BASE}/api/sessions/history/resume`,
+							`${API_BASE}/api/conversations/${encodeURIComponent(conversationId)}/resume`,
 							{
 								method: "POST",
 								headers: { "Content-Type": "application/json" },
 								body: JSON.stringify({
-									sessionId: conversationId,
 									projectPath: session.currentPath,
 									agent: session.agent,
 								}),
@@ -561,8 +560,8 @@ export function App() {
 							throw new Error("Failed to resume session");
 						}
 						const data = await response.json();
-						newSessionId = data.tmuxSessionId;
-						newSessionName = data.name ?? data.tmuxSessionId;
+						newSessionId = data.sessionId;
+						newSessionName = data.name ?? data.sessionId;
 					} else {
 						// No conversation id: fall back to a fresh session in the same agent.
 						const newSession = await createSession(
