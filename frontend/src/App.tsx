@@ -574,19 +574,25 @@ export function App() {
 						newSessionId = newSession.id;
 						newSessionName = newSession.name;
 					}
-					setOpenSessions((prev) => [
-						...prev,
-						{
-							id: newSessionId,
-							name: newSessionName,
-							state: "working" as const,
-							currentPath: session.currentPath,
-							ccSessionId: session.ccSessionId,
-							agent: session.agent,
-							agentSessionId: session.agentSessionId,
-							theme: session.theme,
-						},
-					]);
+					// The server hands the same workspace to every resume of one
+					// conversation, so this can be one that is already open.
+					setOpenSessions((prev) =>
+						prev.some((s) => sessionKeyOf(s) === makeSessionKey(newSessionId))
+							? prev
+							: [
+									...prev,
+									{
+										id: newSessionId,
+										name: newSessionName,
+										state: "working" as const,
+										currentPath: session.currentPath,
+										ccSessionId: session.ccSessionId,
+										agent: session.agent,
+										agentSessionId: session.agentSessionId,
+										theme: session.theme,
+									},
+								],
+					);
 					// Resume always lands on the local Hub.
 					setActiveSessionKey(makeSessionKey(newSessionId));
 						setShowSessionList(false);
@@ -600,22 +606,28 @@ export function App() {
 			// same-name session on another peer is a distinct entry and both can
 			// stay open at once.
 			const key = sessionKeyOf(session);
-			if (!openSessions.some((s) => sessionKeyOf(s) === key)) {
-				setOpenSessions((prev) => [...prev, apiToOpenSession(session)]);
-			}
+			// Checked against `prev`, not the render's list: selections made in
+			// one tick all see the same render and would each add the session.
+			setOpenSessions((prev) =>
+				prev.some((s) => sessionKeyOf(s) === key)
+					? prev
+					: [...prev, apiToOpenSession(session)],
+			);
 			setActiveSessionKey(key);
 			setShowSessionList(false);
 		},
-		[openSessions],
+		[createSession],
 	);
 
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
 		(session: ExtendedSessionResponse, paneId: string) => {
 			const key = sessionKeyOf(session);
-			if (!openSessions.some((s) => sessionKeyOf(s) === key)) {
-				setOpenSessions((prev) => [...prev, apiToOpenSession(session)]);
-			}
+			setOpenSessions((prev) =>
+				prev.some((s) => sessionKeyOf(s) === key)
+					? prev
+					: [...prev, apiToOpenSession(session)],
+			);
 			setActiveSessionKey(key);
 			setShowSessionList(false);
 			setPaneFocusRequest({
@@ -623,7 +635,7 @@ export function App() {
 				requestId: ++paneFocusRequestIdRef.current,
 			});
 		},
-		[openSessions],
+		[],
 	);
 
 	const handleShowSessionList = useCallback(() => {
