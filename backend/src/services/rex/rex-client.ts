@@ -64,7 +64,7 @@ export function rexWebSocket(endpoint: string, protocols: string[], socketPath: 
   return new WebSocket(`ws+unix:///rex.sock:${endpoint}`, protocols, { createConnection: () => connect(socketPath) });
 }
 
-type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> };
+type Pending = { method: string; resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> };
 
 export function unwrapEvent(message: { payload?: { type?: string; payload?: Record<string, unknown> } }): RexEvent | null {
   const outer = message.payload;
@@ -109,7 +109,7 @@ export class RexClient {
         this.pending.delete(id);
         reject(new RexCallError(method, { code: 'timeout', message: `no answer in ${this.timeoutMs}ms` }));
       }, this.timeoutMs);
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, timer });
+      this.pending.set(id, { method, resolve: resolve as (v: unknown) => void, reject, timer });
       ws.send(JSON.stringify({ type: 'request', id, method, payload }));
     });
   }
@@ -143,6 +143,8 @@ export class RexClient {
     this.ready = new Promise<void>((resolve, reject) => {
       const ws = rexWebSocket('/api/control', ['rex.control.v1'], this.socketPath());
       let welcomed = false;
+      let bootstrapped = false;
+      let failed = false;
       ws.on('open', () => {
         ws.send(JSON.stringify({ type: 'hello', api_revision: API_REVISION, client: { kind: 'other', name: 'hrdle', version: '1' } }));
       });
@@ -155,11 +157,24 @@ export class RexClient {
         }
         if (msg.type === 'welcome' && !welcomed) {
           welcomed = true;
-          this.ws = ws;
           // Bootstrapping on the raw socket: `call` would wait on `ready`.
+          // A bootstrap that fails must take the connection down with it, or
+          // the rejected `ready` would answer every later call until restart.
           const id = String(++this.nextId);
-          const timer = setTimeout(() => reject(new Error('rex bootstrap timed out')), this.timeoutMs);
-          this.pending.set(id, { resolve: () => resolve(), reject, timer });
+          const timer = setTimeout(() => {
+            this.pending.delete(id);
+            fail(new RexCallError('session.bootstrap', { code: 'timeout', message: `no answer in ${this.timeoutMs}ms` }));
+          }, this.timeoutMs);
+          this.pending.set(id, {
+            method: 'session.bootstrap',
+            resolve: () => {
+              bootstrapped = true;
+              this.ws = ws;
+              resolve();
+            },
+            reject: (err) => fail(err),
+            timer,
+          });
           ws.send(JSON.stringify({ type: 'request', id, method: 'session.bootstrap', payload: { event_scope: 'all', attach_session_ids: [] } }));
           return;
         }
@@ -168,7 +183,7 @@ export class RexClient {
           if (!p) return;
           this.pending.delete(msg.id);
           clearTimeout(p.timer);
-          if (msg.error) p.reject(new RexCallError('request', msg.error));
+          if (msg.error) p.reject(new RexCallError(p.method, msg.error));
           else p.resolve(msg.payload);
           return;
         }
@@ -185,7 +200,9 @@ export class RexClient {
         }
       });
       const fail = (err: unknown) => {
-        this.ws = null;
+        if (failed) return;
+        failed = true;
+        if (this.ws === ws) this.ws = null;
         this.ready = null;
         this.attached.clear();
         for (const [id, p] of this.pending) {
@@ -193,7 +210,11 @@ export class RexClient {
           p.reject(err instanceof Error ? err : new Error(String(err)));
           this.pending.delete(id);
         }
-        if (!welcomed) reject(err);
+        ws.close();
+        if (!bootstrapped) {
+          reject(err);
+          return;
+        }
         // A dropped connection loses its event stream: tell listeners so a
         // cached list is rebuilt rather than trusted.
         for (const l of this.listeners) l({ type: 'connection_lost', payload: {} });
