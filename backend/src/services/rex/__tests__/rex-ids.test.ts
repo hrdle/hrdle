@@ -93,3 +93,41 @@ describe('rex keys and events', () => {
     expect(ev).toEqual({ type: 'block_event', sessionId: 'session:s', blockId: 'block:b', name: 'program_status_changed', payload: { id: '' } });
   });
 });
+
+describe('rex turn notifications', () => {
+  // Imported here so the module's own imports load only for this block.
+  const load = () => import('../rex-turn-notify');
+
+  test('done is a Stop carrying the agent\'s summary, blocked is a question', async () => {
+    const { hookBodyFor } = await load();
+    const pane = { agent: 'claude' as const, agentSessionId: 'cc-1', path: '/w' };
+    expect(hookBodyFor({ blockId: 'b', state: 'done', msg: 'replied OK' }, pane)).toEqual({
+      hook_event_name: 'Stop',
+      session_id: 'cc-1',
+      cwd: '/w',
+      agent: 'claude',
+      turn_summary: 'replied OK',
+    });
+    expect(hookBodyFor({ blockId: 'b', state: 'blocked' }, pane)).toMatchObject({
+      hook_event_name: 'PostToolUse',
+      tool_name: 'AskUserQuestion',
+    });
+    expect(hookBodyFor({ blockId: 'b', state: 'working' }, pane)).toBeNull();
+    // A pane with no agent in it announces nothing.
+    expect(hookBodyFor({ blockId: 'b', state: 'done' }, { path: '/w' })).toBeNull();
+  });
+
+  test('a status event is read out of its block event', async () => {
+    const { statusChangeOf } = await load();
+    expect(
+      statusChangeOf({
+        type: 'block_event',
+        sessionId: 'session:s',
+        blockId: 'block:b',
+        name: 'program_status_changed',
+        payload: { record: { state: 'done', msg: 'm' } },
+      }),
+    ).toEqual({ blockId: 'block:b', sessionId: 'session:s', state: 'done', msg: 'm' });
+    expect(statusChangeOf({ type: 'block_event', blockId: 'block:b', name: 'bell', payload: {} })).toBeNull();
+  });
+});

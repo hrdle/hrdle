@@ -412,6 +412,15 @@ if (backend.kind === 'rex') {
 // Needs herdr, so it runs here rather than at import time, and it is not
 // awaited: nothing about serving depends on it.
 startPaneStatusClock();
+if (backend.kind === 'rex') {
+  const { startRexTurnNotify } = await import('./services/rex/rex-turn-notify');
+  const { notify } = await import('./routes/notify');
+  startRexTurnNotify((body) =>
+    Promise.resolve(
+      notify.request('/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    ),
+  );
+}
 scheduleUpdateJobReregistration();
 // Get Tailscale hostname
 const statusResult = Bun.spawnSync(['tailscale', 'status', '--json']);
