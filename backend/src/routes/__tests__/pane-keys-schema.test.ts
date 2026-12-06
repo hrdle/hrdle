@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { PaneKeysSchema } from '../panes';
+import { PaneKeysSchema } from '../blocks';
 
 describe('PaneKeysSchema', () => {
   test('accepts the keys the chat view presses', () => {

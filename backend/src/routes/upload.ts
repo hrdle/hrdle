@@ -55,7 +55,7 @@ export async function saveUploadedImage(file: File): Promise<UploadedImage> {
   return { path: filepath, filename };
 }
 
-upload.post('/image', async (c) => {
+upload.post('/', async (c) => {
   try {
     const formData = await c.req.formData();
     const file = formData.get('image');

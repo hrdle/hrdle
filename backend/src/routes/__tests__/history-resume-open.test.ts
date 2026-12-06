@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { findWorkspaceRunningConversation } from '../session-history';
+import { findWorkspaceRunningConversation } from '../conversations';
 
 describe('findWorkspaceRunningConversation', () => {
   const sessions = [

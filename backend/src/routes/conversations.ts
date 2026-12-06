@@ -38,13 +38,18 @@ export function findWorkspaceRunningConversation<
   );
 }
 
-export const sessionHistory = new Hono();
+/**
+ * An agent's own conversations, past and present: the history list, search,
+ * one conversation's messages, and resuming one into a new session.
+ * Mounted at `/api`.
+ */
+export const conversationRoutes = new Hono();
 
-// GET /sessions/history/projects - Get list of projects (fast, no file content reading)
+// GET /projects - The projects that have conversations (fast, no file content reading)
 // Merges Claude (~/.claude/projects/*) and every thread agent's buckets
 // (Codex rollouts, Grok sessions, ...) by encoded cwd so the same directory
 // shows up once.
-sessionHistory.get('/history/projects', async (c) => {
+conversationRoutes.get('/projects', async (c) => {
   const [claudeProjects, ...agentProjects] = await Promise.all([
     sessionHistoryService.getProjects(),
     ...Object.values(agentHistoryProviders).map(p => p.getProjects()),
@@ -66,8 +71,8 @@ sessionHistory.get('/history/projects', async (c) => {
   return c.json({ projects });
 });
 
-// GET /sessions/history/search - Search sessions across all projects
-sessionHistory.get('/history/search', async (c) => {
+// GET /conversations/search - Search conversations across every project
+conversationRoutes.get('/conversations/search', async (c) => {
   const query = c.req.query('q') || '';
   const limit = parseInt(c.req.query('limit') || '50', 10);
   const [claudeMatches, ...agentMatches] = await Promise.all([
@@ -78,11 +83,11 @@ sessionHistory.get('/history/search', async (c) => {
     ...claudeMatches.map(s => ({ ...s, agent: s.agent ?? 'claude' as const })),
     ...agentMatches.flat(),
   ].sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime()).slice(0, limit);
-  return c.json({ sessions: merged });
+  return c.json({ conversations: merged });
 });
 
-// GET /sessions/history/search/stream - Streaming search with SSE
-sessionHistory.get('/history/search/stream', async (c) => {
+// GET /conversations/search/stream - The same search, streamed (SSE)
+conversationRoutes.get('/conversations/search/stream', async (c) => {
   const query = c.req.query('q') || '';
   const limit = parseInt(c.req.query('limit') || '50', 10);
 
@@ -132,9 +137,8 @@ sessionHistory.get('/history/search/stream', async (c) => {
   });
 });
 
-// GET /sessions/history/projects/:dirName - Get sessions for a specific project
-// Returns merged Claude + thread-agent sessions in the same project bucket.
-sessionHistory.get('/history/projects/:dirName', async (c) => {
+// GET /projects/:dirName/conversations - A project's conversations, every agent's merged
+conversationRoutes.get('/projects/:dirName/conversations', async (c) => {
   const dirName = c.req.param('dirName');
   const [claudeSessions, ...agentSessions] = await Promise.all([
     sessionHistoryService.getProjectSessions(dirName),
@@ -144,12 +148,11 @@ sessionHistory.get('/history/projects/:dirName', async (c) => {
     ...claudeSessions.map(s => ({ ...s, agent: s.agent ?? 'claude' as const })),
     ...agentSessions.flat(),
   ].sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
-  return c.json({ sessions: merged });
+  return c.json({ conversations: merged });
 });
 
-// GET /sessions/history - Get past session history (recent across all projects)
-// NOTE: This must be defined BEFORE /:id to prevent "history" being interpreted as an id
-sessionHistory.get('/history', async (c) => {
+// GET /conversations - The most recent conversations across every project
+conversationRoutes.get('/conversations', async (c) => {
   const includeMetadata = c.req.query('metadata') === 'true';
   const [claudeHistory, ...agentHistory] = await Promise.all([
     sessionHistoryService.getRecentSessions(30, includeMetadata),
@@ -159,23 +162,20 @@ sessionHistory.get('/history', async (c) => {
     ...claudeHistory.map(s => ({ ...s, agent: s.agent ?? 'claude' as const })),
     ...agentHistory.flat(),
   ].sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime()).slice(0, 30);
-  return c.json({ sessions: merged });
+  return c.json({ conversations: merged });
 });
 
-// GET /sessions/history/:sessionId/conversation - Get conversation history for a session
+// GET /conversations/:conversationId - One conversation's messages
 // ?last=N returns only the last N messages (for lightweight clients like G2 glasses)
 // ?agent=<provider> routes to that thread agent's reader instead of Claude's jsonl
-sessionHistory.get('/history/:sessionId/conversation', async (c) => {
-  const sessionId = c.req.param('sessionId');
+conversationRoutes.get('/conversations/:conversationId', async (c) => {
+  const sessionId = c.req.param('conversationId');
   // A conversation exists only on the host that holds its transcript. A peer's
   // conversation id is forwarded there as it came, query and all.
   const peerRef = parsePeerSessionId(sessionId);
   if (peerRef) {
     const query = new URL(c.req.url).search;
-    return forwardToPeer(
-      peerRef,
-      `/api/sessions/history/${encodeURIComponent(peerRef.localId)}/conversation${query}`,
-    );
+    return forwardToPeer(peerRef, `/api/conversations/${encodeURIComponent(peerRef.localId)}${query}`);
   }
   const projectDirName = c.req.query('projectDirName');
   const lastQuery = c.req.query('last');
@@ -188,26 +188,25 @@ sessionHistory.get('/history/:sessionId/conversation', async (c) => {
   return c.json({ messages: last ? messages.slice(-last) : messages });
 });
 
-// POST /sessions/history/metadata - Lazy load metadata for specific sessions
+// POST /conversations/metadata - Metadata for the conversations named, loaded lazily
 const MetadataRequestSchema = z.object({
-  sessionIds: z.array(z.string()),
+  conversationIds: z.array(z.string()),
 });
 
-sessionHistory.post('/history/metadata', async (c) => {
+conversationRoutes.post('/conversations/metadata', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = MetadataRequestSchema.safeParse(body);
 
   if (!parsed.success) {
-    return c.json({ error: 'Invalid request: sessionIds array required' }, 400);
+    return c.json({ error: 'Invalid request: conversationIds array required' }, 400);
   }
 
-  const { sessionIds } = parsed.data;
-  const metadata = await sessionHistoryService.getSessionsMetadata(sessionIds);
+  const metadata = await sessionHistoryService.getSessionsMetadata(parsed.data.conversationIds);
   return c.json({ metadata });
 });
 
-// GET /sessions/prompts/search - Search prompt history (C1)
-sessionHistory.get('/prompts/search', async (c) => {
+// GET /prompts/search - Search prompt history
+conversationRoutes.get('/prompts/search', async (c) => {
   const query = c.req.query('q') || '';
   const limit = parseInt(c.req.query('limit') || '20', 10);
 
@@ -221,23 +220,21 @@ sessionHistory.get('/prompts/search', async (c) => {
   return c.json({ prompts });
 });
 
-// POST /sessions/history/resume - Resume a session from history (creates a new session)
-// NOTE: Must be defined BEFORE /:id routes
+// POST /conversations/:conversationId/resume - Resume a conversation in a new session
 const ResumeHistorySchema = z.object({
-  sessionId: SessionIdSchema,
   projectPath: z.string(),
   agent: z.enum(AGENT_PROVIDER_IDS).optional(),
 });
 
-sessionHistory.post('/history/resume', async (c) => {
+conversationRoutes.post('/conversations/:conversationId/resume', async (c) => {
+  const sessionId = c.req.param('conversationId');
   const body = await c.req.json().catch(() => ({}));
   const parsed = ResumeHistorySchema.safeParse(body);
 
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid request: sessionId and projectPath required' }, 400);
+  if (!parsed.success || !SessionIdSchema.safeParse(sessionId).success) {
+    return c.json({ error: 'Invalid request: projectPath required' }, 400);
   }
 
-  const { sessionId } = parsed.data;
   const agent: AgentProvider = parsed.data.agent ?? DEFAULT_AGENT_PROVIDER;
   // The provided projectPath can be stale (lost sessions record the pane's
   // cwd, which falls back to the shell dir once the agent exits). The cwd
@@ -258,9 +255,9 @@ sessionHistory.post('/history/resume', async (c) => {
     if (open) {
       return c.json({
         success: true,
-        tmuxSessionId: open.id,
+        sessionId: open.id,
         name: open.name,
-        ccSessionId: sessionId,
+        conversationId: sessionId,
         agent,
         alreadyOpen: true,
       });
@@ -297,13 +294,13 @@ sessionHistory.post('/history/resume', async (c) => {
     // session's id is its workspace id.
     return c.json({
       success: true,
-      tmuxSessionId: started.workspaceId,
+      sessionId: started.workspaceId,
       name: started.name,
-      ccSessionId: sessionId,
+      conversationId: sessionId,
       agent,
       ...(reused ? { alreadyOpen: true } : {}),
     });
   } catch (_error) {
-    return c.json({ error: 'Failed to resume session from history' }, 500);
+    return c.json({ error: 'Failed to resume the conversation' }, 500);
   }
 });

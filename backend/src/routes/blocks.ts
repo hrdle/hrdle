@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { refreshClaudeBackground } from '../services/session-list';
 import { withControlSession } from '../services/session-input';
 import { cycleToMode, parseClaudeMode } from '../services/claude-mode';
@@ -14,7 +14,6 @@ import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
 import { findSessionByAddress } from '../services/session-address';
 import { captureViewport, type ControlSession } from '../services/control-session';
 import { pushSessionsNow } from './mux/sessions-push';
-import { forwardToPeer, parsePeerSessionId, peerSessionPath } from '../services/peer-sessions';
 import { detectPaneState, stripAnsi, type DetectedPaneState } from '../services/pane-state';
 import { executeAnswer, planAnswer, publicRead, readStructuredQuestion, SETTLE_MS, type PaneSnapshot } from '../services/pane-question';
 import { explainMismatch, rememberServedQuestion } from '../services/question-mismatch';
@@ -54,35 +53,25 @@ async function captureViewportSnapshot(
   };
 }
 
-export const panes = new Hono();
+export const blocks = new Hono();
 
 // =============================================================================
-// Pane Operations
+// Block and window operations
 // =============================================================================
 
-const PaneFocusSchema = z.object({
-  paneId: PaneIdSchema,
+const BlockPatchSchema = z.object({
+  focused: z.literal(true),
 });
 
-const PaneCloseSchema = z.object({
-  paneId: PaneIdSchema,
-});
-
-const PaneSplitSchema = z.object({
-  paneId: PaneIdSchema,
+const BlockSplitSchema = z.object({
   direction: z.enum(['h', 'v']),
 });
 
-const TabSelectSchema = z.object({
-  tabId: TabIdSchema,
+const WindowPatchSchema = z.object({
+  active: z.literal(true),
 });
 
-const TabCloseSchema = z.object({
-  tabId: TabIdSchema,
-});
-
-const PaneInputSchema = z.object({
-  paneId: PaneIdSchema,
+const BlockInputSchema = z.object({
   data: z.string(),
   encoding: z.enum(['utf-8', 'base64']).optional().default('utf-8'),
   // peer-dialog helpers: if `wait` is true the response includes a viewport
@@ -93,66 +82,12 @@ const PaneInputSchema = z.object({
   lines: z.number().int().min(0).max(500).optional().default(20),
 });
 
-// POST /sessions/:id/panes/focus - Focus a specific pane
-panes.post('/:id/panes/focus', async (c) => {
+// PATCH /sessions/:id/blocks/:blockId - Focus a block ({ focused: true })
+blocks.patch('/:id/blocks/:blockId', async (c) => {
   const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = PaneFocusSchema.safeParse(body);
-
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
-  }
-
-  const exists = await backend.sessionExists(id);
-  if (!exists) {
-    return c.json({ error: 'Session not found' }, 404);
-  }
-
-  try {
-    await withControlSession(id, (cs) => cs.selectPane(parsed.data.paneId));
-    backend.invalidate();
-    pushSessionsNow();
-    return c.json({ success: true });
-  } catch (_error) {
-    return c.json({ error: 'Failed to focus pane' }, 500);
-  }
-});
-
-// POST /sessions/:id/panes/close - Close a specific pane
-panes.post('/:id/panes/close', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = PaneCloseSchema.safeParse(body);
-
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
-  }
-
-  const exists = await backend.sessionExists(id);
-  if (!exists) {
-    return c.json({ error: 'Session not found' }, 404);
-  }
-
-  try {
-    // rejects the last pane itself
-    await withControlSession(id, (cs) => cs.closePane(parsed.data.paneId));
-    backend.invalidate();
-    pushSessionsNow();
-    return c.json({ success: true });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : 'Failed to close pane';
-    const status = message.includes('last pane') ? 400 : 500;
-    return c.json({ error: message }, status);
-  }
-});
-
-// POST /sessions/:id/panes/split - Split a pane
-panes.post('/:id/panes/split', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = PaneSplitSchema.safeParse(body);
-
-  if (!parsed.success) {
+  const blockId = c.req.param('blockId');
+  const parsed = BlockPatchSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!PaneIdSchema.safeParse(blockId).success || !parsed.success) {
     return c.json({ error: 'Invalid request' }, 400);
   }
 
@@ -162,39 +97,67 @@ panes.post('/:id/panes/split', async (c) => {
   }
 
   try {
-    await withControlSession(id, (cs) => cs.splitPane(parsed.data.paneId, parsed.data.direction));
+    await withControlSession(id, (cs) => cs.selectPane(blockId));
     backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (_error) {
-    return c.json({ error: 'Failed to split pane' }, 500);
+    return c.json({ error: 'Failed to focus block' }, 500);
   }
 });
 
-// POST /sessions/:id/tabs/select - Switch the workspace's active tab
-panes.post('/:id/tabs/select', async (c) => {
+// DELETE /sessions/:id/blocks/:blockId - Close a block
+blocks.delete('/:id/blocks/:blockId', async (c) => {
   const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = TabSelectSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid tab ID' }, 400);
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
+
   const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
+
   try {
-    await withControlSession(id, (cs) => cs.selectTab(parsed.data.tabId));
+    // rejects the last block itself
+    await withControlSession(id, (cs) => cs.closePane(blockId));
     backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
-  } catch (_error) {
-    return c.json({ error: 'Failed to select tab' }, 500);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to close block';
+    const status = message.includes('last pane') ? 409 : 500;
+    return c.json({ error: message }, status);
   }
 });
 
-// POST /sessions/:id/tabs/create - Create and switch to a new tab
-panes.post('/:id/tabs/create', async (c) => {
+// POST /sessions/:id/blocks/:blockId/split - Split a block
+blocks.post('/:id/blocks/:blockId/split', async (c) => {
+  const id = c.req.param('id');
+  const blockId = c.req.param('blockId');
+  const parsed = BlockSplitSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!PaneIdSchema.safeParse(blockId).success || !parsed.success) {
+    return c.json({ error: 'Invalid request' }, 400);
+  }
+
+  const exists = await backend.sessionExists(id);
+  if (!exists) {
+    return c.json({ error: 'Session not found' }, 404);
+  }
+
+  try {
+    await withControlSession(id, (cs) => cs.splitPane(blockId, parsed.data.direction));
+    backend.invalidate();
+    pushSessionsNow();
+    return c.json({ success: true }, 201);
+  } catch (_error) {
+    return c.json({ error: 'Failed to split block' }, 500);
+  }
+});
+
+// POST /sessions/:id/windows - Create a window and switch to it
+blocks.post('/:id/windows', async (c) => {
   const id = c.req.param('id');
   const exists = await backend.sessionExists(id);
   if (!exists) {
@@ -204,51 +167,64 @@ panes.post('/:id/tabs/create', async (c) => {
     await withControlSession(id, (cs) => cs.createTab());
     backend.invalidate();
     pushSessionsNow();
-    return c.json({ success: true });
+    return c.json({ success: true }, 201);
   } catch (_error) {
-    return c.json({ error: 'Failed to create tab' }, 500);
+    return c.json({ error: 'Failed to create window' }, 500);
   }
 });
 
-// POST /sessions/:id/tabs/close - Close a tab (and its panes)
-panes.post('/:id/tabs/close', async (c) => {
+// PATCH /sessions/:id/windows/:windowId - Switch to a window ({ active: true })
+blocks.patch('/:id/windows/:windowId', async (c) => {
   const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = TabCloseSchema.safeParse(body);
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid tab ID' }, 400);
+  const windowId = c.req.param('windowId');
+  const parsed = WindowPatchSchema.safeParse(await c.req.json().catch(() => ({})));
+  if (!TabIdSchema.safeParse(windowId).success || !parsed.success) {
+    return c.json({ error: 'Invalid request' }, 400);
   }
   const exists = await backend.sessionExists(id);
   if (!exists) {
     return c.json({ error: 'Session not found' }, 404);
   }
   try {
-    await withControlSession(id, (cs) => cs.closeTab(parsed.data.tabId));
+    await withControlSession(id, (cs) => cs.selectTab(windowId));
     backend.invalidate();
     pushSessionsNow();
     return c.json({ success: true });
   } catch (_error) {
-    return c.json({ error: 'Failed to close tab' }, 500);
+    return c.json({ error: 'Failed to switch window' }, 500);
   }
 });
 
-// POST /sessions/:id/panes/input - Send raw input bytes to a specific pane
-panes.post('/:id/panes/input', async (c) => {
+// DELETE /sessions/:id/windows/:windowId - Close a window and its blocks
+blocks.delete('/:id/windows/:windowId', async (c) => {
   const id = c.req.param('id');
-  // As for /prompt: the paneId is the peer's own value and travels untouched.
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, '/panes/input'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await c.req.text(),
-    });
+  const windowId = c.req.param('windowId');
+  if (!TabIdSchema.safeParse(windowId).success) {
+    return c.json({ error: 'Invalid window ID' }, 400);
   }
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = PaneInputSchema.safeParse(body);
+  const exists = await backend.sessionExists(id);
+  if (!exists) {
+    return c.json({ error: 'Session not found' }, 404);
+  }
+  try {
+    await withControlSession(id, (cs) => cs.closeTab(windowId));
+    backend.invalidate();
+    pushSessionsNow();
+    return c.json({ success: true });
+  } catch (_error) {
+    return c.json({ error: 'Failed to close window' }, 500);
+  }
+});
 
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid request', issues: parsed.error.issues }, 400);
+// POST /sessions/:id/blocks/:blockId/input - Send raw input bytes to a block
+blocks.post('/:id/blocks/:blockId/input', async (c) => {
+  const id = c.req.param('id');
+  const paneId = c.req.param('blockId');
+  const body = await c.req.json().catch(() => ({}));
+  const parsed = BlockInputSchema.safeParse(body);
+
+  if (!PaneIdSchema.safeParse(paneId).success || !parsed.success) {
+    return c.json({ error: 'Invalid request', issues: parsed.success ? [] : parsed.error.issues }, 400);
   }
 
   // Same as /prompt: this delivers keystrokes, so an ambiguous name says so.
@@ -266,30 +242,30 @@ panes.post('/:id/panes/input', async (c) => {
     return await withControlSession(id, async (controlSession) => {
       // A pane in another tab is still a live agent; bring it into view rather
       // than refusing to answer it.
-      await controlSession.ensurePaneReachable(parsed.data.paneId);
+      await controlSession.ensurePaneReachable(paneId);
       const panes = await controlSession.listPanes();
-      const targetPane = panes.find((p) => p.paneId === parsed.data.paneId);
+      const targetPane = panes.find((p) => p.paneId === paneId);
       if (!targetPane) {
-        return c.json({ error: 'Pane not found' }, 404);
+        return c.json({ error: 'Block not found' }, 404);
       }
 
       const buffer = parsed.data.encoding === 'base64'
         ? Buffer.from(parsed.data.data, 'base64')
         : Buffer.from(parsed.data.data, 'utf-8');
-      await controlSession.sendInput(parsed.data.paneId, buffer);
+      await controlSession.sendInput(paneId, buffer);
 
       if (!parsed.data.wait) {
-        return c.json({ success: true, paneId: parsed.data.paneId, bytes: buffer.length });
+        return c.json({ success: true, blockId: paneId, bytes: buffer.length });
       }
 
       // Give the TUI time to render before snapshotting.
       if (parsed.data.waitMs > 0) {
         await new Promise(resolve => setTimeout(resolve, parsed.data.waitMs));
       }
-      const viewport = await captureViewportSnapshot(controlSession, parsed.data.paneId, parsed.data.lines);
+      const viewport = await captureViewportSnapshot(controlSession, paneId, parsed.data.lines);
       return c.json({
         success: true,
-        paneId: parsed.data.paneId,
+        blockId: paneId,
         bytes: buffer.length,
         viewport,
       });
@@ -299,15 +275,15 @@ panes.post('/:id/panes/input', async (c) => {
   }
 });
 
-// GET /sessions/:id/panes/:paneId/viewport - Snapshot a pane's current viewport
-panes.get('/:id/panes/:paneId/viewport', async (c) => {
+// GET /sessions/:id/blocks/:blockId/viewport - Snapshot a pane's current viewport
+blocks.get('/:id/blocks/:blockId/viewport', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
+  const paneId = c.req.param('blockId');
   const linesParam = c.req.query('lines');
   const lines = linesParam ? Math.max(0, Math.min(500, Number.parseInt(linesParam, 10) || 0)) : 20;
 
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
 
   const exists = await backend.sessionExists(id);
@@ -364,16 +340,12 @@ async function questionSnapshot(
   };
 }
 
-// GET /sessions/:id/panes/:paneId/question - The question the pane is waiting on
-panes.get('/:id/panes/:paneId/question', async (c) => {
+// GET /sessions/:id/blocks/:blockId/question - The question the pane is waiting on
+blocks.get('/:id/blocks/:blockId/question', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/question`));
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const got = await questionSnapshot(id, paneId);
   if ('error' in got) return c.json({ error: got.error }, got.status);
@@ -388,20 +360,12 @@ const AnswerBodySchema = z.object({
   text: z.string().max(4000).optional(),
 });
 
-// POST /sessions/:id/panes/:paneId/answer - Answer the question the pane is waiting on
-panes.post('/:id/panes/:paneId/answer', async (c) => {
+// POST /sessions/:id/blocks/:blockId/answer - Answer the question the pane is waiting on
+blocks.post('/:id/blocks/:blockId/answer', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/answer`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await c.req.text(),
-    });
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const parsed = AnswerBodySchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) {
@@ -449,9 +413,6 @@ panes.post('/:id/panes/:paneId/answer', async (c) => {
   return c.json({ success: true, next: publicRead(next) });
 });
 
-// POST /sessions/:id/prompt - Send a prompt text to the session's active pane.
-// Optional `paneId` targets a specific pane (glasses relay reply routing):
-// in a multi-pane workspace the blocked pane is not necessarily the active one.
 /**
  * A path is pasted into the pane as it is, so it may not carry anything a
  * terminal would act on - a newline would submit, an escape would end the
@@ -490,21 +451,13 @@ export const PaneKeysSchema = z.object({
     .refine((keys) => !keys.includes('x') || keys.length === 1, 'x is pressed on its own'),
 });
 
-// POST /sessions/:id/panes/:paneId/keys - Press control keys in one pane
+// POST /sessions/:id/blocks/:blockId/keys - Press control keys in one pane
 // The chat view's stop button.
-panes.post('/:id/panes/:paneId/keys', async (c) => {
+blocks.post('/:id/blocks/:blockId/keys', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/keys`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await c.req.text(),
-    });
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const parsed = PaneKeysSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) {
@@ -541,7 +494,7 @@ panes.post('/:id/panes/:paneId/keys', async (c) => {
         pushSessionsNow();
       });
     }
-    return c.json({ success: true, paneId });
+    return c.json({ success: true, blockId: paneId });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return c.json({ error: `The pane did not take the keys: ${message}` }, 409);
@@ -553,16 +506,12 @@ const PaneModeSchema = z.object({
   mode: z.enum(['manual', 'acceptEdits', 'plan', 'auto']),
 });
 
-// GET /sessions/:id/panes/:paneId/mode - Claude Code's permission mode, read off its footer
-panes.get('/:id/panes/:paneId/mode', async (c) => {
+// GET /sessions/:id/blocks/:blockId/mode - Claude Code's permission mode, read off its footer
+blocks.get('/:id/blocks/:blockId/mode', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/mode`));
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
@@ -570,17 +519,13 @@ panes.get('/:id/panes/:paneId/mode', async (c) => {
   return c.json({ mode: screen ? parseClaudeMode(screen) : null });
 });
 
-// GET /sessions/:id/panes/:paneId/suggestion - The next prompt Claude Code
+// GET /sessions/:id/blocks/:blockId/suggestion - The next prompt Claude Code
 // suggests, read off its input box
-panes.get('/:id/panes/:paneId/suggestion', async (c) => {
+blocks.get('/:id/blocks/:blockId/suggestion', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/suggestion`));
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
@@ -588,17 +533,13 @@ panes.get('/:id/panes/:paneId/suggestion', async (c) => {
   return c.json({ suggestion: screen ? parseClaudeSuggestion(screen) : null });
 });
 
-// GET /sessions/:id/panes/:paneId/progress - The line Claude Code draws above
+// GET /sessions/:id/blocks/:blockId/progress - The line Claude Code draws above
 // its input box while a turn runs (verb, elapsed time, tokens)
-panes.get('/:id/panes/:paneId/progress', async (c) => {
+blocks.get('/:id/blocks/:blockId/progress', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/progress`));
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
@@ -606,17 +547,13 @@ panes.get('/:id/panes/:paneId/progress', async (c) => {
   return c.json({ progress: screen ? parseClaudeProgress(screen) : null });
 });
 
-// GET /sessions/:id/panes/:paneId/panel - A panel Claude Code draws over its
+// GET /sessions/:id/blocks/:blockId/panel - A panel Claude Code draws over its
 // input box (`/usage`, `/model`, `/config`), as text
-panes.get('/:id/panes/:paneId/panel', async (c) => {
+blocks.get('/:id/blocks/:blockId/panel', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/panel`));
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
@@ -624,20 +561,12 @@ panes.get('/:id/panes/:paneId/panel', async (c) => {
   return c.json({ panel: screen ? parseClaudePanel(screen) : null });
 });
 
-// POST /sessions/:id/panes/:paneId/mode - Cycle to a mode with Shift+Tab
-panes.post('/:id/panes/:paneId/mode', async (c) => {
+// PUT /sessions/:id/blocks/:blockId/mode - Cycle to a mode with Shift+Tab
+blocks.put('/:id/blocks/:blockId/mode', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/mode`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await c.req.text(),
-    });
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const parsed = PaneModeSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) {
@@ -663,17 +592,13 @@ async function paneAgentOf(ref: string): Promise<string | undefined> {
   }
 }
 
-// GET /sessions/:id/panes/:paneId/commands - The person's own slash commands
+// GET /sessions/:id/blocks/:blockId/commands - The person's own slash commands
 // and skills for the pane's project, for the chat view's palette
-panes.get('/:id/panes/:paneId/commands', async (c) => {
+blocks.get('/:id/blocks/:blockId/commands', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/commands`));
-  }
+  const paneId = c.req.param('blockId');
   if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
   const target = await backend.paneRef(id, paneId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
@@ -687,25 +612,16 @@ panes.get('/:id/panes/:paneId/commands', async (c) => {
   return c.json({ agent: agent ?? 'claude', commands: await listSlashCommands(cwd) });
 });
 
-// POST /sessions/:id/panes/:paneId/prompt - Submit a prompt to one pane's agent
+// POST /sessions/:id/blocks/:blockId/prompt - Submit a prompt to one pane's agent
 // The chat view's composer. Unlike /prompt it names the pane - a workspace can
 // hold two agents - and goes through herdr's agent.prompt rather than a pane
 // control stream.
-panes.post('/:id/panes/:paneId/prompt', async (c) => {
-  const id = c.req.param('id');
-  const paneId = c.req.param('paneId');
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, `/panes/${encodeURIComponent(paneId)}/prompt`), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await c.req.text(),
-    });
-  }
-  if (!PaneIdSchema.safeParse(paneId).success) {
-    return c.json({ error: 'Invalid pane ID' }, 400);
-  }
-  const parsed = PanePromptSchema.safeParse(await c.req.json().catch(() => ({})));
+/**
+ * Submit a prompt to one block's agent. Both prompt routes end here: the
+ * session's own one only chooses the block first.
+ */
+export async function promptBlock(c: Context, id: string, paneId: string, body: unknown): Promise<Response> {
+  const parsed = PanePromptSchema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
   }
@@ -723,16 +639,25 @@ panes.post('/:id/panes/:paneId/prompt', async (c) => {
 
   try {
     const result = await backend.prompt(id, paneId, text, images);
-    if (result === 'missing') return c.json({ error: 'Session not found' }, 404);
-    if (result === 'no-agent') return c.json({ error: 'No agent is running in this pane' }, 409);
-    return c.json({ success: true, paneId });
+    if (result === 'missing') return c.json({ error: 'Block not found' }, 404);
+    if (result === 'no-agent') return c.json({ error: 'No agent is running in this block' }, 409);
+    return c.json({ success: true, blockId: paneId });
   } catch (error) {
-    // A code rather than herdr's sentence, so the chat can say it in the
-    // person's language and point at the question rather than at herdr.
+    // A code rather than the backend's sentence, so the chat can say it in the
+    // person's language and point at the question.
     if (isAgentBlocked(error)) {
-      return c.json({ error: "The pane's agent is waiting for an answer on its screen", code: 'agent-blocked' }, 409);
+      return c.json({ error: "The block's agent is waiting for an answer on its screen", code: 'agent-blocked' }, 409);
     }
     const message = error instanceof Error ? error.message : String(error);
-    return c.json({ error: `The pane's agent did not take the prompt: ${message}` }, 409);
+    return c.json({ error: `The block's agent did not take the prompt: ${message}` }, 409);
   }
+}
+
+blocks.post('/:id/blocks/:blockId/prompt', async (c) => {
+  const id = c.req.param('id');
+  const paneId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(paneId).success) {
+    return c.json({ error: 'Invalid block ID' }, 400);
+  }
+  return promptBlock(c, id, paneId, await c.req.json().catch(() => ({})));
 });

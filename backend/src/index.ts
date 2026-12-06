@@ -5,11 +5,12 @@ import { serveStatic } from 'hono/bun';
 import { auth } from './routes/auth';
 import { logs } from './routes/logs';
 import { sessions } from './routes/sessions';
+import { conversationRoutes } from './routes/conversations';
 import { upload } from './routes/upload';
 import { files } from './routes/files';
 import { dashboard, getDashboard } from './routes/dashboard';
 import { notify } from './routes/notify';
-import { peers } from './routes/peers';
+import { peers, setLocalApi } from './routes/peers';
 import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { startPaneStatusClock } from './services/pane-status-since';
 import { ensureMain } from './services/main-workspace';
@@ -69,13 +70,8 @@ const app = new Hono();
 
 // Middleware - custom logger that skips noisy polling endpoints
 app.use('*', logger((message, ...rest) => {
-  // Skip GET /api/sessions|/api/workspaces polling logs (fired every 5s per client)
-  if (
-    message.includes('GET') &&
-    (message.includes('/api/sessions') || message.includes('/api/workspaces')) &&
-    !message.includes('/api/sessions/') &&
-    !message.includes('/api/workspaces/')
-  ) {
+  // Skip GET /api/sessions polling logs (fired every 5s per client)
+  if (message.includes('GET') && message.includes('/api/sessions') && !message.includes('/api/sessions/')) {
     return;
   }
   // Skip POST /api/notify hook traffic — fires on every Claude/Codex hook
@@ -195,11 +191,13 @@ app.get('/api/images/peer/:peerId/:filename', async (c) => {
 app.use('/api/logs/*', conditionalAuthMiddleware);
 app.use('/api/sessions/*', conditionalAuthMiddleware);
 app.use('/api/sessions', conditionalAuthMiddleware);
-// `/api/workspaces` is the canonical name (a Hrdle session IS a herdr
-// workspace); `/api/sessions` stays as an alias for CLI / peers / glasses.
-app.use('/api/workspaces/*', conditionalAuthMiddleware);
-app.use('/api/workspaces', conditionalAuthMiddleware);
-app.use('/api/upload/*', conditionalAuthMiddleware);
+app.use('/api/conversations', conditionalAuthMiddleware);
+app.use('/api/conversations/*', conditionalAuthMiddleware);
+app.use('/api/projects', conditionalAuthMiddleware);
+app.use('/api/projects/*', conditionalAuthMiddleware);
+app.use('/api/prompts/*', conditionalAuthMiddleware);
+// The upload only: a stored image is read without a token (`/api/images/:filename` above).
+app.use('/api/images', conditionalAuthMiddleware);
 app.use('/api/files/*', conditionalAuthMiddleware);
 app.use('/api/dashboard', conditionalAuthMiddleware);
 app.use('/api/even-agent/config', conditionalAuthMiddleware);
@@ -235,13 +233,13 @@ app.use('/api/glasses/*', (c, next) => {
 
 app.route('/api/logs', logs);
 app.route('/api/sessions', sessions);
-// Alias mount: same router, canonical `workspace` name (see auth note above).
-app.route('/api/workspaces', sessions);
-app.route('/api/upload', upload);
+app.route('/api', conversationRoutes);
+app.route('/api/images', upload);
 app.route('/api/files', files);
 app.route('/api/dashboard', dashboard);
 app.route('/api/notify', notify);
 app.route('/api/peers', peers);
+setLocalApi((req) => app.fetch(req));
 app.route('/api/integrations', integrations);
 app.route('/api/agents', agents);
 app.route('/api/rex', rex);
