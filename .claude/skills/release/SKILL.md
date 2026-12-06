@@ -69,6 +69,12 @@ description: Run the Hrdle release procedure - version bump, release PR, tag pus
   write cannot be clobbered in the fixing.
 - Versions are semver patch by default (0.0.41 -> 0.0.42)
 - Ask the user before a major or minor bump
+- A minor bump (a major one from 1.0) starts a new release line, and the daily
+  `hrdle update --auto` never crosses one: every install stays on the old line
+  until someone runs `hrdle update` by hand, and the dashboard says so. Use it
+  for a release that cannot be taken unattended (something to install first, a
+  change in what the server runs on). Keep a patch release for everything else,
+  or no install gets it
 - Keep the release notes short and factual
 
 ## Release Notes Format
