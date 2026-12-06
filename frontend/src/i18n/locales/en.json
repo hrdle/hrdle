@@ -250,6 +250,7 @@
     "rexDownloadWhy": "Rex is not installed on this machine. From {{version}}, hrdle runs on Rex instead of herdr and does not start without it. Install the Rex app on the machine now.",
     "rexServerWhy": "Rex is installed, but its server is not set up to start on its own. Run this on the machine.",
     "rexDownloadLink": "Open the Rex download page",
+    "rexOpenAppWhy": "Rex is installed, but its server is not running. Open the Rex app on the machine once: it registers its server to start at login.",
     "versionUnknown": "unknown",
     "opencodeUsage": "OpenCode Usage",
     "usageLast24h": "Last 24 hours",

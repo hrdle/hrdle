@@ -248,6 +248,7 @@
     "rexDownloadWhy": "このマシンに Rex が入っていません。{{version}} からは herdr ではなく Rex の上で動き、Rex が無いと起動しません。今のうちに、そのマシンに Rex のアプリを入れてください。",
     "rexServerWhy": "Rex は入っていますが、サーバーが自動で起動する設定になっていません。そのマシンでこのコマンドを実行してください。",
     "rexDownloadLink": "Rex のダウンロードページを開く",
+    "rexOpenAppWhy": "Rex は入っていますが、サーバーが動いていません。そのマシンで Rex のアプリを一度開いてください。ログイン時にサーバーが起動するよう登録されます。",
     "versionUnknown": "不明",
     "opencodeUsage": "OpenCode 使用量",
     "usageLast24h": "過去24時間",

@@ -20,8 +20,14 @@ export const REX_DOWNLOAD_URL = 'https://www.superlogical.com/rex/download';
 const CACHE_MS = 30_000;
 
 /** Where the Rex build dials its server, so the check here asks the same question. */
-export function rexSocketPath(env: NodeJS.ProcessEnv = process.env, uid = process.getuid?.() ?? 0): string {
+export function rexSocketPath(
+  env: NodeJS.ProcessEnv = process.env,
+  uid = process.getuid?.() ?? 0,
+  platform: NodeJS.Platform = process.platform,
+  home = homedir(),
+): string {
   if (env.REX_SOCKET) return env.REX_SOCKET;
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'rex', 'server.sock');
   const runtime = env.XDG_RUNTIME_DIR || `/run/user/${uid}`;
   return path.join(runtime, 'rex', 'server.sock');
 }
@@ -35,10 +41,13 @@ export interface RexProbe {
 
 export function judgeRex(probe: RexProbe): RexReadiness {
   if (probe.platform === 'darwin') {
-    // Where the app keeps its server's socket is not documented, so only the
-    // install itself is checked here.
+    // The CLI lives inside the app and is not on PATH, and `rex server
+    // install` is Linux-only: the app registers its server with launchd the
+    // first time it is opened. So the fix for a missing server is opening the
+    // app, which no command here can say.
     const installed = probe.rexOnPath || probe.appInstalled;
-    return installed ? { installed } : { installed, url: REX_DOWNLOAD_URL };
+    if (!installed) return { installed, serverReady: false, url: REX_DOWNLOAD_URL };
+    return { installed, serverReady: probe.socketExists };
   }
   if (!probe.rexOnPath) return { installed: false, serverReady: false, command: REX_INSTALL_COMMAND };
   // Without `rex server install` a server exists only while something keeps

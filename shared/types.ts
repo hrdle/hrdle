@@ -1005,11 +1005,14 @@ export interface RexReadiness {
   /** `rex` on a login shell's PATH, or Rex.app on macOS. */
   installed: boolean;
   /**
-   * Linux: the server's socket exists, so a client finds a server without
-   * anyone starting one. Absent where that cannot be told (macOS).
+   * The server's socket exists, so a client finds a server without anyone
+   * starting one.
    */
   serverReady?: boolean;
-  /** What to run on that machine, when a command fixes what is missing. */
+  /**
+   * What to run on that machine, when a command fixes what is missing. Absent
+   * for an installed Mac whose server is missing: opening the app fixes that.
+   */
   command?: string;
   /** Where to get Rex, when a download rather than a command does it. */
   url?: string;

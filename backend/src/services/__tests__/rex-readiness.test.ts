@@ -29,15 +29,21 @@ describe('judgeRex', () => {
     expect(isRexReady(r)).toBe(true);
   });
 
-  test('macOS with the app is ready, and the server is not judged', () => {
-    const r = judgeRex({ platform: 'darwin', rexOnPath: false, appInstalled: true, socketExists: false });
-    expect(r).toEqual({ installed: true });
+  test('macOS with the app and its server socket is ready', () => {
+    const r = judgeRex({ platform: 'darwin', rexOnPath: false, appInstalled: true, socketExists: true });
+    expect(r).toEqual({ installed: true, serverReady: true });
     expect(isRexReady(r)).toBe(true);
+  });
+
+  test('macOS with the app but no server is told nothing to run: opening the app fixes it', () => {
+    const r = judgeRex({ platform: 'darwin', rexOnPath: false, appInstalled: true, socketExists: false });
+    expect(r).toEqual({ installed: true, serverReady: false });
+    expect(isRexReady(r)).toBe(false);
   });
 
   test('macOS without the app is pointed at the download page', () => {
     const r = judgeRex({ platform: 'darwin', rexOnPath: false, appInstalled: false, socketExists: false });
-    expect(r).toEqual({ installed: false, url: REX_DOWNLOAD_URL });
+    expect(r).toEqual({ installed: false, serverReady: false, url: REX_DOWNLOAD_URL });
   });
 });
 
@@ -46,5 +52,6 @@ describe('rexSocketPath', () => {
     expect(rexSocketPath({ REX_SOCKET: '/x/s.sock' }, 1000)).toBe('/x/s.sock');
     expect(rexSocketPath({ XDG_RUNTIME_DIR: '/run/user/7' }, 1000)).toBe('/run/user/7/rex/server.sock');
     expect(rexSocketPath({}, 1000)).toBe('/run/user/1000/rex/server.sock');
+    expect(rexSocketPath({}, 501, 'darwin', '/Users/a')).toBe('/Users/a/Library/Application Support/rex/server.sock');
   });
 });

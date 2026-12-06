@@ -647,7 +647,9 @@ function RexReadinessNotice({ readiness }: { readiness: RexReadiness }) {
 	const { t } = useTranslation();
 	const version = REX_REQUIRED_FROM;
 	const why = readiness.installed
-		? t("dashboard.rexServerWhy")
+		? readiness.command
+			? t("dashboard.rexServerWhy")
+			: t("dashboard.rexOpenAppWhy")
 		: readiness.url
 			? t("dashboard.rexDownloadWhy", { version })
 			: t("dashboard.rexMissingWhy", { version });

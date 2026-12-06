@@ -19,7 +19,6 @@ import {
   isRexReady,
   REX_INSTALL_COMMAND,
   REX_REQUIRED_FROM,
-  REX_SERVER_INSTALL_COMMAND,
 } from '../services/rex-readiness';
 
 const SHA256SUMS_ASSET = 'SHA256SUMS';
@@ -268,10 +267,13 @@ export function rexGapLines(readiness: RexReadiness, target: string): string[] {
   if (!readiness.installed) {
     return [`Rex is not installed on this machine. ${why}`, 'Install it with:', `  ${readiness.command ?? REX_INSTALL_COMMAND}`];
   }
+  if (!readiness.command) {
+    return [`Rex is installed, but its server is not running. ${why}`, 'Open the Rex app once: it registers its server to start at login.'];
+  }
   return [
     `Rex is installed, but its server is not set up to start on its own. ${why}`,
     'Set it up with:',
-    `  ${readiness.command ?? REX_SERVER_INSTALL_COMMAND}`,
+    `  ${readiness.command}`,
   ];
 }
 

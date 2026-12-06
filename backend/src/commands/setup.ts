@@ -424,7 +424,7 @@ export function envFileContent(password?: string): string {
 async function prepareRex(): Promise<void> {
   console.log(t('setup.rexTitle', { version: REX_REQUIRED_FROM }));
   let readiness = judgeRex(await probeRex());
-  if (readiness.installed && readiness.serverReady === false) {
+  if (readiness.command === REX_SERVER_INSTALL_COMMAND) {
     const rex = await agentCommandPath('rex');
     const res = rex ? Bun.spawnSync([rex, 'server', 'install'], { stdout: 'inherit', stderr: 'inherit' }) : null;
     readiness = judgeRex(await probeRex());
@@ -438,9 +438,11 @@ async function prepareRex(): Promise<void> {
   } else if (!readiness.installed) {
     console.log(t('setup.rexMissing', { version: REX_REQUIRED_FROM }));
     console.log(`   ${readiness.command ?? REX_INSTALL_COMMAND}`);
+  } else if (!readiness.command) {
+    console.log(t('setup.rexOpenApp'));
   } else {
     console.log(t('setup.rexServerFailed'));
-    console.log(`   ${readiness.command ?? REX_SERVER_INSTALL_COMMAND}`);
+    console.log(`   ${readiness.command}`);
   }
   console.log('');
 }

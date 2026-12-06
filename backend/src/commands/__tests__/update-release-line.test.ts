@@ -60,5 +60,6 @@ describe('rexGapLines', () => {
     expect(rexGapLines({ installed: false, serverReady: false, command: 'install-rex' }, 'v0.4.0').at(-1)).toBe('  install-rex');
     expect(rexGapLines({ installed: true, serverReady: false, command: 'rex server install' }, 'v0.4.0')[0]).toContain('not set up to start');
     expect(rexGapLines({ installed: false, url: 'https://example.test/rex' }, 'v0.4.0').at(-1)).toContain('https://example.test/rex');
+    expect(rexGapLines({ installed: true, serverReady: false }, 'v0.4.0').at(-1)).toContain('Open the Rex app');
   });
 });
