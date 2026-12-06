@@ -34,7 +34,7 @@ export function NoticePrompt() {
 						type="button"
 						onClick={() => setDismissed(dismissNotice(notice.id))}
 						aria-label={t("notices.dismiss")}
-						className="-mr-2 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center text-th-text-secondary hover:text-th-text"
+						className="-mr-3 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-th-text-secondary hover:text-th-text"
 					>
 						<X className="h-4 w-4" />
 					</button>
