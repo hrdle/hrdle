@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
 	HerdrIntegrationIssue,
-	HerdrUpdateStatus,
 	HrdleUpdateStatus,
 	SystemMetrics,
 	SystemMetricsSnapshot,
@@ -272,145 +271,6 @@ function formatSpeed(bps: number): string {
 	return `${bps.toFixed(0)} B/s`;
 }
 
-// ─── herdr version skew notice ───
-/**
- * `herdr update` swaps the binary but leaves the running server on the old
- * version, and hrdle spawns that binary to drive panes — so the skew shows up
- * as "the terminal won't connect". Applying costs every running command, so
- * the restart happens only when the user presses this button.
- */
-const APPLY_POLL_MS = 2000;
-/** Long enough for a bottle download on a slow link; short of forever. */
-const APPLY_POLL_LIMIT_MS = 15 * 60 * 1000;
-
-/**
- * Waits out an apply the server answered 202 to, returning its error or null.
- * Asked for rather than pushed because a reload mid-update must still be able
- * to find out how it went.
- */
-async function waitForHerdrApply(): Promise<string | null> {
-	const deadline = Date.now() + APPLY_POLL_LIMIT_MS;
-	while (Date.now() < deadline) {
-		await new Promise((resolve) => setTimeout(resolve, APPLY_POLL_MS));
-		try {
-			const res = await authFetch(`${API_BASE}/api/herdr/apply-status`);
-			if (!res.ok) continue;
-			const body = await res.json();
-			if (!body.applying) return (body.error as string | null) ?? null;
-		} catch {
-			// The restart drops connections; keep asking.
-		}
-	}
-	return null;
-}
-
-function HerdrUpdateNotice({
-	status,
-	allowApply,
-	onApplied,
-}: {
-	status: HerdrUpdateStatus;
-	allowApply: boolean;
-	onApplied?: () => void;
-}) {
-	const { t } = useTranslation();
-	const [applying, setApplying] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-
-	const apply = useCallback(async () => {
-		setApplying(true);
-		setError(null);
-		try {
-			const res = await authFetch(`${API_BASE}/api/herdr/apply-update`, {
-				method: "POST",
-			});
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.error || `HTTP ${res.status}`);
-			}
-			const failure = await waitForHerdrApply();
-			if (failure) throw new Error(failure);
-			onApplied?.();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : "Unknown error");
-		} finally {
-			setApplying(false);
-		}
-	}, [onApplied]);
-
-	// The button is offered only for the local server: it restarts *this*
-	// host's herdr, and an unsupervised server can't be restarted at all.
-	const canApply = allowApply && status.canApply;
-
-	// Two different situations wear the same button. A newer release means a
-	// stop/update/start; skew alone means only the running server is stale, and
-	// saying "a new version is available" there would be a lie.
-	const isNewRelease = status.updateAvailable === true;
-
-	return (
-		<div className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5">
-			<div className="flex items-start gap-1.5">
-				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
-				<div className="min-w-0 space-y-0.5">
-					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
-						{isNewRelease
-							? t("dashboard.herdrReleaseTitle", {
-									version: status.latestVersion,
-								})
-							: t("dashboard.herdrUpdateTitle")}
-					</p>
-					{isNewRelease
-						? status.binaryVersion && (
-								<p className="text-[10px] text-amber-200/60 light:text-amber-800 font-mono tabular-nums">
-									{t("dashboard.herdrReleaseVersions", {
-										installed: status.binaryVersion,
-										latest: status.latestVersion,
-									})}
-								</p>
-							)
-						: status.serverVersion &&
-							status.binaryVersion && (
-								<p className="text-[10px] text-amber-200/60 light:text-amber-800 font-mono tabular-nums">
-									{t("dashboard.herdrUpdateVersions", {
-										server: status.serverVersion,
-										binary: status.binaryVersion,
-									})}
-								</p>
-							)}
-					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
-						{t("dashboard.herdrUpdateCost")}
-					</p>
-				</div>
-			</div>
-			{canApply ? (
-				<button
-					type="button"
-					onClick={apply}
-					disabled={applying}
-					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-				>
-					{applying
-						? t("dashboard.herdrUpdateApplying")
-						: isNewRelease
-							? t("dashboard.herdrUpdateApply")
-							: t("dashboard.herdrRestartApply")}
-				</button>
-			) : (
-				allowApply && (
-					<p className="text-[10px] text-amber-200/50 light:text-amber-800 leading-snug">
-						{t("dashboard.herdrUpdateManualHint")}
-					</p>
-				)
-			)}
-			{error && (
-				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
-					{t("dashboard.herdrUpdateFailed", { error })}
-				</p>
-			)}
-		</div>
-	);
-}
-
 /**
  * herdr's agent integrations that are behind or missing. Each one is what
  * tells herdr an agent's session id, so this is the warning that comes before
@@ -641,8 +501,6 @@ interface ServerInfoProps {
 	};
 	/** Hide the throughput chart (it tracks this browser's WS bytes, not the peer's). */
 	hideThroughput?: boolean;
-	/** herdr binary-vs-server skew, and whether a newer release exists. */
-	herdrUpdate?: HerdrUpdateStatus;
 	/** This server's own version and whether it is the published one. */
 	hrdleUpdate?: HrdleUpdateStatus;
 	/** herdr agent integrations that are outdated, or missing for an installed agent. */
@@ -682,7 +540,6 @@ export function ServerInfo({
 	systemMetrics,
 	diskUsage,
 	hideThroughput = false,
-	herdrUpdate,
 	hrdleUpdate,
 	herdrIntegrations,
 	allowHerdrApply = false,
@@ -742,14 +599,6 @@ export function ServerInfo({
 	// muted and once bold, directly above each other.
 	return (
 		<div className="space-y-3">
-			{(herdrUpdate?.restartNeeded || herdrUpdate?.updateAvailable) && (
-				<HerdrUpdateNotice
-					status={herdrUpdate}
-					allowApply={allowHerdrApply}
-					onApplied={onHerdrApplied}
-				/>
-			)}
-
 			{herdrIntegrations && herdrIntegrations.length > 0 && (
 				<HerdrIntegrationNotice
 					issues={herdrIntegrations}
@@ -760,28 +609,13 @@ export function ServerInfo({
 
 			{hrdleUpdate?.manualUpdate && <ManualUpdateNotice latest={hrdleUpdate.latestVersion} />}
 
-			{(hrdleUpdate || herdrUpdate?.binaryVersion) && (
+			{hrdleUpdate && (
 				<div className="space-y-1">
 					<VersionRow
 						name={IDENTITY.productName}
 						installed={hrdleUpdate?.currentVersion}
 						latest={hrdleUpdate?.latestVersion}
 						updateAvailable={hrdleUpdate?.updateAvailable}
-					/>
-					<VersionRow
-						name="herdr"
-						installed={herdrUpdate?.binaryVersion}
-						latest={herdrUpdate?.latestVersion}
-						updateAvailable={herdrUpdate?.updateAvailable}
-						// Only worth printing when it disagrees with the binary; equal
-						// versions are the normal case and would just be noise.
-						detail={
-							herdrUpdate?.restartNeeded && herdrUpdate?.serverVersion
-								? t("dashboard.herdrServerRunning", {
-										version: herdrUpdate.serverVersion,
-									})
-								: undefined
-						}
 					/>
 				</div>
 			)}

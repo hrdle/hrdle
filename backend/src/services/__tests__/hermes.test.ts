@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HermesService, HermesSessionStore, hermesDbPaths, sessionFromRow } from '../hermes';
 import { HermesHistoryService, parseHermesMessages } from '../hermes-history';
-import { turnEndIn } from '../hermes-turn-watcher';
 
 let home: string;
 
@@ -212,32 +211,3 @@ describe('getConversation attaches Hermes image notes', () => {
   });
 });
 
-describe('turnEndIn', () => {
-  test('reports the turn a stop row ends, past the tool calls on the way', () => {
-    const calls = JSON.stringify([{ function: { name: 'write_file' } }]);
-    const result = turnEndIn([
-      { id: 7, role: 'user', content: 'go', tool_calls: null, finish_reason: null },
-      { id: 8, role: 'assistant', content: '', tool_calls: calls, finish_reason: 'tool_calls' },
-      { id: 9, role: 'tool', content: 'ok', tool_calls: null, finish_reason: null },
-      { id: 10, role: 'assistant', content: 'done', tool_calls: null, finish_reason: 'stop' },
-    ]);
-    expect(result).toEqual({ lastId: 10, internal: false, end: { text: 'done', internal: false } });
-  });
-
-  test('a turn Hermes began itself is marked, and a mid-turn message does not change that', () => {
-    const result = turnEndIn([
-      { id: 1, role: 'user', content: '[IMPORTANT: Background process ...]', tool_calls: null, finish_reason: null, display_kind: 'process_complete' },
-      { id: 2, role: 'user', content: 'and also', tool_calls: null, finish_reason: null, display_kind: 'steer' },
-      { id: 3, role: 'assistant', content: 'noted', tool_calls: null, finish_reason: 'stop' },
-    ]);
-    expect(result.end).toEqual({ text: 'noted', internal: true });
-    // A turn that carries over from an earlier read keeps what it was begun as.
-    expect(turnEndIn([{ id: 4, role: 'assistant', content: 'x', tool_calls: null, finish_reason: 'stop' }], true).end?.internal).toBe(true);
-    expect(turnEndIn([{ id: 5, role: 'user', content: 'hi', tool_calls: null, finish_reason: null }], true).internal).toBe(false);
-  });
-
-  test('reports nothing while the turn is still calling tools', () => {
-    const result = turnEndIn([{ id: 3, role: 'assistant', content: '', tool_calls: '[]', finish_reason: 'tool_calls' }]);
-    expect(result).toEqual({ lastId: 3, internal: false, end: undefined });
-  });
-});

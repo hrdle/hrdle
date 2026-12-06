@@ -172,7 +172,6 @@ function callbacks(over: Partial<MuxCallbacks> = {}): MuxCallbacks {
 		onPaneViewport: (p) => events.push(`viewport:${p}`),
 		onLayoutChange: (_l, z) => events.push(`layout:${z}`),
 		onHookEvent: (e, _c, s) => events.push(`hook:${e}:${s}`),
-		onHerdrRestart: (phase) => events.push(`herdr:${phase}`),
 		...over,
 	};
 }
@@ -369,20 +368,6 @@ describe("routing what the server sends", () => {
 		expect(events).toEqual(["connected:false", "exit:closed"]);
 		mux.subscribeWhenReady("w1");
 		expect(types(ws)).toEqual(["subscribe", "subscribe"]);
-	});
-
-	test("a herdr restart resubscribes once it is over", () => {
-		const ws = connected();
-		events = [];
-		ws.receive({ type: "herdr-restart", phase: "restarting" });
-		expect(types(ws)).toEqual(["subscribe"]);
-		ws.receive({ type: "herdr-restart", phase: "restored" });
-		expect(events).toEqual(["herdr:restarting", "herdr:restored", "connected:false"]);
-		expect(ws.sent.at(-1)).toEqual({
-			type: "subscribe",
-			sessionId: "w1",
-			resumed: true,
-		});
 	});
 
 	test("anything that is not JSON text is ignored", () => {

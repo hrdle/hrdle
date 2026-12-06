@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import type { WorkspaceInfo } from '../herdr';
+import type { SessionInfo as WorkspaceInfo } from '../backend/types';
 import { clampDisplayWidth, displayWidth } from '../../utils/display-width';
 import { matchOpenQuestion } from '../agent-question';
 import {

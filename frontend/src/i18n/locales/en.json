@@ -229,17 +229,6 @@
     "herdrIntegrationApplying": "Updating...",
     "herdrIntegrationFailed": "Update failed: {{error}}",
     "herdrIntegrationCopy": "Copy command",
-    "herdrUpdateTitle": "herdr has been updated",
-    "herdrUpdateCost": "Applying it requires restarting the herdr server. All panes are re-created — agent conversations are restored automatically, but running commands are lost.",
-    "herdrUpdateVersions": "server {{server}} → binary {{binary}}",
-    "herdrUpdateApply": "Update & restart herdr",
-    "herdrUpdateApplying": "Updating…",
-    "herdrUpdateManualHint": "herdr isn't managed by systemd/launchd here, so restart the herdr server manually to apply.",
-    "herdrUpdateFailed": "Update failed: {{error}}",
-    "herdrRestartApply": "Restart herdr",
-    "herdrReleaseTitle": "herdr {{version}} is available",
-    "herdrReleaseVersions": "installed {{installed}} → {{latest}}",
-    "herdrServerRunning": "(server {{version}})",
     "versionCurrent": "up to date",
     "versionOutdated": "{{latest}} available",
     "manualUpdateTitle": "{{latest}} needs a manual update",
@@ -512,8 +501,7 @@
   "terminal": {
     "connecting": "Connecting...",
     "disconnected": "Disconnected",
-    "reconnect": "Reconnect",
-    "herdrRestarting": "Restarting herdr — panes are being re-created. Agent conversations are restored automatically."
+    "reconnect": "Reconnect"
   },
   "connection": {
     "unreachable": "Can't reach the server",

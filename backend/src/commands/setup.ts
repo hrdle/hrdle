@@ -1,6 +1,5 @@
 // hrdle setup command - service registration (systemd on Linux, launchd on macOS)
 
-import { applyHermesPaneEnv } from '../services/hermes-passthrough';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -9,8 +8,6 @@ import { installRexIntegrations } from '../services/rex/rex-integrations';
 import { rexClient } from '../services/rex/rex-client';
 import { IDENTITY, PASSWORD_ENV, SERVICE } from '../../../shared/identity';
 import { t } from '../i18n';
-import { herdrBinaryPath } from '../services/herdr-client';
-import { installCodexNotifyHooks } from '../services/codex-hook-config';
 import { storePassword as storePasswordInKeychain } from '../utils/keychain';
 
 /**
@@ -164,125 +161,6 @@ export function buildLaunchdUpdatePlist(execPath: string): string {
 `;
 }
 
-// ─── herdr provisioning ───
-
-const HERDR_SYSTEMD_SERVICE = `[Unit]
-Description=herdr terminal multiplexer server (${IDENTITY.productName} backend)
-
-[Service]
-Type=simple
-ExecStart=__HERDR_PATH__ server
-Restart=always
-RestartSec=2
-Environment=LANG=en_US.UTF-8
-Environment=PATH=__PATH__
-
-[Install]
-WantedBy=default.target
-`;
-
-function buildHerdrLaunchdPlist(herdrPath: string): string {
-  const logPath = join(homedir(), IDENTITY.dataDirName, 'herdr.log');
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>com.herdr.server</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>${escapeXml(herdrPath)}</string>
-    <string>server</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-  <key>StandardOutPath</key>
-  <string>${escapeXml(logPath)}</string>
-  <key>StandardErrorPath</key>
-  <string>${escapeXml(logPath)}</string>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>PATH</key>
-    <string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin</string>
-    <key>LANG</key>
-    <string>en_US.UTF-8</string>
-  </dict>
-</dict>
-</plist>
-`;
-}
-
-const HERDR_CONFIG_TOML = `# ${IDENTITY.productName} herdr backend configuration (written by \`${IDENTITY.binaryName} setup\`)
-
-[session]
-# Restart agent panes (Claude Code etc.) in their native conversation
-# sessions after a server restart.
-resume_agents_on_restore = true
-
-[experimental]
-# Persist recent pane screen contents across server restarts.
-pane_history = true
-`;
-
-type AgentIntegration = {
-  name: string;
-  command: string;
-  configDir: string;
-};
-
-const AGENT_INTEGRATIONS: AgentIntegration[] = [
-  { name: 'Claude Code', command: 'claude', configDir: join(homedir(), '.claude') },
-  { name: 'Codex', command: 'codex', configDir: join(homedir(), '.codex') },
-  { name: 'Kimi Code', command: 'kimi', configDir: join(homedir(), '.kimi-code') },
-  // OpenCode keeps its config under XDG rather than a dotfile directory of its
-  // own, and its herdr integration is an ESM plugin dropped in there.
-  { name: 'OpenCode', command: 'opencode', configDir: join(homedir(), '.config', 'opencode') },
-  // A plugin under its home; `$HERMES_HOME` moves it, as it moves everything else.
-  { name: 'Hermes', command: 'hermes', configDir: process.env.HERMES_HOME || join(homedir(), '.hermes') },
-];
-
-function isCommandAvailable(command: string): boolean {
-  return Bun.spawnSync(['which', command]).exitCode === 0;
-}
-
-function getInstalledAgentIntegrations(): AgentIntegration[] {
-  return AGENT_INTEGRATIONS.filter(
-    agent => isCommandAvailable(agent.command) && existsSync(agent.configDir),
-  );
-}
-
-/** Install herdr hooks only for agents that are actually initialized locally. */
-function provisionAgentIntegrations(herdrPath: string): AgentIntegration[] {
-  const commandAvailable = AGENT_INTEGRATIONS.filter(agent => isCommandAvailable(agent.command));
-  const installed = getInstalledAgentIntegrations();
-
-  if (installed.length === 0) {
-    if (commandAvailable.length > 0) {
-      const names = commandAvailable.map(agent => agent.name).join(' / ');
-      console.log(t('setup.agentsNotInitialized', { agents: names }));
-      console.log(t('setup.agentInitHint'));
-    } else {
-      console.log(t('setup.agentsNotFound'));
-      console.log(t('setup.agentInitHint'));
-    }
-    return installed;
-  }
-
-  for (const agent of installed) {
-    const integ = Bun.spawnSync([herdrPath, 'integration', 'install', agent.command]);
-    if (integ.exitCode === 0) {
-      console.log(t('setup.herdrIntegrationConfigured', { agent: agent.name }));
-    } else {
-      console.error(t('setup.herdrIntegrationFailed', { agent: agent.name }));
-      console.error(integ.stderr.toString());
-    }
-  }
-
-  return installed;
-}
-
 /**
  * Where Rex is installed, the agents are made to say which conversation they
  * hold (see rex-integrations). Nothing here acts outside a Rex pane.
@@ -293,114 +171,6 @@ async function provisionRexIntegrations(): Promise<void> {
   for (const target of result.installed) console.log(t('setup.rexIntegrationConfigured', { target }));
   for (const f of result.failed) console.error(t('setup.rexIntegrationFailed', { target: f.target, error: f.error }));
   rexClient.close();
-}
-
-/** Tells Hermes to record which pane a session starts in (see hermes-pane-binding). */
-async function provisionHermesPaneEnv(): Promise<void> {
-  const result = await applyHermesPaneEnv(Bun.which('hermes'));
-  if (result.configured.length > 0) console.log(t('setup.hermesPaneEnvConfigured'));
-  for (const f of result.failed) console.error(t('setup.hermesPaneEnvFailed', { profile: f.profile, error: f.error }));
-}
-
-/**
- * Provision the herdr backend: supervised server (systemd / launchd),
- * config.toml with agent-resume enabled, and integrations for initialized
- * agent CLIs (native session identity for restore).
- */
-async function provisionHerdr(): Promise<void> {
-  console.log(t('setup.herdrTitle'));
-
-  const herdrPath = herdrBinaryPath();
-  if (!herdrPath) {
-    console.error(t('setup.herdrNotFound'));
-    console.error(`   ${t('setup.herdrInstallHint')}`);
-    console.log('');
-    return;
-  }
-
-  // config.toml: create with our defaults; never clobber an existing file.
-  const herdrConfigDir = join(homedir(), '.config', 'herdr');
-  const configPath = join(herdrConfigDir, 'config.toml');
-  await mkdir(herdrConfigDir, { recursive: true });
-  const existingConfig = await Bun.file(configPath)
-    .text()
-    .catch(() => null);
-  if (existingConfig === null) {
-    await writeFile(configPath, HERDR_CONFIG_TOML);
-    console.log(t('setup.herdrConfigCreated', { path: configPath }));
-  } else if (!existingConfig.includes('resume_agents_on_restore')) {
-    console.log(t('setup.herdrConfigMissingResume'));
-    console.log(t('setup.herdrConfigResumeHint'));
-  }
-
-  // Supervised server.
-  const wasRunning = Bun.spawnSync([herdrPath, 'status', 'server'])
-    .stdout.toString()
-    .includes('status: running');
-  if (platform() === 'darwin') {
-    const plistPath = join(homedir(), 'Library', 'LaunchAgents', 'com.herdr.server.plist');
-    await writeFile(plistPath, buildHerdrLaunchdPlist(herdrPath));
-    console.log(t('setup.herdrServiceFile', { path: plistPath }));
-    if (wasRunning) {
-      console.log(t('setup.herdrAlreadyRunning'));
-      console.log(`   herdr server stop && launchctl bootstrap gui/$(id -u) ${plistPath}`);
-      console.log(t('setup.herdrManualSwitch'));
-    } else {
-      Bun.spawnSync(['launchctl', 'bootout', `gui/${process.getuid?.() ?? 501}`, plistPath]);
-      Bun.spawnSync(['launchctl', 'bootstrap', `gui/${process.getuid?.() ?? 501}`, plistPath]);
-      console.log(t('setup.herdrStartedLaunchd'));
-    }
-  } else {
-    const systemdDir = join(homedir(), '.config', 'systemd', 'user');
-    await mkdir(systemdDir, { recursive: true });
-    const unitPath = join(systemdDir, 'herdr.service');
-    await writeFile(
-      unitPath,
-      HERDR_SYSTEMD_SERVICE.replace(/__HERDR_PATH__/g, herdrPath).replace(/__PATH__/g, buildServicePath()),
-    );
-    console.log(t('setup.herdrServiceFile', { path: unitPath }));
-    Bun.spawnSync(['systemctl', '--user', 'daemon-reload']);
-    if (wasRunning && !isHerdrSystemdActive()) {
-      Bun.spawnSync(['systemctl', '--user', 'enable', 'herdr']);
-      console.log(t('setup.herdrSystemdOutside'));
-      console.log('   herdr server stop && systemctl --user start herdr');
-      console.log(t('setup.herdrManualSwitch'));
-    } else {
-      const res = Bun.spawnSync(['systemctl', '--user', 'enable', '--now', 'herdr']);
-      if (res.exitCode === 0) {
-        console.log(t('setup.herdrEnabledSystemd'));
-      } else {
-        console.error(t('setup.herdrStartFailed'));
-        console.error(res.stderr.toString());
-      }
-    }
-  }
-
-  // Agent integrations report native session ids to herdr so conversations
-  // survive server restarts. Only initialized agents are passed to herdr;
-  // invoking an integration for an uninitialized CLI produces misleading
-  // "config directory not found" errors.
-  const installedAgents = provisionAgentIntegrations(herdrPath);
-  if (installedAgents.some((agent) => agent.command === 'hermes')) await provisionHermesPaneEnv();
-  if (installedAgents.some(agent => agent.command === 'codex')) {
-    try {
-      const installed = await installCodexNotifyHooks(join(homedir(), '.codex'));
-      if (installed.changed) {
-        console.log(t('setup.codexHooksInstalled'));
-      }
-    } catch (error) {
-      console.error(t('setup.codexHooksInstallFailed'));
-      console.error(error instanceof Error ? error.message : String(error));
-    }
-  }
-  console.log('');
-}
-
-function isHerdrSystemdActive(): boolean {
-  return (
-    Bun.spawnSync(['systemctl', '--user', 'is-active', 'herdr']).stdout.toString().trim() ===
-    'active'
-  );
 }
 
 // ─── Setup entry point ───
@@ -421,7 +191,6 @@ export function envFileContent(password?: string): string {
 }
 
 export async function setupService(port: number, password?: string): Promise<void> {
-  await provisionHerdr();
   await provisionRexIntegrations();
   if (platform() === 'darwin') {
     await setupLaunchd(port, password);

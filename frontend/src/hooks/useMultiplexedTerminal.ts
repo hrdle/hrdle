@@ -60,7 +60,6 @@ interface UseMultiplexedTerminalReturn {
 	 * stays up throughout, so without this the UI has no way to tell that the
 	 * terminal it is showing has stopped being live.
 	 */
-	herdrRestarting: boolean;
 	connect: () => void;
 	disconnect: () => void;
 	sendInput: (paneId: string, data: string) => void;
@@ -106,7 +105,6 @@ export function useMultiplexedTerminal(
 		null,
 	);
 	/** True between this host's `herdr restarting` and `restored` broadcasts. */
-	const [herdrRestarting, setHerdrRestarting] = useState(false);
 
 	const onPaneViewportRef = useRef(options.onPaneViewport);
 	const onLayoutChangeRef = useRef(options.onLayoutChange);
@@ -134,7 +132,6 @@ export function useMultiplexedTerminal(
 			onDisconnect: () => onDisconnectRef.current?.(),
 			onSessionExit: (reason) => onSessionExitRef.current?.(reason),
 			onError: (e, p) => onErrorRef.current?.(e, p),
-			onHerdrRestart: (phase) => setHerdrRestarting(phase === "restarting"),
 			setIsConnected: (v) => {
 				setIsConnected(v);
 				setConnectedSessionId(v ? sessionId : null);
@@ -274,7 +271,6 @@ export function useMultiplexedTerminal(
 	return {
 		isConnected,
 		connectedSessionId,
-		herdrRestarting,
 		connect,
 		disconnect,
 		sendInput,

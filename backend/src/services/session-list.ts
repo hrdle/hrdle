@@ -10,9 +10,7 @@ import { GrokService } from './grok';
 import { KimiService } from './kimi';
 import { OpenCodeService } from './opencode';
 import { PiService } from './pi';
-import { piTurnWatcher } from './pi-turn-notify';
 import { HermesService } from './hermes';
-import { hermesTurnWatcher } from './hermes-turn-notify';
 import { threadSessionIdsOf, withThreadUsage, type AgentThread, type AgentThreadService } from './agent-providers';
 import { getAllSessionMetadata, getLastKnownSessions, saveLastKnownSessions, type LastKnownSession } from './session-metadata';
 import { computeSessionMetrics } from './session-metrics';
@@ -21,8 +19,6 @@ import { mainWorkspaceIdIn } from './main-workspace';
 import { claudeLastReply } from './main-reply';
 import { getIndicatorOverride } from '../routes/notify';
 
-export { herdrService } from './backend/herdr';
-import { herdrService } from './backend/herdr';
 
 /** Drop the workspace-list cache so the next buildSessionsList() re-reads herdr.
  *  Called after a mutation (e.g. a tab op) that must reflect in the pushed list
@@ -190,23 +186,6 @@ export function refreshClaudeBackground(herdrPaneId: string): Promise<void> {
 /** The full sessions list, shared by the HTTP handler and the WS push. */
 export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
   const herdrSessions = await backend.listSessions();
-  // On Rex both report their own state, so neither needs watching.
-  if (backend.kind !== 'rex') {
-    // pi has no hook to announce a finished turn; its live session files are watched instead.
-    void piTurnWatcher.track(
-      herdrSessions
-        .filter((s): s is typeof s & { agentSessionId: string } => (s.agent ?? s.currentCommand) === 'pi' && !!s.agentSessionId)
-        .map((s) => ({ sessionId: s.agentSessionId, cwd: s.currentPath })),
-    );
-    // Nor does Hermes without config; its database is watched the same way.
-    void hermesTurnWatcher.track(
-      herdrSessions
-        .flatMap((s) => [
-          ...((s.agent ?? s.currentCommand) === 'hermes' && s.agentSessionId ? [{ sessionId: s.agentSessionId, cwd: s.currentPath }] : []),
-          ...(s.panes ?? []).filter((p) => p.agent === 'hermes' && p.agentSessionId).map((p) => ({ sessionId: p.agentSessionId as string, cwd: s.currentPath })),
-        ]),
-    );
-  }
   const sessionMetadata = await getAllSessionMetadata();
   const mainId = await mainWorkspaceIdIn(herdrSessions);
 

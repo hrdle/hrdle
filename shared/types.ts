@@ -934,34 +934,6 @@ export interface UsageLimitsStatus {
 }
 
 /**
- * herdr binary-vs-server version skew. Present only when hrdle could
- * read herdr's status; absent means "don't say anything" (herdr missing or an
- * unreadable status) so a format change never turns into a false warning.
- */
-export interface HerdrUpdateStatus {
-  /** Version of the herdr binary on disk. */
-  binaryVersion?: string;
-  /** Version of the herdr server process currently holding the panes. */
-  serverVersion?: string;
-  /** True when the running server is older than the binary hrdle spawns. */
-  restartNeeded: boolean;
-  /** True when herdr runs under systemd/launchd, so hrdle can restart it. */
-  canApply: boolean;
-  /**
-   * Newest stable release herdr publishes at `herdr.dev/latest.json`. Absent
-   * when the manifest could not be read — comparing versions we don't have
-   * would only produce a wrong answer confidently.
-   */
-  latestVersion?: string;
-  /**
-   * The published release is newer than the binary on disk. Independent
-   * of `restartNeeded`: with binary and server on the same old version there is
-   * no skew to see, and this is the only thing that says an update exists.
-   */
-  updateAvailable?: boolean;
-}
-
-/**
  * A herdr agent integration that needs attention. The integration is what
  * reports an agent's native session id to herdr, so an outdated or missing
  * one shows up as a chat or a resume that cannot find its conversation.
@@ -1025,7 +997,6 @@ export interface DashboardResponse {
   systemMetrics?: SystemMetrics; // System CPU/memory metrics
   diskUsage?: { total: number; used: number; available: number; mountpoint: string };
   connectedClients?: number;
-  herdrUpdate?: HerdrUpdateStatus;
   hrdleUpdate?: HrdleUpdateStatus;
   /** Absent when herdr could not be asked; empty when nothing needs doing. */
   herdrIntegrations?: HerdrIntegrationIssue[];
@@ -1966,10 +1937,4 @@ export type MuxServerMessage =
   // when nothing is live, and again when the publisher disconnects, so a demo
   // audience sees "Disconnected" rather than a frozen screen.
   | { type: 'glasses-screen'; screen: GlassesScreen | null }
-  // The herdr server is being restarted by this host. Every pane PTY is
-  // re-created, so the terminal a client is showing goes stale with no frame to
-  // announce it — the page just stops responding and reads as hung. `restored`
-  // is the cue to re-subscribe and ask for a fresh viewport rather than waiting
-  // for output that will never be prompted.
-  | { type: 'herdr-restart'; phase: 'restarting' | 'restored' | 'failed' }
   | (ControlServerMessage & { sessionId: string });

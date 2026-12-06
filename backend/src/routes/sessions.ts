@@ -7,11 +7,10 @@ import { buildSessionsList, isUnseen, sessionIndicatorOf, sessionStateOf } from 
 import { mainWorkspaceIdIn } from '../services/main-workspace';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
-import { promptAgent, startAgent, waitForAgentReady, type StartedAgent } from '../services/agent-launch';
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
 import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
-import { findSessionByAddress } from '../services/herdr';
+import { findSessionByAddress } from '../services/session-address';
 import { setSessionTheme, setSessionSttPrompt, setSessionSttGlossary, addSessionSttTerms, removeLastKnownSession } from '../services/session-metadata';
 import { STT_PROMPT_MAX_CHARS, seedWorkspaceVocabulary, sessionPromptTerms } from '../services/stt-prompt';
 import { getIndicatorOverride } from './notify';
@@ -77,11 +76,7 @@ sessions.post('/', async (c) => {
 
   let created: { sessionId: string; rootPaneId?: string };
   try {
-    created = await backend.createSession(
-      name,
-      cwd,
-      backend.kind === 'rex' && cwd ? backend.agentCommand(agent) : undefined,
-    );
+    created = await backend.createSession(name, cwd, cwd ? backend.agentCommand(agent) : undefined);
   } catch (_error) {
     return c.json({ error: 'Failed to create session' }, 500);
   }
@@ -98,7 +93,7 @@ sessions.post('/', async (c) => {
   // either way and needs its id.
   const launch: AgentLaunchReport = {};
 
-  if (cwd && backend.kind === 'rex' && created.rootPaneId) {
+  if (cwd && created.rootPaneId) {
     const paneId = created.rootPaneId;
     const readyThenPrompt = async () => {
       const result = await rexBackend.waitForAgent(instanceId, paneId);
@@ -114,59 +109,9 @@ sessions.post('/', async (c) => {
     } else if (initialPrompt) {
       readyThenPrompt().catch((err) => console.warn(`[sessions] initial prompt delivery failed for ${instanceId}:`, err));
     }
-  } else if (cwd) {
-    let started: StartedAgent | undefined;
-    try {
-      if (!created.rootPaneId) throw new Error('herdr workspace.create returned no root pane');
-      started = await startAgent({ paneId: created.rootPaneId, kind: agent });
-      launch.agentName = started.name;
-    } catch (err) {
-      launch.agentReady = false;
-      launch.agentError = { code: 'start_failed', message: (err as Error).message };
-    }
-
-    if (started) {
-      const agentRef = { ...started, kind: agent };
-      const readyThenPrompt = async () => {
-        const result = await waitForAgentReady(agentRef);
-        if (!result.ready || !initialPrompt || result.blocked) return { result, promptSent: false };
-        await promptAgent(agentRef.name, initialPrompt);
-        return { result, promptSent: true };
-      };
-      const blockedError = {
-        code: 'blocked',
-        message: 'the agent is asking a question first, so the initial prompt was not sent',
-      };
-
-      if (wait) {
-        try {
-          const { result, promptSent } = await readyThenPrompt();
-          launch.agentReady = result.ready;
-          if (!result.ready) launch.agentError = { code: result.code, message: result.message };
-          else if (initialPrompt && result.blocked) launch.agentError = blockedError;
-          if (initialPrompt) launch.promptSent = promptSent;
-        } catch (err) {
-          // Ready, but the prompt did not go through.
-          launch.agentReady = true;
-          launch.promptSent = false;
-          launch.agentError = { code: 'prompt_failed', message: (err as Error).message };
-        }
-      } else if (initialPrompt) {
-        readyThenPrompt()
-          .then(({ result }) => {
-            const why = !result.ready ? result : result.blocked ? blockedError : null;
-            if (why) {
-              console.warn(`[sessions] initial prompt not sent for ${instanceId}: ${why.code} ${why.message}`);
-            }
-          })
-          .catch((err) => {
-            console.warn(`[sessions] initial prompt delivery failed for ${instanceId}:`, err);
-          });
-      }
-    }
   }
 
-  // The id is herdr's workspace id, the same value the list answers with.
+  // The id is the session's id, the same value the list answers with.
   // Handing back the label instead leaves the caller holding an id that
   // matches nothing in `GET /sessions`, and the frontend persists it into
   // the pane tree — so the desktop comes back from a reload with a session

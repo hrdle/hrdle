@@ -22,12 +22,10 @@
 import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
 import type { HerdrPane } from './herdr-client';
-import { envVar } from '../../../shared/identity';
-import { herdrTransport, type ControlTransport, type PaneStream } from './backend/herdr-transport';
+import type { ControlTransport, PaneStream } from './backend/herdr-transport';
 import { rexTransport } from './backend/rex-transport';
 
-// Read from the environment rather than `backend`, which imports this module.
-const transport: ControlTransport = process.env[envVar('BACKEND')] === 'rex' ? rexTransport : herdrTransport;
+const transport: ControlTransport = rexTransport;
 import { herdrLayoutToNode, PaneLayoutTree } from './herdr-layout';
 
 const GRACE_PERIOD_MS = 30_000;

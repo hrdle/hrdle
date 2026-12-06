@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import { ConversationWatcher } from '../../services/conversation-watcher';
-import { findSessionByAddress } from '../../services/herdr';
+import { findSessionByAddress } from '../../services/session-address';
 import { backend } from '../../services/backend';
 import type { ConversationMessage } from '../../../../shared/types';
 import { externalizeImages } from '../../services/conversation-images';

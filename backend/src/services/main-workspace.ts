@@ -13,7 +13,6 @@ import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { claudeProjectDirName } from '../utils/claude-project-path';
-import { promptAgent, type StartedAgent, startAgent, waitForAgentReady } from './agent-launch';
 import { mainGreeting, prepareMainFolder } from './main-folder';
 import { composeGreeting } from './main-greeting';
 import {
@@ -132,31 +131,9 @@ export async function ensureMainWorkspaceWith(
 
 const GREETING_WAIT_MS = 30 * 60_000;
 
-async function greet(agent: StartedAgent): Promise<void> {
-  try {
-    const text = mainGreeting();
-    if (!text) return;
-    // A new folder opens on Claude Code's trust question, which the person
-    // answers in the chat; the greeting waits for that rather than giving up.
-    const deadline = Date.now() + GREETING_WAIT_MS;
-    for (;;) {
-      const ready = await waitForAgentReady({ ...agent, kind: 'claude' }, { timeoutMs: 60_000 });
-      if (ready.ready && !ready.blocked) break;
-      if ((ready.ready && ready.blocked) || (!ready.ready && ready.code === 'timeout')) {
-        if (Date.now() > deadline) return;
-        await new Promise((r) => setTimeout(r, 2_000));
-        continue;
-      }
-      return;
-    }
-    await promptAgent(agent.name, composeGreeting(text));
-  } catch (err) {
-    console.warn('[main] could not send the greeting:', err instanceof Error ? err.message : err);
-  }
-}
-
-/** Rex has no `agent.start`: the command is typed into the pane's shell. */
-async function startClaudeOnRex(paneRef: string, args: string[]): Promise<void> {
+/** The command is typed into the pane's shell. A start with nothing to
+ * continue is the main's first, and it is asked to introduce itself. */
+async function startClaude(paneRef: string, args: string[]): Promise<void> {
   const { rexBackend } = await import('./backend/rex');
   const { rexClient } = await import('./rex/rex-client');
   const { splitPaneRef } = await import('./rex/rex-ids');
@@ -209,17 +186,7 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
       const { sessionId, rootPaneId } = await backend.createSession(label, cwd);
       return { workspaceId: sessionId, rootPaneId };
     },
-    async startClaude(paneId, args) {
-      if (backend.kind === 'rex') {
-        await startClaudeOnRex(paneId, args);
-        return;
-      }
-      const agent = await startAgent({ paneId, kind: 'claude', args });
-      // A start with nothing to continue is the main's first: it is asked to
-      // introduce itself, so the person opens onto what it can do rather than
-      // an empty chat. Not awaited - turning the main on answers at once.
-      if (args.length === 0) void greet(agent);
-    },
+    startClaude,
     async moveToTop(workspaceId) {
       await backend.moveSession(workspaceId, 0);
     },

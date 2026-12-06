@@ -21,7 +21,6 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 		systemMetrics,
 		diskUsage,
 		connectedClients,
-		herdrUpdate,
 		hrdleUpdate,
 		herdrIntegrations,
 		error,
@@ -64,7 +63,6 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 				systemMetrics={systemMetrics}
 				diskUsage={diskUsage}
 				hideThroughput={!isLocal}
-				herdrUpdate={herdrUpdate}
 				hrdleUpdate={hrdleUpdate}
 				herdrIntegrations={herdrIntegrations}
 				allowHerdrApply={isLocal}

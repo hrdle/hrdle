@@ -11,7 +11,7 @@ import { listSlashCommands } from '../services/slash-commands';
 import { hermesSlashCommands } from '../services/hermes-commands';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
-import { findSessionByAddress } from '../services/herdr';
+import { findSessionByAddress } from '../services/session-address';
 import { captureViewportHerdr, type HerdrControlSession } from '../services/herdr-control';
 import { pushSessionsNow } from './mux/sessions-push';
 import { forwardToPeer, parsePeerSessionId, peerSessionPath } from '../services/peer-sessions';

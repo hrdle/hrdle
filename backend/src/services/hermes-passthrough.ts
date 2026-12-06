@@ -7,8 +7,9 @@ import { hermesHome } from './hermes';
 
 /**
  * Hermes's `terminal.client_env_passthrough`, which decides what a client
- * sends the gateway with `session.create` - and so whether a session records
- * the herdr pane it was started in (see `hermes-pane-binding.ts`).
+ * sends the gateway with `session.create`. hrdle once put the herdr pane
+ * variables there; on Rex, Hermes reports its own session, so only taking
+ * them out again is still needed.
  *
  * The list is written through `hermes config set` and never by editing the
  * YAML, which Hermes owns (it keeps the file's comments). What hrdle added is

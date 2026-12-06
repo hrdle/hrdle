@@ -1586,16 +1586,6 @@ export function DesktopLayout({
 					</div>
 				)}
 
-				{/* Every pane PTY is being re-created; the terminals below are showing
-				    the last frame of processes that no longer exist. Saying so is the
-				    difference between a wait and a hang. */}
-				{controlTerminal.herdrRestarting && (
-					<div className="shrink-0 px-3 py-1.5 bg-amber-500/15 border-b border-amber-500/30 text-[11px] text-amber-200 light:text-amber-800 flex items-center gap-2">
-						<span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-						{t("terminal.herdrRestarting")}
-					</div>
-				)}
-
 				{/* Pane container */}
 				<div
 					className="flex-1 min-h-0 select-none"
