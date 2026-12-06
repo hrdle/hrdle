@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.291] - 2026-12-06
+
+### Added
+- Machines without Rex are told to set it up before 0.4.0, which runs on Rex
+  instead of herdr. The dashboard's server card shows what to do (on Linux the
+  install command or `rex server install`, on a Mac the Rex app to download or
+  open once), a notice at the top points there, and `hrdle setup` prepares Rex.
+- `hrdle update` does not move a machine to 0.4.0 until Rex is ready. A newer
+  0.3 release still installs.
+
 ## [0.3.290] - 2026-12-06
 
 ### Fixed
