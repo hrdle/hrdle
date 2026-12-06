@@ -1,14 +1,16 @@
-import { AlertTriangle, Check, Copy } from "lucide-react";
+import { AlertTriangle, Check, Copy, ExternalLink } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
 	HerdrIntegrationIssue,
 	HerdrUpdateStatus,
 	HrdleUpdateStatus,
+	RexReadiness,
 	SystemMetrics,
 	SystemMetricsSnapshot,
 } from "../../../../shared/types";
 import { IDENTITY } from "../../../../shared/identity";
+import { isRexReady, REX_REQUIRED_FROM } from "../../../../shared/rex";
 import { useIsLightMode } from "../../hooks/useIsLightMode";
 import { authFetch } from "../../services/api";
 import { storageKey } from "../../utils/app-storage";
@@ -590,7 +592,6 @@ function VersionRow({
  */
 function ManualUpdateNotice({ latest }: { latest?: string }) {
 	const { t } = useTranslation();
-	const [copied, setCopied] = useState(false);
 	const command = `${IDENTITY.binaryName} update`;
 	return (
 		<div
@@ -608,24 +609,76 @@ function ManualUpdateNotice({ latest }: { latest?: string }) {
 					</p>
 				</div>
 			</div>
-			<div className="flex items-center gap-1">
-				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
-					{command}
-				</code>
-				<button
-					type="button"
-					onClick={async () => {
-						if (await copyText(command)) {
-							setCopied(true);
-							setTimeout(() => setCopied(false), 1500);
-						}
-					}}
-					className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
-					aria-label={t("dashboard.manualUpdateCopy")}
-				>
-					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-				</button>
+			<CopyCommand command={command} />
+		</div>
+	);
+}
+
+function CopyCommand({ command }: { command: string }) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState(false);
+	return (
+		<div className="flex items-center gap-1">
+			<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
+				{command}
+			</code>
+			<button
+				type="button"
+				onClick={async () => {
+					if (await copyText(command)) {
+						setCopied(true);
+						setTimeout(() => setCopied(false), 1500);
+					}
+				}}
+				className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
+				aria-label={t("dashboard.manualUpdateCopy")}
+			>
+				{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+			</button>
+		</div>
+	);
+}
+
+/**
+ * The next release line runs on Rex alone and does not start without it, so
+ * the machine is told while it is still on herdr.
+ */
+function RexReadinessNotice({ readiness }: { readiness: RexReadiness }) {
+	const { t } = useTranslation();
+	const version = REX_REQUIRED_FROM;
+	const why = readiness.installed
+		? readiness.command
+			? t("dashboard.rexServerWhy")
+			: t("dashboard.rexOpenAppWhy")
+		: readiness.url
+			? t("dashboard.rexDownloadWhy", { version })
+			: t("dashboard.rexMissingWhy", { version });
+	return (
+		<div
+			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
+			data-testid="rex-readiness-notice"
+		>
+			<div className="flex items-start gap-1.5">
+				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
+				<div className="min-w-0 space-y-0.5">
+					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
+						{t("dashboard.rexTitle", { version })}
+					</p>
+					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">{why}</p>
+				</div>
 			</div>
+			{readiness.command && <CopyCommand command={readiness.command} />}
+			{readiness.url && (
+				<a
+					href={readiness.url}
+					target="_blank"
+					rel="noreferrer"
+					className="inline-flex items-center gap-1 text-[10px] text-amber-200 light:text-amber-800 underline"
+				>
+					{t("dashboard.rexDownloadLink")}
+					<ExternalLink className="w-3 h-3" />
+				</a>
+			)}
 		</div>
 	);
 }
@@ -647,6 +700,8 @@ interface ServerInfoProps {
 	hrdleUpdate?: HrdleUpdateStatus;
 	/** herdr agent integrations that are outdated, or missing for an installed agent. */
 	herdrIntegrations?: HerdrIntegrationIssue[];
+	/** Whether this machine has what the Rex-only release line needs. */
+	rexReadiness?: RexReadiness;
 	/** Offer the apply button — local server only; the endpoint restarts this host's herdr. */
 	allowHerdrApply?: boolean;
 	/** Re-poll after an apply so the warning clears once the server is current. */
@@ -685,6 +740,7 @@ export function ServerInfo({
 	herdrUpdate,
 	hrdleUpdate,
 	herdrIntegrations,
+	rexReadiness,
 	allowHerdrApply = false,
 	onHerdrApplied,
 }: ServerInfoProps) {
@@ -757,6 +813,8 @@ export function ServerInfo({
 					onApplied={onHerdrApplied}
 				/>
 			)}
+
+			{rexReadiness && !isRexReady(rexReadiness) && <RexReadinessNotice readiness={rexReadiness} />}
 
 			{hrdleUpdate?.manualUpdate && <ManualUpdateNotice latest={hrdleUpdate.latestVersion} />}
 
