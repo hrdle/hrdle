@@ -78,8 +78,8 @@ const translations: Record<string, Translations> = {
       passwordNotSetEnv: "Password not set: Edit ~/.config/{{configDir}}/env"
     },
     uninstall: {
-      hermesPaneEnvRemoved: "Removed the pane variables hrdle added to Hermes",
-      hermesPaneEnvFailed: "warning: Could not remove the pane variables from Hermes profile {{profile}}: {{error}}",
+      hermesPaneEnvRemoved: "Removed the block variables hrdle added to Hermes",
+      hermesPaneEnvFailed: "warning: Could not remove the block variables from Hermes profile {{profile}}: {{error}}",
       title: "{{product}} Uninstall",
       removedService: "Removed service",
       removedUpdate: "Removed update service",
@@ -212,8 +212,8 @@ const translations: Record<string, Translations> = {
       passwordNotSetEnv: "パスワード未設定: ~/.config/{{configDir}}/env を編集してください"
     },
     uninstall: {
-      hermesPaneEnvRemoved: "hrdle が Hermes に追加したペインの変数を外しました",
-      hermesPaneEnvFailed: "警告: Hermes のプロファイル {{profile}} からペインの変数を外せませんでした: {{error}}",
+      hermesPaneEnvRemoved: "hrdle が Hermes に追加したブロックの変数を外しました",
+      hermesPaneEnvFailed: "警告: Hermes のプロファイル {{profile}} からブロックの変数を外せませんでした: {{error}}",
       title: "{{product}} アンインストール",
       removedService: "サービスを削除しました",
       removedUpdate: "更新サービスを削除しました",
