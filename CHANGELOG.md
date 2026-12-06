@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.285] - 2026-12-06
+
+### Added
+- Announcements can ship with a release: a card at the top of the app,
+  closed once per browser, that stops showing after its last day.
+
+### Fixed
+- OpenCode 2 sessions appear again in the session list, the history and the
+  usage card. OpenCode 2 moved its sessions to new tables on its first start;
+  OpenCode 1 keeps working as before.
+
 ## [0.3.284] - 2026-12-06
 
 ### Added
