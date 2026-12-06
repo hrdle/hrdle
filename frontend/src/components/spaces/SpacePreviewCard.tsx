@@ -6,9 +6,17 @@ import { API_BASE } from "../../services/api";
 import { requestOpenSpaces, spaceScreenshotPath } from "../../utils/spaces";
 
 /** A space's saved picture, or nothing. Fetched with the token, as `<img>` cannot send it. */
-export function SpaceThumbnail({ space, className }: { space: SpaceSummary; className: string }) {
+export function SpaceThumbnail({
+	space,
+	peerId,
+	className,
+}: {
+	space: SpaceSummary;
+	peerId?: string;
+	className: string;
+}) {
 	const src = useAuthBlobUrl(
-		space.screenshotAt ? `${API_BASE}${spaceScreenshotPath(space.name, space.screenshotAt)}` : null,
+		space.screenshotAt ? `${API_BASE}${spaceScreenshotPath(space.name, space.screenshotAt, peerId)}` : null,
 	);
 	if (!src) return null;
 	return <img src={src} alt="" className={className} />;
@@ -19,19 +27,20 @@ export function SpaceThumbnail({ space, className }: { space: SpaceSummary; clas
  * title and description, opening the space on a tap. The link in the sentence
  * stays as it was written.
  */
-export function SpacePreviewCard({ name }: { name: string }) {
-	const space = useSpaceSummary(name);
+export function SpacePreviewCard({ name, peerId }: { name: string; peerId?: string }) {
+	const space = useSpaceSummary(name, peerId);
 	if (!space) return null;
 	return (
 		<button
 			type="button"
-			onClick={() => requestOpenSpaces(space.name)}
+			onClick={() => requestOpenSpaces(space.name, peerId)}
 			data-testid="chat-space-card"
 			className="mt-2 block w-full max-w-[300px] overflow-hidden rounded-xl border border-cv-border bg-cv-surface text-left transition-colors hover:bg-cv-surface-hover"
 		>
 			{space.screenshotAt ? (
 				<SpaceThumbnail
 					space={space}
+					peerId={peerId}
 					className="block h-44 w-full border-b border-cv-border object-cover object-top"
 				/>
 			) : null}

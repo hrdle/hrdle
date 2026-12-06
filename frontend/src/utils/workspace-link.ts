@@ -13,11 +13,13 @@ const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 export interface OpenWorkspaceDetail {
 	workspaceId: string;
+	/** The peer the link was written on; unset is this server. */
+	peerId?: string;
 }
 
-export function requestOpenWorkspace(workspaceId: string): void {
+export function requestOpenWorkspace(workspaceId: string, peerId?: string): void {
 	window.dispatchEvent(
-		new CustomEvent<OpenWorkspaceDetail>(OPEN_WORKSPACE_EVENT, { detail: { workspaceId } }),
+		new CustomEvent<OpenWorkspaceDetail>(OPEN_WORKSPACE_EVENT, { detail: { workspaceId, peerId } }),
 	);
 }
 

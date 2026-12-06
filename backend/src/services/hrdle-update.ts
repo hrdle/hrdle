@@ -11,7 +11,7 @@
  */
 
 import { VERSION } from '../cli';
-import { fetchLatestReleaseTag, isNewerVersion } from '../commands/update';
+import { fetchLatestReleaseTag, isAutoUpdatable, isNewerVersion } from '../commands/update';
 import type { HrdleUpdateStatus } from '../../../shared/types';
 
 /** Releases are a human act; asking GitHub more often than this buys nothing. */
@@ -32,10 +32,12 @@ class HrdleUpdateService {
   /** Never throws: an unreachable GitHub reports the current version and no verdict. */
   async getStatus(): Promise<HrdleUpdateStatus> {
     const latestVersion = await this.readLatest();
+    const updateAvailable = latestVersion ? isNewerVersion(latestVersion, VERSION) : undefined;
     return {
       currentVersion: VERSION,
       latestVersion,
-      updateAvailable: latestVersion ? isNewerVersion(latestVersion, VERSION) : undefined,
+      updateAvailable,
+      manualUpdate: updateAvailable && latestVersion ? !isAutoUpdatable(latestVersion, VERSION) : undefined,
     };
   }
 

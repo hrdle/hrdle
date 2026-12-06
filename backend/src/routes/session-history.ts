@@ -4,7 +4,7 @@ import { backend } from '../services/backend';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome, shellQuote } from '../utils/shell';
 import { z } from 'zod';
-import { AGENT_PROVIDER_IDS, DEFAULT_AGENT_PROVIDER, SessionIdSchema, agentResumeCommand, isAgentProvider, type AgentProvider } from '../../../shared/types';
+import { AGENT_PROVIDER_IDS, DEFAULT_AGENT_PROVIDER, SessionIdSchema, isAgentProvider, type AgentProvider } from '../../../shared/types';
 import { CodexConversationService } from '../services/codex-conversation';
 import { SessionHistoryService } from '../services/session-history';
 import { CodexHistoryService } from '../services/codex-history';
@@ -16,6 +16,7 @@ import { HermesHistoryService } from '../services/hermes-history';
 import type { AgentHistoryProvider } from '../services/agent-providers';
 import { PromptHistoryService } from '../services/prompt-history';
 import { forwardToPeer, parsePeerSessionId } from '../services/peer-sessions';
+import { ResumeOnce } from '../services/resume-once';
 
 const codexConversationService = new CodexConversationService();
 export const sessionHistoryService = new SessionHistoryService();
@@ -29,6 +30,7 @@ export const agentHistoryProviders: Partial<Record<AgentProvider, AgentHistoryPr
   hermes: new HermesHistoryService(),
 };
 const promptHistoryService = new PromptHistoryService();
+const resumes = new ResumeOnce<{ workspaceId: string; name: string }>(60_000);
 
 export function findWorkspaceRunningConversation<
   T extends { agentSessionId?: string; panes?: Array<{ agentSessionId?: string }> },
@@ -266,22 +268,30 @@ sessionHistory.post('/history/resume', async (c) => {
       });
     }
 
-    let sessionName = projectName;
-    let counter = 1;
-    while (herdrSessions.some(s => s.name === sessionName)) {
-      sessionName = `${projectName}-${counter++}`;
-    }
+    const { value: started, reused } = await resumes.run(
+      `${agent}:${sessionId}`,
+      async () => {
+        let sessionName = projectName;
+        let counter = 1;
+        while (herdrSessions.some(s => s.name === sessionName)) {
+          sessionName = `${projectName}-${counter++}`;
+        }
 
-    // Create new session
-    const workspaceId = (await backend.createSession(sessionName)).sessionId;
+        const workspaceId = (await backend.createSession(sessionName)).sessionId;
 
-    // Change to project directory and run the agent's resume command
-    const command = `cd ${shellQuote(expandHome(projectPath))} && ${backend.agentCommand(agent, sessionId)}`;
-    try {
-      await sendTextToSession(workspaceId, command);
-    } catch {
-      // Clean up the session if command failed
-      await backend.closeSession(workspaceId);
+        // Change to project directory and run the agent's resume command
+        const command = `cd ${shellQuote(expandHome(projectPath))} && ${backend.agentCommand(agent, sessionId)}`;
+        try {
+          await sendTextToSession(workspaceId, command);
+        } catch {
+          await backend.closeSession(workspaceId);
+          return null;
+        }
+        return { workspaceId, name: sessionName };
+      },
+      async ({ workspaceId }) => (await backend.listSessions()).some(s => s.id === workspaceId),
+    );
+    if (!started) {
       return c.json({ error: 'Failed to start agent session' }, 500);
     }
 
@@ -289,10 +299,11 @@ sessionHistory.post('/history/resume', async (c) => {
     // session's id is its workspace id.
     return c.json({
       success: true,
-      tmuxSessionId: workspaceId,
-      name: sessionName,
+      tmuxSessionId: started.workspaceId,
+      name: started.name,
       ccSessionId: sessionId,
       agent,
+      ...(reused ? { alreadyOpen: true } : {}),
     });
   } catch (_error) {
     return c.json({ error: 'Failed to resume session from history' }, 500);

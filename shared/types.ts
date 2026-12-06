@@ -994,6 +994,11 @@ export interface HrdleUpdateStatus {
   latestVersion?: string;
   /** Absent (never false) when there is no `latestVersion` to compare against. */
   updateAvailable?: boolean;
+  /**
+   * The newer release starts a new release line, which the update timer does
+   * not install: it waits for `hrdle update` run by hand.
+   */
+  manualUpdate?: boolean;
 }
 
 export interface DashboardResponse {

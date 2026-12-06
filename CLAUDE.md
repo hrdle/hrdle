@@ -266,6 +266,7 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - `GET /history/:peerId/:sessionId/conversation` - Conversation from a peer session
 - `POST /history/:peerId/resume` - Resume a session on a peer
 - `GET /:peerId/files/browse`, `POST /:peerId/files/mkdir`, `POST /:peerId/upload/image`, `GET /:peerId/dashboard` - Proxied peer operations
+- `GET /:peerId/main`, `/:peerId/main/spaces[/*]` - A peer's main and its spaces, forwarded with the peer's token. The chat, the spaces list and the space cards of a peer's main read these, so a space opened from there is framed from the peer's own spaces port
 
 **Terminal WebSocket** (`/ws/mux`):
 - `routes/terminal-mux.ts` is the open/message/close handlers and the per-session control dispatch; everything they share lives in `routes/mux/`: the open connections and `MuxData` (`connections.ts`), the glasses focus election (`client-focus.ts`), the sessions push (`sessions-push.ts`), unsolicited viewports (`viewport-push.ts`), conversation subscriptions (`conversation.ts`) and the glasses screen mirror (`glasses-screen.ts`)
@@ -279,7 +280,7 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - `GET /api/agents/availability` - Which agents this machine can start: each one's command looked up as a file on the PATH of an interactive login shell, the shell herdr opens a pane with (the service's own PATH is shorter, and `command -v` would count an alias). `GET /api/peers/:peerId/agents/availability` asks a peer; one that cannot say answers `{ agents: {} }`, read as unknown, never as missing
 - `GET /api/main` / `PUT /api/main` (`{ enabled, folder? }`) - The main setting (`{ available: false }` on a server that does not offer it). Turning it on prepares the folder and the workspace before answering, with `workspaceId` and `enabledAt`; a device opens the main on its first load after `enabledAt` changes
 - `GET /api/main/spaces` - The main's spaces as the person arranged them (`{ spaces, hidden }`, each `{ name, title, description?, updatedAt }`). The order and what was taken off the list live in the main's folder (`.<binary>/spaces.json`, `space-menu.ts`), with the spaces rather than in the data directory; a space never placed goes on top. `PUT /spaces/order` (`{ names }`) and `PUT /spaces/:name/hidden` (`{ hidden }`) change it. Taking a space off the list keeps it served and reachable from "past spaces"; only deleting its folder removes it. A space's `screenshot.png`, which the main saves after changing how it looks, is its picture: beside it in the list and as a card under each link to it in the chat (`SpacePreviewCard`), served by `GET /spaces/:name/screenshot`
-- `/spaces/<name>/*` - A space's pages and API, forwarded to its process with the prefix removed. **Served from a port of its own, two above the app's** (`:5926` beside `:5924`; `+1` is discovery's), so a space is another origin: it cannot read the app's storage or token, and its own `fetch` is same-origin, which is what lets a login cookie ride on it. Framed at the app's origin under an opaque sandbox, measured in Chrome, a page load carried the cookie and the space's `fetch` never did, whatever its SameSite, so a password could not be put in front of the API. On a server with a password the app asks `GET /api/main/spaces/:name/open` for a one-minute, single-use ticket URL, and the spaces port trades the ticket for an HttpOnly cookie (`services/spaces/space-auth.ts`); a request without one is refused, except from this machine's own addresses, which is how the main's `curl` after a change still works. `/spaces/...` on the app's port, where every link the main writes points, answers this machine and redirects everyone else to the spaces port. The list (`SpacesMenu`) is reached from the main's chat alone: on a phone its header's corner slides it in from the left, on a wider screen it sits open beside the chat until put away (remembered per browser). A space opened from it, or from a `/spaces/` link in the chat, takes the whole screen (`SpacesOverlay`) in an iframe sandboxed with `allow-same-origin` (its origin is the spaces port's, not the app's), its `color-scheme` set to the app's theme, and back returns to where it was opened from
+- `/spaces/<name>/*` - A space's pages and API, forwarded to its process with the prefix removed. **Served from a port of its own, two above the app's** (`:5926` beside `:5924`; `+1` is discovery's), so a space is another origin: it cannot read the app's storage or token, and its own `fetch` is same-origin, which is what lets a login cookie ride on it. Framed at the app's origin under an opaque sandbox, measured in Chrome, a page load carried the cookie and the space's `fetch` never did, whatever its SameSite, so a password could not be put in front of the API. On a server with a password the app asks `GET /api/main/spaces/:name/open` for a one-minute, single-use ticket URL, and the spaces port trades the ticket for an HttpOnly cookie (`services/spaces/space-auth.ts`); a request without one is refused, except from this machine's own addresses, which is how the main's `curl` after a change still works. `/spaces/...` on the app's port, where every link the main writes points, answers this machine and redirects everyone else to the spaces port. **A space belongs to the server whose main wrote it.** The main writes links root-relative (`/spaces/<name>/`, `/?workspace=<id>`), so in a peer's chat they mean the peer: `ConversationViewer` moves them onto the peer's origin and the click opens the peer's space or workspace, and the spaces list beside a peer's main is that peer's (`spacesApiPath` in `utils/spaces.ts`). The list (`SpacesMenu`) is reached from the main's chat alone: on a phone its header's corner slides it in from the left, on a wider screen it sits open beside the chat until put away (remembered per browser). A space opened from it, or from a `/spaces/` link in the chat, takes the whole screen (`SpacesOverlay`) in an iframe sandboxed with `allow-same-origin` (its origin is the spaces port's, not the app's), its `color-scheme` set to the app's theme, and back returns to where it was opened from
 - `GET /api/dashboard` - Dashboard data (usage limits, statistics, cost estimates, system metrics, usage history, herdr version skew)
 - `POST /api/herdr/apply-update` - Apply a pending herdr update (`herdr update` + supervised restart). User-initiated only; restarts every pane PTY. Answers 202 and keeps working — the caller polls `/apply-status`
 - `GET /api/herdr/apply-status` - Whether an apply is still running, and why it failed once it is not
@@ -475,7 +476,7 @@ hrdle setup -P pass     # Register systemd/launchd service
 hrdle uninstall         # Remove service registration
 hrdle update            # Update from GitHub Releases
 hrdle update --check    # Check only (no update)
-hrdle update --auto     # Auto-update mode (for timer)
+hrdle update --auto     # Auto-update mode (for timer); never crosses a release line
 hrdle status            # Show service status
 hrdle restart           # Restart the registered service
 
@@ -513,6 +514,16 @@ hrdle debug profile --seconds 30   # Enable for N seconds then auto-disable
 hrdle --help
 hrdle --version
 ```
+
+A release line is the minor while the major is 0 (`0.3.x`), else the major.
+`--auto` installs the newest release on the running line (`pickReleases` in
+`commands/update.ts`, over the release list rather than `releases/latest`), so
+a patch to the old line still reaches it after a new line is out; a release
+that starts a new line waits for a manual `hrdle update`, and the dashboard's
+version panel says so (`manualUpdate` on `HrdleUpdateStatus`). That is the
+switch for a release that cannot be taken unattended. The release workflow
+marks a release latest only when its tag is the highest, because `install.sh`
+installs latest and a late patch to the old line would otherwise take it.
 
 ### CLI Options
 

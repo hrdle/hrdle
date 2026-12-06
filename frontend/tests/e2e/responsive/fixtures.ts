@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { NOTICES } from '../../../src/utils/notices';
 
 /**
  * Boots the SPA with a stubbed backend.
@@ -108,10 +109,12 @@ const SECOND_AGENT_PANE = {
 export async function bootApp(page: Page, options: BootOptions = {}): Promise<void> {
   // Onboarding is a full-screen overlay; skipping it exposes the real UI, which
   // is what these specs are measuring.
-  await page.addInitScript(() => {
+  // A release's notice is drawn over the header the same way.
+  await page.addInitScript((noticeIds) => {
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
-  });
+    localStorage.setItem('hrdle-notices-dismissed', JSON.stringify(noticeIds));
+  }, NOTICES.map((n) => n.id));
 
   const first = {
     ...SESSIONS[0],

@@ -2,6 +2,47 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.289] - 2026-12-06
+
+### Fixed
+- Resuming a conversation from the history opens it once, however many times
+  the request arrives. Taps queued while a phone was asleep used to open the
+  same conversation in two or three workspaces.
+- The chat view and the history show conversations from recent Codex
+  versions again. They had been empty since Codex changed how it writes a
+  conversation down.
+
+## [0.3.288] - 2026-12-06
+
+### Changed
+- The daily automatic update installs the newest release on the line it is
+  running, rather than only the newest release of all. Once a new release line
+  is out, a fix to the old line still reaches the machines that stay on it.
+- A release is marked latest on GitHub only when it is the highest version, so
+  a later fix to an older line does not change what a new install gets.
+
+## [0.3.287] - 2026-12-06
+
+### Changed
+- The daily automatic update no longer installs a release that starts a new
+  release line (0.4.0 after 0.3.x). Such a release needs something done first,
+  so it waits for `hrdle update` run by hand, and the dashboard says so with
+  the command to run. Releases within the same line still update on their own.
+
+### Fixed
+- In a peer's main chat, links to a space or a workspace open that peer's
+  space or workspace, not one on the server Hrdle is open on. The space card
+  under a link, and the spaces list beside a peer's main, are the peer's too.
+
+## [0.3.286] - 2026-12-06
+
+### Added
+- A notice that hrdle is moving its terminal layer from herdr to Rex, and
+  will stop running on herdr once the move is done.
+
+### Fixed
+- The notice's close button is large enough to tap.
+
 ## [0.3.285] - 2026-12-06
 
 ### Added

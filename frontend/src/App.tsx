@@ -574,19 +574,25 @@ export function App() {
 						newSessionId = newSession.id;
 						newSessionName = newSession.name;
 					}
-					setOpenSessions((prev) => [
-						...prev,
-						{
-							id: newSessionId,
-							name: newSessionName,
-							state: "working" as const,
-							currentPath: session.currentPath,
-							ccSessionId: session.ccSessionId,
-							agent: session.agent,
-							agentSessionId: session.agentSessionId,
-							theme: session.theme,
-						},
-					]);
+					// The server hands the same workspace to every resume of one
+					// conversation, so this can be one that is already open.
+					setOpenSessions((prev) =>
+						prev.some((s) => sessionKeyOf(s) === makeSessionKey(newSessionId))
+							? prev
+							: [
+									...prev,
+									{
+										id: newSessionId,
+										name: newSessionName,
+										state: "working" as const,
+										currentPath: session.currentPath,
+										ccSessionId: session.ccSessionId,
+										agent: session.agent,
+										agentSessionId: session.agentSessionId,
+										theme: session.theme,
+									},
+								],
+					);
 					// Resume always lands on the local Hub.
 					setActiveSessionKey(makeSessionKey(newSessionId));
 						setShowSessionList(false);
@@ -600,22 +606,28 @@ export function App() {
 			// same-name session on another peer is a distinct entry and both can
 			// stay open at once.
 			const key = sessionKeyOf(session);
-			if (!openSessions.some((s) => sessionKeyOf(s) === key)) {
-				setOpenSessions((prev) => [...prev, apiToOpenSession(session)]);
-			}
+			// Checked against `prev`, not the render's list: selections made in
+			// one tick all see the same render and would each add the session.
+			setOpenSessions((prev) =>
+				prev.some((s) => sessionKeyOf(s) === key)
+					? prev
+					: [...prev, apiToOpenSession(session)],
+			);
 			setActiveSessionKey(key);
 			setShowSessionList(false);
 		},
-		[openSessions],
+		[createSession],
 	);
 
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
 		(session: ExtendedSessionResponse, paneId: string) => {
 			const key = sessionKeyOf(session);
-			if (!openSessions.some((s) => sessionKeyOf(s) === key)) {
-				setOpenSessions((prev) => [...prev, apiToOpenSession(session)]);
-			}
+			setOpenSessions((prev) =>
+				prev.some((s) => sessionKeyOf(s) === key)
+					? prev
+					: [...prev, apiToOpenSession(session)],
+			);
 			setActiveSessionKey(key);
 			setShowSessionList(false);
 			setPaneFocusRequest({
@@ -623,7 +635,7 @@ export function App() {
 				requestId: ++paneFocusRequestIdRef.current,
 			});
 		},
-		[openSessions],
+		[],
 	);
 
 	const handleShowSessionList = useCallback(() => {
@@ -732,11 +744,13 @@ export function App() {
 	// an entry is made up from the id until it does.
 	useEffect(() => {
 		const onOpenMain = (event: Event) => {
-			const { workspaceId } = (event as CustomEvent<OpenMainDetail>).detail;
-			const listed = apiSessions.find((s) => s.main && s.id === workspaceId);
+			const { workspaceId, peerId } = (event as CustomEvent<OpenMainDetail>).detail;
+			const listed = apiSessions.find(
+				(s) => s.main && s.id === workspaceId && isSameNotificationPeer(s.peerId, peerId),
+			);
 			const opened: OpenSession = listed
 				? apiToOpenSession(listed)
-				: { id: workspaceId, name: "main", state: "idle", main: true };
+				: { id: workspaceId, name: "main", state: "idle", main: true, peerId };
 			const key = sessionKeyOf(opened);
 			setOpenSessions((previous) =>
 				previous.some((session) => sessionKeyOf(session) === key)
@@ -758,30 +772,30 @@ export function App() {
 	// A workspace link from the main's report, or the same URL opened from
 	// outside the app. The list may not have arrived yet on a fresh load, so
 	// the id waits for it, and is dropped if it never shows up.
-	const [pendingWorkspaceId, setPendingWorkspaceId] = useState<string | null>(() => {
+	const [pendingWorkspace, setPendingWorkspace] = useState<OpenWorkspaceDetail | null>(() => {
 		const id = workspaceIdFromUrl(window.location.href, window.location.origin);
 		if (id) {
 			const url = new URL(window.location.href);
 			url.searchParams.delete(WORKSPACE_PARAM);
 			window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
 		}
-		return id;
+		return id ? { workspaceId: id } : null;
 	});
 	useEffect(() => {
-		const onOpen = (event: Event) =>
-			setPendingWorkspaceId((event as CustomEvent<OpenWorkspaceDetail>).detail.workspaceId);
+		const onOpen = (event: Event) => setPendingWorkspace((event as CustomEvent<OpenWorkspaceDetail>).detail);
 		window.addEventListener(OPEN_WORKSPACE_EVENT, onOpen);
 		return () => window.removeEventListener(OPEN_WORKSPACE_EVENT, onOpen);
 	}, []);
 	useEffect(() => {
-		if (!pendingWorkspaceId) return;
-		const timer = window.setTimeout(() => setPendingWorkspaceId(null), 15_000);
+		if (!pendingWorkspace) return;
+		const timer = window.setTimeout(() => setPendingWorkspace(null), 15_000);
 		return () => window.clearTimeout(timer);
-	}, [pendingWorkspaceId]);
+	}, [pendingWorkspace]);
 	useEffect(() => {
-		if (!pendingWorkspaceId) return;
+		if (!pendingWorkspace) return;
 		const listed = apiSessions.find(
-			(s) => s.id === pendingWorkspaceId && isSameNotificationPeer(s.peerId, undefined),
+			(s) =>
+				s.id === pendingWorkspace.workspaceId && isSameNotificationPeer(s.peerId, pendingWorkspace.peerId),
 		);
 		if (!listed) return;
 		const opened = apiToOpenSession(listed);
@@ -795,8 +809,8 @@ export function App() {
 			requestId: ++notificationRequestIdRef.current,
 		});
 		setShowSessionList(false);
-		setPendingWorkspaceId(null);
-	}, [apiSessions, pendingWorkspaceId]);
+		setPendingWorkspace(null);
+	}, [apiSessions, pendingWorkspace]);
 
 	// Diagnostic: log render state for debugging black screen issues
 	useEffect(() => {
