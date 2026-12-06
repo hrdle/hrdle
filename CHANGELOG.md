@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.290] - 2026-12-06
+
+### Fixed
+- Answers to Even AI keep their line breaks. A numbered list used to arrive
+  on the glasses as one long line.
+- Answers to Even AI are no longer cut short at about 450 characters. The
+  glasses show a long answer to its end, so the whole answer is sent.
+
 ## [0.3.289] - 2026-12-06
 
 ### Fixed
