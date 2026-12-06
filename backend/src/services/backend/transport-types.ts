@@ -88,6 +88,7 @@ export interface TransportScreen {
   /** 0-based, within the visible rows. */
   cursor: { x: number; y: number; visible: boolean };
   altScreen: boolean;
+  bracketedPaste: boolean;
 }
 
 /** One pane's live stream: output to its handlers, input and size back. */

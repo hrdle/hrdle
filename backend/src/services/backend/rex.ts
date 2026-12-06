@@ -181,7 +181,10 @@ export class RexBackend implements TerminalBackend {
         source === 'visible' ? this.rex.blockCall<{ rows?: number }>(p.sessionId, p.blockId, 'size') : null,
       ]);
       // The content is the whole scrollback then the screen; the screen is its last rows.
-      const lines = (res.content ?? '').replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
+      // vt keeps every row and ends without a break, so a trailing break is an
+      // empty last row; text drops trailing empty rows and may end with one.
+      const normalized = (res.content ?? '').replace(/\r\n/g, '\n');
+      const lines = (options.ansi ? normalized : normalized.replace(/\n$/, '')).split('\n');
       const keep = source === 'visible' ? (size?.rows ?? lines.length) : (options.lines ?? lines.length);
       let text = lines.slice(-keep).join('\n');
       if (source === 'visible' && options.lines) text = text.split('\n').slice(-options.lines).join('\n');

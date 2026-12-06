@@ -1232,6 +1232,9 @@ export interface PaneCursor {
 
 export interface PaneModes {
   altScreen: boolean;      // alternate screen buffer active (vim, htop, etc.)
+  // The client's xterm owns the paste event, and it wraps a paste in
+  // ESC[200~ only when it knows the app asked for that.
+  bracketedPaste?: boolean;
 }
 
 // A client's reported render size for one pane it is currently displaying.

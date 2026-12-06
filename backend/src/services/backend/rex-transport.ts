@@ -179,15 +179,18 @@ export function parseScreen(
     y = Math.max(0, Number.parseInt(cup[1] || '1', 10) - 1);
     x = Math.max(0, Number.parseInt(cup[2] || '1', 10) - 1);
   }
-  const lines = body.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
+  // Rows are joined, not terminated: a trailing break is an empty last row.
+  const lines = body.replace(/\r\n/g, '\n').split('\n');
   const text = (rows > 0 ? lines.slice(-rows) : lines).join('\n');
   // A terminal whose modes cannot be read is drawn with its cursor: a missing
   // cursor is the failure people notice, an extra one at the prompt is not.
   const dectcem = modes?.modes?.find((m) => m.number === 25 && !m.ansi);
+  const paste = modes?.modes?.find((m) => m.number === 2004 && !m.ansi);
   return {
     text,
     cursor: { x, y, visible: dectcem ? dectcem.set : true },
     altScreen: modes?.screen === 'alternate',
+    bracketedPaste: paste?.set ?? false,
   };
 }
 
@@ -223,10 +226,12 @@ export const rexTransport: ControlTransport = {
     if (!pane) return null;
     const [size, content] = await Promise.all([
       rexClient.blockCall<{ rows?: number }>(p.sessionId, p.blockId, 'size').catch(() => null),
-      rexClient.blockCall<{ content?: string }>(p.sessionId, p.blockId, 'format', { format: 'text' }).catch(() => null),
+      // text drops the empty rows at the foot of the screen, which would count
+      // the history short by that many and leave its top out of reach.
+      rexClient.blockCall<{ content?: string }>(p.sessionId, p.blockId, 'format', { format: 'vt' }).catch(() => null),
     ]);
     const rows = size?.rows ?? 0;
-    const total = (content?.content ?? '').replace(/\n$/, '').split('\n').length;
+    const total = (content?.content ?? '').split('\n').length;
     return { ...pane, scroll: { viewport_rows: rows, max_offset_from_bottom: Math.max(0, total - rows) } as TransportPane['scroll'] };
   },
   async exportLayout(ref: string): Promise<ExportedLayout | null> {

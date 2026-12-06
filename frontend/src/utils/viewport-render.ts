@@ -22,6 +22,7 @@ export function viewportToVTSequence(
 	// surface of whichever buffer is active, so the client just needs to be
 	// on the matching buffer before the line writes land.
 	s += viewport.modes.altScreen ? "\x1b[?1049h" : "\x1b[?1049l";
+	s += viewport.modes.bracketedPaste ? "\x1b[?2004h" : "\x1b[?2004l";
 
 	for (let i = 0; i < viewport.rows; i++) {
 		// Position at column 1 of row (i+1), then erase the row before writing

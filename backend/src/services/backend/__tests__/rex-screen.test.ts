@@ -8,9 +8,16 @@ const modes = (visible: boolean, screen = 'primary') => ({
 
 describe('parseScreen', () => {
   test('the trailing cursor placement is the cursor, not part of the last row', () => {
-    const s = parseScreen('old\r\n➜ ~ echo hello\r\n\r\n\x1b[1;16H', 2, modes(true));
+    const s = parseScreen('old\r\n➜ ~ echo hello\r\n\x1b[1;16H', 2, modes(true));
     expect(s.cursor).toEqual({ x: 15, y: 0, visible: true });
     expect(s.text).toBe('➜ ~ echo hello\n');
+  });
+
+  test('empty rows under the prompt are rows, so the screen lines up with the cursor', () => {
+    // A cleared screen of three rows with history above it.
+    const s = parseScreen('258\r\n259\r\n➜ ~ \r\n\r\n\x1b[1;6H', 3, modes(true));
+    expect(s.text.split('\n')).toEqual(['➜ ~ ', '', '']);
+    expect(s.cursor.y).toBe(0);
   });
 
   test('a program that hid the cursor keeps it hidden', () => {
@@ -30,8 +37,14 @@ describe('parseScreen', () => {
     expect(parseScreen('a\x1b[1;1H', 1, modes(true, 'alternate')).altScreen).toBe(true);
   });
 
+  test('bracketed paste follows mode 2004', () => {
+    const on = parseScreen('a\x1b[1;1H', 1, { modes: [{ number: 2004, set: true }] });
+    expect(on.bracketedPaste).toBe(true);
+    expect(parseScreen('a\x1b[1;1H', 1, null).bracketedPaste).toBe(false);
+  });
+
   test('no cursor placement leaves the content whole', () => {
-    const s = parseScreen('a\r\nb\r\n', 5, null);
+    const s = parseScreen('a\r\nb', 5, null);
     expect(s.text).toBe('a\nb');
     expect(s.cursor).toEqual({ x: 0, y: 0, visible: true });
   });

@@ -1282,7 +1282,10 @@ export async function captureViewport(
   const cursor: PaneCursor = screen
     ? { ...screen.cursor }
     : { x: runtime?.cursorX ?? 0, y: runtime?.cursorY ?? 0, visible: false };
-  const modes: PaneModes = { altScreen: screen?.altScreen ?? runtime?.altScreen ?? false };
+  const modes: PaneModes = {
+    altScreen: screen?.altScreen ?? runtime?.altScreen ?? false,
+    bracketedPaste: screen?.bracketedPaste ?? false,
+  };
 
   return {
     blockId,
