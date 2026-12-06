@@ -223,6 +223,22 @@ export function isNewerVersion(latest: string, current: string): boolean {
   return false;
 }
 
+/**
+ * The release line a version belongs to: the major, or `0.<minor>` while the
+ * major is 0. A release that cannot be taken unattended - one that needs
+ * something installed first, or changes what the server runs on - starts a new
+ * line, and the timer never crosses one.
+ */
+function releaseLine(version: string): string {
+  const [major = 0, minor = 0] = parseVersion(version);
+  return major === 0 ? `0.${minor}` : `${major}`;
+}
+
+/** Whether `hrdle update --auto` may install `latest` over `current`. */
+export function isAutoUpdatable(latest: string, current: string): boolean {
+  return isNewerVersion(latest, current) && releaseLine(latest) === releaseLine(current);
+}
+
 async function fetchExpectedSha256(
   release: GitHubRelease,
   binaryName: string,
@@ -330,6 +346,12 @@ export async function checkAndUpdate(checkOnly: boolean, autoMode: boolean): Pro
   }
 
   console.log(`A new version is available: ${latestVersion}`);
+
+  if (autoMode && !isAutoUpdatable(latestVersion, currentVersion)) {
+    // Said in update.log, the only place the timer's run is read back from.
+    console.log(`Not installed automatically: ${latestVersion} starts a new release line and needs \`${IDENTITY.binaryName} update\` run by hand`);
+    return;
+  }
 
   if (checkOnly) {
     console.log('');

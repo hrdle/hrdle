@@ -476,7 +476,7 @@ hrdle setup -P pass     # Register systemd/launchd service
 hrdle uninstall         # Remove service registration
 hrdle update            # Update from GitHub Releases
 hrdle update --check    # Check only (no update)
-hrdle update --auto     # Auto-update mode (for timer)
+hrdle update --auto     # Auto-update mode (for timer); never crosses a release line
 hrdle status            # Show service status
 hrdle restart           # Restart the registered service
 
@@ -514,6 +514,13 @@ hrdle debug profile --seconds 30   # Enable for N seconds then auto-disable
 hrdle --help
 hrdle --version
 ```
+
+A release line is the minor while the major is 0 (`0.3.x`), else the major.
+`--auto` installs only within the running line (`isAutoUpdatable` in
+`commands/update.ts`); a release that starts a new one waits for a manual
+`hrdle update`, and the dashboard's version panel says so (`manualUpdate` on
+`HrdleUpdateStatus`). That is the switch for a release that cannot be taken
+unattended.
 
 ### CLI Options
 

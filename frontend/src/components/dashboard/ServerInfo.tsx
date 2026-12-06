@@ -584,6 +584,52 @@ function VersionRow({
 	);
 }
 
+/**
+ * A release the update timer will not install: it starts a new release line,
+ * so it is waiting for someone to run the update by hand on that machine.
+ */
+function ManualUpdateNotice({ latest }: { latest?: string }) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState(false);
+	const command = `${IDENTITY.binaryName} update`;
+	return (
+		<div
+			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
+			data-testid="hrdle-manual-update-notice"
+		>
+			<div className="flex items-start gap-1.5">
+				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
+				<div className="min-w-0 space-y-0.5">
+					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
+						{t("dashboard.manualUpdateTitle", { latest })}
+					</p>
+					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
+						{t("dashboard.manualUpdateWhy")}
+					</p>
+				</div>
+			</div>
+			<div className="flex items-center gap-1">
+				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
+					{command}
+				</code>
+				<button
+					type="button"
+					onClick={async () => {
+						if (await copyText(command)) {
+							setCopied(true);
+							setTimeout(() => setCopied(false), 1500);
+						}
+					}}
+					className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
+					aria-label={t("dashboard.manualUpdateCopy")}
+				>
+					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+				</button>
+			</div>
+		</div>
+	);
+}
+
 // ─── Main component ───
 interface ServerInfoProps {
 	systemMetrics?: SystemMetrics;
@@ -711,6 +757,8 @@ export function ServerInfo({
 					onApplied={onHerdrApplied}
 				/>
 			)}
+
+			{hrdleUpdate?.manualUpdate && <ManualUpdateNotice latest={hrdleUpdate.latestVersion} />}
 
 			{(hrdleUpdate || herdrUpdate?.binaryVersion) && (
 				<div className="space-y-1">
