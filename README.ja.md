@@ -12,6 +12,10 @@ Hrdle は Claude Code、Codex、Grok、Kimi、OpenCode、pi、Hermes を手元�
 動作確認済みなのは Claude Code と Hermes だけです。Codex、Grok、Kimi、OpenCode、pi は
 各 CLI に合わせて実装していますが、まだ検証していません。
 
+> **Rex への移行を準備中です。** Hrdle はエージェントを動かす土台にしている端末多重化ツール
+> [herdr](https://herdr.dev/) を、Rex に置き換える準備をしています。切り替えまでは herdr の
+> ままで、下のインストールも herdr を入れます。いまお使いの環境には、切り替える前にお知らせします。
+
 ![Hrdle デモ — スマホからセッションを始め、質問にタップで答え、ファイルをその場で直し、G2 グラスからの声の返事がエージェントに届くまで](docs/demo-ja.gif)
 
 フル動画: [34秒](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-ja.mp4) · [53秒](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-full-ja.mp4) — [English](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-en.mp4)

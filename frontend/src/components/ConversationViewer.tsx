@@ -1,7 +1,8 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images and the lightbox backdrop; keyboard users close it with Escape */
 import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
-import { spaceLinksIn } from "../utils/spaces";
+import { remotePeerId, spaceLinksIn } from "../utils/spaces";
+import { usePeers } from "../hooks/usePeers";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
 	Bell,
@@ -54,7 +55,7 @@ import { prepareMath } from "../utils/math-content";
 import { TMP_PATHS } from "../../../shared/identity";
 import { agentBadge } from "../utils/agentDisplay";
 import { evenAiUtterance } from "../utils/even-ai";
-import { handleExternalLinkClick } from "../utils/link-menu";
+import { handleExternalLinkClick, type LinkOwner, ownedHref, peerOrigin } from "../utils/link-menu";
 import {
 	chatFontStyle,
 	useChatFontSize,
@@ -114,10 +115,27 @@ function processImageReferences(content: string): string {
 }
 
 /**
- * Which server's `/api/images` a tool image named by `filename` lives on. A
- * peer's goes through this server's relay, like the rest of its chat.
+ * The peer the conversation is on, unset for this server. A tool image named
+ * by `filename` lives in that server's `/api/images`, through this server's
+ * relay, and a root-relative link the agent wrote (`/spaces/x/`,
+ * `/?workspace=w1`) points into that server.
  */
-const ImagePeerContext = createContext<string | undefined>(undefined);
+const ConversationPeerContext = createContext<LinkOwner | undefined>(undefined);
+
+function ChatLink({ href, children }: { href?: string; children?: React.ReactNode }) {
+	const owner = useContext(ConversationPeerContext);
+	return (
+		<a
+			href={ownedHref(href, owner)}
+			className="text-cv-accent underline underline-offset-2"
+			target="_blank"
+			rel="noopener noreferrer"
+			onClick={(e) => handleExternalLinkClick(e, owner)}
+		>
+			{children}
+		</a>
+	);
+}
 
 
 // A server older than the `summary` flag marks nothing, and Claude Code puts
@@ -277,17 +295,7 @@ const markdownComponents = {
 		<em className="italic">{children}</em>
 	),
 	hr: () => <hr className="my-5 border-cv-border" />,
-	a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-		<a
-			href={href}
-			className="text-cv-accent underline underline-offset-2"
-			target="_blank"
-			rel="noopener noreferrer"
-			onClick={handleExternalLinkClick}
-		>
-			{children}
-		</a>
-	),
+	a: ChatLink,
 	blockquote: ({ children }: { children?: React.ReactNode }) => (
 		<blockquote className="my-3 border-l-2 border-cv-border pl-3 text-cv-text-secondary">
 			{children}
@@ -499,7 +507,7 @@ function ToolResultBody({
 	const preview = isLong
 		? `${result.output.substring(0, maxPreview)}...`
 		: result.output;
-	const imagePeerId = useContext(ImagePeerContext);
+	const imagePeerId = useContext(ConversationPeerContext)?.peerId;
 	const hasImages = !!result.images && result.images.length > 0;
 	const hasOutput = result.output.length > 0;
 	// An error is a message, not a listing: colouring it as source would only
@@ -989,7 +997,7 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 
 /** Images the person attached, above their words as the Claude app puts them. */
 function AttachedImages({ images }: { images: ToolResultImage[] }) {
-	const imagePeerId = useContext(ImagePeerContext);
+	const imagePeerId = useContext(ConversationPeerContext)?.peerId;
 	return (
 		<div className="flex max-w-[85%] flex-wrap justify-end gap-2">
 			{images.map((img, i) => {
@@ -1082,6 +1090,7 @@ const MessageRow = memo(function MessageRow({
 }) {
 	const { msg, results, orphanResults } = row;
 	const calls = msg.toolUse ?? [];
+	const owner = useContext(ConversationPeerContext);
 
 	const orphans = orphanResults.map((result) => (
 		<ToolCard key={result.toolUseId} result={result} />
@@ -1117,7 +1126,7 @@ const MessageRow = memo(function MessageRow({
 	}
 
 	const badge = agentBadge(agent);
-	const spaces = msg.content ? spaceLinksIn(msg.content, window.location.origin) : [];
+	const spaces = msg.content ? spaceLinksIn(msg.content, owner?.origin ?? window.location.origin) : [];
 	return (
 		<div>
 			{row.showSpeaker && (
@@ -1135,7 +1144,7 @@ const MessageRow = memo(function MessageRow({
 				</div>
 			)}
 			{spaces.map((name) => (
-				<SpacePreviewCard key={name} name={name} />
+				<SpacePreviewCard key={name} name={name} peerId={owner?.peerId} />
 			))}
 			{calls.map((call, idx) => (
 				<ToolCard key={call.id} call={call} result={results[idx]} />
@@ -1194,7 +1203,7 @@ interface ConversationViewerProps {
 	inline?: boolean; // If true, render inline instead of fullscreen modal
 	/** Agent that produced these messages. Switches the assistant label. */
 	agent?: string;
-	/** The peer the conversation is on, for the images it names. */
+	/** The peer the conversation is on, for the images and links in it. */
 	peerId?: string;
 }
 
@@ -1218,6 +1227,12 @@ export function ConversationViewer({
 	peerId,
 }: ConversationViewerProps) {
 	const { t } = useTranslation();
+	const { peers } = usePeers();
+	const peerOwner = useMemo((): LinkOwner | undefined => {
+		const id = remotePeerId(peerId);
+		if (!id) return undefined;
+		return { peerId: id, origin: peerOrigin(peers.find((p) => p.id === id)?.url) };
+	}, [peerId, peers]);
 	const parentRef = useRef<HTMLDivElement>(null);
 	const [prevRowCount, setPrevRowCount] = useState(0);
 	const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
@@ -1470,7 +1485,7 @@ export function ConversationViewer({
 		: "fixed inset-0 z-50 flex flex-col bg-cv-bg";
 
 	return (
-		<ImagePeerContext.Provider value={peerId}>
+		<ConversationPeerContext.Provider value={peerOwner}>
 		<div className={containerClass}>
 			{/* Floating font-size controls (bottom-left) — only visible when the
           user is actively changing the size (via pinch / button) or hovering
@@ -1701,6 +1716,6 @@ export function ConversationViewer({
 				</div>
 			)}
 		</div>
-		</ImagePeerContext.Provider>
+		</ConversationPeerContext.Provider>
 	);
 }

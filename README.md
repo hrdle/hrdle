@@ -12,6 +12,11 @@ begin it without one.
 Only Claude Code and Hermes are verified end to end. Codex, Grok, Kimi, OpenCode and pi
 are implemented against their CLIs but have not been verified yet.
 
+> **Moving to Rex.** Hrdle is preparing to replace [herdr](https://herdr.dev/), the
+> terminal multiplexer it runs agents in, with Rex. Until the switch it still runs on
+> herdr, and the install below sets herdr up. Existing installs will be told before
+> anything changes.
+
 ![Hrdle demo — a session started from the phone, a question answered with a tap, a file fixed in place, and a spoken reply from the G2 glasses reaching the agent](docs/demo.gif)
 
 Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-en.mp4) · [53s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-full-en.mp4) — [日本語](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-ja.mp4)
