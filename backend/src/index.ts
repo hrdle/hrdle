@@ -328,81 +328,91 @@ if (whichResult.exitCode !== 0) {
   process.exit(1);
 }
 
-// herdr backend: verify the binary exists, then make sure the headless
-// server is reachable — auto-start it if not (it daemon-izes per user and
-// owns all pane PTYs, so hrdle restarts don't kill running agents).
-const herdrPath = herdrBinaryPath();
-if (!herdrPath) {
-  console.error(`${t('server.herdrNotFound')}`);
-  console.error(`   ${t('server.herdrInstallHint')}`);
-  process.exit(1);
-}
-
-// The socket API version this build was developed and tested against.
-// herdr auto-update only NOTIFIES (never self-applies), but a manual
-// `herdr update` + server restart can bump the protocol; surface that
-// loudly instead of failing on odd RPC shapes later.
-const HERDR_TESTED_PROTOCOL = 16;
-
-interface HerdrPong {
-  version?: string;
-  protocol?: number;
-}
-
-function herdrPing(): Promise<HerdrPong | null> {
-  return backend.ping();
-}
-
-let herdrPong = await herdrPing();
-if (!herdrPong) {
-  const herdrSession = herdrSessionName();
-  console.log(
-    herdrSession
-      ? `⏳ herdr server not running; starting it (session ${herdrSession})...`
-      : '⏳ herdr server not running; starting it...',
-  );
-  // `--session` rather than only pointing the child at a socket: HERDR_SOCKET_PATH
-  // moves the socket but leaves the logs and session.json in the default session
-  // directory, so two servers started that way would write the same workspace
-  // state over each other. Dropping it from the child's environment keeps an
-  // inherited value from quietly putting us back there.
-  const { HERDR_SOCKET_PATH: _inherited, ...childEnv } = process.env;
-  Bun.spawn(
-    herdrSession
-      ? [herdrPath, '--session', herdrSession, 'server']
-      : [herdrPath, 'server'],
-    {
-      stdin: 'ignore',
-      stdout: 'ignore',
-      stderr: 'ignore',
-      env: herdrSession ? childEnv : process.env,
-    },
-  ).unref();
-  for (let i = 0; i < 20 && !herdrPong; i++) {
-    await new Promise((r) => setTimeout(r, 250));
-    herdrPong = await herdrPing();
-  }
-  if (!herdrPong) {
-    console.error(`${t('server.herdrStartFailed')}`);
-    console.error(`   socket: ${herdrSocketPath()}`);
+if (backend.kind === 'rex') {
+  const pong = await backend.ping();
+  if (!pong) {
+    console.error('error: the Rex server is not reachable. Install it with `rex server install`.');
     process.exit(1);
   }
-  console.log('herdr server started');
+  console.log(`rex ${pong.version ?? '?'} (api ${pong.protocol ?? '?'})`);
+} else {
+  // herdr backend: verify the binary exists, then make sure the headless
+  // server is reachable — auto-start it if not (it daemon-izes per user and
+  // owns all pane PTYs, so hrdle restarts don't kill running agents).
+  const herdrPath = herdrBinaryPath();
+  if (!herdrPath) {
+    console.error(`${t('server.herdrNotFound')}`);
+    console.error(`   ${t('server.herdrInstallHint')}`);
+    process.exit(1);
+  }
+
+  // The socket API version this build was developed and tested against.
+  // herdr auto-update only NOTIFIES (never self-applies), but a manual
+  // `herdr update` + server restart can bump the protocol; surface that
+  // loudly instead of failing on odd RPC shapes later.
+  const HERDR_TESTED_PROTOCOL = 16;
+
+  interface HerdrPong {
+    version?: string;
+    protocol?: number;
+  }
+
+  function herdrPing(): Promise<HerdrPong | null> {
+    return backend.ping();
+  }
+
+  let herdrPong = await herdrPing();
+  if (!herdrPong) {
+    const herdrSession = herdrSessionName();
+    console.log(
+      herdrSession
+        ? `⏳ herdr server not running; starting it (session ${herdrSession})...`
+        : '⏳ herdr server not running; starting it...',
+    );
+    // `--session` rather than only pointing the child at a socket: HERDR_SOCKET_PATH
+    // moves the socket but leaves the logs and session.json in the default session
+    // directory, so two servers started that way would write the same workspace
+    // state over each other. Dropping it from the child's environment keeps an
+    // inherited value from quietly putting us back there.
+    const { HERDR_SOCKET_PATH: _inherited, ...childEnv } = process.env;
+    Bun.spawn(
+      herdrSession
+        ? [herdrPath, '--session', herdrSession, 'server']
+        : [herdrPath, 'server'],
+      {
+        stdin: 'ignore',
+        stdout: 'ignore',
+        stderr: 'ignore',
+        env: herdrSession ? childEnv : process.env,
+      },
+    ).unref();
+    for (let i = 0; i < 20 && !herdrPong; i++) {
+      await new Promise((r) => setTimeout(r, 250));
+      herdrPong = await herdrPing();
+    }
+    if (!herdrPong) {
+      console.error(`${t('server.herdrStartFailed')}`);
+      console.error(`   socket: ${herdrSocketPath()}`);
+      process.exit(1);
+    }
+    console.log('herdr server started');
+  }
+  console.log(`herdr ${herdrPong.version ?? '?'} (protocol ${herdrPong.protocol ?? '?'})`);
+
+  if (herdrPong.protocol !== undefined && herdrPong.protocol !== HERDR_TESTED_PROTOCOL) {
+    console.warn(
+      `warning: herdr protocol ${herdrPong.protocol} differs from the tested protocol ${HERDR_TESTED_PROTOCOL}. ` +
+        'Terminal features may misbehave — check the herdr changelog before relying on this setup.',
+    );
+  }
+
 }
-console.log(`herdr ${herdrPong.version ?? '?'} (protocol ${herdrPong.protocol ?? '?'})`);
 
 // Settings written against a workspace name move onto its workspace id.
 // Needs herdr, so it runs here rather than at import time, and it is not
 // awaited: nothing about serving depends on it.
 startPaneStatusClock();
 scheduleUpdateJobReregistration();
-if (herdrPong.protocol !== undefined && herdrPong.protocol !== HERDR_TESTED_PROTOCOL) {
-  console.warn(
-    `warning: herdr protocol ${herdrPong.protocol} differs from the tested protocol ${HERDR_TESTED_PROTOCOL}. ` +
-      'Terminal features may misbehave — check the herdr changelog before relying on this setup.',
-  );
-}
-
 // Get Tailscale hostname
 const statusResult = Bun.spawnSync(['tailscale', 'status', '--json']);
 if (statusResult.exitCode !== 0) {

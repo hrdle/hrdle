@@ -255,13 +255,17 @@ export const LoginSchema = z.object({
 // this was `/^%\d+$/` every pane past the ninth was rejected at the boundary
 // and dropped by toTmuxPaneId, so splitting a busy workspace created a pane in
 // herdr that no layout, viewport or input path could ever address.
-export const PaneIdSchema = z.string().regex(/^%[0-9A-Za-z]+$/, 'Invalid pane ID');
+// A Rex block id is the pane id as Rex gives it.
+export const PANE_ID_PATTERN = /^(%[0-9A-Za-z]+|block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+export const PaneIdSchema = z.string().regex(PANE_ID_PATTERN, 'Invalid pane ID');
 
 // herdr tab id validation (e.g. "w1:t2", "w1W:t3"). Server-provided and echoed
 // back by the client to select/close a tab; bounded to the herdr id shape.
 // The part after `t` is base-36 like a pane's, not a decimal count: herdr hands
 // out `w7T:tD`, and a digits-only pattern rejects every such tab at the boundary.
-export const TabIdSchema = z.string().regex(/^[A-Za-z0-9]+:t[0-9A-Za-z]+$/, 'Invalid tab ID');
+export const TabIdSchema = z
+  .string()
+  .regex(/^([A-Za-z0-9]+:t[0-9A-Za-z]+|window:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/, 'Invalid tab ID');
 
 // Agent session id validation. Claude/Codex session ids are UUID-like; this
 // also bounds them to shell-safe characters because the id is typed into an

@@ -306,8 +306,8 @@ panes.get('/:id/panes/:paneId/viewport', async (c) => {
   const linesParam = c.req.query('lines');
   const lines = linesParam ? Math.max(0, Math.min(500, Number.parseInt(linesParam, 10) || 0)) : 20;
 
-  if (!paneId.startsWith('%')) {
-    return c.json({ error: 'paneId must start with %' }, 400);
+  if (!PaneIdSchema.safeParse(paneId).success) {
+    return c.json({ error: 'Invalid pane ID' }, 400);
   }
 
   const exists = await backend.sessionExists(id);

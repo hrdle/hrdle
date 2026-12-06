@@ -11,9 +11,11 @@
 import { Hono } from 'hono';
 import { dismissRelayItem, postAgentRelay } from '../services/glasses-relay';
 import { MAX_CHOICES } from '../services/pane-readers/shared';
+import { PANE_ID_PATTERN } from '../../../shared/types';
 
 // Same alphabet as SessionIdSchema / the notify flood guard.
-const SESSION_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
+// A Rex session id carries a colon (`session:<uuid>`).
+const SESSION_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 // `peer:<peerId>:<their id>` is an item id here too, and the
 // wearer's "later"/"close" is the only thing that can retire one - the machine
 // that raised it keeps reporting it, correctly, because its pane is still
@@ -21,8 +23,6 @@ const SESSION_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
 // returned 400 and the card came back on the next sweep, with nothing on the
 // glasses able to shift it (measured 2026-08-18).
 const ITEM_ID_RE = /^(peer:[A-Za-z0-9_-]{1,40}:)?[A-Za-z0-9-]{1,64}$/;
-// Base36 like herdr's own pane token, not digits (`%A` is the tenth pane).
-const PANE_ID_RE = /^%[0-9A-Za-z]+$/;
 const MAX_TEXT_LEN = 4000; // pre-clamp; the service trims to one G2 page
 const MAX_CHOICE_LEN = 200;
 
@@ -45,7 +45,7 @@ glassesRelay.post('/', async (c) => {
   if (typeof text !== 'string' || text.trim().length === 0 || text.length > MAX_TEXT_LEN) {
     return c.json({ error: `text is required (1..${MAX_TEXT_LEN} chars)` }, 400);
   }
-  if (paneId !== undefined && (typeof paneId !== 'string' || !PANE_ID_RE.test(paneId))) {
+  if (paneId !== undefined && (typeof paneId !== 'string' || !PANE_ID_PATTERN.test(paneId))) {
     return c.json({ error: 'paneId must look like "%N"' }, 400);
   }
   let detailList: string[] | undefined;

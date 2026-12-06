@@ -108,7 +108,7 @@ export interface SessionInfo {
  * backend needs it, not because the backend happens to offer it.
  */
 export interface TerminalBackend {
-  readonly kind: 'herdr';
+  readonly kind: 'herdr' | 'rex';
   /** The server's version, or null when it is not reachable. */
   ping(): Promise<{ version?: string; protocol?: number } | null>;
   /** The ref of a session's pane, or null when the session is gone. */
