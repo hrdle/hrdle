@@ -2,7 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, agentResumeCommand, type AgentProvider } from '../../../shared/types';
+import { AGENT_PROVIDER_IDS, type AgentProvider } from '../../../shared/types';
+import { rexBackend } from '../services/backend/rex';
 import { herdrSocketPath } from '../services/herdr-client';
 import { rexClient } from '../services/rex/rex-client';
 import { copySessionMetadata } from '../services/session-metadata';
@@ -66,9 +67,7 @@ export function planPane(p: HerdrSavedPane): PlannedPane {
   if (!agent) return { cwd: p.cwd };
   // Without its id an agent is started fresh rather than not at all: the pane
   // held one, and a shell where an agent was is the surprise.
-  // `command` skips the shell's aliases: `pi` is pnpm's in oh-my-zsh.
-  const cmd = id ? agentResumeCommand(agent, id) : AGENT_PROVIDERS[agent].command;
-  return { cwd: p.cwd, agent, agentSessionId: id, command: `command ${cmd}` };
+  return { cwd: p.cwd, agent, agentSessionId: id, command: rexBackend.agentCommand(agent, id) };
 }
 
 function planLayout(node: HerdrLayout, panes: Record<string, HerdrSavedPane>, out: PlannedPane[]): RexLayout {

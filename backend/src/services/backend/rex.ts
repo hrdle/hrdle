@@ -1,4 +1,4 @@
-import type { AgentProvider, TabInfo } from '../../../../shared/types';
+import { AGENT_PROVIDERS, agentResumeCommand, type AgentProvider, type TabInfo } from '../../../../shared/types';
 import { RexCallError, rexClient, type RexClient } from '../rex/rex-client';
 import {
   agentOfApp,
@@ -321,6 +321,15 @@ export class RexBackend implements TerminalBackend {
     } catch {
       return 'missing';
     }
+  }
+
+  agentCommand(agent: AgentProvider, sessionId?: string): string {
+    let cmd = sessionId ? agentResumeCommand(agent, sessionId) : AGENT_PROVIDERS[agent].command;
+    // Codex's shared daemon runs every pane's hooks, so none of them can tell
+    // which pane's conversation it is reporting (rex-integrations).
+    if (agent === 'codex') cmd = cmd.replace(/^codex\b/, 'codex --no-daemon');
+    // `command` skips the shell's aliases: `pi` is pnpm's in oh-my-zsh.
+    return `command ${cmd}`;
   }
 
   async createSession(name: string, cwd?: string, agentCommand?: string) {

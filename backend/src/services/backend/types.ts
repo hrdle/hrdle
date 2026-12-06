@@ -129,6 +129,8 @@ export interface TerminalBackend {
   /** A session id or a label that names exactly one session. */
   sessionExists(sessionId: string): Promise<boolean>;
   addressStatus(sessionId: string): Promise<'ok' | 'ambiguous' | 'missing'>;
+  /** The shell command that starts an agent, on its conversation when one is named. */
+  agentCommand(agent: AgentProvider, sessionId?: string): string;
   /** On Rex the agent is started with the session; herdr starts it separately. */
   createSession(name: string, cwd?: string, agentCommand?: string): Promise<{ sessionId: string; rootPaneId?: string }>;
   /** Returns the session's id, which a rename does not change. */

@@ -73,7 +73,7 @@ export function sessionIdInCommand(command: string[]): string | null {
       const m = /_([0-9a-f-]{36})$/.exec(value);
       if (m) value = m[1];
     }
-    return value.replace(/^session_/, '');
+    return value;
   }
   return null;
 }

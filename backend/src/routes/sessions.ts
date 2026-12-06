@@ -80,8 +80,7 @@ sessions.post('/', async (c) => {
     created = await backend.createSession(
       name,
       cwd,
-      // `command` skips the shell's aliases: `pi` is pnpm's in oh-my-zsh.
-      backend.kind === 'rex' && cwd ? `command ${AGENT_PROVIDERS[agent].command}` : undefined,
+      backend.kind === 'rex' && cwd ? backend.agentCommand(agent) : undefined,
     );
   } catch (_error) {
     return c.json({ error: 'Failed to create session' }, 500);
@@ -258,7 +257,7 @@ sessions.post('/:id/resume', async (c) => {
     const sessionId = parsed.success ? (parsed.data.sessionId ?? parsed.data.ccSessionId) : undefined;
     const requestedAgent = parsed.success ? parsed.data.agent : undefined;
     const agent: AgentProvider = requestedAgent ?? session.agent ?? DEFAULT_AGENT_PROVIDER;
-    const command = agentResumeCommand(agent, sessionId);
+    const command = backend.agentCommand(agent, sessionId);
 
     await sendTextToSession(id, command);
 

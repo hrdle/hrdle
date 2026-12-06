@@ -5,6 +5,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir, platform } from 'node:os';
+import { installRexIntegrations } from '../services/rex/rex-integrations';
+import { rexClient } from '../services/rex/rex-client';
 import { IDENTITY, PASSWORD_ENV, SERVICE } from '../../../shared/identity';
 import { t } from '../i18n';
 import { herdrBinaryPath } from '../services/herdr-client';
@@ -281,6 +283,18 @@ function provisionAgentIntegrations(herdrPath: string): AgentIntegration[] {
   return installed;
 }
 
+/**
+ * Where Rex is installed, the agents are made to say which conversation they
+ * hold (see rex-integrations). Nothing here acts outside a Rex pane.
+ */
+async function provisionRexIntegrations(): Promise<void> {
+  if (!Bun.which('rex') && !existsSync(join(homedir(), '.local', 'bin', 'rex'))) return;
+  const result = await installRexIntegrations();
+  for (const target of result.installed) console.log(t('setup.rexIntegrationConfigured', { target }));
+  for (const f of result.failed) console.error(t('setup.rexIntegrationFailed', { target: f.target, error: f.error }));
+  rexClient.close();
+}
+
 /** Tells Hermes to record which pane a session starts in (see hermes-pane-binding). */
 async function provisionHermesPaneEnv(): Promise<void> {
   const result = await applyHermesPaneEnv(Bun.which('hermes'));
@@ -408,6 +422,7 @@ export function envFileContent(password?: string): string {
 
 export async function setupService(port: number, password?: string): Promise<void> {
   await provisionHerdr();
+  await provisionRexIntegrations();
   if (platform() === 'darwin') {
     await setupLaunchd(port, password);
   } else {

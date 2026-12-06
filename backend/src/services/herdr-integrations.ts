@@ -14,6 +14,8 @@ import {
   readPassthrough,
 } from './hermes-passthrough';
 import { readFileSync } from 'node:fs';
+import { backend } from './backend';
+import { getRexIntegrationIssues, installRexIntegrations } from './rex/rex-integrations';
 
 export const HERMES_PANE_ENV_TARGET = 'hermes-pane-env';
 
@@ -99,6 +101,11 @@ let cached: { at: number; value: HerdrIntegrationIssue[] | undefined } | null = 
 /** Undefined when herdr could not be asked: say nothing rather than guess. */
 export async function getIntegrationIssues(): Promise<HerdrIntegrationIssue[] | undefined> {
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  if (backend.kind === 'rex') {
+    const value = await getRexIntegrationIssues().catch(() => undefined);
+    cached = { at: Date.now(), value };
+    return value;
+  }
   let value: HerdrIntegrationIssue[] | undefined;
   try {
     const proc = Bun.spawn([herdrBin(), 'integration', 'status'], {
@@ -129,6 +136,11 @@ export async function installIntegrationIssues(): Promise<{
   failed: { target: string; error: string }[];
 }> {
   cached = null;
+  if (backend.kind === 'rex') {
+    const result = await installRexIntegrations();
+    cached = null;
+    return result;
+  }
   const issues = (await getIntegrationIssues()) ?? [];
   const installed: string[] = [];
   const failed: { target: string; error: string }[] = [];

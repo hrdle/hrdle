@@ -1,0 +1,84 @@
+import { describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { HOOK_FILE, mergeInitLua, mergePluginList, mergeSessionStartHook, REX_TRUST_LUA, rexIntegrationTargets } from '../rex-integrations';
+
+describe('mergeSessionStartHook', () => {
+  test('adds the hook beside the other hooks', () => {
+    const before = JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'hrdle notify' }] }] } });
+    const out = JSON.parse(mergeSessionStartHook(before, `/d/${HOOK_FILE} codex`));
+    expect(out.hooks.Stop).toHaveLength(1);
+    expect(out.hooks.SessionStart).toEqual([{ hooks: [{ type: 'command', command: `/d/${HOOK_FILE} codex`, timeout: 10 }] }]);
+  });
+
+  test('replaces an earlier copy of the hook and keeps the others', () => {
+    const before = JSON.stringify({
+      hooks: {
+        SessionStart: [
+          { hooks: [{ type: 'command', command: 'other' }] },
+          { hooks: [{ type: 'command', command: `/old/${HOOK_FILE} codex` }] },
+        ],
+      },
+    });
+    const out = JSON.parse(mergeSessionStartHook(before, `/new/${HOOK_FILE} codex`));
+    expect(out.hooks.SessionStart.map((e: { hooks: Array<{ command: string }> }) => e.hooks[0].command)).toEqual([
+      'other',
+      `/new/${HOOK_FILE} codex`,
+    ]);
+  });
+
+  test('is unchanged when run twice', () => {
+    const once = mergeSessionStartHook(null, `/d/${HOOK_FILE} grok`);
+    expect(mergeSessionStartHook(once, `/d/${HOOK_FILE} grok`)).toBe(once);
+  });
+});
+
+describe('mergePluginList', () => {
+  test('adds the entry once', () => {
+    const once = mergePluginList('{"plugins": ["./herdr-opencode"]}', 'plugins', './x');
+    expect(JSON.parse(once).plugins).toEqual(['./herdr-opencode', './x']);
+    expect(mergePluginList(once, 'plugins', './x')).toBe(once);
+  });
+});
+
+describe('mergeInitLua', () => {
+  test('appends the block after what the person wrote', () => {
+    const out = mergeInitLua('rex.set("a", 1)\n');
+    expect(out.startsWith('rex.set("a", 1)\n\n-- hrdle: begin')).toBe(true);
+    expect(out).toContain(REX_TRUST_LUA);
+  });
+
+  test('rewrites the block in place', () => {
+    const old = 'top\n-- hrdle: begin (rewritten by hrdle)\nstale\n-- hrdle: end\nbottom\n';
+    const out = mergeInitLua(old);
+    expect(out).not.toContain('stale');
+    expect(out.startsWith('top\n-- hrdle: begin')).toBe(true);
+    expect(out.endsWith('-- hrdle: end\nbottom\n')).toBe(true);
+    expect(mergeInitLua(out)).toBe(out);
+  });
+});
+
+describe('rexIntegrationTargets', () => {
+  test('the hook targets plan the script and the hook file, then nothing once written', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
+    const data = path.join(home, 'data');
+    const codex = rexIntegrationTargets(home, data).find((t) => t.target === 'codex');
+    const plan = await codex?.plan();
+    expect(plan?.map((f) => f.file)).toEqual([path.join(data, HOOK_FILE), path.join(home, '.codex', 'hooks.json')]);
+    for (const f of plan ?? []) {
+      mkdirSync(path.dirname(f.file), { recursive: true });
+      writeFileSync(f.file, f.content);
+    }
+    expect(await codex?.plan()).toBeUndefined();
+    expect(readFileSync(path.join(home, '.codex', 'hooks.json'), 'utf8')).toContain(`${HOOK_FILE} codex`);
+  });
+
+  test('a hooks file that is not JSON is reported, not overwritten', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
+    mkdirSync(path.join(home, '.codex'));
+    writeFileSync(path.join(home, '.codex', 'hooks.json'), '{ nope');
+    const codex = rexIntegrationTargets(home, home).find((t) => t.target === 'codex');
+    await expect(codex?.plan()).rejects.toThrow('not JSON');
+  });
+});

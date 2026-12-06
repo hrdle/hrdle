@@ -276,7 +276,7 @@ sessionHistory.post('/history/resume', async (c) => {
     const workspaceId = (await backend.createSession(sessionName)).sessionId;
 
     // Change to project directory and run the agent's resume command
-    const command = `cd ${shellQuote(expandHome(projectPath))} && ${agentResumeCommand(agent, sessionId)}`;
+    const command = `cd ${shellQuote(expandHome(projectPath))} && ${backend.agentCommand(agent, sessionId)}`;
     try {
       await sendTextToSession(workspaceId, command);
     } catch {

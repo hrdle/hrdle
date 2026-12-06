@@ -9,6 +9,7 @@ import {
 import { HerdrService } from '../herdr';
 import { addAgentStatusListener } from '../herdr-agent-status';
 import type { AgentPane, TerminalBackend } from './types';
+import { AGENT_PROVIDERS, agentResumeCommand } from '../../../../shared/types';
 
 /** The one herdr service everything shares (its caches are per instance). */
 export const herdrService = new HerdrService();
@@ -56,6 +57,7 @@ export const herdrBackend: TerminalBackend = {
   invalidate: () => herdrService.invalidateCache(),
   sessionExists: (id) => herdrService.workspaceExists(id),
   addressStatus: (id) => herdrService.addressStatus(id),
+  agentCommand: (agent, sessionId) => (sessionId ? agentResumeCommand(agent, sessionId) : AGENT_PROVIDERS[agent].command),
   async createSession(name, cwd) {
     const { workspaceId, rootPaneId } = await herdrService.createWorkspaceWithRoot(name, cwd);
     return { sessionId: workspaceId, rootPaneId };
