@@ -635,6 +635,10 @@
     "openList": "Open the list"
   },
   "notices": {
+    "rexMove": {
+      "title": "Moving from herdr to Rex",
+      "body": "hrdle is getting ready to move its terminal layer from herdr to Rex. Once the move is done, hrdle will stop running on herdr.\nThe date and the steps will be announced here when they are set."
+    },
     "dismiss": "Dismiss"
   },
   "update": {

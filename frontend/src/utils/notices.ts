@@ -15,7 +15,7 @@ export interface Notice {
 	until: string;
 }
 
-export const NOTICES: Notice[] = [];
+export const NOTICES: Notice[] = [{ id: "rexMove", until: "2027-01-31" }];
 
 const DISMISSED_KEY = storageKey("notices-dismissed");
 
