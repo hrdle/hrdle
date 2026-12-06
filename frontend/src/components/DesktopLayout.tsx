@@ -983,8 +983,9 @@ export function DesktopLayout({
 
 	const handleFocusNavigation = useCallback(
 		(key: string) => {
-			const allPanes = getAllPaneIds(desktopState.root);
-			const currentIndex = allPanes.indexOf(desktopState.activePane);
+			const { root, activePane } = desktopStateRef.current;
+			const allPanes = getAllPaneIds(root);
+			const currentIndex = allPanes.indexOf(activePane);
 			if (currentIndex === -1) return;
 
 			let nextIndex = currentIndex;
@@ -994,12 +995,12 @@ export function DesktopLayout({
 				nextIndex = (currentIndex + 1) % allPanes.length;
 			}
 
-			setDesktopState((prev) => ({ ...prev, activePane: allPanes[nextIndex] }));
-			// Focus the terminal
-			const ref = terminalRefs.current.get(allPanes[nextIndex]);
-			ref?.focus();
+			// The same path as a click: moving only the keyboard's focus left the
+			// active block behind, and a split or close then acted on that one.
+			handleFocusPaneRef.current(allPanes[nextIndex]);
+			terminalRefs.current.get(allPanes[nextIndex])?.focus();
 		},
-		[desktopState.root, desktopState.activePane],
+		[],
 	);
 
 	// Keyboard shortcuts. Which chord means what is `matchDesktopShortcut`'s;
