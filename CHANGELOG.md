@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.287] - 2026-12-06
+
+### Changed
+- The daily automatic update no longer installs a release that starts a new
+  release line (0.4.0 after 0.3.x). Such a release needs something done first,
+  so it waits for `hrdle update` run by hand, and the dashboard says so with
+  the command to run. Releases within the same line still update on their own.
+
+### Fixed
+- In a peer's main chat, links to a space or a workspace open that peer's
+  space or workspace, not one on the server Hrdle is open on. The space card
+  under a link, and the spaces list beside a peer's main, are the peer's too.
+
 ## [0.3.286] - 2026-12-06
 
 ### Added
