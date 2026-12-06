@@ -20,8 +20,6 @@ import { atomicWriteFile, ensureDataDir } from '../utils/storage';
 
 /** Under the app's ~300s, so the answer we have is sent before it gives up. */
 export const ANSWER_WITHIN_MS = 280_000;
-/** About what the lens shows of one answer. */
-export const ANSWER_MAX_CHARS = 450;
 const POLL_MS = 1500;
 /** The same words again inside this window are the same request. */
 const DEDUPE_MS = 30_000;

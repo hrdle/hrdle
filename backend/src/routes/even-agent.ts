@@ -10,7 +10,6 @@ import { EVEN_AI_MARKER } from '../../../shared/types';
 import { bodyLimit } from 'hono/body-limit';
 import { isAgentBlocked } from '../services/backend/types';
 import {
-  ANSWER_MAX_CHARS,
   type AskOutcome,
   askMain,
   createDeduper,
@@ -20,7 +19,7 @@ import {
   latestUtterance,
   tokenMatches,
 } from '../services/even-agent';
-import { claudeLastReply } from '../services/main-reply';
+import { claudeLastReply, replyPlainText } from '../services/main-reply';
 import { loadMainSettings, mainAvailable } from '../services/main-settings';
 import { buildSessionsList } from '../services/session-list';
 import { backend } from '../services/backend';
@@ -126,7 +125,7 @@ async function handle(c: import('hono').Context) {
           throw error;
         }
       },
-      lastReply: (id) => claudeLastReply(id, undefined, ANSWER_MAX_CHARS),
+      lastReply: (id) => claudeLastReply(id, undefined, replyPlainText),
       now: Date.now,
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     }, undefined, signal)).catch((error) => {

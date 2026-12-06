@@ -33,16 +33,44 @@ interface Entry {
  * look at in the chat, not words for a preview, so a fenced block goes whole.
  */
 export function replyPreview(markdown: string, maxChars: number = MAX_CHARS): string {
-  const plain = withoutFences(markdown)
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
-    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/(`+)\s*([\s\S]*?)\s*\1(?!`)/g, '$2')
+  const plain = inlinePlain(withoutFences(markdown))
     .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+\.\s+)/gm, '')
-    .replace(/(\*\*|__|\*|_)(\S[^*_]*?)\1/g, '$2')
     .replace(/\|/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   return plain.length > maxChars ? `${plain.slice(0, maxChars - 1)}…` : plain;
+}
+
+/**
+ * Markdown as plain text that keeps its lines, for a reader that shows text
+ * as it is (Even AI on the glasses). A numbered list is still a list there, so
+ * its numbers stay; only the syntax that has no meaning outside a renderer
+ * goes.
+ */
+export function replyPlainText(markdown: string): string {
+  return withoutFences(markdown)
+    .split('\n')
+    .filter((line) => !/^\s*(\|?\s*:?-{3,}:?\s*)+\|?\s*$/.test(line) && !/^\s{0,3}([-*_])(\s*\1){2,}\s*$/.test(line))
+    .map((line) => {
+      const plain = inlinePlain(line)
+        .replace(/^\s{0,3}(#{1,6}\s+|>\s?)/, '')
+        .replace(/^(\s*)[*+]\s+/, '$1- ')
+        .replace(/[ \t]+/g, ' ')
+        .trimEnd();
+      const row = /^\s*\|(.*)\|$/.exec(plain)?.[1];
+      return row === undefined ? plain : row.split('|').map((cell) => cell.trim()).join('  ');
+    })
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function inlinePlain(text: string): string {
+  return text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/(`+)\s*([\s\S]*?)\s*\1(?!`)/g, '$2')
+    .replace(/(\*\*|__|\*|_)(\S[^*_]*?)\1/g, '$2');
 }
 
 /**
@@ -76,7 +104,7 @@ function textOf(content: unknown): string {
 export async function claudeLastReply(
   sessionId: string,
   projectsDir?: string,
-  maxChars?: number,
+  format: (markdown: string) => string = replyPreview,
 ): Promise<MainReply | undefined> {
   const path = await locateSessionFile(sessionId, projectsDir);
   if (!path) return undefined;
@@ -91,7 +119,7 @@ export async function claudeLastReply(
       continue;
     }
     if (entry.type !== 'assistant') continue;
-    const text = replyPreview(textOf(entry.message?.content), maxChars);
+    const text = format(textOf(entry.message?.content));
     if (text) return { text, at: entry.timestamp };
   }
   return undefined;
