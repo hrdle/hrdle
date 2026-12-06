@@ -29,7 +29,7 @@ import { toHomeShortPath } from "../utils/path";
 import { ChatView } from "./chat/ChatView";
 import { SessionActionBar } from "./SessionActionBar";
 import { useSpacesAvailable } from "../hooks/useMainSettings";
-import { requestOpenSpaces } from "../utils/spaces";
+import { remotePeerId, requestOpenSpaces } from "../utils/spaces";
 import { SpacesMenu } from "./spaces/SpacesOverlay";
 import { useMarkMainChat } from "../utils/main-chat-presence";
 import type { ControlModeConfig } from "./Terminal";
@@ -443,7 +443,9 @@ function TerminalPane({
 		return () => onChatOpenChange?.(paneId, false);
 	}, [onChatOpenChange, paneId]);
 
-	const spacesAvailable = useSpacesAvailable();
+	// A peer's main is marked by the peer, which only does so with it switched on.
+	const spacesPeerId = remotePeerId(sessionTarget?.peerId);
+	const spacesAvailable = useSpacesAvailable() || !!spacesPeerId;
 	// Beside the main's chat on a wider screen the spaces stay open until put
 	// away, and stay put away until opened: a choice, remembered per browser.
 	const [spacesPanelOpen, setSpacesPanelOpen] = useState(() => {
@@ -536,7 +538,7 @@ function TerminalPane({
 						<button
 							type="button"
 							data-onboarding="spaces"
-							onClick={() => requestOpenSpaces()}
+							onClick={() => requestOpenSpaces(undefined, spacesPeerId)}
 							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
 							aria-label={t("spaces.openMenu")}
 							title={t("spaces.openMenu")}
@@ -787,7 +789,7 @@ function TerminalPane({
 							aria-label={t("spaces.title")}
 							className="w-80 lg:w-96 shrink-0 flex flex-col border-r border-th-border bg-th-bg"
 						>
-							<SpacesMenu onClose={() => setSpacesPanel(false)} closeIcon="collapse" />
+							<SpacesMenu peerId={spacesPeerId} onClose={() => setSpacesPanel(false)} closeIcon="collapse" />
 						</nav>
 					)}
 					<div className="relative min-w-0 flex-1" data-onboarding={isMain ? "main-chat" : undefined}>

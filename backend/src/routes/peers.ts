@@ -584,24 +584,25 @@ function normalizePeerBaseUrl(u: string): string {
   return u.replace(/\/+$/, '');
 }
 
-async function proxyPeerFiles(c: Context): Promise<Response> {
+/**
+ * `/api/peers/:peerId/<area>/<rest>?<query>` to the peer's `/api/<area>/<rest>?<query>`,
+ * with the peer's token. `area` is the first path segment after the peer id.
+ */
+async function proxyPeerApi(c: Context): Promise<Response> {
   const peerId = c.req.param('peerId');
   const peer = (await listPeers()).find(p => p.id === peerId);
   if (!peer) return c.json({ error: 'Peer not found' }, 404);
   if (peer.url === SELF_PEER_URL) {
-    return c.json({ error: 'Use /api/files/* for local peer' }, 400);
+    return c.json({ error: 'Use /api/* for local peer' }, 400);
   }
   if (!isSafePeerUrl(peer.url)) {
     return c.json({ error: 'Unsafe peer URL' }, 400);
   }
 
-  // /api/peers/:peerId/files/<rest>?<query>  →  peer's /api/files/<rest>?<query>
   const incoming = new URL(c.req.url);
-  const prefix = `/api/peers/${peerId}/files`;
-  const subpath = incoming.pathname.startsWith(prefix)
-    ? incoming.pathname.slice(prefix.length)
-    : '';
-  const targetPath = `/api/files${subpath}${incoming.search}`;
+  const prefix = `/api/peers/${peerId}/`;
+  if (!incoming.pathname.startsWith(prefix)) return c.json({ error: 'Not found' }, 404);
+  const targetPath = `/api/${incoming.pathname.slice(prefix.length)}${incoming.search}`;
 
   const headers = new Headers();
   if (peer.wsToken) headers.set('Authorization', `Bearer ${peer.wsToken}`);
@@ -640,16 +641,22 @@ async function proxyPeerFiles(c: Context): Promise<Response> {
   return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
 }
 
-peers.all('/:peerId/files/list', proxyPeerFiles);
-peers.all('/:peerId/files/read', proxyPeerFiles);
-peers.all('/:peerId/files/raw', proxyPeerFiles);
-peers.all('/:peerId/files/download', proxyPeerFiles);
-peers.all('/:peerId/files/upload', proxyPeerFiles);
-peers.all('/:peerId/files/write', proxyPeerFiles);
-peers.all('/:peerId/files/rename', proxyPeerFiles);
-peers.all('/:peerId/files/delete', proxyPeerFiles);
-peers.all('/:peerId/files/language', proxyPeerFiles);
-peers.all('/:peerId/files/changes/:dir', proxyPeerFiles);
-peers.all('/:peerId/files/git-changes/:dir', proxyPeerFiles);
-peers.all('/:peerId/files/git-diff/:dir', proxyPeerFiles);
-peers.all('/:peerId/files/images/:filename', proxyPeerFiles);
+peers.all('/:peerId/files/list', proxyPeerApi);
+peers.all('/:peerId/files/read', proxyPeerApi);
+peers.all('/:peerId/files/raw', proxyPeerApi);
+peers.all('/:peerId/files/download', proxyPeerApi);
+peers.all('/:peerId/files/upload', proxyPeerApi);
+peers.all('/:peerId/files/write', proxyPeerApi);
+peers.all('/:peerId/files/rename', proxyPeerApi);
+peers.all('/:peerId/files/delete', proxyPeerApi);
+peers.all('/:peerId/files/language', proxyPeerApi);
+peers.all('/:peerId/files/changes/:dir', proxyPeerApi);
+peers.all('/:peerId/files/git-changes/:dir', proxyPeerApi);
+peers.all('/:peerId/files/git-diff/:dir', proxyPeerApi);
+peers.all('/:peerId/files/images/:filename', proxyPeerApi);
+
+// A peer's main and its spaces: the list, its pictures, and the URL a space is
+// framed from, which is the peer's own spaces port.
+peers.get('/:peerId/main', proxyPeerApi);
+peers.all('/:peerId/main/spaces', proxyPeerApi);
+peers.all('/:peerId/main/spaces/*', proxyPeerApi);

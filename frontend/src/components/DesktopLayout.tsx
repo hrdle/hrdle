@@ -1326,7 +1326,7 @@ export function DesktopLayout({
 		const pane = findPaneById(desktopState.root, paneId);
 		if (pane?.type !== "terminal" || !pane.sessionKey) return;
 		const target = parseSessionKey(pane.sessionKey);
-		if (target.id !== pendingMainInsert.workspaceId || !samePeerId(target.peerId, null)) return;
+		if (target.id !== pendingMainInsert.workspaceId || !samePeerId(target.peerId, pendingMainInsert.peerId)) return;
 		if (!chatOpenPanes.has(paneId)) {
 			requestPaneChat(paneId, true);
 			return;

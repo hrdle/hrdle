@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { spaceLinksIn, spaceNameFromUrl } from "../spaces";
+import { spaceLinksIn, spaceNameFromUrl, spaceScreenshotPath, spacesApiPath } from "../spaces";
 
 const ORIGIN = "https://host.ts.net:5924";
 
@@ -23,5 +23,18 @@ describe("spaceLinksIn", () => {
 		const reply =
 			"[Reflex](/spaces/reflex/) is ready; [water](/spaces/water/) too. See [Reflex](/spaces/reflex/api/best) and [a workspace](/?workspace=w1) or [elsewhere](https://example.com/spaces/x/).";
 		expect(spaceLinksIn(reply, ORIGIN)).toEqual(["reflex", "water"]);
+	});
+});
+
+describe("spacesApiPath", () => {
+	test("this server's own spaces, or a peer's through this server", () => {
+		expect(spacesApiPath()).toBe("/api/main/spaces");
+		expect(spacesApiPath("local")).toBe("/api/main/spaces");
+		expect(spacesApiPath("p_mac")).toBe("/api/peers/p_mac/main/spaces");
+	});
+
+	test("a peer's picture is the peer's", () => {
+		expect(spaceScreenshotPath("habits", "t1", "p_mac")).toBe("/api/peers/p_mac/main/spaces/habits/screenshot?v=t1");
+		expect(spaceScreenshotPath("habits", "t1")).toBe("/api/main/spaces/habits/screenshot?v=t1");
 	});
 });

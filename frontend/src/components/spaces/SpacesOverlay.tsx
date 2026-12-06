@@ -17,13 +17,27 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { SpaceSummary, SpacesResponse } from "../../../../shared/types";
+import type { MainSettingsResponse, SpaceSummary, SpacesResponse } from "../../../../shared/types";
 import { refreshMainSettings, useMainSettings } from "../../hooks/useMainSettings";
 import { API_BASE, authFetch } from "../../services/api";
 import { formatRelativeTime } from "../../utils/format";
 import { createLayerHistory, type LayerHistory } from "../../utils/layer-history";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
-import { OPEN_SPACES_EVENT, type OpenSpacesDetail, requestOpenSpaces } from "../../utils/spaces";
+import {
+	mainApiPath,
+	OPEN_SPACES_EVENT,
+	type OpenSpacesDetail,
+	remotePeerId,
+	requestOpenSpaces,
+	spacesApiPath,
+} from "../../utils/spaces";
+
+/** A space and the server it is on: a peer's main has spaces of its own. */
+interface SpaceRef {
+	name: string;
+	title: string;
+	peerId?: string;
+}
 
 /**
  * A space's own permissions inside the app. Without `allow-same-origin` the
@@ -35,7 +49,11 @@ import { OPEN_SPACES_EVENT, type OpenSpacesDetail, requestOpenSpaces } from "../
 const FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads";
 
 /** Where to frame a space. Asked for on every open: the URL may hold a ticket that is good once. */
-function useSpaceUrl(name: string, nonce: number): { url: string | null; page: string | null; failed: boolean } {
+function useSpaceUrl(
+	name: string,
+	peerId: string | undefined,
+	nonce: number,
+): { url: string | null; page: string | null; failed: boolean } {
 	const [state, setState] = useState<{ url: string | null; page: string | null; failed: boolean }>({
 		url: null,
 		page: null,
@@ -45,34 +63,41 @@ function useSpaceUrl(name: string, nonce: number): { url: string | null; page: s
 	useEffect(() => {
 		let cancelled = false;
 		setState((s) => ({ ...s, url: null, failed: false }));
-		authFetch(`${API_BASE}/api/main/spaces/${encodeURIComponent(name)}/open`)
+		authFetch(`${API_BASE}${spacesApiPath(peerId)}/${encodeURIComponent(name)}/open`)
 			.then((res) => (res.ok ? (res.json() as Promise<{ url: string; page: string }>) : Promise.reject(res.status)))
 			.then((r) => !cancelled && setState({ url: r.url, page: r.page, failed: false }))
 			.catch(() => !cancelled && setState({ url: null, page: null, failed: true }));
 		return () => {
 			cancelled = true;
 		};
-	}, [name, nonce]);
+	}, [name, peerId, nonce]);
 	return state;
 }
 
 const iconButton =
 	"inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-th-text-muted transition-colors hover:bg-th-tint/[0.06] hover:text-th-text-soft";
 
-function useSpaces(open: boolean) {
+function useSpaces(open: boolean, peerId: string | undefined) {
 	const [data, setData] = useState<SpacesResponse | null>(null);
 	const [failed, setFailed] = useState(false);
 
 	const call = useCallback(async (path: string, init?: RequestInit) => {
 		try {
-			const res = await authFetch(`${API_BASE}/api/main/spaces${path}`, init);
+			const res = await authFetch(`${API_BASE}${spacesApiPath(peerId)}${path}`, init);
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
 			setData((await res.json()) as SpacesResponse);
 			setFailed(false);
 		} catch {
 			setFailed(true);
 		}
-	}, []);
+	}, [peerId]);
+
+	// Another server's list is not this one's, even for a moment.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: peerId is what changed.
+	useEffect(() => {
+		setData(null);
+		setFailed(false);
+	}, [peerId]);
 
 	const reload = useCallback(() => call(""), [call]);
 
@@ -115,11 +140,13 @@ function useSpaces(open: boolean) {
 
 function SpaceRow({
 	space,
+	peerId,
 	sortable,
 	onOpen,
 	onMenu,
 }: {
 	space: SpaceSummary;
+	peerId?: string;
 	sortable: boolean;
 	onOpen: (name: string) => void;
 	onMenu: (space: SpaceSummary) => void;
@@ -160,6 +187,7 @@ function SpaceRow({
 				{space.screenshotAt && (
 					<SpaceThumbnail
 						space={space}
+						peerId={peerId}
 						className="h-14 w-10 shrink-0 rounded-md border border-th-border object-cover object-top"
 					/>
 				)}
@@ -274,6 +302,7 @@ function SpaceMenu({
 
 function SpaceList({
 	data,
+	peerId,
 	failed,
 	onOpen,
 	onClose,
@@ -282,6 +311,7 @@ function SpaceList({
 	onMenu,
 }: {
 	data: SpacesResponse | null;
+	peerId?: string;
 	failed: boolean;
 	onOpen: (name: string) => void;
 	onClose?: () => void;
@@ -335,6 +365,7 @@ function SpaceList({
 										<SpaceRow
 											key={space.name}
 											space={space}
+											peerId={peerId}
 											sortable={spaces.length > 1}
 											onOpen={onOpen}
 											onMenu={(s) => onMenu(s, false)}
@@ -361,6 +392,7 @@ function SpaceList({
 										<SpaceRow
 											key={space.name}
 											space={space}
+											peerId={peerId}
 											sortable={false}
 											onOpen={onOpen}
 											onMenu={(s) => onMenu(s, true)}
@@ -381,13 +413,13 @@ function SpaceView({
 	onBack,
 	onFix,
 }: {
-	space: { name: string; title: string };
+	space: SpaceRef;
 	onBack: () => void;
 	onFix?: () => void;
 }) {
 	const { t } = useTranslation();
 	const [nonce, setNonce] = useState(0);
-	const { url, page, failed } = useSpaceUrl(space.name, nonce);
+	const { url, page, failed } = useSpaceUrl(space.name, space.peerId, nonce);
 	// An iframe's `color-scheme` is what `prefers-color-scheme` answers inside it,
 	// so a space follows the app's theme rather than the device's.
 	const scheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
@@ -446,22 +478,50 @@ function SpaceView({
 	);
 }
 
-function useAskToFix(onBefore?: () => void) {
+/** The workspace of a peer's main, when it has one switched on. */
+async function fetchPeerMainId(peerId: string): Promise<string | undefined> {
+	try {
+		const res = await authFetch(`${API_BASE}${mainApiPath(peerId)}`);
+		if (!res.ok) return undefined;
+		const settings = (await res.json()) as MainSettingsResponse;
+		return settings.available && settings.enabled ? settings.workspaceId : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** Asking the main to fix a space: the main of the server the space is on. */
+function useAskToFix(peerId: string | undefined, onBefore?: () => void) {
 	const { t } = useTranslation();
 	const { settings } = useMainSettings();
-	const mainId = settings?.available && settings.enabled ? settings.workspaceId : undefined;
+	const localId = settings?.available && settings.enabled ? settings.workspaceId : undefined;
+	const [peerMainId, setPeerMainId] = useState<string | undefined>(undefined);
+	useEffect(() => {
+		setPeerMainId(undefined);
+		if (!peerId) return;
+		let live = true;
+		void fetchPeerMainId(peerId).then((id) => live && setPeerMainId(id));
+		return () => {
+			live = false;
+		};
+	}, [peerId]);
 	const ask = useCallback(
 		async (space: { name: string; title: string }) => {
-			const fresh = await refreshMainSettings();
-			const id = fresh?.available && fresh.enabled ? fresh.workspaceId : undefined;
+			let id: string | undefined;
+			if (peerId) {
+				id = await fetchPeerMainId(peerId);
+			} else {
+				const fresh = await refreshMainSettings();
+				id = fresh?.available && fresh.enabled ? fresh.workspaceId : undefined;
+			}
 			if (!id) return;
 			onBefore?.();
-			requestOpenMain(id);
-			requestMainChatInsert(id, t("spaces.fixPrompt", { title: space.title, name: space.name }));
+			requestOpenMain(id, peerId);
+			requestMainChatInsert(id, t("spaces.fixPrompt", { title: space.title, name: space.name }), peerId);
 		},
-		[onBefore, t],
+		[onBefore, peerId, t],
 	);
-	return mainId ? ask : undefined;
+	return (peerId ? peerMainId : localId) ? ask : undefined;
 }
 
 /**
@@ -469,14 +529,24 @@ function useAskToFix(onBefore?: () => void) {
  * menu. The phone shows it as a side menu over the chat, a wider screen keeps
  * it open beside the main's chat; both open a space through the overlay.
  */
-export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; closeIcon?: "close" | "collapse" }) {
+export function SpacesMenu({
+	peerId: peerIdProp,
+	onClose,
+	closeIcon,
+}: {
+	/** The peer whose main this is; unset is this server. */
+	peerId?: string;
+	onClose?: () => void;
+	closeIcon?: "close" | "collapse";
+}) {
+	const peerId = remotePeerId(peerIdProp);
 	const [menu, setMenu] = useState<{ space: SpaceSummary; hidden: boolean } | null>(null);
-	const { data, failed, reload, reorder, setHidden, remove } = useSpaces(true);
+	const { data, failed, reload, reorder, setHidden, remove } = useSpaces(true, peerId);
 	const closeAll = useCallback(() => {
 		setMenu(null);
 		onClose?.();
 	}, [onClose]);
-	const askToFix = useAskToFix(closeAll);
+	const askToFix = useAskToFix(peerId, closeAll);
 
 	// The list is read when it opens; a space the main has just made, or one
 	// put back from past spaces elsewhere, shows on the next look.
@@ -490,8 +560,9 @@ export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; close
 		<>
 			<SpaceList
 				data={data}
+				peerId={peerId}
 				failed={failed}
-				onOpen={(name) => requestOpenSpaces(name)}
+				onOpen={(name) => requestOpenSpaces(name, peerId)}
 				onClose={onClose}
 				closeIcon={closeIcon}
 				onReorder={(names) => void reorder(names)}
@@ -526,19 +597,22 @@ export function SpacesMenu({ onClose, closeIcon }: { onClose?: () => void; close
  */
 export function SpacesOverlay() {
 	const { t } = useTranslation();
-	const [drawer, setDrawer] = useState(false);
-	const [current, setCurrent] = useState<{ name: string; title: string } | null>(null);
+	// The drawer holds the peer it lists, `null` when closed and `{}` for this server.
+	const [drawerOf, setDrawerOf] = useState<{ peerId?: string } | null>(null);
+	const drawer = drawerOf !== null;
+	const [current, setCurrent] = useState<SpaceRef | null>(null);
 	const close = useCallback(() => {
-		setDrawer(false);
+		setDrawerOf(null);
 		setCurrent(null);
 	}, []);
-	const askToFix = useAskToFix(close);
+	const askToFix = useAskToFix(current?.peerId, close);
 
 	useEffect(() => {
 		const onOpen = (e: Event) => {
-			const name = (e as CustomEvent<OpenSpacesDetail>).detail?.name;
-			if (name) setCurrent({ name, title: name });
-			else setDrawer(true);
+			const detail = (e as CustomEvent<OpenSpacesDetail>).detail;
+			const peerId = remotePeerId(detail?.peerId);
+			if (detail?.name) setCurrent({ name: detail.name, title: detail.name, peerId });
+			else setDrawerOf({ peerId });
 		};
 		window.addEventListener(OPEN_SPACES_EVENT, onOpen);
 		return () => window.removeEventListener(OPEN_SPACES_EVENT, onOpen);
@@ -548,11 +622,14 @@ export function SpacesOverlay() {
 	useEffect(() => {
 		if (!current || current.title !== current.name) return;
 		let live = true;
-		authFetch(`${API_BASE}/api/main/spaces`)
+		authFetch(`${API_BASE}${spacesApiPath(current.peerId)}`)
 			.then((res) => (res.ok ? (res.json() as Promise<SpacesResponse>) : null))
 			.then((data) => {
 				const found = data && [...data.spaces, ...data.hidden].find((s) => s.name === current.name);
-				if (live && found) setCurrent((cur) => (cur?.name === found.name ? { name: found.name, title: found.title } : cur));
+				if (live && found)
+					setCurrent((cur) =>
+						cur?.name === found.name && cur.peerId === current.peerId ? { ...cur, title: found.title } : cur,
+					);
 			})
 			.catch(() => {});
 		return () => {
@@ -579,7 +656,7 @@ export function SpacesOverlay() {
 			if (!layersRef.current?.pop()) return;
 			e.stopImmediatePropagation();
 			if (openRef.current.current) setCurrent(null);
-			else setDrawer(false);
+			else setDrawerOf(null);
 		};
 		window.addEventListener("popstate", onPop, true);
 		return () => window.removeEventListener("popstate", onPop, true);
@@ -592,7 +669,7 @@ export function SpacesOverlay() {
 			e.preventDefault();
 			e.stopPropagation();
 			if (current) setCurrent(null);
-			else setDrawer(false);
+			else setDrawerOf(null);
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
@@ -615,7 +692,7 @@ export function SpacesOverlay() {
 					{/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the backdrop is a pointer target; Escape closes from the keyboard */}
 					<div className="absolute inset-0 bg-[var(--color-overlay)] animate-backdrop-in" onClick={close} />
 					<div className="absolute inset-y-0 left-0 flex w-[85vw] max-w-sm flex-col border-r border-th-border bg-th-bg shadow-2xl animate-drawer-in">
-						<SpacesMenu onClose={close} />
+						<SpacesMenu peerId={drawerOf?.peerId} onClose={close} />
 					</div>
 				</>
 			)}
