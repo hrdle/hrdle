@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.289] - 2026-12-06
+
+### Fixed
+- Resuming a conversation from the history opens it once, however many times
+  the request arrives. Taps queued while a phone was asleep used to open the
+  same conversation in two or three workspaces.
+- The chat view and the history show conversations from recent Codex
+  versions again. They had been empty since Codex changed how it writes a
+  conversation down.
+
 ## [0.3.288] - 2026-12-06
 
 ### Changed
