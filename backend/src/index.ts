@@ -325,7 +325,11 @@ if (whichResult.exitCode !== 0) {
 
 const pong = await backend.ping();
 if (!pong) {
-  console.error('error: the Rex server is not reachable. Install it with `rex server install`.');
+  console.error(
+    process.platform === 'darwin'
+      ? 'error: the Rex server is not reachable. Install the Rex app (https://www.superlogical.com/rex/download) and open it once.'
+      : 'error: the Rex server is not reachable. Install Rex, then run `rex server install`.',
+  );
   process.exit(1);
 }
 console.log(`rex ${pong.version ?? '?'} (api ${pong.protocol ?? '?'})`);

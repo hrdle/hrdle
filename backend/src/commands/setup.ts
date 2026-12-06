@@ -5,6 +5,7 @@ import { mkdir, writeFile, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir, platform } from 'node:os';
 import { installRexIntegrations } from '../services/rex/rex-integrations';
+import { rexBackend } from '../services/backend/rex';
 import { rexClient } from '../services/rex/rex-client';
 import { IDENTITY, PASSWORD_ENV, SERVICE } from '../../../shared/identity';
 import { t } from '../i18n';
@@ -166,7 +167,11 @@ export function buildLaunchdUpdatePlist(execPath: string): string {
  * hold (see rex-integrations). Nothing here acts outside a Rex pane.
  */
 async function provisionRexIntegrations(): Promise<void> {
-  if (!Bun.which('rex') && !existsSync(join(homedir(), '.local', 'bin', 'rex'))) return;
+  // The server, not the CLI: the Mac app keeps its CLI off PATH.
+  if (!(await rexBackend.ping())) {
+    rexClient.close();
+    return;
+  }
   const result = await installRexIntegrations();
   for (const target of result.installed) console.log(t('setup.rexIntegrationConfigured', { target }));
   for (const f of result.failed) console.error(t('setup.rexIntegrationFailed', { target: f.target, error: f.error }));
