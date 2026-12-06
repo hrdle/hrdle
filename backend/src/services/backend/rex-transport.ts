@@ -9,7 +9,7 @@ import type {
   TransportPane,
   TransportWorkspace,
 } from './transport-types';
-import { rexClient, rexSocketPath } from '../rex/rex-client';
+import { rexClient, rexWebSocket } from '../rex/rex-client';
 import { paneRefOf, splitPaneRef } from '../rex/rex-ids';
 import { currentStatus, rexBackend, type ProcessInfo, type SessionView, type ViewLayout, windowBlocks } from './rex';
 
@@ -112,7 +112,7 @@ class RexPaneStream implements PaneStream {
         subprotocol: 'rex.data.terminal.v1',
       });
       if (this.exited) return;
-      const ws = new WebSocket(`ws+unix://${rexSocketPath()}:/api/data`, ['rex.data.terminal.v1']);
+      const ws = rexWebSocket('/api/data', ['rex.data.terminal.v1']);
       this.ws = ws;
       let seq = 0;
       ws.on('open', () => ws.send(Buffer.concat([Buffer.from([1]), Buffer.from(tk.ticket, 'base64url')])));

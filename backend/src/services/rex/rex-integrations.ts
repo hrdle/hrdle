@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { IDENTITY } from '../../../../shared/identity';
 import type { AgentIntegrationIssue } from '../../../../shared/types';
-import { getAgentAvailability } from '../agent-availability';
+import { agentCommandPath, getAgentAvailability } from '../agent-availability';
 import { atomicWriteFile, getDataDir } from '../../utils/storage';
 import { rexClient } from './rex-client';
 
@@ -108,17 +108,6 @@ function watch(shown) {
   return () => clearInterval(timer);
 }
 
-// OpenCode 1.x
-async function tui(api) {
-  if (!process.env.OSC7577_TOKEN) return;
-  const stop = watch(() => {
-    const r = api.route.current;
-    return r?.name === "session" ? rootOf(r.params?.sessionID, (id) => api.state.session.get(id)) : undefined;
-  });
-  api.lifecycle.onDispose(stop);
-}
-
-// OpenCode 2.x
 function setup(api) {
   if (!process.env.OSC7577_TOKEN) return;
   return watch(() => {
@@ -127,7 +116,7 @@ function setup(api) {
   });
 }
 
-export default { id: "hrdle.rex-resume", setup, tui };
+export default { id: "hrdle.rex-resume", setup };
 `;
 
 const OPENCODE_DIR = 'hrdle-rex-resume';
@@ -170,7 +159,7 @@ export function mergeSessionStartHook(content: string | null, command: string): 
 }
 
 /** `entry` added to the list under `key` of an OpenCode config, once. */
-export function mergePluginList(content: string | null, key: 'plugin' | 'plugins', entry: string): string {
+export function mergePluginList(content: string | null, key: 'plugins', entry: string): string {
   const parsed: Record<string, unknown> = content?.trim() ? JSON.parse(content) : {};
   const list = Array.isArray(parsed[key]) ? (parsed[key] as unknown[]) : [];
   if (!list.includes(entry)) parsed[key] = [...list, entry];
@@ -208,7 +197,10 @@ async function changed(files: Array<{ file: string; content: string; mode?: numb
 
 async function opencodeMajor(): Promise<number | null> {
   try {
-    const proc = Bun.spawn(['opencode', '--version'], { stdout: 'pipe', stderr: 'ignore' });
+    // The service's PATH is shorter than a pane's.
+    const bin = await agentCommandPath('opencode');
+    if (!bin) return null;
+    const proc = Bun.spawn([bin, '--version'], { stdout: 'pipe', stderr: 'ignore' });
     const out = await new Response(proc.stdout).text();
     const m = /(\d+)\.\d+\.\d+/.exec(out);
     return m ? Number(m[1]) : null;
@@ -239,26 +231,16 @@ export function rexIntegrationTargets(home = homedir(), dataDir = getDataDir()):
       agent: 'opencode',
       plan: async () => {
         const files = [{ file: path.join(opencodeDir, OPENCODE_DIR, 'tui.js'), content: OPENCODE_PLUGIN }];
+        // 1.x reports no state to Rex, so on Rex it is not an agent at all.
+        const major = await opencodeMajor();
+        if (major === null) throw new Error('could not read the OpenCode version');
+        if (major < 2) throw new Error(`OpenCode ${major}.x reports nothing to Rex; update OpenCode to 2 or later`);
         // 2.x reads its TUI plugins from cli.json and creates that file on its
         // first start, from 1.x's tui.json; one made here first would skip that.
-        if ((await opencodeMajor()) === 2) {
-          const cli = path.join(opencodeDir, 'cli.json');
-          const current = await read(cli);
-          if (current === null) throw new Error('start OpenCode once, then try again');
-          files.push({ file: cli, content: mergePluginList(current, 'plugins', `./${OPENCODE_DIR}`) });
-        } else {
-          let tui = path.join(opencodeDir, 'tui.jsonc');
-          let current = await read(tui);
-          if (current === null) {
-            tui = path.join(opencodeDir, 'tui.json');
-            current = await read(tui);
-          }
-          try {
-            files.push({ file: tui, content: mergePluginList(current, 'plugin', `./${OPENCODE_DIR}/tui.js`) });
-          } catch {
-            throw new Error(`${tui} has comments or is not JSON; add "./${OPENCODE_DIR}/tui.js" to its "plugin" list`);
-          }
-        }
+        const cli = path.join(opencodeDir, 'cli.json');
+        const current = await read(cli);
+        if (current === null) throw new Error('start OpenCode once, then try again');
+        files.push({ file: cli, content: mergePluginList(current, 'plugins', `./${OPENCODE_DIR}`) });
         return changed(files);
       },
     },

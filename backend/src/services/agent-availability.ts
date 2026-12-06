@@ -16,8 +16,17 @@ const CACHE_MS = 30_000;
  * different, shorter one, and searching it reports agents missing that start
  * fine in a pane.
  */
+/**
+ * launchd sets no SHELL, and on macOS Bun's userInfo() answers the shell as
+ * the word `unknown`; zsh is what a Mac account has unless it was changed.
+ */
+export function loginShell(user: string | null | undefined = userInfo().shell, platform: NodeJS.Platform = process.platform): string {
+  if (user && user !== 'unknown') return user;
+  return platform === 'darwin' ? '/bin/zsh' : '/bin/sh';
+}
+
 async function paneShellPath(): Promise<string | null> {
-  const shell = process.env.SHELL || userInfo().shell || '/bin/sh';
+  const shell = process.env.SHELL || loginShell();
   const proc = Bun.spawn([shell, '-lic', `printf '\\n${PATH_MARKER}%s\\n' "$PATH"`], {
     stdin: 'ignore',
     stdout: 'pipe',

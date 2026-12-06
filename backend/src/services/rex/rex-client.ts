@@ -1,4 +1,6 @@
+import { homedir } from 'node:os';
 import path from 'node:path';
+import { connect } from 'node:net';
 import WebSocket from 'ws';
 
 /**
@@ -39,10 +41,27 @@ export interface RexEvent {
   payload: Record<string, unknown>;
 }
 
-export function rexSocketPath(): string {
-  if (process.env.REX_SOCKET) return process.env.REX_SOCKET;
-  const runtime = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`;
+export function rexSocketPath(
+  env: Record<string, string | undefined> = process.env,
+  platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
+): string {
+  if (env.REX_SOCKET) return env.REX_SOCKET;
+  // The Mac app's server listens under Application Support; macOS has no
+  // XDG_RUNTIME_DIR.
+  if (platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'rex', 'server.sock');
+  const runtime = env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`;
   return path.join(runtime, 'rex', 'server.sock');
+}
+
+/**
+ * A WebSocket to `endpoint` on the Rex server's Unix socket. ws takes the
+ * socket path from the URL still percent-encoded, so a path with a space in it
+ * (the Mac app's `Application Support`) names a file that is not there; the
+ * connection is made to the real path instead.
+ */
+export function rexWebSocket(endpoint: string, protocols: string[], socketPath: string = rexSocketPath()): WebSocket {
+  return new WebSocket(`ws+unix:///rex.sock:${endpoint}`, protocols, { createConnection: () => connect(socketPath) });
 }
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> };
@@ -122,7 +141,7 @@ export class RexClient {
   private connect(): Promise<void> {
     if (this.ready) return this.ready;
     this.ready = new Promise<void>((resolve, reject) => {
-      const ws = new WebSocket(`ws+unix://${this.socketPath()}:/api/control`, ['rex.control.v1']);
+      const ws = rexWebSocket('/api/control', ['rex.control.v1'], this.socketPath());
       let welcomed = false;
       ws.on('open', () => {
         ws.send(JSON.stringify({ type: 'hello', api_revision: API_REVISION, client: { kind: 'other', name: 'hrdle', version: '1' } }));
