@@ -26,12 +26,26 @@ function encodeCwd(cwd: string): string {
   return claudeProjectDirName(cwd);
 }
 
+function promptText(payload: {
+  type?: string;
+  message?: string;
+  item?: { type?: string; content?: Array<{ text?: unknown }> };
+}): string {
+  if (payload.type === 'user_message') return typeof payload.message === 'string' ? payload.message : '';
+  if (payload.type === 'item_completed' && payload.item?.type === 'UserMessage' && Array.isArray(payload.item.content)) {
+    return payload.item.content.map(p => (typeof p?.text === 'string' ? p.text : '')).join('\n');
+  }
+  return '';
+}
+
 /**
  * Reads session history from Codex rollout JSONL files.
  *
  * Rollouts live under `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`.
  * The first event in a rollout is `session_meta` with `id` / `cwd`;
- * subsequent `event_msg/user_message` events carry the prompt text.
+ * the prompt text is in `event_msg/user_message`, or in an
+ * `event_msg/item_completed` whose item is a `UserMessage` in rollouts from
+ * newer Codex CLIs.
  *
  * We avoid parsing the whole file for the listing flow — only the
  * first ~50 lines are scanned to extract metadata + first prompt.
@@ -107,6 +121,7 @@ export class CodexHistoryService {
             cwd?: string;
             type?: string;
             message?: string;
+            item?: { type?: string; content?: Array<{ text?: unknown }> };
           };
         };
         try {
@@ -119,11 +134,9 @@ export class CodexHistoryService {
         if (event.type === 'session_meta') {
           if (typeof payload.id === 'string') sessionId = payload.id;
           if (typeof payload.cwd === 'string') cwd = payload.cwd;
-        } else if (event.type === 'event_msg' && payload.type === 'user_message') {
-          if (!firstPrompt && typeof payload.message === 'string' && payload.message.trim()) {
-            const content = payload.message.trim();
-            firstPrompt = content.length > 100 ? `${content.slice(0, 100)}...` : content;
-          }
+        } else if (event.type === 'event_msg' && !firstPrompt) {
+          const content = promptText(payload).trim();
+          if (content) firstPrompt = content.length > 100 ? `${content.slice(0, 100)}...` : content;
         }
         if (sessionId && cwd && firstPrompt) break;
       }

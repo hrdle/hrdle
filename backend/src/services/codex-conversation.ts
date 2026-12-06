@@ -14,7 +14,26 @@ interface RolloutEvent {
     arguments?: string;
     call_id?: string;
     output?: string;
+    item?: RolloutItem;
   };
+}
+
+/** `event_msg/item_completed`'s item; only the fields read here. */
+interface RolloutItem {
+  type?: string;
+  id?: string;
+  content?: Array<{ type?: string; text?: string }>;
+  command?: unknown;
+  cwd?: string;
+  aggregated_output?: string;
+  stdout?: string;
+  stderr?: string;
+  status?: string;
+  changes?: Record<string, unknown>;
+  kind?: string;
+  query?: string;
+  action?: unknown;
+  results?: Array<{ title?: string; url?: string }>;
 }
 
 interface ThreadRow {
@@ -31,6 +50,66 @@ function parseFunctionArguments(raw: unknown): Record<string, unknown> {
   }
 }
 
+function itemText(item: RolloutItem): string {
+  if (!Array.isArray(item.content)) return '';
+  return item.content
+    .map(part => (typeof part?.text === 'string' ? part.text : ''))
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/** Codex runs every command as `[shell, -lc, script]`; the script is what was asked for. */
+function commandText(command: unknown): string {
+  if (typeof command === 'string') return command;
+  if (!Array.isArray(command)) return '';
+  const argv = command.filter((a): a is string => typeof a === 'string');
+  if (argv.length === 3 && (argv[1] === '-lc' || argv[1] === '-c')) return argv[2];
+  return argv.join(' ');
+}
+
+function itemFailed(item: RolloutItem): boolean {
+  return typeof item.status === 'string' && item.status !== 'completed';
+}
+
+/** A tool item as the call and its result, or null for an item that is not a tool. */
+function toolFromItem(item: RolloutItem): { use: ToolUseInfo; result: ToolResultInfo } | null {
+  const id = typeof item.id === 'string' ? item.id : '';
+  let use: ToolUseInfo;
+  let output: string;
+  switch (item.type) {
+    case 'CommandExecution': {
+      const input: Record<string, unknown> = { cmd: commandText(item.command) };
+      if (typeof item.cwd === 'string') input.workdir = item.cwd.replace(/^file:\/\//, '');
+      use = { id, name: 'exec_command', input };
+      output = item.aggregated_output || [item.stdout, item.stderr].filter(Boolean).join('\n');
+      break;
+    }
+    case 'FileChange': {
+      const changes = item.changes && typeof item.changes === 'object' ? item.changes : {};
+      const paths = Object.keys(changes);
+      use = { id, name: 'apply_patch', input: { path: paths[0] ?? '', changes } };
+      output = [item.stdout, item.stderr].filter(Boolean).join('\n');
+      break;
+    }
+    case 'Extension': {
+      const input: Record<string, unknown> = {};
+      if (item.query) input.query = item.query;
+      if (item.action !== undefined) input.action = item.action;
+      use = { id, name: item.kind || 'extension', input };
+      output = (Array.isArray(item.results) ? item.results : [])
+        .map(r => [r?.title, r?.url].filter(Boolean).join(' '))
+        .filter(Boolean)
+        .join('\n');
+      break;
+    }
+    default:
+      return null;
+  }
+  const result: ToolResultInfo = { toolUseId: id, toolName: use.name, output: output ?? '' };
+  if (itemFailed(item)) result.isError = true;
+  return { use, result };
+}
+
 /**
  * Reads conversation messages from a Codex thread's rollout JSONL.
  *
@@ -43,6 +122,18 @@ function parseFunctionArguments(raw: unknown): Record<string, unknown> {
  *    assistant turn
  *  - `response_item/function_call_output`→ ToolResultInfo on the next
  *    user turn (toolName is looked up from the matching call_id)
+ *
+ * Rollouts from newer Codex CLIs write neither `user_message` nor
+ * `agent_message`; each turn's pieces arrive as `event_msg/item_completed`
+ * instead, and those items are the only source read for them:
+ *  - `UserMessage` / `AgentMessage` → the same turns as above
+ *  - `CommandExecution`, `FileChange`, `Extension` → a ToolUseInfo and its
+ *    ToolResultInfo at once, paired by the item id
+ * The `response_item` copies (`message`, `custom_tool_call`) are left alone:
+ * the user `message` carries injected environment context, and a
+ * `custom_tool_call` is the JavaScript that drove the tool rather than the
+ * command it ran. `function_call` stays read, because a tool such as
+ * `request_user_input` still arrives that way and has no item.
  */
 export class CodexConversationService {
   private dbPath: string;
@@ -129,6 +220,30 @@ export class CodexConversationService {
         const turn = ensureRole('assistant', ts);
         turn.content = turn.content ? `${turn.content}\n\n${content}` : content;
         turn.timestamp ??= ts;
+        continue;
+      }
+
+      if (event.type === 'event_msg' && payload.type === 'item_completed' && payload.item) {
+        const item = payload.item;
+        if (item.type === 'UserMessage') {
+          flush();
+          const content = itemText(item);
+          if (content) messages.push({ role: 'user', content, timestamp: ts });
+          continue;
+        }
+        if (item.type === 'AgentMessage') {
+          const content = itemText(item);
+          if (!content) continue;
+          const turn = ensureRole('assistant', ts);
+          turn.content = turn.content ? `${turn.content}\n\n${content}` : content;
+          continue;
+        }
+        const tool = toolFromItem(item);
+        if (!tool) continue;
+        const call = ensureRole('assistant', ts);
+        call.toolUse = call.toolUse ? [...call.toolUse, tool.use] : [tool.use];
+        const reply = ensureRole('user', ts);
+        reply.toolResult = reply.toolResult ? [...reply.toolResult, tool.result] : [tool.result];
         continue;
       }
 
