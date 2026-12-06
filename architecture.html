@@ -186,7 +186,7 @@
       {
         "name": "PaneReaders",
         "file": "backend/src/services/pane-readers/",
-        "summary": "What a pane is asking, read the way that pane's agent draws it. Dispatched on PaneInfo.agent, and an agent with no reader gets no options rather than a general rule - a guess offered to someone wearing the glasses is answered, while an omission is only read. One shape-matching reader for all of them offered a grep hit and a line of prose as answers. The blast radius is per agent: a TUI that changes breaks its own reader and no one else's. Beside the readers: screen-shape.ts, the read by shape alone that the glasses relay uses where no reader applies (an agent without one, a permission prompt), and picker-keys.ts, the keys each row of a read picker answers to, shared by the relay and the question API",
+        "summary": "What a pane is asking, read the way that pane's agent draws it. Dispatched on BlockInfo.agent, and an agent with no reader gets no options rather than a general rule - a guess offered to someone wearing the glasses is answered, while an omission is only read. One shape-matching reader for all of them offered a grep hit and a line of prose as answers. The blast radius is per agent: a TUI that changes breaks its own reader and no one else's. Beside the readers: screen-shape.ts, the read by shape alone that the glasses relay uses where no reader applies (an agent without one, a permission prompt), and picker-keys.ts, the keys each row of a read picker answers to, shared by the relay and the question API",
         "deps": []
       },
       {
@@ -552,7 +552,7 @@
         "method": "GET",
         "path": "/health",
         "group": "System",
-        "description": "Health check. Returns status and version. Unauthenticated (peer discovery uses it)",
+        "description": "Health check. Returns status and version. Unauthenticated (peer discovery uses it). Carries api: 2, the API generation the glasses choose their dialect by",
         "file": "backend/src/index.ts"
       },
       {
@@ -615,190 +615,197 @@
         "method": "GET",
         "path": "/api/sessions",
         "group": "Sessions",
-        "description": "Every session (with agent state and pane info). Also mounted at /api/workspaces, which is the name the UI uses",
+        "description": "Every session with agent state and its blocks (windows and activeWindowId when there is more than one window)",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "POST",
         "path": "/api/sessions",
         "group": "Sessions",
-        "description": "Creates a session. Accepts agent (claude/codex/grok/opencode/pi/hermes), name, workingDir and initialPrompt",
+        "description": "Creates a session ({ name?, workingDir?, agent?, initialPrompt?, wait? })",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "GET",
         "path": "/api/sessions/:id",
         "group": "Sessions",
-        "description": "Session details",
+        "description": "One session",
+        "file": "backend/src/routes/sessions.ts"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/sessions/:id",
+        "group": "Sessions",
+        "description": "Changes it ({ title?, theme?, index? }): title renames its Rex label, index moves it in Rex's session order",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "DELETE",
         "path": "/api/sessions/:id",
         "group": "Sessions",
-        "description": "Closes a session (a Rex session). The last-known information is kept",
+        "description": "Closes a session",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "POST",
         "path": "/api/sessions/:id/resume",
         "group": "Sessions",
-        "description": "Resumes the agent inside a session (the provider's resumeCommand)",
-        "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/sessions/:id/theme",
-        "group": "Sessions",
-        "description": "Sets a session's color theme",
-        "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/sessions/:id/title",
-        "group": "Sessions",
-        "description": "Renames the session (its Rex label). The label is the name and part of how a session is addressed, so the response carries the new id",
+        "description": "Resumes the agent's conversation in this session",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "PUT",
         "path": "/api/sessions/:id/stt-prompt",
         "group": "Sessions",
-        "description": "Sets the words this session's speech is made of (leads its STT vocabulary bias)",
+        "description": "The words this session's speech is made of",
         "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/move",
-        "group": "Sessions",
-        "description": "Moves a session to { index } in the display order. Written straight through to Rex's session order - nothing about order is stored on this side",
-        "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/focus",
-        "group": "Sessions",
-        "description": "Focuses a pane ({ paneId })",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/close",
-        "group": "Sessions",
-        "description": "Closes a pane. The last one is refused",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/split",
-        "group": "Sessions",
-        "description": "Splits a pane ({ paneId, direction: 'h'|'v' })",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/input",
-        "group": "Sessions",
-        "description": "Sends input to a pane over REST (used by `send` and by peers). With wait=true it returns a viewport snapshot taken after the send",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/sessions/:id/panes/:paneId/viewport",
-        "group": "Sessions",
-        "description": "Captures a pane viewport over REST (used by `peek`). The lines query sets how many trailing rows to return",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/tabs/select",
-        "group": "Sessions",
-        "description": "Switches the workspace's active tab ({ tabId })",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/tabs/create",
-        "group": "Sessions",
-        "description": "Creates a tab and switches to it",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/tabs/close",
-        "group": "Sessions",
-        "description": "Closes a tab and every pane in it ({ tabId })",
-        "file": "backend/src/routes/panes.ts"
       },
       {
         "method": "POST",
         "path": "/api/sessions/:id/prompt",
         "group": "Sessions",
-        "description": "Sends prompt text to the session's agent",
+        "description": "A prompt to the session's agent ({ text, images?, blockId? }): the block named, else the focused agent block; 409 with no agent",
         "file": "backend/src/routes/sessions.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history",
-        "group": "Session History",
-        "description": "Recent session history. The metadata query loads the metadata lazily",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "POST",
+        "path": "/api/sessions/:id/windows",
+        "group": "Sessions",
+        "description": "Creates a window and switches to it",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/projects",
-        "group": "Session History",
-        "description": "The project list (Claude Code, Codex, Grok, OpenCode, pi and Hermes merged)",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "PATCH",
+        "path": "/api/sessions/:id/windows/:windowId",
+        "group": "Sessions",
+        "description": "Switches to it ({ active: true })",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/projects/:dirName",
-        "group": "Session History",
-        "description": "Sessions inside a project",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "DELETE",
+        "path": "/api/sessions/:id/windows/:windowId",
+        "group": "Sessions",
+        "description": "Closes a window and every block in it",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/search",
-        "group": "Session History",
-        "description": "Session search across every project (q, limit)",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "PATCH",
+        "path": "/api/sessions/:id/blocks/:blockId",
+        "group": "Sessions",
+        "description": "Focuses it ({ focused: true })",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/search/stream",
-        "group": "Session History",
-        "description": "Streams search results over SSE",
-        "file": "backend/src/routes/session-history.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/sessions/history/:sessionId/conversation",
-        "group": "Session History",
-        "description": "A session's conversation. The agent query picks the provider (codex / grok / opencode / pi / hermes); projectDirName and last are also supported",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "DELETE",
+        "path": "/api/sessions/:id/blocks/:blockId",
+        "group": "Sessions",
+        "description": "Closes it (409 for the last block)",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
         "method": "POST",
-        "path": "/api/sessions/history/metadata",
-        "group": "Session History",
-        "description": "Lazily loads metadata for the given sessionIds",
-        "file": "backend/src/routes/session-history.ts"
+        "path": "/api/sessions/:id/blocks/:blockId/split",
+        "group": "Sessions",
+        "description": "Splits it ({ direction: 'h'|'v' })",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
         "method": "POST",
-        "path": "/api/sessions/history/resume",
-        "group": "Session History",
-        "description": "Resumes a session from history (creates a new workspace, preferring the cwd recorded in the conversation log)",
-        "file": "backend/src/routes/session-history.ts"
+        "path": "/api/sessions/:id/blocks/:blockId/input",
+        "group": "Sessions",
+        "description": "Raw input bytes ({ data }) without a WebSocket subscription",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
         "method": "GET",
-        "path": "/api/sessions/prompts/search",
-        "group": "Session History",
-        "description": "Searches the prompt history (q, limit)",
-        "file": "backend/src/routes/session-history.ts"
+        "path": "/api/sessions/:id/blocks/:blockId/viewport",
+        "group": "Sessions",
+        "description": "Captures its viewport",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/sessions/:id/blocks/:blockId/question",
+        "group": "Sessions",
+        "description": "The question the block waits on, structured; POST .../answer answers it",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sessions/:id/blocks/:blockId/prompt",
+        "group": "Sessions",
+        "description": "A prompt to that block's agent",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sessions/:id/blocks/:blockId/keys",
+        "group": "Sessions",
+        "description": "Control keys from a closed set (esc, arrows, enter, x)",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/sessions/:id/blocks/:blockId/mode",
+        "group": "Sessions",
+        "description": "Claude Code's permission mode; PUT changes it",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/conversations",
+        "group": "Conversations",
+        "description": "The most recent conversations across every project",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/conversations/search",
+        "group": "Conversations",
+        "description": "Searches them; /search/stream streams the matches (SSE)",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/conversations/:conversationId",
+        "group": "Conversations",
+        "description": "One conversation's messages (?agent, projectDirName, last); a peer's id is forwarded",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/conversations/metadata",
+        "group": "Conversations",
+        "description": "Metadata for { conversationIds }, loaded lazily",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/conversations/:conversationId/resume",
+        "group": "Conversations",
+        "description": "Resumes it in a new session, or names the session it is already open in",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects",
+        "group": "Conversations",
+        "description": "Projects with conversations, every agent's merged by directory",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/:dirName/conversations",
+        "group": "Conversations",
+        "description": "One project's conversations",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/prompts/search",
+        "group": "Conversations",
+        "description": "Searches prompt history",
+        "file": "backend/src/routes/conversations.ts"
       },
       {
         "method": "GET",
@@ -851,23 +858,23 @@
       },
       {
         "method": "GET",
-        "path": "/api/files/changes/:sessionWorkingDir",
+        "path": "/api/files/changes",
         "group": "Files",
-        "description": "Claude Code's file changes, from the JSONL",
+        "description": "Files a Claude conversation changed (?dir=&sessionId=)",
         "file": "backend/src/routes/files.ts"
       },
       {
         "method": "GET",
-        "path": "/api/files/git-changes/:workingDir",
+        "path": "/api/files/git-changes",
         "group": "Files",
-        "description": "Changed files from git status --porcelain (with branch information)",
+        "description": "Git-tracked changed files (?dir=), for a live session's directory only",
         "file": "backend/src/routes/files.ts"
       },
       {
         "method": "GET",
-        "path": "/api/files/git-diff/:workingDir",
+        "path": "/api/files/git-diff",
         "group": "Files",
-        "description": "Unified diff for one file (supports the staged query)",
+        "description": "Unified diff for one file (?dir=&path=&staged=)",
         "file": "backend/src/routes/files.ts"
       },
       {
@@ -942,65 +949,16 @@
       },
       {
         "method": "GET",
-        "path": "/api/peers/history/projects",
+        "path": "/api/peers/projects",
         "group": "Peers",
-        "description": "Merges and returns the project history of every peer",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/history/:peerId/projects/:dirName",
-        "group": "Peers",
-        "description": "Sessions inside one peer's project",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/history/:peerId/:sessionId/conversation",
-        "group": "Peers",
-        "description": "A session's conversation on one peer",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/peers/history/:peerId/resume",
-        "group": "Peers",
-        "description": "Resumes a session on one peer",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/:peerId/dashboard",
-        "group": "Peers",
-        "description": "Dashboard data for one peer (or self)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/:peerId/files/browse",
-        "group": "Peers",
-        "description": "Browses a directory on a peer (proxied)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/peers/:peerId/files/mkdir",
-        "group": "Peers",
-        "description": "Creates a directory on a peer (proxied)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/peers/:peerId/upload/image",
-        "group": "Peers",
-        "description": "Forwards an image upload to a peer and returns its absolute path there",
+        "description": "Projects of every peer, merged; each carries the peer's id, nickname and color",
         "file": "backend/src/routes/peers.ts"
       },
       {
         "method": "ALL",
-        "path": "/api/peers/:peerId/files/*",
+        "path": "/api/peers/:peerId/*",
         "group": "Peers",
-        "description": "A general proxy for the Files API (list / read / raw / download / upload / language / changes / git-changes / git-diff / images passed through to a peer)",
+        "description": "/api/<path> on that peer with its token, Range and status passed through: sessions, conversations, projects, prompts, files, images, dashboard, agents, main. The local peer is answered by this server's own API",
         "file": "backend/src/routes/peers.ts"
       },
       {
@@ -1012,9 +970,9 @@
       },
       {
         "method": "POST",
-        "path": "/api/upload/image",
+        "path": "/api/images",
         "group": "Upload",
-        "description": "Image upload (PNG/JPEG/GIF/WebP, max 10MB). Returns the local path",
+        "description": "Uploads a pasted image (multipart image)",
         "file": "backend/src/routes/upload.ts"
       },
       {
@@ -1793,18 +1751,18 @@
         "input",
         "resize",
         "split",
-        "close-pane",
-        "resize-pane",
-        "select-pane",
-        "adjust-pane",
-        "equalize-panes",
-        "zoom-pane",
+        "close-block",
+        "resize-block",
+        "select-block",
+        "adjust-block",
+        "equalize-blocks",
+        "zoom-block",
         "set-split-ratios",
         "pane-demands",
         "request-viewport",
-        "select-tab",
-        "create-tab",
-        "close-tab",
+        "select-window",
+        "create-window",
+        "close-window",
         "ping",
         "client-info"
       ]
@@ -1852,20 +1810,20 @@
       "fields": "extends SessionResponse + indicatorState, ccSessionId, bridgeSessionId, agentSessionId, currentCommand, ccSummary, ccFirstPrompt, ccRecap, ccRecapAt, ccRecapKind, waitingToolName, panes, tabs, activeTabId, messageCount, gitBranch, durationMinutes, firstMessageId, metrics, peerId, peerNickname, peerColor"
     },
     {
-      "name": "PaneInfo",
-      "fields": "paneId, currentCommand, currentPath, agentName, agentColor, isActive, indicatorState, pid"
+      "name": "BlockInfo",
+      "fields": "blockId, currentCommand, currentPath, agentName, agentColor, isActive, indicatorState, pid"
     },
     {
-      "name": "TabInfo",
-      "fields": "A workspace's tabs. Carried on ExtendedSessionResponse only when there is more than one - a single-tab workspace renders no tab list, and `panes` reflects the active tab"
+      "name": "WindowInfo",
+      "fields": "A session's windows. Carried on ExtendedSessionResponse only when there is more than one - a single-window session renders no window list, and `blocks` reflects the active window"
     },
     {
       "name": "TmuxLayoutNode",
-      "fields": "type ('leaf' | 'horizontal' | 'vertical'), width, height, x, y, paneId?, children?"
+      "fields": "type ('leaf' | 'horizontal' | 'vertical'), width, height, x, y, blockId?, children?"
     },
     {
       "name": "PaneViewport",
-      "fields": "paneId, cols, rows, lines (exactly rows lines, ANSI-encoded), cursor (PaneCursor), modes (PaneModes), historySize, offset (0 = the live edge), atTail"
+      "fields": "blockId, cols, rows, lines (exactly rows lines, ANSI-encoded), cursor (PaneCursor), modes (PaneModes), historySize, offset (0 = the live edge), atTail"
     },
     {
       "name": "PaneCursor",
@@ -1881,7 +1839,7 @@
     },
     {
       "name": "ControlClientMessage",
-      "fields": "input | resize | split | close-pane | resize-pane | select-pane | adjust-pane | equalize-panes | zoom-pane | set-split-ratios | pane-demands | request-viewport | select-tab | create-tab | close-tab | ping | client-info"
+      "fields": "input | resize | split | close-block | resize-block | select-block | adjust-block | equalize-blocks | zoom-block | set-split-ratios | pane-demands | request-viewport | select-window | create-window | close-window | ping | client-info"
     },
     {
       "name": "ControlServerMessage",
@@ -1981,7 +1939,7 @@
       "name": "Terminal input",
       "steps": [
         "The browser (xterm onData / InputBar)",
-        "useMultiplexedTerminal.sendInput → JSON { type:'input', sessionId, paneId, data: base64 }",
+        "useMultiplexedTerminal.sendInput → JSON { type:'input', sessionId, blockId, data: base64 }",
         "Validated with zod in /ws/mux (terminal-mux.ts)",
         "ControlSession.sendInput (raw bytes into the block, through the transport)",
         "The Rex block's PTY -> the agent process"
@@ -1993,7 +1951,7 @@
         "A block's output on its data connection (rex.data.terminal.v1)",
         "ControlSession sees the output",
         "captureViewport reads the visible rows from the block's format read (padFill unless it is an alt screen)",
-        "The viewport frame { paneId, lines, cursor, modes, historySize, offset, atTail } is pushed to live subscribers",
+        "The viewport frame { blockId, lines, cursor, modes, historySize, offset, atTail } is pushed to live subscribers",
         "Frontend: viewportToVTSequence() turns it into a VT sequence",
         "xterm.js term.write() updates the screen (render-only, scrollback:0)"
       ]
@@ -2002,7 +1960,7 @@
       "name": "Reading the scrollback",
       "steps": [
         "The user scrolls (wheel or touch)",
-        "Sends request-viewport { paneId, offset: N }",
+        "Sends request-viewport { blockId, offset: N }",
         "The server reads the viewport N lines up",
         "Replies with a viewport (atTail=false, the cursor hidden)",
         "Tapping the terminal or showing the soft keyboard returns to offset=0 (live)"
