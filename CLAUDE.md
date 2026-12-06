@@ -516,11 +516,14 @@ hrdle --version
 ```
 
 A release line is the minor while the major is 0 (`0.3.x`), else the major.
-`--auto` installs only within the running line (`isAutoUpdatable` in
-`commands/update.ts`); a release that starts a new one waits for a manual
-`hrdle update`, and the dashboard's version panel says so (`manualUpdate` on
-`HrdleUpdateStatus`). That is the switch for a release that cannot be taken
-unattended.
+`--auto` installs the newest release on the running line (`pickReleases` in
+`commands/update.ts`, over the release list rather than `releases/latest`), so
+a patch to the old line still reaches it after a new line is out; a release
+that starts a new line waits for a manual `hrdle update`, and the dashboard's
+version panel says so (`manualUpdate` on `HrdleUpdateStatus`). That is the
+switch for a release that cannot be taken unattended. The release workflow
+marks a release latest only when its tag is the highest, because `install.sh`
+installs latest and a late patch to the old line would otherwise take it.
 
 ### CLI Options
 

@@ -119,6 +119,8 @@ function getBinaryName(): string {
 
 interface GitHubRelease {
   tag_name: string;
+  draft?: boolean;
+  prerelease?: boolean;
   assets: {
     name: string;
     browser_download_url: string;
@@ -152,7 +154,12 @@ function getGitHubToken(): GitHubTokenInfo | null {
   return null;
 }
 
-async function getLatestRelease(tokenInfo: GitHubTokenInfo | null): Promise<GitHubRelease | null> {
+/**
+ * The published releases, newest first as GitHub lists them. A page of 100
+ * rather than `releases/latest`: the timer wants the newest release on its own
+ * line, and once a later line is published that is no longer the latest.
+ */
+async function getReleases(tokenInfo: GitHubTokenInfo | null): Promise<GitHubRelease[] | null> {
   const headers: Record<string, string> = {
     'Accept': 'application/vnd.github.v3+json',
     'User-Agent': userAgent(VERSION),
@@ -163,12 +170,13 @@ async function getLatestRelease(tokenInfo: GitHubTokenInfo | null): Promise<GitH
 
   try {
     const response = await fetch(
-      `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
+      `https://api.github.com/repos/${GITHUB_REPO}/releases?per_page=100`,
       { headers }
     );
 
     if (response.ok) {
-      return await response.json();
+      const releases: GitHubRelease[] = await response.json();
+      return releases.filter((r) => !r.draft && !r.prerelease);
     }
     if (response.status === 404) {
       return null;
@@ -195,13 +203,13 @@ async function getLatestRelease(tokenInfo: GitHubTokenInfo | null): Promise<GitH
 }
 
 /**
- * The newest published release tag, for callers that only want to *report*
- * whether one exists — the dashboard's version panel. `checkAndUpdate` remains
- * the only path that acts on it.
+ * The newest release tag, for callers that only want to *report* whether one
+ * exists — the dashboard's version panel. `checkAndUpdate` remains the only
+ * path that acts on it.
  */
 export async function fetchLatestReleaseTag(): Promise<string | null> {
-  const release = await getLatestRelease(getGitHubToken());
-  return release?.tag_name ?? null;
+  const releases = await getReleases(getGitHubToken());
+  return releases ? (pickReleases(releases, VERSION).newest?.tag_name ?? null) : null;
 }
 
 function parseVersion(version: string): number[] {
@@ -237,6 +245,29 @@ function releaseLine(version: string): string {
 /** Whether `hrdle update --auto` may install `latest` over `current`. */
 export function isAutoUpdatable(latest: string, current: string): boolean {
   return isNewerVersion(latest, current) && releaseLine(latest) === releaseLine(current);
+}
+
+/**
+ * The newest release of all, which `hrdle update` by hand installs, and the
+ * newest on `current`'s line, which is all the timer may install. They differ
+ * once a new line is published, and the old line can still get a patch.
+ */
+export function pickReleases<R extends { tag_name: string }>(
+  releases: R[],
+  current: string,
+): { newest: R | null; inLine: R | null } {
+  let newest: R | null = null;
+  let inLine: R | null = null;
+  for (const r of releases) {
+    if (!newest || isNewerVersion(r.tag_name, newest.tag_name)) newest = r;
+    if (
+      releaseLine(r.tag_name) === releaseLine(current) &&
+      (!inLine || isNewerVersion(r.tag_name, inLine.tag_name))
+    ) {
+      inLine = r;
+    }
+  }
+  return { newest, inLine };
 }
 
 async function fetchExpectedSha256(
@@ -327,31 +358,31 @@ export async function checkAndUpdate(checkOnly: boolean, autoMode: boolean): Pro
     console.log(`${t('update.authUsing', { source: tokenInfo.source })}`);
   }
 
-  const release = await getLatestRelease(tokenInfo);
+  const releases = await getReleases(tokenInfo);
+  const { newest, inLine } = releases ? pickReleases(releases, currentVersion) : { newest: null, inLine: null };
 
-  if (!release) {
+  if (!newest) {
     if (!autoMode) {
       console.log('Could not fetch the release information');
     }
     return;
   }
 
-  const latestVersion = release.tag_name;
+  if (autoMode && !isAutoUpdatable(newest.tag_name, currentVersion) && isNewerVersion(newest.tag_name, currentVersion)) {
+    // Said in update.log, the only place the timer's run is read back from.
+    console.log(`Not installed automatically: ${newest.tag_name} starts a new release line and needs \`${IDENTITY.binaryName} update\` run by hand`);
+  }
 
-  if (!isNewerVersion(latestVersion, currentVersion)) {
+  const release = autoMode ? inLine : newest;
+  if (!release || !isNewerVersion(release.tag_name, currentVersion)) {
     if (!autoMode) {
       console.log(`Already up to date (v${currentVersion})`);
     }
     return;
   }
 
+  const latestVersion = release.tag_name;
   console.log(`A new version is available: ${latestVersion}`);
-
-  if (autoMode && !isAutoUpdatable(latestVersion, currentVersion)) {
-    // Said in update.log, the only place the timer's run is read back from.
-    console.log(`Not installed automatically: ${latestVersion} starts a new release line and needs \`${IDENTITY.binaryName} update\` run by hand`);
-    return;
-  }
 
   if (checkOnly) {
     console.log('');
