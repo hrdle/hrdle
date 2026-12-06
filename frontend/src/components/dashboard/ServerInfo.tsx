@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import type {
 	AgentIntegrationIssue,
 	HrdleUpdateStatus,
+	RexVersionStatus,
 	SystemMetrics,
 	SystemMetricsSnapshot,
 } from "../../../../shared/types";
@@ -544,6 +545,8 @@ interface ServerInfoProps {
 	hideThroughput?: boolean;
 	/** This server's own version and whether it is the published one. */
 	hrdleUpdate?: HrdleUpdateStatus;
+	/** The Rex server under this one, and the newest on its channel. */
+	rexVersion?: RexVersionStatus;
 	/** Agent integrations missing for an agent this machine can start. */
 	integrations?: AgentIntegrationIssue[];
 	/** What the herdr setup left behind on this machine. */
@@ -584,6 +587,7 @@ export function ServerInfo({
 	diskUsage,
 	hideThroughput = false,
 	hrdleUpdate,
+	rexVersion,
 	integrations,
 	herdrLeftovers,
 	allowIntegrationApply = false,
@@ -657,13 +661,24 @@ export function ServerInfo({
 
 			{hrdleUpdate?.manualUpdate && <ManualUpdateNotice latest={hrdleUpdate.latestVersion} />}
 
-			{hrdleUpdate && (
+			{(hrdleUpdate || rexVersion) && (
 				<div className="space-y-1">
 					<VersionRow
 						name={IDENTITY.productName}
 						installed={hrdleUpdate?.currentVersion}
 						latest={hrdleUpdate?.latestVersion}
 						updateAvailable={hrdleUpdate?.updateAvailable}
+					/>
+					<VersionRow
+						name="Rex"
+						installed={rexVersion?.serverVersion}
+						latest={rexVersion?.latestVersion}
+						updateAvailable={rexVersion?.updateAvailable}
+						detail={
+							rexVersion?.restartNeeded && rexVersion.binaryVersion
+								? t("dashboard.rexRestartNeeded", { version: rexVersion.binaryVersion })
+								: undefined
+						}
 					/>
 				</div>
 			)}

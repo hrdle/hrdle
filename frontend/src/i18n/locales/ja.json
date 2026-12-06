@@ -232,6 +232,7 @@
     "manualUpdateTitle": "{{latest}} は手動での更新が必要です",
     "manualUpdateWhy": "新しい系列の版なので、毎日の自動更新では入りません。リリースノートを読んでから、そのマシンでこのコマンドを実行してください。",
     "manualUpdateCopy": "コマンドをコピー",
+    "rexRestartNeeded": "（{{version}} は導入済み、Rex の再起動で反映）",
     "versionUnknown": "不明",
     "opencodeUsage": "OpenCode 使用量",
     "usageLast24h": "過去24時間",

@@ -965,6 +965,19 @@ export interface HrdleUpdateStatus {
   manualUpdate?: boolean;
 }
 
+export interface RexVersionStatus {
+  /** What the running server was started from. */
+  serverVersion: string;
+  /** The installed rex, when it is not the server's: installed but not yet running. */
+  binaryVersion?: string;
+  /** Newest on the server's channel; absent when it could not be read. */
+  latestVersion?: string;
+  /** Absent (never false) when there is no `latestVersion` to compare against. */
+  updateAvailable?: boolean;
+  /** A newer rex is installed than the server runs. */
+  restartNeeded?: boolean;
+}
+
 /**
  * Whether this machine is ready for the release line that runs on Rex. Reported
  * while still on herdr, so Rex goes in before that release does.
@@ -1011,6 +1024,7 @@ export interface DashboardResponse {
   diskUsage?: { total: number; used: number; available: number; mountpoint: string };
   connectedClients?: number;
   hrdleUpdate?: HrdleUpdateStatus;
+  rexVersion?: RexVersionStatus;
   /** Absent when herdr could not be asked; empty when nothing needs doing. */
   integrations?: AgentIntegrationIssue[];
   /** What `cleanup-herdr --apply` would take back; absent when nothing is left. */

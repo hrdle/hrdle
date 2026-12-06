@@ -234,6 +234,7 @@
     "manualUpdateTitle": "{{latest}} needs a manual update",
     "manualUpdateWhy": "It starts a new release line, which the daily automatic update does not install. Read the release notes, then run this on the machine.",
     "manualUpdateCopy": "Copy the command",
+    "rexRestartNeeded": "(installed {{version}}, runs after a Rex restart)",
     "versionUnknown": "unknown",
     "opencodeUsage": "OpenCode Usage",
     "usageLast24h": "Last 24 hours",

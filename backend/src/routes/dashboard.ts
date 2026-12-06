@@ -13,6 +13,7 @@ import { sttUsageService } from '../services/stt-usage';
 import { UsageHistoryService } from '../services/usage-history';
 import { SystemMetricsService } from '../services/system-metrics';
 import { hrdleUpdateService } from '../services/hrdle-update';
+import { rexVersionService } from '../services/rex/rex-version';
 import { getIntegrationIssues } from '../services/agent-integrations';
 import { getConnectedClientCount } from './mux/connections';
 import { staleWhileRevalidate } from '../utils/stale-while-revalidate';
@@ -83,7 +84,7 @@ export async function leg<T>(label: string, work: () => T | Promise<T>, fallback
 }
 
 export async function buildDashboard(): Promise<DashboardResponse> {
-  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, integrations, herdrLeftovers] = await Promise.all([
+  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers] = await Promise.all([
     leg('anthropic usage', () => anthropicUsageService.getUsageLimits(), null),
     leg('codex usage', () => codexUsageService.getUsageLimits(), null),
     leg('grok usage', () => grokUsageService.getUsageSummary(), null),
@@ -100,6 +101,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     leg('system metrics', () => systemMetricsService.getMetrics(), undefined),
     leg('disk usage', () => getDiskUsage(), null),
     leg('hrdle update', () => hrdleUpdateService.getStatus(), undefined),
+    leg('rex version', () => rexVersionService.getStatus(), undefined),
     leg('integrations', () => getIntegrationIssues(), undefined),
     // Migration: delete one week after 0.4.0 is released, with cleanup-herdr.ts.
     leg('herdr leftovers', async () => (await import('../commands/cleanup-herdr')).herdrLeftovers(), undefined),
@@ -135,6 +137,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     diskUsage: diskUsage || undefined,
     connectedClients: getConnectedClientCount(),
     hrdleUpdate,
+    rexVersion,
     integrations,
     herdrLeftovers,
     generatedAt: new Date().toISOString(),

@@ -9,6 +9,7 @@ interface PeerServerMetrics {
 	diskUsage?: DashboardResponse["diskUsage"];
 	connectedClients?: number;
 	hrdleUpdate?: DashboardResponse["hrdleUpdate"];
+	rexVersion?: DashboardResponse["rexVersion"];
 	integrations?: DashboardResponse["integrations"];
 	herdrLeftovers?: DashboardResponse["herdrLeftovers"];
 }
@@ -46,6 +47,7 @@ export function usePeerServerMetrics(
 				diskUsage: data.diskUsage,
 				connectedClients: data.connectedClients,
 				hrdleUpdate: data.hrdleUpdate,
+				rexVersion: data.rexVersion,
 				integrations: data.integrations,
 				herdrLeftovers: data.herdrLeftovers,
 			});

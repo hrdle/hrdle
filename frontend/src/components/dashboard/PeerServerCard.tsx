@@ -22,6 +22,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 		diskUsage,
 		connectedClients,
 		hrdleUpdate,
+		rexVersion,
 		integrations,
 		herdrLeftovers,
 		error,
@@ -65,6 +66,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 				diskUsage={diskUsage}
 				hideThroughput={!isLocal}
 				hrdleUpdate={hrdleUpdate}
+				rexVersion={rexVersion}
 				integrations={integrations}
 				herdrLeftovers={herdrLeftovers}
 				allowIntegrationApply={isLocal}
