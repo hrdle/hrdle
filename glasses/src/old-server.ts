@@ -35,17 +35,14 @@ export function withOldKeys<T extends Record<string, unknown>>(msg: T): T {
 
 let checked: { base: string; old: Promise<boolean> } | null = null
 
-/** Whether the server at `base` predates 0.4.0, asked once per address. An
- *  answer that cannot be read counts as new: the new paths are the ones that
- *  stay. */
+/** Whether the server at `base` still speaks of panes and tabs, asked once
+ *  per address. Its `/health` carries no `api` generation; an answer that
+ *  cannot be read counts as new, because the new paths are the ones that stay. */
 export function isOldServer(base: string): Promise<boolean> {
   if (checked?.base !== base) {
     const old = fetch(`${base}/health`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ version?: string }>) : {}))
-      .then((h: { version?: string }) => {
-        const m = /^(\d+)\.(\d+)\./.exec(h.version ?? '')
-        return !!m && Number(m[1]) === 0 && Number(m[2]) < 4
-      })
+      .then((res) => (res.ok ? (res.json() as Promise<{ status?: string; api?: number }>) : {}))
+      .then((h: { status?: string; api?: number }) => h.status === 'ok' && h.api === undefined)
       .catch(() => false)
     checked = { base, old }
   }

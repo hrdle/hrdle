@@ -15,7 +15,7 @@ const realFetch = globalThis.fetch
 function captureFetch(messages: ConversationMessage[] = [{ role: 'assistant', content: 'hi' }]) {
   const urls: string[] = []
   globalThis.fetch = (async (input: RequestInfo | URL) => {
-    if (String(input).endsWith('/health')) return Response.json({ status: 'ok', version: '0.4.0' })
+    if (String(input).endsWith('/health')) return Response.json({ status: 'ok', version: '0.4.0', api: 2 })
     urls.push(String(input))
     return new Response(JSON.stringify({ messages }), {
       headers: { 'Content-Type': 'application/json' },

@@ -6,11 +6,11 @@ afterEach(() => {
   globalThis.fetch = realFetch
 })
 
-function serveVersion(version: string | null) {
+function serveHealth(health: Record<string, unknown> | null) {
   let asked = 0
   globalThis.fetch = (async () => {
     asked++
-    return version === null ? new Response('no', { status: 500 }) : Response.json({ status: 'ok', version })
+    return health === null ? new Response('no', { status: 500 }) : Response.json(health)
   }) as unknown as typeof fetch
   return () => asked
 }
@@ -34,17 +34,15 @@ describe('an older server', () => {
     })
   })
 
-  test('0.3.x is old, 0.4.0 and later are not', async () => {
-    serveVersion('0.3.286')
+  test('a server with no api generation is old, whatever its version says', async () => {
+    serveHealth({ status: 'ok', version: '0.3.286' })
     expect(await isOldServer('https://a')).toBe(true)
-    serveVersion('0.4.0')
+    serveHealth({ status: 'ok', version: '0.3.291', api: 2 })
     expect(await isOldServer('https://b')).toBe(false)
-    serveVersion('1.0.0')
-    expect(await isOldServer('https://c')).toBe(false)
   })
 
   test('an unreadable answer counts as new, and one address is asked once', async () => {
-    const asked = serveVersion(null)
+    const asked = serveHealth(null)
     expect(await isOldServer('https://d')).toBe(false)
     expect(await isOldServer('https://d')).toBe(false)
     expect(asked()).toBe(1)

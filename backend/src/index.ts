@@ -87,7 +87,9 @@ app.use('*', cors({
 }));
 
 // Health check
-app.get('/health', (c) => c.json({ status: 'ok', version: VERSION }));
+// `api` is the API's generation, which the glasses read to pick their
+// dialect: 2 is blocks and windows, absent is panes and tabs.
+app.get('/health', (c) => c.json({ status: 'ok', version: VERSION, api: 2 }));
 
 // Cache clear page - unregisters SW and clears all caches
 app.get('/clear-cache', (c) => {
