@@ -163,7 +163,7 @@ function isActive(item: GlassesRelayItem | undefined): item is GlassesRelayItem 
 }
 
 /**
- * Whether something is still being asked that a note about `paneId` would only
+ * Whether something is still being asked that a note about `blockId` would only
  * be repeating.
  *
  * A named pane answers for itself, plus the session-level slot: an agent's
@@ -171,9 +171,9 @@ function isActive(item: GlassesRelayItem | undefined): item is GlassesRelayItem 
  * unnamed caller could not be narrowed to a pane in the first place, so any
  * active question stands in its way.
  */
-function hasActiveWaiting(slot: RelaySlot, paneId: string | undefined): boolean {
-  if (paneId === undefined) return [...slot.waiting.values()].some(isActive);
-  return isActive(slot.waiting.get(paneId)) || isActive(slot.waiting.get(''));
+function hasActiveWaiting(slot: RelaySlot, blockId: string | undefined): boolean {
+  if (blockId === undefined) return [...slot.waiting.values()].some(isActive);
+  return isActive(slot.waiting.get(blockId)) || isActive(slot.waiting.get(''));
 }
 
 /** Forget a session that is holding nothing, so the store stays bounded by
@@ -437,7 +437,7 @@ async function assembleWaitingPayload(
   // `known: true` with no questions falls through on purpose: that is a
   // permission prompt or a between-turns block, and the screen still owns
   // both.
-  const pane = ws.panes?.find((p) => p.paneId === tmuxPaneId);
+  const pane = ws.blocks?.find((p) => p.blockId === tmuxPaneId);
   const record = await glassesRelayDeps.readAgentQuestions(pane?.agent, pane?.agentSessionId);
   if (record.known && record.questions?.length) {
     const open = matchOpenQuestion(record.questions, raw);
@@ -561,7 +561,7 @@ function makeItem(
   kind: GlassesRelayItem['kind'],
   source: GlassesRelayItem['source'],
   text: string,
-  paneId?: string,
+  blockId?: string,
   choices?: string[],
   ttlMs: number = INFO_TTL_MS,
   answering?: {
@@ -597,7 +597,7 @@ function makeItem(
     present: kind === 'waiting' ? 'takeover' : 'takeover-if-elsewhere',
     createdAt: Date.now(),
   };
-  if (paneId) item.paneId = paneId;
+  if (blockId) item.blockId = blockId;
   if (choices && choices.length > 0) {
     // Label and description are dropped together or not at all: the
     // description is addressed by its option's index, so a row filtered out of
@@ -683,13 +683,13 @@ function makeItem(
  * and a field added to the payload has to reach both or the second question of
  * an opencode prompt arrives without the means to answer it.
  */
-function waitingItem(sessionId: string, paneId: string, payload: WaitingPayload): GlassesRelayItem {
+function waitingItem(sessionId: string, blockId: string, payload: WaitingPayload): GlassesRelayItem {
   return makeItem(
     sessionId,
     'waiting',
     'auto',
     payload.text,
-    paneId,
+    blockId,
     payload.choices,
     INFO_TTL_MS,
     {
@@ -717,7 +717,7 @@ export function postAgentRelay(input: {
   sessionId: string;
   kind: GlassesRelayItem['kind'];
   text: string;
-  paneId?: string;
+  blockId?: string;
   choices?: string[];
   /** Index-aligned with `choices`; what each one says about itself. */
   choiceDetails?: string[];
@@ -729,7 +729,7 @@ export function postAgentRelay(input: {
   const slot = getSlot(input.sessionId);
 
   if (input.kind === 'waiting') {
-    const key = input.paneId ?? '';
+    const key = input.blockId ?? '';
     const existing = slot.waiting.get(key);
     if (isActive(existing)) {
       return { status: 409, error: 'an active waiting item already exists', item: existing };
@@ -739,7 +739,7 @@ export function postAgentRelay(input: {
       'waiting',
       'agent',
       input.text,
-      input.paneId,
+      input.blockId,
       input.choices,
       AGENT_WAITING_TTL_MS,
       { choiceDetails: input.choiceDetails },
@@ -749,7 +749,7 @@ export function postAgentRelay(input: {
     return { status: 200, item };
   }
 
-  const item = makeItem(input.sessionId, 'info', 'agent', input.text, input.paneId, input.choices, INFO_TTL_MS, {
+  const item = makeItem(input.sessionId, 'info', 'agent', input.text, input.blockId, input.choices, INFO_TTL_MS, {
     choiceDetails: input.choiceDetails,
   });
   const replaced = slot.info;
@@ -774,7 +774,7 @@ export function postAgentRelay(input: {
 export async function resolveHookTarget(
   agentSessionId: string | undefined,
   cwd: string | undefined,
-): Promise<{ sessionId: string; paneId?: string } | null> {
+): Promise<{ sessionId: string; blockId?: string } | null> {
   const workspaces = await glassesRelayDeps.listWorkspaces();
 
   if (agentSessionId) {
@@ -782,18 +782,18 @@ export async function resolveHookTarget(
     // target, and settling for a workspace-level match found earlier in the
     // list would throw that away.
     for (const ws of workspaces) {
-      const pane = ws.panes?.find((p) => p.agentSessionId === agentSessionId);
-      if (pane) return { sessionId: ws.id, paneId: pane.paneId };
+      const pane = ws.blocks?.find((p) => p.agentSessionId === agentSessionId);
+      if (pane) return { sessionId: ws.id, blockId: pane.blockId };
     }
     const ws = workspaces.find((w) => w.agentSessionId === agentSessionId);
     if (ws) return { sessionId: ws.id };
   }
 
   if (cwd) {
-    const matches: { sessionId: string; paneId: string }[] = [];
+    const matches: { sessionId: string; blockId: string }[] = [];
     for (const ws of workspaces) {
-      for (const pane of ws.panes ?? []) {
-        if (pane.agent && pane.path === cwd) matches.push({ sessionId: ws.id, paneId: pane.paneId });
+      for (const pane of ws.blocks ?? []) {
+        if (pane.agent && pane.path === cwd) matches.push({ sessionId: ws.id, blockId: pane.blockId });
       }
     }
     if (matches.length === 1) return matches[0];
@@ -822,7 +822,7 @@ export async function resolveHookTarget(
 export function postHookRelay(input: {
   sessionId: string;
   text: string;
-  paneId?: string;
+  blockId?: string;
 }): boolean {
   // Not dropped when nothing is subscribed here.
   //
@@ -847,7 +847,7 @@ export function postHookRelay(input: {
   // suppressing on it would lose the notification for the whole workspace
   // whenever any pane of it happened to be asking something.
   const existing = store.get(input.sessionId);
-  if (existing && hasActiveWaiting(existing, input.paneId)) return reachesAWearer;
+  if (existing && hasActiveWaiting(existing, input.blockId)) return reachesAWearer;
 
   if (!checkRateLimit(input.sessionId)) return false;
   evictStoreIfNeeded();
@@ -857,7 +857,7 @@ export function postHookRelay(input: {
     'info',
     'auto',
     input.text,
-    input.paneId,
+    input.blockId,
     undefined,
     HOOK_INFO_TTL_MS,
   );
@@ -910,9 +910,9 @@ export function dismissRelayItem(id: string): GlassesRelayItem | null {
 function sweepExpired(): void {
   const now = Date.now();
   for (const [sessionId, slot] of store) {
-    for (const [paneId, item] of [...slot.waiting]) {
+    for (const [blockId, item] of [...slot.waiting]) {
       if (item.expiresAt === undefined || item.expiresAt > now) continue;
-      slot.waiting.delete(paneId);
+      slot.waiting.delete(blockId);
       broadcastRemove(item.id);
     }
     if (slot.info?.expiresAt !== undefined && slot.info.expiresAt <= now) {
@@ -928,14 +928,14 @@ function sweepExpired(): void {
 // Blocked-transition tracker
 // =============================================================================
 
-/** `${sessionId}/${paneId}` → last seen herdr agent_status. */
+/** `${sessionId}/${blockId}` → last seen herdr agent_status. */
 const paneStatus = new Map<string, string>();
 
-function statusKey(sessionId: string, paneId: string): string {
-  return `${sessionId}/${paneId}`;
+function statusKey(sessionId: string, blockId: string): string {
+  return `${sessionId}/${blockId}`;
 }
 
-async function enterBlocked(ws: WorkspaceInfo, paneId: string, force = false): Promise<void> {
+async function enterBlocked(ws: WorkspaceInfo, blockId: string, force = false): Promise<void> {
   // Presence gate: only track, never assemble. Reading a pane and composing a
   // card for a screen nobody is wearing is work spent on nobody.
   //
@@ -946,16 +946,16 @@ async function enterBlocked(ws: WorkspaceInfo, paneId: string, force = false): P
   // still empty (measured 2026-08-17 against a live picker).
   if (!force && subscribers.size === 0) return;
   const slot = getSlot(ws.id);
-  if (isActive(slot.waiting.get(paneId))) return; // this pane is already asking
+  if (isActive(slot.waiting.get(blockId))) return; // this pane is already asking
   // A dismissed item belongs to an older epoch: this is a fresh blocked
   // transition, so it gets a fresh item.
-  const payload = await assembleWaitingPayload(ws, paneId);
+  const payload = await assembleWaitingPayload(ws, blockId);
   // Blocked without asking. herdr reports it for the gaps between turns as
   // well as for a question, and there is nothing on that pane worth a
   // notification - least of all one that would then claim double-tap.
   if (!payload) return;
-  const item = waitingItem(ws.id, paneId, payload);
-  slot.waiting.set(paneId, item);
+  const item = waitingItem(ws.id, blockId, payload);
+  slot.waiting.set(blockId, item);
   broadcastUpsert(item);
   // A hook can report "waiting for input" a beat before herdr reports blocked,
   // leaving the session described twice — once vaguely, once with the actual
@@ -983,10 +983,10 @@ async function enterBlocked(ws: WorkspaceInfo, paneId: string, force = false): P
  * from "the same one, redrawn", and a pane that redraws often will mint
  * questions out of nothing if those two are not kept apart.
  */
-async function refreshBlocked(ws: WorkspaceInfo, paneId: string): Promise<void> {
+async function refreshBlocked(ws: WorkspaceInfo, blockId: string): Promise<void> {
   if (subscribers.size === 0) return; // presence gate, same as enterBlocked
   const slot = store.get(ws.id);
-  const item = slot?.waiting.get(paneId);
+  const item = slot?.waiting.get(blockId);
   // Nothing here yet, and the pane is blocked: it may have begun asking without
   // a transition to announce it. That is the ordinary case rather than an edge
   // one - a pane holding queued input is already blocked when the question
@@ -999,7 +999,7 @@ async function refreshBlocked(ws: WorkspaceInfo, paneId: string): Promise<void> 
   // function replaced that with the real one when it arrived. Declining to
   // build the junk took away the thing the real question was arriving into.
   if (!item) {
-    await enterBlocked(ws, paneId);
+    await enterBlocked(ws, blockId);
     return;
   }
   // An agent's own note about this pane is not the blocked epoch's to redraw.
@@ -1008,12 +1008,12 @@ async function refreshBlocked(ws: WorkspaceInfo, paneId: string): Promise<void> 
   // rather than the sentence. Re-raising it on every redraw would be arguing.
   if (item.dismissed) return;
 
-  const payload = await assembleWaitingPayload(ws, paneId);
+  const payload = await assembleWaitingPayload(ws, blockId);
   // The question went away without the pane unblocking - the wearer answered
   // it at the keyboard, most likely. Keeping what is on the glasses is right:
   // `exitBlocked` is what takes an item down, and a redraw is not that.
   if (!payload) return;
-  const next = waitingItem(ws.id, paneId, payload);
+  const next = waitingItem(ws.id, blockId, payload);
   // A read that came back with no options while the last one had them is far
   // more likely a half-drawn frame than a question that lost its choices - but
   // only while it is still the same question. A read that lost the options AND
@@ -1055,7 +1055,7 @@ async function refreshBlocked(ws: WorkspaceInfo, paneId: string): Promise<void> 
     return;
   }
 
-  slot.waiting.set(paneId, next);
+  slot.waiting.set(blockId, next);
   broadcastRemove(item.id);
   broadcastUpsert(next);
 }
@@ -1078,11 +1078,11 @@ function sameChoices(a: string[] | undefined, b: string[] | undefined): boolean 
  * answered→dismissed — and are NOT tied to any pane's blocked state, so a pane
  * unblocking must never drop one that happens to name it.
  */
-function exitBlocked(sessionId: string, paneId: string): void {
+function exitBlocked(sessionId: string, blockId: string): void {
   const slot = store.get(sessionId);
-  const item = slot?.waiting.get(paneId);
+  const item = slot?.waiting.get(blockId);
   if (!slot || !item || item.source !== 'auto') return;
-  slot.waiting.delete(paneId);
+  slot.waiting.delete(blockId);
   dropSlotIfEmpty(sessionId, slot);
   broadcastRemove(item.id);
 }
@@ -1098,23 +1098,23 @@ export async function trackGlassesRelay(): Promise<void> {
   const seen = new Set<string>();
 
   for (const ws of workspaces) {
-    for (const pane of ws.panes ?? []) {
-      const key = statusKey(ws.id, pane.paneId);
+    for (const pane of ws.blocks ?? []) {
+      const key = statusKey(ws.id, pane.blockId);
       seen.add(key);
       const next = pane.agentStatus ?? 'unknown';
       const prev = paneStatus.get(key);
       if (prev === next) {
         // Still blocked is not "nothing happened": the question itself can
         // change under a pane that never unblocks (multi-step AskUserQuestion).
-        if (next === 'blocked') await refreshBlocked(ws, pane.paneId);
+        if (next === 'blocked') await refreshBlocked(ws, pane.blockId);
         continue;
       }
       paneStatus.set(key, next);
       // Baseline (prev === undefined) never fires: panes already blocked when
       // tracking starts are covered by the subscribe-time snapshot instead.
       if (prev === undefined) continue;
-      if (next === 'blocked') await enterBlocked(ws, pane.paneId);
-      else if (prev === 'blocked') exitBlocked(ws.id, pane.paneId);
+      if (next === 'blocked') await enterBlocked(ws, pane.blockId);
+      else if (prev === 'blocked') exitBlocked(ws.id, pane.blockId);
     }
   }
 
@@ -1123,11 +1123,11 @@ export async function trackGlassesRelay(): Promise<void> {
   const workspaceIds = new Set(workspaces.map((w) => w.id));
   for (const key of [...paneStatus.keys()]) {
     if (seen.has(key)) continue;
-    const [sessionId, paneId] = key.split('/');
+    const [sessionId, blockId] = key.split('/');
     const wasBlocked = paneStatus.get(key) === 'blocked';
     paneStatus.delete(key);
     // A workspace that is gone entirely is cleared below, items and all.
-    if (wasBlocked && workspaceIds.has(sessionId)) exitBlocked(sessionId, paneId);
+    if (wasBlocked && workspaceIds.has(sessionId)) exitBlocked(sessionId, blockId);
   }
 
   // Drop store items whose session is gone — including items a snapshot
@@ -1204,14 +1204,14 @@ export async function buildGlassesRelaySnapshot(
 
   for (const ws of workspaces) {
     const slot = store.get(ws.id);
-    const blocked = (ws.panes ?? []).filter((p) => p.agentStatus === 'blocked').map((p) => p.paneId);
+    const blocked = (ws.blocks ?? []).filter((p) => p.agentStatus === 'blocked').map((p) => p.blockId);
 
     // Prune stale auto items whose blocked epoch ended while tracking was off.
     // Keyed by the pane they were assembled from, so the key is the test.
     if (slot) {
-      for (const [paneId, item] of [...slot.waiting]) {
-        if (item.source !== 'auto' || blocked.includes(paneId)) continue;
-        slot.waiting.delete(paneId);
+      for (const [blockId, item] of [...slot.waiting]) {
+        if (item.source !== 'auto' || blocked.includes(blockId)) continue;
+        slot.waiting.delete(blockId);
         broadcastRemove(item.id);
       }
       dropSlotIfEmpty(ws.id, slot);
@@ -1220,9 +1220,9 @@ export async function buildGlassesRelaySnapshot(
     // Synthesize for a blocked pane with no item at all (covers pre-existing
     // blocked panes the tracker baseline-skipped). A dismissed item suppresses
     // re-synthesis for the same epoch.
-    for (const paneId of blocked) {
-      if (store.get(ws.id)?.waiting.has(paneId)) continue;
-      await enterBlocked(ws, paneId, opts?.force);
+    for (const blockId of blocked) {
+      if (store.get(ws.id)?.waiting.has(blockId)) continue;
+      await enterBlocked(ws, blockId, opts?.force);
     }
   }
 

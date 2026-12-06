@@ -19,7 +19,7 @@ const REREAD_MS = 2000;
  */
 export function usePaneProgress(
 	sessionId: string,
-	paneId: string,
+	blockId: string,
 	peerId: string | undefined,
 	active: boolean,
 ) {
@@ -27,14 +27,14 @@ export function usePaneProgress(
 
 	const read = useCallback(async () => {
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "progress"));
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "progress"));
 			if (!res.ok) return;
 			const data = (await res.json()) as { progress: PaneProgress | null };
 			setProgress(data.progress ?? null);
 		} catch {
 			// The next read decides.
 		}
-	}, [sessionId, paneId, peerId]);
+	}, [sessionId, blockId, peerId]);
 
 	useEffect(() => {
 		if (!active) {

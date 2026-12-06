@@ -70,13 +70,13 @@ export function demoSessions(): Session[] {
     {
       id: 'demo-panes',
       agentSessionId: 'demo-panes-thread',
-      name: t('demo.panes.name'),
+      name: t('demo.blocks.name'),
       state: 'idle',
       indicatorState: 'completed',
       agent: 'codex',
-      panes: [
-        { paneId: '%1', label: t('demo.panes.pane1'), agent: 'codex', indicatorState: 'completed' },
-        { paneId: '%2', label: t('demo.panes.pane2'), agent: 'claude', indicatorState: 'processing' },
+      blocks: [
+        { blockId: '%1', label: t('demo.blocks.pane1'), agent: 'codex', indicatorState: 'completed' },
+        { blockId: '%2', label: t('demo.blocks.pane2'), agent: 'claude', indicatorState: 'processing' },
       ],
     },
     {

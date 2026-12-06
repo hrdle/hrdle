@@ -2,7 +2,7 @@
 export interface ConversationHolder {
 	ccSessionId?: string;
 	agentSessionId?: string;
-	panes?: Array<{ agentSessionId?: string }>;
+	blocks?: Array<{ agentSessionId?: string }>;
 }
 
 /**
@@ -22,7 +22,7 @@ export function liveConversations<T extends ConversationHolder>(
 		for (const id of [
 			s.ccSessionId,
 			s.agentSessionId,
-			...(s.panes ?? []).map((p) => p.agentSessionId),
+			...(s.blocks ?? []).map((p) => p.agentSessionId),
 		]) {
 			if (id && !byId.has(id)) byId.set(id, s);
 		}

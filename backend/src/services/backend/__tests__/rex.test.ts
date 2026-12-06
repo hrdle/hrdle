@@ -169,11 +169,11 @@ describe('RexBackend.listSessions', () => {
     expect(s.agentStatus).toBe('working');
     expect(s.currentPath).toBe('/home/me/app');
     expect(s.createdAt).toBe('2026-12-06T01:22:04.403Z');
-    expect(s.panes?.map((p) => [p.paneId, p.command, p.isActive])).toEqual([
+    expect(s.blocks?.map((p) => [p.blockId, p.command, p.isActive])).toEqual([
       ['block:a', 'zsh', false],
       ['block:b', 'claude', true],
     ]);
-    expect(s.tabs).toBeUndefined();
+    expect(s.windows).toBeUndefined();
   });
 
   test('any blocked pane makes the session blocked, even when another agent pane is focused', async () => {
@@ -203,11 +203,11 @@ describe('RexBackend.listSessions', () => {
       { 'block:a': claudeBlock('idle'), 'block:b': shellBlock },
     );
     const [s] = await new RexBackend(rex.client).listSessions();
-    expect(s.tabs).toEqual([
-      { id: 'w1', label: '1', paneCount: 1, active: false },
-      { id: 'w2', label: 'logs', paneCount: 1, active: true },
+    expect(s.windows).toEqual([
+      { id: 'w1', label: '1', blockCount: 1, active: false },
+      { id: 'w2', label: 'logs', blockCount: 1, active: true },
     ]);
-    expect(s.activeTabId).toBe('w2');
+    expect(s.activeWindowId).toBe('w2');
     // The agent in another tab is not what this session shows.
     expect(s.agent).toBeUndefined();
     expect(s.currentCommand).toBe('zsh');
@@ -222,8 +222,8 @@ describe('RexBackend.listSessions', () => {
       return real(m, p);
     };
     const [s] = await new RexBackend(rex.client).listSessions();
-    expect(s.panes).toEqual([
-      expect.objectContaining({ paneId: 'block:a', command: '', agent: undefined }),
+    expect(s.blocks).toEqual([
+      expect.objectContaining({ blockId: 'block:a', command: '', agent: undefined }),
     ]);
   });
 

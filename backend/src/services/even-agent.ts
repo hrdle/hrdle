@@ -34,7 +34,7 @@ export type AskOutcome =
 
 export interface AskDeps {
   listSessions(): Promise<ExtendedSessionResponse[]>;
-  prompt(sessionId: string, paneId: string, text: string): Promise<'ok' | 'missing' | 'no-agent' | 'blocked'>;
+  prompt(sessionId: string, blockId: string, text: string): Promise<'ok' | 'missing' | 'no-agent' | 'blocked'>;
   lastReply(agentSessionId: string): Promise<{ text: string; at?: string } | undefined>;
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -43,7 +43,7 @@ export interface AskDeps {
 function mainPane(sessions: ExtendedSessionResponse[]) {
   const main = sessions.find((s) => s.main && !s.id.startsWith('peer:'));
   if (!main) return undefined;
-  const pane = main.panes?.find((p) => p.agent === 'claude') ?? main.panes?.[0];
+  const pane = main.blocks?.find((p) => p.agent === 'claude') ?? main.blocks?.[0];
   return pane ? { main, pane } : undefined;
 }
 
@@ -60,7 +60,7 @@ export async function askMain(
   // after it, in whichever conversation the pane holds by then.
   const before = target.pane.agentSessionId ? await deps.lastReply(target.pane.agentSessionId) : undefined;
   const sentAt = deps.now();
-  const sent = await deps.prompt(target.main.id, target.pane.paneId, text);
+  const sent = await deps.prompt(target.main.id, target.pane.blockId, text);
   if (sent === 'blocked') return { kind: 'blocked' };
   if (sent !== 'ok') return { kind: 'failed' };
 

@@ -1,4 +1,4 @@
-import { AGENT_PROVIDERS, agentResumeCommand, type AgentProvider, type TabInfo } from '../../../../shared/types';
+import { AGENT_PROVIDERS, agentResumeCommand, type AgentProvider, type WindowInfo } from '../../../../shared/types';
 import { RexCallError, rexClient, type RexClient } from '../rex/rex-client';
 import {
   agentOfApp,
@@ -159,13 +159,13 @@ export class RexBackend implements TerminalBackend {
     return named.length === 1 ? (named[0].instanceId ?? null) : null;
   }
 
-  async paneRef(sessionId: string, paneId: string) {
+  async paneRef(sessionId: string, blockId: string) {
     const sid = await this.resolve(sessionId);
-    return sid && paneId.startsWith('block:') ? paneRefOf(sid, paneId) : null;
+    return sid && blockId.startsWith('block:') ? paneRefOf(sid, blockId) : null;
   }
 
-  paneRefIn(backendSessionId: string, paneId: string) {
-    return paneRefOf(backendSessionId, paneId);
+  paneRefIn(backendSessionId: string, blockId: string) {
+    return paneRefOf(backendSessionId, blockId);
   }
 
   async read(ref: string, source: 'visible' | 'recent' | 'recent_unwrapped', options: { lines?: number; ansi?: boolean } = {}) {
@@ -217,8 +217,8 @@ export class RexBackend implements TerminalBackend {
     const sessions = await this.listSessions();
     const out: AgentPane[] = [];
     for (const s of sessions) {
-      for (const p of s.panes ?? []) {
-        if (p.agent && s.instanceId) out.push({ ref: this.paneRefIn(s.instanceId, p.paneId), agent: p.agent, status: p.agentStatus });
+      for (const p of s.blocks ?? []) {
+        if (p.agent && s.instanceId) out.push({ ref: this.paneRefIn(s.instanceId, p.blockId), agent: p.agent, status: p.agentStatus });
       }
     }
     return out;
@@ -242,7 +242,7 @@ export class RexBackend implements TerminalBackend {
     this.cache = null;
   }
 
-  private async describePane(rexSessionId: string, blockId: string, focused: boolean, tabId: string): Promise<SessionPane> {
+  private async describePane(rexSessionId: string, blockId: string, focused: boolean, windowId: string): Promise<SessionPane> {
     const call = <T>(method: string) => this.rex.blockCall<T>(rexSessionId, blockId, method).catch(() => null);
     const [proc, status, resume] = await Promise.all([
       call<ProcessInfo>('process'),
@@ -253,14 +253,14 @@ export class RexBackend implements TerminalBackend {
     const agent = agentOfApp(record?.effective_app ?? record?.app);
     const fg = proc?.foreground ?? proc?.child;
     return {
-      paneId: blockId,
+      blockId: blockId,
       command: agent ?? fg?.name ?? '',
       path: fg?.cwd ?? proc?.child?.cwd ?? '',
       agent,
       agentSessionId: agentSessionIdOf(agent, record, resume?.records ?? []),
       agentStatus: agent ? agentStatusOf(record) : undefined,
       isActive: focused,
-      tabId,
+      windowId,
       pid: fg?.pid,
     };
   }
@@ -272,7 +272,7 @@ export class RexBackend implements TerminalBackend {
         const view = await this.rex.call<SessionView>('session.view', { session_id: s.session_id });
         const windows = view.windows ?? [];
         const activeWindow = windows.find((w) => w.window_id === view.active_window_id) ?? windows[0];
-        const panes = (
+        const blocks = (
           await Promise.all(
             windows.map((w) =>
               Promise.all(
@@ -283,12 +283,12 @@ export class RexBackend implements TerminalBackend {
             ),
           )
         ).flat();
-        const shown = activeWindow ? panes.filter((p) => p.tabId === activeWindow.window_id) : panes;
+        const shown = activeWindow ? blocks.filter((p) => p.windowId === activeWindow.window_id) : blocks;
         const agentPane = shown.find((p) => p.isActive && p.agent) ?? shown.find((p) => p.agent);
-        const tabs: TabInfo[] = windows.map((w, i) => ({
+        const windowList: WindowInfo[] = windows.map((w, i) => ({
           id: w.window_id,
           label: w.label && !/^Window [0-9a-f]{8}$/.test(w.label) ? w.label : String(i + 1),
-          paneCount: windowBlocks(w).length,
+          blockCount: windowBlocks(w).length,
           active: w === activeWindow,
         }));
         return {
@@ -299,11 +299,11 @@ export class RexBackend implements TerminalBackend {
           currentCommand: agentPane?.agent ?? shown[0]?.command,
           agent: agentPane?.agent,
           currentPath: agentPane?.path ?? shown[0]?.path,
-          panes,
+          blocks,
           agentSessionId: agentPane?.agentSessionId,
           agentStatus: shown.some((p) => p.agentStatus === 'blocked') ? 'blocked' : agentPane?.agentStatus,
-          tabs: tabs.length > 1 ? tabs : undefined,
-          activeTabId: activeWindow ? activeWindow.window_id : undefined,
+          windows: windowList.length > 1 ? windowList : undefined,
+          activeWindowId: activeWindow ? activeWindow.window_id : undefined,
         };
       }),
     );
@@ -374,12 +374,12 @@ export class RexBackend implements TerminalBackend {
     this.invalidate();
   }
 
-  async prompt(sessionId: string, paneId: string, text: string, images: string[] = []): Promise<'ok' | 'missing' | 'no-agent'> {
-    const ref = await this.paneRef(sessionId, paneId);
+  async prompt(sessionId: string, blockId: string, text: string, images: string[] = []): Promise<'ok' | 'missing' | 'no-agent'> {
+    const ref = await this.paneRef(sessionId, blockId);
     const p = ref ? splitPaneRef(ref) : null;
     if (!p) return 'missing';
     const session = (await this.listSessions()).find((s) => s.instanceId === p.sessionId);
-    const pane = session?.panes?.find((x) => x.paneId === paneId);
+    const pane = session?.blocks?.find((x) => x.blockId === blockId);
     if (!pane) return 'missing';
     if (!pane.agent) return 'no-agent';
     if (pane.agentStatus === 'blocked') throw new BackendError('the agent is waiting on a question', 'agent_blocked');
@@ -399,11 +399,11 @@ export class RexBackend implements TerminalBackend {
    * what says its input is drawn. `blocked` means it opened on a question
    * (a folder trust prompt), so a prompt must not be typed over it.
    */
-  async waitForAgent(sessionId: string, paneId: string, timeoutMs = 60_000): Promise<{ ready: boolean; blocked: boolean }> {
+  async waitForAgent(sessionId: string, blockId: string, timeoutMs = 60_000): Promise<{ ready: boolean; blocked: boolean }> {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
       this.invalidate();
-      const pane = (await this.listSessions()).find((s) => s.id === sessionId)?.panes?.find((p) => p.paneId === paneId);
+      const pane = (await this.listSessions()).find((s) => s.id === sessionId)?.blocks?.find((p) => p.blockId === blockId);
       if (pane?.agentStatus === 'blocked') return { ready: true, blocked: true };
       if (pane?.agent && pane.agentStatus && pane.agentStatus !== 'unknown') return { ready: true, blocked: false };
       await sleep(500);
@@ -411,8 +411,8 @@ export class RexBackend implements TerminalBackend {
     return { ready: false, blocked: false };
   }
 
-  async pressKeys(sessionId: string, paneId: string, keys: string[]): Promise<'ok' | 'missing'> {
-    const ref = await this.paneRef(sessionId, paneId);
+  async pressKeys(sessionId: string, blockId: string, keys: string[]): Promise<'ok' | 'missing'> {
+    const ref = await this.paneRef(sessionId, blockId);
     if (!ref) return 'missing';
     await this.sendKeys(ref, keys);
     return 'ok';

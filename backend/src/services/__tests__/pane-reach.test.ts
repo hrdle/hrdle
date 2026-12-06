@@ -43,8 +43,8 @@ describe('focusing a pane reaches across tabs', () => {
   test('selectPane asks for the pane to be brought into view first', async () => {
     const session = new ControlSession('focus-across-tabs');
     const asked: string[] = [];
-    session.ensurePaneReachable = async (paneId: string) => {
-      asked.push(paneId);
+    session.ensurePaneReachable = async (blockId: string) => {
+      asked.push(blockId);
       return false;
     };
 

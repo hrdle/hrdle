@@ -25,12 +25,12 @@ export class PaneViewportStore {
 	/** Frames by offset, oldest first, so scrolling back over one repaints at once. */
 	private readonly frames = new Map<string, Map<number, PaneViewport>>();
 
-	receive(paneId: string, viewport: PaneViewport): void {
-		this.latest.set(paneId, viewport);
-		let perPane = this.frames.get(paneId);
+	receive(blockId: string, viewport: PaneViewport): void {
+		this.latest.set(blockId, viewport);
+		let perPane = this.frames.get(blockId);
 		if (!perPane) {
 			perPane = new Map();
-			this.frames.set(paneId, perPane);
+			this.frames.set(blockId, perPane);
 		}
 		perPane.delete(viewport.offset);
 		perPane.set(viewport.offset, viewport);
@@ -40,29 +40,29 @@ export class PaneViewportStore {
 		}
 		// A reply for an offset the user has already scrolled past is kept for
 		// later but not painted.
-		const expected = this.offsets.get(paneId);
+		const expected = this.offsets.get(blockId);
 		if (expected !== undefined && expected !== viewport.offset) return;
 		// The server clamps a requested offset to the history it has, so its
 		// answer is the canonical position.
-		this.offsets.set(paneId, viewport.offset);
+		this.offsets.set(blockId, viewport.offset);
 		// No listener yet: `listen` replays it when the Terminal mounts.
-		for (const listener of this.listeners.get(paneId) ?? []) {
+		for (const listener of this.listeners.get(blockId) ?? []) {
 			listener(viewport, false);
 		}
 	}
 
 	/** Replays the pane's latest frame, if one has arrived, before returning. */
-	listen(paneId: string, listener: ViewportListener): () => void {
-		let set = this.listeners.get(paneId);
+	listen(blockId: string, listener: ViewportListener): () => void {
+		let set = this.listeners.get(blockId);
 		if (!set) {
 			set = new Set();
-			this.listeners.set(paneId, set);
+			this.listeners.set(blockId, set);
 		}
 		set.add(listener);
-		const last = this.latest.get(paneId);
+		const last = this.latest.get(blockId);
 		if (last) listener(last);
 		return () => {
-			this.listeners.get(paneId)?.delete(listener);
+			this.listeners.get(blockId)?.delete(listener);
 		};
 	}
 
@@ -71,12 +71,12 @@ export class PaneViewportStore {
 		return [...this.listeners.keys()];
 	}
 
-	offset(paneId: string): number {
-		return this.offsets.get(paneId) ?? 0;
+	offset(blockId: string): number {
+		return this.offsets.get(blockId) ?? 0;
 	}
 
-	historySize(paneId: string): number {
-		return this.latest.get(paneId)?.historySize ?? 0;
+	historySize(blockId: string): number {
+		return this.latest.get(blockId)?.historySize ?? 0;
 	}
 
 	/**
@@ -84,18 +84,18 @@ export class PaneViewportStore {
 	 * negative into history. Returns the offset to ask the server for, or null
 	 * when the pane is already at the end it was moved toward.
 	 */
-	scrollBy(paneId: string, lines: number): number | null {
-		const current = this.offset(paneId);
-		const next = Math.max(0, Math.min(this.historySize(paneId), current - lines));
+	scrollBy(blockId: string, lines: number): number | null {
+		const current = this.offset(blockId);
+		const next = Math.max(0, Math.min(this.historySize(blockId), current - lines));
 		if (next === current) return null;
-		this.moveTo(paneId, next);
+		this.moveTo(blockId, next);
 		return next;
 	}
 
 	/** False when the pane is already at the live edge. */
-	scrollToLive(paneId: string): boolean {
-		if (this.offset(paneId) === 0) return false;
-		this.moveTo(paneId, 0);
+	scrollToLive(blockId: string): boolean {
+		if (this.offset(blockId) === 0) return false;
+		this.moveTo(blockId, 0);
 		return true;
 	}
 
@@ -120,12 +120,12 @@ export class PaneViewportStore {
 	}
 
 	/** Paints a frame already held for `offset`, or a stitched one, until the server answers. */
-	private moveTo(paneId: string, offset: number): void {
-		this.offsets.set(paneId, offset);
-		const listeners = this.listeners.get(paneId);
-		const last = this.latest.get(paneId);
-		const held = this.frames.get(paneId)?.get(offset);
-		if (held && held.historySize === this.historySize(paneId)) {
+	private moveTo(blockId: string, offset: number): void {
+		this.offsets.set(blockId, offset);
+		const listeners = this.listeners.get(blockId);
+		const last = this.latest.get(blockId);
+		const held = this.frames.get(blockId)?.get(offset);
+		if (held && held.historySize === this.historySize(blockId)) {
 			if (listeners) for (const listener of listeners) listener(held, false);
 		} else if (last && listeners) {
 			const pseudo = makePseudoViewport(last, offset - last.offset);

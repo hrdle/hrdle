@@ -3,7 +3,7 @@ import { backend } from './backend';
 import { readPaneQuestion } from './pane-readers';
 import { readClaudePermission } from './pane-readers/claude-permission';
 import { paneStatusClock } from './pane-status-since';
-import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, type IndicatorState, type PaneInfo, type ExtendedSessionResponse, type SessionState } from '../../../shared/types';
+import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, type IndicatorState, type BlockInfo, type ExtendedSessionResponse, type SessionState } from '../../../shared/types';
 import { ClaudeCodeService } from './claude-code';
 import { CodexService } from './codex';
 import { GrokService } from './grok';
@@ -46,12 +46,12 @@ const threadServices: Partial<Record<AgentProvider, AgentThreadService>> = {
  * there says nothing about this one.
  */
 export function liveSessionMatcher(
-  live: Array<{ id: string; currentPath?: string; agentSessionId?: string; panes?: Array<{ agentSessionId?: string }> }>,
+  live: Array<{ id: string; currentPath?: string; agentSessionId?: string; blocks?: Array<{ agentSessionId?: string }> }>,
 ): (lost: { id: string; currentPath?: string; agentSessionId?: string }) => boolean {
   const ids = new Set(live.map((s) => s.id));
   const paths = new Set(live.map((s) => s.currentPath).filter(Boolean));
   const conversations = new Set(
-    live.flatMap((s) => [s.agentSessionId, ...(s.panes ?? []).map((p) => p.agentSessionId)]).filter(Boolean),
+    live.flatMap((s) => [s.agentSessionId, ...(s.blocks ?? []).map((p) => p.agentSessionId)]).filter(Boolean),
   );
   return (lost) => {
     if (ids.has(lost.id)) return true;
@@ -226,17 +226,17 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     // herdr can't see (an agent it hasn't detected) and carry the notification
     // text / tool name.
     const paneStatus = new Map<string, string | undefined>();
-    for (const p of s.panes ?? []) {
+    for (const p of s.blocks ?? []) {
       if (p.agent !== 'claude') {
-        paneStatus.set(p.paneId, p.agentStatus);
+        paneStatus.set(p.blockId, p.agentStatus);
         continue;
       }
-      const paneRef = backend.paneRefIn(s.id, p.paneId);
+      const paneRef = backend.paneRefIn(s.id, p.blockId);
       claudeBackground.get(paneRef, now, p.agentStatus);
-      paneStatus.set(p.paneId, statusWithScreen(p.agentStatus, claudeBackground.asking(paneRef, p.agentStatus)));
+      paneStatus.set(p.blockId, statusWithScreen(p.agentStatus, claudeBackground.asking(paneRef, p.agentStatus)));
     }
-    const askedOnScreen = (s.panes ?? []).some(
-      (p) => paneStatus.get(p.paneId) === 'blocked' && p.agentStatus !== 'blocked',
+    const askedOnScreen = (s.blocks ?? []).some(
+      (p) => paneStatus.get(p.blockId) === 'blocked' && p.agentStatus !== 'blocked',
     );
     const sessionAgentStatus = statusWithScreen(s.agentStatus, askedOnScreen);
 
@@ -271,7 +271,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     // reports the moment it fired.
     const sessionIndicatorState = sessionIndicatorOf(s.agent ?? s.currentCommand, sessionAgentStatus, hookState);
 
-    const panePids: (number | undefined)[] = s.panes ? s.panes.map((p: { pid?: number }) => p.pid) : [];
+    const panePids: (number | undefined)[] = s.blocks ? s.blocks.map((p: { pid?: number }) => p.pid) : [];
     const metrics = await computeSessionMetrics({
       ccSessionId: includeClaudeInfo ? s.agentSessionId : undefined,
       workingDir: s.currentPath,
@@ -288,7 +288,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     // A multi-pane / multi-tab workspace shows per-pane metrics instead of one
     // ambiguous card-header summary; simple single-pane workspaces keep the
     // header summary and skip the extra per-pane metric computation.
-    const isMultiWorkspace = (s.panes?.length ?? 0) > 1 || (s.tabs?.length ?? 0) > 1;
+    const isMultiWorkspace = (s.blocks?.length ?? 0) > 1 || (s.windows?.length ?? 0) > 1;
 
     return {
       id: s.id,
@@ -316,7 +316,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         ? (ccSession?.lastRecap ? 'summary' : undefined)
         : (agentThread?.recap ? 'last-message' : undefined)) as 'summary' | 'last-message' | undefined,
       indicatorState: sessionIndicatorState,
-      unseen: s.panes ? s.panes.some((p) => isUnseen(p.agentStatus)) || undefined : isUnseen(s.agentStatus),
+      unseen: s.blocks ? s.blocks.some((p) => isUnseen(p.agentStatus)) || undefined : isUnseen(s.agentStatus),
       // Only while it is working, and only for Claude: this is a tail read of
       // its transcript, and a pane that has stopped has nothing to report.
       activity:
@@ -338,11 +338,11 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       // legacy title would only shadow the label the rename now writes to.
       sttPrompt: sessionMetadata[s.id]?.sttPrompt,
       metrics: sessionMetrics,
-      panes: s.panes ? await Promise.all(s.panes.map(async (p) => {
+      blocks: s.blocks ? await Promise.all(s.blocks.map(async (p) => {
         const isSessionAgentOnPane = !!p.agent;
         const paneIndicator = paneIndicatorState({
           paneAgent: p.agent,
-          paneAgentStatus: paneStatus.get(p.paneId),
+          paneAgentStatus: paneStatus.get(p.blockId),
           sessionIndicator: indicatorState,
           hookState,
         });
@@ -365,7 +365,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           isMultiWorkspace && p.agent === 'claude' && p.agentSessionId && p.path
             ? await claudeCodeService.getSessionById(p.agentSessionId, p.path)
             : null;
-        const paneRef = backend.paneRefIn(s.id, p.paneId);
+        const paneRef = backend.paneRefIn(s.id, p.blockId);
         livePaneKeys.add(paneRef);
         const witnessed = p.agent ? paneStatusClock.observe(paneRef, p.agentStatus, now) : null;
         // Finished before this server was watching: the transcript's last
@@ -380,15 +380,15 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           : (p.agent && finished ? lastWrite : undefined);
         const background = p.agent === 'claude' ? claudeBackground.get(paneRef, now, p.agentStatus) : [];
         if (p.agent === 'claude') liveClaudePanes.add(paneRef);
-        const pane: PaneInfo = {
-          paneId: p.paneId,
+        const pane: BlockInfo = {
+          blockId: p.blockId,
           currentCommand: p.command,
           currentPath: p.path,
           agent: p.agent,
           agentSessionId: p.agentSessionId,
           agentSessionMissing: p.agentSessionMissing,
           isActive: p.isActive,
-          tabId: p.tabId,
+          windowId: p.windowId,
           label: p.label,
           indicatorState: paneIndicator,
           unseen: isUnseen(p.agentStatus),
@@ -416,8 +416,8 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         };
         return pane;
       })) : undefined,
-      tabs: s.tabs,
-      activeTabId: s.activeTabId,
+      windows: s.windows,
+      activeWindowId: s.activeWindowId,
     };
   }));
 
@@ -464,9 +464,9 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       sttPrompt: sessionMetadata[lost.id]?.sttPrompt,
       agent: lost.agent,
       metrics: undefined,
-      panes: undefined,
-      tabs: undefined,
-      activeTabId: undefined,
+      blocks: undefined,
+      windows: undefined,
+      activeWindowId: undefined,
     });
   }
 

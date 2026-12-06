@@ -7,6 +7,7 @@ import type {
   RecordingDaySummary,
 } from './types.ts'
 import { threadAgentOf } from './types.ts'
+import { fromOldServer, isOldServer, withOldKeys } from './old-server.ts'
 
 let baseUrl = ''
 
@@ -24,8 +25,8 @@ async function fetchJson<T>(path: string): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export function getSessions(): Promise<SessionsResponse> {
-  return fetchJson('/api/sessions')
+export async function getSessions(): Promise<SessionsResponse> {
+  return fromOldServer(await fetchJson<SessionsResponse>('/api/sessions'))
 }
 
 /** The dashboard widget's lines, as the Even app would fetch them through the relay. */
@@ -66,9 +67,11 @@ export async function getConversation(
   const thread = threadAgentOf(agent)
   const agentParam = thread ? `&agent=${encodeURIComponent(thread)}` : ''
   try {
-    const data = await fetchJson<ConversationResponse>(
-      `/api/sessions/history/${encodeURIComponent(sessionId)}/conversation?last=${last}${agentParam}`
-    )
+    const id = encodeURIComponent(sessionId)
+    const path = (await isOldServer(baseUrl))
+      ? `/api/sessions/history/${id}/conversation`
+      : `/api/conversations/${id}`
+    const data = await fetchJson<ConversationResponse>(`${path}?last=${last}${agentParam}`)
     return data.messages
   } catch {
     return []
@@ -98,25 +101,29 @@ export async function transcribe(
 }
 
 /** Send a free-text prompt to a session (bracketed paste + Enter server-side = submit).
- *  `paneId` targets a specific pane (glasses relay reply routing): in a
+ *  `blockId` targets a specific pane (glasses relay reply routing): in a
  *  multi-pane workspace the blocked pane is not necessarily the active one. */
-export async function sendPrompt(sessionId: string, text: string, paneId?: string): Promise<void> {
+export async function sendPrompt(sessionId: string, text: string, blockId?: string): Promise<void> {
   const res = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/prompt`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(paneId ? { text, paneId } : { text }),
+    body: JSON.stringify(blockId ? withOldKeys({ text, blockId }) : { text }),
   })
   if (!res.ok) throw new Error(`prompt ${res.status}`)
 }
 
 /** Send raw input bytes (arrow keys / Enter) to a specific pane. Unlike the WS
  *  `input` frame this needs no subscription — used for relay-item choice keys
- *  where the item carries the exact blocked paneId. */
-export async function sendPaneInput(sessionId: string, paneId: string, data: string): Promise<void> {
-  const res = await fetch(`${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}/panes/input`, {
+ *  where the item carries the exact blocked blockId. */
+export async function sendPaneInput(sessionId: string, blockId: string, data: string): Promise<void> {
+  const session = `${baseUrl}/api/sessions/${encodeURIComponent(sessionId)}`
+  const url = (await isOldServer(baseUrl))
+    ? `${session}/panes/input`
+    : `${session}/blocks/${encodeURIComponent(blockId)}/input`
+  const res = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ paneId, data }),
+    body: JSON.stringify(withOldKeys({ blockId, data })),
   })
   if (!res.ok) throw new Error(`pane input ${res.status}`)
 }

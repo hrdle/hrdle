@@ -22,7 +22,7 @@ async function baseFor(path: string): Promise<string | null> {
   if (await fileService.validatePathWithParent(path, home)) return home;
   const sessions = await backend.listSessions();
   for (const s of sessions) {
-    for (const cand of [s.currentPath, ...(s.panes ?? []).map((p) => p.path)]) {
+    for (const cand of [s.currentPath, ...(s.blocks ?? []).map((p) => p.path)]) {
       if (cand && (await fileService.validatePathWithParent(path, cand))) return cand;
     }
   }
@@ -46,7 +46,7 @@ async function isAllowedSessionDir(sessionWorkingDir: string): Promise<boolean> 
   }
   const sessions = await backend.listSessions();
   for (const s of sessions) {
-    for (const cand of [s.currentPath, ...(s.panes ?? []).map((p) => p.path)]) {
+    for (const cand of [s.currentPath, ...(s.blocks ?? []).map((p) => p.path)]) {
       if (!cand) continue;
       let base: string;
       try {

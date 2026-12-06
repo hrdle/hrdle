@@ -169,7 +169,7 @@ describe('what relights the panel on its own', () => {
       kind: 'waiting',
       source: 'auto',
       sessionId: 's1',
-      paneId: '%0',
+      blockId: '%0',
       text: 'Which migration?',
       present: 'takeover',
       createdAt: 1,

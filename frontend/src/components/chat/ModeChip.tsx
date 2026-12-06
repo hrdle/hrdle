@@ -12,7 +12,7 @@ const REREAD_MS = 8000;
 
 interface ModeChipProps {
 	sessionId: string;
-	paneId: string;
+	blockId: string;
 	peerId?: string;
 	/** False while a question is open: Shift+Tab would go into its dialog. */
 	readable: boolean;
@@ -23,7 +23,7 @@ interface ModeChipProps {
  * server cycles Shift+Tab and reads the footer after each press, so the chip
  * shows what the pane says rather than what was asked for.
  */
-export function ModeChip({ sessionId, paneId, peerId, readable }: ModeChipProps) {
+export function ModeChip({ sessionId, blockId, peerId, readable }: ModeChipProps) {
 	const { t } = useTranslation();
 	const [mode, setMode] = useState<Mode | null>(null);
 	const [open, setOpen] = useState(false);
@@ -33,7 +33,7 @@ export function ModeChip({ sessionId, paneId, peerId, readable }: ModeChipProps)
 
 	const read = useCallback(async () => {
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "mode"));
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "mode"));
 			if (!res.ok) return;
 			const data = (await res.json()) as { mode: Mode | null };
 			// A screen with no input box on it (a dialog, a diff) says nothing
@@ -42,7 +42,7 @@ export function ModeChip({ sessionId, paneId, peerId, readable }: ModeChipProps)
 		} catch {
 			// The next read decides.
 		}
-	}, [sessionId, paneId, peerId]);
+	}, [sessionId, blockId, peerId]);
 
 	useEffect(() => {
 		if (!readable) return;
@@ -66,7 +66,7 @@ export function ModeChip({ sessionId, paneId, peerId, readable }: ModeChipProps)
 		setChanging(true);
 		setError(null);
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "mode"), {
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "mode"), {
 				method: "PUT",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ mode: next }),

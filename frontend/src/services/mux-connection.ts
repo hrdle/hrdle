@@ -85,7 +85,7 @@ function flushConversationPending() {
 }
 
 export type MuxCallbacks = {
-	onPaneViewport?: (paneId: string, viewport: PaneViewport) => void;
+	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
@@ -102,7 +102,7 @@ export type MuxCallbacks = {
 	onConnect?: () => void;
 	onDisconnect?: () => void;
 	onSessionExit?: (reason: string) => void;
-	onError?: (error: string, paneId?: string) => void;
+	onError?: (error: string, blockId?: string) => void;
 	setIsConnected?: (v: boolean) => void;
 	sessionId: string;
 	sessionInstanceId?: string;
@@ -342,7 +342,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 			case "viewport": {
 				if (msgSessionId !== currentSession) return;
 				const viewport = msg.viewport as PaneViewport;
-				cb?.onPaneViewport?.(viewport.paneId, viewport);
+				cb?.onPaneViewport?.(viewport.blockId, viewport);
 				break;
 			}
 			case "layout": {
@@ -361,7 +361,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 			}
 			case "error": {
 				if (msgSessionId && msgSessionId !== currentSession) return;
-				cb?.onError?.(msg.message as string, msg.paneId as string | undefined);
+				cb?.onError?.(msg.message as string, msg.blockId as string | undefined);
 				break;
 			}
 			case "hook-event": {

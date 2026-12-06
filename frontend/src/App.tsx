@@ -6,7 +6,7 @@ import {
 	type AgentLaunchReport,
 	type ExtendedSessionResponse,
 	type IndicatorState,
-	type PaneInfo,
+	type BlockInfo,
 	type SessionState,
 	type SessionTheme,
 	threadAgentOf,
@@ -114,7 +114,7 @@ interface OpenSession {
 	agentSessionId?: string;
 	currentCommand?: string;
 	theme?: SessionTheme;
-	panes?: PaneInfo[];
+	blocks?: BlockInfo[];
 	indicatorState?: IndicatorState;
 	/** The tool call the agent is on, while it is on one. */
 	activity?: { tool: string; target?: string };
@@ -136,7 +136,7 @@ function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
 		agentSessionId: s.agentSessionId,
 		currentCommand: s.currentCommand,
 		theme: s.theme,
-		panes: s.panes,
+		blocks: s.blocks,
 		indicatorState: s.indicatorState,
 		activity: s.activity,
 		peerId: s.peerId,
@@ -302,7 +302,7 @@ export function App() {
 	// The session list can name a pane, not just a workspace. The layout owns
 	// which pane is in front, so this is a request rather than a value.
 	const [paneFocusRequest, setPaneFocusRequest] = useState<{
-		paneId: string;
+		blockId: string;
 		requestId: number;
 	} | null>(null);
 	const paneFocusRequestIdRef = useRef(0);
@@ -353,7 +353,7 @@ export function App() {
 					bridgeSessionId: apiSession.bridgeSessionId,
 					agent: apiSession.agent,
 					agentSessionId: apiSession.agentSessionId,
-					panes: apiSession.panes,
+					blocks: apiSession.blocks,
 					state: apiSession.state,
 					indicatorState: apiSession.indicatorState,
 					activity: apiSession.activity,
@@ -367,7 +367,7 @@ export function App() {
 					next.ccSessionId === session.ccSessionId &&
 					next.agent === session.agent &&
 					next.agentSessionId === session.agentSessionId &&
-					next.panes === session.panes &&
+					next.blocks === session.blocks &&
 					next.state === session.state &&
 					next.indicatorState === session.indicatorState &&
 					next.main === session.main
@@ -620,7 +620,7 @@ export function App() {
 
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
-		(session: ExtendedSessionResponse, paneId: string) => {
+		(session: ExtendedSessionResponse, blockId: string) => {
 			const key = sessionKeyOf(session);
 			setOpenSessions((prev) =>
 				prev.some((s) => sessionKeyOf(s) === key)
@@ -630,7 +630,7 @@ export function App() {
 			setActiveSessionKey(key);
 			setShowSessionList(false);
 			setPaneFocusRequest({
-				paneId,
+				blockId,
 				requestId: ++paneFocusRequestIdRef.current,
 			});
 		},

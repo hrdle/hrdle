@@ -109,11 +109,11 @@ sessions.post('/', async (c) => {
   const launch: AgentLaunchReport = {};
 
   if (cwd && created.rootPaneId) {
-    const paneId = created.rootPaneId;
+    const blockId = created.rootPaneId;
     const readyThenPrompt = async () => {
-      const result = await rexBackend.waitForAgent(instanceId, paneId);
+      const result = await rexBackend.waitForAgent(instanceId, blockId);
       if (!result.ready || !initialPrompt || result.blocked) return { result, promptSent: false };
-      return { result, promptSent: (await backend.prompt(instanceId, paneId, initialPrompt)) === 'ok' };
+      return { result, promptSent: (await backend.prompt(instanceId, blockId, initialPrompt)) === 'ok' };
     };
     if (wait) {
       const { result, promptSent } = await readyThenPrompt();
@@ -349,8 +349,8 @@ sessions.post('/:id/prompt', async (c) => {
   }
   if (blockId === undefined) {
     const { session } = findSessionByAddress(await backend.listSessions(), id);
-    const agentBlocks = (session?.panes ?? []).filter((p) => p.agent);
-    blockId = (agentBlocks.find((p) => p.isActive) ?? agentBlocks[0])?.paneId;
+    const agentBlocks = (session?.blocks ?? []).filter((p) => p.agent);
+    blockId = (agentBlocks.find((p) => p.isActive) ?? agentBlocks[0])?.blockId;
     if (!session) return c.json({ error: 'Session not found' }, 404);
     if (!blockId) return c.json({ error: 'No agent is running in this session' }, 409);
   }

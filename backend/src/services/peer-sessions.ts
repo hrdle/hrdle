@@ -81,7 +81,7 @@ type PeerLabel = Pick<StoredPeer, 'id' | 'nickname' | 'color'>;
  * (`ccSessionId`, `agentSessionId`, and the same field on each pane, which is
  * what a pane of a multi-pane workspace is read by).
  *
- * `paneId` is left alone. It is only ever sent inside a request that already
+ * `blockId` is left alone. It is only ever sent inside a request that already
  * names its session, so it is unambiguous by construction — and the peer
  * expects its own value back. `bridgeSessionId` likewise: it addresses a
  * conversation on claude.ai rather than on any hrdle, so it is already valid
@@ -104,7 +104,7 @@ export function namespacePeerSession(
     id: makePeerSessionId(peer.id, session.id),
     ccSessionId: tag(session.ccSessionId),
     agentSessionId: tag(session.agentSessionId),
-    panes: session.panes?.map(pane => ({ ...pane, agentSessionId: tag(pane.agentSessionId) })),
+    blocks: session.blocks?.map(pane => ({ ...pane, agentSessionId: tag(pane.agentSessionId) })),
     ...(session.customTitle
       ? { customTitle: titled(session.customTitle) }
       : { name: titled(session.name) }),

@@ -44,7 +44,7 @@ function visibleHeight(): number {
 
 interface ChatComposerProps {
 	sessionId: string;
-	paneId: string;
+	blockId: string;
 	peerId?: string;
 	/** The pane's agent is mid-turn. */
 	working?: boolean;
@@ -90,7 +90,7 @@ const STOP_PENDING_MS = 4000;
  */
 export function ChatComposer({
 	sessionId,
-	paneId,
+	blockId,
 	peerId,
 	working = false,
 	waiting = false,
@@ -222,7 +222,7 @@ export function ChatComposer({
 		answer,
 		busy: answering,
 		error: answerError,
-	} = usePaneQuestion(sessionId, paneId, peerId, waiting || mayAsk);
+	} = usePaneQuestion(sessionId, blockId, peerId, waiting || mayAsk);
 	// While a single-choice question with a free-text row is up, what is
 	// written answers it rather than going in as a prompt: typed into the
 	// picker, a prompt's keys would move the selection instead.
@@ -231,10 +231,10 @@ export function ChatComposer({
 			? question.options.find((o) => o.freeText)
 			: undefined;
 
-	const panel = usePanePanel(sessionId, paneId, peerId);
+	const panel = usePanePanel(sessionId, blockId, peerId);
 	const { suggestion, clear: clearSuggestion } = usePaneSuggestion(
 		sessionId,
-		paneId,
+		blockId,
 		peerId,
 		showMode && !working && !waiting && !question,
 	);
@@ -251,7 +251,7 @@ export function ChatComposer({
 		try {
 			// `/tasks` rather than the footer's down arrow: the arrow only opens
 			// the list from an empty input box, and walks prompt history otherwise.
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "prompt"), {
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ text: "/tasks", images: [] }),
@@ -266,7 +266,7 @@ export function ChatComposer({
 			);
 		}
 	};
-	const progress = usePaneProgress(sessionId, paneId, peerId, showMode && working);
+	const progress = usePaneProgress(sessionId, blockId, peerId, showMode && working);
 	const offerSuggestion =
 		suggestion !== null && text.length === 0 && attachments.length === 0 && !expanded;
 	const acceptSuggestion = () => {
@@ -276,7 +276,7 @@ export function ChatComposer({
 	};
 
 	const query = slashQuery(text);
-	const allCommands = usePaneCommands(sessionId, paneId, peerId, query !== null, showMode);
+	const allCommands = usePaneCommands(sessionId, blockId, peerId, query !== null, showMode);
 	const [paletteDismissed, setPaletteDismissed] = useState<string | null>(null);
 	const [activeEntry, setActiveEntry] = useState(0);
 	const paletteEntries =
@@ -314,12 +314,12 @@ export function ChatComposer({
 		setError(null);
 		try {
 			const res = stopCommand
-				? await authFetch(paneUrl(sessionId, paneId, peerId, "prompt"), {
+				? await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ text: stopCommand, images: [] }),
 					})
-				: await authFetch(paneUrl(sessionId, paneId, peerId, "keys"), {
+				: await authFetch(paneUrl(sessionId, blockId, peerId, "keys"), {
 						method: "POST",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ keys: ["esc"] }),
@@ -356,7 +356,7 @@ export function ChatComposer({
 		setError(null);
 		clearSuggestion();
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "prompt"), {
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ text: prompt, images }),
@@ -753,7 +753,7 @@ export function ChatComposer({
 					{showMode && (
 						<ModeChip
 							sessionId={sessionId}
-							paneId={paneId}
+							blockId={blockId}
 							peerId={peerId}
 							// A question covers the input box, and its footer with it.
 							readable={!waiting && !question}

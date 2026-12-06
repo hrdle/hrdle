@@ -14,7 +14,7 @@ export function sessionTitle(
 	return session.customTitle || session.name;
 }
 
-type Indicated = Pick<ExtendedSessionResponse, "indicatorState" | "panes">;
+type Indicated = Pick<ExtendedSessionResponse, "indicatorState" | "blocks">;
 
 /**
  * Where a workspace stands, as its card shows it: a pane waiting on the person
@@ -22,7 +22,7 @@ type Indicated = Pick<ExtendedSessionResponse, "indicatorState" | "panes">;
  * comes from one pane only.
  */
 export function workspaceIndicator(session: Indicated): IndicatorState | undefined {
-	const panes = session.panes ?? [];
+	const panes = session.blocks ?? [];
 	if (panes.some((p) => p.indicatorState === "waiting_input")) return "waiting_input";
 	if (panes.some((p) => p.indicatorState === "processing")) return "processing";
 	return session.indicatorState;

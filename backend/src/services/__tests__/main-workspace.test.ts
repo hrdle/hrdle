@@ -21,8 +21,8 @@ function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean } 
       calls.push(`create ${label} ${cwd}`);
       return { workspaceId: 'wNew', rootPaneId: 'wNew:p1' };
     },
-    startClaude: async (paneId, args) => {
-      calls.push(`start ${paneId} ${args.join(' ')}`.trim());
+    startClaude: async (blockId, args) => {
+      calls.push(`start ${blockId} ${args.join(' ')}`.trim());
     },
     moveToTop: async (id) => {
       calls.push(`top ${id}`);
@@ -36,30 +36,30 @@ function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean } 
 describe('findMainWorkspace', () => {
   test('takes the remembered workspace while it is still in the folder', () => {
     const list = [
-      { id: 'w1', panes: [{ path: FOLDER, agent: 'claude' }] },
-      { id: 'w2', panes: [{ path: FOLDER }] },
+      { id: 'w1', blocks: [{ path: FOLDER, agent: 'claude' }] },
+      { id: 'w2', blocks: [{ path: FOLDER }] },
     ];
     expect(findMainWorkspace(list, FOLDER, 'w2')?.id).toBe('w2');
   });
 
   test('ignores a remembered id that now names a workspace elsewhere', () => {
     const list = [
-      { id: 'w1', panes: [{ path: '/home/u/other', agent: 'claude' }] },
-      { id: 'w2', panes: [{ path: FOLDER }] },
+      { id: 'w1', blocks: [{ path: '/home/u/other', agent: 'claude' }] },
+      { id: 'w2', blocks: [{ path: FOLDER }] },
     ];
     expect(findMainWorkspace(list, FOLDER, 'w1')?.id).toBe('w2');
   });
 
   test('prefers a workspace running Claude Code in the folder', () => {
     const list = [
-      { id: 'w1', panes: [{ path: FOLDER }] },
-      { id: 'w2', panes: [{ path: `${FOLDER}/`, agent: 'claude' }] },
+      { id: 'w1', blocks: [{ path: FOLDER }] },
+      { id: 'w2', blocks: [{ path: `${FOLDER}/`, agent: 'claude' }] },
     ];
     expect(findMainWorkspace(list, FOLDER)?.id).toBe('w2');
   });
 
   test('a subdirectory is not the folder', () => {
-    expect(findMainWorkspace([{ id: 'w1', panes: [{ path: `${FOLDER}/spaces` }] }], FOLDER)).toBeUndefined();
+    expect(findMainWorkspace([{ id: 'w1', blocks: [{ path: `${FOLDER}/spaces` }] }], FOLDER)).toBeUndefined();
   });
 
   test('a folder reached through a symlink matches the resolved path herdr reports', async () => {
@@ -68,13 +68,13 @@ describe('findMainWorkspace', () => {
     const link = join(root, 'link');
     await mkdir(real);
     await symlink(real, link);
-    expect(findMainWorkspace([{ id: 'w1', panes: [{ path: real, agent: 'claude' }] }], link)?.id).toBe('w1');
+    expect(findMainWorkspace([{ id: 'w1', blocks: [{ path: real, agent: 'claude' }] }], link)?.id).toBe('w1');
   });
 });
 
 describe('ensureMainWorkspaceWith', () => {
   test('creates the workspace, puts it first and starts a new conversation', async () => {
-    const { deps, calls } = fakeDeps([{ id: 'w1', panes: [{ path: '/x' }] }]);
+    const { deps, calls } = fakeDeps([{ id: 'w1', blocks: [{ path: '/x' }] }]);
     const result = await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: true });
     expect(result).toEqual({ workspaceId: 'wNew', created: true });
     expect(calls).toEqual([`create main ${FOLDER}`, 'top wNew', 'start wNew:p1']);
@@ -88,8 +88,8 @@ describe('ensureMainWorkspaceWith', () => {
 
   test('moves a found workspace to the top and leaves a running agent alone', async () => {
     const { deps, calls } = fakeDeps([
-      { id: 'w1', panes: [{ path: '/x' }] },
-      { id: 'w2', panes: [{ path: FOLDER, agent: 'claude', paneRef: 'w2:p1' }] },
+      { id: 'w1', blocks: [{ path: '/x' }] },
+      { id: 'w2', blocks: [{ path: FOLDER, agent: 'claude', paneRef: 'w2:p1' }] },
     ]);
     const result = await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: true });
     expect(result).toEqual({ workspaceId: 'w2', created: false });
@@ -97,7 +97,7 @@ describe('ensureMainWorkspaceWith', () => {
   });
 
   test('starts Claude Code in an idle found workspace only when asked to', async () => {
-    const list = [{ id: 'w2', panes: [{ path: FOLDER, paneRef: 'w2:p1' }] }];
+    const list = [{ id: 'w2', blocks: [{ path: FOLDER, paneRef: 'w2:p1' }] }];
     const quiet = fakeDeps(list);
     await ensureMainWorkspaceWith(FOLDER, undefined, quiet.deps, { startIfIdle: false });
     expect(quiet.calls).toEqual([]);

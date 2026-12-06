@@ -1,4 +1,4 @@
-import type { AgentProvider, AgentSessionMissing, TabInfo } from '../../../../shared/types';
+import type { AgentProvider, AgentSessionMissing, WindowInfo } from '../../../../shared/types';
 
 /**
  * The vocabulary the rest of the server uses for the terminal backend, kept
@@ -59,7 +59,7 @@ export interface PaneDetails {
 
 /** One pane of a session as the session list reports it. */
 export interface SessionPane {
-  paneId: string;
+  blockId: string;
   command: string;
   path: string;
   agent?: AgentProvider;
@@ -68,7 +68,7 @@ export interface SessionPane {
   agentStatus?: AgentStatus;
   isActive: boolean;
   /** Tab the pane belongs to. `panes` spans every tab of the workspace. */
-  tabId?: string;
+  windowId?: string;
   /** A name the user gave the pane, absent until they set one. */
   label?: string;
   pid?: number;
@@ -84,7 +84,7 @@ export interface SessionInfo {
   agent?: AgentProvider;
   currentPath?: string;
   preview?: string;
-  panes?: SessionPane[];
+  blocks?: SessionPane[];
   /** Native agent session id (e.g. Claude conversation UUID) the agent
    *  reported for its pane. Authoritative for .jsonl matching — two
    *  sessions in the same workingDir stay distinguishable. */
@@ -97,8 +97,8 @@ export interface SessionInfo {
    *  hooks no longer have to report every state transition. */
   agentStatus?: AgentStatus;
   /** Tabs of this workspace, present only when it has more than one tab. */
-  tabs?: TabInfo[];
-  activeTabId?: string;
+  windows?: WindowInfo[];
+  activeWindowId?: string;
 }
 
 /**
@@ -111,9 +111,9 @@ export interface TerminalBackend {
   /** The server's version, or null when it is not reachable. */
   ping(): Promise<{ version?: string; protocol?: number } | null>;
   /** The ref of a session's pane, or null when the session is gone. */
-  paneRef(sessionId: string, paneId: string): Promise<PaneRef | null>;
+  paneRef(sessionId: string, blockId: string): Promise<PaneRef | null>;
   /** The same, for a session already resolved to its backend id. */
-  paneRefIn(backendSessionId: string, paneId: string): PaneRef;
+  paneRefIn(backendSessionId: string, blockId: string): PaneRef;
   /** A pane's screen, or null when it cannot be read. Never throws. */
   read(ref: PaneRef, source: ReadSource, options?: ReadOptions): Promise<string | null>;
   sendKeys(ref: PaneRef, keys: string[]): Promise<void>;
@@ -138,9 +138,9 @@ export interface TerminalBackend {
   moveSession(sessionId: string, index: number): Promise<boolean>;
   closeSession(sessionId: string): Promise<void>;
   /** Submit a prompt to the agent in a pane, images pasted first. */
-  prompt(sessionId: string, paneId: string, text: string, images?: string[]): Promise<'ok' | 'missing' | 'no-agent'>;
+  prompt(sessionId: string, blockId: string, text: string, images?: string[]): Promise<'ok' | 'missing' | 'no-agent'>;
   /** Press keys in a pane one at a time. */
-  pressKeys(sessionId: string, paneId: string, keys: string[]): Promise<'ok' | 'missing'>;
+  pressKeys(sessionId: string, blockId: string, keys: string[]): Promise<'ok' | 'missing'>;
 
   /**
    * Call `listener` (debounced) when an agent's status changes or a pane comes

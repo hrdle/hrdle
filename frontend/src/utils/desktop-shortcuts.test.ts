@@ -18,7 +18,7 @@ describe("matchDesktopShortcut", () => {
 		[chord("ArrowLeft", { alt: true }), { kind: "focus-pane", key: "ArrowLeft" }],
 		[chord("E", { ctrl: true, shift: true }), { kind: "split", direction: "horizontal" }],
 		[chord("D", { ctrl: true, shift: true }), { kind: "split", direction: "vertical" }],
-		[chord("X", { ctrl: true, shift: true }), { kind: "close-pane" }],
+		[chord("X", { ctrl: true, shift: true }), { kind: "close-block" }],
 		[chord("c", { meta: true }), { kind: "copy" }],
 		[chord("v", { ctrl: true }), { kind: "paste" }],
 		[chord("=", { ctrl: true }), { kind: "font-size", delta: 2 }],
@@ -28,13 +28,13 @@ describe("matchDesktopShortcut", () => {
 		[chord("B", { ctrl: true, shift: true }), { kind: "toggle-dashboard" }],
 		[
 			chord("ArrowUp", { ctrl: true, shift: true }),
-			{ kind: "resize-pane", direction: "U", amount: 3 },
+			{ kind: "resize-block", direction: "U", amount: 3 },
 		],
 		[
 			chord("ArrowRight", { ctrl: true, shift: true }),
-			{ kind: "resize-pane", direction: "R", amount: 5 },
+			{ kind: "resize-block", direction: "R", amount: 5 },
 		],
-		[chord("+", { ctrl: true, shift: true }), { kind: "equalize-panes" }],
+		[chord("+", { ctrl: true, shift: true }), { kind: "equalize-blocks" }],
 		[chord("F5", { ctrl: true, shift: true }), { kind: "reload" }],
 		[chord("3", { ctrl: true }), { kind: "switch-session", index: 2 }],
 	])("%o", (e, expected) => {

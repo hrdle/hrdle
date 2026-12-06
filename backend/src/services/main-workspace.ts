@@ -27,7 +27,7 @@ export interface MainCandidate {
   id: string;
   currentPath?: string;
   /** `paneRef` is what `agent.start` takes; absent in a list that only marks the main. */
-  panes?: Array<{ path: string; agent?: string; paneRef?: string }>;
+  blocks?: Array<{ path: string; agent?: string; paneRef?: string }>;
 }
 
 /**
@@ -50,11 +50,11 @@ function samePath(a: string | undefined, b: string): boolean {
 }
 
 function inFolder(ws: MainCandidate, folder: string): boolean {
-  return samePath(ws.currentPath, folder) || (ws.panes ?? []).some((p) => samePath(p.path, folder));
+  return samePath(ws.currentPath, folder) || (ws.blocks ?? []).some((p) => samePath(p.path, folder));
 }
 
 function claudeInFolder(ws: MainCandidate, folder: string): boolean {
-  return (ws.panes ?? []).some((p) => p.agent === 'claude' && samePath(p.path, folder));
+  return (ws.blocks ?? []).some((p) => p.agent === 'claude' && samePath(p.path, folder));
 }
 
 /**
@@ -74,7 +74,7 @@ export function findMainWorkspace<T extends MainCandidate>(
 export interface MainWorkspaceDeps {
   listWorkspaces(): Promise<MainCandidate[]>;
   createWorkspace(label: string, cwd: string): Promise<{ workspaceId: string; rootPaneId?: string }>;
-  startClaude(paneId: string, args: string[]): Promise<void>;
+  startClaude(blockId: string, args: string[]): Promise<void>;
   moveToTop(workspaceId: string): Promise<void>;
   hasConversation(folder: string): Promise<boolean>;
   invalidate(): void;
@@ -123,7 +123,7 @@ export async function ensureMainWorkspaceWith(
 
   if (workspaces.indexOf(found) !== 0) await deps.moveToTop(found.id);
   if (opts.startIfIdle && !claudeInFolder(found, folder)) {
-    const pane = (found.panes ?? []).find((p) => samePath(p.path, folder) && !p.agent && p.paneRef);
+    const pane = (found.blocks ?? []).find((p) => samePath(p.path, folder) && !p.agent && p.paneRef);
     if (pane?.paneRef) await deps.startClaude(pane.paneRef, await claudeArgsFor(folder, deps));
   }
   return { workspaceId: found.id, created: false };
@@ -175,10 +175,10 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
       return list.map((ws) => ({
         id: ws.id,
         currentPath: ws.currentPath,
-        panes: ws.panes?.map((p) => ({
+        blocks: ws.blocks?.map((p) => ({
           path: p.path,
           agent: p.agent,
-          paneRef: backend.paneRefIn(ws.id, p.paneId),
+          paneRef: backend.paneRefIn(ws.id, p.blockId),
         })),
       }));
     },

@@ -82,7 +82,7 @@ export interface BootOptions {
 }
 
 const AGENT_PANE = {
-  paneId: '%1',
+  blockId: '%1',
   isActive: true,
   agent: 'claude',
   agentSessionId: 'sess-1',
@@ -96,7 +96,7 @@ const AGENT_PANE = {
 /** The same agent again, which is what a real two-pane workspace looks like -
  *  two rows both labelled `claude`, telling nobody which is which. */
 const SECOND_AGENT_PANE = {
-  paneId: '%6',
+  blockId: '%6',
   isActive: false,
   agent: 'claude',
   // A different conversation in the same workspace: the transcript switches

@@ -15,6 +15,7 @@ const realFetch = globalThis.fetch
 function captureFetch(messages: ConversationMessage[] = [{ role: 'assistant', content: 'hi' }]) {
   const urls: string[] = []
   globalThis.fetch = (async (input: RequestInfo | URL) => {
+    if (String(input).endsWith('/health')) return Response.json({ status: 'ok', version: '0.4.0' })
     urls.push(String(input))
     return new Response(JSON.stringify({ messages }), {
       headers: { 'Content-Type': 'application/json' },
@@ -39,11 +40,11 @@ function stubPlatform() {
 }
 
 /** Open a conversation the way the list does, without the ring or the socket. */
-async function open(sessions: Session[], paneId?: string) {
+async function open(sessions: Session[], blockId?: string) {
   const c = new GlassesController(stubPlatform() as never)
   c.state.sessions = sessions as never
   c.state.sessionIndex = 0
-  c.state.selectedPaneId = paneId
+  c.state.selectedPaneId = blockId
   const inner = c as unknown as {
     loadConversation(): Promise<void>
     loadMoreConversation(): Promise<boolean>
@@ -60,9 +61,9 @@ const kimiWorkspace: Session[] = [
     agent: 'kimi',
     // The server sends this *instead of* ccSessionId for a thread agent.
     agentSessionId: 'session_4b198082-1480-45a6-a06e-180c40936985',
-    panes: [
+    blocks: [
       {
-        paneId: '%1',
+        blockId: '%1',
         agent: 'kimi',
         agentSessionId: 'session_4b198082-1480-45a6-a06e-180c40936985',
       },
@@ -79,13 +80,13 @@ describe('conversation source', () => {
     const urls = captureFetch()
     await open(kimiWorkspace, '%1')
     expect(urls).toHaveLength(1)
-    expect(urls[0]).toContain('/api/sessions/history/session_4b198082-1480-45a6-a06e-180c40936985/conversation')
+    expect(urls[0]).toContain('/api/conversations/session_4b198082-1480-45a6-a06e-180c40936985?')
     expect(urls[0]).toContain('agent=kimi')
   })
 
   test('a kimi workspace with no pane row selected still reaches its transcript', async () => {
     // The list opens a single-pane workspace by its row, which carries no
-    // paneId — the case that produced `(no messages)` on the real device.
+    // blockId — the case that produced `(no messages)` on the real device.
     const urls = captureFetch()
     const { c } = await open(kimiWorkspace)
     expect(urls[0]).toContain('agent=kimi')
@@ -101,10 +102,10 @@ describe('conversation source', () => {
         state: 'idle',
         agent: 'claude',
         ccSessionId: '67c7ed27-cb6f-4334-8f2c-3efe0f3c36fe',
-        panes: [{ paneId: '%1', agent: 'claude', agentSessionId: '67c7ed27-cb6f-4334-8f2c-3efe0f3c36fe' }],
+        blocks: [{ blockId: '%1', agent: 'claude', agentSessionId: '67c7ed27-cb6f-4334-8f2c-3efe0f3c36fe' }],
       },
     ], '%1')
-    expect(urls[0]).toContain('/conversation?last=')
+    expect(urls[0]).toContain('/api/conversations/67c7ed27-cb6f-4334-8f2c-3efe0f3c36fe?last=')
     expect(urls[0]).not.toContain('agent=')
   })
 

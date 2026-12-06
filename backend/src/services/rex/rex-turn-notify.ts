@@ -55,7 +55,7 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
   const deliver = async (change: StatusChange) => {
     rexBackend.invalidate();
     const sessions = await rexBackend.listSessions();
-    const pane = sessions.find((s) => s.id === change.sessionId)?.panes?.find((p) => p.paneId === change.blockId);
+    const pane = sessions.find((s) => s.id === change.sessionId)?.blocks?.find((p) => p.blockId === change.blockId);
     const body = hookBodyFor(change, pane);
     if (body) await post(body);
   };

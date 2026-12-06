@@ -27,7 +27,7 @@ import type { TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
   type: 'leaf';
-  paneId: string; // tmux-style "%N"
+  blockId: string; // tmux-style "%N"
 }
 
 export interface SplitNode {
@@ -65,8 +65,8 @@ export function exportedLayoutToNode(
   mapPaneId: (paneRef: string) => string | null,
 ): LayoutNode | null {
   if (node.type === 'pane') {
-    const paneId = mapPaneId(node.pane_id);
-    return paneId ? { type: 'leaf', paneId } : null;
+    const blockId = mapPaneId(node.pane_id);
+    return blockId ? { type: 'leaf', blockId } : null;
   }
   const a = exportedLayoutToNode(node.first, mapPaneId);
   const b = exportedLayoutToNode(node.second, mapPaneId);
@@ -87,24 +87,24 @@ export class PaneLayoutTree {
   }
 
   /** Initialize from an existing pane list (chained side-by-side, even). */
-  setInitialPanes(paneIds: string[]): void {
+  setInitialPanes(blockIds: string[]): void {
     this.root = null;
     this.zoomedPane = null;
-    for (const id of paneIds) {
+    for (const id of blockIds) {
       if (!this.root) {
-        this.root = { type: 'leaf', paneId: id };
+        this.root = { type: 'leaf', blockId: id };
       } else {
-        this.root = { type: 'split', dir: 'h', ratio: 0.5, a: this.root, b: { type: 'leaf', paneId: id } };
+        this.root = { type: 'split', dir: 'h', ratio: 0.5, a: this.root, b: { type: 'leaf', blockId: id } };
       }
     }
   }
 
-  paneIds(): string[] {
+  blockIds(): string[] {
     const out: string[] = [];
     const walk = (n: LayoutNode | null): void => {
       if (!n) return;
       if (n.type === 'leaf') {
-        out.push(n.paneId);
+        out.push(n.blockId);
       } else {
         walk(n.a);
         walk(n.b);
@@ -114,8 +114,8 @@ export class PaneLayoutTree {
     return out;
   }
 
-  has(paneId: string): boolean {
-    return this.paneIds().includes(paneId);
+  has(blockId: string): boolean {
+    return this.blockIds().includes(blockId);
   }
 
   get zoomed(): string | null {
@@ -132,8 +132,8 @@ export class PaneLayoutTree {
     }
     const replace = (n: LayoutNode): LayoutNode => {
       if (n.type === 'leaf') {
-        if (n.paneId !== target) return n;
-        return { type: 'split', dir, ratio: 0.5, a: n, b: { type: 'leaf', paneId: newPane } };
+        if (n.blockId !== target) return n;
+        return { type: 'split', dir, ratio: 0.5, a: n, b: { type: 'leaf', blockId: newPane } };
       }
       return { ...n, a: replace(n.a), b: replace(n.b) };
     };
@@ -142,20 +142,20 @@ export class PaneLayoutTree {
   }
 
   /** Append a pane we discovered but didn't create (external split etc.). */
-  addUnknown(paneId: string): void {
-    if (this.has(paneId)) return;
+  addUnknown(blockId: string): void {
+    if (this.has(blockId)) return;
     if (!this.root) {
-      this.root = { type: 'leaf', paneId };
+      this.root = { type: 'leaf', blockId };
     } else {
-      this.root = { type: 'split', dir: 'h', ratio: 0.5, a: this.root, b: { type: 'leaf', paneId } };
+      this.root = { type: 'split', dir: 'h', ratio: 0.5, a: this.root, b: { type: 'leaf', blockId } };
     }
   }
 
   /** Remove a pane; its sibling takes the parent's slot. */
-  remove(paneId: string): void {
+  remove(blockId: string): void {
     const prune = (n: LayoutNode): LayoutNode | null => {
       if (n.type === 'leaf') {
-        return n.paneId === paneId ? null : n;
+        return n.blockId === blockId ? null : n;
       }
       const a = prune(n.a);
       const b = prune(n.b);
@@ -163,16 +163,16 @@ export class PaneLayoutTree {
       return a ?? b;
     };
     if (this.root) this.root = prune(this.root);
-    if (this.zoomedPane === paneId) this.zoomedPane = null;
+    if (this.zoomedPane === blockId) this.zoomedPane = null;
   }
 
-  toggleZoom(paneId: string): void {
-    this.zoomedPane = this.zoomedPane === paneId ? null : paneId;
+  toggleZoom(blockId: string): void {
+    this.zoomedPane = this.zoomedPane === blockId ? null : blockId;
   }
 
-  /** Explicitly zoom `paneId` (or clear zoom with `null`). Idempotent. */
-  setZoom(paneId: string | null): void {
-    this.zoomedPane = paneId;
+  /** Explicitly zoom `blockId` (or clear zoom with `null`). Idempotent. */
+  setZoom(blockId: string | null): void {
+    this.zoomedPane = blockId;
   }
 
   /**
@@ -180,7 +180,7 @@ export class PaneLayoutTree {
    * direction. L/R adjust an 'h' split, U/D adjust a 'v' split; amount is
    * in cells relative to the total client size.
    */
-  adjust(paneId: string, direction: 'L' | 'R' | 'U' | 'D', amountCells: number, totalCols: number, totalRows: number): void {
+  adjust(blockId: string, direction: 'L' | 'R' | 'U' | 'D', amountCells: number, totalCols: number, totalRows: number): void {
     const wantDir: 'h' | 'v' = direction === 'L' || direction === 'R' ? 'h' : 'v';
     const total = wantDir === 'h' ? totalCols : totalRows;
     if (total <= 0) return;
@@ -190,7 +190,7 @@ export class PaneLayoutTree {
     let found: SplitNode | null = null;
     let foundInFirst = false;
     const walk = (n: LayoutNode): boolean => {
-      if (n.type === 'leaf') return n.paneId === paneId;
+      if (n.type === 'leaf') return n.blockId === blockId;
       const inA = walk(n.a);
       const inB = inA ? false : walk(n.b);
       if ((inA || inB) && n.dir === wantDir && !found) {
@@ -214,13 +214,13 @@ export class PaneLayoutTree {
    * equals its branch extent at that split (no same-direction split lies
    * below it on the path), so the ratio maps directly.
    */
-  setPaneSize(paneId: string, cols: number, rows: number, totalCols: number, totalRows: number): void {
-    this.setPaneExtent(paneId, 'h', cols, totalCols, totalRows);
-    this.setPaneExtent(paneId, 'v', rows, totalCols, totalRows);
+  setPaneSize(blockId: string, cols: number, rows: number, totalCols: number, totalRows: number): void {
+    this.setPaneExtent(blockId, 'h', cols, totalCols, totalRows);
+    this.setPaneExtent(blockId, 'v', rows, totalCols, totalRows);
   }
 
   private setPaneExtent(
-    paneId: string,
+    blockId: string,
     dir: 'h' | 'v',
     desired: number,
     totalCols: number,
@@ -229,7 +229,7 @@ export class PaneLayoutTree {
     if (!this.root) return;
     let found: { node: SplitNode; extent: number; inFirst: boolean } | null = null;
     const walk = (n: LayoutNode, rect: PaneRect): boolean => {
-      if (n.type === 'leaf') return n.paneId === paneId;
+      if (n.type === 'leaf') return n.blockId === blockId;
       const usable = (n.dir === 'h' ? rect.width : rect.height) - 1;
       const a = Math.max(1, Math.round(usable * n.ratio));
       const b = Math.max(1, usable - a);
@@ -272,7 +272,7 @@ export class PaneLayoutTree {
   setSplitRatio(paneA: string, paneB: string, dir: 'h' | 'v', ratio: number): boolean {
     if (!this.root || !Number.isFinite(ratio)) return false;
     const contains = (n: LayoutNode, id: string): boolean => {
-      if (n.type === 'leaf') return n.paneId === id;
+      if (n.type === 'leaf') return n.blockId === id;
       return contains(n.a, id) || contains(n.b, id);
     };
     let target: SplitNode | null = null;
@@ -332,7 +332,7 @@ export class PaneLayoutTree {
     }
     const assign = (n: LayoutNode, rect: PaneRect): void => {
       if (n.type === 'leaf') {
-        rects.set(n.paneId, rect);
+        rects.set(n.blockId, rect);
         return;
       }
       if (n.dir === 'h') {
@@ -367,14 +367,14 @@ export class PaneLayoutTree {
     const rects = this.computeRects(cols, rows, { ignoreZoom: true });
     const convert = (n: LayoutNode, rect: PaneRect): TmuxLayoutNode => {
       if (n.type === 'leaf') {
-        const r = rects.get(n.paneId) ?? rect;
+        const r = rects.get(n.blockId) ?? rect;
         return {
           type: 'leaf',
           width: r.width,
           height: r.height,
           x: r.x,
           y: r.y,
-          paneId: paneWireId(n.paneId),
+          blockId: paneWireId(n.blockId),
         };
       }
       const childRect = (child: LayoutNode): PaneRect => boundingRect(child, rects) ?? rect;
@@ -399,7 +399,7 @@ export class PaneLayoutTree {
  * `Number.parseInt('A')` is NaN, which JSON turns into null and the client
  * read as pane `%0`. A numeric token still goes as a number so an older
  * client on the other end of a peer connection, which only knows how to build
- * `%${paneId}`, keeps rendering the panes it always could.
+ * `%${blockId}`, keeps rendering the panes it always could.
  */
 function paneWireId(tmuxPaneId: string): number | string {
   const token = tmuxPaneId.slice(1);
@@ -407,7 +407,7 @@ function paneWireId(tmuxPaneId: string): number | string {
 }
 
 function boundingRect(n: LayoutNode, rects: Map<string, PaneRect>): PaneRect | null {
-  if (n.type === 'leaf') return rects.get(n.paneId) ?? null;
+  if (n.type === 'leaf') return rects.get(n.blockId) ?? null;
   const a = boundingRect(n.a, rects);
   const b = boundingRect(n.b, rects);
   if (!a) return b;

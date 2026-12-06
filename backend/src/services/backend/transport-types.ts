@@ -98,15 +98,15 @@ export interface ControlTransport {
   listPanes(workspaceId?: string): Promise<TransportPane[]>;
   getPane(ref: string): Promise<TransportPane | null>;
   exportLayout(ref: string): Promise<ExportedLayout | null>;
-  focusTab(tabId: string): Promise<void>;
+  focusTab(windowId: string): Promise<void>;
   createTab(workspaceId: string, focus?: boolean): Promise<string | null>;
-  closeTab(tabId: string): Promise<void>;
+  closeTab(windowId: string): Promise<void>;
   read(ref: string, source: 'visible' | 'recent' | 'recent_unwrapped', lines?: number): Promise<string | null>;
   sendKeys(ref: string, keys: string[]): Promise<void>;
   /** Pane and tab lifecycle events; `onClose` when the stream ends. */
   subscribeStructure(onEvent: (workspaceId: string | null) => void, onClose: () => void): () => void;
   /** A pane id within a workspace to the backend's pane ref. */
-  refOf(workspaceId: string, paneId: string): string;
+  refOf(workspaceId: string, blockId: string): string;
   /** The backend's pane ref back to the pane id, or null when it is not one. */
   paneIdOf(ref: string): string | null;
   openStream(ref: string, size: { cols: number; rows: number } | null, handlers: PaneStreamHandlers): PaneStream;

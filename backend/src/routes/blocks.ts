@@ -25,10 +25,10 @@ import { explainMismatch, rememberServedQuestion } from '../services/question-mi
  */
 async function captureViewportSnapshot(
   cs: ControlSession,
-  paneId: string,
+  blockId: string,
   lines: number,
 ): Promise<{
-  paneId: string;
+  blockId: string;
   cols: number;
   rows: number;
   totalLines: number;
@@ -37,12 +37,12 @@ async function captureViewportSnapshot(
   cursor: { x: number; y: number; visible: boolean };
   detectedState: DetectedPaneState;
 } | null> {
-  const vp = await captureViewport(cs, paneId, 0);
+  const vp = await captureViewport(cs, blockId, 0);
   if (!vp) return null;
   const slice = lines > 0 ? vp.lines.slice(-lines) : vp.lines;
   const stripped = slice.map(stripAnsi);
   return {
-    paneId: vp.paneId,
+    blockId: vp.blockId,
     cols: vp.cols,
     rows: vp.rows,
     totalLines: vp.lines.length,
@@ -219,11 +219,11 @@ blocks.delete('/:id/windows/:windowId', async (c) => {
 // POST /sessions/:id/blocks/:blockId/input - Send raw input bytes to a block
 blocks.post('/:id/blocks/:blockId/input', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
+  const blockId = c.req.param('blockId');
   const body = await c.req.json().catch(() => ({}));
   const parsed = BlockInputSchema.safeParse(body);
 
-  if (!PaneIdSchema.safeParse(paneId).success || !parsed.success) {
+  if (!PaneIdSchema.safeParse(blockId).success || !parsed.success) {
     return c.json({ error: 'Invalid request', issues: parsed.success ? [] : parsed.error.issues }, 400);
   }
 
@@ -242,9 +242,9 @@ blocks.post('/:id/blocks/:blockId/input', async (c) => {
     return await withControlSession(id, async (controlSession) => {
       // A pane in another tab is still a live agent; bring it into view rather
       // than refusing to answer it.
-      await controlSession.ensurePaneReachable(paneId);
+      await controlSession.ensurePaneReachable(blockId);
       const panes = await controlSession.listPanes();
-      const targetPane = panes.find((p) => p.paneId === paneId);
+      const targetPane = panes.find((p) => p.blockId === blockId);
       if (!targetPane) {
         return c.json({ error: 'Block not found' }, 404);
       }
@@ -252,20 +252,20 @@ blocks.post('/:id/blocks/:blockId/input', async (c) => {
       const buffer = parsed.data.encoding === 'base64'
         ? Buffer.from(parsed.data.data, 'base64')
         : Buffer.from(parsed.data.data, 'utf-8');
-      await controlSession.sendInput(paneId, buffer);
+      await controlSession.sendInput(blockId, buffer);
 
       if (!parsed.data.wait) {
-        return c.json({ success: true, blockId: paneId, bytes: buffer.length });
+        return c.json({ success: true, blockId: blockId, bytes: buffer.length });
       }
 
       // Give the TUI time to render before snapshotting.
       if (parsed.data.waitMs > 0) {
         await new Promise(resolve => setTimeout(resolve, parsed.data.waitMs));
       }
-      const viewport = await captureViewportSnapshot(controlSession, paneId, parsed.data.lines);
+      const viewport = await captureViewportSnapshot(controlSession, blockId, parsed.data.lines);
       return c.json({
         success: true,
-        blockId: paneId,
+        blockId: blockId,
         bytes: buffer.length,
         viewport,
       });
@@ -278,11 +278,11 @@ blocks.post('/:id/blocks/:blockId/input', async (c) => {
 // GET /sessions/:id/blocks/:blockId/viewport - Snapshot a pane's current viewport
 blocks.get('/:id/blocks/:blockId/viewport', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
+  const blockId = c.req.param('blockId');
   const linesParam = c.req.query('lines');
   const lines = linesParam ? Math.max(0, Math.min(500, Number.parseInt(linesParam, 10) || 0)) : 20;
 
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
 
@@ -294,10 +294,10 @@ blocks.get('/:id/blocks/:blockId/viewport', async (c) => {
   try {
     return await withControlSession(id, async (controlSession) => {
       const panes = await controlSession.listPanes();
-      if (!panes.find((p) => p.paneId === paneId)) {
+      if (!panes.find((p) => p.blockId === blockId)) {
         return c.json({ error: 'Pane not found' }, 404);
       }
-      const viewport = await captureViewportSnapshot(controlSession, paneId, lines);
+      const viewport = await captureViewportSnapshot(controlSession, blockId, lines);
       if (!viewport) {
         return c.json({ error: 'Failed to capture viewport' }, 500);
       }
@@ -315,7 +315,7 @@ blocks.get('/:id/blocks/:blockId/viewport', async (c) => {
  */
 async function questionSnapshot(
   id: string,
-  paneId: string,
+  blockId: string,
 ): Promise<{ snapshot: PaneSnapshot } | { error: string; status: 404 }> {
   const { session: ws, ambiguous } = findSessionByAddress(await backend.listSessions(), id);
   if (!ws) {
@@ -324,12 +324,12 @@ async function questionSnapshot(
       status: 404,
     };
   }
-  const pane = ws.panes?.find((p) => p.paneId === paneId);
+  const pane = ws.blocks?.find((p) => p.blockId === blockId);
   if (!pane || !ws.instanceId) return { error: 'Pane not found', status: 404 };
   // More than the glasses' 30: a picker whose options carry descriptions can
   // push its own chip out of a shorter window, and without the chip there is
   // no picker.
-  const text = await backend.read(backend.paneRefIn(ws.instanceId, paneId), 'recent', { lines: 60 });
+  const text = await backend.read(backend.paneRefIn(ws.instanceId, blockId), 'recent', { lines: 60 });
   return {
     snapshot: {
       agent: pane.agent,
@@ -343,14 +343,14 @@ async function questionSnapshot(
 // GET /sessions/:id/blocks/:blockId/question - The question the pane is waiting on
 blocks.get('/:id/blocks/:blockId/question', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const got = await questionSnapshot(id, paneId);
+  const got = await questionSnapshot(id, blockId);
   if ('error' in got) return c.json({ error: got.error }, got.status);
   const read = await readStructuredQuestion(got.snapshot);
-  if (read.status === 'question') rememberServedQuestion(`${id}:${paneId}`, read.question);
+  if (read.status === 'question') rememberServedQuestion(`${id}:${blockId}`, read.question);
   return c.json(publicRead(read));
 });
 
@@ -363,8 +363,8 @@ const AnswerBodySchema = z.object({
 // POST /sessions/:id/blocks/:blockId/answer - Answer the question the pane is waiting on
 blocks.post('/:id/blocks/:blockId/answer', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
   const parsed = AnswerBodySchema.safeParse(await c.req.json().catch(() => ({})));
@@ -372,7 +372,7 @@ blocks.post('/:id/blocks/:blockId/answer', async (c) => {
     return c.json({ error: 'Invalid request', issues: parsed.error.issues }, 400);
   }
 
-  const got = await questionSnapshot(id, paneId);
+  const got = await questionSnapshot(id, blockId);
   if ('error' in got) return c.json({ error: got.error }, got.status);
   // Read again here rather than trusting what the caller saw: the questionId
   // is checked against the pane as it is now.
@@ -380,22 +380,22 @@ blocks.post('/:id/blocks/:blockId/answer', async (c) => {
   const plan = planAnswer(read, parsed.data);
   if (!plan.ok) {
     if (read.status === 'question' && read.question.questionId !== parsed.data.questionId) {
-      console.warn(explainMismatch(`${id}:${paneId}`, parsed.data.questionId, read.question).join('\n'));
+      console.warn(explainMismatch(`${id}:${blockId}`, parsed.data.questionId, read.question).join('\n'));
       // The refusal hands this read back as `current`, and the caller may answer it.
-      rememberServedQuestion(`${id}:${paneId}`, read.question);
+      rememberServedQuestion(`${id}:${blockId}`, read.question);
     }
     return c.json({ error: plan.error, current: publicRead(read) }, plan.status);
   }
 
   const reread = async () => {
-    const again = await questionSnapshot(id, paneId);
+    const again = await questionSnapshot(id, blockId);
     return 'error' in again ? ({ status: 'none' } as const) : readStructuredQuestion(again.snapshot);
   };
   try {
     const result = await withControlSession(id, async (cs) => {
-      await cs.ensurePaneReachable(paneId);
+      await cs.ensurePaneReachable(blockId);
       return executeAnswer(plan.steps, {
-        write: (data) => cs.sendInput(paneId, Buffer.from(data, 'utf-8')),
+        write: (data) => cs.sendInput(blockId, Buffer.from(data, 'utf-8')),
         sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
         reread,
       });
@@ -409,7 +409,7 @@ blocks.post('/:id/blocks/:blockId/answer', async (c) => {
   // nothing - the caller answers again or is done.
   await new Promise((r) => setTimeout(r, SETTLE_MS));
   const next = await reread();
-  if (next.status === 'question') rememberServedQuestion(`${id}:${paneId}`, next.question);
+  if (next.status === 'question') rememberServedQuestion(`${id}:${blockId}`, next.question);
   return c.json({ success: true, next: publicRead(next) });
 });
 
@@ -455,8 +455,8 @@ export const PaneKeysSchema = z.object({
 // The chat view's stop button.
 blocks.post('/:id/blocks/:blockId/keys', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
   const parsed = PaneKeysSchema.safeParse(await c.req.json().catch(() => ({})));
@@ -473,7 +473,7 @@ blocks.post('/:id/blocks/:blockId/keys', async (c) => {
     );
   }
   if (parsed.data.keys[0] === 'x') {
-    const target = await backend.paneRef(id, paneId);
+    const target = await backend.paneRef(id, blockId);
     if (!target) return c.json({ error: 'Session not found' }, 404);
     const screen = await backend.read(target, 'visible');
     const panel = screen ? parseClaudePanel(screen) : null;
@@ -482,19 +482,19 @@ blocks.post('/:id/blocks/:blockId/keys', async (c) => {
     }
   }
   try {
-    const result = await backend.pressKeys(id, paneId, parsed.data.keys);
+    const result = await backend.pressKeys(id, blockId, parsed.data.keys);
     if (result === 'missing') return c.json({ error: 'Session not found' }, 404);
     if (parsed.data.keys.includes('x') || parsed.data.keys.includes('esc')) {
       // A task stopped, or the task list closed over a count that changed
       // under it: the badge should not wait out its ten-second schedule.
-      void backend.paneRef(id, paneId).then(async (target) => {
+      void backend.paneRef(id, blockId).then(async (target) => {
         if (!target) return;
         await new Promise((r) => setTimeout(r, BACKGROUND_SETTLE_MS));
         await refreshClaudeBackground(target);
         pushSessionsNow();
       });
     }
-    return c.json({ success: true, blockId: paneId });
+    return c.json({ success: true, blockId: blockId });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return c.json({ error: `The pane did not take the keys: ${message}` }, 409);
@@ -509,11 +509,11 @@ const PaneModeSchema = z.object({
 // GET /sessions/:id/blocks/:blockId/mode - Claude Code's permission mode, read off its footer
 blocks.get('/:id/blocks/:blockId/mode', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const target = await backend.paneRef(id, paneId);
+  const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const screen = await backend.read(target, 'visible');
   return c.json({ mode: screen ? parseClaudeMode(screen) : null });
@@ -523,11 +523,11 @@ blocks.get('/:id/blocks/:blockId/mode', async (c) => {
 // suggests, read off its input box
 blocks.get('/:id/blocks/:blockId/suggestion', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const target = await backend.paneRef(id, paneId);
+  const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const screen = await backend.read(target, 'visible', { ansi: true });
   return c.json({ suggestion: screen ? parseClaudeSuggestion(screen) : null });
@@ -537,11 +537,11 @@ blocks.get('/:id/blocks/:blockId/suggestion', async (c) => {
 // its input box while a turn runs (verb, elapsed time, tokens)
 blocks.get('/:id/blocks/:blockId/progress', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const target = await backend.paneRef(id, paneId);
+  const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const screen = await backend.read(target, 'visible');
   return c.json({ progress: screen ? parseClaudeProgress(screen) : null });
@@ -551,11 +551,11 @@ blocks.get('/:id/blocks/:blockId/progress', async (c) => {
 // input box (`/usage`, `/model`, `/config`), as text
 blocks.get('/:id/blocks/:blockId/panel', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const target = await backend.paneRef(id, paneId);
+  const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const screen = await backend.read(target, 'visible');
   return c.json({ panel: screen ? parseClaudePanel(screen) : null });
@@ -564,15 +564,15 @@ blocks.get('/:id/blocks/:blockId/panel', async (c) => {
 // PUT /sessions/:id/blocks/:blockId/mode - Cycle to a mode with Shift+Tab
 blocks.put('/:id/blocks/:blockId/mode', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
   const parsed = PaneModeSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
   }
-  const target = await backend.paneRef(id, paneId);
+  const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const result = await cycleToMode(parsed.data.mode, {
     read: () => backend.read(target, 'visible'),
@@ -596,11 +596,11 @@ async function paneAgentOf(ref: string): Promise<string | undefined> {
 // and skills for the pane's project, for the chat view's palette
 blocks.get('/:id/blocks/:blockId/commands', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const target = await backend.paneRef(id, paneId);
+  const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const [pane, agent] = await Promise.all([backend.paneDetails(target), paneAgentOf(target)]);
   // The pane's own directory: the agent reads `.claude` from where it was
@@ -620,7 +620,7 @@ blocks.get('/:id/blocks/:blockId/commands', async (c) => {
  * Submit a prompt to one block's agent. Both prompt routes end here: the
  * session's own one only chooses the block first.
  */
-export async function promptBlock(c: Context, id: string, paneId: string, body: unknown): Promise<Response> {
+export async function promptBlock(c: Context, id: string, blockId: string, body: unknown): Promise<Response> {
   const parsed = PanePromptSchema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
@@ -638,10 +638,10 @@ export async function promptBlock(c: Context, id: string, paneId: string, body: 
   }
 
   try {
-    const result = await backend.prompt(id, paneId, text, images);
+    const result = await backend.prompt(id, blockId, text, images);
     if (result === 'missing') return c.json({ error: 'Block not found' }, 404);
     if (result === 'no-agent') return c.json({ error: 'No agent is running in this block' }, 409);
-    return c.json({ success: true, blockId: paneId });
+    return c.json({ success: true, blockId: blockId });
   } catch (error) {
     // A code rather than the backend's sentence, so the chat can say it in the
     // person's language and point at the question.
@@ -655,9 +655,9 @@ export async function promptBlock(c: Context, id: string, paneId: string, body: 
 
 blocks.post('/:id/blocks/:blockId/prompt', async (c) => {
   const id = c.req.param('id');
-  const paneId = c.req.param('blockId');
-  if (!PaneIdSchema.safeParse(paneId).success) {
+  const blockId = c.req.param('blockId');
+  if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  return promptBlock(c, id, paneId, await c.req.json().catch(() => ({})));
+  return promptBlock(c, id, blockId, await c.req.json().catch(() => ({})));
 });

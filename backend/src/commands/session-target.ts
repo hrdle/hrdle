@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { localAuthHeaders, localUnauthorizedMessage } from './local-auth';
 
 export interface SessionPane {
-  paneId: string;
+  blockId: string;
   isActive?: boolean;
   pid?: number;
 }
@@ -21,12 +21,12 @@ export interface SessionEntry {
   title?: string;
   currentPath?: string;
   sttPrompt?: string;
-  panes?: SessionPane[];
+  blocks?: SessionPane[];
 }
 
 export interface ResolvedTarget {
   sessionId: string;
-  paneId?: string;
+  blockId?: string;
 }
 
 /**
@@ -55,7 +55,7 @@ export async function fetchSessions(port: number): Promise<SessionEntry[] | null
 /**
  * Walk /proc up from our parent, collecting ancestor pids. The CLI runs as a
  * grandchild of the pane's foreground agent (agent → bash → hrdle), so the
- * agent's pid — reported as PaneInfo.pid — always appears in this set.
+ * agent's pid — reported as BlockInfo.pid — always appears in this set.
  */
 export function ancestorPids(fromPid: number = process.ppid): Set<number> {
   const seen = new Set<number>();
@@ -80,7 +80,7 @@ export function ancestorPids(fromPid: number = process.ppid): Set<number> {
 }
 
 function pickActivePane(session: SessionEntry): SessionPane | undefined {
-  return session.panes?.find((p) => p.isActive) ?? session.panes?.[0];
+  return session.blocks?.find((p) => p.isActive) ?? session.blocks?.[0];
 }
 
 /** Pure resolution against a fetched session list (exported for tests). */
@@ -92,20 +92,20 @@ export function resolveSessionTarget(
   // 1. cwd exact match
   const exact = sessions.filter((s) => s.currentPath && cwd === s.currentPath);
   if (exact.length === 1) {
-    return { target: { sessionId: exact[0].id, paneId: pickActivePane(exact[0])?.paneId } };
+    return { target: { sessionId: exact[0].id, blockId: pickActivePane(exact[0])?.blockId } };
   }
 
   // 2. cwd prefix match (the Bash tool cd'ed into a subdirectory)
   if (exact.length === 0) {
     const prefix = sessions.filter((s) => s.currentPath && cwd.startsWith(`${s.currentPath}/`));
     if (prefix.length === 1) {
-      return { target: { sessionId: prefix[0].id, paneId: pickActivePane(prefix[0])?.paneId } };
+      return { target: { sessionId: prefix[0].id, blockId: pickActivePane(prefix[0])?.blockId } };
     }
     if (prefix.length > 1) {
       // Deepest directory wins (a nested project is more specific than its parent).
       prefix.sort((a, b) => (b.currentPath?.length ?? 0) - (a.currentPath?.length ?? 0));
       if (prefix[0].currentPath !== prefix[1].currentPath) {
-        return { target: { sessionId: prefix[0].id, paneId: pickActivePane(prefix[0])?.paneId } };
+        return { target: { sessionId: prefix[0].id, blockId: pickActivePane(prefix[0])?.blockId } };
       }
     }
   }
@@ -113,10 +113,10 @@ export function resolveSessionTarget(
   // 3. /proc ancestor ↔ pane foreground pid (worktree: several sessions share
   //    one cwd, but only one of their agents is our ancestor)
   const byPid = sessions
-    .map((s) => ({ s, pane: s.panes?.find((p) => p.pid !== undefined && ancestors.has(p.pid)) }))
+    .map((s) => ({ s, pane: s.blocks?.find((p) => p.pid !== undefined && ancestors.has(p.pid)) }))
     .filter((m): m is { s: SessionEntry; pane: SessionPane } => !!m.pane);
   if (byPid.length === 1) {
-    return { target: { sessionId: byPid[0].s.id, paneId: byPid[0].pane.paneId } };
+    return { target: { sessionId: byPid[0].s.id, blockId: byPid[0].pane.blockId } };
   }
 
   return {

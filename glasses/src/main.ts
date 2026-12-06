@@ -156,10 +156,10 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
           ? {
               id: cursor.id,
               name: cursor.customTitle ?? cursor.name,
-              ...(state.selectedPaneId ? { paneId: state.selectedPaneId } : {}),
+              ...(state.selectedPaneId ? { blockId: state.selectedPaneId } : {}),
             }
           : undefined
-      const key = `${state.mode}\u0000${session?.id ?? ''}\u0000${session?.paneId ?? ''}\u0000${header}\u0000${notice ?? ''}\u0000${body}\u0000${footer}\u0000${card ? '1' : ''}\u0000${headerless ? '1' : ''}`
+      const key = `${state.mode}\u0000${session?.id ?? ''}\u0000${session?.blockId ?? ''}\u0000${header}\u0000${notice ?? ''}\u0000${body}\u0000${footer}\u0000${card ? '1' : ''}\u0000${headerless ? '1' : ''}`
       if (key === lastPublished) return
       lastPublished = key
       controller.ws.publishScreen({ header, body, footer, notice, card, headerless, mode: state.mode, session, app: __APP_VERSION__, appCommit: __BUILD_COMMIT__, at: Date.now() })

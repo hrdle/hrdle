@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type {
 	ExtendedSessionResponse,
 	IndicatorState,
-	PaneInfo,
+	BlockInfo,
 } from "../../../../shared/types";
 import {
 	boardGroupOf,
@@ -11,11 +11,11 @@ import {
 } from "../../../../shared/board-groups";
 
 function pane(
-	paneId: string,
+	blockId: string,
 	indicatorState: IndicatorState | undefined,
-	extra: Partial<PaneInfo> = {},
-): PaneInfo {
-	return { paneId, isActive: false, agent: "claude", indicatorState, ...extra };
+	extra: Partial<BlockInfo> = {},
+): BlockInfo {
+	return { blockId, isActive: false, agent: "claude", indicatorState, ...extra };
 }
 
 function session(
@@ -34,22 +34,22 @@ function session(
 
 describe("boardGroupOf", () => {
 	test("a waiting pane puts the workspace under needs-you", () => {
-		const s = session("a", { panes: [pane("%1", "waiting_input")] });
+		const s = session("a", { blocks: [pane("%1", "waiting_input")] });
 		expect(boardGroupOf(s)).toBe("needsYou");
 	});
 
 	test("finished and not looked at is its own group, apart from idle", () => {
 		const unseen = session("a", {
-			panes: [pane("%1", "completed", { unseen: true })],
+			blocks: [pane("%1", "completed", { unseen: true })],
 		});
-		const seen = session("b", { panes: [pane("%1", "completed")] });
+		const seen = session("b", { blocks: [pane("%1", "completed")] });
 		expect(boardGroupOf(unseen)).toBe("unseen");
 		expect(boardGroupOf(seen)).toBe("idle");
 	});
 
 	test("the pane that most needs a person decides", () => {
 		const s = session("a", {
-			panes: [
+			blocks: [
 				pane("%1", "completed", { unseen: true }),
 				pane("%2", "processing"),
 				pane("%3", "waiting_input"),
@@ -60,16 +60,16 @@ describe("boardGroupOf", () => {
 
 	test("still working outranks finished-unseen in the same workspace", () => {
 		const s = session("a", {
-			panes: [pane("%1", "completed", { unseen: true }), pane("%2", "processing")],
+			blocks: [pane("%1", "completed", { unseen: true }), pane("%2", "processing")],
 		});
 		expect(boardGroupOf(s)).toBe("working");
 	});
 
 	test("a shell pane beside an agent does not count", () => {
 		const s = session("a", {
-			panes: [
+			blocks: [
 				pane("%1", "completed"),
-				{ paneId: "%2", isActive: true, indicatorState: "processing" },
+				{ blockId: "%2", isActive: true, indicatorState: "processing" },
 			],
 		});
 		expect(boardGroupOf(s)).toBe("idle");
@@ -89,14 +89,14 @@ describe("boardGroupOf", () => {
 describe("boardPaneOf", () => {
 	test("is the pane that put the workspace in its group", () => {
 		const s = session("a", {
-			panes: [pane("%1", "completed"), pane("%2", "completed", { unseen: true })],
+			blocks: [pane("%1", "completed"), pane("%2", "completed", { unseen: true })],
 		});
-		expect(boardPaneOf(s)?.paneId).toBe("%2");
+		expect(boardPaneOf(s)?.blockId).toBe("%2");
 	});
 
 	test("falls back to the first pane when there is no agent", () => {
-		const s = session("a", { panes: [{ paneId: "%7", isActive: true }] });
-		expect(boardPaneOf(s)?.paneId).toBe("%7");
+		const s = session("a", { blocks: [{ blockId: "%7", isActive: true }] });
+		expect(boardPaneOf(s)?.blockId).toBe("%7");
 		expect(boardPaneOf(session("b", {}))).toBeUndefined();
 	});
 });
@@ -104,11 +104,11 @@ describe("boardPaneOf", () => {
 describe("groupSessionsForBoard", () => {
 	test("every session lands in exactly one group, in arrival order", () => {
 		const sessions = [
-			session("idle1", { panes: [pane("%1", "completed")] }),
-			session("work1", { panes: [pane("%1", "processing")] }),
-			session("wait1", { panes: [pane("%1", "waiting_input")] }),
-			session("done1", { panes: [pane("%1", "completed", { unseen: true })] }),
-			session("work2", { panes: [pane("%1", "processing")] }),
+			session("idle1", { blocks: [pane("%1", "completed")] }),
+			session("work1", { blocks: [pane("%1", "processing")] }),
+			session("wait1", { blocks: [pane("%1", "waiting_input")] }),
+			session("done1", { blocks: [pane("%1", "completed", { unseen: true })] }),
+			session("work2", { blocks: [pane("%1", "processing")] }),
 		];
 		const g = groupSessionsForBoard(sessions);
 		expect(g.needsYou.map((s) => s.id)).toEqual(["wait1"]);

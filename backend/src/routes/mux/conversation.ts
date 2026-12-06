@@ -40,7 +40,7 @@ export async function handleSubscribeConversation(
     // first agent pane's, so a second pane working elsewhere would have been
     // read against a project directory it has no transcript in.
     const pane = agentSessionId
-      ? session?.panes?.find(p => p.agentSessionId === agentSessionId)
+      ? session?.blocks?.find(p => p.agentSessionId === agentSessionId)
       : undefined;
     workingDir = pane?.path || session?.currentPath;
   } catch (err) {

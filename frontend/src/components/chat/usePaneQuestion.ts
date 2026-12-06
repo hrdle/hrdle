@@ -38,7 +38,7 @@ const REREAD_MS = 4000;
  */
 export function usePaneQuestion(
 	sessionId: string,
-	paneId: string,
+	blockId: string,
 	peerId: string | undefined,
 	waiting: boolean,
 ) {
@@ -59,7 +59,7 @@ export function usePaneQuestion(
 		let cancelled = false;
 		const read = async () => {
 			try {
-				const res = await authFetch(paneUrl(sessionId, paneId, peerId, "question"));
+				const res = await authFetch(paneUrl(sessionId, blockId, peerId, "question"));
 				if (!res.ok || cancelled) return;
 				apply((await res.json()) as QuestionRead);
 			} catch {
@@ -72,7 +72,7 @@ export function usePaneQuestion(
 			cancelled = true;
 			clearInterval(timer);
 		};
-	}, [sessionId, paneId, peerId, waiting, apply]);
+	}, [sessionId, blockId, peerId, waiting, apply]);
 
 	const answer = useCallback(
 		async (choices: number[], text?: string): Promise<boolean> => {
@@ -80,7 +80,7 @@ export function usePaneQuestion(
 			setBusy(true);
 			setError(null);
 			try {
-				const res = await authFetch(paneUrl(sessionId, paneId, peerId, "answer"), {
+				const res = await authFetch(paneUrl(sessionId, blockId, peerId, "answer"), {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({ questionId: question.questionId, choices, text }),
@@ -100,7 +100,7 @@ export function usePaneQuestion(
 				setBusy(false);
 			}
 		},
-		[question, sessionId, paneId, peerId, apply],
+		[question, sessionId, blockId, peerId, apply],
 	);
 
 	return { question, answer, busy, error };

@@ -213,17 +213,17 @@ export const rexTransport: ControlTransport = {
       root,
     };
   },
-  async focusTab(tabId: string): Promise<void> {
-    const sessionId = await sessionOfWindow(tabId);
-    if (sessionId) await rexClient.call('session.focus_window', { session_id: sessionId, window_id: tabId });
+  async focusTab(windowId: string): Promise<void> {
+    const sessionId = await sessionOfWindow(windowId);
+    if (sessionId) await rexClient.call('session.focus_window', { session_id: sessionId, window_id: windowId });
   },
   async createTab(workspaceId: string, focus = true): Promise<string | null> {
     const res = await rexClient.call<{ window_id?: string }>('session.new_window', { session_id: workspaceId, layout: { block: SHELL }, focus });
     return res.window_id ?? null;
   },
-  async closeTab(tabId: string): Promise<void> {
-    const sessionId = await sessionOfWindow(tabId);
-    if (sessionId) await rexClient.call('session.close_window', { session_id: sessionId, window_id: tabId });
+  async closeTab(windowId: string): Promise<void> {
+    const sessionId = await sessionOfWindow(windowId);
+    if (sessionId) await rexClient.call('session.close_window', { session_id: sessionId, window_id: windowId });
   },
   read: (ref, source, lines) => rexBackend.read(ref, source, { ansi: true, lines }),
   sendKeys: (ref, keys) => rexBackend.sendKeys(ref, keys),
@@ -237,7 +237,7 @@ export const rexTransport: ControlTransport = {
     rexClient.call('server.version').catch(() => onClose());
     return off;
   },
-  refOf: (workspaceId: string, paneId: string) => paneRefOf(workspaceId, paneId),
+  refOf: (workspaceId: string, blockId: string) => paneRefOf(workspaceId, blockId),
   paneIdOf: (ref: string) => splitPaneRef(ref)?.blockId ?? null,
   openStream: (ref, size, handlers) => new RexPaneStream(ref, size, handlers),
   async foregroundProcess(ref: string): Promise<string> {

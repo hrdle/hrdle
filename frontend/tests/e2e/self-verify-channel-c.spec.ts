@@ -51,7 +51,7 @@ test('Channel C writes drift records to log under HRDLE_SELF_VERIFY=1', async ({
   // Every record must have the expected shape.
   for (const r of records) {
     expect(typeof r.ts).toBe('number');
-    expect(typeof r.paneId).toBe('string');
+    expect(typeof r.blockId).toBe('string');
     expect(['resize-done', 'reconnect-done', 'output-idle', 'periodic', 'user']).toContain(r.trigger);
     expect(typeof r.mismatchCount).toBe('number');
     expect(typeof r.clientRows).toBe('number');

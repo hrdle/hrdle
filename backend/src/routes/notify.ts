@@ -376,7 +376,7 @@ notify.post('/', async (c) => {
         if (target) {
           deliveredToGlasses = postHookRelay({
             sessionId: target.sessionId,
-            paneId: target.paneId,
+            blockId: target.blockId,
             text: message || HOOK_RELAY_TEXT[event] || `Hook: ${event}`,
           });
         }

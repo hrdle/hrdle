@@ -34,7 +34,7 @@ glassesRelay.post('/', async (c) => {
     return c.json({ error: 'Invalid request body' }, 400);
   }
 
-  const { sessionId, kind, text, choices, choiceDetails, paneId } = body;
+  const { sessionId, kind, text, choices, choiceDetails, blockId } = body;
 
   if (typeof sessionId !== 'string' || !SESSION_ID_RE.test(sessionId)) {
     return c.json({ error: 'sessionId is required and must match [A-Za-z0-9._-]' }, 400);
@@ -45,8 +45,8 @@ glassesRelay.post('/', async (c) => {
   if (typeof text !== 'string' || text.trim().length === 0 || text.length > MAX_TEXT_LEN) {
     return c.json({ error: `text is required (1..${MAX_TEXT_LEN} chars)` }, 400);
   }
-  if (paneId !== undefined && (typeof paneId !== 'string' || !PANE_ID_PATTERN.test(paneId))) {
-    return c.json({ error: 'paneId must look like "%N"' }, 400);
+  if (blockId !== undefined && (typeof blockId !== 'string' || !PANE_ID_PATTERN.test(blockId))) {
+    return c.json({ error: 'blockId must look like "%N"' }, 400);
   }
   let detailList: string[] | undefined;
   if (choiceDetails !== undefined) {
@@ -78,7 +78,7 @@ glassesRelay.post('/', async (c) => {
     sessionId,
     kind,
     text,
-    paneId: paneId as string | undefined,
+    blockId: blockId as string | undefined,
     choices: choiceList,
     choiceDetails: detailList,
   });

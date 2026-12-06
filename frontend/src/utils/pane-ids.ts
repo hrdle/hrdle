@@ -3,6 +3,6 @@
  * A tmux-style `%6` carries only the pane's part, so the workspace goes back in
  * front of it; any other id is already whole.
  */
-export function fullPaneId(workspaceId: string, paneId: string): string {
-	return paneId.startsWith("%") ? `${workspaceId}:p${paneId.slice(1)}` : paneId;
+export function fullPaneId(workspaceId: string, blockId: string): string {
+	return blockId.startsWith("%") ? `${workspaceId}:p${blockId.slice(1)}` : blockId;
 }

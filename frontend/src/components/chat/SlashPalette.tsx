@@ -37,7 +37,7 @@ const BUILTINS = [
  */
 export function usePaneCommands(
 	sessionId: string,
-	paneId: string,
+	blockId: string,
 	peerId: string | undefined,
 	wanted: boolean,
 	claude: boolean,
@@ -47,14 +47,14 @@ export function usePaneCommands(
 	const loadedFor = useRef<string | null>(null);
 
 	useEffect(() => {
-		const key = `${peerId ?? ""}:${sessionId}:${paneId}`;
+		const key = `${peerId ?? ""}:${sessionId}:${blockId}`;
 		if (!wanted || loadedFor.current === key) return;
 		loadedFor.current = key;
-		void authFetch(paneUrl(sessionId, paneId, peerId, "commands"))
+		void authFetch(paneUrl(sessionId, blockId, peerId, "commands"))
 			.then((res) => (res.ok ? res.json() : { commands: [] }))
 			.then((data: { commands?: PaletteEntry[] }) => setCustom(data.commands ?? []))
 			.catch(() => setCustom([]));
-	}, [sessionId, paneId, peerId, wanted]);
+	}, [sessionId, blockId, peerId, wanted]);
 
 	// Another agent's commands are its built-ins: no badge, as Claude's own have none.
 	if (!claude) return custom.map((c) => (c.kind === "command" ? { ...c, kind: "builtin" } : c));

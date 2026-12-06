@@ -2,7 +2,7 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type PaneInfo, type SessionResponse, type SessionTheme } from "../../../../shared/types";
+import { type BlockInfo, type SessionResponse, type SessionTheme } from "../../../../shared/types";
 import { fullPaneId } from "../../utils/pane-ids";
 import { SESSION_ACCENTS } from "../../utils/session-colors";
 import { IdRow } from "./IdRow";
@@ -32,7 +32,7 @@ export function SessionMenuDialog({
 	onDelete,
 	onCancel,
 }: {
-	session: SessionResponse & { panes?: PaneInfo[] };
+	session: SessionResponse & { blocks?: BlockInfo[] };
 	onChangeTheme: (theme: SessionTheme | null) => void;
 	onChangeTitle?: (title: string) => void;
 	onChangeSttPrompt?: (prompt: string | null) => void;
@@ -102,10 +102,10 @@ export function SessionMenuDialog({
 				    id is offered here. */}
 				<div className="mb-4 flex flex-col gap-1.5">
 					<IdRow label={t("session.workspaceId")} id={session.id} />
-					{session.panes?.length === 1 && (
+					{session.blocks?.length === 1 && (
 						<IdRow
-							label={t("session.paneId")}
-							id={fullPaneId(session.id, session.panes[0].paneId)}
+							label={t("session.blockId")}
+							id={fullPaneId(session.id, session.blocks[0].blockId)}
 						/>
 					)}
 				</div>

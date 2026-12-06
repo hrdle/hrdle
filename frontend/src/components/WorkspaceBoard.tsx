@@ -40,7 +40,7 @@ const GROUP_STYLE: Record<
 interface WorkspaceBoardProps {
 	sessions: ExtendedSessionResponse[];
 	onSelectSession: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, paneId: string) => void;
+	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 }
 
 /**
@@ -63,7 +63,7 @@ export function WorkspaceBoard({
 
 	const open = (session: ExtendedSessionResponse) => {
 		const pane = boardPaneOf(session);
-		if (pane && onSelectPane) onSelectPane(session, pane.paneId);
+		if (pane && onSelectPane) onSelectPane(session, pane.blockId);
 		else onSelectSession(session);
 	};
 

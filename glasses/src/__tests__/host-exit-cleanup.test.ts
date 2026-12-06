@@ -98,7 +98,7 @@ describe('a host exit releases what the app took', () => {
     c.swipeUp()
     c.onForegroundEnter()
     ;(c as unknown as { onSessionsUpdated(s: unknown[]): void }).onSessionsUpdated([
-      { id: 'a', name: 'work', state: 'idle', panes: [] },
+      { id: 'a', name: 'work', state: 'idle', blocks: [] },
     ])
     await Promise.resolve()
     expect(log).toEqual([])
@@ -167,7 +167,7 @@ describe('being superseded by a newer run releases everything', () => {
     log.length = 0
     c.tap()
     ;(c as unknown as { onSessionsUpdated(s: unknown[]): void }).onSessionsUpdated([
-      { id: 'a', name: 'work', state: 'idle', panes: [] },
+      { id: 'a', name: 'work', state: 'idle', blocks: [] },
     ])
     await Promise.resolve()
     expect(log).toEqual([])
@@ -225,7 +225,7 @@ describe('a foreground exit closes the microphone', () => {
     // than left to resume into a screen that will never receive audio.
     const { c, log } = connected()
     const inner = c as unknown as { startVoice(t: unknown): Promise<void> }
-    await inner.startVoice({ sessionId: 'a', paneId: '%1' })
+    await inner.startVoice({ sessionId: 'a', blockId: '%1' })
     expect(log).toContain('mic on')
     log.length = 0
     c.onForegroundExit()

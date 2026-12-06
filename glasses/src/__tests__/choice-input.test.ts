@@ -67,7 +67,7 @@ function platform(): GlassesPlatform {
 type Internals = {
   enterChoice(
     options: string[],
-    target: { sessionId: string; paneId?: string; itemId?: string },
+    target: { sessionId: string; blockId?: string; itemId?: string },
     inline?: { options: string[]; selected: number },
   ): void
   inlineFromItem(item: { choices?: string[]; choiceInput?: string; choiceSelected?: number }):
@@ -88,7 +88,7 @@ function picker(
   c.state.sessions = [{ id: 's1', name: 'ws', state: 'idle' }] as GlassesController['state']['sessions']
   const keys: string[] = []
   inner(c).sendChoiceKey = (data: string) => { keys.push(data) }
-  inner(c).enterChoice(options, { sessionId: 's1', paneId: '%0', itemId: 'q1' }, inline)
+  inner(c).enterChoice(options, { sessionId: 's1', blockId: '%0', itemId: 'q1' }, inline)
   return { c, keys }
 }
 
@@ -253,7 +253,7 @@ describe('where the cursor is after the pane redraws', () => {
     const { c } = picker(FRUITS)
     c.state.choiceIndex = 2
     inner(c).enterChoice(['[ ] Apple', '[ ] Banana', '[✔] Cherry'], {
-      sessionId: 's1', paneId: '%0', itemId: 'q1-again',
+      sessionId: 's1', blockId: '%0', itemId: 'q1-again',
     })
     expect(c.state.choiceIndex).toBe(2)
   })
@@ -261,14 +261,14 @@ describe('where the cursor is after the pane redraws', () => {
   test('a different question starts at the top', () => {
     const { c } = picker(FRUITS)
     c.state.choiceIndex = 2
-    inner(c).enterChoice(['[ ] Cat', '[ ] Dog'], { sessionId: 's1', paneId: '%0', itemId: 'q2' })
+    inner(c).enterChoice(['[ ] Cat', '[ ] Dog'], { sessionId: 's1', blockId: '%0', itemId: 'q2' })
     expect(c.state.choiceIndex).toBe(0)
   })
 
   test('another pane starts at the top even when it asks the same thing', () => {
     const { c } = picker(FRUITS)
     c.state.choiceIndex = 2
-    inner(c).enterChoice(FRUITS, { sessionId: 's1', paneId: '%1', itemId: 'q3' })
+    inner(c).enterChoice(FRUITS, { sessionId: 's1', blockId: '%1', itemId: 'q3' })
     expect(c.state.choiceIndex).toBe(0)
   })
 })
@@ -308,7 +308,7 @@ describe('a free-text row', () => {
     await inner(c).handle('tap')
 
     expect(keys).toEqual(['2'])
-    expect(listening).toMatchObject({ sessionId: 's1', paneId: '%0' })
+    expect(listening).toMatchObject({ sessionId: 's1', blockId: '%0' })
   })
 
   test('an ordinary row still just answers', async () => {

@@ -31,10 +31,10 @@ const promptHistoryService = new PromptHistoryService();
 const resumes = new ResumeOnce<{ workspaceId: string; name: string }>(60_000);
 
 export function findWorkspaceRunningConversation<
-  T extends { agentSessionId?: string; panes?: Array<{ agentSessionId?: string }> },
+  T extends { agentSessionId?: string; blocks?: Array<{ agentSessionId?: string }> },
 >(sessions: T[], agentSessionId: string): T | undefined {
   return sessions.find(
-    (s) => s.agentSessionId === agentSessionId || s.panes?.some((p) => p.agentSessionId === agentSessionId),
+    (s) => s.agentSessionId === agentSessionId || s.blocks?.some((p) => p.agentSessionId === agentSessionId),
   );
 }
 

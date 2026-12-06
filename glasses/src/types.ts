@@ -35,10 +35,10 @@ export interface Session {
    *  already there. Absent means summary, for a server from before this. */
   ccRecapKind?: 'summary' | 'last-message'
   /** Tab the terminal is showing. Panes outside it are marked in the list. */
-  activeTabId?: string
+  activeWindowId?: string
   /** The workspace's tabs, sent only when there are two or more. A pane's row
    *  borrows its tab's name, since a pane is rarely named and a tab usually is. */
-  tabs?: { id: string; label: string; paneCount: number; active: boolean }[]
+  windows?: { id: string; label: string; blockCount: number; active: boolean }[]
   ccFirstPrompt?: string
   ccSessionId?: string
   /** Which agent runs here. Decides how the conversation is read. */
@@ -51,7 +51,7 @@ export interface Session {
   messageCount?: number
   gitBranch?: string
   metrics?: RowMetrics
-  panes?: Pane[]
+  blocks?: Pane[]
   /** Which machine the session runs on, when the server merges
    *  its peers' lists into this one: the peer's id, or `local` for the
    *  server's own. Absent when there are no peers. */
@@ -70,12 +70,12 @@ export interface Session {
  * them and silently omitting the other.
  */
 export interface Pane {
-  paneId: string
+  blockId: string
   isActive?: boolean
   /** Tab the pane belongs to. `panes` spans every tab of the workspace, so a
    *  pane whose tab is not the active one is running out of sight of the
    *  terminal — still a live agent, and now reachable from here. */
-  tabId?: string
+  windowId?: string
   /** Name the user gave the pane (`herdr pane rename`). Absent until they do. */
   label?: string
   currentCommand?: string
@@ -167,7 +167,7 @@ export interface GlassesScreen {
   mode: string
   /** The session under the cursor / on screen, as structured data — analysis
    *  of a recording should not have to parse the header back apart. */
-  session?: { id: string; name?: string; paneId?: string }
+  session?: { id: string; name?: string; blockId?: string }
   /** The glasses build that drew the frame, so a recording read days later can
    *  say whether a fault was still present in it. The commit because a version
    *  says which number a build claims, not which code it holds. */
@@ -228,7 +228,7 @@ export interface GlassesRelayItem {
   /** Workspace label of the originating session. */
   sessionId: string
   /** tmux pane id ("%N") of the blocked pane — reply routing for multi-pane. */
-  paneId?: string
+  blockId?: string
   kind: 'waiting' | 'info'
   /** display-width-clamped text (≈ one G2 page). */
   text: string

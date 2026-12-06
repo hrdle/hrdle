@@ -18,7 +18,7 @@ const AFTER_KEY_MS = 300;
  * every few seconds for a panel that is almost never open would be a pane
  * read spent on nothing.
  */
-export function usePanePanel(sessionId: string, paneId: string, peerId: string | undefined) {
+export function usePanePanel(sessionId: string, blockId: string, peerId: string | undefined) {
 	const [lines, setLines] = useState<string[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -26,14 +26,14 @@ export function usePanePanel(sessionId: string, paneId: string, peerId: string |
 
 	const read = useCallback(async () => {
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "panel"));
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "panel"));
 			if (!res.ok) return;
 			const data = (await res.json()) as { panel: { lines: string[] } | null };
 			setLines(data.panel?.lines ?? null);
 		} catch {
 			// The next read decides.
 		}
-	}, [sessionId, paneId, peerId]);
+	}, [sessionId, blockId, peerId]);
 
 	const clearTimers = useCallback(() => {
 		for (const t of timers.current) clearTimeout(t);
@@ -57,13 +57,13 @@ export function usePanePanel(sessionId: string, paneId: string, peerId: string |
 		setLines(null);
 		setError(null);
 		return clearTimers;
-	}, [sessionId, paneId, peerId]);
+	}, [sessionId, blockId, peerId]);
 
 	const press = async (key: PanelKey) => {
 		setBusy(true);
 		setError(null);
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "keys"), {
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "keys"), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ keys: [key] }),

@@ -8,7 +8,7 @@ const API_BASE = import.meta.env.VITE_API_URL || "";
  */
 export function paneUrl(
 	sessionId: string,
-	paneId: string,
+	blockId: string,
 	peerId: string | undefined,
 	action:
 		| "prompt"
@@ -23,5 +23,5 @@ export function paneUrl(
 ): string {
 	const target =
 		peerId && peerId !== LOCAL_PEER_ID ? `peer:${peerId}:${sessionId}` : sessionId;
-	return `${API_BASE}/api/sessions/${encodeURIComponent(target)}/blocks/${encodeURIComponent(paneId)}/${action}`;
+	return `${API_BASE}/api/sessions/${encodeURIComponent(target)}/blocks/${encodeURIComponent(blockId)}/${action}`;
 }

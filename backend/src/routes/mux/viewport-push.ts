@@ -19,44 +19,44 @@ export function schedulePush(
   ws: ServerWebSocket<MuxData>,
   sessionId: string,
   sub: MuxSubscription,
-  paneId: string,
+  blockId: string,
 ) {
-  if (sub.pushTimers.has(paneId)) return;
-  const lastAt = sub.lastPushAt.get(paneId) ?? 0;
+  if (sub.pushTimers.has(blockId)) return;
+  const lastAt = sub.lastPushAt.get(blockId) ?? 0;
   const sinceLast = Date.now() - lastAt;
   const delay = Math.max(PUSH_DEBOUNCE_MS, PUSH_MIN_INTERVAL_MS - sinceLast);
   const timer = setTimeout(() => {
-    sub.pushTimers.delete(paneId);
-    void pushViewport(ws, sessionId, sub, paneId, 0);
+    sub.pushTimers.delete(blockId);
+    void pushViewport(ws, sessionId, sub, blockId, 0);
   }, delay);
-  sub.pushTimers.set(paneId, timer);
+  sub.pushTimers.set(blockId, timer);
 }
 
 export async function pushViewport(
   ws: ServerWebSocket<MuxData>,
   sessionId: string,
   sub: MuxSubscription,
-  paneId: string,
+  blockId: string,
   offset: number,
 ) {
   if (sub.controlSession.isDestroyed) return;
   let viewport: Awaited<ReturnType<typeof captureViewport>> = null;
   try {
-    viewport = await captureViewport(sub.controlSession, paneId, offset);
+    viewport = await captureViewport(sub.controlSession, blockId, offset);
   } catch (err) {
-    console.warn(`[mux] captureViewport failed for ${paneId}:`, err);
+    console.warn(`[mux] captureViewport failed for ${blockId}:`, err);
     return;
   }
   if (!viewport) return;
 
-  sub.knownPanes.add(paneId);
+  sub.knownPanes.add(blockId);
   if (DEBUG_MUX) {
-    console.log(`[mux] viewport pane=${paneId} offset=${viewport.offset}/${viewport.historySize} rows=${viewport.rows}`);
+    console.log(`[mux] viewport pane=${blockId} offset=${viewport.offset}/${viewport.historySize} rows=${viewport.rows}`);
   }
   try {
     ws.send(JSON.stringify({ type: 'viewport', sessionId, viewport }));
   } catch { return; }
-  sub.lastPushAt.set(paneId, Date.now());
+  sub.lastPushAt.set(blockId, Date.now());
 }
 
 export async function emitInitialViewports(
@@ -64,15 +64,15 @@ export async function emitInitialViewports(
   sessionId: string,
   sub: MuxSubscription,
 ) {
-  let panes: Awaited<ReturnType<ControlSession['listPanes']>> = [];
+  let blocks: Awaited<ReturnType<ControlSession['listPanes']>> = [];
   try {
-    panes = await sub.controlSession.listPanes();
+    blocks = await sub.controlSession.listPanes();
   } catch (err) {
     console.warn(`[mux] listPanes failed for ${sessionId}:`, err);
     return;
   }
-  for (const pane of panes) {
-    sub.liveOffset.set(pane.paneId, 0);
-    await pushViewport(ws, sessionId, sub, pane.paneId, 0);
+  for (const pane of blocks) {
+    sub.liveOffset.set(pane.blockId, 0);
+    await pushViewport(ws, sessionId, sub, pane.blockId, 0);
   }
 }

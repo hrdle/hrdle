@@ -124,8 +124,8 @@
     "waitingPlanShort": "Plan",
     "waitingPermissionShort": "Perm",
     "waitingInputShort": "Input",
-    "paneId": "Block ID",
-    "tabId": "Window ID",
+    "blockId": "Block ID",
+    "windowId": "Window ID",
     "workspaceId": "Session ID",
     "copyId": "Copy {{id}}",
     "closeTabNote": "Closing the window closes every block in it."

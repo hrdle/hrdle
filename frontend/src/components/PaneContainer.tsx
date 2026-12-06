@@ -18,7 +18,7 @@ import { storageKey } from "../utils/app-storage";
 import {
 	type AgentProvider,
 	type IndicatorState,
-	type PaneInfo,
+	type BlockInfo,
 	samePeerId,
 	type SessionState,
 	type SessionTheme,
@@ -92,7 +92,7 @@ interface ExtendedSession {
 	agentSessionId?: string;
 	currentCommand?: string;
 	theme?: SessionTheme;
-	panes?: PaneInfo[];
+	blocks?: BlockInfo[];
 	// Multi-server: peer this session lives on. Unset = local Hub.
 	peerId?: string;
 	// Agent-level indicator (hook events / jsonl). `state` only says whether the
@@ -104,16 +104,16 @@ interface ExtendedSession {
 
 // Control mode context passed through the pane tree
 export interface ChatInsert {
-	paneId: string;
+	blockId: string;
 	text: string;
 	id: number;
 }
 
 export interface ControlModeContext {
-	getControlConfig: (paneId: string) => ControlModeConfig | undefined;
-	splitPane: (paneId: string, direction: "h" | "v") => void;
-	closePane: (paneId: string) => void;
-	zoomPane?: (paneId: string) => void;
+	getControlConfig: (blockId: string) => ControlModeConfig | undefined;
+	splitPane: (blockId: string, direction: "h" | "v") => void;
+	closePane: (blockId: string) => void;
+	zoomPane?: (blockId: string) => void;
 	isZoomed?: boolean;
 	onCopyPrompt?: (text: string) => void;
 	setKeyboardVisible?: (visible: boolean) => void;
@@ -124,20 +124,20 @@ export interface ControlModeContext {
 	 *  the pane being remounted and the layout is not the thing being switched.
 	 *  These two let the layout read that state and ask for it: the phone's file
 	 *  browser has a chat button, and its back gesture closes the transcript. */
-	chatRequest?: { paneId: string; open: boolean; requestId: number } | null;
+	chatRequest?: { blockId: string; open: boolean; requestId: number } | null;
 	/** Text for the composer of the pane showing its chat, from outside it -
 	 *  the file viewer attaching a path or a prompt built from selected lines. */
 	chatInsert?: ChatInsert | null;
 	/** The composer took the text; it is not to be added a second time. */
 	onChatInsertApplied?: (id: number) => void;
-	onChatOpenChange?: (paneId: string, open: boolean) => void;
+	onChatOpenChange?: (blockId: string, open: boolean) => void;
 }
 
 interface PaneContainerProps {
 	node: PaneNode;
 	activePane: string;
-	onFocusPane: (paneId: string) => void;
-	onSelectSession: (paneId: string, sessionKey?: string) => void;
+	onFocusPane: (blockId: string) => void;
+	onSelectSession: (blockId: string, sessionKey?: string) => void;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
 	// dividerIndex = which divider moved (between children[i] and children[i+1]);
 	// parents use it for boundary-style renormalization of nested splits.
@@ -149,7 +149,7 @@ interface PaneContainerProps {
 	// Fires when a divider drag physically starts (pointer/touch down) and
 	// ends (release). Lets the parent defer server layout application mid-drag.
 	onSplitDragStateChange?: (active: boolean) => void;
-	onClosePane: (paneId: string) => void;
+	onClosePane: (blockId: string) => void;
 	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
@@ -181,7 +181,7 @@ export function PaneContainer({
 	if (node.type === "terminal") {
 		return (
 			<TerminalPane
-				paneId={node.id}
+				blockId={node.id}
 				sessionKey={node.sessionKey}
 				isActive={activePane === node.id}
 				onFocus={() => onFocusPane(node.id)}
@@ -226,7 +226,7 @@ export function PaneContainer({
 }
 
 interface TerminalPaneProps {
-	paneId: string;
+	blockId: string;
 	sessionKey: string | null;
 	isActive: boolean;
 	onFocus: () => void;
@@ -243,7 +243,7 @@ interface TerminalPaneProps {
 }
 
 function TerminalPane({
-	paneId,
+	blockId,
 	sessionKey,
 	isActive,
 	onFocus,
@@ -278,10 +278,10 @@ function TerminalPane({
 			) ?? null)
 		: null;
 	const chatTint = useChatTint(session?.theme);
-	const controlledPaneId = controlModeContext.getControlConfig(paneId)?.paneId;
+	const controlledPaneId = controlModeContext.getControlConfig(blockId)?.blockId;
 	const activeTmuxPane =
-		session?.panes?.find((p) => p.paneId === controlledPaneId) ??
-		session?.panes?.find((p) => p.isActive) ??
+		session?.blocks?.find((p) => p.blockId === controlledPaneId) ??
+		session?.blocks?.find((p) => p.isActive) ??
 		soleVisiblePane(session);
 	// Persist chat-mode state per herdr pane so it survives remounts and session
 	// switches. Keyed by the pane herdr names (`%3`, fixed within a workspace),
@@ -290,7 +290,7 @@ function TerminalPane({
 	// switch, so a mode saved under it was never found again.
 	const conversationModeKey =
 		sessionKey && activeTmuxPane
-			? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.paneId}`)
+			? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.blockId}`)
 			: null;
 	// The main opens on its chat until someone chooses the terminal there, so
 	// a choice is stored either way rather than only when it is "chat".
@@ -370,12 +370,12 @@ function TerminalPane({
 	// Register terminal ref
 	useEffect(() => {
 		if (sessionKey && terminalRef.current) {
-			terminalRefs.current.set(paneId, terminalRef.current);
+			terminalRefs.current.set(blockId, terminalRef.current);
 		}
 		return () => {
-			terminalRefs.current.delete(paneId);
+			terminalRefs.current.delete(blockId);
 		};
-	}, [paneId, sessionKey, terminalRefs]);
+	}, [blockId, sessionKey, terminalRefs]);
 
 	const handleConnect = useCallback(() => {
 		if (sessionKey) {
@@ -409,7 +409,7 @@ function TerminalPane({
 	// view: it says why it cannot show the conversation, where a disabled
 	// button only said "No agent is running", which was not true.
 	const conversationAvailable = !!activeTmuxPane?.agent;
-	const panesLoaded = !!session?.panes;
+	const panesLoaded = !!session?.blocks;
 	useEffect(() => {
 		if (!panesLoaded || !conversationModeKey) return;
 		setShowConversationState(
@@ -433,15 +433,15 @@ function TerminalPane({
 		if (!chatRequest || chatRequest.requestId === appliedChatRequestRef.current)
 			return;
 		appliedChatRequestRef.current = chatRequest.requestId;
-		if (chatRequest.paneId === paneId) setShowConversation(chatRequest.open);
-	}, [chatRequest, paneId, setShowConversation]);
+		if (chatRequest.blockId === blockId) setShowConversation(chatRequest.open);
+	}, [chatRequest, blockId, setShowConversation]);
 
 	useEffect(() => {
-		onChatOpenChange?.(paneId, showConversation);
-	}, [onChatOpenChange, paneId, showConversation]);
+		onChatOpenChange?.(blockId, showConversation);
+	}, [onChatOpenChange, blockId, showConversation]);
 	useEffect(() => {
-		return () => onChatOpenChange?.(paneId, false);
-	}, [onChatOpenChange, paneId]);
+		return () => onChatOpenChange?.(blockId, false);
+	}, [onChatOpenChange, blockId]);
 
 	// A peer's main is marked by the peer, which only does so with it switched on.
 	const spacesPeerId = remotePeerId(sessionTarget?.peerId);
@@ -582,14 +582,14 @@ function TerminalPane({
 						agentSessionId={activeTmuxPane?.agentSessionId}
 						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
 						peerId={sessionTarget.peerId}
-						paneId={activeTmuxPane?.paneId}
+						blockId={activeTmuxPane?.blockId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
 						// Hermes keeps the turn open while its clarify panel waits, so the
 						// pane reads `processing` and the question has to be read anyway.
 						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
 						background={activeTmuxPane?.background}
-						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
+						insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
 					/>
 				</div>
@@ -677,7 +677,7 @@ function TerminalPane({
 								data-testid={actionTestId("zoom")}
 								onClick={(e) => {
 									e.stopPropagation();
-									controlModeContext.zoomPane?.(paneId);
+									controlModeContext.zoomPane?.(blockId);
 								}}
 								className={`p-2.5 transition-colors ${
 									controlModeContext.isZoomed
@@ -723,10 +723,10 @@ function TerminalPane({
               multiple panes on screen (the backend rejects closing the last
               one). Counting every tab's panes would offer to close the only
               pane the reader can see. */}
-					{onPane("close-pane") && visiblePanes(session).length > 1 && (
+					{onPane("close-block") && visiblePanes(session).length > 1 && (
 						<button
 							type="button"
-							data-testid={actionTestId("close-pane")}
+							data-testid={actionTestId("close-block")}
 							onClick={(e) => {
 								e.stopPropagation();
 								if (confirmClose) {
@@ -813,14 +813,14 @@ function TerminalPane({
 						agentSessionId={activeTmuxPane?.agentSessionId}
 						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
 						peerId={sessionTarget.peerId}
-						paneId={activeTmuxPane?.paneId}
+						blockId={activeTmuxPane?.blockId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
 						// Hermes keeps the turn open while its clarify panel waits, so the
 						// pane reads `processing` and the question has to be read anyway.
 						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
 						background={activeTmuxPane?.background}
-						insert={controlModeContext.chatInsert?.paneId === paneId ? controlModeContext.chatInsert : null}
+						insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
 						onInsertApplied={controlModeContext.onChatInsertApplied}
 					/>
 					</div>
@@ -849,7 +849,7 @@ function TerminalPane({
 							onConnect={handleConnect}
 							onDisconnect={handleDisconnect}
 							theme={session?.theme}
-							controlMode={controlModeContext.getControlConfig(paneId)}
+							controlMode={controlModeContext.getControlConfig(blockId)}
 							hideTerminalArea={isMobile && showConversation}
 							terminalAreaOverlay={
 								isMobile && showConversation ? (
@@ -912,8 +912,8 @@ function SessionSelector({ sessions, onSelect }: SessionSelectorProps) {
 interface SplitContainerProps {
 	node: Extract<PaneNode, { type: "split" }>;
 	activePane: string;
-	onFocusPane: (paneId: string) => void;
-	onSelectSession: (paneId: string, sessionKey?: string) => void;
+	onFocusPane: (blockId: string) => void;
+	onSelectSession: (blockId: string, sessionKey?: string) => void;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
 	onSplitRatioChange: (
 		nodeId: string,
@@ -921,7 +921,7 @@ interface SplitContainerProps {
 		dividerIndex: number,
 	) => void;
 	onSplitDragStateChange?: (active: boolean) => void;
-	onClosePane: (paneId: string) => void;
+	onClosePane: (blockId: string) => void;
 	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;

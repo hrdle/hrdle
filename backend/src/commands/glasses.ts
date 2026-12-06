@@ -67,7 +67,7 @@ export async function runGlasses(options: GlassesCliOptions): Promise<void> {
     kind: options.kind,
     text,
   };
-  if (target.paneId) body.paneId = target.paneId;
+  if (target.blockId) body.blockId = target.blockId;
   if (options.choices && options.choices.length > 0) body.choices = options.choices;
 
   // Silent failure, same as hrdle notify: the CLI is called from agent Bash

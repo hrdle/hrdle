@@ -12,8 +12,8 @@ import type { AppState } from '../display.ts'
 import type { Session } from '../types.ts'
 
 const sessions: Session[] = [
-  { id: 'a', name: 'one', state: 'idle', panes: [{ paneId: '%1' }] },
-  { id: 'b', name: 'two', state: 'idle', panes: [{ paneId: '%1' }, { paneId: '%2' }] },
+  { id: 'a', name: 'one', state: 'idle', blocks: [{ blockId: '%1' }] },
+  { id: 'b', name: 'two', state: 'idle', blocks: [{ blockId: '%1' }, { blockId: '%2' }] },
   { id: 'c', name: 'three', state: 'idle' },
 ]
 
@@ -80,7 +80,7 @@ describe('a workspace id handed out again', () => {
         id: 'w7',
         name: 'something else entirely',
         state: 'idle',
-        panes: [{ paneId: '%1' }, { paneId: '%2' }],
+        blocks: [{ blockId: '%1' }, { blockId: '%2' }],
       } as Session,
     ]
     arrive(reused)
@@ -109,7 +109,7 @@ describe('a cursor moved by something other than the ring', () => {
 
   test('a question jumps to its own pane, not to the previous workspace\'s', async () => {
     const c = controllerOn(state({ sessionIndex: 0, selectedPaneId: '%1' }))
-    await (c as unknown as { jumpToItem(i: unknown): Promise<void> }).jumpToItem({ id: 'q1', kind: 'waiting', sessionId: 'b', paneId: '%2', text: 'which?', createdAt: 1 })
+    await (c as unknown as { jumpToItem(i: unknown): Promise<void> }).jumpToItem({ id: 'q1', kind: 'waiting', sessionId: 'b', blockId: '%2', text: 'which?', createdAt: 1 })
     expect(c.state.sessionIndex).toBe(1)
     expect(c.state.selectedPaneId).toBe('%2')
     const plain = controllerOn(state({ sessionIndex: 1, selectedPaneId: '%2' }))

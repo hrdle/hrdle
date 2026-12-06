@@ -40,7 +40,7 @@ const API_BASE = import.meta.env.VITE_API_URL || "";
 
 interface SessionListProps {
 	onSelectSession: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, paneId: string) => void;
+	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 	onBack?: () => void;
 	onClose?: () => void; // Close button in header (used in modal)
 	contentScale?: number; // Scale factor for content (tabs remain fixed)
@@ -87,14 +87,14 @@ export function WorkspaceList({
 	);
 	const [paneMenu, setPaneMenu] = useState<{
 		sessionId: string;
-		paneId: string;
+		blockId: string;
 		paneRef: string;
 		name: string;
 	} | null>(null);
 	const [closePaneError, setClosePaneError] = useState<string | null>(null);
 	const [tabMenu, setTabMenu] = useState<{
 		sessionId: string;
-		tabId: string;
+		windowId: string;
 		label: string;
 		canClose: boolean;
 	} | null>(null);
@@ -267,7 +267,7 @@ export function WorkspaceList({
 		async (
 			sessionId: string,
 			action: "focus" | "close" | "split",
-			paneId: string,
+			blockId: string,
 			direction?: "h" | "v",
 		) => {
 			try {
@@ -276,7 +276,7 @@ export function WorkspaceList({
 				// sessionFetch so the request reaches the owning Hub/peer with the
 				// right token, not always the local Hub origin.
 				const session = sessions.find((s) => s.id === sessionId);
-				const path = `/api/sessions/${encodeURIComponent(sessionId)}/blocks/${encodeURIComponent(paneId)}`;
+				const path = `/api/sessions/${encodeURIComponent(sessionId)}/blocks/${encodeURIComponent(blockId)}`;
 				const request: RequestInit =
 					action === "split"
 						? { method: "POST", body: JSON.stringify({ direction }) }
@@ -306,12 +306,12 @@ export function WorkspaceList({
 		async (
 			sessionId: string,
 			action: "select" | "create" | "close",
-			tabId?: string,
+			windowId?: string,
 		) => {
 			try {
 				const session = sessions.find((s) => s.id === sessionId);
 				const windows = `/api/sessions/${encodeURIComponent(sessionId)}/windows`;
-				const one = `${windows}/${encodeURIComponent(tabId ?? "")}`;
+				const one = `${windows}/${encodeURIComponent(windowId ?? "")}`;
 				const [path, request]: [string, RequestInit] =
 					action === "create"
 						? [windows, { method: "POST" }]
@@ -826,19 +826,19 @@ export function WorkspaceList({
 															onPaneMenu={(s, pane, name) =>
 																setPaneMenu({
 																	sessionId: s.id,
-																	paneId: pane.paneId,
-																	paneRef: fullPaneId(s.id, pane.paneId),
+																	blockId: pane.blockId,
+																	paneRef: fullPaneId(s.id, pane.blockId),
 																	name,
 																})
 															}
-															onSelectTab={(s, tabId) =>
-																handleTabAction(s.id, "select", tabId)
+															onSelectTab={(s, windowId) =>
+																handleTabAction(s.id, "select", windowId)
 															}
 															onCreateTab={(s) => handleTabAction(s.id, "create")}
 															onTabMenu={(s, tab, canClose) =>
 																setTabMenu({
 																	sessionId: s.id,
-																	tabId: tab.id,
+																	windowId: tab.id,
 																	label: tab.label,
 																	canClose,
 																})
@@ -899,7 +899,7 @@ export function WorkspaceList({
 							{paneMenu.name}
 						</h3>
 						<div className="mb-4">
-							<IdRow label={t("session.paneId")} id={paneMenu.paneRef} />
+							<IdRow label={t("session.blockId")} id={paneMenu.paneRef} />
 						</div>
 						{closePaneError && (
 							<p
@@ -935,7 +935,7 @@ export function WorkspaceList({
 										const res = await sessionFetch(
 											session,
 											peers,
-											`/api/sessions/${encodeURIComponent(paneMenu.sessionId)}/blocks/${encodeURIComponent(paneMenu.paneId)}`,
+											`/api/sessions/${encodeURIComponent(paneMenu.sessionId)}/blocks/${encodeURIComponent(paneMenu.blockId)}`,
 											{ method: "DELETE" },
 										);
 										if (!res.ok) {
@@ -987,7 +987,7 @@ export function WorkspaceList({
 								: tabMenu.label}
 						</h3>
 						<div className="mb-4">
-							<IdRow label={t("session.tabId")} id={tabMenu.tabId} />
+							<IdRow label={t("session.windowId")} id={tabMenu.windowId} />
 						</div>
 						{tabMenu.canClose && (
 							<p className="text-[13px] text-th-text-muted mb-4">
@@ -1009,7 +1009,7 @@ export function WorkspaceList({
 										await handleTabAction(
 											tabMenu.sessionId,
 											"close",
-											tabMenu.tabId,
+											tabMenu.windowId,
 										);
 										setTabMenu(null);
 									}}

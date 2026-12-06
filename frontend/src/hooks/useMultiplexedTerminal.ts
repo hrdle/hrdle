@@ -24,7 +24,7 @@ interface UseMultiplexedTerminalOptions {
 	// Multi-server: the WS base URL ("wss://host:port") of the active peer.
 	// Defaults to the hub (window.location.host).
 	peerWsBase?: string | null;
-	onPaneViewport?: (paneId: string, viewport: PaneViewport) => void;
+	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
@@ -41,7 +41,7 @@ interface UseMultiplexedTerminalOptions {
 	onConnect?: () => void;
 	onDisconnect?: () => void;
 	onSessionExit?: (reason: string) => void;
-	onError?: (error: string, paneId?: string) => void;
+	onError?: (error: string, blockId?: string) => void;
 }
 
 interface UseMultiplexedTerminalReturn {
@@ -62,15 +62,15 @@ interface UseMultiplexedTerminalReturn {
 	 */
 	connect: () => void;
 	disconnect: () => void;
-	sendInput: (paneId: string, data: string) => void;
+	sendInput: (blockId: string, data: string) => void;
 	resize: (cols: number, rows: number, active?: boolean) => void;
 	claimActiveSize: () => void;
-	splitPane: (paneId: string, direction: "h" | "v") => void;
-	closePane: (paneId: string) => void;
-	resizePane: (paneId: string, cols: number, rows: number) => void;
-	selectPane: (paneId: string) => void;
+	splitPane: (blockId: string, direction: "h" | "v") => void;
+	closePane: (blockId: string) => void;
+	resizePane: (blockId: string, cols: number, rows: number) => void;
+	selectPane: (blockId: string) => void;
 	adjustPane: (
-		paneId: string,
+		blockId: string,
 		direction: "L" | "R" | "U" | "D",
 		amount: number,
 	) => void;
@@ -92,8 +92,8 @@ interface UseMultiplexedTerminalReturn {
 	// offset=0 == live mode; the server will keep pushing unsolicited
 	// updates whenever output arrives. offset>0 silences unsolicited pushes
 	// until the next request-viewport.
-	requestViewport: (paneId: string, offset: number) => void;
-	zoomPane: (paneId: string, zoomed?: boolean) => void;
+	requestViewport: (blockId: string, offset: number) => void;
+	zoomPane: (blockId: string, zoomed?: boolean) => void;
 }
 
 export function useMultiplexedTerminal(
@@ -174,10 +174,10 @@ export function useMultiplexedTerminal(
 		setConnectedSessionId(null);
 	}, []);
 
-	const sendInput = useCallback((paneId: string, data: string) => {
+	const sendInput = useCallback((blockId: string, data: string) => {
 		const bytes = new TextEncoder().encode(data);
 		const base64 = uint8ArrayToBase64(bytes);
-		sendSessionMessage({ type: "input", paneId, data: base64 });
+		sendSessionMessage({ type: "input", blockId, data: base64 });
 	}, []);
 
 	// Last size we sent, so a tap can re-claim ownership at the current size.
@@ -198,28 +198,28 @@ export function useMultiplexedTerminal(
 		sendSessionMessage({ type: "resize", cols: last.cols, rows: last.rows, active: true });
 	}, []);
 
-	const splitPane = useCallback((paneId: string, direction: "h" | "v") => {
-		sendSessionMessage({ type: "split", paneId, direction });
+	const splitPane = useCallback((blockId: string, direction: "h" | "v") => {
+		sendSessionMessage({ type: "split", blockId, direction });
 	}, []);
 
-	const closePane = useCallback((paneId: string) => {
-		sendSessionMessage({ type: "close-pane", paneId });
+	const closePane = useCallback((blockId: string) => {
+		sendSessionMessage({ type: "close-block", blockId });
 	}, []);
 
 	const resizePane = useCallback(
-		(paneId: string, cols: number, rows: number) => {
-			sendSessionMessage({ type: "resize-pane", paneId, cols, rows });
+		(blockId: string, cols: number, rows: number) => {
+			sendSessionMessage({ type: "resize-block", blockId, cols, rows });
 		},
 		[],
 	);
 
-	const selectPane = useCallback((paneId: string) => {
-		sendSessionMessage({ type: "select-pane", paneId });
+	const selectPane = useCallback((blockId: string) => {
+		sendSessionMessage({ type: "select-block", blockId });
 	}, []);
 
 	const adjustPane = useCallback(
-		(paneId: string, direction: "L" | "R" | "U" | "D", amount: number) => {
-			sendSessionMessage({ type: "adjust-pane", paneId, direction, amount });
+		(blockId: string, direction: "L" | "R" | "U" | "D", amount: number) => {
+			sendSessionMessage({ type: "adjust-block", blockId, direction, amount });
 		},
 		[],
 	);
@@ -243,7 +243,7 @@ export function useMultiplexedTerminal(
 	);
 
 	const equalizePanes = useCallback((direction: "horizontal" | "vertical") => {
-		sendSessionMessage({ type: "equalize-panes", direction });
+		sendSessionMessage({ type: "equalize-blocks", direction });
 	}, []);
 
 	const sendClientInfo = useCallback(
@@ -260,12 +260,12 @@ export function useMultiplexedTerminal(
 		[],
 	);
 
-	const requestViewport = useCallback((paneId: string, offset: number) => {
-		sendSessionMessage({ type: "request-viewport", paneId, offset });
+	const requestViewport = useCallback((blockId: string, offset: number) => {
+		sendSessionMessage({ type: "request-viewport", blockId, offset });
 	}, []);
 
-	const zoomPane = useCallback((paneId: string, zoomed?: boolean) => {
-		sendSessionMessage({ type: "zoom-pane", paneId, zoomed });
+	const zoomPane = useCallback((blockId: string, zoomed?: boolean) => {
+		sendSessionMessage({ type: "zoom-block", blockId, zoomed });
 	}, []);
 
 	return {

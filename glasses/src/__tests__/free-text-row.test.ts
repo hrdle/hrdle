@@ -54,7 +54,7 @@ function platform(): GlassesPlatform {
 type Internals = {
   enterChoice(
     options: string[],
-    target: { sessionId: string; paneId?: string; itemId?: string },
+    target: { sessionId: string; blockId?: string; itemId?: string },
     inline?: unknown,
     details?: string[],
     freeText?: number[],
@@ -103,7 +103,7 @@ function picker(
   inner(c).sendChoiceKey = (data: string) => { keys.push(data) }
   inner(c).enterChoice(
     options,
-    { sessionId: 's1', paneId: '%0', itemId: 'q1' },
+    { sessionId: 's1', blockId: '%0', itemId: 'q1' },
     undefined,
     undefined,
     freeText,
@@ -252,7 +252,7 @@ describe('the send row', () => {
 
   test("a walk from the last question does not answer this one", async () => {
     const { c } = picker(MULTI, FREE_TEXT, undefined, undefined, SEND_WALK)
-    inner(c).enterChoice(['[ ] a', '[ ] b'], { sessionId: 's1', paneId: '%0', itemId: 'q2' }, undefined, undefined, [])
+    inner(c).enterChoice(['[ ] a', '[ ] b'], { sessionId: 's1', blockId: '%0', itemId: 'q2' }, undefined, undefined, [])
     expect(c.state.choiceSend).toBeUndefined()
   })
 })

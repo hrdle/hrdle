@@ -726,15 +726,15 @@ describe('fenced code', () => {
 describe('workspace and pane list', () => {
   const panes = (n: number) =>
     Array.from({ length: n }, (_, i) => ({
-      paneId: `%${i + 1}`,
+      blockId: `%${i + 1}`,
       currentPath: '/home/m0a/repos/wheel-leg-bot',
       agentSessionId: `agent-${i}`,
       indicatorState: 'waiting_input' as const,
       metrics: { contextPercent: 30 - i * 15 },
     }))
   const sessions = [
-    { id: 'a', name: 'グラス開発', state: 'working' as const, panes: panes(1) },
-    { id: 'b', name: '2脚ロボ開発', state: 'idle' as const, panes: panes(2) },
+    { id: 'a', name: 'グラス開発', state: 'working' as const, blocks: panes(1) },
+    { id: 'b', name: '2脚ロボ開発', state: 'idle' as const, blocks: panes(2) },
     { id: 'c', name: 'life', state: 'idle' as const },
   ]
   const st = (sessionIndex: number, selectedPaneId?: string) => ({
@@ -764,8 +764,8 @@ describe('workspace and pane list', () => {
     expect(listRows(sessions).filter((r) => r.sessionIndex === 1)).toEqual([{ sessionIndex: 1, header: true }])
     expect(listRows(sessions, false, new Set(['b'])).filter((r) => r.sessionIndex === 1)).toEqual([
       { sessionIndex: 1, header: true },
-      { sessionIndex: 1, paneId: '%1' },
-      { sessionIndex: 1, paneId: '%2' },
+      { sessionIndex: 1, blockId: '%1' },
+      { sessionIndex: 1, blockId: '%2' },
     ])
   })
 
@@ -794,7 +794,7 @@ describe('workspace and pane list', () => {
     // A question jumps the cursor onto a pane; the fold it sits under must not
     // swallow it.
     expect(rowCursor(st(1, '%2'))).toBe(3)
-    expect(listRows(sessions, false, expandedSet(st(1, '%2')))[3].paneId).toBe('%2')
+    expect(listRows(sessions, false, expandedSet(st(1, '%2')))[3].blockId).toBe('%2')
   })
 
   test('a workspace is bracketed and its panes are indented under it', () => {
@@ -814,11 +814,11 @@ describe('workspace and pane list', () => {
   test('a pane is called by its tab when the tab has a name', () => {
     const tabbed = [{
       id: 'b', name: 'b', state: 'idle' as const,
-      tabs: [{ id: 'w1:t1', label: 'リベース', paneCount: 1, active: true }, { id: 'w1:t2', label: '2', paneCount: 2, active: false }],
-      panes: [
-        { paneId: '%1', tabId: 'w1:t1' },
-        { paneId: '%2', tabId: 'w1:t2' },
-        { paneId: '%3', tabId: 'w1:t2', label: 'reviewer' },
+      windows: [{ id: 'w1:t1', label: 'リベース', blockCount: 1, active: true }, { id: 'w1:t2', label: '2', blockCount: 2, active: false }],
+      blocks: [
+        { blockId: '%1', windowId: 'w1:t1' },
+        { blockId: '%2', windowId: 'w1:t2' },
+        { blockId: '%3', windowId: 'w1:t2', label: 'reviewer' },
       ],
     }]
     const body = screenText({ ...st(0, '%1'), sessions: tabbed }).body
@@ -832,8 +832,8 @@ describe('workspace and pane list', () => {
   test('two panes of one named tab keep their addresses to tell them apart', () => {
     const tabbed = [{
       id: 'b', name: 'b', state: 'idle' as const,
-      tabs: [{ id: 'w1:t1', label: 'リベース', paneCount: 2, active: true }, { id: 'w1:t2', label: 'x', paneCount: 1, active: false }],
-      panes: [{ paneId: '%1', tabId: 'w1:t1' }, { paneId: '%2', tabId: 'w1:t1' }, { paneId: '%3', tabId: 'w1:t2' }],
+      windows: [{ id: 'w1:t1', label: 'リベース', blockCount: 2, active: true }, { id: 'w1:t2', label: 'x', blockCount: 1, active: false }],
+      blocks: [{ blockId: '%1', windowId: 'w1:t1' }, { blockId: '%2', windowId: 'w1:t1' }, { blockId: '%3', windowId: 'w1:t2' }],
     }]
     const body = screenText({ ...st(0, '%1'), sessions: tabbed }).body
     expect(body).toContain('     リベース %1')
@@ -889,11 +889,11 @@ describe('workspace and pane list', () => {
   test('the footer names the one thing a tap does', () => {
     // A pane herdr calls blocked with no question card behind it: the tap
     // opens the input, so that is the verb - not a pair of them.
-    const blocked = { ...st(1, '%1'), mode: 'conversation' as const, sessions: sessions.map((s) => s.id === 'b' ? { ...s, panes: (s.panes ?? []).map((p) => ({ ...p, indicatorState: 'waiting_input' as const })) } : s) }
+    const blocked = { ...st(1, '%1'), mode: 'conversation' as const, sessions: sessions.map((s) => s.id === 'b' ? { ...s, blocks: (s.blocks ?? []).map((p) => ({ ...p, indicatorState: 'waiting_input' as const })) } : s) }
     expect(screenText(blocked).footer).toMatch(/^tap:input  dbl:back/)
     expect(screenText(blocked).footer).not.toContain('tap:respond')
     // A card queued and the read pinned: the tap answers, the double-tap unpins.
-    const card = { id: 'q', sessionId: 'b', paneId: '%1', kind: 'waiting', text: 'which?', source: 'auto', createdAt: 1 } as GlassesRelayItem
+    const card = { id: 'q', sessionId: 'b', blockId: '%1', kind: 'waiting', text: 'which?', source: 'auto', createdAt: 1 } as GlassesRelayItem
     const pinnedCard = { ...blocked, relayWaiting: [card], autoAdvance: false }
     expect(screenText(pinnedCard).footer).toMatch(/^tap:respond  dbl:top/)
     expect(screenText(pinnedCard).footer).not.toContain('tap:input')
@@ -908,7 +908,7 @@ describe('workspace and pane list', () => {
     expect(screenText(conv).footer).toMatch(/ctx:▂ 15%$/)
     const withModel = (model: string) => ({
       ...conv,
-      sessions: [sessions[0], { ...sessions[1], panes: (sessions[1].panes ?? []).map((p) => ({ ...p, metrics: { ...p.metrics, model } })) }, sessions[2]],
+      sessions: [sessions[0], { ...sessions[1], blocks: (sessions[1].blocks ?? []).map((p) => ({ ...p, metrics: { ...p.metrics, model } })) }, sessions[2]],
     })
     expect(screenText(withModel('claude-fable-5-1')).footer).toMatch(/ctx:▂ 15%  Fable 5\.1$/)
     // A name that would push the bar past its edge wraps onto a second line,
@@ -971,10 +971,10 @@ describe('panes across tabs', () => {
       id: 'a',
       name: '2脚ロボ開発',
       state: 'idle' as const,
-      activeTabId: 'w4H:t1',
-      panes: [
-        { paneId: '%1', tabId: 'w4H:t1', metrics: { contextPercent: 31 } },
-        { paneId: '%4', tabId: 'w4H:t2', metrics: { contextPercent: 6 } },
+      activeWindowId: 'w4H:t1',
+      blocks: [
+        { blockId: '%1', windowId: 'w4H:t1', metrics: { contextPercent: 31 } },
+        { blockId: '%4', windowId: 'w4H:t2', metrics: { contextPercent: 6 } },
       ],
     },
   ]
@@ -1543,10 +1543,10 @@ describe('a pane is called what the user called it', () => {
     sessions: [
       {
         id: 'a', name: '2脚ロボ開発', state: 'idle' as const,
-        panes: [
-          { paneId: '%1', currentPath: '/repo' },
-          { paneId: '%3', label: '買い物', currentPath: '/repo' },
-          { paneId: '%4', label: '   ', currentPath: '/repo' },
+        blocks: [
+          { blockId: '%1', currentPath: '/repo' },
+          { blockId: '%3', label: '買い物', currentPath: '/repo' },
+          { blockId: '%4', label: '   ', currentPath: '/repo' },
         ],
       },
     ],
@@ -2216,8 +2216,8 @@ describe('the list marks the sessions that want you', () => {
   type Ind = 'waiting_input' | 'processing' | 'completed' | 'idle'
   const rows = (sessions: unknown[]) =>
     screenText({ ...base, sessions, expandedWorkspaces: (sessions as { id: string }[]).map((s) => s.id) } as never).body.split('\n')
-  const ws = (id: string, indicatorState: Ind, panes?: unknown[]) => ({
-    id, name: id, state: 'idle' as const, indicatorState, panes,
+  const ws = (id: string, indicatorState: Ind, blocks?: unknown[]) => ({
+    id, name: id, state: 'idle' as const, indicatorState, blocks,
   })
 
   test('a session waiting for you is marked', () => {
@@ -2236,8 +2236,8 @@ describe('the list marks the sessions that want you', () => {
     // will not. Where both are true of a workspace, the asking is the news.
     const row = rows([
       ws('a', 'processing', [
-        { paneId: '%1', indicatorState: 'processing' },
-        { paneId: '%2', indicatorState: 'waiting_input' },
+        { blockId: '%1', indicatorState: 'processing' },
+        { blockId: '%2', indicatorState: 'waiting_input' },
       ]),
     ])[0]
     expect(row).toContain('！')
@@ -2248,8 +2248,8 @@ describe('the list marks the sessions that want you', () => {
     // which is exactly when it is the only thing there is to go on.
     const row = rows([
       ws('a', 'completed', [
-        { paneId: '%1', indicatorState: 'completed' },
-        { paneId: '%2', indicatorState: 'waiting_input' },
+        { blockId: '%1', indicatorState: 'completed' },
+        { blockId: '%2', indicatorState: 'waiting_input' },
       ]),
     ])[0]
     expect(row).toContain('！')
@@ -2258,8 +2258,8 @@ describe('the list marks the sessions that want you', () => {
   test('a waiting pane is marked on its own row too', () => {
     const body = rows([
       ws('a', 'completed', [
-        { paneId: '%1', indicatorState: 'completed' },
-        { paneId: '%2', indicatorState: 'waiting_input' },
+        { blockId: '%1', indicatorState: 'completed' },
+        { blockId: '%2', indicatorState: 'waiting_input' },
       ]),
     ])
     expect(body[2]).toContain('！')

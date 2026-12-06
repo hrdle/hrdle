@@ -122,8 +122,8 @@
     "waitingPlanShort": "計画",
     "waitingPermissionShort": "許可",
     "waitingInputShort": "入力",
-    "paneId": "ブロックID",
-    "tabId": "ウィンドウID",
+    "blockId": "ブロックID",
+    "windowId": "ウィンドウID",
     "workspaceId": "セッションID",
     "copyId": "{{id}} をコピー",
     "closeTabNote": "ウィンドウを閉じると、中のブロックもすべて閉じます。"

@@ -6,7 +6,7 @@ describe("liveConversations", () => {
 		const frame = {
 			id: "w4H",
 			ccSessionId: "e109de63",
-			panes: [{ agentSessionId: "417cffd6" }, { agentSessionId: "e109de63" }],
+			blocks: [{ agentSessionId: "417cffd6" }, { agentSessionId: "e109de63" }],
 		};
 		const live = liveConversations([frame]);
 		expect(live.get("417cffd6")?.id).toBe("w4H");
@@ -15,7 +15,7 @@ describe("liveConversations", () => {
 
 	test("a thread agent with no ccSessionId is live by its pane", () => {
 		const live = liveConversations([
-			{ id: "w9", panes: [{ agentSessionId: "019ff499" }] },
+			{ id: "w9", blocks: [{ agentSessionId: "019ff499" }] },
 		]);
 		expect(live.has("019ff499")).toBe(true);
 	});

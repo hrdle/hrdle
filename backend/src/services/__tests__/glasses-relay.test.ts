@@ -89,14 +89,14 @@ const OPENCODE_PANE_ANSI = [
 /** Minimal WorkspaceInfo stub — only the fields the tracker reads. */
 function ws(
   id: string,
-  panes: Array<{ paneId: string; agentStatus: string; agent?: string; agentSessionId?: string }>,
+  blocks: Array<{ blockId: string; agentStatus: string; agent?: string; agentSessionId?: string }>,
 ): WorkspaceInfo {
   return {
     id,
     name: id,
     instanceId: `w-${id}`,
     createdAt: '',
-    panes: panes.map((p) => ({ ...p, command: 'claude', path: `/tmp/${id}`, isActive: true })),
+    blocks: blocks.map((p) => ({ ...p, command: 'claude', path: `/tmp/${id}`, isActive: true })),
   } as unknown as WorkspaceInfo;
 }
 
@@ -458,7 +458,7 @@ describe('postAgentRelay store rules', () => {
   // A pane blocked for a week is still blocked: expiring its item would only
   // have the next snapshot synthesize it again.
   test("a pane's own blocked item carries no expiry", async () => {
-    glassesRelayDeps.listWorkspaces = async () => [ws('w1', [{ paneId: '%1', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('w1', [{ blockId: '%1', agentStatus: 'blocked' }])];
     glassesRelayDeps.readPaneText = async () => 'Do you want to proceed?';
     // Assembly is gated on the glasses being there at all.
     await subscribeGlassesRelay(new FakeSocket());
@@ -504,7 +504,7 @@ describe('postAgentRelay store rules', () => {
 describe('trackGlassesRelay blocked transitions', () => {
   test('baseline does not fire; a working→blocked transition creates a scraped item', async () => {
     const sock = new FakeSocket();
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
 
     await subscribeGlassesRelay(sock); // snapshot: nothing blocked → empty
@@ -512,7 +512,7 @@ describe('trackGlassesRelay blocked transitions', () => {
     sock.messages = [];
 
     await trackGlassesRelay(); // seeds baseline (working)
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await trackGlassesRelay(); // transition → item
 
     const upserts = sock.ofType('glasses-relay');
@@ -521,7 +521,7 @@ describe('trackGlassesRelay blocked transitions', () => {
     expect(item.kind).toBe('waiting');
     expect(item.source).toBe('auto');
     expect(item.sessionId).toBe('s1');
-    expect(item.paneId).toBe('%0');
+    expect(item.blockId).toBe('%0');
     expect(item.text).toBe('Which approach should I take?');
     expect(item.choices).toEqual(['Rewrite it', 'Patch minimally', 'Leave as is']);
   });
@@ -532,9 +532,9 @@ describe('trackGlassesRelay blocked transitions', () => {
       scrapeCalls++;
       return QUESTION_PANE;
     };
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     await trackGlassesRelay();
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await trackGlassesRelay();
 
     expect(scrapeCalls).toBe(0);
@@ -544,15 +544,15 @@ describe('trackGlassesRelay blocked transitions', () => {
   test('exit-blocked removes the item and broadcasts the removal', async () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await trackGlassesRelay();
     const itemId = (sock.ofType('glasses-relay')[0].item as Record<string, unknown>).id;
     sock.messages = [];
 
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     await trackGlassesRelay();
 
     expect(sock.ofType('glasses-relay-remove').map((m) => m.id)).toContain(itemId);
@@ -562,18 +562,18 @@ describe('trackGlassesRelay blocked transitions', () => {
   test('an agent self-note survives an unrelated pane exiting blocked', async () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%1', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%1', agentStatus: 'working' }])];
     // Agent self-note posted via `hrdle glasses --session` → source 'agent',
-    // no paneId. It is NOT tied to any pane's blocked epoch.
+    // no blockId. It is NOT tied to any pane's blocked epoch.
     const agentItem = mustItem(postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'deploy?' }));
     await subscribeGlassesRelay(sock);
     sock.messages = [];
 
     // A pane of the same session goes blocked, then unblocks. Old behaviour
-    // dropped the paneId-less agent item on this exit-blocked; it must not.
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%1', agentStatus: 'blocked' }])];
+    // dropped the blockId-less agent item on this exit-blocked; it must not.
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%1', agentStatus: 'blocked' }])];
     await trackGlassesRelay(); // baseline (no fire)
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%1', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%1', agentStatus: 'working' }])];
     await trackGlassesRelay(); // %1 blocked→working = exit-blocked
 
     expect(sock.ofType('glasses-relay-remove').map((m) => m.id)).not.toContain(agentItem.id);
@@ -584,10 +584,10 @@ describe('trackGlassesRelay blocked transitions', () => {
   test('dismiss suppresses re-synthesis for the same epoch; a new epoch creates a new item', async () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await trackGlassesRelay();
     const itemId = (sock.ofType('glasses-relay')[0].item as Record<string, unknown>).id as string;
 
@@ -596,9 +596,9 @@ describe('trackGlassesRelay blocked transitions', () => {
     expect(await buildGlassesRelaySnapshot()).toHaveLength(0);
 
     // blocked→working→blocked = a NEW epoch → a NEW item (dismiss not inherited).
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     await trackGlassesRelay();
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await trackGlassesRelay();
     const upsertIds = sock.ofType('glasses-relay').map((m) => (m.item as Record<string, unknown>).id);
     const newIds = upsertIds.filter((id) => id !== itemId);
@@ -609,14 +609,14 @@ describe('trackGlassesRelay blocked transitions', () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
-      ws('s2', [{ paneId: '%0', agentStatus: 'working' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
+      ws('s2', [{ blockId: '%0', agentStatus: 'working' }]),
     ];
     await subscribeGlassesRelay(sock); // snapshot synthesizes s1's waiting item
     const itemId = (sock.ofType('glasses-relay')[0].item as Record<string, unknown>).id;
     sock.messages = [];
 
-    glassesRelayDeps.listWorkspaces = async () => [ws('s2', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s2', [{ blockId: '%0', agentStatus: 'working' }])];
     await trackGlassesRelay();
     expect(sock.ofType('glasses-relay-remove').map((m) => m.id)).toContain(itemId);
   });
@@ -624,7 +624,7 @@ describe('trackGlassesRelay blocked transitions', () => {
   test('an empty workspace list (herdr blip) does NOT wipe the store', async () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await subscribeGlassesRelay(sock);
     expect(sock.ofType('glasses-relay')).toHaveLength(1);
 
@@ -636,7 +636,7 @@ describe('trackGlassesRelay blocked transitions', () => {
   test('snapshot prunes a stale auto item whose blocked epoch ended untracked', async () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await subscribeGlassesRelay(sock);
     expect(sock.ofType('glasses-relay')).toHaveLength(1);
     const itemId = (sock.ofType('glasses-relay')[0].item as Record<string, unknown>).id;
@@ -644,7 +644,7 @@ describe('trackGlassesRelay blocked transitions', () => {
 
     // Blocked resolved while tracking was off (e.g. no mux connections): the
     // next snapshot must prune the stale auto item instead of showing it.
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     const snapshot = await buildGlassesRelaySnapshot();
     expect(snapshot).toHaveLength(0);
     expect(sock.ofType('glasses-relay-remove').map((m) => m.id)).toContain(itemId);
@@ -658,13 +658,13 @@ describe('trackGlassesRelay blocked transitions', () => {
 describe('two panes of one workspace asking at once', () => {
   const working = () =>
     ws('s1', [
-      { paneId: '%0', agentStatus: 'working' },
-      { paneId: '%1', agentStatus: 'working' },
+      { blockId: '%0', agentStatus: 'working' },
+      { blockId: '%1', agentStatus: 'working' },
     ]);
   const bothBlocked = () =>
     ws('s1', [
-      { paneId: '%0', agentStatus: 'blocked' },
-      { paneId: '%1', agentStatus: 'blocked' },
+      { blockId: '%0', agentStatus: 'blocked' },
+      { blockId: '%1', agentStatus: 'blocked' },
     ]);
 
   /** Both panes blocked, with %0 having got there first. */
@@ -676,8 +676,8 @@ describe('two panes of one workspace asking at once', () => {
     await trackGlassesRelay(); // baseline
     glassesRelayDeps.listWorkspaces = async () => [
       ws('s1', [
-        { paneId: '%0', agentStatus: 'blocked' },
-        { paneId: '%1', agentStatus: 'working' },
+        { blockId: '%0', agentStatus: 'blocked' },
+        { blockId: '%1', agentStatus: 'working' },
       ]),
     ];
     await trackGlassesRelay();
@@ -688,10 +688,10 @@ describe('two panes of one workspace asking at once', () => {
 
   test('the second pane to block gets an item of its own', async () => {
     const sock = await bothAsking();
-    const items = sock.ofType('glasses-relay').map((m) => m.item as { id: string; paneId: string });
-    expect(items.map((i) => i.paneId)).toEqual(['%0', '%1']);
+    const items = sock.ofType('glasses-relay').map((m) => m.item as { id: string; blockId: string });
+    expect(items.map((i) => i.blockId)).toEqual(['%0', '%1']);
     expect(items[0].id).not.toBe(items[1].id);
-    expect((await buildGlassesRelaySnapshot()).map((i) => i.paneId)).toEqual(['%0', '%1']);
+    expect((await buildGlassesRelaySnapshot()).map((i) => i.blockId)).toEqual(['%0', '%1']);
   });
 
   test('a dismissed question on one pane does not silence the other', async () => {
@@ -702,8 +702,8 @@ describe('two panes of one workspace asking at once', () => {
     await trackGlassesRelay();
     glassesRelayDeps.listWorkspaces = async () => [
       ws('s1', [
-        { paneId: '%0', agentStatus: 'blocked' },
-        { paneId: '%1', agentStatus: 'working' },
+        { blockId: '%0', agentStatus: 'blocked' },
+        { blockId: '%1', agentStatus: 'working' },
       ]),
     ];
     await trackGlassesRelay();
@@ -713,19 +713,19 @@ describe('two panes of one workspace asking at once', () => {
     glassesRelayDeps.listWorkspaces = async () => [bothBlocked()];
     await trackGlassesRelay();
 
-    const raised = sock.ofType('glasses-relay').map((m) => m.item as { paneId: string });
-    expect(raised.map((i) => i.paneId)).toEqual(['%1']);
+    const raised = sock.ofType('glasses-relay').map((m) => m.item as { blockId: string });
+    expect(raised.map((i) => i.blockId)).toEqual(['%1']);
   });
 
   test('one pane unblocking leaves the other pane asking', async () => {
     const sock = await bothAsking();
-    const first = sock.ofType('glasses-relay').map((m) => m.item as { id: string; paneId: string });
+    const first = sock.ofType('glasses-relay').map((m) => m.item as { id: string; blockId: string });
     sock.messages = [];
 
     glassesRelayDeps.listWorkspaces = async () => [
       ws('s1', [
-        { paneId: '%0', agentStatus: 'working' },
-        { paneId: '%1', agentStatus: 'blocked' },
+        { blockId: '%0', agentStatus: 'working' },
+        { blockId: '%1', agentStatus: 'blocked' },
       ]),
     ];
     await trackGlassesRelay();
@@ -740,27 +740,27 @@ describe('two panes of one workspace asking at once', () => {
     glassesRelayDeps.listWorkspaces = async () => [bothBlocked()];
     await subscribeGlassesRelay(sock);
 
-    const snapshot = sock.ofType('glasses-relay-snapshot')[0].items as Array<{ paneId: string }>;
-    expect(snapshot.map((i) => i.paneId)).toEqual(['%0', '%1']);
+    const snapshot = sock.ofType('glasses-relay-snapshot')[0].items as Array<{ blockId: string }>;
+    expect(snapshot.map((i) => i.blockId)).toEqual(['%0', '%1']);
   });
 
   test('an agent self-note is accepted per pane, and still only once per pane', () => {
-    expect(postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'a?', paneId: '%0' }).status).toBe(200);
-    expect(postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'b?', paneId: '%1' }).status).toBe(200);
-    expect(postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'again?', paneId: '%0' }).status).toBe(409);
+    expect(postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'a?', blockId: '%0' }).status).toBe(200);
+    expect(postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'b?', blockId: '%1' }).status).toBe(200);
+    expect(postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'again?', blockId: '%0' }).status).toBe(409);
   });
 
   test('a hook notification is not suppressed by another pane being blocked', async () => {
     const sock = new FakeSocket();
     glassesRelayDeps.listWorkspaces = async () => [];
     await subscribeGlassesRelay(sock);
-    postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'Which one?', paneId: '%0' });
+    postAgentRelay({ sessionId: 's1', kind: 'waiting', text: 'Which one?', blockId: '%0' });
     sock.messages = [];
 
-    expect(postHookRelay({ sessionId: 's1', paneId: '%1', text: 'Response complete' })).toBe(true);
+    expect(postHookRelay({ sessionId: 's1', blockId: '%1', text: 'Response complete' })).toBe(true);
     expect(sock.ofType('glasses-relay')).toHaveLength(1);
     // Its own pane is still covered by the question already on the panel.
-    expect(postHookRelay({ sessionId: 's1', paneId: '%0', text: 'Response complete' })).toBe(true);
+    expect(postHookRelay({ sessionId: 's1', blockId: '%0', text: 'Response complete' })).toBe(true);
     expect(sock.ofType('glasses-relay')).toHaveLength(1);
   });
 });
@@ -781,10 +781,10 @@ describe('trackGlassesRelay refresh while still blocked', () => {
   async function blockedOnFirstQuestion(): Promise<{ sock: FakeSocket; itemId: string }> {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await trackGlassesRelay();
     const itemId = (sock.ofType('glasses-relay')[0].item as Record<string, unknown>).id as string;
     sock.messages = [];
@@ -863,9 +863,9 @@ describe('trackGlassesRelay refresh while still blocked', () => {
       scrapes++;
       return QUESTION_PANE;
     };
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'working' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'working' }])];
     await trackGlassesRelay();
-    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }])];
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }])];
     await trackGlassesRelay();
     await trackGlassesRelay();
     expect(scrapes).toBe(0);
@@ -939,7 +939,7 @@ describe('snapshot ordering', () => {
 /** Workspace stub carrying the fields the hook resolver joins on. */
 function hookWs(
   id: string,
-  panes: Array<{ paneId: string; agentSessionId?: string; path?: string; agent?: string }>,
+  blocks: Array<{ blockId: string; agentSessionId?: string; path?: string; agent?: string }>,
   agentSessionId?: string,
 ): WorkspaceInfo {
   return {
@@ -948,8 +948,8 @@ function hookWs(
     instanceId: `w-${id}`,
     createdAt: '',
     agentSessionId,
-    panes: panes.map((p) => ({
-      paneId: p.paneId,
+    blocks: blocks.map((p) => ({
+      blockId: p.blockId,
       command: 'claude',
       path: p.path ?? `/tmp/${id}`,
       agent: 'agent' in p ? p.agent : 'claude',
@@ -962,47 +962,47 @@ function hookWs(
 describe('resolveHookTarget', () => {
   test('joins on the pane agent session id, naming the exact reply target', async () => {
     glassesRelayDeps.listWorkspaces = async () => [
-      hookWs('other', [{ paneId: '%0', agentSessionId: 'uuid-other' }]),
+      hookWs('other', [{ blockId: '%0', agentSessionId: 'uuid-other' }]),
       hookWs('dev', [
-        { paneId: '%0', agentSessionId: 'uuid-a' },
-        { paneId: '%1', agentSessionId: 'uuid-b' },
+        { blockId: '%0', agentSessionId: 'uuid-a' },
+        { blockId: '%1', agentSessionId: 'uuid-b' },
       ]),
     ];
-    expect(await resolveHookTarget('uuid-b', undefined)).toEqual({ sessionId: 'dev', paneId: '%1' });
+    expect(await resolveHookTarget('uuid-b', undefined)).toEqual({ sessionId: 'dev', blockId: '%1' });
   });
 
   test('a pane match beats a workspace-level match found earlier in the list', async () => {
     glassesRelayDeps.listWorkspaces = async () => [
-      hookWs('ws-level', [{ paneId: '%0' }], 'uuid-a'),
-      hookWs('pane-level', [{ paneId: '%3', agentSessionId: 'uuid-a' }]),
+      hookWs('ws-level', [{ blockId: '%0' }], 'uuid-a'),
+      hookWs('pane-level', [{ blockId: '%3', agentSessionId: 'uuid-a' }]),
     ];
     expect(await resolveHookTarget('uuid-a', undefined)).toEqual({
       sessionId: 'pane-level',
-      paneId: '%3',
+      blockId: '%3',
     });
   });
 
   test('falls back to the workspace session id when no pane carries one', async () => {
-    glassesRelayDeps.listWorkspaces = async () => [hookWs('dev', [{ paneId: '%0' }], 'uuid-a')];
+    glassesRelayDeps.listWorkspaces = async () => [hookWs('dev', [{ blockId: '%0' }], 'uuid-a')];
     expect(await resolveHookTarget('uuid-a', undefined)).toEqual({ sessionId: 'dev' });
   });
 
   test('falls back to cwd when the hook carries no session id', async () => {
     glassesRelayDeps.listWorkspaces = async () => [
-      hookWs('dev', [{ paneId: '%0', path: '/home/u/app' }]),
-      hookWs('docs', [{ paneId: '%0', path: '/home/u/docs' }]),
+      hookWs('dev', [{ blockId: '%0', path: '/home/u/app' }]),
+      hookWs('docs', [{ blockId: '%0', path: '/home/u/docs' }]),
     ];
     expect(await resolveHookTarget(undefined, '/home/u/docs')).toEqual({
       sessionId: 'docs',
-      paneId: '%0',
+      blockId: '%0',
     });
   });
 
   test('two agents in one directory keep the workspace but lose the pane', async () => {
     glassesRelayDeps.listWorkspaces = async () => [
       hookWs('dev', [
-        { paneId: '%0', path: '/home/u/app' },
-        { paneId: '%1', path: '/home/u/app' },
+        { blockId: '%0', path: '/home/u/app' },
+        { blockId: '%1', path: '/home/u/app' },
       ]),
     ];
     expect(await resolveHookTarget(undefined, '/home/u/app')).toEqual({ sessionId: 'dev' });
@@ -1010,21 +1010,21 @@ describe('resolveHookTarget', () => {
 
   test('the same directory in two workspaces resolves to nothing', async () => {
     glassesRelayDeps.listWorkspaces = async () => [
-      hookWs('a', [{ paneId: '%0', path: '/home/u/app' }]),
-      hookWs('b', [{ paneId: '%0', path: '/home/u/app' }]),
+      hookWs('a', [{ blockId: '%0', path: '/home/u/app' }]),
+      hookWs('b', [{ blockId: '%0', path: '/home/u/app' }]),
     ];
     expect(await resolveHookTarget(undefined, '/home/u/app')).toBeNull();
   });
 
   test('a pane running no agent is not a cwd match', async () => {
     glassesRelayDeps.listWorkspaces = async () => [
-      hookWs('dev', [{ paneId: '%0', path: '/home/u/app', agent: undefined }]),
+      hookWs('dev', [{ blockId: '%0', path: '/home/u/app', agent: undefined }]),
     ];
     expect(await resolveHookTarget(undefined, '/home/u/app')).toBeNull();
   });
 
   test('an unknown session and an unknown directory resolve to nothing', async () => {
-    glassesRelayDeps.listWorkspaces = async () => [hookWs('dev', [{ paneId: '%0' }])];
+    glassesRelayDeps.listWorkspaces = async () => [hookWs('dev', [{ blockId: '%0' }])];
     expect(await resolveHookTarget('uuid-missing', '/nowhere')).toBeNull();
   });
 });
@@ -1040,12 +1040,12 @@ describe('postHookRelay', () => {
     await subscribeGlassesRelay(sock);
     sock.messages = [];
 
-    expect(postHookRelay({ sessionId: 's1', paneId: '%1', text: 'Response complete' })).toBe(true);
+    expect(postHookRelay({ sessionId: 's1', blockId: '%1', text: 'Response complete' })).toBe(true);
     const upserts = sock.ofType('glasses-relay');
     expect(upserts).toHaveLength(1);
-    const item = upserts[0].item as { kind: string; paneId: string; text: string; expiresAt: number };
+    const item = upserts[0].item as { kind: string; blockId: string; text: string; expiresAt: number };
     expect(item.kind).toBe('info');
-    expect(item.paneId).toBe('%1');
+    expect(item.blockId).toBe('%1');
     expect(item.text).toBe('Response complete');
     // Notification-lifetime, not the 5-minute agent-note lifetime.
     expect(item.expiresAt - Date.now()).toBeLessThanOrEqual(90_000);
@@ -1104,8 +1104,8 @@ describe('postHookRelay', () => {
     // s2 stays in the list: a workspace that vanishes has its items dropped
     // wholesale, which would mask what this test is about.
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'working' }]),
-      ws('s2', [{ paneId: '%0', agentStatus: 'working' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'working' }]),
+      ws('s2', [{ blockId: '%0', agentStatus: 'working' }]),
     ];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay(); // baseline
@@ -1116,8 +1116,8 @@ describe('postHookRelay', () => {
     sock.messages = [];
 
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
-      ws('s2', [{ paneId: '%0', agentStatus: 'working' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
+      ws('s2', [{ blockId: '%0', agentStatus: 'working' }]),
     ];
     await trackGlassesRelay();
 
@@ -1279,12 +1279,12 @@ describe('opencode reaches the glasses', () => {
     glassesRelayDeps.readPaneText = async () => OPENCODE_PANE;
     glassesRelayDeps.readPaneAnsi = async () => OPENCODE_PANE_ANSI;
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'working' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'working' }]),
     ];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
     ];
     sock.messages = [];
     await trackGlassesRelay();
@@ -1312,12 +1312,12 @@ describe('opencode reaches the glasses', () => {
     };
     const sock = new FakeSocket();
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'working' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'working' }]),
     ];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
     ];
     await trackGlassesRelay();
     // A claude pane offers a numbered list, so the second round trip is never
@@ -1352,12 +1352,12 @@ describe('opencode reaches the glasses', () => {
       glassesRelayDeps.readPaneText = async () => OPENCODE_PANE;
       glassesRelayDeps.readPaneAnsi = async () => paneWith(0);
       glassesRelayDeps.listWorkspaces = async () => [
-        ws('s1', [{ paneId: '%0', agentStatus: 'working' }]),
+        ws('s1', [{ blockId: '%0', agentStatus: 'working' }]),
       ];
       await subscribeGlassesRelay(sock);
       await trackGlassesRelay();
       glassesRelayDeps.listWorkspaces = async () => [
-        ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+        ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
       ];
       await trackGlassesRelay();
       const first = sock.ofType('glasses-relay')[0].item as Record<string, unknown>;
@@ -1526,12 +1526,12 @@ describe('a pane blocked without a question', () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => pane;
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'working' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'working' }]),
     ];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
     ];
     sock.messages = [];
     await trackGlassesRelay();
@@ -1549,11 +1549,11 @@ describe('a pane blocked without a question', () => {
     const sock = await blockOn(IDLE_PANE);
     for (let i = 0; i < 5; i++) {
       glassesRelayDeps.listWorkspaces = async () => [
-        ws('s1', [{ paneId: '%0', agentStatus: 'working' }]),
+        ws('s1', [{ blockId: '%0', agentStatus: 'working' }]),
       ];
       await trackGlassesRelay();
       glassesRelayDeps.listWorkspaces = async () => [
-        ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+        ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
       ];
       await trackGlassesRelay();
     }
@@ -1597,7 +1597,7 @@ describe('a question that arrives without a transition', () => {
     const sock = new FakeSocket();
     glassesRelayDeps.readPaneText = async () => '  ⏵⏵ auto mode on (shift+tab to cycle)';
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
     ];
     await subscribeGlassesRelay(sock);
     // Baseline: blocked from the first look, with nothing being asked.
@@ -1621,7 +1621,7 @@ describe('a question that arrives without a transition', () => {
     glassesRelayDeps.readPaneText = async () =>
       ['どちらにしますか？', '❯ 1. うどん', '  2. そば'].join('\n');
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
     ];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
@@ -1728,7 +1728,7 @@ describe('a pane that redraws does not mint questions', () => {
     let frame = 0;
     glassesRelayDeps.readPaneAnsi = async () => pane(frame++ % 3);
     glassesRelayDeps.listWorkspaces = async () => [
-      ws('s1', [{ paneId: '%0', agentStatus: 'blocked' }]),
+      ws('s1', [{ blockId: '%0', agentStatus: 'blocked' }]),
     ];
     await subscribeGlassesRelay(sock);
     await trackGlassesRelay();
@@ -1779,7 +1779,7 @@ const RECORDED_SINGLE = {
 
 async function blockedClaudePane(paneText: string, agent = 'claude'): Promise<FakeSocket> {
   const sock = new FakeSocket();
-  const pane = { paneId: '%0', agent, agentSessionId: 'cc-uuid' };
+  const pane = { blockId: '%0', agent, agentSessionId: 'cc-uuid' };
   glassesRelayDeps.readPaneText = async () => paneText;
   glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ ...pane, agentStatus: 'working' }])];
   await subscribeGlassesRelay(sock);
@@ -1909,7 +1909,7 @@ describe('matchOpenQuestion', () => {
 /**
  * Claude Code stopped writing `AskUserQuestion` to the transcript until the
  * answer comes back (2.1.227, measured 2026-08-12). So "the record says nothing
- * is open" now covers two different panes: one asking nothing, and one asking
+ * is open" now covers two different blocks: one asking nothing, and one asking
  * and not saying so yet. Treating them alike took the options off every
  * question the glasses were shown that day.
  *

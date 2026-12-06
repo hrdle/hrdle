@@ -7,7 +7,7 @@
  * on 2026-08-12 a wearer was offered `71` / `const INFO_TTL_MS = 5 * 60_000;`
  * off a `grep`, and four options out of a sentence Claude had written in prose.
  *
- * The agent running in the pane is known (`PaneInfo.agent`), and each one draws
+ * The agent running in the pane is known (`BlockInfo.agent`), and each one draws
  * its question inside furniture of its own. So the reading is dispatched on it,
  * and **an agent with no reader gets no options** rather than the general rule.
  * That default is the point of the change: a guess offered to someone wearing

@@ -56,9 +56,9 @@ export function clientOwnsSessionSize(
 // (via toRef), so reject anything outside the tmux-style `%N`
 // shape at the boundary. The WS layer validates the same shape
 // (PaneIdSchema) before dispatch; this is the in-process backstop.
-export function assertPaneId(paneId: string): void {
-  if (typeof paneId !== 'string' || !PANE_ID_RE.test(paneId)) {
-    throw new Error(`Invalid pane id: ${JSON.stringify(paneId)}`);
+export function assertPaneId(blockId: string): void {
+  if (typeof blockId !== 'string' || !PANE_ID_RE.test(blockId)) {
+    throw new Error(`Invalid pane id: ${JSON.stringify(blockId)}`);
   }
 }
 
@@ -193,7 +193,7 @@ export class ControlSession {
   // time (its split tree is one tab's geometry). This tracks which tab is live,
   // following herdr's `active_tab_id`. null = pre-init or herdr too old to
   // report tabs, in which case every pane is treated as one flat tab.
-  private activeTabId: string | null = null;
+  private activeWindowId: string | null = null;
   private tree = new PaneLayoutTree();
 
   // Client size as reported by the browser (drives pane PTY sizes).
@@ -227,7 +227,7 @@ export class ControlSession {
   private runtimeStates = new Map<string, PaneRuntimeState>();
   private unsubscribeEvents: (() => void) | null = null;
 
-  private globalOutputListeners = new Set<(paneId: string, data: Buffer) => void>();
+  private globalOutputListeners = new Set<(blockId: string, data: Buffer) => void>();
   private layoutListeners = new Set<LayoutListener>();
   private exitListeners = new Set<ExitListener>();
 
@@ -266,7 +266,7 @@ export class ControlSession {
       throw new Error(`workspace not found for session: ${this.sessionId}`);
     }
     this.workspaceId = ws.workspace_id;
-    this.activeTabId = ws.active_tab_id ?? null;
+    this.activeWindowId = ws.active_tab_id ?? null;
 
     const allPanes = await transport.listPanes(ws.workspace_id);
     const panes = this.filterActiveTab(allPanes);
@@ -312,14 +312,14 @@ export class ControlSession {
     );
 
     console.log(
-      `[control-session] Session ready: ${this.sessionId} (workspace=${ws.workspace_id}, tab=${this.activeTabId ?? 'n/a'}, panes=${tmuxIds.length})`,
+      `[control-session] Session ready: ${this.sessionId} (workspace=${ws.workspace_id}, tab=${this.activeWindowId ?? 'n/a'}, panes=${tmuxIds.length})`,
     );
   }
 
   /** Panes belonging to the live tab (all panes when tabs aren't reported). */
-  private filterActiveTab(panes: TransportPane[]): TransportPane[] {
-    if (!this.activeTabId) return panes;
-    return panes.filter((p) => p.tab_id === this.activeTabId);
+  private filterActiveTab(blocks: TransportPane[]): TransportPane[] {
+    if (!this.activeWindowId) return blocks;
+    return blocks.filter((p) => p.tab_id === this.activeWindowId);
   }
 
   /**
@@ -329,14 +329,14 @@ export class ControlSession {
    * export is unavailable or its pane set disagrees with the live panes — the
    * worst case is then exactly the old behavior, never a corrupt tree.
    */
-  private async hydrateLayout(panes: TransportPane[], tmuxIds: string[]): Promise<void> {
-    const anchor = panes[0]?.pane_id;
+  private async hydrateLayout(blocks: TransportPane[], tmuxIds: string[]): Promise<void> {
+    const anchor = blocks[0]?.pane_id;
     if (anchor) {
       const exported = await transport.exportLayout(anchor);
       const root = exported ? exportedLayoutToNode(exported.root, (id) => transport.paneIdOf(id)) : null;
       if (root) {
         this.tree.setInitialTree(root);
-        const treeIds = this.tree.paneIds();
+        const treeIds = this.tree.blockIds();
         const matches =
           treeIds.length === tmuxIds.length && treeIds.every((id) => tmuxIds.includes(id));
         if (matches) {
@@ -352,9 +352,9 @@ export class ControlSession {
   }
 
   /** Map a pane id to this session's backend pane ref. */
-  toRef(paneId: string): string {
+  toRef(blockId: string): string {
     if (!this.workspaceId) throw new Error('Control session not active');
-    return transport.refOf(this.workspaceId, paneId);
+    return transport.refOf(this.workspaceId, blockId);
   }
 
   /**
@@ -366,7 +366,7 @@ export class ControlSession {
   enableControllers(): void {
     if (this.controllersEnabled || this.destroyed) return;
     this.controllersEnabled = true;
-    for (const tmuxId of this.tree.paneIds()) {
+    for (const tmuxId of this.tree.blockIds()) {
       this.startController(
         this.toRef(tmuxId),
         this.clientSizeKnown ? (this.paneSizes.get(tmuxId) ?? null) : null,
@@ -374,8 +374,8 @@ export class ControlSession {
     }
   }
 
-  getPaneSize(paneId: string): { cols: number; rows: number } | undefined {
-    return this.paneSizes.get(paneId);
+  getPaneSize(blockId: string): { cols: number; rows: number } | undefined {
+    return this.paneSizes.get(blockId);
   }
 
   // ==========================================================================
@@ -459,14 +459,14 @@ export class ControlSession {
     }
   }
 
-  private controllerFor(paneId: string): PaneStream | undefined {
-    const controller = this.controllers.get(this.toRef(paneId));
+  private controllerFor(blockId: string): PaneStream | undefined {
+    const controller = this.controllers.get(this.toRef(blockId));
     return controller?.isAlive ? controller : undefined;
   }
 
   /** Live cursor / alt-screen state for a pane (from its frame stream). */
-  getRuntimeState(paneId: string): PaneRuntimeState | undefined {
-    return this.runtimeStates.get(paneId);
+  getRuntimeState(blockId: string): PaneRuntimeState | undefined {
+    return this.runtimeStates.get(blockId);
   }
 
   private async reconcilePanes(): Promise<void> {
@@ -497,8 +497,8 @@ export class ControlSession {
     // event that brought us here re-points the session at the new tab's
     // geometry rather than merging tabs into one flat tree.
     const ws = await transport.getWorkspace(this.workspaceId);
-    const activeTab = ws?.active_tab_id ?? this.activeTabId;
-    if (activeTab && activeTab !== this.activeTabId && allPanes.some((p) => p.tab_id === activeTab)) {
+    const activeTab = ws?.active_tab_id ?? this.activeWindowId;
+    if (activeTab && activeTab !== this.activeWindowId && allPanes.some((p) => p.tab_id === activeTab)) {
       await this.switchActiveTab(activeTab, allPanes);
       return;
     }
@@ -530,7 +530,7 @@ export class ControlSession {
       }
     }
 
-    for (const tmuxId of this.tree.paneIds()) {
+    for (const tmuxId of this.tree.blockIds()) {
       if (!live.has(tmuxId)) {
         this.tree.remove(tmuxId);
         this.stopController(this.toRef(tmuxId));
@@ -541,10 +541,10 @@ export class ControlSession {
     }
 
     if (this.activePaneId && !live.has(this.activePaneId)) {
-      this.activePaneId = this.tree.paneIds()[0] ?? null;
+      this.activePaneId = this.tree.blockIds()[0] ?? null;
     }
 
-    if (this.tree.paneIds().length === 0) {
+    if (this.tree.blockIds().length === 0) {
       // The active tab is empty. Only an empty *workspace* means the session is
       // gone; if other tabs still hold panes, the active tab was just closed —
       // switch to a surviving tab instead of tearing the session down.
@@ -566,10 +566,10 @@ export class ControlSession {
    * streams over. Used when herdr's active tab changes (tab focus / the active
    * tab being closed). Mirrors start()'s per-tab setup.
    */
-  private async switchActiveTab(tabId: string, allPanes: TransportPane[]): Promise<void> {
+  private async switchActiveTab(windowId: string, allPanes: TransportPane[]): Promise<void> {
     if (this.destroyed) return;
-    const previousPaneIds = this.tree.paneIds();
-    this.activeTabId = tabId;
+    const previousPaneIds = this.tree.blockIds();
+    this.activeWindowId = windowId;
     const panes = this.filterActiveTab(allPanes);
     const tmuxIds = panes
       .map((p) => transport.paneIdOf(p.pane_id))
@@ -600,7 +600,7 @@ export class ControlSession {
     }
 
     if (this.controllersEnabled) {
-      for (const tmuxId of this.tree.paneIds()) {
+      for (const tmuxId of this.tree.blockIds()) {
         this.startController(
           this.toRef(tmuxId),
           this.clientSizeKnown ? (this.paneSizes.get(tmuxId) ?? null) : null,
@@ -609,7 +609,7 @@ export class ControlSession {
     }
 
     console.log(
-      `[control-session] Active tab → ${tabId} (session=${this.sessionId}, panes=${tmuxIds.length})`,
+      `[control-session] Active tab → ${windowId} (session=${this.sessionId}, panes=${tmuxIds.length})`,
     );
     await this.applyLayout();
   }
@@ -625,19 +625,19 @@ export class ControlSession {
       const { cols, rows } = this.clientSize;
       // Base sizes: today's tree/zoom geometry (unchanged when the flag is off).
       const base = new Map<string, { cols: number; rows: number }>();
-      for (const [paneId, rect] of this.tree.computeRects(cols, rows)) {
-        base.set(paneId, { cols: rect.width, rows: rect.height });
+      for (const [blockId, rect] of this.tree.computeRects(cols, rows)) {
+        base.set(blockId, { cols: rect.width, rows: rect.height });
       }
       // Per-client sizing only intervenes for a genuine multi-client conflict
       // (see resolveTargetSizes); a single client keeps the tree/zoom path.
       const targets = PER_CLIENT_SIZING
         ? resolveTargetSizes(base, this.reconciledPaneSizes(), this.paneDemands.size, SIZING_TOLERANCE)
         : base;
-      for (const [paneId, size] of targets) {
-        const prev = this.paneSizes.get(paneId);
+      for (const [blockId, size] of targets) {
+        const prev = this.paneSizes.get(blockId);
         if (prev && prev.cols === size.cols && prev.rows === size.rows) continue;
-        this.paneSizes.set(paneId, size);
-        this.controllerFor(paneId)?.resize(size.cols, size.rows);
+        this.paneSizes.set(blockId, size);
+        this.controllerFor(blockId)?.resize(size.cols, size.rows);
       }
       if (PER_CLIENT_SIZING && this.paneDemands.size >= 2) this.logSizingParity();
     }
@@ -656,15 +656,15 @@ export class ControlSession {
     const { cols, rows } = this.clientSize;
     const rects = this.tree.computeRects(cols, rows);
     const diffs: string[] = [];
-    for (const [paneId, size] of reconciled) {
-      const rect = rects.get(paneId);
+    for (const [blockId, size] of reconciled) {
+      const rect = rects.get(blockId);
       if (!rect) {
-        diffs.push(`${paneId}: demand ${size.cols}x${size.rows}, no current rect`);
+        diffs.push(`${blockId}: demand ${size.cols}x${size.rows}, no current rect`);
       } else if (
         rect.width - size.cols >= SIZING_TOLERANCE ||
         rect.height - size.rows >= SIZING_TOLERANCE
       ) {
-        diffs.push(`${paneId}: slot ${rect.width}x${rect.height} shrunk to ${size.cols}x${size.rows}`);
+        diffs.push(`${blockId}: slot ${rect.width}x${rect.height} shrunk to ${size.cols}x${size.rows}`);
       }
     }
     console.log(
@@ -719,14 +719,14 @@ export class ControlSession {
   // Public API - Commands
   // ==========================================================================
 
-  async sendInput(paneId: string, data: Buffer): Promise<void> {
-    assertPaneId(paneId);
+  async sendInput(blockId: string, data: Buffer): Promise<void> {
+    assertPaneId(blockId);
     if (data.length === 0) return;
     // See CTRL_ENTER_INPUT. It goes over RPC rather than the control stream,
     // so it is not ordered against bytes written there; a key pressed on its
     // own is far enough behind whatever was typed before it.
     if (data.toString('latin1') === CTRL_ENTER_INPUT) {
-      await transport.sendKeys(this.toRef(paneId), ['ctrl+enter']);
+      await transport.sendKeys(this.toRef(blockId), ['ctrl+enter']);
       return;
     }
     // Writing requires a control stream; take one lazily for input-only
@@ -734,29 +734,29 @@ export class ControlSession {
     // delivers the bytes once the client finishes attaching.
     if (!this.controllersEnabled) {
       this.enableControllers();
-    } else if (!this.controllerFor(paneId)) {
+    } else if (!this.controllerFor(blockId)) {
       this.startController(
-        this.toRef(paneId),
-        this.clientSizeKnown ? (this.paneSizes.get(paneId) ?? null) : null,
+        this.toRef(blockId),
+        this.clientSizeKnown ? (this.paneSizes.get(blockId) ?? null) : null,
       );
     }
     // Raw byte passthrough over the pane's control stream. Ordering is
     // guaranteed by the single stdin pipe; no serialization needed.
-    const controller = this.controllerFor(paneId);
+    const controller = this.controllerFor(blockId);
     if (!controller) {
       // Surface the failure instead of silently dropping bytes — callers
       // like `hrdle send` must not get a success response for lost input.
-      throw new Error(`pane ${paneId} has no active control stream`);
+      throw new Error(`pane ${blockId} has no active control stream`);
     }
     controller.input(data);
   }
 
-  async splitPane(paneId: string, direction: 'h' | 'v'): Promise<void> {
-    assertPaneId(paneId);
-    const newRef = await transport.splitPane(this.toRef(paneId), direction);
+  async splitPane(blockId: string, direction: 'h' | 'v'): Promise<void> {
+    assertPaneId(blockId);
+    const newRef = await transport.splitPane(this.toRef(blockId), direction);
     const newTmuxId = newRef ? transport.paneIdOf(newRef) : null;
     if (newRef && newTmuxId) {
-      this.tree.split(paneId, direction, newTmuxId);
+      this.tree.split(blockId, direction, newTmuxId);
       // pane.split was issued with focus: true — the new pane is focused.
       this.activePaneId = newTmuxId;
       if (this.controllersEnabled) {
@@ -772,44 +772,44 @@ export class ControlSession {
     }
   }
 
-  async closePane(paneId: string): Promise<void> {
-    assertPaneId(paneId);
+  async closePane(blockId: string): Promise<void> {
+    assertPaneId(blockId);
     // The tree holds the active tab only, so it cannot say whether this is the
     // workspace's last pane: with two tabs of one pane each it holds one, and
     // every pane looked like the last. Closing a tab's only pane closes the
     // tab, which herdr does itself; only the workspace's last pane is refused.
-    if (this.tree.paneIds().length <= 1 || !this.tree.paneIds().includes(paneId)) {
+    if (this.tree.blockIds().length <= 1 || !this.tree.blockIds().includes(blockId)) {
       const all = this.workspaceId ? await transport.listPanes(this.workspaceId) : [];
-      const target = all.find((p) => (transport.paneIdOf(p.pane_id) ?? p.pane_id) === paneId);
-      if (!target) throw new Error(`Pane ${paneId} not found`);
+      const target = all.find((p) => (transport.paneIdOf(p.pane_id) ?? p.pane_id) === blockId);
+      if (!target) throw new Error(`Pane ${blockId} not found`);
       if (all.length <= 1) throw new Error('Cannot close the last pane');
       await transport.closePane(target.pane_id);
       await this.reconcilePanes();
       return;
     }
-    await transport.closePane(this.toRef(paneId));
-    this.tree.remove(paneId);
-    this.stopController(this.toRef(paneId));
-    this.paneSizes.delete(paneId);
-    this.runtimeStates.delete(paneId);
-    if (this.activePaneId === paneId) {
-      this.activePaneId = this.tree.paneIds()[0] ?? null;
+    await transport.closePane(this.toRef(blockId));
+    this.tree.remove(blockId);
+    this.stopController(this.toRef(blockId));
+    this.paneSizes.delete(blockId);
+    this.runtimeStates.delete(blockId);
+    if (this.activePaneId === blockId) {
+      this.activePaneId = this.tree.blockIds()[0] ?? null;
     }
     await this.applyLayout();
   }
 
-  async resizePane(paneId: string, cols: number, rows: number): Promise<void> {
-    assertPaneId(paneId);
+  async resizePane(blockId: string, cols: number, rows: number): Promise<void> {
+    assertPaneId(blockId);
     // Route the absolute size through the layout tree (ancestor split ratio)
     // so the resize survives later applyLayout passes; writing paneSizes/PTY
     // directly would be silently reverted by the next split/zoom/resize.
-    this.tree.setPaneSize(paneId, cols, rows, this.clientSize.cols, this.clientSize.rows);
+    this.tree.setPaneSize(blockId, cols, rows, this.clientSize.cols, this.clientSize.rows);
     await this.applyLayout();
   }
 
-  async adjustPaneSize(paneId: string, direction: 'L' | 'R' | 'U' | 'D', amount: number): Promise<void> {
-    assertPaneId(paneId);
-    this.tree.adjust(paneId, direction, amount, this.clientSize.cols, this.clientSize.rows);
+  async adjustPaneSize(blockId: string, direction: 'L' | 'R' | 'U' | 'D', amount: number): Promise<void> {
+    assertPaneId(blockId);
+    this.tree.adjust(blockId, direction, amount, this.clientSize.cols, this.clientSize.rows);
     await this.applyLayout();
   }
 
@@ -840,16 +840,16 @@ export class ControlSession {
     await this.applyLayout();
   }
 
-  async selectPane(paneId: string): Promise<void> {
-    assertPaneId(paneId);
+  async selectPane(blockId: string): Promise<void> {
+    assertPaneId(blockId);
     // Picking a pane is the same intent as answering one: the split tree only
     // holds the live tab's panes, so without this a pane parked in another tab
     // resolves to nothing and the view stays on whatever tab it was already
     // showing — the pane the user pointed at is not the pane they get.
-    await this.ensurePaneReachable(paneId);
-    this.activePaneId = paneId;
+    await this.ensurePaneReachable(blockId);
+    this.activePaneId = blockId;
     try {
-      await transport.focusPane(this.toRef(paneId));
+      await transport.focusPane(this.toRef(blockId));
     } catch {
       // focus is best-effort
     }
@@ -863,8 +863,8 @@ export class ControlSession {
    * Switch the workspace's active tab. reconcilePanes then re-points the split
    * tree at the new tab (also driven independently by the tab.focused event).
    */
-  async selectTab(tabId: string): Promise<void> {
-    await transport.focusTab(tabId);
+  async selectTab(windowId: string): Promise<void> {
+    await transport.focusTab(windowId);
     await this.reconcilePanes();
   }
 
@@ -880,17 +880,17 @@ export class ControlSession {
    * Returns false when the pane is nowhere in the workspace; the caller still
    * owns the 404.
    */
-  async ensurePaneReachable(paneId: string): Promise<boolean> {
-    if (this.tree.paneIds().includes(paneId)) return true;
+  async ensurePaneReachable(blockId: string): Promise<boolean> {
+    if (this.tree.blockIds().includes(blockId)) return true;
     if (!this.workspaceId) return false;
     const all = await transport.listPanes(this.workspaceId);
-    const target = all.find((p) => (transport.paneIdOf(p.pane_id) ?? p.pane_id) === paneId);
-    if (!target?.tab_id || target.tab_id === this.activeTabId) return false;
+    const target = all.find((p) => (transport.paneIdOf(p.pane_id) ?? p.pane_id) === blockId);
+    if (!target?.tab_id || target.tab_id === this.activeWindowId) return false;
     console.log(
-      `[control-session] ${this.sessionId}: pane ${paneId} lives in ${target.tab_id}, switching from ${this.activeTabId ?? 'n/a'}`,
+      `[control-session] ${this.sessionId}: pane ${blockId} lives in ${target.tab_id}, switching from ${this.activeWindowId ?? 'n/a'}`,
     );
     await this.selectTab(target.tab_id);
-    return this.tree.paneIds().includes(paneId);
+    return this.tree.blockIds().includes(blockId);
   }
 
   /** Create a new focused tab in this workspace and switch to it. */
@@ -904,8 +904,8 @@ export class ControlSession {
    * Close a tab (and its panes). If it was the active tab, reconcile switches
    * to a surviving tab; the workspace is torn down only when its last tab goes.
    */
-  async closeTab(tabId: string): Promise<void> {
-    await transport.closeTab(tabId);
+  async closeTab(windowId: string): Promise<void> {
+    await transport.closeTab(windowId);
     await this.reconcilePanes();
   }
 
@@ -915,12 +915,12 @@ export class ControlSession {
    * it). Explicit intent lets a client re-assert "this pane is zoomed" on
    * reconnect without accidentally toggling it back off.
    */
-  async zoomPane(paneId: string, zoomed?: boolean): Promise<void> {
-    assertPaneId(paneId);
+  async zoomPane(blockId: string, zoomed?: boolean): Promise<void> {
+    assertPaneId(blockId);
     if (zoomed === undefined) {
-      this.tree.toggleZoom(paneId);
+      this.tree.toggleZoom(blockId);
     } else {
-      this.tree.setZoom(zoomed ? paneId : null);
+      this.tree.setZoom(zoomed ? blockId : null);
     }
     await this.applyLayout();
   }
@@ -1015,27 +1015,27 @@ export class ControlSession {
     }
   }
 
-  async capturePane(paneId: string): Promise<string> {
-    assertPaneId(paneId);
-    return (await transport.read(this.toRef(paneId), 'visible')) ?? '';
+  async capturePane(blockId: string): Promise<string> {
+    assertPaneId(blockId);
+    return (await transport.read(this.toRef(blockId), 'visible')) ?? '';
   }
 
-  async capturePaneWithScrollback(paneId: string): Promise<string> {
-    assertPaneId(paneId);
-    return (await transport.read(this.toRef(paneId), 'recent', READ_CAP)) ?? '';
+  async capturePaneWithScrollback(blockId: string): Promise<string> {
+    assertPaneId(blockId);
+    return (await transport.read(this.toRef(blockId), 'recent', READ_CAP)) ?? '';
   }
 
-  async listPanes(): Promise<Array<{ paneId: string; width: number; height: number; isActive: boolean }>> {
+  async listPanes(): Promise<Array<{ blockId: string; width: number; height: number; isActive: boolean }>> {
     const rects = this.tree.computeRects(this.clientSize.cols, this.clientSize.rows);
-    const ids = this.tree.paneIds();
+    const ids = this.tree.blockIds();
     const active = this.activePaneId && ids.includes(this.activePaneId) ? this.activePaneId : ids[0];
-    return ids.map((paneId) => {
-      const rect = rects.get(paneId);
+    return ids.map((blockId) => {
+      const rect = rects.get(blockId);
       return {
-        paneId,
+        blockId,
         width: rect?.width ?? this.clientSize.cols,
         height: rect?.height ?? this.clientSize.rows,
-        isActive: paneId === active,
+        isActive: blockId === active,
       };
     });
   }
@@ -1044,7 +1044,7 @@ export class ControlSession {
   // Public API - Listeners
   // ==========================================================================
 
-  onOutput(listener: (paneId: string, data: Buffer) => void): () => void {
+  onOutput(listener: (blockId: string, data: Buffer) => void): () => void {
     this.globalOutputListeners.add(listener);
     return () => {
       this.globalOutputListeners.delete(listener);
@@ -1217,14 +1217,14 @@ export async function getOrCreateControlSession(sessionId: string): Promise<Cont
  */
 export async function captureViewport(
   cs: ControlSession,
-  paneId: string,
+  blockId: string,
   offset: number,
 ): Promise<PaneViewport | null> {
-  assertPaneId(paneId);
-  const size = cs.getPaneSize(paneId);
+  assertPaneId(blockId);
+  const size = cs.getPaneSize(blockId);
   let ref: string;
   try {
-    ref = cs.toRef(paneId);
+    ref = cs.toRef(blockId);
   } catch {
     return null;
   }
@@ -1239,7 +1239,7 @@ export async function captureViewport(
   // Revoke a guessed alt-screen state if host scrollback has grown since the
   // guess: alt screens never append host history, so growth proves the pane
   // is on the normal screen (e.g. inline-mode Claude misdetected at attach).
-  const runtimeCheck = cs.getRuntimeState(paneId);
+  const runtimeCheck = cs.getRuntimeState(blockId);
   if (
     runtimeCheck?.altGuessed &&
     (pane.scroll?.max_offset_from_bottom ?? 0) > (runtimeCheck.altGuessBaseline ?? 0)
@@ -1275,7 +1275,7 @@ export async function captureViewport(
     lines.push('');
   }
 
-  const runtime = cs.getRuntimeState(paneId);
+  const runtime = cs.getRuntimeState(blockId);
   const atTail = clampedOffset === 0;
   // Hide the cursor in scrolled mode so the client doesn't render a stale
   // cursor inside historical content (same rule as the tmux backend).
@@ -1287,7 +1287,7 @@ export async function captureViewport(
   const modes: PaneModes = { altScreen: runtime?.altScreen ?? false };
 
   return {
-    paneId,
+    blockId,
     cols,
     rows,
     lines,

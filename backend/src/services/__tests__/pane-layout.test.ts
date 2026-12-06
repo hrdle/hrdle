@@ -74,7 +74,7 @@ describe('PaneLayoutTree.setPaneSize', () => {
 describe('exportedLayoutToNode', () => {
   test('a single pane becomes a single leaf', () => {
     const node: ExportedLayoutNode = { type: 'pane', pane_id: 'w1:p1' };
-    expect(exportedLayoutToNode(node, paneIdOf)).toEqual({ type: 'leaf', paneId: '%1' });
+    expect(exportedLayoutToNode(node, paneIdOf)).toEqual({ type: 'leaf', blockId: '%1' });
   });
 
   test('right split maps to h, down split maps to v; first/second become a/b', () => {
@@ -89,8 +89,8 @@ describe('exportedLayoutToNode', () => {
       type: 'split',
       dir: 'h',
       ratio: 0.5,
-      a: { type: 'leaf', paneId: '%1' },
-      b: { type: 'leaf', paneId: '%2' },
+      a: { type: 'leaf', blockId: '%1' },
+      b: { type: 'leaf', blockId: '%2' },
     });
 
     const down: ExportedLayoutNode = { ...right, direction: 'down' };
@@ -119,7 +119,7 @@ describe('exportedLayoutToNode', () => {
     const t = new PaneLayoutTree();
     // biome-ignore lint/style/noNonNullAssertion: asserted non-null above
     t.setInitialTree(root!);
-    expect(t.paneIds().sort()).toEqual(['%1', '%2', '%3']);
+    expect(t.blockIds().sort()).toEqual(['%1', '%2', '%3']);
 
     const rects = t.computeRects(160, 40);
     // %1 is the whole left half; %2/%3 stack in the right half.
@@ -226,7 +226,7 @@ describe('PaneLayoutTree.split duplicate guard', () => {
     // Simulate reconcile having already added %3 before the split RPC returns
     t.addUnknown('%3');
     t.split('%1', 'h', '%3');
-    const ids = t.paneIds();
+    const ids = t.blockIds();
     expect(ids.filter((id) => id === '%3').length).toBe(1);
   });
 });
@@ -240,7 +240,7 @@ describe('PaneLayoutTree.split duplicate guard', () => {
 describe('toTmuxLayout leaf ids', () => {
   test('a numeric pane travels as a number', () => {
     const layout = twoPane().toTmuxLayout(160, 40);
-    expect(layout?.children?.map((c) => c.paneId)).toEqual([1, 2]);
+    expect(layout?.children?.map((c) => c.blockId)).toEqual([1, 2]);
   });
 
   test('a base36 pane travels as its whole %N string', () => {
@@ -248,8 +248,8 @@ describe('toTmuxLayout leaf ids', () => {
     t.setInitialPanes(['%9']);
     t.split('%9', 'h', '%A');
     const layout = t.toTmuxLayout(160, 40);
-    expect(layout?.children?.map((c) => c.paneId)).toEqual([9, '%A']);
-    expect(paneIdFromLayout(layout?.children?.[1].paneId)).toBe('%A');
+    expect(layout?.children?.map((c) => c.blockId)).toEqual([9, '%A']);
+    expect(paneIdFromLayout(layout?.children?.[1].blockId)).toBe('%A');
   });
 });
 

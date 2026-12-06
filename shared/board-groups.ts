@@ -1,7 +1,7 @@
 import type {
 	ExtendedSessionResponse,
 	IndicatorState,
-	PaneInfo,
+	BlockInfo,
 } from "./types";
 
 /**
@@ -38,7 +38,7 @@ const RANK: Record<BoardGroup, number> = {
  * but a board is for finding the pane that is not on screen.
  */
 export function boardGroupOf(session: ExtendedSessionResponse): BoardGroup {
-	const agentPanes = (session.panes ?? []).filter((p) => p.agent);
+	const agentPanes = (session.blocks ?? []).filter((p) => p.agent);
 	if (agentPanes.length === 0) {
 		return groupOf(session.indicatorState, session.unseen);
 	}
@@ -56,13 +56,13 @@ export function boardGroupOf(session: ExtendedSessionResponse): BoardGroup {
  */
 export function boardPaneOf(
 	session: ExtendedSessionResponse,
-): PaneInfo | undefined {
-	const agentPanes = (session.panes ?? []).filter((p) => p.agent);
+): BlockInfo | undefined {
+	const agentPanes = (session.blocks ?? []).filter((p) => p.agent);
 	const group = boardGroupOf(session);
 	return (
 		agentPanes.find((p) => groupOf(p.indicatorState, p.unseen) === group) ??
 		agentPanes[0] ??
-		session.panes?.[0]
+		session.blocks?.[0]
 	);
 }
 

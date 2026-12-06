@@ -11,12 +11,12 @@ import {
 } from "./pane-tree";
 
 const leaf = (
-	paneId: number | string,
+	blockId: number | string,
 	x: number,
 	y: number,
 	width: number,
 	height: number,
-): TmuxLayoutNode => ({ type: "leaf", paneId, x, y, width, height });
+): TmuxLayoutNode => ({ type: "leaf", blockId, x, y, width, height });
 
 // A 2x2 grid: the left column starts at the same corner as the root, which is
 // what made position-derived split ids collide.

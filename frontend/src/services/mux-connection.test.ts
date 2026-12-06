@@ -316,10 +316,10 @@ describe("subscribing to the session", () => {
 
 	test("session messages carry the active session's id", () => {
 		const ws = connected();
-		mux.sendSessionMessage({ type: "split", paneId: "%1", direction: "h" });
+		mux.sendSessionMessage({ type: "split", blockId: "%1", direction: "h" });
 		expect(ws.sent.at(-1)).toEqual({
 			type: "split",
-			paneId: "%1",
+			blockId: "%1",
 			direction: "h",
 			sessionId: "w1",
 		});
@@ -330,9 +330,9 @@ describe("routing what the server sends", () => {
 	test("frames for another session are not this layout's", () => {
 		const ws = connected();
 		events = [];
-		ws.receive({ type: "viewport", sessionId: "w9", viewport: { paneId: "%1" } });
+		ws.receive({ type: "viewport", sessionId: "w9", viewport: { blockId: "%1" } });
 		ws.receive({ type: "layout", sessionId: "w9", layout: {} });
-		ws.receive({ type: "viewport", sessionId: "w1", viewport: { paneId: "%2" } });
+		ws.receive({ type: "viewport", sessionId: "w1", viewport: { blockId: "%2" } });
 		ws.receive({ type: "layout", sessionId: "w1", layout: {}, zoomedPaneId: "%2" });
 		ws.receive({ type: "layout", sessionId: "w1", layout: {} });
 		expect(events).toEqual(["viewport:%2", "layout:%2", "layout:null"]);
@@ -342,7 +342,7 @@ describe("routing what the server sends", () => {
 		const ws = connected();
 		events = [];
 		ws.receive({ type: "error", sessionId: "w9", message: "theirs" });
-		ws.receive({ type: "error", sessionId: "w1", message: "ours", paneId: "%3" });
+		ws.receive({ type: "error", sessionId: "w1", message: "ours", blockId: "%3" });
 		ws.receive({ type: "error", message: "global" });
 		expect(events).toEqual(["error:ours@%3", "error:global"]);
 	});
