@@ -21,7 +21,7 @@ const VERSION = pkg.version;
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'migrate-rex';
   port: number;
   host: string;
   password?: string;
@@ -44,6 +44,8 @@ interface CliOptions {
   sttPromptClear?: boolean;
   sttGlossary?: boolean;
   sttPromptReplace?: boolean;
+  migrateApply?: boolean;
+  migrateFrom?: string;
 }
 
 function printHelp(): void {
@@ -60,6 +62,8 @@ ${t('cli.usage')}
   ${IDENTITY.binaryName} address             Print where this server can be reached: the short
                             address for the glasses app's Connect step, and the
                             URL for a browser
+  ${IDENTITY.binaryName} migrate-rex         Show how herdr's workspaces would be made on Rex
+                            (--apply to make them, after stopping herdr)
   ${IDENTITY.binaryName} notify              Send hook event (reads JSON from stdin)
   ${IDENTITY.binaryName} glasses <text>      Post a self-note to the G2 glasses relay channel
                             [--kind waiting|info] [--choices "a,b"] [--session <id>]
@@ -130,6 +134,20 @@ export function parseArgs(args: string[]): CliOptions {
         break;
       case 'address':
         options.command = 'address';
+        break;
+      case 'migrate-rex':
+        options.command = 'migrate-rex';
+        break;
+      case '--apply':
+        options.migrateApply = true;
+        break;
+      case '--from':
+        i++;
+        if (!args[i]) {
+          console.error('--from takes the path of a herdr session.json');
+          process.exit(1);
+        }
+        options.migrateFrom = args[i];
         break;
       case 'notify':
         options.command = 'notify';
@@ -315,6 +333,12 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
     case 'address':
       await runAddress(options.port);
       return 'exit';
+
+    case 'migrate-rex': {
+      const { runMigrateRex } = await import('./commands/migrate-rex');
+      await runMigrateRex({ apply: !!options.migrateApply, from: options.migrateFrom });
+      return 'exit';
+    }
 
     case 'notify':
       await runNotify(options);

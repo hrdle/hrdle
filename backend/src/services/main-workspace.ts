@@ -155,6 +155,31 @@ async function greet(agent: StartedAgent): Promise<void> {
   }
 }
 
+/** Rex has no `agent.start`: the command is typed into the pane's shell. */
+async function startClaudeOnRex(paneRef: string, args: string[]): Promise<void> {
+  const { rexBackend } = await import('./backend/rex');
+  const { rexClient } = await import('./rex/rex-client');
+  const { splitPaneRef } = await import('./rex/rex-ids');
+  const ids = splitPaneRef(paneRef);
+  if (!ids) return;
+  await rexClient.blockCall(ids.sessionId, ids.blockId, 'write', { data: `${['claude', ...args].join(' ')}\r` });
+  if (args.length > 0) return;
+  void (async () => {
+    const text = mainGreeting();
+    if (!text) return;
+    const deadline = Date.now() + GREETING_WAIT_MS;
+    // A new folder opens on the trust question, answered in the chat first.
+    while (Date.now() < deadline) {
+      const r = await rexBackend.waitForAgent(ids.sessionId, ids.blockId);
+      if (r.ready && !r.blocked) {
+        await rexBackend.prompt(ids.sessionId, ids.blockId, composeGreeting(text));
+        return;
+      }
+      await new Promise((res) => setTimeout(res, 2_000));
+    }
+  })().catch((err) => console.warn('[main] could not send the greeting:', err instanceof Error ? err.message : err));
+}
+
 async function hasClaudeConversation(folder: string): Promise<boolean> {
   try {
     const dir = join(homedir(), '.claude', 'projects', claudeProjectDirName(folder));
@@ -185,6 +210,10 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
       return { workspaceId: sessionId, rootPaneId };
     },
     async startClaude(paneId, args) {
+      if (backend.kind === 'rex') {
+        await startClaudeOnRex(paneId, args);
+        return;
+      }
       const agent = await startAgent({ paneId, kind: 'claude', args });
       // A start with nothing to continue is the main's first: it is asked to
       // introduce itself, so the person opens onto what it can do rather than
