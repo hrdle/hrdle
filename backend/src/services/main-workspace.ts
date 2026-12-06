@@ -162,7 +162,7 @@ async function startClaudeOnRex(paneRef: string, args: string[]): Promise<void> 
   const { splitPaneRef } = await import('./rex/rex-ids');
   const ids = splitPaneRef(paneRef);
   if (!ids) return;
-  await rexClient.blockCall(ids.sessionId, ids.blockId, 'write', { data: `${['claude', ...args].join(' ')}\r` });
+  await rexClient.blockCall(ids.sessionId, ids.blockId, 'write', { data: `${['command', 'claude', ...args].join(' ')}\r` });
   if (args.length > 0) return;
   void (async () => {
     const text = mainGreeting();

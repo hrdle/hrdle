@@ -37,8 +37,8 @@ describe('planMigration', () => {
 
   test('resumes an agent on its own conversation, and starts one fresh when the id is unknown', () => {
     const plan = planMigration(saved);
-    expect(plan[0].windows[0].panes[0].command).toBe("claude -r 'abc'");
+    expect(plan[0].windows[0].panes[0].command).toBe("command claude -r 'abc'");
     expect(plan[0].windows[0].panes[1].command).toBeUndefined();
-    expect(plan[0].windows[1].panes[0].command).toBe('hermes');
+    expect(plan[0].windows[1].panes[0].command).toBe('command hermes');
   });
 });

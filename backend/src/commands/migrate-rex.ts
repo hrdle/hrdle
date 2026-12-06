@@ -66,7 +66,9 @@ export function planPane(p: HerdrSavedPane): PlannedPane {
   if (!agent) return { cwd: p.cwd };
   // Without its id an agent is started fresh rather than not at all: the pane
   // held one, and a shell where an agent was is the surprise.
-  return { cwd: p.cwd, agent, agentSessionId: id, command: id ? agentResumeCommand(agent, id) : AGENT_PROVIDERS[agent].command };
+  // `command` skips the shell's aliases: `pi` is pnpm's in oh-my-zsh.
+  const cmd = id ? agentResumeCommand(agent, id) : AGENT_PROVIDERS[agent].command;
+  return { cwd: p.cwd, agent, agentSessionId: id, command: `command ${cmd}` };
 }
 
 function planLayout(node: HerdrLayout, panes: Record<string, HerdrSavedPane>, out: PlannedPane[]): RexLayout {

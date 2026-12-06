@@ -80,7 +80,8 @@ sessions.post('/', async (c) => {
     created = await backend.createSession(
       name,
       cwd,
-      backend.kind === 'rex' && cwd ? AGENT_PROVIDERS[agent].command : undefined,
+      // `command` skips the shell's aliases: `pi` is pnpm's in oh-my-zsh.
+      backend.kind === 'rex' && cwd ? `command ${AGENT_PROVIDERS[agent].command}` : undefined,
     );
   } catch (_error) {
     return c.json({ error: 'Failed to create session' }, 500);

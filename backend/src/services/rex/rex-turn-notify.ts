@@ -69,6 +69,8 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
       clearTimeout(held.timer);
       pending.delete(change.blockId);
     }
+    // OpenCode reports `idle`, not `done`, when a turn ends.
+    if (change.state === 'idle' && previous === 'working') change.state = 'done';
     if (change.state !== 'done' && change.state !== 'blocked') return;
     // The same state again is news only while its first report is still held.
     if (change.state === previous && !pending.has(change.blockId)) return;
