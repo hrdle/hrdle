@@ -123,7 +123,7 @@
   "name": "Hrdle",
   "version": "0.3.291",
   "generated": "2026-12-06",
-  "summary": "Web-based terminal session manager for coding agents (Claude Code, Codex, Grok, Kimi, OpenCode, pi, Hermes). Runs them in sessions on a Rex server and provides a web UI for remote access from tablets and phones, plus a companion app for the EVEN G2 glasses",
+  "summary": "Web-based terminal session manager for coding agents (Claude Code, Codex, Grok, OpenCode, pi, Hermes). Runs them in sessions on a Rex server and provides a web UI for remote access from tablets and phones, plus a companion app for the EVEN G2 glasses",
   "stack": {
     "backend": "Bun runtime + Hono",
     "frontend": "React 19 + Vite + Tailwind v4 + xterm.js",
@@ -159,8 +159,8 @@
     "            v",
     "   +------------------+  control/data  +-----+  PTY   +----------------------------+",
     "   | Hono API server  | <------------> | Rex | <----> | Claude / Codex / Grok /    |",
-    "   |   (Bun, :5924)   |  Unix socket   +-----+        | Kimi / OpenCode / pi /     |",
-    "   +--------+---------+                                | Hermes           (blocks)  |",
+    "   |   (Bun, :5924)   |  Unix socket   +-----+        | OpenCode / pi / Hermes     |",
+    "   +--------+---------+                                |                  (blocks)  |",
     "            |                                          +----------------------------+",
     "            |",
     "            |  /api/peers (JWT proxy login, SSRF guard)",
@@ -192,10 +192,9 @@
       {
         "name": "AgentQuestion",
         "file": "backend/src/services/agent-question.ts",
-        "summary": "The question an agent is waiting on, read from the agent's own record rather than from the screen it drew: Claude's transcript carries the AskUserQuestion call with its options and descriptions, kimi writes its own down. Scraping pixels for \"the row painted differently\" offered a wearer a line of source code as the answer to a question nobody asked",
+        "summary": "The question an agent is waiting on, read from the agent's own record rather than from the screen it drew: Claude's transcript carries the AskUserQuestion call with its options and descriptions. Scraping pixels for \"the row painted differently\" offered a wearer a line of source code as the answer to a question nobody asked",
         "deps": [
-          "ClaudeCodeService",
-          "KimiService"
+          "ClaudeCodeService"
         ]
       },
       {
@@ -281,7 +280,7 @@
       {
         "name": "AgentProviders",
         "file": "backend/src/services/agent-providers.ts",
-        "summary": "The common AgentThreadService / AgentHistoryProvider interfaces for thread-based agents (Codex, Grok, Kimi, OpenCode). Claude stays on its own path (jsonl metadata + WebSocket stream); routes iterate provider maps instead of hardcoding an agent, so adding one is a single AGENT_PROVIDERS entry in shared/types.ts plus an implementation of each interface",
+        "summary": "The common AgentThreadService / AgentHistoryProvider interfaces for thread-based agents (Codex, Grok, OpenCode). Claude stays on its own path (jsonl metadata + WebSocket stream); routes iterate provider maps instead of hardcoding an agent, so adding one is a single AGENT_PROVIDERS entry in shared/types.ts plus an implementation of each interface",
         "deps": []
       },
       {
@@ -333,43 +332,6 @@
         ]
       },
       {
-        "name": "KimiService",
-        "file": "backend/src/services/kimi.ts",
-        "summary": "Kimi Code integration. Scans ~/.kimi-code/sessions/wd_<name>_<hash>/session_<uuid>/ - state.json for metadata, agents/main/wire.jsonl for the first prompt, usage.record token usage and the last text part used as the recap substitute on workspace cards - and resolves exact threads by native session id",
-        "deps": []
-      },
-      {
-        "name": "KimiHistoryService",
-        "file": "backend/src/services/kimi-history.ts",
-        "summary": "Kimi session history and conversation reader: parses wire.jsonl (turn.prompt, content.part text, tool.call, tool.result) into Claude-shaped conversation turns",
-        "deps": [
-          "KimiService"
-        ]
-      },
-      {
-        "name": "KimiUsageService",
-        "file": "backend/src/services/kimi-usage.ts",
-        "summary": "Aggregates Kimi token consumption (24h and 7d windows, per model) from usage.record records across every agent wire (agents/main plus sub-agents). Kimi exposes no rate-limit windows or plan data locally, so totals are all it can show. Prices each window and model in USD when the model resolves to OpenRouter; cost is omitted, never zeroed, for a model it cannot price",
-        "deps": [
-          "KimiService",
-          "KimiConfigService",
-          "OpenRouterPricingService / OpenRouterAccountService",
-          "KimiUsageStore"
-        ]
-      },
-      {
-        "name": "KimiUsageStore",
-        "file": "backend/src/services/kimi-usage-store.ts",
-        "summary": "Completed days of Kimi spend written down so the chart is not stuck at seven. The aggregation can only see as far back as wire.jsonl's rolling cutoff, but a finished local day never changes, so it is computed once inside the aggregation that was going to run anyway and never recomputed. A day is priced at the list price in force when it was rolled up, which is closer to what was billed than re-pricing history at today's rates",
-        "deps": []
-      },
-      {
-        "name": "KimiConfigService",
-        "file": "backend/src/services/kimi-config.ts",
-        "summary": "Parses ~/.kimi-code/config.toml (via Bun.TOML) to map a usage.record model alias (k3) to its provider-side id (moonshotai/kimi-k3) and to supply the OpenRouter API key. Only OpenRouter-backed aliases are priceable",
-        "deps": []
-      },
-      {
         "name": "OpenCodeService",
         "file": "backend/src/services/opencode.ts",
         "summary": "OpenCode (sst/opencode) integration, and the only provider that reads a database instead of files: 1.18 keeps sessions, messages and parts as rows in ~/.local/share/opencode/opencode.db (WAL), opened readonly per query. Two traps in that store: the project table's `global` row is a catch-all whose worktree mutates as other directories are visited, so session.directory is the only stable cwd; and session_input.prompt is never written at all in 1.18.13, so the first user text part is used instead. Subagent sessions carry a parent_id and are excluded - they are turns of their parent",
@@ -386,17 +348,9 @@
       {
         "name": "OpenCodeUsageService",
         "file": "backend/src/services/opencode-usage.ts",
-        "summary": "Aggregates OpenCode token consumption (24h and 7d windows, per model) from assistant message rows. Like Grok and Kimi it has no rate-limit windows to show, but unlike them the cost is not an estimate: OpenCode computes and stores a per-turn cost, so the figure is its own. Absent (never zeroed) when no turn in the window carried one; a genuine 0 is what free models report",
+        "summary": "Aggregates OpenCode token consumption (24h and 7d windows, per model) from assistant message rows. Like Grok it has no rate-limit windows to show, but unlike it the cost is not an estimate: OpenCode computes and stores a per-turn cost, so the figure is its own. Absent (never zeroed) when no turn in the window carried one; a genuine 0 is what free models report",
         "deps": [
           "OpenCodeService"
-        ]
-      },
-      {
-        "name": "OpenRouterPricingService / OpenRouterAccountService",
-        "file": "backend/src/services/openrouter.ts",
-        "summary": "Pay-as-you-go cost reporting. List prices from the public /api/v1/models (no auth, 24h cache) drive the estimated per-window costs, while /api/v1/key and /api/v1/credits (keyed, 60s cache, 5min failure backoff) report OpenRouter's billed daily, weekly and monthly spend and the credit balance. Estimates use rolling windows and OpenRouter's are calendar windows, so the two never match exactly",
-        "deps": [
-          "KimiConfigService"
         ]
       },
       {
@@ -554,7 +508,7 @@
       {
         "name": "AgentIntegrations",
         "file": "backend/src/services/agent-integrations.ts",
-        "summary": "What makes each agent report which conversation a pane holds, where it does not do so itself (rex/rex-integrations.ts): a SessionStart hook for Codex and Grok that writes the resume command to the agent's terminal as OSC 7577, a TUI plugin for OpenCode, and trust rules in a marked block of ~/.config/rex/init.lua (Grok, Kimi, Codex's --no-daemon). Missing pieces are listed on the dashboard and installed by POST /api/integrations/install or hrdle setup",
+        "summary": "What makes each agent report which conversation a pane holds, where it does not do so itself (rex/rex-integrations.ts): a SessionStart hook for Codex and Grok that writes the resume command to the agent's terminal as OSC 7577, a TUI plugin for OpenCode, and trust rules in a marked block of ~/.config/rex/init.lua (Grok, Codex's --no-daemon and detect). Missing pieces are listed on the dashboard and installed by POST /api/integrations/install or hrdle setup",
         "deps": [
           "RexClient"
         ]
@@ -668,7 +622,7 @@
         "method": "POST",
         "path": "/api/sessions",
         "group": "Sessions",
-        "description": "Creates a session. Accepts agent (claude/codex/grok/kimi/opencode), name, workingDir and initialPrompt",
+        "description": "Creates a session. Accepts agent (claude/codex/grok/opencode/pi/hermes), name, workingDir and initialPrompt",
         "file": "backend/src/routes/sessions.ts"
       },
       {
@@ -794,7 +748,7 @@
         "method": "GET",
         "path": "/api/sessions/history/projects",
         "group": "Session History",
-        "description": "The project list (Claude Code, Codex, Grok, Kimi and OpenCode merged)",
+        "description": "The project list (Claude Code, Codex, Grok, OpenCode, pi and Hermes merged)",
         "file": "backend/src/routes/session-history.ts"
       },
       {
@@ -822,7 +776,7 @@
         "method": "GET",
         "path": "/api/sessions/history/:sessionId/conversation",
         "group": "Session History",
-        "description": "A session's conversation. The agent query picks the provider (codex / grok / kimi / opencode); projectDirName and last are also supported",
+        "description": "A session's conversation. The agent query picks the provider (codex / grok / opencode / pi / hermes); projectDirName and last are also supported",
         "file": "backend/src/routes/session-history.ts"
       },
       {
@@ -1053,7 +1007,7 @@
         "method": "GET",
         "path": "/api/dashboard",
         "group": "Dashboard",
-        "description": "Dashboard data: Anthropic usage limits, Codex / Grok / Kimi / OpenCode consumption, Groq STT spend, OpenRouter billed spend, statistics, cost estimates, system metrics, usage history, connected clients, the hrdle update status, missing agent integrations and what the herdr setup left behind. Slow parts are cached, and a payload served past its freshness window comes back with stale set",
+        "description": "Dashboard data: Anthropic usage limits, Codex / Grok / OpenCode / pi / Hermes consumption, Groq STT spend, statistics, cost estimates, system metrics, usage history, connected clients, the hrdle update status, missing agent integrations and what the herdr setup left behind. Slow parts are cached, and a payload served past its freshness window comes back with stale set",
         "file": "backend/src/routes/dashboard.ts"
       },
       {
@@ -1067,7 +1021,7 @@
         "method": "POST",
         "path": "/api/notify",
         "group": "Notify",
-        "description": "Receives hook events from Claude Code, Codex, Grok and Kimi and broadcasts them over the WebSocket. Grok's camelCase stdin shape is normalized to Claude's. While the glasses are subscribed it also creates a relay info item, and hook-event then carries deliveredToGlasses so the browser does not notify twice. Unauthenticated (local hooks call it)",
+        "description": "Receives hook events from Claude Code, Codex and Grok and broadcasts them over the WebSocket. Grok's camelCase stdin shape is normalized to Claude's. While the glasses are subscribed it also creates a relay info item, and hook-event then carries deliveredToGlasses so the browser does not notify twice. Unauthenticated (local hooks call it)",
         "file": "backend/src/routes/notify.ts"
       },
       {
@@ -1600,15 +1554,6 @@
         ]
       },
       {
-        "name": "KimiDailyCostChart",
-        "file": "frontend/src/components/dashboard/KimiDailyCostChart.tsx",
-        "summary": "Daily Kimi spend priced in USD, drawn from the rolled-up completed days rather than the seven the aggregation can still see",
-        "hooks": [],
-        "parents": [
-          "Dashboard"
-        ]
-      },
-      {
         "name": "NetworkLatency",
         "file": "frontend/src/components/dashboard/NetworkLatency.tsx",
         "summary": "WebSocket and API latency",
@@ -1794,7 +1739,7 @@
       {
         "name": "useThreadConversation",
         "file": "frontend/src/hooks/useThreadConversation.ts",
-        "summary": "The polling conversation loader for thread-based agents (codex / grok / kimi / opencode): transcript plus token usage, keyed by the agent's own thread id"
+        "summary": "The polling conversation loader for thread-based agents (codex / grok / opencode / pi / hermes): transcript plus token usage, keyed by the agent's own thread id"
       },
       {
         "name": "usePeers",
@@ -1992,23 +1937,19 @@
     },
     {
       "name": "DashboardResponse",
-      "fields": "usageLimits, usageLimitsStatus, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, openRouterUsage, groqSttUsage, usageHistory, dailyActivity, modelUsage, hourlyActivity, version, systemMetrics, diskUsage, connectedClients, hrdleUpdate, integrations, herdrLeftovers, generatedAt, stale"
+      "fields": "usageLimits, usageLimitsStatus, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, groqSttUsage, usageHistory, dailyActivity, modelUsage, hourlyActivity, version, systemMetrics, diskUsage, connectedClients, hrdleUpdate, integrations, herdrLeftovers, generatedAt, stale"
     },
     {
       "name": "HrdleUpdateStatus",
       "fields": "Whether a newer release of hrdle itself exists, and whether it must be installed by hand. Reporting only; applied by an explicit user action"
     },
     {
-      "name": "GrokUsageSummary / KimiUsageSummary / OpenCodeUsageSummary",
-      "fields": "Per-agent 24h and 7d token windows. None of these three expose rate-limit windows locally, so totals are all they can show. Kimi is priced against OpenRouter list prices (an estimate); OpenCode carries its own per-turn cost (not an estimate)"
+      "name": "AgentUsageSummary (Grok / OpenCode / pi / Hermes)",
+      "fields": "Per-agent 24h and 7d token windows. None of these agents expose rate-limit windows locally, so totals are all they can show. OpenCode and pi carry their own per-turn cost, Hermes its reported or estimated one; Grok has none"
     },
     {
       "name": "GroqSttUsageSummary",
       "fields": "Requests (capped per day) and audio seconds (capped per hour) for glasses speech-to-text, recorded as they happen because Groq has no usage endpoint to read back"
-    },
-    {
-      "name": "OpenRouterAccountUsage",
-      "fields": "OpenRouter's own billed daily / weekly / monthly spend and credit balance (calendar windows, unlike the rolling estimates)"
     },
     {
       "name": "ConversationMessage",
@@ -2028,7 +1969,7 @@
     },
     {
       "name": "AgentProvider",
-      "fields": "'claude' | 'codex' | 'grok' | 'kimi' | 'opencode' (the AGENT_PROVIDERS registry defines the resume command, the process patterns and the rest; adding an agent is one entry plus the provider interfaces)"
+      "fields": "'claude' | 'codex' | 'grok' | 'opencode' | 'pi' | 'hermes' (the AGENT_PROVIDERS registry defines the resume command, the process patterns and the rest; adding an agent is one entry plus the provider interfaces)"
     },
     {
       "name": "SttModel",
@@ -2095,7 +2036,7 @@
         "The client sends subscribe-conversation { sessionId, agentSessionId } - the pane's agent session, since a workspace with two agent panes holds two conversations",
         "ConversationWatcher watches that JSONL with fs.watch (150ms debounce)",
         "initial-conversation carries the whole thing; conversation-update then carries new turns only",
-        "A thread agent (codex / grok / kimi / opencode) has no server-side tail, so useThreadConversation polls instead",
+        "A thread agent (codex / grok / opencode / pi / hermes) has no server-side tail, so useThreadConversation polls instead",
         "ChatView / ConversationViewer render the increment"
       ]
     },
