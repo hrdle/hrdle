@@ -133,6 +133,12 @@ export default defineConfig(({ mode }) => ({
     port: 8391,
     allowedHosts: true,
     proxy: {
+      // The app asks /health which dialect the server speaks.
+      '/health': {
+        target: BACKEND_URL,
+        secure: false,
+        changeOrigin: true,
+      },
       '/api': {
         target: BACKEND_URL,
         secure: false,
