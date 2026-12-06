@@ -336,7 +336,7 @@ if (!pong) {
   process.exit(1);
 }
 console.log(`rex ${pong.version ?? '?'} (api ${pong.protocol ?? '?'})`);
-// Migration: delete one week after 0.4.0 is released, with notify-hook-cleanup.ts.
+// Migration: delete a month after 0.4.0 is released, with notify-hook-cleanup.ts.
 import('./services/rex/notify-hook-cleanup')
   .then(({ removeNotifyHooks }) => removeNotifyHooks())
   .catch((err: unknown) => console.warn('warning: could not remove the notify hooks:', err));

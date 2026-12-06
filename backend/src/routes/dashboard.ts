@@ -92,7 +92,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     leg('hrdle update', () => hrdleUpdateService.getStatus(), undefined),
     leg('rex version', () => rexVersionService.getStatus(), undefined),
     leg('integrations', () => getIntegrationIssues(), undefined),
-    // Migration: delete one week after 0.4.0 is released, with cleanup-herdr.ts.
+    // Migration: delete a month after 0.4.0 is released, with cleanup-herdr.ts.
     leg('herdr leftovers', async () => (await import('../commands/cleanup-herdr')).herdrLeftovers(), undefined),
   ]);
 

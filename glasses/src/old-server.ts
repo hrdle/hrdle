@@ -2,7 +2,7 @@
  * Speaking to a server older than 0.4.0, which still names a block a pane and
  * a window a tab, and serves conversations and input under other paths.
  *
- * Migration code: delete this file and its callers a week after 0.4.0 is
+ * Migration code: delete this file and its callers a month after 0.4.0 is
  * released, in the next ehpk.
  */
 

@@ -15,7 +15,7 @@ import { copySessionMetadata } from '../services/session-metadata';
  * started again on its own conversation. The session's theme and speech
  * vocabulary go with it to the new id.
  *
- * Delete this file, its CLI verb and `copySessionMetadata` one week after the
+ * Delete this file, its CLI verb and `copySessionMetadata` a month after the
  * release that switches to Rex.
  */
 

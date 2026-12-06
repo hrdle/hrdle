@@ -11,7 +11,7 @@ import { hermesPaneEnvProfiles, rollbackHermesPaneEnv } from '../services/hermes
  * and herdr may be wanted back, so this only lists them unless `--apply` is
  * given. herdr itself, `~/.config/herdr` and its `session.json` stay.
  *
- * Delete this file and its CLI verb one week after the release that switches
+ * Delete this file and its CLI verb a month after the release that switches
  * to Rex.
  */
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
  * Where herdr is on this machine, for the commands that move off it
  * (`migrate-rex`, `cleanup-herdr`).
  *
- * Delete this file with those commands, one week after the release that
+ * Delete this file with those commands, a month after the release that
  * switches to Rex.
  */
 
