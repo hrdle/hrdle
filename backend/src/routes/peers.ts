@@ -341,9 +341,9 @@ async function proxyPeerApi(c: Context): Promise<Response> {
   if (!peer) return c.json({ error: 'Peer not found' }, 404);
 
   const incoming = new URL(c.req.url);
-  const prefix = `/api/peers/${peerId}/`;
-  if (!incoming.pathname.startsWith(prefix)) return c.json({ error: 'Not found' }, 404);
-  const rest = incoming.pathname.slice(prefix.length);
+  // Whatever follows the peer id, under whatever prefix this router is mounted at.
+  const segments = incoming.pathname.split('/');
+  const rest = segments.slice(segments.findIndex((seg) => decodeURIComponent(seg) === peerId) + 1).join('/');
   if (!PROXIED_AREAS.has(rest.split('/')[0] ?? '')) return c.json({ error: 'Not found' }, 404);
   const targetPath = `/api/${rest}${incoming.search}`;
 
