@@ -40,20 +40,19 @@ interface ViewBlock {
   creator_name?: string;
 }
 
-interface ViewLayout {
+export interface ViewLayout {
   block_id?: string;
-  before?: ViewLayout;
-  after?: ViewLayout;
+  split?: { split_id?: string; direction?: 'horizontal' | 'vertical'; ratio?: number; before?: ViewLayout; after?: ViewLayout };
 }
 
-interface ViewWindow {
+export interface ViewWindow {
   window_id: string;
   label?: string;
   focused_block_id?: string;
   layers?: Array<{ kind?: string; layout?: ViewLayout; blocks?: ViewBlock[] }>;
 }
 
-interface SessionView {
+export interface SessionView {
   session_id: string;
   label: string;
   active_window_id?: string;
@@ -79,7 +78,7 @@ interface ResumeRecord {
   owner?: { pid?: number };
 }
 
-interface ProcessInfo {
+export interface ProcessInfo {
   foreground?: { name?: string; cwd?: string; pid?: number };
   child?: { name?: string; cwd?: string; pid?: number };
 }
@@ -87,13 +86,13 @@ interface ProcessInfo {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The blocks of a window in layout order (left to right, top to bottom). */
-function windowBlocks(w: ViewWindow): string[] {
+export function windowBlocks(w: ViewWindow): string[] {
   const out: string[] = [];
   const walk = (n?: ViewLayout) => {
     if (!n) return;
     if (n.block_id) out.push(n.block_id);
-    walk(n.before);
-    walk(n.after);
+    walk(n.split?.before);
+    walk(n.split?.after);
   };
   for (const layer of w.layers ?? []) {
     const before = out.length;
@@ -182,7 +181,7 @@ export class RexBackend implements TerminalBackend {
         source === 'visible' ? this.rex.blockCall<{ rows?: number }>(p.sessionId, p.blockId, 'size') : null,
       ]);
       // The content is the whole scrollback then the screen; the screen is its last rows.
-      const lines = (res.content ?? '').replace(/\n$/, '').split('\n');
+      const lines = (res.content ?? '').replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n');
       const keep = source === 'visible' ? (size?.rows ?? lines.length) : (options.lines ?? lines.length);
       let text = lines.slice(-keep).join('\n');
       if (source === 'visible' && options.lines) text = text.split('\n').slice(-options.lines).join('\n');
@@ -324,11 +323,13 @@ export class RexBackend implements TerminalBackend {
     }
   }
 
-  async createSession(name: string, cwd?: string, command?: string[]) {
+  async createSession(name: string, cwd?: string, agentCommand?: string) {
     const block: Record<string, unknown> = { flavor: 'com.superlogical.terminal.shell' };
     const options: Record<string, unknown> = {};
     if (cwd) options.cwd = cwd;
-    if (command?.length) options.command = command;
+    // Typed into the shell rather than run as the block's program, so that
+    // quitting the agent leaves the shell, as it does in any terminal.
+    if (agentCommand) options.initial_input = `${agentCommand}\r`;
     if (Object.keys(options).length) block.options = options;
     const res = await this.rex.call<{ session_id: string; initial_windows?: Array<{ block_ids?: string[] }> }>('session.create', {
       label: name,
@@ -382,6 +383,23 @@ export class RexBackend implements TerminalBackend {
     await sleep(SUBMIT_GAP_MS);
     await write('\r');
     return 'ok';
+  }
+
+  /**
+   * Wait until the agent in a pane first reports a state: its own report is
+   * what says its input is drawn. `blocked` means it opened on a question
+   * (a folder trust prompt), so a prompt must not be typed over it.
+   */
+  async waitForAgent(sessionId: string, paneId: string, timeoutMs = 60_000): Promise<{ ready: boolean; blocked: boolean }> {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      this.invalidate();
+      const pane = (await this.listSessions()).find((s) => s.id === sessionId)?.panes?.find((p) => p.paneId === paneId);
+      if (pane?.agentStatus === 'blocked') return { ready: true, blocked: true };
+      if (pane?.agent && pane.agentStatus && pane.agentStatus !== 'unknown') return { ready: true, blocked: false };
+      await sleep(500);
+    }
+    return { ready: false, blocked: false };
   }
 
   async pressKeys(sessionId: string, paneId: string, keys: string[]): Promise<'ok' | 'missing'> {

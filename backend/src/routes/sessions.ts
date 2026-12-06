@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { panes } from './panes';
 import { sessionHistory } from './session-history';
 import { backend } from '../services/backend';
+import { rexBackend } from '../services/backend/rex';
 import { buildSessionsList, isUnseen, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
 import { mainWorkspaceIdIn } from '../services/main-workspace';
 import { sendTextToSession } from '../services/session-input';
@@ -9,7 +10,7 @@ import { expandHome } from '../utils/shell';
 import { promptAgent, startAgent, waitForAgentReady, type StartedAgent } from '../services/agent-launch';
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
-import { AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
+import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
 import { findSessionByAddress } from '../services/herdr';
 import { setSessionTheme, setSessionSttPrompt, setSessionSttGlossary, addSessionSttTerms, removeLastKnownSession } from '../services/session-metadata';
 import { STT_PROMPT_MAX_CHARS, seedWorkspaceVocabulary, sessionPromptTerms } from '../services/stt-prompt';
@@ -76,7 +77,11 @@ sessions.post('/', async (c) => {
 
   let created: { sessionId: string; rootPaneId?: string };
   try {
-    created = await backend.createSession(name, cwd);
+    created = await backend.createSession(
+      name,
+      cwd,
+      backend.kind === 'rex' && cwd ? AGENT_PROVIDERS[agent].command : undefined,
+    );
   } catch (_error) {
     return c.json({ error: 'Failed to create session' }, 500);
   }
@@ -93,7 +98,23 @@ sessions.post('/', async (c) => {
   // either way and needs its id.
   const launch: AgentLaunchReport = {};
 
-  if (cwd) {
+  if (cwd && backend.kind === 'rex' && created.rootPaneId) {
+    const paneId = created.rootPaneId;
+    const readyThenPrompt = async () => {
+      const result = await rexBackend.waitForAgent(instanceId, paneId);
+      if (!result.ready || !initialPrompt || result.blocked) return { result, promptSent: false };
+      return { result, promptSent: (await backend.prompt(instanceId, paneId, initialPrompt)) === 'ok' };
+    };
+    if (wait) {
+      const { result, promptSent } = await readyThenPrompt();
+      launch.agentReady = result.ready;
+      if (!result.ready) launch.agentError = { code: 'timeout', message: 'the agent did not report a state in time' };
+      else if (initialPrompt && result.blocked) launch.agentError = { code: 'blocked', message: 'the agent is asking a question first, so the initial prompt was not sent' };
+      if (initialPrompt) launch.promptSent = promptSent;
+    } else if (initialPrompt) {
+      readyThenPrompt().catch((err) => console.warn(`[sessions] initial prompt delivery failed for ${instanceId}:`, err));
+    }
+  } else if (cwd) {
     let started: StartedAgent | undefined;
     try {
       if (!created.rootPaneId) throw new Error('herdr workspace.create returned no root pane');

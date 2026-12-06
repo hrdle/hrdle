@@ -7,7 +7,7 @@
  *
  * Differences from the tmux backend:
  *  - Per-pane transport: one persistent `herdr terminal session control`
- *    subprocess per pane (see PaneController). It carries raw PTY input
+ *    subprocess per pane (see PaneStream). It carries raw PTY input
  *    (base64, no sanitization — mouse SGR / bracketed paste / escape
  *    sequences pass through intact), absolute PTY resizes, and streams
  *    terminal.frame records that (a) trigger viewport recaptures and
@@ -19,12 +19,15 @@
  *    poc/herdr/FINDINGS.md).
  */
 
-import { CTRL_ENTER_INPUT, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
+import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
-import type { HerdrPane, PaneController } from './herdr-client';
-import { herdrTransport } from './backend/herdr-transport';
+import type { HerdrPane } from './herdr-client';
+import { envVar } from '../../../shared/identity';
+import { herdrTransport, type ControlTransport, type PaneStream } from './backend/herdr-transport';
+import { rexTransport } from './backend/rex-transport';
 
-const transport = herdrTransport;
+// Read from the environment rather than `backend`, which imports this module.
+const transport: ControlTransport = process.env[envVar('BACKEND')] === 'rex' ? rexTransport : herdrTransport;
 import { herdrLayoutToNode, PaneLayoutTree } from './herdr-layout';
 
 const GRACE_PERIOD_MS = 30_000;
@@ -44,7 +47,7 @@ const SIZING_TOLERANCE = 3;
 const HERDR_READ_CAP = 1000;
 
 // Base36, not digits: herdr's pane token is `p1`..`p9`, `pA`, `pB`, ...
-const PANE_ID_RE = /^%[0-9A-Za-z]+$/;
+const PANE_ID_RE = PANE_ID_PATTERN;
 
 /**
  * Active-client sizing rule: which client drives the shared session size.
@@ -236,7 +239,7 @@ export class HerdrControlSession {
   private controllersEnabled = false;
 
   // persistent control client per herdr pane id (input + resize + frames)
-  private controllers = new Map<string, PaneController>();
+  private controllers = new Map<string, PaneStream>();
   // live cursor / alt-screen state per tmux pane id, fed by frame scanning
   private runtimeStates = new Map<string, PaneRuntimeState>();
   private unsubscribeEvents: (() => void) | null = null;
@@ -415,7 +418,7 @@ export class HerdrControlSession {
       void guessInitialAltScreen(herdrPaneId, state);
     }
 
-    let controller: PaneController;
+    let controller: PaneStream;
     try {
       controller = transport.openStream(herdrPaneId, size, {
         onFrame: (bytes, meta) => {
@@ -473,7 +476,7 @@ export class HerdrControlSession {
     }
   }
 
-  private controllerFor(paneId: string): PaneController | undefined {
+  private controllerFor(paneId: string): PaneStream | undefined {
     const controller = this.controllers.get(this.toHerdr(paneId));
     return controller?.isAlive ? controller : undefined;
   }

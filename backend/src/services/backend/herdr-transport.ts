@@ -63,7 +63,7 @@ export const herdrTransport = {
     ref: string,
     size: { cols: number; rows: number } | null,
     handlers: PaneControllerHandlers,
-  ): PaneController {
+  ): PaneStream {
     return new PaneController(ref, size, handlers);
   },
   /** The name of the pane's foreground process leader, or '' when unknown. */
@@ -89,5 +89,14 @@ export const herdrTransport = {
     await herdrRpc('pane.focus', { pane_id: ref });
   },
 };
+
+/** One pane's live stream: output to `handlers`, input and size back. */
+export interface PaneStream {
+  readonly herdrPaneId: string;
+  input(data: Buffer): void;
+  resize(cols: number, rows: number): void;
+  readonly isAlive: boolean;
+  kill(): void;
+}
 
 export type ControlTransport = typeof herdrTransport;
