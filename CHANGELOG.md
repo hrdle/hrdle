@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.288] - 2026-12-06
+
+### Changed
+- The daily automatic update installs the newest release on the line it is
+  running, rather than only the newest release of all. Once a new release line
+  is out, a fix to the old line still reaches the machines that stay on it.
+- A release is marked latest on GitHub only when it is the highest version, so
+  a later fix to an older line does not change what a new install gets.
+
 ## [0.3.287] - 2026-12-06
 
 ### Changed
