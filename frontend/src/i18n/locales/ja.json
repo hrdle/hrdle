@@ -243,6 +243,11 @@
     "manualUpdateTitle": "{{latest}} は手動での更新が必要です",
     "manualUpdateWhy": "新しい系列の版なので、毎日の自動更新では入りません。リリースノートを読んでから、そのマシンでこのコマンドを実行してください。",
     "manualUpdateCopy": "コマンドをコピー",
+    "rexTitle": "{{version}} には Rex が必要です",
+    "rexMissingWhy": "このマシンに Rex が入っていません。{{version}} からは herdr ではなく Rex の上で動き、Rex が無いと起動しません。今のうちに、そのマシンでこのコマンドを実行してください。",
+    "rexDownloadWhy": "このマシンに Rex が入っていません。{{version}} からは herdr ではなく Rex の上で動き、Rex が無いと起動しません。今のうちに、そのマシンに Rex のアプリを入れてください。",
+    "rexServerWhy": "Rex は入っていますが、サーバーが自動で起動する設定になっていません。そのマシンでこのコマンドを実行してください。",
+    "rexDownloadLink": "Rex のダウンロードページを開く",
     "versionUnknown": "不明",
     "opencodeUsage": "OpenCode 使用量",
     "usageLast24h": "過去24時間",
@@ -635,6 +640,10 @@
     "openList": "一覧を開く"
   },
   "notices": {
+    "rexInstall": {
+      "title": "今のうちに Rex を準備してください",
+      "body": "0.4.0 からの hrdle は herdr ではなく Rex の上で動き、Rex が無いと起動しません。このマシンにはまだ Rex の準備ができていません。\n実行するコマンドはダッシュボードにあります。"
+    },
     "rexMove": {
       "title": "herdr から Rex へ移行します",
       "body": "hrdle は端末の土台を herdr から Rex に移す準備を進めています。移行が済んだら、herdr での動作は終わりにします。\n切り替えの日と手順は、決まりしだいここでお知らせします。"

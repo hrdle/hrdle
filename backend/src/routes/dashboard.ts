@@ -14,6 +14,7 @@ import { UsageHistoryService } from '../services/usage-history';
 import { SystemMetricsService } from '../services/system-metrics';
 import { HerdrUpdateService } from '../services/herdr-update';
 import { hrdleUpdateService } from '../services/hrdle-update';
+import { getRexReadiness } from '../services/rex-readiness';
 import { getIntegrationIssues } from '../services/herdr-integrations';
 import { getConnectedClientCount } from './mux/connections';
 import { staleWhileRevalidate } from '../utils/stale-while-revalidate';
@@ -88,7 +89,7 @@ export async function leg<T>(label: string, work: () => T | Promise<T>, fallback
 export async function buildDashboard(): Promise<DashboardResponse> {
   // The herdr skew check rides on this poll instead of its own timer;
   // it is cached, so the extra spawn is far rarer than the request rate.
-  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, herdrUpdate, hrdleUpdate, herdrIntegrations] = await Promise.all([
+  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, herdrUpdate, hrdleUpdate, herdrIntegrations, rexReadiness] = await Promise.all([
     leg('anthropic usage', () => anthropicUsageService.getUsageLimits(), null),
     leg('codex usage', () => codexUsageService.getUsageLimits(), null),
     leg('grok usage', () => grokUsageService.getUsageSummary(), null),
@@ -107,6 +108,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     leg('herdr update', () => herdrUpdateService.getStatus(), undefined),
     leg('hrdle update', () => hrdleUpdateService.getStatus(), undefined),
     leg('herdr integrations', () => getIntegrationIssues(), undefined),
+    leg('rex readiness', () => getRexReadiness(), undefined),
   ]);
 
   // Record snapshot for history
@@ -141,6 +143,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     herdrUpdate,
     hrdleUpdate,
     herdrIntegrations,
+    rexReadiness,
     generatedAt: new Date().toISOString(),
   };
 }

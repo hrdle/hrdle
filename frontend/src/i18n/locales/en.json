@@ -245,6 +245,11 @@
     "manualUpdateTitle": "{{latest}} needs a manual update",
     "manualUpdateWhy": "It starts a new release line, which the daily automatic update does not install. Read the release notes, then run this on the machine.",
     "manualUpdateCopy": "Copy the command",
+    "rexTitle": "{{version}} needs Rex",
+    "rexMissingWhy": "Rex is not installed on this machine. From {{version}}, hrdle runs on Rex instead of herdr and does not start without it. Run this on the machine now.",
+    "rexDownloadWhy": "Rex is not installed on this machine. From {{version}}, hrdle runs on Rex instead of herdr and does not start without it. Install the Rex app on the machine now.",
+    "rexServerWhy": "Rex is installed, but its server is not set up to start on its own. Run this on the machine.",
+    "rexDownloadLink": "Open the Rex download page",
     "versionUnknown": "unknown",
     "opencodeUsage": "OpenCode Usage",
     "usageLast24h": "Last 24 hours",
@@ -638,6 +643,10 @@
     "openList": "Open the list"
   },
   "notices": {
+    "rexInstall": {
+      "title": "Set up Rex now",
+      "body": "From 0.4.0, hrdle runs on Rex instead of herdr, and does not start without it. This machine does not have Rex set up yet.\nThe dashboard shows what to run."
+    },
     "rexMove": {
       "title": "Moving from herdr to Rex",
       "body": "hrdle is getting ready to move its terminal layer from herdr to Rex. Once the move is done, hrdle will stop running on herdr.\nThe date and the steps will be announced here when they are set."

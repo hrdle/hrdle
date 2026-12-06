@@ -8,6 +8,15 @@ import { homedir, platform } from 'node:os';
 import { IDENTITY, PASSWORD_ENV, SERVICE } from '../../../shared/identity';
 import { t } from '../i18n';
 import { herdrBinaryPath } from '../services/herdr-client';
+import { agentCommandPath } from '../services/agent-availability';
+import {
+  isRexReady,
+  judgeRex,
+  probeRex,
+  REX_INSTALL_COMMAND,
+  REX_REQUIRED_FROM,
+  REX_SERVER_INSTALL_COMMAND,
+} from '../services/rex-readiness';
 import { installCodexNotifyHooks } from '../services/codex-hook-config';
 import { storePassword as storePasswordInKeychain } from '../utils/keychain';
 
@@ -406,8 +415,39 @@ export function envFileContent(password?: string): string {
     : `# ${PASSWORD_ENV}=yourpassword\n`;
 }
 
+/**
+ * The release line after this one runs on Rex alone, so a machine set up now
+ * should already have it. The installer itself is not run from here: it is
+ * someone else's script fetched from the internet, so that stays a command
+ * the person runs. Only the server's start-at-boot step, Rex's own command, is.
+ */
+async function prepareRex(): Promise<void> {
+  console.log(t('setup.rexTitle', { version: REX_REQUIRED_FROM }));
+  let readiness = judgeRex(await probeRex());
+  if (readiness.installed && readiness.serverReady === false) {
+    const rex = await agentCommandPath('rex');
+    const res = rex ? Bun.spawnSync([rex, 'server', 'install'], { stdout: 'inherit', stderr: 'inherit' }) : null;
+    readiness = judgeRex(await probeRex());
+    if (res?.exitCode === 0 && isRexReady(readiness)) console.log(t('setup.rexServerInstalled'));
+  }
+  if (isRexReady(readiness)) {
+    console.log(t('setup.rexReady'));
+  } else if (readiness.url) {
+    console.log(t('setup.rexDownload', { version: REX_REQUIRED_FROM }));
+    console.log(`   ${readiness.url}`);
+  } else if (!readiness.installed) {
+    console.log(t('setup.rexMissing', { version: REX_REQUIRED_FROM }));
+    console.log(`   ${readiness.command ?? REX_INSTALL_COMMAND}`);
+  } else {
+    console.log(t('setup.rexServerFailed'));
+    console.log(`   ${readiness.command ?? REX_SERVER_INSTALL_COMMAND}`);
+  }
+  console.log('');
+}
+
 export async function setupService(port: number, password?: string): Promise<void> {
   await provisionHerdr();
+  await prepareRex();
   if (platform() === 'darwin') {
     await setupLaunchd(port, password);
   } else {

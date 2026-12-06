@@ -997,6 +997,24 @@ export interface HrdleUpdateStatus {
   manualUpdate?: boolean;
 }
 
+/**
+ * Whether this machine is ready for the release line that runs on Rex. Reported
+ * while still on herdr, so Rex goes in before that release does.
+ */
+export interface RexReadiness {
+  /** `rex` on a login shell's PATH, or Rex.app on macOS. */
+  installed: boolean;
+  /**
+   * Linux: the server's socket exists, so a client finds a server without
+   * anyone starting one. Absent where that cannot be told (macOS).
+   */
+  serverReady?: boolean;
+  /** What to run on that machine, when a command fixes what is missing. */
+  command?: string;
+  /** Where to get Rex, when a download rather than a command does it. */
+  url?: string;
+}
+
 export interface DashboardResponse {
   limits: LimitsInfo | null; // Deprecated, kept for compatibility
   usageLimits: UsageLimits | null; // New: from Anthropic API
@@ -1023,6 +1041,8 @@ export interface DashboardResponse {
   connectedClients?: number;
   herdrUpdate?: HerdrUpdateStatus;
   hrdleUpdate?: HrdleUpdateStatus;
+  /** Absent from servers that do not report it. */
+  rexReadiness?: RexReadiness;
   /** Absent when herdr could not be asked; empty when nothing needs doing. */
   herdrIntegrations?: HerdrIntegrationIssue[];
   /** When this payload's slow parts were assembled. */

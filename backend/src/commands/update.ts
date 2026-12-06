@@ -13,6 +13,14 @@ import {
 } from '../../../shared/identity';
 import { VERSION } from '../cli';
 import { t } from '../i18n';
+import type { RexReadiness } from '../../../shared/types';
+import {
+  getRexReadiness,
+  isRexReady,
+  REX_INSTALL_COMMAND,
+  REX_REQUIRED_FROM,
+  REX_SERVER_INSTALL_COMMAND,
+} from '../services/rex-readiness';
 
 const SHA256SUMS_ASSET = 'SHA256SUMS';
 
@@ -247,6 +255,26 @@ export function isAutoUpdatable(latest: string, current: string): boolean {
   return isNewerVersion(latest, current) && releaseLine(latest) === releaseLine(current);
 }
 
+/** Whether `target` is on the Rex-only line and `current` is not yet. */
+export function crossesIntoRex(target: string, current: string): boolean {
+  return !isNewerVersion(REX_REQUIRED_FROM, target) && isNewerVersion(REX_REQUIRED_FROM, current);
+}
+
+export function rexGapLines(readiness: RexReadiness, target: string): string[] {
+  const why = `${target} runs on Rex and does not start without it.`;
+  if (!readiness.installed && readiness.url) {
+    return [`Rex is not installed on this machine. ${why}`, `Install Rex from ${readiness.url}`];
+  }
+  if (!readiness.installed) {
+    return [`Rex is not installed on this machine. ${why}`, 'Install it with:', `  ${readiness.command ?? REX_INSTALL_COMMAND}`];
+  }
+  return [
+    `Rex is installed, but its server is not set up to start on its own. ${why}`,
+    'Set it up with:',
+    `  ${readiness.command ?? REX_SERVER_INSTALL_COMMAND}`,
+  ];
+}
+
 /**
  * The newest release of all, which `hrdle update` by hand installs, and the
  * newest on `current`'s line, which is all the timer may install. They differ
@@ -383,6 +411,20 @@ export async function checkAndUpdate(checkOnly: boolean, autoMode: boolean): Pro
 
   const latestVersion = release.tag_name;
   console.log(`A new version is available: ${latestVersion}`);
+
+  if (crossesIntoRex(latestVersion, currentVersion)) {
+    const readiness = await getRexReadiness();
+    if (readiness && !isRexReady(readiness)) {
+      console.log('');
+      for (const line of rexGapLines(readiness, latestVersion)) console.log(line);
+      if (!checkOnly) {
+        // Replacing the binary now would leave a service that exits on start.
+        console.error(`error: not updated. Run \`${IDENTITY.binaryName} update\` again once Rex is set up.`);
+        process.exitCode = 1;
+      }
+      return;
+    }
+  }
 
   if (checkOnly) {
     console.log('');

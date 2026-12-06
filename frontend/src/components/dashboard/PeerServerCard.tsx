@@ -24,6 +24,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 		herdrUpdate,
 		hrdleUpdate,
 		herdrIntegrations,
+		rexReadiness,
 		error,
 		refetch,
 	} = usePeerServerMetrics(peer.id);
@@ -67,6 +68,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 				herdrUpdate={herdrUpdate}
 				hrdleUpdate={hrdleUpdate}
 				herdrIntegrations={herdrIntegrations}
+				rexReadiness={rexReadiness}
 				allowHerdrApply={isLocal}
 				onHerdrApplied={refetch}
 			/>
