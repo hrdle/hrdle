@@ -366,6 +366,7 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - **ServerInfo.tsx** - Server information and system details
 
 **Other**:
+- **NoticePrompt.tsx** - An announcement shipped with a release, shown at the top like the update prompt and held back while that prompt is up. A notice is an entry in `NOTICES` (`utils/notices.ts`: an id and the last day it shows) plus `notices.<id>.title` / `.body` in both locales; a test fails when either locale is missing. A dismissal is remembered per browser. `until` keeps an install made after the event from being told it is coming; delete the entry in a later release
 - **LoginForm.tsx** - Password authentication form
 - **Onboarding.tsx** - Spotlight-style walkthrough for new users
 

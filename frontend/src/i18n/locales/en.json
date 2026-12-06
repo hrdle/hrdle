@@ -634,6 +634,9 @@
     "workspaceListDescription": "Coding agents each run in a workspace of their own. Open the list from here to switch between them or start a new one.",
     "openList": "Open the list"
   },
+  "notices": {
+    "dismiss": "Dismiss"
+  },
   "update": {
     "available": "A new version is available",
     "description": "Reloading switches to the latest version. Anything you are in the middle of typing may be lost.",
