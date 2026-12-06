@@ -533,6 +533,114 @@ function CopyCommand({ command }: { command: string }) {
 }
 
 // ─── Main component ───
+const REX_APPLY_POLL_MS = 2000;
+/** Long enough for the installer on a slow link; short of forever. */
+const REX_APPLY_POLL_LIMIT_MS = 15 * 60 * 1000;
+
+/** Asked for rather than pushed, so a reload mid-update can still find out how it went. */
+async function waitForRexApply(): Promise<string | null> {
+	const deadline = Date.now() + REX_APPLY_POLL_LIMIT_MS;
+	while (Date.now() < deadline) {
+		await new Promise((resolve) => setTimeout(resolve, REX_APPLY_POLL_MS));
+		try {
+			const res = await authFetch(`${API_BASE}/api/rex/apply-status`);
+			if (!res.ok) continue;
+			const body = await res.json();
+			if (!body.applying) return (body.error as string | null) ?? null;
+		} catch {
+			// The restart can drop the connection for a moment; keep asking.
+		}
+	}
+	return null;
+}
+
+/**
+ * A newer Rex, or one installed but not yet running. Applying restarts the Rex
+ * server, which ends every pane's program, so it waits for the button.
+ */
+function RexUpdateNotice({
+	status,
+	allowApply,
+	onApplied,
+}: {
+	status: RexVersionStatus;
+	allowApply: boolean;
+	onApplied?: () => void;
+}) {
+	const { t } = useTranslation();
+	const [applying, setApplying] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const isNewRelease = status.updateAvailable === true;
+
+	const apply = useCallback(async () => {
+		setApplying(true);
+		setError(null);
+		try {
+			const res = await authFetch(`${API_BASE}/api/rex/apply-update`, { method: "POST" });
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({}));
+				throw new Error(body.error || `HTTP ${res.status}`);
+			}
+			const failure = await waitForRexApply();
+			if (failure) throw new Error(failure);
+			onApplied?.();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Unknown error");
+		} finally {
+			setApplying(false);
+		}
+	}, [onApplied]);
+
+	const hint =
+		status.install === "app"
+			? t("dashboard.rexUpdateAppHint")
+			: status.install === "package"
+				? t("dashboard.rexUpdatePackageHint")
+				: t("dashboard.rexUpdateManualHint");
+
+	return (
+		<div
+			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
+			data-testid="rex-update-notice"
+		>
+			<div className="flex items-start gap-1.5">
+				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
+				<div className="min-w-0 space-y-0.5">
+					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
+						{isNewRelease
+							? t("dashboard.rexReleaseTitle", { version: status.latestVersion })
+							: t("dashboard.rexRestartTitle", { version: status.binaryVersion })}
+					</p>
+					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
+						{t("dashboard.rexUpdateCost")}
+					</p>
+				</div>
+			</div>
+			{allowApply && status.canApply ? (
+				<button
+					type="button"
+					onClick={apply}
+					disabled={applying}
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+				>
+					{applying
+						? t("dashboard.rexUpdateApplying")
+						: isNewRelease
+							? t("dashboard.rexUpdateApply")
+							: t("dashboard.rexRestartApply")}
+				</button>
+			) : (
+				<p className="text-[10px] text-amber-200/50 light:text-amber-800 leading-snug">{hint}</p>
+			)}
+			{error && (
+				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
+					{t("dashboard.rexUpdateFailed", { error })}
+				</p>
+			)}
+		</div>
+	);
+}
+
 interface ServerInfoProps {
 	systemMetrics?: SystemMetrics;
 	diskUsage?: {
@@ -657,6 +765,14 @@ export function ServerInfo({
 
 			{herdrLeftovers && herdrLeftovers.length > 0 && (
 				<HerdrCleanupNotice steps={herdrLeftovers} />
+			)}
+
+			{rexVersion && (rexVersion.updateAvailable || rexVersion.restartNeeded) && (
+				<RexUpdateNotice
+					status={rexVersion}
+					allowApply={allowIntegrationApply}
+					onApplied={onIntegrationsApplied}
+				/>
 			)}
 
 			{hrdleUpdate?.manualUpdate && <ManualUpdateNotice latest={hrdleUpdate.latestVersion} />}

@@ -130,11 +130,15 @@ const OPENCODE_DIR = 'hrdle-rex-resume';
 /**
  * Codex starts without its shared daemon (`--no-daemon`) on Rex, because the
  * daemon runs every pane's hooks and none of them can tell its pane; Rex's own
- * rule for Codex would drop the flag on a restart. Grok and Kimi have no rule
- * of Rex's own. An id element is what lets a rule trust a reported command.
+ * rule for Codex would drop the flag on a restart. A resumed Codex reports
+ * itself only once it is next spoken to, so Rex reads its command line instead
+ * (`detect`): otherwise a second restart before that would lose it. Grok and
+ * Kimi have no rule of Rex's own. An id element is what lets a rule trust a
+ * reported command.
  */
 export const REX_TRUST_LUA = [
   'rex.set("resume.trust.codex.flags.--no-daemon", "keep")',
+  'rex.set("resume.trust.codex.detect", true)',
   'rex.set("resume.trust.grok", { command = { "grok", "--resume", rex.match.uuid } })',
   'rex.set("resume.trust.kimi", { command = { "kimi", "-r", rex.match.name } })',
 ].join('\n');

@@ -976,6 +976,10 @@ export interface RexVersionStatus {
   updateAvailable?: boolean;
   /** A newer rex is installed than the server runs. */
   restartNeeded?: boolean;
+  /** How rex was installed: by its installer for this account, as a system package, or as the Mac app. */
+  install?: 'user' | 'package' | 'app' | 'other';
+  /** This server can update and restart Rex itself. */
+  canApply?: boolean;
 }
 
 /**

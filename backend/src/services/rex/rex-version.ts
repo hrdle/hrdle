@@ -46,7 +46,17 @@ export function isNewerRex(a: string, b: string): boolean {
   return Number.isFinite(nx) && Number.isFinite(ny) ? nx > ny : x.pre > y.pre;
 }
 
-async function binaryVersion(): Promise<string | undefined> {
+export type RexInstall = 'user' | 'package' | 'app' | 'other';
+
+/** How this machine's rex was installed, which decides how it is updated. */
+export function rexInstallKind(bin: string, home = homedir()): RexInstall {
+  if (bin === MAC_CLI) return 'app';
+  if (bin === path.join(home, '.local', 'bin', 'rex')) return 'user';
+  if (bin === '/usr/bin/rex') return 'package';
+  return 'other';
+}
+
+async function installedRex(): Promise<{ path: string; version?: string } | undefined> {
   const candidates = [
     await agentCommandPath('rex').catch(() => null),
     path.join(homedir(), '.local', 'bin', 'rex'),
@@ -58,15 +68,25 @@ async function binaryVersion(): Promise<string | undefined> {
   try {
     const proc = Bun.spawn([bin, '--autostart=false', 'version'], { stdout: 'pipe', stderr: 'ignore', stdin: 'ignore' });
     const out = await new Response(proc.stdout).text();
-    return /^rex\s+(\S+)/m.exec(out)?.[1];
+    return { path: bin, version: /^rex\s+(\S+)/m.exec(out)?.[1] };
   } catch {
-    return undefined;
+    return { path: bin };
+  }
+}
+
+/** The user unit `rex server install` writes; the update restarts the server through it. */
+function systemdUnit(): boolean {
+  if (process.platform !== 'linux') return false;
+  try {
+    return Bun.spawnSync(['systemctl', '--user', 'cat', 'rex.service'], { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0;
+  } catch {
+    return false;
   }
 }
 
 class RexVersionService {
   private latest = new Map<string, { at: number; version?: string }>();
-  private binary: { at: number; version?: string } | null = null;
+  private binary: { at: number; value?: { path: string; version?: string }; unit: boolean } | null = null;
 
   private async readLatest(channel: string): Promise<string | undefined> {
     const hit = this.latest.get(channel);
@@ -83,11 +103,15 @@ class RexVersionService {
     return version;
   }
 
-  private async readBinary(): Promise<string | undefined> {
-    if (this.binary && Date.now() - this.binary.at < 60_000) return this.binary.version;
-    const version = await binaryVersion();
-    this.binary = { at: Date.now(), version };
-    return version;
+  private async readBinary(): Promise<{ value?: { path: string; version?: string }; unit: boolean }> {
+    if (this.binary && Date.now() - this.binary.at < 60_000) return this.binary;
+    this.binary = { at: Date.now(), value: await installedRex(), unit: systemdUnit() };
+    return this.binary;
+  }
+
+  /** Forget what was read, after an update changed it. */
+  invalidate(): void {
+    this.binary = null;
   }
 
   /** Never throws; a server that cannot be asked reports nothing. */
@@ -99,14 +123,22 @@ class RexVersionService {
       return undefined;
     }
     if (!serverVersion) return undefined;
-    const [latestVersion, installed] = await Promise.all([this.readLatest(rexChannel(serverVersion)), this.readBinary()]);
+    const [latestVersion, binary] = await Promise.all([this.readLatest(rexChannel(serverVersion)), this.readBinary()]);
+    const installed = binary.value?.version;
     const newest = installed && isNewerRex(installed, serverVersion) ? installed : serverVersion;
+    const install = binary.value ? rexInstallKind(binary.value.path) : 'other';
+    const updateAvailable = latestVersion ? isNewerRex(latestVersion, newest) : undefined;
+    const restartNeeded = newest !== serverVersion;
     return {
       serverVersion,
       binaryVersion: installed && installed !== serverVersion ? installed : undefined,
       latestVersion,
-      updateAvailable: latestVersion ? isNewerRex(latestVersion, newest) : undefined,
-      restartNeeded: newest !== serverVersion,
+      updateAvailable,
+      restartNeeded,
+      install,
+      // Rex's installer updates only an install it made for the account; a
+      // package is the system's to update, and the Mac app updates itself.
+      canApply: binary.unit && (install === 'user' || (restartNeeded && !updateAvailable)),
     };
   }
 }
