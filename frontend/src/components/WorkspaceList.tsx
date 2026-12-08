@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { closestCenter, DndContext, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { mainTally, sessionTitle } from "../utils/main-session";
+import { isPeerMain, mainTally, sessionTitle } from "../utils/main-session";
 import {
 	BarChart3,
 	ChevronLeft,
@@ -558,9 +558,10 @@ export function WorkspaceList({
 
 	const tally = mainTally(sessions);
 
+	const listed = sessions.filter((s) => !isPeerMain(s));
 	// Filter sessions by search query
 	const filteredSessions = searchQuery
-		? sessions.filter((s) => {
+		? listed.filter((s) => {
 				const q = searchQuery.toLowerCase();
 				return (
 					s.name.toLowerCase().includes(q) ||
@@ -571,7 +572,7 @@ export function WorkspaceList({
 					(s.ccRecap || "").toLowerCase().includes(q)
 				);
 			})
-		: sessions;
+		: listed;
 
 	const isDraggable = !searchQuery; // Disable drag during search
 
@@ -850,7 +851,7 @@ export function WorkspaceList({
 									</div>
 								)}
 
-								{filteredSessions.length === 0 && sessions.length === 0 ? (
+								{filteredSessions.length === 0 && listed.length === 0 ? (
 									<div className="text-center text-th-text-faint py-12">
 										<p className="text-[14px]">{t("session.noSessions")}</p>
 										<p className="text-[12px] mt-1">
