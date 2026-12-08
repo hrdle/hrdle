@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.292] - 2026-12-08
+
+### Added
+- The G2 dashboard widget's small card ends with Claude's usage, the 5-hour
+  and weekly windows, when they can be read. The main's reply above it gives
+  up one line for it.
+
 ## [0.3.291] - 2026-12-06
 
 ### Added
