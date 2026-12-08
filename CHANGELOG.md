@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.293] - 2026-12-08
+
+### Fixed
+- The usage line on the G2 widget's small card sits on its last row. The card
+  left an empty row under it, because its rows were estimated short; they are
+  now measured with the glasses' own font, and the main's reply fills the rest.
+
 ## [0.3.292] - 2026-12-08
 
 ### Added
