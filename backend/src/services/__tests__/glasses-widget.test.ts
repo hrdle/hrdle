@@ -123,6 +123,27 @@ describe('the card', () => {
     expect(replyOf(idle)).toHaveLength('widget.main '.length + (210 - 2 - 12) / 2 + 1);
   });
 
+  test('ends with the usage windows, taking that line from the reply', () => {
+    const main = ws('m', 'main', { main: true, mainReply: { text: 'あ'.repeat(200) } });
+    const without = composeGlassesWidget([main], null, label).card.split('\n');
+    const withUsage = composeGlassesWidget([main], usage, label).card.split('\n');
+    expect(withUsage.at(-1)).toBe('widget.usage(42,18)');
+    expect(withUsage.slice(0, -1).length).toBe(without.length);
+    // One 30-unit line of full-width characters fewer: 15 of them.
+    expect(withUsage.at(-2)).toHaveLength((without.at(-1)?.length ?? 0) - 15);
+  });
+
+  test('without usage there is no usage line', () => {
+    const card = composeGlassesWidget([ws('m', 'main', { main: true })], null, label).card;
+    expect(card.split('\n').at(-1)).toBe('widget.mainNone');
+  });
+
+  test('the byte cap cuts the reply, not the usage line', () => {
+    const card = composeGlassesWidget([ws('m', 'main', { main: true, mainReply: { text: '漢'.repeat(400) } })], usage, label).card;
+    expect(card.split('\n').at(-1)).toBe('widget.usage(42,18)');
+    expect(new TextEncoder().encode(card).length).toBeLessThanOrEqual(512);
+  });
+
   test('stays inside the refreshed-text byte cap', () => {
     const data = composeGlassesWidget([ws('m', 'main', { main: true, mainReply: { text: '漢'.repeat(400) } })], null, label);
     expect(new TextEncoder().encode(data.card).length).toBeLessThanOrEqual(512);

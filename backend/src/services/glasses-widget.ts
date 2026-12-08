@@ -15,10 +15,11 @@ import type { UsageLimits } from './anthropic-usage';
 
 export interface GlassesWidgetData {
   /**
-   * Card, whole: what waits on the wearer, the counts, then the main's reply
-   * in every line left. The layout cannot resize a container by its content,
-   * so the card is one container and the lines are shared out here: with
-   * nothing waiting, the main gets the room.
+   * Card, whole: what waits on the wearer, the counts, the main's reply in
+   * every line left, and Claude's usage windows last when they could be read.
+   * The layout cannot resize a container by its content, so the card is one
+   * container and the lines are shared out here: with nothing waiting, the
+   * main gets the room.
    */
   card: string;
   /** Card: what is waiting on the wearer, headed by its count. */
@@ -103,18 +104,28 @@ export function composeGlassesWidget(
     .map(([key, list]) => fit(`${label(`widget.${key}`)} ${list.map(displayName).join(' / ')}`, WIDE_UNITS));
 
   const status = label('widget.status', { working: board.working.length, unseen: board.unseen.length });
+  const usageLine = usage
+    ? label('widget.usage', {
+        fiveHour: Math.round(usage.fiveHour.utilization),
+        sevenDay: Math.round(usage.sevenDay.utilization),
+      })
+    : '';
   const head = waiting.length === 0 ? [`${label('widget.needsNone')} · ${status}`] : [...needsLines, status];
   // A head line that wraps takes two; counted, so the reply is cut to the
   // lines it really has rather than clipped mid-sentence by the container.
   const used = head.reduce((n, line) => n + Math.max(1, Math.ceil(width(line) / CARD_UNITS)), 0);
   // One empty line sets the main's reply apart from the state above it.
-  const replyLines = Math.max(1, CARD_LINES - used - 1);
-  const card = [
+  const replyLines = Math.max(1, CARD_LINES - used - 1 - (usageLine ? 1 : 0));
+  const cardBody = [
     ...head,
     '',
     // The heading leads the reply's first line rather than taking one of its own.
     reply ? fit(`${label('widget.main')} ${reply}`, CARD_UNITS * replyLines) : label('widget.mainNone'),
-  ];
+  ].join('\n');
+  // The byte cap cuts the reply, never the usage line after it.
+  const card = usageLine
+    ? `${capBytes(cardBody, MAX_BYTES - byteLength(`\n${usageLine}`))}\n${usageLine}`
+    : capBytes(cardBody);
 
   const groupsOrNone = groupLines.length > 0 ? groupLines : [label('widget.needsNone')];
   const wideReplyLines = Math.max(1, WIDE_LINES - groupsOrNone.length - 1);
@@ -125,19 +136,14 @@ export function composeGlassesWidget(
   ];
 
   return {
-    card: capBytes(card.join('\n')),
+    card,
     expanded: capBytes(expanded.join('\n')),
     needs: capBytes(needsLines.join('\n')),
     status,
     main: capBytes(reply ? `${label('widget.main')}\n${fit(reply, CARD_UNITS * CARD_REPLY_LINES)}` : label('widget.mainNone')),
     groups: capBytes((groupLines.length > 0 ? groupLines : [label('widget.needsNone')]).join('\n')),
     mainWide: capBytes(reply ? fit(`${label('widget.main')} ${reply}`, WIDE_UNITS * WIDE_REPLY_LINES) : label('widget.mainNone')),
-    usage: usage
-      ? label('widget.usage', {
-          fiveHour: Math.round(usage.fiveHour.utilization),
-          sevenDay: Math.round(usage.sevenDay.utilization),
-        })
-      : '',
+    usage: usageLine,
     clock: clock(now, label),
   };
 }
@@ -185,12 +191,15 @@ export function fit(text: string, units: number): string {
   return `${out}…`;
 }
 
-function capBytes(text: string): string {
-  const encoder = new TextEncoder();
-  if (encoder.encode(text).length <= MAX_BYTES) return text;
+function byteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+function capBytes(text: string, max: number = MAX_BYTES): string {
+  if (byteLength(text) <= max) return text;
   let out = '';
   for (const ch of text) {
-    if (encoder.encode(`${out}${ch}…`).length > MAX_BYTES) break;
+    if (byteLength(`${out}${ch}…`) > max) break;
     out += ch;
   }
   return `${out}…`;
