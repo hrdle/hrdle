@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.294] - 2026-12-08
+
+### Changed
+- Another machine's main no longer appears in the workspace list. Only this
+  machine's main is listed; a peer's main still opens from its notifications.
+  A peer's spaces, reached from its main's chat, are not reachable from the
+  list for now.
+
 ## [0.3.293] - 2026-12-08
 
 ### Fixed
