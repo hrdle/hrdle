@@ -52,7 +52,24 @@ check_dependencies() {
   # turns a one-line install into "run it, watch it fail, install Rex, run the
   # same line again". macOS has no install script; the Rex app carries the
   # server and the CLI, so there the person is sent to it.
-  if ! command -v rex &> /dev/null && [[ ! -x "$HOME/.local/bin/rex" ]]; then
+  # The Rex app keeps its CLI inside the bundle, off PATH, unless it came from
+  # Homebrew's cask.
+  local rex_bin=""
+  if command -v rex &> /dev/null; then
+    rex_bin="$(command -v rex)"
+  elif [[ -x "$HOME/.local/bin/rex" ]]; then
+    rex_bin="$HOME/.local/bin/rex"
+  elif [[ "$(uname -s)" == "Darwin" ]]; then
+    local app
+    for app in "/Applications/Rex.app" "$HOME/Applications/Rex.app"; do
+      if [[ -x "$app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex" ]]; then
+        rex_bin="$app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex"
+        break
+      fi
+    done
+  fi
+
+  if [[ -z "$rex_bin" ]]; then
     if [[ "$(uname -s)" == "Darwin" ]]; then
       warn "Rex is not installed"
       echo "  Install the Rex app from https://www.superlogical.com/rex/download"
@@ -65,15 +82,24 @@ check_dependencies() {
       exit 1
     fi
     info "Rex is missing. Installing it now (HRDLE_SKIP_REX=1 to do it yourself)"
-    curl -fsSL https://pkgs.superlogical.com/rex/install.sh | sh -s -- --user ||
+    # Downloaded first: in a pipe, a failed download would hand sh an empty
+    # script and look like success.
+    local rex_installer
+    rex_installer="$(curl -fsSL https://pkgs.superlogical.com/rex/install.sh)" ||
+      error "Could not download the Rex installer. See https://www.superlogical.com/rex/"
+    sh -s -- --user <<< "$rex_installer" ||
       error "Rex install failed. See https://www.superlogical.com/rex/"
+    # A binary installed a second ago may not be on PATH in this process yet.
+    hash -r 2>/dev/null || true
+    if command -v rex &> /dev/null; then
+      rex_bin="$(command -v rex)"
+    elif [[ -x "$HOME/.local/bin/rex" ]]; then
+      rex_bin="$HOME/.local/bin/rex"
+    else
+      error "Rex installed but is not on PATH. Open a new shell and run this installer again."
+    fi
   fi
-  # A binary installed a second ago may not be on PATH in this process yet.
-  hash -r 2>/dev/null || true
-  command -v rex &> /dev/null || export PATH="$HOME/.local/bin:$PATH"
-  command -v rex &> /dev/null ||
-    error "Rex installed but is not on PATH. Open a new shell and run this installer again."
-  info "  rex: $(rex --autostart=false version 2>/dev/null | head -1 || echo 'installed')"
+  info "  rex: $("$rex_bin" --autostart=false version 2>/dev/null | head -1 || echo 'installed')"
 
   # Tailscale
   #
