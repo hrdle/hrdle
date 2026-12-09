@@ -380,7 +380,7 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
 
 async function runSetup(options: CliOptions): Promise<void> {
   const { setupService } = await import('./commands/setup');
-  await setupService(options.port, options.password);
+  await setupService(options.port, options.password, !!options.portExplicit);
 }
 
 async function runUninstall(): Promise<void> {
