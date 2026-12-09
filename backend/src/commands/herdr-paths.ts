@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 
 /**
@@ -80,4 +81,16 @@ export function herdrBinaryPath(): string | null {
   ];
   cachedHerdrBinary = candidates.find((p) => existsSync(p)) ?? null;
   return cachedHerdrBinary;
+}
+
+/** Whether a herdr server answers on its socket. */
+export function herdrIsRunning(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = connect(herdrSocketPath());
+    sock.once('connect', () => {
+      sock.destroy();
+      resolve(true);
+    });
+    sock.once('error', () => resolve(false));
+  });
 }

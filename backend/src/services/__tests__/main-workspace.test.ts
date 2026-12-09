@@ -13,7 +13,7 @@ import {
 
 const FOLDER = '/home/u/main';
 
-function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean } = {}) {
+function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean; herdr?: boolean } = {}) {
   const calls: string[] = [];
   const deps: MainWorkspaceDeps = {
     listWorkspaces: async () => workspaces,
@@ -28,6 +28,7 @@ function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean } 
       calls.push(`top ${id}`);
     },
     hasConversation: async () => opts.conversation ?? false,
+    herdrStillRuns: async () => opts.herdr ?? false,
     invalidate: () => {},
   };
   return { deps, calls };
@@ -78,6 +79,12 @@ describe('ensureMainWorkspaceWith', () => {
     const result = await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: true });
     expect(result).toEqual({ workspaceId: 'wNew', created: true });
     expect(calls).toEqual([`create main ${FOLDER}`, 'top wNew', 'start wNew:p1']);
+  });
+
+  test('creates nothing while herdr still runs, since herdr may hold the main', async () => {
+    const { deps, calls } = fakeDeps([], { conversation: true, herdr: true });
+    expect(await ensureMainWorkspaceWith(FOLDER, undefined, deps, { startIfIdle: true })).toBeNull();
+    expect(calls).toEqual([]);
   });
 
   test('continues the folder conversation when there is one', async () => {

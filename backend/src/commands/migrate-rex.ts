@@ -1,10 +1,9 @@
 import { readFile } from 'node:fs/promises';
-import { connect } from 'node:net';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { AGENT_PROVIDER_IDS, type AgentProvider } from '../../../shared/types';
 import { rexBackend } from '../services/backend/rex';
-import { herdrSocketPath } from './herdr-paths';
+import { herdrIsRunning } from './herdr-paths';
 import { rexClient } from '../services/rex/rex-client';
 import { copySessionMetadata } from '../services/session-metadata';
 
@@ -103,17 +102,6 @@ export function planMigration(saved: { workspaces?: HerdrSavedWorkspace[] }): Pl
       return { ...(tab.custom_name ? { label: tab.custom_name } : {}), layout, panes };
     }),
   }));
-}
-
-function herdrIsRunning(): Promise<boolean> {
-  return new Promise((resolve) => {
-    const sock = connect(herdrSocketPath());
-    sock.once('connect', () => {
-      sock.destroy();
-      resolve(true);
-    });
-    sock.once('error', () => resolve(false));
-  });
 }
 
 function describe(ws: PlannedWorkspace): string {

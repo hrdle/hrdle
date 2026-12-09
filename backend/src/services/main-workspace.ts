@@ -78,6 +78,8 @@ export interface MainWorkspaceDeps {
   moveToTop(workspaceId: string): Promise<void>;
   hasConversation(folder: string): Promise<boolean>;
   invalidate(): void;
+  /** Migration: delete with commands/herdr-paths.ts. */
+  herdrStillRuns(): Promise<boolean>;
 }
 
 export const MAIN_WORKSPACE_LABEL = 'main';
@@ -109,11 +111,15 @@ export async function ensureMainWorkspaceWith(
   hintId: string | undefined,
   deps: MainWorkspaceDeps,
   opts: { startIfIdle: boolean },
-): Promise<EnsureResult> {
+): Promise<EnsureResult | null> {
   const workspaces = await deps.listWorkspaces();
   const found = findMainWorkspace(workspaces, folder, hintId);
 
   if (!found) {
+    // herdr may still hold the main, with Claude open on the conversation a
+    // new one would --continue: two processes on one transcript. It comes
+    // across with `hrdle migrate-rex`, which waits for herdr to stop.
+    if (await deps.herdrStillRuns()) return null;
     const { workspaceId, rootPaneRef } = await deps.createWorkspace(MAIN_WORKSPACE_LABEL, folder);
     deps.invalidate();
     await deps.moveToTop(workspaceId);
@@ -192,6 +198,7 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
     },
     hasConversation: hasClaudeConversation,
     invalidate: () => backend.invalidate(),
+    herdrStillRuns: async () => (await import('../commands/herdr-paths')).herdrIsRunning(),
   };
 }
 
@@ -226,6 +233,7 @@ export function ensureMain(opts: { startIfIdle: boolean; prepareFolder: boolean 
     if (!folder) throw new Error(`main folder is not usable: ${settings.folder}`);
     if (opts.prepareFolder) await prepareMainFolder(folder);
     const result = await ensureMainWorkspaceWith(folder, settings.workspaceId, await defaultDeps(), opts);
+    if (!result) return null;
     if (result.workspaceId !== settings.workspaceId) {
       await updateMainSettings((s) => ({ ...s, workspaceId: result.workspaceId }));
     }
