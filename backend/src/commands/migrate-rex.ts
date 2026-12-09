@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { AGENT_PROVIDER_IDS, type AgentProvider } from '../../../shared/types';
 import { rexBackend } from '../services/backend/rex';
-import { herdrIsRunning } from './herdr-paths';
+import { herdrIsRunning, herdrStopCommand } from './herdr-paths';
 import { rexClient } from '../services/rex/rex-client';
 import { copySessionMetadata } from '../services/session-metadata';
 
@@ -115,6 +115,24 @@ function describe(ws: PlannedWorkspace): string {
   return lines.join('\n');
 }
 
+/**
+ * The labels of herdr's saved workspaces that no Rex session has yet, which is
+ * what migrate-rex would make. Empty when herdr left nothing behind.
+ */
+export async function herdrWorkspacesNotOnRex(from = path.join(homedir(), '.config', 'herdr', 'session.json')): Promise<string[]> {
+  let saved: { workspaces?: HerdrSavedWorkspace[] };
+  try {
+    saved = JSON.parse(await readFile(from, 'utf8'));
+  } catch {
+    return [];
+  }
+  const existing = await rexClient.call<{ sessions?: Array<{ label: string }> }>('session.list');
+  const taken = new Set((existing.sessions ?? []).map((s) => s.label));
+  return planMigration(saved)
+    .map((ws) => ws.label)
+    .filter((label) => !taken.has(label));
+}
+
 export async function runMigrateRex(opts: { apply: boolean; from?: string }): Promise<void> {
   const from = opts.from ?? path.join(homedir(), '.config', 'herdr', 'session.json');
   const saved = JSON.parse(await readFile(from, 'utf8'));
@@ -129,7 +147,7 @@ export async function runMigrateRex(opts: { apply: boolean; from?: string }): Pr
   // An agent resumed here while herdr still runs it would be two processes
   // writing one conversation.
   if (!opts.from && (await herdrIsRunning())) {
-    console.error('\nerror: the herdr server is still running. Stop it first (herdr server stop), so no conversation is open twice.');
+    console.error(`\nerror: the herdr server is still running. Stop it first, so no conversation is open twice:\n  ${herdrStopCommand()}`);
     process.exit(1);
   }
 

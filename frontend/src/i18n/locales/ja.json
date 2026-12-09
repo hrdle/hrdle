@@ -224,6 +224,8 @@
     "integrationApplying": "インストール中...",
     "integrationFailed": "インストールに失敗しました: {{error}}",
     "integrationCopy": "コマンドをコピー",
+    "herdrMigrateTitle": "herdr に残っているワークスペース",
+    "herdrMigrateWhy": "herdr の保存データにあり、まだ Rex に移っていません。herdr を止めると、そこで動いているものは終わります。次のコマンドで Rex に作り直し、各エージェントの会話を再開します。このマシンで実行してください:",
     "herdrCleanupTitle": "herdr の後片付け",
     "herdrCleanupWhy": "herdr を使っていたときの設定がこのマシンに残っています。害はありませんが、もう使われていません。herdr 本体と保存データは残ります。このマシンで次を実行すると片付きます:",
     "versionCurrent": "最新",

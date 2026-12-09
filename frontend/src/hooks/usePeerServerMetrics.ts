@@ -12,6 +12,7 @@ interface PeerServerMetrics {
 	rexVersion?: DashboardResponse["rexVersion"];
 	integrations?: DashboardResponse["integrations"];
 	herdrLeftovers?: DashboardResponse["herdrLeftovers"];
+	herdrToMigrate?: DashboardResponse["herdrToMigrate"];
 }
 
 interface UsePeerServerMetricsReturn extends PeerServerMetrics {
@@ -50,6 +51,7 @@ export function usePeerServerMetrics(
 				rexVersion: data.rexVersion,
 				integrations: data.integrations,
 				herdrLeftovers: data.herdrLeftovers,
+				herdrToMigrate: data.herdrToMigrate,
 			});
 			setError(null);
 		} catch (err) {

@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { herdrBinaryPath } from './herdr-paths';
+import { IDENTITY } from '../../../shared/identity';
+import { herdrBinaryPath, herdrStopCommand } from './herdr-paths';
 import { hermesPaneEnvProfiles, rollbackHermesPaneEnv } from '../services/hermes-passthrough';
 
 /**
@@ -108,7 +109,20 @@ export async function herdrLeftovers(): Promise<string[] | undefined> {
   return leftovers.labels.length > 0 ? leftovers.labels : undefined;
 }
 
-export async function runCleanupHerdr(opts: { apply: boolean }): Promise<void> {
+export async function runCleanupHerdr(opts: { apply: boolean; force?: boolean }): Promise<void> {
+  // Stopping herdr ends every agent still running in it; what has not come
+  // across to Rex yet would lose its running work.
+  if (opts.apply && !opts.force) {
+    const { herdrWorkspacesNotOnRex } = await import('./migrate-rex');
+    const left = await herdrWorkspacesNotOnRex().catch(() => []);
+    if (left.length > 0) {
+      console.error(`error: ${left.length} herdr workspace(s) are not on Rex yet: ${left.join(', ')}`);
+      console.error(`Move them first: ${herdrStopCommand()}, then ${IDENTITY.binaryName} migrate-rex --apply.`);
+      console.error('Or run again with --force to clean up anyway.');
+      process.exitCode = 1;
+      return;
+    }
+  }
   const steps = await planHerdrCleanup();
   if (steps.length === 0) {
     console.log('Nothing of herdr is left to clean up.');
