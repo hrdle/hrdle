@@ -25,6 +25,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 		rexVersion,
 		integrations,
 		herdrLeftovers,
+		herdrToMigrate,
 		error,
 		refetch,
 	} = usePeerServerMetrics(peer.id);
@@ -69,6 +70,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 				rexVersion={rexVersion}
 				integrations={integrations}
 				herdrLeftovers={herdrLeftovers}
+				herdrToMigrate={herdrToMigrate}
 				allowIntegrationApply={isLocal}
 				onIntegrationsApplied={refetch}
 			/>

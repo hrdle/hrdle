@@ -19,11 +19,10 @@ import { CachedSessionStore, StoreThreadService, type ThreadDetails } from './ag
  * plugin among them) unless `--pure` is passed, and the sessions list is pushed
  * every 5s, so a spawn per poll is far too expensive.
  *
- * OpenCode 2 moved everything to `session_v2`, `session_message` and
- * `session_part` and copied every 1.x session across on its first start,
- * leaving the old tables in place and no longer written. So the presence of
- * `session_v2` decides which set is read, never both. The official installer
- * still installs 1.x, so both shapes are live.
+ * Only OpenCode 2's tables are read: `session_v2`, `session_message` and
+ * `session_part`. 2.x copies every 1.x session across on its first start and
+ * leaves the old tables behind unwritten; 1.x itself reports nothing to Rex,
+ * so it is not supported, and a store without `session_v2` reads as empty.
  *
  * The `project` table is deliberately never read. Its `global` row is a
  * catch-all for directories OpenCode does not treat as a project root, and its
@@ -93,10 +92,6 @@ export interface OpenCodeMessageTokens {
 }
 
 interface AssistantMessageData {
-  role?: unknown;
-  modelID?: unknown;
-  providerID?: unknown;
-  /** OpenCode 2 nests the model as `{ id, providerID }`. */
   model?: { id?: unknown; providerID?: unknown };
   tokens?: {
     input?: unknown;
@@ -128,10 +123,8 @@ export function parseMessageTokens(data: string): OpenCodeMessageTokens | undefi
 
 /** `provider/model` of an assistant message, from either version's shape. */
 function assistantModelOf(message: AssistantMessageData): string | undefined {
-  const modelId = typeof message.modelID === 'string' ? message.modelID
-    : typeof message.model?.id === 'string' ? message.model.id : undefined;
-  const providerId = typeof message.providerID === 'string' ? message.providerID
-    : typeof message.model?.providerID === 'string' ? message.model.providerID : undefined;
+  const modelId = typeof message.model?.id === 'string' ? message.model.id : undefined;
+  const providerId = typeof message.model?.providerID === 'string' ? message.model.providerID : undefined;
   return modelId && providerId ? `${providerId}/${modelId}` : modelId;
 }
 
@@ -176,20 +169,14 @@ function nonBlank(expr: string): string {
   return `length(trim(${expr}, ' ' || char(10) || char(9) || char(13))) > 0`;
 }
 
-const NON_BLANK_TEXT = nonBlank(`json_extract(p.data, '$.text')`);
-
-function isV2(db: Database): boolean {
-  return db.query(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'session_v2'`).get() != null;
-}
-
 /**
- * Sort key of one piece of assistant text in OpenCode 2: the message's `seq`,
+ * Sort key of one piece of assistant text: the message's `seq`,
  * then the part's position in it. A message written by 2.x keeps its parts in
  * `session_part` (`ordinal`); one copied from 1.x carries them inline in
  * `data.content` (the array index). Both share a message's timestamp, so time
  * cannot order them.
  */
-const V2_PART_SPAN = 100000;
+const PART_SPAN = 100000;
 
 /**
  * Reads OpenCode's SQLite store. Every method opens the database, queries and
@@ -218,7 +205,6 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
     return this.read((db) => {
       // Subagent sessions (task tool) carry a parent_id; they are turns of their
       // parent, not sessions a user opened, so they never appear on their own.
-      const table = isV2(db) ? 'session_v2' : 'session';
       const rows = db.query<OpenCodeSessionRow, []>(`
         SELECT
           id,
@@ -231,7 +217,7 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
           tokens_cache_read,
           time_created,
           time_updated
-        FROM ${table}
+        FROM session_v2
         WHERE parent_id IS NULL AND time_archived IS NULL
         ORDER BY time_updated DESC
       `).all();
@@ -258,40 +244,20 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
   }
 
   /**
-   * First user-authored text of each session. `session_input` has a `prompt`
-   * column that looks like the natural source, but on 1.18.13 that table is
-   * never written: zero rows across sessions started both ways, the interactive
-   * TUI included. So the first `text` part of the first user message is used
-   * instead.
-   *
+   * First user-authored text of each session, from the user message itself.
    * SQLite's documented min/max extension applies: with a single `min()`
-   * aggregate the other result columns come from the matching row (verified to
-   * hold for a `json_extract` expression across the join, not only for a bare
-   * column). Two parts written in the same millisecond are a tie SQLite breaks
-   * arbitrarily — either is a defensible answer, so it is not worth a window
-   * function to order.
+   * aggregate the other result columns come from the matching row.
    */
   private queryFirstPrompts(db: Database, sessionIds: string[]): Map<string, string> {
     const result = new Map<string, string>();
     if (sessionIds.length === 0) return result;
-    const rows = isV2(db)
-      ? db.query<TextBySessionRow, string[]>(`
+    const rows = db.query<TextBySessionRow, string[]>(`
       SELECT session_id, json_extract(data, '$.text') AS text, min(seq)
       FROM session_message
       WHERE session_id IN (${placeholders(sessionIds.length)})
         AND type = 'user'
         AND ${nonBlank(`json_extract(data, '$.text')`)}
       GROUP BY session_id
-    `).all(...sessionIds)
-      : db.query<TextBySessionRow, string[]>(`
-      SELECT p.session_id AS session_id, json_extract(p.data, '$.text') AS text, min(p.time_created)
-      FROM part p
-      JOIN message m ON m.id = p.message_id
-      WHERE p.session_id IN (${placeholders(sessionIds.length)})
-        AND json_extract(p.data, '$.type') = 'text'
-        AND json_extract(m.data, '$.role') = 'user'
-        AND ${NON_BLANK_TEXT}
-      GROUP BY p.session_id
     `).all(...sessionIds);
     for (const row of rows) {
       if (row.text) result.set(row.session_id, row.text);
@@ -308,35 +274,24 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
     const result = new Map<string, { recap: string; recapAt?: string }>();
     if (sessionIds.length === 0) return result;
     const ids = placeholders(sessionIds.length);
-    const rows = isV2(db)
-      ? db.query<TextBySessionRow & { time_created: number | null }, string[]>(`
+    const rows = db.query<TextBySessionRow & { time_created: number | null }, string[]>(`
       SELECT session_id, text, time_created, max(sort_key)
       FROM (
         SELECT p.session_id AS session_id, json_extract(p.data, '$.text') AS text,
-          p.time_created AS time_created, m.seq * ${V2_PART_SPAN} + p.ordinal AS sort_key
+          p.time_created AS time_created, m.seq * ${PART_SPAN} + p.ordinal AS sort_key
         FROM session_part p
         JOIN session_message m ON m.id = p.message_id
         WHERE p.session_id IN (${ids}) AND m.type = 'assistant' AND p.type = 'text'
         UNION ALL
         SELECT m.session_id, json_extract(c.value, '$.text'),
-          m.time_created, m.seq * ${V2_PART_SPAN} + c.key
+          m.time_created, m.seq * ${PART_SPAN} + c.key
         FROM session_message m, json_each(m.data, '$.content') c
         WHERE m.session_id IN (${ids}) AND m.type = 'assistant'
           AND json_extract(c.value, '$.type') = 'text'
       )
       WHERE ${nonBlank('text')}
       GROUP BY session_id
-    `).all(...sessionIds, ...sessionIds)
-      : db.query<TextBySessionRow & { time_created: number | null }, string[]>(`
-      SELECT p.session_id AS session_id, json_extract(p.data, '$.text') AS text, max(p.time_created) AS time_created
-      FROM part p
-      JOIN message m ON m.id = p.message_id
-      WHERE p.session_id IN (${ids})
-        AND json_extract(p.data, '$.type') = 'text'
-        AND json_extract(m.data, '$.role') = 'assistant'
-        AND ${NON_BLANK_TEXT}
-      GROUP BY p.session_id
-    `).all(...sessionIds);
+    `).all(...sessionIds, ...sessionIds);
     for (const row of rows) {
       const text = row.text?.trim();
       if (!text) continue;
@@ -352,18 +307,10 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
   private queryLatestTokens(db: Database, sessionIds: string[]): Map<string, OpenCodeMessageTokens> {
     const result = new Map<string, OpenCodeMessageTokens>();
     if (sessionIds.length === 0) return result;
-    const rows = isV2(db)
-      ? db.query<MessageDataRow, string[]>(`
+    const rows = db.query<MessageDataRow, string[]>(`
       SELECT session_id, data, max(seq)
       FROM session_message
       WHERE session_id IN (${placeholders(sessionIds.length)}) AND type = 'assistant'
-      GROUP BY session_id
-    `).all(...sessionIds)
-      : db.query<MessageDataRow, string[]>(`
-      SELECT session_id, data, max(time_created)
-      FROM message
-      WHERE session_id IN (${placeholders(sessionIds.length)})
-        AND json_extract(data, '$.role') = 'assistant'
       GROUP BY session_id
     `).all(...sessionIds);
     for (const row of rows) {
@@ -390,35 +337,7 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
 
   /** Messages of one session, oldest first, each with its parts in order. */
   getSessionParts(sessionId: string): Array<{ id: string; role: string; parts: string[] }> {
-    return this.read((db) => {
-      if (isV2(db)) return this.sessionPartsV2(db, sessionId);
-      const messages = db.query<{ id: string; data: string }, [string]>(`
-        SELECT id, data FROM message WHERE session_id = ? ORDER BY time_created, id
-      `).all(sessionId);
-      if (messages.length === 0) return [];
-
-      const parts = db.query<{ message_id: string; data: string }, [string]>(`
-        SELECT message_id, data FROM part WHERE session_id = ? ORDER BY time_created, id
-      `).all(sessionId);
-
-      const byMessage = new Map<string, string[]>();
-      for (const part of parts) {
-        const list = byMessage.get(part.message_id);
-        if (list) list.push(part.data);
-        else byMessage.set(part.message_id, [part.data]);
-      }
-
-      return messages.map((message) => {
-        let role = 'assistant';
-        try {
-          const parsed = JSON.parse(message.data) as { role?: unknown };
-          if (typeof parsed.role === 'string') role = parsed.role;
-        } catch {
-          // keep the default; a message with unreadable data still owns its parts
-        }
-        return { id: message.id, role, parts: byMessage.get(message.id) ?? [] };
-      });
-    }, []);
+    return this.read((db) => this.messageParts(db, sessionId), []);
   }
 
   /**
@@ -428,7 +347,7 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
    * are `session_part` rows when 2.x wrote it, or inline in `data.content` when
    * it was copied from 1.x.
    */
-  private sessionPartsV2(db: Database, sessionId: string): Array<{ id: string; role: string; parts: string[] }> {
+  private messageParts(db: Database, sessionId: string): Array<{ id: string; role: string; parts: string[] }> {
     const messages = db.query<{ id: string; type: string; data: string }, [string]>(`
       SELECT id, type, data FROM session_message
       WHERE session_id = ? AND type IN ('user', 'assistant')
@@ -470,18 +389,10 @@ export class OpenCodeSessionStore extends CachedSessionStore<OpenCodeSessionInfo
     return this.read((db) => {
       // Bounded in SQL rather than by filtering everything in JS: the dashboard
       // polls this, and the message table only grows.
-      const rows = isV2(db)
-        ? db.query<{ session_id: string; time_created: number; data: string }, [number]>(`
+      const rows = db.query<{ session_id: string; time_created: number; data: string }, [number]>(`
         SELECT session_id, time_created, data
         FROM session_message
         WHERE type = 'assistant' AND time_created >= ?
-        ORDER BY time_created
-      `).all(since)
-        : db.query<{ session_id: string; time_created: number; data: string }, [number]>(`
-        SELECT session_id, time_created, data
-        FROM message
-        WHERE json_extract(data, '$.role') = 'assistant'
-          AND time_created >= ?
         ORDER BY time_created
       `).all(since);
 

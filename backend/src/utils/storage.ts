@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { mkdir, writeFile, rename, stat, unlink, chmod } from 'node:fs/promises';
+import { mkdir, writeFile, rename, stat, unlink, chmod, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { randomBytes } from 'node:crypto';
 import { IDENTITY } from '../../../shared/identity';
@@ -92,6 +92,24 @@ export async function atomicWriteFile(
     }
     throw err;
   }
+}
+
+/**
+ * Rewrite a file that belongs to the person (an agent's settings, a dotfile)
+ * the way an editor would: through a symlink to the file it points at, and
+ * keeping its mode, since a config holding keys is often 0600 and a plain
+ * rename would leave it world-readable.
+ */
+export async function rewriteUserFile(filePath: string, content: string): Promise<void> {
+  let target = filePath;
+  let mode: number | undefined;
+  try {
+    target = await realpath(filePath);
+    mode = (await stat(target)).mode & 0o7777;
+  } catch {
+    // Not there yet: created with the default mode.
+  }
+  await atomicWriteFile(target, content, mode);
 }
 
 /**

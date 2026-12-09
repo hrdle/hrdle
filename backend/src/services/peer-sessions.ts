@@ -2,7 +2,7 @@
  * The peers' sessions, as the glasses see them.
  *
  * The EVEN G2 app talks to one server and has no notion of a peer: it lists
- * `GET /api/sessions`, reads `…/history/<id>/conversation`, and answers with
+ * `GET /api/sessions`, reads `/api/conversations/<id>`, and answers with
  * `POST /api/sessions/<id>/prompt`. Everything it can reach is therefore
  * whatever that one list contains. Registering the other machines as peers
  * does not help it — that list lives in the browser, which fans out to

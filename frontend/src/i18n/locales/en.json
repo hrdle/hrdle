@@ -226,6 +226,8 @@
     "integrationApplying": "Installing...",
     "integrationFailed": "Install failed: {{error}}",
     "integrationCopy": "Copy command",
+    "herdrMigrateTitle": "Workspaces still on herdr",
+    "herdrMigrateWhy": "These are in herdr's saved state and not on Rex yet. Stopping herdr ends what runs there; the command below then makes them on Rex and resumes each agent's conversation. Run it on the machine:",
     "herdrCleanupTitle": "Leftovers from herdr",
     "herdrCleanupWhy": "These are what the herdr setup left on this machine. They do no harm, but nothing uses them any more. herdr itself and its saved state are kept. Run this on the machine to take them back:",
     "versionCurrent": "up to date",

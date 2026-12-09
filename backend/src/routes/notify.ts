@@ -329,7 +329,9 @@ notify.post('/', async (c) => {
     const sessionId = body.session_id as string | undefined;
 
     // Put the hook-specific fields into data
-    const { hook_event_name, cwd: _cwd, session_id: _sid, transcript_path: _tp, turn_summary: _ts, last_assistant_message: _lam, ...rest } = body;
+    const workspaceId = typeof body.workspace_id === 'string' ? body.workspace_id : undefined;
+    const blockId = typeof body.block_id === 'string' ? body.block_id : undefined;
+    const { hook_event_name, cwd: _cwd, session_id: _sid, transcript_path: _tp, turn_summary: _ts, last_assistant_message: _lam, workspace_id: _wid, block_id: _bid, ...rest } = body;
 
     // Store the indicatorState override
     // session_id must look like a real agent session id (Claude/Codex UUIDs,
@@ -372,7 +374,7 @@ notify.post('/', async (c) => {
       // only wearers here: this machine cannot know whether the one on the
       // other machine saw it, and losing a notification is the worse failure.
       try {
-        const target = await resolveHookTarget(sessionId, cwd);
+        const target = workspaceId ? { sessionId: workspaceId, blockId } : await resolveHookTarget(sessionId, cwd);
         if (target) {
           deliveredToGlasses = postHookRelay({
             sessionId: target.sessionId,
@@ -383,11 +385,13 @@ notify.post('/', async (c) => {
       } catch (err) {
         console.warn('[notify] glasses relay failed:', err);
       }
+      // What a tap opens: the agent's session, else the workspace it ran in.
+      const openTarget = sessionId ?? workspaceId;
       const hookMsg = {
         type: 'hook-event',
         event,
         cwd,
-        sessionId,
+        sessionId: openTarget,
         message,
         data: Object.keys(rest).length > 0 ? rest : undefined,
         ...(deliveredToGlasses ? { deliveredToGlasses: true } : {}),
@@ -424,7 +428,7 @@ notify.post('/', async (c) => {
         body: message || HOOK_RELAY_TEXT[event] || `Hook: ${event}`,
         // `sw-notification.js` already opens `/?notify-session=…` when no
         // window is focused, and posts the id to one that is. Same route.
-        url: sessionId ? `/?notify-session=${encodeURIComponent(sessionId)}` : '/',
+        url: openTarget ? `/?notify-session=${encodeURIComponent(openTarget)}` : '/',
       }).then((r: PushResult) => {
         if (r.sent || r.pruned || r.failed) {
           console.log(`[push] sent=${r.sent} pruned=${r.pruned} failed=${r.failed}`);

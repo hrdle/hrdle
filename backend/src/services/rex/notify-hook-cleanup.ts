@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
 import { HOOK_COMMAND, IDENTITY } from '../../../../shared/identity';
 import { notifyCommandFor } from '../notify-command';
-import { atomicWriteFile, getDataDir } from '../../utils/storage';
+import { getDataDir, rewriteUserFile } from '../../utils/storage';
 
 /**
  * Takes the `hrdle notify` hooks out of the agents' configs. On Rex every
@@ -108,7 +108,7 @@ export async function removeNotifyHooks(
     await mkdir(backupDir, { recursive: true });
     const backup = join(backupDir, `${basename(join(file, '..'))}-${basename(file)}`);
     await copyFile(file, backup);
-    await atomicWriteFile(file, result.content);
+    await rewriteUserFile(file, result.content);
     console.log(`removed ${result.removed} notify hook(s) from ${file} (the file before: ${backup})`);
     done.push({ file, removed: result.removed, backup });
   }

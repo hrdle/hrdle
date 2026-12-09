@@ -41,10 +41,18 @@ describe('an older server', () => {
     expect(await isOldServer('https://b')).toBe(false)
   })
 
-  test('an unreadable answer counts as new, and one address is asked once', async () => {
-    const asked = serveHealth(null)
-    expect(await isOldServer('https://d')).toBe(false)
-    expect(await isOldServer('https://d')).toBe(false)
+  test('a readable answer is asked for once per address', async () => {
+    const asked = serveHealth({ status: 'ok', version: '0.3.286' })
+    expect(await isOldServer('https://c')).toBe(true)
+    expect(await isOldServer('https://c')).toBe(true)
     expect(asked()).toBe(1)
+  })
+
+  test('an unreadable answer counts as new but is asked again, so a server back from a blip is read', async () => {
+    const failed = serveHealth(null)
+    expect(await isOldServer('https://d')).toBe(false)
+    expect(failed()).toBe(1)
+    serveHealth({ status: 'ok', version: '0.3.286' })
+    expect(await isOldServer('https://d')).toBe(true)
   })
 })

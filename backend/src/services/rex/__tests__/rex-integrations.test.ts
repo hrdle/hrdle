@@ -1,8 +1,20 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { HOOK_FILE, HOOK_SCRIPT, mergeInitLua, mergePluginList, mergeSessionStartHook, REX_TRUST_LUA, rexIntegrationTargets } from '../rex-integrations';
+import {
+  HOOK_FILE,
+  HOOK_SCRIPT,
+  mergeInitLua,
+  mergePluginList,
+  mergeSessionStartHook,
+  REX_TRUST_LUA,
+  removeRexIntegrations,
+  rexIntegrationTargets,
+  stripInitLua,
+  stripPluginList,
+  stripSessionStartHook,
+} from '../rex-integrations';
 
 describe('mergeSessionStartHook', () => {
   test('adds the hook beside the other hooks', () => {
@@ -99,5 +111,60 @@ describe('HOOK_SCRIPT', () => {
     expect(run('codex', { session_id: 'b', cwd: '/home/u/.codex/memories' })).toBe('');
     expect(run('codex', { session_id: 'c', cwd: '/srv/codex/memories' }, { CODEX_HOME: '/srv/codex' })).toBe('');
     expect(run('codex', { session_id: 'd', cwd: '/home/u/.codexfoo' })).toBe('codex resume d');
+  });
+});
+
+describe('taking it back', () => {
+  test('stripSessionStartHook leaves the person their own entries', () => {
+    const mine = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo hi' }] }] } });
+    const merged = mergeSessionStartHook(mine, `/d/${HOOK_FILE} codex`);
+    expect(JSON.parse(stripSessionStartHook(merged) ?? '')).toEqual(JSON.parse(mine));
+    expect(stripSessionStartHook(mine)).toBeNull();
+  });
+
+  test('stripSessionStartHook drops the event once nothing is left in it', () => {
+    const merged = mergeSessionStartHook('{"model":"x"}', `/d/${HOOK_FILE} codex`);
+    expect(JSON.parse(stripSessionStartHook(merged) ?? '')).toEqual({ model: 'x', hooks: {} });
+  });
+
+  test('stripPluginList and stripInitLua undo their merges', () => {
+    const cli = '{"plugins":["./mine"]}';
+    expect(JSON.parse(stripPluginList(mergePluginList(cli, 'plugins', './x'), 'plugins', './x') ?? '')).toEqual(JSON.parse(cli));
+    const lua = 'rex.set("a", 1)\n';
+    expect(stripInitLua(mergeInitLua(lua))).toBe(lua);
+    expect(stripInitLua(mergeInitLua(null))).toBe('');
+    expect(stripInitLua(lua)).toBeNull();
+  });
+
+  test('removeRexIntegrations takes back every file and leaves others alone', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'home-'));
+    const data = path.join(home, 'data');
+    const saved = process.env.XDG_CONFIG_HOME;
+    delete process.env.XDG_CONFIG_HOME;
+    try {
+      mkdirSync(path.join(home, '.codex'), { recursive: true });
+      mkdirSync(path.join(home, '.grok', 'hooks'), { recursive: true });
+      mkdirSync(path.join(home, '.config', 'rex'), { recursive: true });
+      mkdirSync(path.join(home, '.config', 'opencode', 'hrdle-rex-resume'), { recursive: true });
+      mkdirSync(data, { recursive: true });
+      writeFileSync(path.join(home, '.codex', 'hooks.json'), mergeSessionStartHook(null, `${data}/${HOOK_FILE} codex`));
+      writeFileSync(path.join(home, '.grok', 'hooks', 'hrdle-rex.json'), '{}');
+      writeFileSync(path.join(home, '.grok', 'hooks', 'other.json'), '{}');
+      writeFileSync(path.join(home, '.config', 'rex', 'init.lua'), mergeInitLua('-- mine\n'));
+      writeFileSync(path.join(home, '.config', 'opencode', 'cli.json'), mergePluginList('{}', 'plugins', './hrdle-rex-resume'));
+      writeFileSync(path.join(data, HOOK_FILE), HOOK_SCRIPT);
+      const r = await removeRexIntegrations(home, data);
+      expect(r.failed).toEqual([]);
+      expect(existsSync(path.join(home, '.grok', 'hooks', 'hrdle-rex.json'))).toBe(false);
+      expect(existsSync(path.join(home, '.grok', 'hooks', 'other.json'))).toBe(true);
+      expect(existsSync(path.join(data, HOOK_FILE))).toBe(false);
+      expect(existsSync(path.join(home, '.config', 'opencode', 'hrdle-rex-resume'))).toBe(false);
+      expect(readFileSync(path.join(home, '.config', 'rex', 'init.lua'), 'utf8')).toBe('-- mine\n');
+      expect(JSON.parse(readFileSync(path.join(home, '.config', 'opencode', 'cli.json'), 'utf8'))).toEqual({ plugins: [] });
+      expect(readFileSync(path.join(home, '.codex', 'hooks.json'), 'utf8')).not.toContain(HOOK_FILE);
+      expect((await removeRexIntegrations(home, data)).removed).toEqual([]);
+    } finally {
+      if (saved !== undefined) process.env.XDG_CONFIG_HOME = saved;
+    }
   });
 });

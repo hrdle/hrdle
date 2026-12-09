@@ -951,6 +951,8 @@ export interface DashboardResponse {
   integrations?: AgentIntegrationIssue[];
   /** What `cleanup-herdr --apply` would take back; absent when nothing is left. */
   herdrLeftovers?: string[];
+  /** herdr's saved workspaces not yet made on Rex, and how to stop herdr first. Migration: goes with cleanup-herdr. */
+  herdrToMigrate?: { workspaces: string[]; stopCommand: string };
   /** When this payload's slow parts were assembled. */
   generatedAt?: string;
   /**

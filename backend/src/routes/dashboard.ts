@@ -75,7 +75,7 @@ export async function leg<T>(label: string, work: () => T | Promise<T>, fallback
 }
 
 export async function buildDashboard(): Promise<DashboardResponse> {
-  const [usageLimits, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers] = await Promise.all([
+  const [usageLimits, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers, herdrToMigrate] = await Promise.all([
     leg('anthropic usage', () => anthropicUsageService.getUsageLimits(), null),
     leg('codex usage', () => codexUsageService.getUsageLimits(), null),
     leg('grok usage', () => grokUsageService.getUsageSummary(), null),
@@ -94,6 +94,11 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     leg('integrations', () => getIntegrationIssues(), undefined),
     // Migration: delete a month after 0.4.0 is released, with cleanup-herdr.ts.
     leg('herdr leftovers', async () => (await import('../commands/cleanup-herdr')).herdrLeftovers(), undefined),
+    leg('herdr to migrate', async () => {
+      const left = await (await import('../commands/migrate-rex')).herdrWorkspacesNotOnRex();
+      if (left.length === 0) return undefined;
+      return { workspaces: left, stopCommand: (await import('../commands/herdr-paths')).herdrStopCommand() };
+    }, undefined),
   ]);
 
   // Record snapshot for history
@@ -127,6 +132,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     rexVersion,
     integrations,
     herdrLeftovers,
+    herdrToMigrate,
     generatedAt: new Date().toISOString(),
   };
 }

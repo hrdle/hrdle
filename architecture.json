@@ -213,7 +213,7 @@
       {
         "name": "OpenCodeService",
         "file": "backend/src/services/opencode.ts",
-        "summary": "OpenCode (sst/opencode) integration, and the only provider that reads a database instead of files: 1.18 keeps sessions, messages and parts as rows in ~/.local/share/opencode/opencode.db (WAL), opened readonly per query. Two traps in that store: the project table's `global` row is a catch-all whose worktree mutates as other directories are visited, so session.directory is the only stable cwd; and session_input.prompt is never written at all in 1.18.13, so the first user text part is used instead. Subagent sessions carry a parent_id and are excluded - they are turns of their parent",
+        "summary": "OpenCode (sst/opencode) integration, and the only provider that reads a database instead of files: OpenCode 2 keeps sessions, messages and parts as rows (session_v2 / session_message / session_part) in ~/.local/share/opencode/opencode.db (WAL), opened readonly per query; 1.x is not supported. The project table's `global` row is a catch-all whose worktree mutates as other directories are visited, so session.directory is the only stable cwd. Subagent sessions carry a parent_id and are excluded - they are turns of their parent",
         "deps": []
       },
       {

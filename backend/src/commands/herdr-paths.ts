@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { connect } from 'node:net';
 import { join } from 'node:path';
 
 /**
@@ -80,4 +81,35 @@ export function herdrBinaryPath(): string | null {
   ];
   cachedHerdrBinary = candidates.find((p) => existsSync(p)) ?? null;
   return cachedHerdrBinary;
+}
+
+/** Whether a herdr server answers on its socket. */
+export function herdrIsRunning(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const sock = connect(herdrSocketPath());
+    sock.once('connect', () => {
+      sock.destroy();
+      resolve(true);
+    });
+    sock.once('error', () => resolve(false));
+  });
+}
+
+/**
+ * The command that stops herdr for good on this machine. `herdr server stop`
+ * alone is undone in seconds where setup made herdr a service (systemd
+ * Restart=always, launchd KeepAlive), and an enabled service would bring it
+ * back at the next boot, resuming agents that now run on Rex as well.
+ */
+export function herdrStopCommand(home = homedir(), platform: NodeJS.Platform = process.platform): string {
+  if (platform === 'darwin') {
+    const plist = join(home, 'Library', 'LaunchAgents', 'com.herdr.server.plist');
+    if (existsSync(plist)) {
+      const domain = `gui/${process.getuid?.() ?? 501}`;
+      return `launchctl bootout ${domain} ${plist}; launchctl disable ${domain}/com.herdr.server`;
+    }
+  } else if (existsSync(join(home, '.config', 'systemd', 'user', 'herdr.service'))) {
+    return 'systemctl --user disable --now herdr.service';
+  }
+  return 'herdr server stop';
 }

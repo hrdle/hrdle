@@ -42,7 +42,8 @@ export function findNotificationSession<T extends NotificationSession>(
 	const idMatches = sessions.filter(
 		(session) =>
 			session.ccSessionId === target.sessionId ||
-			session.agentSessionId === target.sessionId,
+			session.agentSessionId === target.sessionId ||
+			session.id === target.sessionId,
 	);
 	if (target.peerId) {
 		return idMatches.find(

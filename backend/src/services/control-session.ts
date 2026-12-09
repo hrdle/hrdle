@@ -225,6 +225,8 @@ export class ControlSession {
   private controllers = new Map<string, PaneStream>();
   // live cursor / alt-screen state per tmux pane id, fed by frame scanning
   private runtimeStates = new Map<string, PaneRuntimeState>();
+  /** Streams that closed before a single frame, and when to try again. */
+  private streamFailures = new Map<string, { count: number; retryAt: number }>();
   private unsubscribeEvents: (() => void) | null = null;
 
   private globalOutputListeners = new Set<(blockId: string, data: Buffer) => void>();
@@ -383,6 +385,10 @@ export class ControlSession {
   // ==========================================================================
 
   private startController(paneRef: string, size: { cols: number; rows: number } | null): void {
+    // A pane whose stream cannot open (a block that is not a terminal, a
+    // refused data connection) would otherwise be reopened on every reconcile.
+    const failed = this.streamFailures.get(paneRef);
+    if (failed && Date.now() < failed.retryAt) return;
     if (this.destroyed || this.controllers.get(paneRef)?.isAlive) return;
     const tmuxId = transport.paneIdOf(paneRef);
     if (!tmuxId) return;
@@ -402,9 +408,15 @@ export class ControlSession {
     }
 
     let controller: PaneStream;
+    let framed = false;
+    const openedAt = Date.now();
     try {
       controller = transport.openStream(paneRef, size, {
         onFrame: (bytes, meta) => {
+          if (!framed) {
+            framed = true;
+            this.streamFailures.delete(paneRef);
+          }
           scanFrameForState(state, bytes);
           // Frame metadata carries the renderer's actual geometry — keep
           // paneSizes truthful even for panes we never explicitly resized.
@@ -421,10 +433,20 @@ export class ControlSession {
             this.controllers.delete(paneRef);
           }
           if (this.destroyed) return;
-          // The control client can die without the pane being gone (herdr
-          // restart, takeover by another client). Reconcile decides whether
-          // the pane still exists and layout-applies a fresh controller.
-          setTimeout(() => void this.reconcilePanes(), 500);
+          let delay = 500;
+          // An idle pane sends no frames, so a stream that stayed up a while
+          // counts as having worked.
+          if (framed || Date.now() - openedAt > 10_000) {
+            this.streamFailures.delete(paneRef);
+          } else {
+            const count = (this.streamFailures.get(paneRef)?.count ?? 0) + 1;
+            delay = Math.min(1000 * 2 ** (count - 1), 60_000);
+            this.streamFailures.set(paneRef, { count, retryAt: Date.now() + delay });
+          }
+          // The stream can close without the pane being gone (a Rex restart,
+          // another client taking the block). Reconcile decides whether the
+          // pane still exists and starts a fresh controller.
+          setTimeout(() => void this.reconcilePanes(), delay);
         },
       });
     } catch (err) {
@@ -469,7 +491,16 @@ export class ControlSession {
     return this.runtimeStates.get(blockId);
   }
 
-  private async reconcilePanes(): Promise<void> {
+  private reconciling: Promise<void> = Promise.resolve();
+
+  /** One at a time: a slower, older read finishing last would undo a newer one. */
+  private reconcilePanes(): Promise<void> {
+    const run = this.reconciling.then(() => this.reconcileOnce());
+    this.reconciling = run.catch(() => undefined);
+    return run;
+  }
+
+  private async reconcileOnce(): Promise<void> {
     if (this.destroyed || !this.workspaceId) return;
     let allPanes: Awaited<ReturnType<typeof transport.listPanes>>;
     try {
@@ -496,7 +527,7 @@ export class ControlSession {
     // authoritatively (it updates the instant a tab is focused), so a tab.*
     // event that brought us here re-points the session at the new tab's
     // geometry rather than merging tabs into one flat tree.
-    const ws = await transport.getWorkspace(this.workspaceId);
+    const ws = await transport.getWorkspace(this.workspaceId).catch(() => null);
     const activeTab = ws?.active_tab_id ?? this.activeWindowId;
     if (activeTab && activeTab !== this.activeWindowId && allPanes.some((p) => p.tab_id === activeTab)) {
       await this.switchActiveTab(activeTab, allPanes);
@@ -748,7 +779,7 @@ export class ControlSession {
       // like `hrdle send` must not get a success response for lost input.
       throw new Error(`pane ${blockId} has no active control stream`);
     }
-    controller.input(data);
+    await controller.input(data);
   }
 
   async splitPane(blockId: string, direction: 'h' | 'v'): Promise<void> {
@@ -1228,48 +1259,44 @@ export async function captureViewport(
     return null;
   }
 
-  const pane = await transport.getPane(ref);
-  if (!pane) return null;
-
-  const rows = size?.rows ?? pane.scroll?.viewport_rows ?? 0;
+  // The scrollback's length comes from the same read as the rows: Rex has no
+  // call that counts it, and every other way reads the whole of it again.
+  let rows = size?.rows ?? 0;
   const cols = size?.cols ?? 80;
+  let history = 0;
+  let clampedOffset = 0;
+  let lines: string[] = [];
+  let screen: TransportScreen | null = null;
+  const cap = () => Math.max(0, Math.min(history, READ_CAP - rows));
+  if (offset > 0 && rows > 0) {
+    const text = await transport.read(ref, 'recent');
+    if (text === null) return null;
+    const all = text.split('\n');
+    history = Math.max(0, all.length - rows);
+    clampedOffset = Math.max(0, Math.min(offset, cap()));
+    const end = Math.max(0, all.length - clampedOffset);
+    lines = all.slice(Math.max(0, end - rows), end);
+  }
+  if (clampedOffset === 0) {
+    screen = await transport.readScreen(ref);
+    if (screen === null) return null;
+    if (rows <= 0) rows = screen.rows;
+    history = screen.historyRows;
+    lines = screen.text.split('\n').slice(0, rows);
+  }
   if (rows <= 0 || cols <= 0) return null;
 
   // Revoke a guessed alt-screen state if host scrollback has grown since the
   // guess: alt screens never append host history, so growth proves the pane
   // is on the normal screen (e.g. inline-mode Claude misdetected at attach).
   const runtimeCheck = cs.getRuntimeState(blockId);
-  if (
-    runtimeCheck?.altGuessed &&
-    (pane.scroll?.max_offset_from_bottom ?? 0) > (runtimeCheck.altGuessBaseline ?? 0)
-  ) {
+  if (runtimeCheck?.altGuessed && history > (runtimeCheck.altGuessBaseline ?? 0)) {
     runtimeCheck.altScreen = false;
     runtimeCheck.altGuessed = false;
   }
 
-  // History the UI is allowed to scroll into: herdr's own metric, clamped to
-  // what pane.read can actually reach (1000-line cap minus the window).
-  const historySize = Math.max(
-    0,
-    Math.min(pane.scroll?.max_offset_from_bottom ?? 0, READ_CAP - rows),
-  );
-  const clampedOffset = Math.max(0, Math.min(offset, historySize));
-
-  let lines: string[];
-  let screen: TransportScreen | null = null;
-  if (clampedOffset === 0) {
-    screen = await transport.readScreen(ref);
-    if (screen === null) return null;
-    lines = screen.text.split('\n').slice(0, rows);
-  } else {
-    const want = Math.min(clampedOffset + rows, READ_CAP);
-    const text = await transport.read(ref, 'recent', want);
-    if (text === null) return null;
-    const all = text.split('\n');
-    const end = Math.max(0, all.length - clampedOffset);
-    const start = Math.max(0, end - rows);
-    lines = all.slice(start, end);
-  }
+  // History the UI is allowed to scroll into, clamped to what a read reaches.
+  const historySize = cap();
 
   while (lines.length < rows) {
     lines.push('');

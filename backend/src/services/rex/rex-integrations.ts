@@ -1,10 +1,10 @@
-import { chmod, mkdir, readFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { IDENTITY } from '../../../../shared/identity';
 import type { AgentIntegrationIssue } from '../../../../shared/types';
 import { agentCommandPath, getAgentAvailability } from '../agent-availability';
-import { atomicWriteFile, getDataDir } from '../../utils/storage';
+import { getDataDir, rewriteUserFile } from '../../utils/storage';
 import { rexClient } from './rex-client';
 
 /**
@@ -185,6 +185,74 @@ export function mergeInitLua(content: string | null): string {
   return text ? `${text.replace(/\n*$/, '\n')}\n${block}` : block;
 }
 
+/** The SessionStart entries of ours taken out; null when there were none. */
+export function stripSessionStartHook(content: string): string | null {
+  const parsed = JSON.parse(content) as HooksJson;
+  const list = parsed.hooks?.SessionStart;
+  if (!Array.isArray(list)) return null;
+  const kept = list.filter((e) => !e.hooks?.some((h) => h.command?.includes(HOOK_FILE)));
+  if (kept.length === list.length) return null;
+  if (kept.length > 0) (parsed.hooks as NonNullable<HooksJson['hooks']>).SessionStart = kept;
+  else delete parsed.hooks?.SessionStart;
+  return `${JSON.stringify(parsed, null, 2)}\n`;
+}
+
+/** `entry` taken out of the list under `key`; null when it was not there. */
+export function stripPluginList(content: string, key: 'plugins', entry: string): string | null {
+  const parsed: Record<string, unknown> = JSON.parse(content);
+  const list = Array.isArray(parsed[key]) ? (parsed[key] as unknown[]) : [];
+  if (!list.includes(entry)) return null;
+  parsed[key] = list.filter((e) => e !== entry);
+  return `${JSON.stringify(parsed, null, 2)}\n`;
+}
+
+/** Our block taken out of `init.lua`; null when it was not there. */
+export function stripInitLua(content: string): string | null {
+  const start = content.indexOf(LUA_BEGIN);
+  const end = content.indexOf(LUA_END);
+  if (start < 0 || end < start) return null;
+  const before = content.slice(0, start).replace(/\n+$/, '\n');
+  const after = content.slice(end + LUA_END.length).replace(/^\n/, '');
+  return before.trim() || after.trim() ? `${before}${after}` : '';
+}
+
+/**
+ * Everything installRexIntegrations put on this machine, taken back for
+ * `uninstall`. The person's own entries in the same files stay.
+ */
+export async function removeRexIntegrations(home = homedir(), dataDir = getDataDir()): Promise<{ removed: string[]; failed: string[] }> {
+  const removed: string[] = [];
+  const failed: string[] = [];
+  const config = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
+  const edits: Array<[string, (c: string) => string | null]> = [
+    [path.join(home, '.codex', 'hooks.json'), stripSessionStartHook],
+    [path.join(config, 'opencode', 'cli.json'), (c) => stripPluginList(c, 'plugins', `./${OPENCODE_DIR}`)],
+    [path.join(config, 'rex', 'init.lua'), stripInitLua],
+  ];
+  for (const [file, strip] of edits) {
+    const content = await read(file);
+    if (content === null) continue;
+    try {
+      const next = strip(content);
+      if (next === null) continue;
+      await rewriteUserFile(file, next);
+      removed.push(file);
+    } catch (err) {
+      failed.push(`${file}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  for (const file of [
+    path.join(home, '.grok', 'hooks', 'hrdle-rex.json'),
+    path.join(dataDir, HOOK_FILE),
+    path.join(config, 'opencode', OPENCODE_DIR),
+  ]) {
+    if (!(await stat(file).catch(() => null))) continue;
+    await rm(file, { recursive: true, force: true });
+    removed.push(file);
+  }
+  return { removed, failed };
+}
+
 interface Target {
   target: string;
   agent: AgentIntegrationIssue['agent'];
@@ -291,7 +359,7 @@ export async function installRexIntegrations(targets = rexIntegrationTargets()):
       if (!plan) continue;
       for (const f of plan) {
         await mkdir(path.dirname(f.file), { recursive: true });
-        await atomicWriteFile(f.file, f.content);
+        await rewriteUserFile(f.file, f.content);
         if (f.mode) await chmod(f.file, f.mode);
       }
       await t.after?.();

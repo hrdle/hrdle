@@ -46,6 +46,7 @@ interface CliOptions {
   sttPromptReplace?: boolean;
   migrateApply?: boolean;
   migrateFrom?: string;
+  migrateForce?: boolean;
 }
 
 function printHelp(): void {
@@ -65,7 +66,9 @@ ${t('cli.usage')}
   ${IDENTITY.binaryName} migrate-rex         Show how herdr's workspaces would be made on Rex
                             (--apply to make them, after stopping herdr)
   ${IDENTITY.binaryName} cleanup-herdr       Show what the herdr setup left on this machine
-                            (--apply to take it back; herdr itself is kept)
+                            (--apply to take it back; herdr itself is kept.
+                            Refused while herdr holds workspaces not on Rex
+                            yet, unless --force)
   ${IDENTITY.binaryName} notify              Send hook event (reads JSON from stdin)
   ${IDENTITY.binaryName} glasses <text>      Post a self-note to the G2 glasses relay channel
                             [--kind waiting|info] [--choices "a,b"] [--session <id>]
@@ -145,6 +148,9 @@ export function parseArgs(args: string[]): CliOptions {
         break;
       case '--apply':
         options.migrateApply = true;
+        break;
+      case '--force':
+        options.migrateForce = true;
         break;
       case '--from':
         i++;
@@ -347,7 +353,7 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
 
     case 'cleanup-herdr': {
       const { runCleanupHerdr } = await import('./commands/cleanup-herdr');
-      await runCleanupHerdr({ apply: !!options.migrateApply });
+      await runCleanupHerdr({ apply: !!options.migrateApply, force: !!options.migrateForce });
       return 'exit';
     }
 
@@ -374,7 +380,7 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
 
 async function runSetup(options: CliOptions): Promise<void> {
   const { setupService } = await import('./commands/setup');
-  await setupService(options.port, options.password);
+  await setupService(options.port, options.password, !!options.portExplicit);
 }
 
 async function runUninstall(): Promise<void> {

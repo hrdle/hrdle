@@ -1,7 +1,7 @@
 // hrdle setup command - service registration (systemd on Linux, launchd on macOS)
 
 import { existsSync } from 'node:fs';
-import { mkdir, writeFile, chmod } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, chmod } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir, platform } from 'node:os';
 import { installRexIntegrations } from '../services/rex/rex-integrations';
@@ -196,6 +196,17 @@ async function provisionRexIntegrations(): Promise<void> {
  * up unauthenticated. Nothing about that combination fails, which is why the
  * name is composed here from the same constant startup reads.
  */
+/**
+ * The port an earlier setup registered, read back from its unit or plist.
+ * Setup is run again to repair integrations, and without this a server set up
+ * on another port moved back to the default.
+ */
+export function installedPort(unitOrPlist: string): number | undefined {
+  const m = /-p (\d+)'/.exec(unitOrPlist) ?? /<string>-p<\/string>\s*<string>(\d+)<\/string>/.exec(unitOrPlist);
+  const port = m ? Number(m[1]) : Number.NaN;
+  return Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined;
+}
+
 export function envFileContent(password?: string): string {
   return password
     ? `${PASSWORD_ENV}=${password}\n`
@@ -237,7 +248,15 @@ export async function prepareRex(): Promise<void> {
   console.log('');
 }
 
-export async function setupService(port: number, password?: string): Promise<void> {
+export async function setupService(port: number, password?: string, portExplicit = true): Promise<void> {
+  if (!portExplicit) {
+    const installed = join(
+      homedir(),
+      ...(platform() === 'darwin' ? ['Library', 'LaunchAgents', SERVICE.launchdServerPlist] : ['.config', 'systemd', 'user', SERVICE.unitFile]),
+    );
+    const kept = existsSync(installed) ? installedPort(await readFile(installed, 'utf8')) : undefined;
+    if (kept) port = kept;
+  }
   await prepareRex();
   await provisionRexIntegrations();
   if (platform() === 'darwin') {
@@ -329,11 +348,13 @@ async function setupSystemd(port: number, password?: string): Promise<void> {
   await mkdir(configDir, { recursive: true });
   await mkdir(systemdDir, { recursive: true });
 
-  // Environment file
-  const envContent = envFileContent(password);
+  // Environment file. Kept when no password is given: setup is also run to
+  // repair integrations, and rewriting it would drop the password.
   const envPath = join(configDir, 'env');
-  await writeFile(envPath, envContent);
-  await chmod(envPath, 0o600);
+  if (password || !existsSync(envPath)) {
+    await writeFile(envPath, envFileContent(password));
+    await chmod(envPath, 0o600);
+  }
   console.log(t('setup.envFile', { path: envPath }));
 
   // Main service

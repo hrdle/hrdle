@@ -385,26 +385,31 @@ function IntegrationNotice({
 }
 
 /**
- * What the herdr setup left on this machine. Nothing here does harm, and
- * herdr may be wanted back, so it is offered as a command to run rather than
- * a button that stops a server from a phone.
+ * Moving this machine off herdr: first its workspaces onto Rex, then what the
+ * herdr setup left behind. Both stop or start servers, so each is offered as a
+ * command to run on the machine rather than a button pressed from a phone.
  */
-function HerdrCleanupNotice({ steps }: { steps: string[] }) {
+function HerdrNotice({
+	testId,
+	title,
+	items,
+	why,
+	command,
+}: { testId: string; title: string; items: string[]; why: string; command: string }) {
 	const { t } = useTranslation();
 	const [copied, setCopied] = useState(false);
-	const command = `${IDENTITY.binaryName} cleanup-herdr --apply`;
 	return (
 		<div
 			className="rounded-md border border-th-border bg-th-bg/40 p-2 space-y-1.5"
-			data-testid="herdr-cleanup-notice"
+			data-testid={testId}
 		>
-			<p className="text-[11px] font-medium text-th-text">{t("dashboard.herdrCleanupTitle")}</p>
+			<p className="text-[11px] font-medium text-th-text">{title}</p>
 			<ul className="text-[10px] text-th-text-muted font-mono">
-				{steps.map((step) => (
-					<li key={step}>{step}</li>
+				{items.map((item) => (
+					<li key={item}>{item}</li>
 				))}
 			</ul>
-			<p className="text-[10px] text-th-text-muted leading-snug">{t("dashboard.herdrCleanupWhy")}</p>
+			<p className="text-[10px] text-th-text-muted leading-snug">{why}</p>
 			<div className="flex items-center gap-1">
 				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-th-text">
 					{command}
@@ -659,6 +664,8 @@ interface ServerInfoProps {
 	integrations?: AgentIntegrationIssue[];
 	/** What the herdr setup left behind on this machine. */
 	herdrLeftovers?: string[];
+	/** herdr's workspaces not yet on Rex, and how to stop herdr here. */
+	herdrToMigrate?: { workspaces: string[]; stopCommand: string };
 	/** Offer the apply button — local server only; the endpoint restarts this host's herdr. */
 	allowIntegrationApply?: boolean;
 	/** Re-poll after an apply so the warning clears once the server is current. */
@@ -698,6 +705,7 @@ export function ServerInfo({
 	rexVersion,
 	integrations,
 	herdrLeftovers,
+	herdrToMigrate,
 	allowIntegrationApply = false,
 	onIntegrationsApplied,
 }: ServerInfoProps) {
@@ -763,8 +771,26 @@ export function ServerInfo({
 				/>
 			)}
 
-			{herdrLeftovers && herdrLeftovers.length > 0 && (
-				<HerdrCleanupNotice steps={herdrLeftovers} />
+			{herdrToMigrate && herdrToMigrate.workspaces.length > 0 ? (
+				// The cleanup stops herdr, so it waits until nothing is left to move.
+				<HerdrNotice
+					testId="herdr-migrate-notice"
+					title={t("dashboard.herdrMigrateTitle")}
+					items={herdrToMigrate.workspaces}
+					why={t("dashboard.herdrMigrateWhy")}
+					command={`${herdrToMigrate.stopCommand}; ${IDENTITY.binaryName} migrate-rex --apply`}
+				/>
+			) : (
+				herdrLeftovers &&
+				herdrLeftovers.length > 0 && (
+					<HerdrNotice
+						testId="herdr-cleanup-notice"
+						title={t("dashboard.herdrCleanupTitle")}
+						items={herdrLeftovers}
+						why={t("dashboard.herdrCleanupWhy")}
+						command={`${IDENTITY.binaryName} cleanup-herdr --apply`}
+					/>
+				)
 			)}
 
 			{rexVersion && (rexVersion.updateAvailable || rexVersion.restartNeeded) && (

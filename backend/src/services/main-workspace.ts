@@ -73,11 +73,13 @@ export function findMainWorkspace<T extends MainCandidate>(
 
 export interface MainWorkspaceDeps {
   listWorkspaces(): Promise<MainCandidate[]>;
-  createWorkspace(label: string, cwd: string): Promise<{ workspaceId: string; rootPaneId?: string }>;
+  createWorkspace(label: string, cwd: string): Promise<{ workspaceId: string; rootPaneRef?: string }>;
   startClaude(blockId: string, args: string[]): Promise<void>;
   moveToTop(workspaceId: string): Promise<void>;
   hasConversation(folder: string): Promise<boolean>;
   invalidate(): void;
+  /** Migration: delete with commands/herdr-paths.ts. */
+  herdrStillRuns(): Promise<boolean>;
 }
 
 export const MAIN_WORKSPACE_LABEL = 'main';
@@ -109,15 +111,19 @@ export async function ensureMainWorkspaceWith(
   hintId: string | undefined,
   deps: MainWorkspaceDeps,
   opts: { startIfIdle: boolean },
-): Promise<EnsureResult> {
+): Promise<EnsureResult | null> {
   const workspaces = await deps.listWorkspaces();
   const found = findMainWorkspace(workspaces, folder, hintId);
 
   if (!found) {
-    const { workspaceId, rootPaneId } = await deps.createWorkspace(MAIN_WORKSPACE_LABEL, folder);
+    // herdr may still hold the main, with Claude open on the conversation a
+    // new one would --continue: two processes on one transcript. It comes
+    // across with `hrdle migrate-rex`, which waits for herdr to stop.
+    if (await deps.herdrStillRuns()) return null;
+    const { workspaceId, rootPaneRef } = await deps.createWorkspace(MAIN_WORKSPACE_LABEL, folder);
     deps.invalidate();
     await deps.moveToTop(workspaceId);
-    if (rootPaneId) await deps.startClaude(rootPaneId, await claudeArgsFor(folder, deps));
+    if (rootPaneRef) await deps.startClaude(rootPaneRef, await claudeArgsFor(folder, deps));
     return { workspaceId, created: true };
   }
 
@@ -184,7 +190,7 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
     },
     createWorkspace: async (label, cwd) => {
       const { sessionId, rootPaneId } = await backend.createSession(label, cwd);
-      return { workspaceId: sessionId, rootPaneId };
+      return { workspaceId: sessionId, rootPaneRef: rootPaneId ? backend.paneRefIn(sessionId, rootPaneId) : undefined };
     },
     startClaude,
     async moveToTop(workspaceId) {
@@ -192,6 +198,7 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
     },
     hasConversation: hasClaudeConversation,
     invalidate: () => backend.invalidate(),
+    herdrStillRuns: async () => (await import('../commands/herdr-paths')).herdrIsRunning(),
   };
 }
 
@@ -226,6 +233,7 @@ export function ensureMain(opts: { startIfIdle: boolean; prepareFolder: boolean 
     if (!folder) throw new Error(`main folder is not usable: ${settings.folder}`);
     if (opts.prepareFolder) await prepareMainFolder(folder);
     const result = await ensureMainWorkspaceWith(folder, settings.workspaceId, await defaultDeps(), opts);
+    if (!result) return null;
     if (result.workspaceId !== settings.workspaceId) {
       await updateMainSettings((s) => ({ ...s, workspaceId: result.workspaceId }));
     }

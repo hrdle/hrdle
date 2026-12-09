@@ -138,10 +138,10 @@ class RexPaneStream implements PaneStream {
     this.handlers.onExit();
   }
 
-  input(data: Buffer): void {
-    if (this.exited) return;
+  async input(data: Buffer): Promise<void> {
+    if (this.exited) throw new Error(`pane ${this.ref} stream has closed`);
     const { sessionId, blockId } = this.ids;
-    rexClient.blockCall(sessionId, blockId, 'write', { data: data.toString('utf8') }).catch(() => undefined);
+    await rexClient.blockCall(sessionId, blockId, 'write', { data: data.toString('utf8') });
   }
 
   resize(cols: number, rows: number): void {
@@ -191,6 +191,8 @@ export function parseScreen(
     cursor: { x, y, visible: dectcem ? dectcem.set : true },
     altScreen: modes?.screen === 'alternate',
     bracketedPaste: paste?.set ?? false,
+    rows,
+    historyRows: rows > 0 ? Math.max(0, lines.length - rows) : 0,
   };
 }
 
@@ -216,7 +218,9 @@ export const rexTransport: ControlTransport = {
     return (await rexTransport.listWorkspaces()).find((w) => w.workspace_id === workspaceId) ?? null;
   },
   async listPanes(workspaceId?: string): Promise<TransportPane[]> {
-    if (workspaceId) return panesOf(workspaceId).catch(() => []);
+    // A failed read must reach the caller: an empty list reads as every pane
+    // closed, and the session would be torn down over one slow answer.
+    if (workspaceId) return panesOf(workspaceId);
     return (await Promise.all((await sessions()).map((s) => panesOf(s.session_id).catch(() => [])))).flat();
   },
   async getPane(ref: string): Promise<TransportPane | null> {

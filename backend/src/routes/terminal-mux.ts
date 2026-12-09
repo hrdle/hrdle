@@ -211,6 +211,28 @@ export function muxClose(ws: ServerWebSocket<MuxData>, code: number, reason: str
   ws.data.conversationWatchers.clear();
 }
 
+/**
+ * Bumped by every subscribe and unsubscribe. A subscribe awaits before it
+ * records itself, and an unsubscribe (or a second subscribe) arriving in that
+ * gap would otherwise find nothing to undo and leave this one behind.
+ */
+const subscribeGenerations = new WeakMap<ServerWebSocket<MuxData>, Map<string, number>>();
+
+function bumpSubscribeGeneration(ws: ServerWebSocket<MuxData>, sessionId: string): number {
+  let byWs = subscribeGenerations.get(ws);
+  if (!byWs) {
+    byWs = new Map();
+    subscribeGenerations.set(ws, byWs);
+  }
+  const next = (byWs.get(sessionId) ?? 0) + 1;
+  byWs.set(sessionId, next);
+  return next;
+}
+
+function isCurrentSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, generation: number): boolean {
+  return subscribeGenerations.get(ws)?.get(sessionId) === generation;
+}
+
 async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) {
   console.log(`[mux] subscribe: ${sessionId} (current subs: ${ws.data.subscriptions.size})`);
   // Already subscribed — reset state so the next resize re-emits initial viewports.
@@ -235,7 +257,11 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     return;
   }
 
-  const exists = await backend.sessionExists(sessionId);
+  const generation = bumpSubscribeGeneration(ws, sessionId);
+  const exists = await backend.sessionExists(sessionId).catch((err: unknown) => {
+    console.warn(`[mux] could not look up ${sessionId}:`, err);
+    return false;
+  });
   if (!exists) {
     ws.send(JSON.stringify({ type: 'error', message: 'Session not found', sessionId }));
     return;
@@ -296,8 +322,8 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     // has already run at that point and didn't see this subscription, so the
     // listeners and addClient() would leak (the grace period would never
     // start and the pane control-stream subprocess would live forever).
-    if (!activeMuxConnections.has(ws)) {
-      console.log(`[mux] client disconnected during subscribe to ${sessionId}; rolling back`);
+    if (!activeMuxConnections.has(ws) || !isCurrentSubscribe(ws, sessionId, generation)) {
+      console.log(`[mux] client left or moved on during subscribe to ${sessionId}; rolling back`);
       for (const fn of cleanupFns) {
         try { fn(); } catch { /* ignore */ }
       }
@@ -359,6 +385,7 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
 
 function handleUnsubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) {
   console.log(`[mux] unsubscribe: ${sessionId} (current subs: ${ws.data.subscriptions.size})`);
+  bumpSubscribeGeneration(ws, sessionId);
   const sub = ws.data.subscriptions.get(sessionId);
   if (sub) {
     cleanupSubscription(ws, sessionId, sub);

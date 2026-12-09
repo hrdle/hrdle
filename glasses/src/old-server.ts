@@ -37,14 +37,23 @@ let checked: { base: string; old: Promise<boolean> } | null = null
 
 /** Whether the server at `base` still speaks of panes and tabs, asked once
  *  per address. Its `/health` carries no `api` generation; an answer that
- *  cannot be read counts as new, because the new paths are the ones that stay. */
+ *  cannot be read counts as new, because the new paths are the ones that stay,
+ *  but it is not kept: the phone waking with the tailnet still down would
+ *  otherwise fix the answer for the life of the app. */
 export function isOldServer(base: string): Promise<boolean> {
   if (checked?.base !== base) {
-    const old = fetch(`${base}/health`)
-      .then((res) => (res.ok ? (res.json() as Promise<{ status?: string; api?: number }>) : {}))
-      .then((h: { status?: string; api?: number }) => h.status === 'ok' && h.api === undefined)
-      .catch(() => false)
-    checked = { base, old }
+    const entry: { base: string; old: Promise<boolean> } = { base, old: Promise.resolve(false) }
+    entry.old = fetch(`${base}/health`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`health ${res.status}`)
+        return res.json() as Promise<{ status?: string; api?: number }>
+      })
+      .then((h) => h.status === 'ok' && h.api === undefined)
+      .catch(() => {
+        if (checked === entry) checked = null
+        return false
+      })
+    checked = entry
   }
   return checked.old
 }
