@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.294] - 2026-12-08
+
+### Changed
+- Another machine's main no longer appears in the workspace list. Only this
+  machine's main is listed; a peer's main still opens from its notifications.
+  A peer's spaces, reached from its main's chat, are not reachable from the
+  list for now.
+
+## [0.3.293] - 2026-12-08
+
+### Fixed
+- The usage line on the G2 widget's small card sits on its last row. The card
+  left an empty row under it, because its rows were estimated short; they are
+  now measured with the glasses' own font, and the main's reply fills the rest.
+
+## [0.3.292] - 2026-12-08
+
+### Added
+- The G2 dashboard widget's small card ends with Claude's usage, the 5-hour
+  and weekly windows, when they can be read. The main's reply above it gives
+  up one line for it.
+
 ## [0.3.291] - 2026-12-06
 
 ### Added

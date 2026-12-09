@@ -35,6 +35,32 @@ Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdl
 - **Several machines, one list** — servers on your tailnet are discovered and merged: sessions, history and usage together.
 - **Files, history, usage** — fix a file the agent touched, search and resume past sessions, and see your usage against its limits.
 
+## Hrdle and Even Terminal
+
+Even Realities have their own bridge from the G2 to a coding agent,
+[Even Terminal](https://www.npmjs.com/package/@evenrealities/even-terminal)
+(`npm install -g @evenrealities/even-terminal`, Node 22.19+). It runs on your computer,
+pairs with the Even app by QR code, and runs the agent itself: Claude through the Agent
+SDK, picking a saved session from its list, or in a terminal started with
+`even-terminal claude`. Away from home it is reached over Tailscale or a public tunnel.
+
+Where Hrdle is different:
+
+- **The session you already have running.** Hrdle drives the herdr workspace itself, so
+  the desk, the phone and the glasses are on one live process. Picking up a session that
+  is still running in another terminal from its saved transcript puts a second process on
+  the same conversation.
+- **Many sessions at once.** One list of who is waiting on you, on the phone and in a
+  widget on the G2's dashboard, across several machines.
+- **Even AI as a way in.** Even AI's custom agent is answered by your main workspace.
+- **Inside your tailnet.** The phone and the glasses reach your server over Tailscale, with
+  no public tunnel, and speech is transcribed through your server with your own Groq key.
+
+Where Even Terminal is simpler: it is one install from the people who make the glasses,
+needs neither herdr nor Tailscale, and runs agents Hrdle does not (Cursor, OpenClaw,
+Antigravity). Hrdle needs both, and its
+glasses app reaches you through EVEN Hub's store review, so a fix there can take days.
+
 ## Install
 
 Needs [Tailscale](https://tailscale.com/) (run `sudo tailscale set --operator=$USER` once),

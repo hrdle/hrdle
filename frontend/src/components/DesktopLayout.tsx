@@ -36,7 +36,7 @@ import {
 	DEFAULT_FONT_SIZE,
 	matchDesktopShortcut,
 } from "../utils/desktop-shortcuts";
-import { sessionTitle } from "../utils/main-session";
+import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 
 const DESKTOP_STATE_KEY = storageKey("desktop-state");
@@ -1071,7 +1071,8 @@ export function DesktopLayout({
 					void nukeClientCache();
 					return;
 				case "switch-session": {
-					const session = sessions[shortcut.index];
+					// Numbered as the list shows them, which leaves out a peer's main.
+					const session = sessions.filter((s) => !isPeerMain(s))[shortcut.index];
 					if (!session) return;
 					setDesktopState((prev) => ({
 						...prev,

@@ -46,3 +46,12 @@ export function mainTally(
 	}
 	return { waiting, working };
 }
+
+/**
+ * A peer's main. Each machine's main reports on that machine, so the list
+ * shows this machine's only: a second "Main" from another server is one the
+ * person did not open this page to talk to.
+ */
+export function isPeerMain(session: Pick<ExtendedSessionResponse, "main" | "peerId">): boolean {
+	return !!session.main && !!session.peerId && session.peerId !== LOCAL_PEER_ID;
+}

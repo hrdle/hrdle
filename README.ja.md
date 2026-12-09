@@ -38,6 +38,32 @@ Hrdle は Claude Code、Codex、Grok、Kimi、OpenCode、pi、Hermes を手元�
 - **複数マシンを一つの一覧に** — tailnet 上のサーバを自動で見つけ、セッション・履歴・使用量をまとめて表示します。
 - **ファイル・履歴・使用量** — エージェントが触ったファイルをその場で直し、過去の会話を検索・再開し、使用量を上限と並べて見られます。
 
+## Even Terminal との違い
+
+Even Realities 自身も、G2 からコーディングエージェントにつなぐ
+[Even Terminal](https://www.npmjs.com/package/@evenrealities/even-terminal)
+（`npm install -g @evenrealities/even-terminal`、Node 22.19 以上）を出しています。PC で
+動かして Even アプリと QR コードでペアリングし、エージェントは Even Terminal 自身が
+動かします。Claude なら Agent SDK で保存済みセッションを一覧から選んで続けるか、
+`even-terminal claude` で起動した端末を使います。外からは Tailscale か公開トンネル
+経由でつなぎます。
+
+Hrdle が違うところ:
+
+- **いま動いているセッションそのもの。** Hrdle は herdr のワークスペースを直接操作する
+  ので、机・スマホ・グラスが同じ一つのプロセスを見ています。別の端末で動いている
+  セッションを保存済みの記録から再開すると、同じ会話に二つ目のプロセスが立ちます。
+- **複数セッションを一度に。** 「あなた待ち」の一覧を、スマホでも G2 ダッシュボードの
+  ウィジェットでも、複数マシンまとめて見られます。
+- **Even AI からも。** Even AI のカスタムエージェントに、メインのワークスペースが答えます。
+- **tailnet の中で完結。** スマホとグラスは Tailscale 越しに自分のサーバへつながり、
+  公開トンネルは使いません。音声認識も自分のサーバから、自分の Groq キーで行います。
+
+Even Terminal のほうが手軽なところ: グラスのメーカー製でインストールは一つ、herdr も
+Tailscale も要らず、Hrdle が対応していないエージェント（Cursor、OpenClaw、
+Antigravity）も動かせます。Hrdle は両方が必要で、グラスアプリは
+EVEN Hub のストア審査を通るため、修正が届くまで数日かかることがあります。
+
 ## インストール
 
 [Tailscale](https://tailscale.com/)（一度だけ `sudo tailscale set --operator=$USER`）と、

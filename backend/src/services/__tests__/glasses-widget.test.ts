@@ -1,7 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { ExtendedSessionResponse } from '../../../../shared/types';
 import type { UsageLimits } from '../anthropic-usage';
+import { splitLines } from '../../../../glasses/src/metrics';
 import { composeGlassesWidget, displayName, fit } from '../glasses-widget';
+
+/** The card as the panel lays it out: a 320px container, ten 28px rows. */
+const cardRows = (card: string) => splitLines(card, 320);
 
 const label = (key: string, params?: Record<string, string | number>) =>
   params ? `${key}(${Object.values(params).join(',')})` : key;
@@ -115,12 +119,43 @@ describe('the card', () => {
     expect(busy.split('\n')[4]).toBe('');
     const replyOf = (card: string) => card.split('\n').at(-1) ?? '';
     expect(replyOf(idle).length).toBeGreaterThan(replyOf(busy).length);
-    // The head line wraps (37 units on a 30-unit line) and one empty line
-    // follows it, leaving 7 lines: 210 units, the heading inline at the front
-    // and the ellipsis at the end.
+    // Measured, not estimated: the head takes the one row it draws in, so the
+    // reply fills every row below the empty one and ends in the ellipsis.
     expect(idle.split('\n')[1]).toBe('');
     expect(replyOf(idle).startsWith('widget.main あ')).toBe(true);
-    expect(replyOf(idle)).toHaveLength('widget.main '.length + (210 - 2 - 12) / 2 + 1);
+    expect(replyOf(idle).endsWith('…')).toBe(true);
+    expect(cardRows(idle)).toHaveLength(10);
+    expect(cardRows(busy)).toHaveLength(10);
+  });
+
+  test('ends with the usage windows on the last row, taking that row from the reply', () => {
+    const main = ws('m', 'main', { main: true, mainReply: { text: 'あ'.repeat(200) } });
+    const without = cardRows(composeGlassesWidget([main], null, label).card);
+    const rows = cardRows(composeGlassesWidget([main], usage, label).card);
+    expect(rows).toHaveLength(10);
+    expect(rows.at(-1)).toBe('widget.usage(42,18)');
+    expect(rows.at(-2)?.endsWith('…')).toBe(true);
+    expect(rows.slice(0, -2)).toEqual(without.slice(0, -2));
+  });
+
+  test('a short reply leaves the usage line on the last row all the same', () => {
+    const card = composeGlassesWidget([ws('m', 'main', { main: true, mainReply: { text: 'OK' } })], usage, label).card;
+    const rows = cardRows(card);
+    expect(rows).toHaveLength(10);
+    expect(rows).toContain('widget.main OK');
+    expect(rows.at(-1)).toBe('widget.usage(42,18)');
+  });
+
+  test('without usage there is no usage line', () => {
+    const card = composeGlassesWidget([ws('m', 'main', { main: true })], null, label).card;
+    expect(card.split('\n').at(-1)).toBe('widget.mainNone');
+  });
+
+  test('the byte cap cuts the reply, not the usage line', () => {
+    const card = composeGlassesWidget([ws('m', 'main', { main: true, mainReply: { text: '漢'.repeat(400) } })], usage, label).card;
+    expect(card.split('\n').at(-1)).toBe('widget.usage(42,18)');
+    expect(cardRows(card)).toHaveLength(10);
+    expect(new TextEncoder().encode(card).length).toBeLessThanOrEqual(512);
   });
 
   test('stays inside the refreshed-text byte cap', () => {
