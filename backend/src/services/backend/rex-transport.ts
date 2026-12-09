@@ -191,6 +191,8 @@ export function parseScreen(
     cursor: { x, y, visible: dectcem ? dectcem.set : true },
     altScreen: modes?.screen === 'alternate',
     bracketedPaste: paste?.set ?? false,
+    rows,
+    historyRows: rows > 0 ? Math.max(0, lines.length - rows) : 0,
   };
 }
 

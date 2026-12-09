@@ -48,4 +48,9 @@ describe('parseScreen', () => {
     expect(s.text).toBe('a\nb');
     expect(s.cursor).toEqual({ x: 0, y: 0, visible: true });
   });
+  test('counts the history above the screen from the same read', () => {
+    const s = parseScreen('h1\r\nh2\r\nrow1\r\nrow2\x1b[2;1H', 2, modes(true));
+    expect(s.rows).toBe(2);
+    expect(s.historyRows).toBe(2);
+  });
 });

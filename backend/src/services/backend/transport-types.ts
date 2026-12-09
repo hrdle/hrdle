@@ -89,6 +89,9 @@ export interface TransportScreen {
   cursor: { x: number; y: number; visible: boolean };
   altScreen: boolean;
   bracketedPaste: boolean;
+  /** The terminal's own row count, and the rows of history above them. */
+  rows: number;
+  historyRows: number;
 }
 
 /** One pane's live stream: output to its handlers, input and size back. */

@@ -1259,48 +1259,44 @@ export async function captureViewport(
     return null;
   }
 
-  const pane = await transport.getPane(ref);
-  if (!pane) return null;
-
-  const rows = size?.rows ?? pane.scroll?.viewport_rows ?? 0;
+  // The scrollback's length comes from the same read as the rows: Rex has no
+  // call that counts it, and every other way reads the whole of it again.
+  let rows = size?.rows ?? 0;
   const cols = size?.cols ?? 80;
+  let history = 0;
+  let clampedOffset = 0;
+  let lines: string[] = [];
+  let screen: TransportScreen | null = null;
+  const cap = () => Math.max(0, Math.min(history, READ_CAP - rows));
+  if (offset > 0 && rows > 0) {
+    const text = await transport.read(ref, 'recent');
+    if (text === null) return null;
+    const all = text.split('\n');
+    history = Math.max(0, all.length - rows);
+    clampedOffset = Math.max(0, Math.min(offset, cap()));
+    const end = Math.max(0, all.length - clampedOffset);
+    lines = all.slice(Math.max(0, end - rows), end);
+  }
+  if (clampedOffset === 0) {
+    screen = await transport.readScreen(ref);
+    if (screen === null) return null;
+    if (rows <= 0) rows = screen.rows;
+    history = screen.historyRows;
+    lines = screen.text.split('\n').slice(0, rows);
+  }
   if (rows <= 0 || cols <= 0) return null;
 
   // Revoke a guessed alt-screen state if host scrollback has grown since the
   // guess: alt screens never append host history, so growth proves the pane
   // is on the normal screen (e.g. inline-mode Claude misdetected at attach).
   const runtimeCheck = cs.getRuntimeState(blockId);
-  if (
-    runtimeCheck?.altGuessed &&
-    (pane.scroll?.max_offset_from_bottom ?? 0) > (runtimeCheck.altGuessBaseline ?? 0)
-  ) {
+  if (runtimeCheck?.altGuessed && history > (runtimeCheck.altGuessBaseline ?? 0)) {
     runtimeCheck.altScreen = false;
     runtimeCheck.altGuessed = false;
   }
 
-  // History the UI is allowed to scroll into: herdr's own metric, clamped to
-  // what pane.read can actually reach (1000-line cap minus the window).
-  const historySize = Math.max(
-    0,
-    Math.min(pane.scroll?.max_offset_from_bottom ?? 0, READ_CAP - rows),
-  );
-  const clampedOffset = Math.max(0, Math.min(offset, historySize));
-
-  let lines: string[];
-  let screen: TransportScreen | null = null;
-  if (clampedOffset === 0) {
-    screen = await transport.readScreen(ref);
-    if (screen === null) return null;
-    lines = screen.text.split('\n').slice(0, rows);
-  } else {
-    const want = Math.min(clampedOffset + rows, READ_CAP);
-    const text = await transport.read(ref, 'recent', want);
-    if (text === null) return null;
-    const all = text.split('\n');
-    const end = Math.max(0, all.length - clampedOffset);
-    const start = Math.max(0, end - rows);
-    lines = all.slice(start, end);
-  }
+  // History the UI is allowed to scroll into, clamped to what a read reaches.
+  const historySize = cap();
 
   while (lines.length < rows) {
     lines.push('');
