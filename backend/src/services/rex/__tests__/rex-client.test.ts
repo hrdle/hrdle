@@ -22,7 +22,7 @@ function fakeRex(answer: Answer = () => ({ payload: {} })) {
   const socket = join(dir, 's.sock');
   const requests: Request[] = [];
   const clients = new Set<ServerWebSocket<unknown>>();
-  const state = { answer, connections: 0 };
+  const state = { answer, connections: 0, welcome: true };
   const server = Bun.serve({
     unix: socket,
     fetch(req, srv) {
@@ -40,6 +40,7 @@ function fakeRex(answer: Answer = () => ({ payload: {} })) {
       message(ws, raw) {
         const msg = JSON.parse(String(raw));
         if (msg.type === 'hello') {
+          if (!state.welcome) return;
           ws.send(JSON.stringify({ type: 'welcome' }));
           return;
         }
@@ -166,6 +167,42 @@ describe('RexClient', () => {
     await until(() => events.some((e) => e.type === 'connection_lost'));
     await client.call('server.version');
     expect(server.connections).toBe(2);
+  });
+
+  test('while someone listens, a dropped connection is reopened with no call made', async () => {
+    const { server, client } = setup();
+    const events: RexEvent[] = [];
+    client.onEvent((ev) => events.push(ev));
+    await client.call('server.version');
+    server.dropAll();
+    await until(() => events.some((e) => e.type === 'connection_restored'), 3000);
+    expect(server.connections).toBe(2);
+  });
+
+  test('a reconnect that fails is tried again', async () => {
+    const { server, client } = setup(undefined, 300);
+    const events: RexEvent[] = [];
+    client.onEvent((ev) => events.push(ev));
+    await client.call('server.version');
+    server.state.welcome = false;
+    server.dropAll();
+    await until(() => server.connections >= 3, 5000);
+    server.state.welcome = true;
+    await until(() => events.some((e) => e.type === 'connection_restored'), 8000);
+  }, 15000);
+
+  test('with nobody listening, a drop is not retried on its own', async () => {
+    const { server, client } = setup();
+    await client.call('server.version');
+    server.dropAll();
+    await new Promise((r) => setTimeout(r, 1300));
+    expect(server.connections).toBe(1);
+  });
+
+  test('a server that never says welcome fails the call instead of holding it', async () => {
+    const { server, client } = setup(undefined, 300);
+    server.state.welcome = false;
+    expect(await client.call('server.version').catch((e: unknown) => e)).toBeInstanceOf(RexCallError);
   });
 
   test('attach joins a session once, and again after a reconnect', async () => {

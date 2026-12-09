@@ -440,6 +440,7 @@ export class RexBackend implements TerminalBackend {
       'block_created',
       'block_closed',
       'connection_lost',
+      'connection_restored',
     ]);
     const blockEvents = new Set(['program_status_changed', 'program_status_removed', 'program_resume_changed', 'process_changed', 'child_exited']);
     const off = this.rex.onEvent((ev) => {

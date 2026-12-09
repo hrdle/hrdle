@@ -64,6 +64,9 @@ export function rexWebSocket(endpoint: string, protocols: string[], socketPath: 
   return new WebSocket(`ws+unix:///rex.sock:${endpoint}`, protocols, { createConnection: () => connect(socketPath) });
 }
 
+const RETRY_MIN_MS = 1_000;
+const RETRY_MAX_MS = 30_000;
+
 type Pending = { method: string; resolve: (v: unknown) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> };
 
 export function unwrapEvent(message: { payload?: { type?: string; payload?: Record<string, unknown> } }): RexEvent | null {
@@ -92,6 +95,9 @@ export class RexClient {
   private pending = new Map<string, Pending>();
   private listeners = new Set<(ev: RexEvent) => void>();
   private attached = new Set<string>();
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  private retryDelay = RETRY_MIN_MS;
+  private everConnected = false;
 
   constructor(
     private readonly socketPath: () => string = rexSocketPath,
@@ -135,7 +141,26 @@ export class RexClient {
   }
 
   close(): void {
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.listeners.clear();
     this.ws?.close();
+  }
+
+  /**
+   * Events only flow while the connection is open, and nothing else reopens
+   * it until some request happens to be made: with no page open, a Rex restart
+   * would silence every notification. So while anyone is listening, a lost
+   * connection is retried on its own, backing off to RETRY_MAX_MS.
+   */
+  private scheduleReconnect(): void {
+    if (this.retryTimer || this.listeners.size === 0) return;
+    const delay = this.retryDelay;
+    this.retryDelay = Math.min(delay * 2, RETRY_MAX_MS);
+    this.retryTimer = setTimeout(() => {
+      this.retryTimer = null;
+      this.connect().catch(() => this.scheduleReconnect());
+    }, delay);
   }
 
   private connect(): Promise<void> {
@@ -145,6 +170,12 @@ export class RexClient {
       let welcomed = false;
       let bootstrapped = false;
       let failed = false;
+      // A server that takes the socket and never says welcome would otherwise
+      // hold `ready`, and every call behind it, forever.
+      const handshake = setTimeout(
+        () => fail(new RexCallError('hello', { code: 'timeout', message: `no welcome in ${this.timeoutMs}ms` })),
+        this.timeoutMs,
+      );
       ws.on('open', () => {
         ws.send(JSON.stringify({ type: 'hello', api_revision: API_REVISION, client: { kind: 'other', name: 'hrdle', version: '1' } }));
       });
@@ -157,6 +188,7 @@ export class RexClient {
         }
         if (msg.type === 'welcome' && !welcomed) {
           welcomed = true;
+          clearTimeout(handshake);
           // Bootstrapping on the raw socket: `call` would wait on `ready`.
           // A bootstrap that fails must take the connection down with it, or
           // the rejected `ready` would answer every later call until restart.
@@ -170,7 +202,11 @@ export class RexClient {
             resolve: () => {
               bootstrapped = true;
               this.ws = ws;
+              this.retryDelay = RETRY_MIN_MS;
               resolve();
+              // Whatever changed while it was down was not seen.
+              if (this.everConnected) this.emit({ type: 'connection_restored', payload: {} });
+              this.everConnected = true;
             },
             reject: (err) => fail(err),
             timer,
@@ -195,6 +231,7 @@ export class RexClient {
       const fail = (err: unknown) => {
         if (failed) return;
         failed = true;
+        clearTimeout(handshake);
         if (this.ws === ws) this.ws = null;
         this.ready = null;
         this.attached.clear();
@@ -204,6 +241,7 @@ export class RexClient {
           this.pending.delete(id);
         }
         ws.close();
+        this.scheduleReconnect();
         if (!bootstrapped) {
           reject(err);
           return;
