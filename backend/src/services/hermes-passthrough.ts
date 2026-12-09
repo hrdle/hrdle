@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { atomicWriteFile, ensureDataDir, getDataDir } from '../utils/storage';
+import { atomicWriteFile, ensureDataDir, getDataDir, rewriteUserFile } from '../utils/storage';
 import { agentCommandPath } from './agent-availability';
 import { hermesHome } from './hermes';
 
@@ -127,7 +127,7 @@ async function setList(bin: string, profile: HermesProfile, list: string[]): Pro
   const after = readPassthrough(readFileSync(profile.configPath, 'utf8'));
   const matches = !!after && after.length === list.length && after.every((name, i) => name === list[i]);
   if (res.ok && matches) return;
-  await atomicWriteFile(profile.configPath, before);
+  await rewriteUserFile(profile.configPath, before);
   const why = res.ok ? 'hermes left config.yaml unreadable or wrong' : (res.err.trim() || res.out.trim()).split('\n')[0] || 'config write failed';
   throw new Error(`${why}; config.yaml was restored`);
 }

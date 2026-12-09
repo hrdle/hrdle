@@ -4,7 +4,7 @@ import path from 'node:path';
 import { IDENTITY } from '../../../../shared/identity';
 import type { AgentIntegrationIssue } from '../../../../shared/types';
 import { agentCommandPath, getAgentAvailability } from '../agent-availability';
-import { atomicWriteFile, getDataDir } from '../../utils/storage';
+import { getDataDir, rewriteUserFile } from '../../utils/storage';
 import { rexClient } from './rex-client';
 
 /**
@@ -291,7 +291,7 @@ export async function installRexIntegrations(targets = rexIntegrationTargets()):
       if (!plan) continue;
       for (const f of plan) {
         await mkdir(path.dirname(f.file), { recursive: true });
-        await atomicWriteFile(f.file, f.content);
+        await rewriteUserFile(f.file, f.content);
         if (f.mode) await chmod(f.file, f.mode);
       }
       await t.after?.();
