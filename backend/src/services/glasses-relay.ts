@@ -17,7 +17,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { extractInlineChoices } from '../../../shared/inline-choices';
-import type { AgentProvider, GlassesRelayItem } from '../../../shared/types';
+import { type AgentProvider, type GlassesRelayItem, PANE_ID_PATTERN } from '../../../shared/types';
 import { clampDisplayWidth } from '../utils/display-width';
 import {
   matchOpenQuestion,
@@ -419,7 +419,7 @@ async function assembleWaitingPayload(
   // The name, not the id: the id is `w5Q`, which tells a wearer
   // nothing about which session is asking.
   const fallback = `Waiting for input: ${ws.name || ws.id}`;
-  if (!ws.instanceId || !/^%[0-9A-Za-z]+$/.test(tmuxPaneId)) return { text: fallback };
+  if (!ws.instanceId || !PANE_ID_PATTERN.test(tmuxPaneId)) return { text: fallback };
   const paneRef = backend.paneRefIn(ws.instanceId, tmuxPaneId);
   const raw = await glassesRelayDeps.readPaneText(paneRef);
   if (!raw) return { text: fallback };

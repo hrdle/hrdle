@@ -806,6 +806,20 @@ describe('trackGlassesRelay refresh while still blocked', () => {
     expect(item.choices).toEqual(['One file per module', 'One file for the lot']);
   });
 
+  test("a Rex block's question carries its choices, not just the fallback line", async () => {
+    const block = 'block:019b0000-0000-7000-8000-000000000001';
+    const sock = new FakeSocket();
+    glassesRelayDeps.readPaneText = async () => QUESTION_PANE;
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: block, agentStatus: 'working' }])];
+    await subscribeGlassesRelay(sock);
+    await trackGlassesRelay();
+    glassesRelayDeps.listWorkspaces = async () => [ws('s1', [{ blockId: block, agentStatus: 'blocked' }])];
+    await trackGlassesRelay();
+    const item = sock.ofType('glasses-relay')[0].item as Record<string, unknown>;
+    expect(item.text).not.toStartWith('Waiting for input');
+    expect((item.choices as string[]).length).toBeGreaterThan(0);
+  });
+
   test('an unchanged pane broadcasts nothing', async () => {
     const { sock } = await blockedOnFirstQuestion();
     await trackGlassesRelay();
