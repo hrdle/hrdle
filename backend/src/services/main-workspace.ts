@@ -73,7 +73,7 @@ export function findMainWorkspace<T extends MainCandidate>(
 
 export interface MainWorkspaceDeps {
   listWorkspaces(): Promise<MainCandidate[]>;
-  createWorkspace(label: string, cwd: string): Promise<{ workspaceId: string; rootPaneId?: string }>;
+  createWorkspace(label: string, cwd: string): Promise<{ workspaceId: string; rootPaneRef?: string }>;
   startClaude(blockId: string, args: string[]): Promise<void>;
   moveToTop(workspaceId: string): Promise<void>;
   hasConversation(folder: string): Promise<boolean>;
@@ -114,10 +114,10 @@ export async function ensureMainWorkspaceWith(
   const found = findMainWorkspace(workspaces, folder, hintId);
 
   if (!found) {
-    const { workspaceId, rootPaneId } = await deps.createWorkspace(MAIN_WORKSPACE_LABEL, folder);
+    const { workspaceId, rootPaneRef } = await deps.createWorkspace(MAIN_WORKSPACE_LABEL, folder);
     deps.invalidate();
     await deps.moveToTop(workspaceId);
-    if (rootPaneId) await deps.startClaude(rootPaneId, await claudeArgsFor(folder, deps));
+    if (rootPaneRef) await deps.startClaude(rootPaneRef, await claudeArgsFor(folder, deps));
     return { workspaceId, created: true };
   }
 
@@ -184,7 +184,7 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
     },
     createWorkspace: async (label, cwd) => {
       const { sessionId, rootPaneId } = await backend.createSession(label, cwd);
-      return { workspaceId: sessionId, rootPaneId };
+      return { workspaceId: sessionId, rootPaneRef: rootPaneId ? backend.paneRefIn(sessionId, rootPaneId) : undefined };
     },
     startClaude,
     async moveToTop(workspaceId) {

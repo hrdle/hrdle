@@ -19,7 +19,7 @@ function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean } 
     listWorkspaces: async () => workspaces,
     createWorkspace: async (label, cwd) => {
       calls.push(`create ${label} ${cwd}`);
-      return { workspaceId: 'wNew', rootPaneId: 'wNew:p1' };
+      return { workspaceId: 'wNew', rootPaneRef: 'wNew:p1' };
     },
     startClaude: async (blockId, args) => {
       calls.push(`start ${blockId} ${args.join(' ')}`.trim());
