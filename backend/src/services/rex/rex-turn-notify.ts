@@ -29,6 +29,9 @@ export function hookBodyFor(
   if (!pane?.agent) return null;
   const base = {
     session_id: pane.agentSessionId,
+    // Which pane it was is known here; without it /api/notify can only guess
+    // from the directory, and two agents in one directory leave it unsure.
+    ...(change.sessionId ? { workspace_id: change.sessionId, block_id: change.blockId } : {}),
     cwd: pane.path,
     agent: pane.agent,
     ...(change.msg ? { turn_summary: change.msg } : {}),
@@ -51,7 +54,9 @@ const SETTLE_MS = 1000;
 
 export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, settleMs = SETTLE_MS): () => void {
   const last = new Map<string, string | undefined>();
-  const pending = new Map<string, { change: StatusChange; timer: ReturnType<typeof setTimeout> }>();
+  // `raw` is the state as reported, before OpenCode's `idle` is read as `done`:
+  // a second `idle` is the same report again, not a change that cancels it.
+  const pending = new Map<string, { change: StatusChange; raw?: string; timer: ReturnType<typeof setTimeout> }>();
   const deliver = async (change: StatusChange) => {
     rexBackend.invalidate();
     const sessions = await rexBackend.listSessions();
@@ -63,9 +68,10 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
     const change = statusChangeOf(ev);
     if (!change) return;
     const previous = last.get(change.blockId);
-    last.set(change.blockId, change.state);
+    const raw = change.state;
+    last.set(change.blockId, raw);
     const held = pending.get(change.blockId);
-    if (held && held.change.state !== change.state) {
+    if (held && held.raw !== raw) {
       clearTimeout(held.timer);
       pending.delete(change.blockId);
     }
@@ -80,6 +86,6 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
       pending.delete(change.blockId);
       deliver(merged).catch((err: unknown) => console.warn('[rex] turn notify failed:', err));
     }, settleMs);
-    pending.set(change.blockId, { change: merged, timer });
+    pending.set(change.blockId, { change: merged, raw, timer });
   });
 }
