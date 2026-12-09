@@ -225,6 +225,8 @@ export class ControlSession {
   private controllers = new Map<string, PaneStream>();
   // live cursor / alt-screen state per tmux pane id, fed by frame scanning
   private runtimeStates = new Map<string, PaneRuntimeState>();
+  /** Streams that closed before a single frame, and when to try again. */
+  private streamFailures = new Map<string, { count: number; retryAt: number }>();
   private unsubscribeEvents: (() => void) | null = null;
 
   private globalOutputListeners = new Set<(blockId: string, data: Buffer) => void>();
@@ -383,6 +385,10 @@ export class ControlSession {
   // ==========================================================================
 
   private startController(paneRef: string, size: { cols: number; rows: number } | null): void {
+    // A pane whose stream cannot open (a block that is not a terminal, a
+    // refused data connection) would otherwise be reopened on every reconcile.
+    const failed = this.streamFailures.get(paneRef);
+    if (failed && Date.now() < failed.retryAt) return;
     if (this.destroyed || this.controllers.get(paneRef)?.isAlive) return;
     const tmuxId = transport.paneIdOf(paneRef);
     if (!tmuxId) return;
@@ -402,9 +408,15 @@ export class ControlSession {
     }
 
     let controller: PaneStream;
+    let framed = false;
+    const openedAt = Date.now();
     try {
       controller = transport.openStream(paneRef, size, {
         onFrame: (bytes, meta) => {
+          if (!framed) {
+            framed = true;
+            this.streamFailures.delete(paneRef);
+          }
           scanFrameForState(state, bytes);
           // Frame metadata carries the renderer's actual geometry — keep
           // paneSizes truthful even for panes we never explicitly resized.
@@ -421,10 +433,20 @@ export class ControlSession {
             this.controllers.delete(paneRef);
           }
           if (this.destroyed) return;
-          // The control client can die without the pane being gone (herdr
-          // restart, takeover by another client). Reconcile decides whether
-          // the pane still exists and layout-applies a fresh controller.
-          setTimeout(() => void this.reconcilePanes(), 500);
+          let delay = 500;
+          // An idle pane sends no frames, so a stream that stayed up a while
+          // counts as having worked.
+          if (framed || Date.now() - openedAt > 10_000) {
+            this.streamFailures.delete(paneRef);
+          } else {
+            const count = (this.streamFailures.get(paneRef)?.count ?? 0) + 1;
+            delay = Math.min(1000 * 2 ** (count - 1), 60_000);
+            this.streamFailures.set(paneRef, { count, retryAt: Date.now() + delay });
+          }
+          // The stream can close without the pane being gone (a Rex restart,
+          // another client taking the block). Reconcile decides whether the
+          // pane still exists and starts a fresh controller.
+          setTimeout(() => void this.reconcilePanes(), delay);
         },
       });
     } catch (err) {
@@ -469,7 +491,16 @@ export class ControlSession {
     return this.runtimeStates.get(blockId);
   }
 
-  private async reconcilePanes(): Promise<void> {
+  private reconciling: Promise<void> = Promise.resolve();
+
+  /** One at a time: a slower, older read finishing last would undo a newer one. */
+  private reconcilePanes(): Promise<void> {
+    const run = this.reconciling.then(() => this.reconcileOnce());
+    this.reconciling = run.catch(() => undefined);
+    return run;
+  }
+
+  private async reconcileOnce(): Promise<void> {
     if (this.destroyed || !this.workspaceId) return;
     let allPanes: Awaited<ReturnType<typeof transport.listPanes>>;
     try {
@@ -496,7 +527,7 @@ export class ControlSession {
     // authoritatively (it updates the instant a tab is focused), so a tab.*
     // event that brought us here re-points the session at the new tab's
     // geometry rather than merging tabs into one flat tree.
-    const ws = await transport.getWorkspace(this.workspaceId);
+    const ws = await transport.getWorkspace(this.workspaceId).catch(() => null);
     const activeTab = ws?.active_tab_id ?? this.activeWindowId;
     if (activeTab && activeTab !== this.activeWindowId && allPanes.some((p) => p.tab_id === activeTab)) {
       await this.switchActiveTab(activeTab, allPanes);
@@ -748,7 +779,7 @@ export class ControlSession {
       // like `hrdle send` must not get a success response for lost input.
       throw new Error(`pane ${blockId} has no active control stream`);
     }
-    controller.input(data);
+    await controller.input(data);
   }
 
   async splitPane(blockId: string, direction: 'h' | 'v'): Promise<void> {

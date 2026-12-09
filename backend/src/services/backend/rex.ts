@@ -140,6 +140,7 @@ export class RexBackend implements TerminalBackend {
   readonly kind = 'rex' as const;
   private cache: { at: number; data: SessionInfo[] } | null = null;
   private inflight: Promise<SessionInfo[]> | null = null;
+  private generation = 0;
 
   constructor(private readonly rex: RexClient = rexClient) {}
 
@@ -230,19 +231,25 @@ export class RexBackend implements TerminalBackend {
   listSessions(): Promise<SessionInfo[]> {
     if (this.cache && Date.now() - this.cache.at < LIST_TTL_MS) return Promise.resolve(this.cache.data);
     if (this.inflight) return this.inflight;
-    this.inflight = this.buildList()
+    // A build begun before a change describes the world before it: it still
+    // answers its own callers, but neither caches nor serves anyone after.
+    const generation = this.generation;
+    const build: Promise<SessionInfo[]> = this.buildList()
       .then((data) => {
-        this.cache = { at: Date.now(), data };
+        if (generation === this.generation) this.cache = { at: Date.now(), data };
         return data;
       })
       .finally(() => {
-        this.inflight = null;
+        if (this.inflight === build) this.inflight = null;
       });
-    return this.inflight;
+    this.inflight = build;
+    return build;
   }
 
   invalidate() {
     this.cache = null;
+    this.inflight = null;
+    this.generation++;
   }
 
   private async describePane(rexSessionId: string, blockId: string, focused: boolean, windowId: string): Promise<SessionPane> {
@@ -270,9 +277,12 @@ export class RexBackend implements TerminalBackend {
 
   private async buildList(): Promise<SessionInfo[]> {
     const { sessions = [] } = await this.rex.call<{ sessions?: Array<{ session_id: string; label: string }> }>('session.list');
-    return Promise.all(
-      sessions.map(async (s): Promise<SessionInfo> => {
-        const view = await this.rex.call<SessionView>('session.view', { session_id: s.session_id });
+    const listed = await Promise.all(
+      sessions.map(async (s): Promise<SessionInfo | null> => {
+        // A session closed between the list and its view must not fail the
+        // whole list; it is left out, as it will be from the next one.
+        const view = await this.rex.call<SessionView>('session.view', { session_id: s.session_id }).catch(() => null);
+        if (!view) return null;
         const windows = view.windows ?? [];
         const activeWindow = windows.find((w) => w.window_id === view.active_window_id) ?? windows[0];
         const blocks = (
@@ -310,6 +320,7 @@ export class RexBackend implements TerminalBackend {
         };
       }),
     );
+    return listed.filter((s): s is SessionInfo => s !== null);
   }
 
   async sessionExists(sessionId: string) {

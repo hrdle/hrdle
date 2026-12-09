@@ -94,7 +94,8 @@ export interface TransportScreen {
 /** One pane's live stream: output to its handlers, input and size back. */
 export interface PaneStream {
   readonly ref: string;
-  input(data: Buffer): void;
+  /** Settles once the bytes are written; rejects when they were not. */
+  input(data: Buffer): Promise<void>;
   resize(cols: number, rows: number): void;
   readonly isAlive: boolean;
   kill(): void;
