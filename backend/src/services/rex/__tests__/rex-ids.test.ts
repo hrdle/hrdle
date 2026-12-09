@@ -32,6 +32,8 @@ describe('rex ids', () => {
       sessionIdInCommand(['pi', '--session', '/h/.pi/agent/sessions/x/2026_0a1b2c3d-0000-4000-8000-000000000000.jsonl']),
     ).toBe('0a1b2c3d-0000-4000-8000-000000000000');
     expect(sessionIdInCommand(['grok'])).toBeNull();
+    expect(sessionIdInCommand(['codex', '--no-daemon', '-s', 'workspace-write', 'resume', 'r3'])).toBe('r3');
+    expect(sessionIdInCommand(['opencode', '-s', 'ses_1'])).toBe('ses_1');
   });
 
   test('Claude\'s id comes from the file it keeps per process', () => {

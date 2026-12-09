@@ -61,8 +61,10 @@ const SESSION_FLAGS = new Set(['--resume', '-r', '--session', '-s', 'resume']);
  * `pi --session <dir>/<time>_<id>.jsonl`. Null when the command names none.
  */
 export function sessionIdInCommand(command: string[]): string | null {
+  // Codex's -s is --sandbox, and its value would read as a session id.
+  const codex = path.basename(command[0] ?? '') === 'codex';
   for (let i = 0; i < command.length - 1; i++) {
-    if (!SESSION_FLAGS.has(command[i])) continue;
+    if (!SESSION_FLAGS.has(command[i]) || (codex && command[i] === '-s')) continue;
     let value = command[i + 1];
     if (!value || value.startsWith('-')) continue;
     if (value.includes('/')) {
