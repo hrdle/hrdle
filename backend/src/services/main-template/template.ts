@@ -9,8 +9,9 @@
  * in the data directory, and the copy bundled into the binary, which is what a
  * machine that cannot reach GitHub keeps using. A tag is taken only when its
  * `runtime` is the one this server speaks: the runtime is the contract with a
- * space's code, and a template written for another one would make spaces this
- * server cannot run.
+ * space's code and with the terminal the rules name (1 herdr, 2 Rex), and a
+ * template written for another one would make spaces this server cannot run
+ * or send the main to commands that are not there.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -20,7 +21,7 @@ import { atomicWriteFile, ensureDataDir, getDataDir } from '../../utils/storage'
 import { BUNDLED_FILES } from './bundled';
 
 /** The space contract this server implements. Raise it with the template's when the contract changes. */
-export const TEMPLATE_RUNTIME = 1;
+export const TEMPLATE_RUNTIME = 2;
 
 export interface TemplateEntry {
   from: string;
