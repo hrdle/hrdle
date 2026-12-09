@@ -3,21 +3,17 @@ import { ListedHistoryProvider } from './agent-history-listing';
 import { OpenCodeSessionStore, type OpenCodeSessionInfo } from './opencode';
 
 /**
- * A part, discriminated by `type`. A tool part is `{ tool, callID, state:
- * { output, error: string } }` in 1.x and `{ name, id, state: { content:
- * [{ type: 'text', text }], error: { message } } }` in 2.x.
+ * A part, discriminated by `type`. A tool part is `{ name, id, state: {
+ * content: [{ type: 'text', text }], error: { message } } }`.
  */
 interface OpenCodePart {
   type?: unknown;
   text?: unknown;
-  tool?: unknown;
-  callID?: unknown;
   name?: unknown;
   id?: unknown;
   state?: {
     status?: unknown;
     input?: unknown;
-    output?: unknown;
     content?: unknown;
     error?: unknown;
     title?: unknown;
@@ -34,7 +30,6 @@ function errorMessageOf(error: unknown): string | undefined {
 }
 
 function outputOf(state: OpenCodePart['state']): string | undefined {
-  if (typeof state?.output === 'string') return state.output || undefined;
   if (!Array.isArray(state?.content)) return undefined;
   const text = state.content
     .map((item) => (item && typeof item === 'object' && (item as { type?: unknown }).type === 'text'
@@ -47,9 +42,9 @@ function outputOf(state: OpenCodePart['state']): string | undefined {
 
 /**
  * The result half of a `tool` part. A failed call carries its message in
- * `state.error` and has **no** `output` — OpenCode asks permission before most
+ * `state.error` and has **no** `content` — OpenCode asks permission before most
  * tools, so "the user rejected permission" is an everyday path, not an edge
- * case. Reading only `output` would render a rejected call identically to one
+ * case. Reading only `content` would render a rejected call identically to one
  * still running, and `ToolCard` has a red, auto-expanded treatment for
  * `isError` that would never be reached.
  */
@@ -120,8 +115,8 @@ export function parseOpenCodeMessages(messages: Array<{ id?: string; role: strin
 
       if (part.type !== 'tool') continue;
 
-      const id = typeof part.callID === 'string' ? part.callID : typeof part.id === 'string' ? part.id : '';
-      const name = typeof part.tool === 'string' ? part.tool : typeof part.name === 'string' ? part.name : 'tool';
+      const id = typeof part.id === 'string' ? part.id : '';
+      const name = typeof part.name === 'string' ? part.name : 'tool';
       const tool: ToolUseInfo = { id, name, input: parseToolInput(part.state?.input) };
       const callTurn = ensureRole('assistant');
       callTurn.toolUse = callTurn.toolUse ? [...callTurn.toolUse, tool] : [tool];
