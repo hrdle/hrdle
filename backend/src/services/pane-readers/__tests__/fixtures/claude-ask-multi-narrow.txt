@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /…/scratchpad/qtest
+
+
+❯ Use the AskUserQuestion tool with
+  multiSelect true to ask which languages I
+  use: Rust, Go, Python, each with a
+  one-sentence description. Do nothing
+  else.
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────
+  Ask · 使用言語
+
+  │ 普段お使いのプログラミング言語はどれで
+  │ すか？（複数選択可）
+  ❯ 1. [ ] Rust
+           メモリ安全性と高いパフォーマン
+           スを重視したシステムプログラミ
+           ング言語です。
+    2. [ ] Go
+           シンプルな文法と高速な並行処理
+           を備えた、Googleが開発したプロ
+           グラミング言語です。
+    3. [ ] Python
+           読みやすい文法と豊富なライブラ
+           リで、データ分析やスクリプト作
+           成に広く使われる言語です。
+    4. [ ] Type something else
+       Submit
+
+  space to toggle · esc to cancel

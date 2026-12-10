@@ -69,6 +69,7 @@ export function blankCursor(line: string): string {
  */
 const FREE_TEXT_LABELS = new Set([
   'Type something', // claude
+  'Type something else', // claude, from 2.1.339
   'Other', // kimi
   'Reject with feedback', // kimi - refusing with a reason is a thing to say
   'Type your answer here', // grok

@@ -106,6 +106,22 @@ export interface ClaudePicker {
 const FOOTER = /enter to select/i;
 
 /**
+ * The footer of the picker Claude Code 2.1.339 draws. A multi-select's offers
+ * no Enter until the cursor reaches its `Submit` row, where it becomes
+ * `enter to confirm`, and a narrow pane drops `↑/↓ to navigate` from all of
+ * them. Read only under an `Ask` header, so the folder trust prompt's
+ * `enter to confirm` is never taken for it.
+ */
+const ASK_FOOTER = /enter to (?:select|confirm)|space to toggle/i;
+
+/**
+ * The header that opens the picker since Claude Code 2.1.339, in place of the
+ * chips: `Ask · 好きな色` for one question, `Ask  色 ✔   果物   Submit` for
+ * several, the current one drawn reversed.
+ */
+const ASK = /^\s*Ask(?: · |\s{2,})\S/;
+
+/**
  * A tab chip: one per question in the call, `☐` while nothing on it is picked
  * and `☒` once something is.
  *
@@ -212,10 +228,9 @@ export function readClaudePicker(lines: string[]): ClaudePicker | undefined {
     const drawn = readReview(lines, heading);
     if (drawn?.options.some((o) => REVIEW_ROWS.test(o.label))) return drawn;
   }
-  const footer = lastIndex(lines, (l) => FOOTER.test(l));
-  if (footer < 0) return undefined;
-  const chip = lastIndex(lines.slice(0, footer), (l) => CHIP.test(l));
-  if (chip < 0) return undefined;
+  const frame = askFrame(lines) ?? chipFrame(lines);
+  if (!frame) return undefined;
+  const { chip, footer } = frame;
 
   const block = lines.slice(chip + 1, footer);
   const options: PickerOption[] = [];
@@ -304,7 +319,12 @@ export function readClaudePicker(lines: string[]): ClaudePicker | undefined {
       ? { ...option, freeText: true }
       : option,
   );
-  if (answerable.length === 0) return undefined;
+  if (answerable.length === 0) {
+    // The review screen of a call with several questions, as 2.1.339 draws it:
+    // under the same header and footer, the answers given and then only the
+    // two rows that finish it.
+    return options.some((o) => REVIEW_ROWS.test(o.label)) ? readReview(lines, chip) : undefined;
+  }
 
   for (const o of answerable) {
     o.detail = truncateDetail(o.detail);
@@ -326,6 +346,26 @@ export function readClaudePicker(lines: string[]): ClaudePicker | undefined {
     ...(choiceSend ? { choiceSend } : {}),
     ...(choiceKeys ? { choiceKeys } : {}),
   };
+}
+
+interface Frame {
+  chip: number;
+  footer: number;
+}
+
+function chipFrame(lines: string[]): Frame | undefined {
+  const footer = lastIndex(lines, (l) => FOOTER.test(l));
+  if (footer < 0) return undefined;
+  const chip = lastIndex(lines.slice(0, footer), (l) => CHIP.test(l));
+  return chip < 0 ? undefined : { chip, footer };
+}
+
+/** The 2.1.339 picker: the last `Ask` header, closed by a footer of its own. */
+function askFrame(lines: string[]): Frame | undefined {
+  const chip = lastIndex(lines, (l) => ASK.test(l));
+  if (chip < 0) return undefined;
+  const footer = lines.findIndex((l, i) => i > chip && ASK_FOOTER.test(l));
+  return footer < 0 ? undefined : { chip, footer };
 }
 
 /**
@@ -379,14 +419,15 @@ function readReview(lines: string[], at: number): ClaudePicker | undefined {
  * the full-width one, and a Japanese question ends in the latter as often as
  * not.
  */
-const QUESTION_BAR = /^│\s?/;
+const QUESTION_BAR = /^\s*│\s?/;
 
 function questionOf(before: string[]): string | undefined {
   // Claude Code 2.1.332 draws a bar down the question's left edge (`│ どう…`).
   // It is the frame, not the question, and read as text it reached the chat's
   // card and the glasses as part of the wording.
   const text = before
-    .map((l) => dropSidePanel(l).trim().replace(QUESTION_BAR, ''))
+    // Taken off before the side panel is: indented, the bar reads as one.
+    .map((l) => dropSidePanel(l.replace(QUESTION_BAR, '')).trim())
     .filter((l) => l.length > 0 && !RULE.test(l));
   if (text.length === 0) return undefined;
   return text.slice(-MAX_QUESTION_LINES).reduce(joinWrapped);

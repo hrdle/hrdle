@@ -85,4 +85,34 @@ describe('readClaudePermission', () => {
     const idle = ['Which one?', '1. a', '2. b', '─'.repeat(48), '❯ ', '─'.repeat(48), '  ⏸ manual mode on'];
     expect(readClaudePermission(idle)).toBeUndefined();
   });
+
+  describe('Claude Code 2.1.341', () => {
+    const PATH = '/tmp/claude-1000/s/643499841795/scratchpad/qtest';
+
+    test('reads the prompt whose footer ends in esc to cancel', async () => {
+      const p = readClaudePermission(await fixture('claude-permission-2-1-341.txt'));
+      expect(p?.title).toBe('Bash command');
+      expect(p?.question).toBe('Do you want to proceed?');
+      expect(p?.options.map((o) => o.label)).toEqual([
+        'Yes',
+        `Yes, and always allow access to ${PATH} from this project`,
+        'Yes, and switch to auto mode',
+        'No',
+      ]);
+      expect(p?.amend).toBe(true);
+    });
+
+    test('on a phone-width pane', async () => {
+      const p = readClaudePermission(await fixture('claude-permission-2-1-341-narrow.txt'));
+      expect(p?.detail).toEqual(['Write "first" into one.txt in the working directory', 'echo first > one.txt']);
+      expect(p?.options[1].label).toBe(`Yes, and always allow access to ${PATH} from this project`);
+      expect(p?.amend).toBe(true);
+    });
+
+    test('a question picker, which also ends in esc to cancel, is not a permission prompt', async () => {
+      for (const name of ['claude-ask-single.txt', 'claude-ask-multi.txt', 'claude-ask-multi-narrow.txt', 'claude-ask-tabs-narrow.txt']) {
+        expect(readClaudePermission(await fixture(name))).toBeUndefined();
+      }
+    });
+  });
 });

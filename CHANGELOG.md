@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.295] - 2026-12-10
+
+### Fixed
+- Questions and permission prompts from Claude Code 2.1.339 and later appear
+  in the chat and on the glasses again. That version redrew its question
+  picker and permission prompt, and Hrdle no longer recognised either, so
+  the only way to answer was the terminal.
+
 ## [0.3.294] - 2026-12-08
 
 ### Changed

@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /tmp/claude-1000/s/643499841795/scratchpad/qtest · /rc
+
+
+❯ Use the AskUserQuestion tool to ask me which color I prefer, offering red, green and blue with a short description
+  each. Do nothing else.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · 好きな色
+
+  どの色が好みですか？
+  ❯ 1. 赤
+       情熱的で目立つ色です。
+    2. 緑
+       自然で落ち着いた印象の色です。
+    3. 青
+       冷静で信頼感のある色です。
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
