@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.3.295] - 2026-12-10
 
 ### Fixed
 - Questions and permission prompts from Claude Code 2.1.339 and later appear
