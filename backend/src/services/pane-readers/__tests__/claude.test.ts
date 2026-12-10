@@ -554,3 +554,69 @@ describe('a picker beside a preview panel', () => {
     expect(readClaudePicker(moved)?.choiceKeys).toEqual(['\x1b[A\x1b[A\r', '\x1b[A\r', '\r']);
   });
 });
+
+/**
+ * The picker Claude Code 2.1.339 draws: an `Ask` header in place of the chips,
+ * a lowercase footer that a narrow pane shortens, and on a multi-select no
+ * Enter in it at all. Captured from 2.1.341 at 120 and 44 columns.
+ */
+describe('Claude Code 2.1.341', () => {
+  const fixture = async (name: string) =>
+    (await Bun.file(new URL(`./fixtures/${name}`, import.meta.url)).text()).split('\n');
+  const labels = (p: ReturnType<typeof readClaudePicker>) => p?.options.map((o) => o.label);
+
+  test('one question, wide and narrow', async () => {
+    for (const name of ['claude-ask-single.txt', 'claude-ask-single-narrow.txt']) {
+      const p = readClaudePicker(await fixture(name));
+      expect(p?.question).toBe('どの色が好みですか？');
+      expect(labels(p)).toEqual(['赤', '緑', '青', 'Type something else']);
+      expect(p?.options[0].detail).toBe('情熱的で目立つ色です。');
+      expect(p?.options[3].freeText).toBe(true);
+      expect(p?.multiSelect).toBe(false);
+      expect(p?.choiceCursor).toBe(0);
+    }
+  });
+
+  test('several questions read the one on screen', async () => {
+    const p = readClaudePicker(await fixture('claude-ask-tabs.txt'));
+    expect(p?.question).toBe('お好きな色はどれですか？');
+    expect(labels(p)).toEqual(['赤', '緑', '青', 'Type something else']);
+
+    const narrow = readClaudePicker(await fixture('claude-ask-tabs-narrow.txt'));
+    expect(narrow?.question).toBe('好きな色はどれですか？');
+    expect(narrow?.options[0].detail).toBe('情熱や力強さを連想させる、暖かみのある赤色です。');
+  });
+
+  test('their review screen offers its own two rows', async () => {
+    const p = readClaudePicker(await fixture('claude-ask-review.txt'));
+    expect(p?.question).toBe('Ready to submit your answers?');
+    expect(labels(p)).toEqual(['Submit answers', 'Cancel']);
+    expect(p?.choiceCursor).toBe(0);
+  });
+
+  test('a multi-select, whose footer has no Enter, walks to Submit', async () => {
+    const p = readClaudePicker(await fixture('claude-ask-multi.txt'));
+    expect(p?.question).toBe('普段お使いのプログラミング言語はどれですか？（複数選択可）');
+    expect(labels(p)).toEqual(['[ ] Rust', '[ ] Go', '[ ] Python', '[ ] Type something else']);
+    expect(p?.multiSelect).toBe(true);
+    expect(p?.options[3].freeText).toBe(true);
+    expect(p?.choiceSend).toBe('\x1b[B'.repeat(4) + '\r');
+  });
+
+  test('a narrow multi-select keeps the question its bar wraps', async () => {
+    const p = readClaudePicker(await fixture('claude-ask-multi-narrow.txt'));
+    expect(p?.question).toBe('普段お使いのプログラミング言語はどれですか？（複数選択可）');
+    expect(p?.options[0].detail).toBe('メモリ安全性と高いパフォーマンスを重視したシステムプログラミング言語です。');
+  });
+
+  test('with words typed into its field, Submit is still found', async () => {
+    const p = readClaudePicker(await fixture('claude-ask-multi-field.txt'));
+    expect(labels(p)).toEqual(['[✔] Rust', '[ ] Go', '[✔] zig']);
+    expect(p?.choiceCursor).toBe(2);
+    expect(p?.choiceSend).toBe('\x1b[B\r');
+  });
+
+  test('a permission prompt is not a picker', async () => {
+    expect(readClaudePicker(await fixture('claude-permission-2-1-341.txt'))).toBeUndefined();
+  });
+});
