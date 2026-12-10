@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /tmp/claude-1000/s/643499841795/scratchpad/qtest · /rc
+
+
+❯ Use the AskUserQuestion tool with multiSelect true to ask which languages I use: Rust, Go. When answered, reply only
+  with my answer verbatim.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Languages
+
+  あなたが使用する言語はどれですか？（複数選択可）
+    1. [✔] Rust
+           Rust を使用する
+    2. [ ] Go
+           Go を使用する
+  ❯ 3. [✔] zig
+       Submit
+
+  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Vim · esc to cancel

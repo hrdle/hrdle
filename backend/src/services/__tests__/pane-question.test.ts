@@ -460,3 +460,42 @@ describe('a claude folder trust prompt', () => {
     });
   });
 });
+
+describe('Claude Code 2.1.341', () => {
+  const fixture = async (name: string) =>
+    Bun.file(new URL(`../pane-readers/__tests__/fixtures/${name}`, import.meta.url)).text();
+
+  test('a single-select answers by digit, and its own free-text row takes words', async () => {
+    const r = question(await read(claude(await fixture('claude-ask-single.txt'))));
+    expect(r.question.agent).toBe('claude');
+    expect(r.question.source).toBe('screen');
+    expect(r.keys.keys).toEqual(['1', '2', '3', '4']);
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [1] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: '2' }],
+    });
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [3], text: 'purple' })).toEqual({
+      ok: true,
+      steps: [
+        { kind: 'keys', data: '4' },
+        { kind: 'prompt', data: 'purple' },
+      ],
+    });
+  });
+
+  test('a multi-select ticks by digit and walks to Submit', async () => {
+    const r = question(await read(claude(await fixture('claude-ask-multi.txt'))));
+    expect(r.question.multiSelect).toBe(true);
+    expect(r.keys.send).toBe('\x1b[B'.repeat(4) + '\r');
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [0, 2] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: '1' }, { kind: 'keys', data: '3' }, { kind: 'send' }],
+    });
+  });
+
+  test('a permission prompt is served as one', async () => {
+    const r = question(await read(claude(await fixture('claude-permission-2-1-341.txt'))));
+    expect(r.question.kind).toBe('permission');
+    expect(r.question.options.at(-1)).toMatchObject({ label: 'No', freeText: true, textOptional: true });
+  });
+});

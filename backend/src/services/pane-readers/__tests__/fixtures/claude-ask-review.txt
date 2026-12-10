@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /tmp/claude-1000/s/643499841795/scratchpad/qtest · /rc
+
+
+❯ Use the AskUserQuestion tool once with two questions: color (red, green) and fruit (apple, banana). When answered,
+  reply only with my answers verbatim.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Color ✔   Fruit ✔   Submit
+
+  Color:  green
+  Fruit:  apple
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+

@@ -36,7 +36,14 @@ export interface ClaudePermission {
   amend: boolean;
 }
 
-const FOOTER = /^\s*esc to cancel\b/i;
+/**
+ * `Esc to cancel · Tab to amend` until Claude Code 2.1.339, which lowercases it
+ * and moves it last: `tab to amend · ctrl+x r to report unwanted prompt · esc
+ * to cancel`. Either way it is one of the footer's own segments.
+ */
+const FOOTER = /(?:^|·)\s*esc to cancel\b/i;
+/** A picker's footer, which also ends in `esc to cancel`. */
+const PICKER_FOOTER = /enter to|to navigate|space to toggle/i;
 const OPTION = /^\s*(❯\s*)?(\d+)\.\s+(.*)$/;
 const SOLID_RULE = /^\s*─{8,}\s*$/;
 const DASHED_RULE = /^\s*[╌┄┈-]{8,}\s*$/;
@@ -79,7 +86,7 @@ export function readClaudePermission(screen: string[]): ClaudePermission | undef
   // On a narrow pane the picker's footer wraps and leaves `Esc to cancel` on a
   // line of its own, so the line above it is checked too.
   const above = lastIndex(lines.slice(0, footer), (l) => l.trim().length > 0);
-  if (/enter to/i.test(lines[footer]) || (above >= 0 && /enter to/i.test(lines[above]))) return undefined;
+  if (PICKER_FOOTER.test(lines[footer]) || (above >= 0 && PICKER_FOOTER.test(lines[above]))) return undefined;
 
   const first = lastIndex(lines.slice(0, footer), (l) => OPTION.exec(l)?.[2] === '1');
   if (first < 0) return undefined;
@@ -125,6 +132,6 @@ export function readClaudePermission(screen: string[]): ClaudePermission | undef
       return at < 0 ? { label: row } : { label: row.slice(0, at), description: row.slice(at + 3) };
     }),
     cursor: Math.max(cursor, 0),
-    amend: /tab to amend/i.test(lines[footer]),
+    amend: /tab to amend/i.test(lines[footer]) || (above >= 0 && /tab to amend/i.test(lines[above])),
   };
 }

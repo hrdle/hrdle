@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /…/scratchpad/qtest
+
+
+❯ Use the AskUserQuestion tool once with
+  two questions: color (red, green) and
+  fruit (apple, banana), each option with a
+  one-sentence description. Do nothing
+  else.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────
+  Ask  Color   Fruit   Submit
+
+  好きな色はどれですか？
+  ❯ 1. red
+       情熱や力強さを連想させる、暖かみの
+       ある赤色です。
+    2. green
+       自然や安らぎを連想させる、落ち着い
+       た緑色です。
+    3. Type something else
+
+  enter to select · esc to cancel

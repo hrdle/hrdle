@@ -1,0 +1,45 @@
+
+ ▐▛███▛█   Claude Code v2.1.341
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /tmp/claude-1000/s/643499841795/scratchpad/qtest · /rc
+
+
+❯ Use the AskUserQuestion tool once with two questions: which color I prefer (red, green, blue) and which fruit I
+  prefer (apple, banana). Do nothing else.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  好きな色   好きな果物   Submit
+
+  お好きな色はどれですか？
+  ❯ 1. 赤
+       red
+    2. 緑
+       green
+    3. 青
+       blue
+    4. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
