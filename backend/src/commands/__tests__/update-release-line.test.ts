@@ -1,5 +1,9 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
 import { crossesIntoRex, isAutoUpdatable, pickReleases, rexGapLines } from '../update';
+import { rexNextSteps, rexNextStepsLines } from '../rex-next-steps';
 
 describe('isAutoUpdatable', () => {
   test('a newer release on the same line is taken by the timer', () => {
@@ -61,5 +65,21 @@ describe('rexGapLines', () => {
     expect(rexGapLines({ installed: true, serverReady: false, command: 'rex server install' }, 'v0.4.0')[0]).toContain('not set up to start');
     expect(rexGapLines({ installed: false, url: 'https://example.test/rex' }, 'v0.4.0').at(-1)).toContain('https://example.test/rex');
     expect(rexGapLines({ installed: true, serverReady: false }, 'v0.4.0').at(-1)).toContain('Open the Rex app');
+  });
+});
+
+describe('rexNextStepsLines', () => {
+  test('names the stop command for each platform, then migrate and cleanup', () => {
+    const linux = rexNextStepsLines('linux', 1000, '/home/u');
+    expect(linux[1]).toBe('  1. systemctl --user disable --now herdr.service');
+    expect(linux[2]).toMatch(/migrate-rex --apply$/);
+    expect(linux[3]).toMatch(/cleanup-herdr --apply$/);
+    expect(rexNextStepsLines('darwin', 501, '/Users/u')[1]).toBe(
+      '  1. launchctl bootout gui/501 /Users/u/Library/LaunchAgents/com.herdr.server.plist; launchctl disable gui/501/com.herdr.server',
+    );
+  });
+
+  test('says nothing where herdr saved no workspaces', () => {
+    expect(rexNextSteps(mkdtempSync(join(tmpdir(), 'no-herdr-')))).toEqual([]);
   });
 });

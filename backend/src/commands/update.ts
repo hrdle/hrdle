@@ -13,6 +13,7 @@ import {
 } from '../../../shared/identity';
 import { VERSION } from '../cli';
 import { t } from '../i18n';
+import { rexNextSteps } from './rex-next-steps';
 import type { RexReadiness } from '../../../shared/types';
 import {
   getRexReadiness,
@@ -276,6 +277,7 @@ export function rexGapLines(readiness: RexReadiness, target: string): string[] {
     `  ${readiness.command}`,
   ];
 }
+
 
 /**
  * The newest release of all, which `hrdle update` by hand installs, and the
@@ -572,4 +574,8 @@ export async function checkAndUpdate(checkOnly: boolean, autoMode: boolean): Pro
 
   console.log('');
   console.log(`Updated v${currentVersion} -> ${latestVersion}`);
+  if (crossesIntoRex(latestVersion, currentVersion)) {
+    const steps = rexNextSteps();
+    if (steps.length > 0) console.log(['', ...steps].join('\n'));
+  }
 }
