@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { planMigration } from '../migrate-rex';
+import { isOnRex, planMigration } from '../migrate-rex';
 
 describe('planMigration', () => {
   const saved: Parameters<typeof planMigration>[0] = {
@@ -40,5 +40,22 @@ describe('planMigration', () => {
     expect(plan[0].windows[0].panes[0].command).toBe("command claude -r 'abc'");
     expect(plan[0].windows[0].panes[1].command).toBeUndefined();
     expect(plan[0].windows[1].panes[0].command).toBe('command hermes');
+  });
+
+  describe('isOnRex', () => {
+    const none = { labels: new Set<string>(), conversations: new Set<string>() };
+
+    test('by its label', () => {
+      const [work] = planMigration(saved);
+      expect(isOnRex(work, { ...none, labels: new Set(['work']) })).toBe(true);
+      expect(isOnRex(work, none)).toBe(false);
+    });
+
+    // Renamed after it moved: the conversation is what still matches.
+    test('by a conversation open in a block, whatever the session is called now', () => {
+      const [work, repos] = planMigration(saved);
+      expect(isOnRex(work, { ...none, conversations: new Set(['abc']) })).toBe(true);
+      expect(isOnRex(repos, { ...none, conversations: new Set(['abc']) })).toBe(false);
+    });
   });
 });

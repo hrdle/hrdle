@@ -115,22 +115,50 @@ function describe(ws: PlannedWorkspace): string {
   return lines.join('\n');
 }
 
+/** What Rex already holds: its session labels, and the conversations open in its blocks. */
+export interface RexHoldings {
+  labels: Set<string>;
+  conversations: Set<string>;
+}
+
 /**
- * The labels of herdr's saved workspaces that no Rex session has yet, which is
+ * A herdr workspace is already on Rex when a session has its label, or when
+ * any of its agents' conversations is open in a block - a session is often
+ * renamed after it moved, and its label then says nothing.
+ */
+export function isOnRex(ws: PlannedWorkspace, rex: RexHoldings): boolean {
+  if (rex.labels.has(ws.label)) return true;
+  return ws.windows.some((w) => w.panes.some((p) => !!p.agentSessionId && rex.conversations.has(p.agentSessionId)));
+}
+
+async function rexHoldings(): Promise<RexHoldings> {
+  const sessions = await rexBackend.listSessions();
+  return {
+    labels: new Set(sessions.map((s) => s.name)),
+    conversations: new Set(
+      sessions.flatMap((s) => (s.blocks ?? []).map((b) => b.agentSessionId).filter((id): id is string => !!id)),
+    ),
+  };
+}
+
+/**
+ * The labels of herdr's saved workspaces that are not on Rex yet, which is
  * what migrate-rex would make. Empty when herdr left nothing behind.
  */
-export async function herdrWorkspacesNotOnRex(from = path.join(homedir(), '.config', 'herdr', 'session.json')): Promise<string[]> {
+export async function herdrWorkspacesNotOnRex(
+  from = path.join(homedir(), '.config', 'herdr', 'session.json'),
+  holdings: () => Promise<RexHoldings> = rexHoldings,
+): Promise<string[]> {
   let saved: { workspaces?: HerdrSavedWorkspace[] };
   try {
     saved = JSON.parse(await readFile(from, 'utf8'));
   } catch {
     return [];
   }
-  const existing = await rexClient.call<{ sessions?: Array<{ label: string }> }>('session.list');
-  const taken = new Set((existing.sessions ?? []).map((s) => s.label));
+  const rex = await holdings();
   return planMigration(saved)
-    .map((ws) => ws.label)
-    .filter((label) => !taken.has(label));
+    .filter((ws) => !isOnRex(ws, rex))
+    .map((ws) => ws.label);
 }
 
 export async function runMigrateRex(opts: { apply: boolean; from?: string }): Promise<void> {
@@ -151,11 +179,10 @@ export async function runMigrateRex(opts: { apply: boolean; from?: string }): Pr
     process.exit(1);
   }
 
-  const existing = await rexClient.call<{ sessions?: Array<{ label: string }> }>('session.list');
-  const taken = new Set((existing.sessions ?? []).map((s) => s.label));
+  const rex = await rexHoldings();
   for (const ws of plan) {
-    if (taken.has(ws.label)) {
-      console.log(`skip: ${ws.label} (a Rex session already has this name)`);
+    if (isOnRex(ws, rex)) {
+      console.log(`skip: ${ws.label} (already on Rex: a session has this name or one of its conversations)`);
       continue;
     }
     const res = await rexClient.call<{ session_id: string; initial_windows?: Array<{ window_id: string }> }>('session.create', {

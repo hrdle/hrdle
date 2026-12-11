@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- The dashboard stops asking to stop the herdr server once it is stopped and
+  kept from starting. The server's unit (or plist on macOS) is left in place
+  on purpose, and its presence alone kept the step listed even after
+  `hrdle cleanup-herdr --apply`.
+- `hrdle cleanup-herdr` and the dashboard no longer take a workspace renamed
+  after `hrdle migrate-rex` for one still on herdr. A workspace counts as moved
+  when a session has its name or one of its conversations is open on Rex, and
+  `migrate-rex` skips it on the same terms.
+
 ## [0.4.1] - 2026-12-11
 
 ### Fixed
