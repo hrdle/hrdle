@@ -33,6 +33,24 @@ describe('parseClaudeProgress', () => {
     ).toEqual({ glyph: '✳', label: 'Writing the parser…', detail: '2m 3s · ↑ 3.1k tokens' });
   });
 
+  test('reads past a top rule carrying the teammate the box messages', () => {
+    const lines = [
+      '● earlier answer',
+      '',
+      '* Actualizing… (4m 58s · ↑ 234.7k tokens)',
+      '              ✔ Update installed · Restart to update',
+      `${'─'.repeat(40)} @fable-beauty ─`,
+      '❯ Message @fable-beauty…',
+      RULE,
+      '  ⏵⏵ auto mode on (shift+tab to cycle) · ↓ to manage',
+    ];
+    expect(parseClaudeProgress(lines.join('\n'))).toEqual({
+      glyph: '*',
+      label: 'Actualizing…',
+      detail: '4m 58s · ↑ 234.7k tokens',
+    });
+  });
+
   test('drops key hints from the parentheses', () => {
     expect(parseClaudeProgress(screen('✶ Thinking… (esc to interrupt · 12s)'))?.detail).toBe('12s');
   });

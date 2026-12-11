@@ -1,3 +1,5 @@
+import { INPUT_RULE } from './claude-footer';
+
 /**
  * The line Claude Code draws above its input box while a turn runs:
  *
@@ -21,7 +23,6 @@
  * keeps a turn that has ended from reading as one still running.
  */
 
-const RULE = /^[\s─━]*[─━]{10,}[\s─━]*$/;
 const SPINNER = /^([^\s●❯⎿])\s+(\S.*?…)\s*(?:\((.*)\))?\s*$/;
 /** Key hints share the parentheses in some versions; they are not progress. */
 const KEY_HINT = /^(?:esc|ctrl\+\S+|shift\+\S+|tab) to /;
@@ -42,14 +43,14 @@ export function parseClaudeProgress(screen: string): ClaudeProgress | null {
   const lines = screen.split('\n').map((l) => l.replace(/\r$/, ''));
   let bottom = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (RULE.test(lines[i])) {
+    if (INPUT_RULE.test(lines[i])) {
       bottom = i;
       break;
     }
   }
   let top = -1;
   for (let i = bottom - 1; i >= 0; i--) {
-    if (RULE.test(lines[i])) {
+    if (INPUT_RULE.test(lines[i])) {
       top = i;
       break;
     }

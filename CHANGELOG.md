@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- The chat shows Claude Code's working line (the verb, time and tokens above
+  the input box) again while a teammate agent is the one the input box
+  messages. Claude Code writes the teammate's name into the box's top rule
+  then, and Hrdle stopped recognising the box, which also hid the suggested
+  next prompt.
+
 ## [0.3.295] - 2026-12-10
 
 ### Fixed
