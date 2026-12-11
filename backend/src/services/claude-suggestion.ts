@@ -1,4 +1,4 @@
-import { claudeFooterLines } from './claude-footer';
+import { claudeFooterLines, INPUT_RULE } from './claude-footer';
 
 /**
  * The prompt Claude Code suggests next, read off its input box.
@@ -23,7 +23,6 @@ import { claudeFooterLines } from './claude-footer';
 const SGR = /\x1b\[([0-9;]*)m/g;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are what is being removed
 const OTHER_ESCAPES = /\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-const RULE = /^[\s─━]*[─━]{10,}[\s─━]*$/;
 const PROMPT = /^\s*❯[\s ]?/;
 
 interface Run {
@@ -66,14 +65,14 @@ export function parseClaudeSuggestion(ansiScreen: string): string | null {
 
   let bottom = -1;
   for (let i = text.length - 1; i >= 0; i--) {
-    if (RULE.test(text[i])) {
+    if (INPUT_RULE.test(text[i])) {
       bottom = i;
       break;
     }
   }
   let top = -1;
   for (let i = bottom - 1; i >= 0; i--) {
-    if (RULE.test(text[i])) {
+    if (INPUT_RULE.test(text[i])) {
       top = i;
       break;
     }
