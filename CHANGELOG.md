@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- The usage-limit charts no longer collapse to a flat line with a jump at the
+  end. A reading cached from an earlier cycle (served while the usage API
+  answers 429) was recorded as current, and the chart took its lower value for
+  a reset and dropped everything before it. Such readings are no longer
+  recorded, and ones already in the history are left out.
+- Running the test suite no longer deletes the server's usage history: the
+  test wrote to and removed the real file.
+
 ## [0.4.2] - 2026-12-12
 
 ### Fixed

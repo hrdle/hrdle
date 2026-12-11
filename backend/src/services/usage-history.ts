@@ -2,7 +2,6 @@ import { readFile, writeFile } from 'node:fs/promises';
 import type { UsageScopedLimit, UsageSnapshot } from '../../../shared/types';
 import { TMP_PATHS } from '../../../shared/identity';
 
-const HISTORY_FILE = TMP_PATHS.usageHistoryFile;
 const THROTTLE_MS = 30 * 1000; // 30 seconds
 const MAX_AGE_MS = 8 * 24 * 60 * 60 * 1000; // 8 days
 
@@ -13,14 +12,26 @@ function onlySnapshots(items: unknown[]): UsageSnapshot[] {
   );
 }
 
+/**
+ * A reading whose cycle had already reset when it was taken is a cached answer
+ * from an earlier cycle, served while the usage API refuses with 429. Recorded,
+ * it reads as a drop in cumulative utilization, which the chart can only take
+ * for a reset - so everything before it in the cycle disappears.
+ */
+function predatesItself(s: UsageSnapshot, at = new Date(s.timestamp).getTime()): boolean {
+  return [s.fiveHour?.resetsAt, s.sevenDay?.resetsAt].some((r) => !!r && new Date(r).getTime() < at);
+}
+
 export class UsageHistoryService {
   private lastRecordTime = 0;
 
+  constructor(private readonly file: string = TMP_PATHS.usageHistoryFile) {}
+
   async getHistory(): Promise<UsageSnapshot[]> {
     try {
-      const content = await readFile(HISTORY_FILE, 'utf-8');
+      const content = await readFile(this.file, 'utf-8');
       const parsed = JSON.parse(content);
-      return Array.isArray(parsed) ? onlySnapshots(parsed) : [];
+      return Array.isArray(parsed) ? onlySnapshots(parsed).filter((s) => !predatesItself(s)) : [];
     } catch {
       return [];
     }
@@ -33,6 +44,9 @@ export class UsageHistoryService {
   ): Promise<void> {
     const now = Date.now();
     if (now - this.lastRecordTime < THROTTLE_MS) {
+      return;
+    }
+    if (predatesItself({ timestamp: new Date(now).toISOString(), fiveHour, sevenDay }, now)) {
       return;
     }
     this.lastRecordTime = now;
@@ -60,7 +74,7 @@ export class UsageHistoryService {
     const pruned = snapshots.filter(s => new Date(s.timestamp).getTime() > cutoff);
 
     try {
-      await writeFile(HISTORY_FILE, JSON.stringify(pruned));
+      await writeFile(this.file, JSON.stringify(pruned));
     } catch (err) {
       console.error('Failed to write usage history:', err);
     }
