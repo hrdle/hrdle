@@ -4,17 +4,13 @@
 
 **コーディングエージェントを、スマホで始めて、グラスで答える。**
 
-Hrdle は Claude Code、Codex、Grok、Kimi、OpenCode、pi、Hermes を手元のマシン
+Hrdle は Claude Code、Codex、Grok、OpenCode、pi、Hermes を手元のマシン
 （ヘッドレスで可）で動かし、スマホ・タブレット・EVEN Realities G2 グラスから操作できる
 ようにします。他のツールは、机で始めた仕事を外から見るためのもの。Hrdle は、机に
 向かわずに仕事を始めるためのものです。
 
-動作確認済みなのは Claude Code と Hermes だけです。Codex、Grok、Kimi、OpenCode、pi は
-各 CLI に合わせて実装していますが、まだ検証していません。
-
-> **Rex への移行を準備中です。** Hrdle はエージェントを動かす土台にしている端末多重化ツール
-> [herdr](https://herdr.dev/) を、Rex に置き換える準備をしています。切り替えまでは herdr の
-> ままで、下のインストールも herdr を入れます。いまお使いの環境には、切り替える前にお知らせします。
+検証しているのは、普段 Hrdle と使っている Claude Code だけです。Codex、Grok、OpenCode、
+pi、Hermes は各 CLI に合わせて実装していますが未検証で、粗いところがあるかもしれません。
 
 ![Hrdle デモ — スマホからセッションを始め、質問にタップで答え、ファイルをその場で直し、G2 グラスからの声の返事がエージェントに届くまで](docs/demo-ja.gif)
 
@@ -50,7 +46,7 @@ Even Realities 自身も、G2 からコーディングエージェントにつ�
 
 Hrdle が違うところ:
 
-- **いま動いているセッションそのもの。** Hrdle は herdr のワークスペースを直接操作する
+- **いま動いているセッションそのもの。** Hrdle は Rex のセッションを直接操作する
   ので、机・スマホ・グラスが同じ一つのプロセスを見ています。別の端末で動いている
   セッションを保存済みの記録から再開すると、同じ会話に二つ目のプロセスが立ちます。
 - **複数セッションを一度に。** 「あなた待ち」の一覧を、スマホでも G2 ダッシュボードの
@@ -59,22 +55,21 @@ Hrdle が違うところ:
 - **tailnet の中で完結。** スマホとグラスは Tailscale 越しに自分のサーバへつながり、
   公開トンネルは使いません。音声認識も自分のサーバから、自分の Groq キーで行います。
 
-Even Terminal のほうが手軽なところ: グラスのメーカー製でインストールは一つ、herdr も
+Even Terminal のほうが手軽なところ: グラスのメーカー製でインストールは一つ、Rex も
 Tailscale も要らず、Hrdle が対応していないエージェント（Cursor、OpenClaw、
 Antigravity）も動かせます。Hrdle は両方が必要で、グラスアプリは
 EVEN Hub のストア審査を通るため、修正が届くまで数日かかることがあります。
 
 ## インストール
 
-[Tailscale](https://tailscale.com/)（一度だけ `sudo tailscale set --operator=$USER`）と、
-エージェントが一つ以上あれば、あとはこれだけです。
+[Tailscale](https://tailscale.com/)（一度だけ `sudo tailscale set --operator=$USER`）、
+サーバを入れた Rex（`rex server install`）、エージェントが一つ以上あれば、あとはこれだけです。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hrdle/hrdle/main/install.sh | bash
 ```
 
-[herdr](https://herdr.dev/) が無ければ入れ、自動で再起動・更新するサービスを登録し、
-開く URL を表示します。パスワードは `hrdle setup -P <パスワード>` で設定できます。
+自動で再起動・更新するサービスを登録し、開く URL を表示します。パスワードは `hrdle setup -P <パスワード>` で設定できます。
 設定しないと、tailnet 上の誰でも開けます。
 
 グラスで使うなら、[セットアップガイド](https://hrdle-setup.abe00makoto.workers.dev)
@@ -97,8 +92,6 @@ hrdle setup / uninstall  # サービスの登録 / 解除
 hrdle update             # 最新版に更新
 hrdle status / restart   # サービスの状態 / 再起動
 hrdle address            # このサーバのアドレス（グラスとブラウザ用）
-hrdle send <target> ...  # ペインに入力する（他のマシンでも可）
-hrdle peek <target>      # ペインを読む
 ```
 
 ほかは `hrdle --help` を見てください。
@@ -112,7 +105,7 @@ bun run test
 bun run lint
 ```
 
-Bun・Hono・React で、herdr のソケット API の上に作っています。サービス・ルート・
+Bun・Hono・React で、Rex の制御 API の上に作っています。サービス・ルート・
 コンポーネントの全体図は [`architecture.html`](https://raw.githack.com/hrdle/hrdle/main/architecture.html)。
 グラスアプリは [`glasses/`](glasses/README.md) にあります。
 

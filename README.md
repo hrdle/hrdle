@@ -46,7 +46,7 @@ SDK, picking a saved session from its list, or in a terminal started with
 
 Where Hrdle is different:
 
-- **The session you already have running.** Hrdle drives the herdr workspace itself, so
+- **The session you already have running.** Hrdle drives the Rex session itself, so
   the desk, the phone and the glasses are on one live process. Picking up a session that
   is still running in another terminal from its saved transcript puts a second process on
   the same conversation.
@@ -57,7 +57,7 @@ Where Hrdle is different:
   no public tunnel, and speech is transcribed through your server with your own Groq key.
 
 Where Even Terminal is simpler: it is one install from the people who make the glasses,
-needs neither herdr nor Tailscale, and runs agents Hrdle does not (Cursor, OpenClaw,
+needs neither Rex nor Tailscale, and runs agents Hrdle does not (Cursor, OpenClaw,
 Antigravity). Hrdle needs both, and its
 glasses app reaches you through EVEN Hub's store review, so a fix there can take days.
 
