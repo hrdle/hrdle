@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- Restarting Hrdle no longer starts herdr again on Linux. The service unit an
+  earlier setup wrote asked for herdr, so after the move to Rex a restart
+  brought herdr back, which reopened every agent it had saved beside the same
+  conversations on Rex and kept the main from starting. The first start of
+  this version takes herdr out of the unit and keeps a copy of the old one in
+  the data directory.
+
 ## [0.4.0] - 2026-12-11
 
 ### Changed
