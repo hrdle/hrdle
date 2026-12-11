@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.2] - 2026-12-12
 
 ### Fixed
 - The dashboard stops asking to stop the herdr server once it is stopped and
@@ -57,6 +57,14 @@ All notable changes to this project will be documented in this file.
   messages. Claude Code writes the teammate's name into the box's top rule
   then, and Hrdle stopped recognising the box, which also hid the suggested
   next prompt.
+
+## [0.3.296] - 2026-12-12
+
+### Added
+- When `hrdle update` moves a machine onto Rex (0.4 and later), it ends by
+  saying how to move the workspaces still in herdr: stop herdr, then
+  `hrdle migrate-rex --apply` and `hrdle cleanup-herdr --apply`. Until now
+  only the dashboard said so.
 
 ## [0.3.295] - 2026-12-10
 
