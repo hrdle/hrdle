@@ -13,38 +13,15 @@ export interface Notice {
 	id: string;
 	/** Last day it is shown, `YYYY-MM-DD`, local time. */
 	until: string;
-	/**
-	 * Shown only where the server says this holds. Unknown counts as not
-	 * holding: a notice telling a machine to install something it already has
-	 * is worse than one that shows late.
-	 */
-	onlyIf?: NoticeCondition;
 }
 
-export type NoticeCondition = "rexNotReady";
-
-export type NoticeConditions = Partial<Record<NoticeCondition, boolean>>;
-
-export const NOTICES: Notice[] = [
-	{ id: "rexInstall", until: "2027-01-31", onlyIf: "rexNotReady" },
-	{ id: "rexMove", until: "2027-01-31" },
-];
+export const NOTICES: Notice[] = [];
 
 const DISMISSED_KEY = storageKey("notices-dismissed");
 
-/** Before the conditions: these are the notices whose conditions are worth asking about. */
-export function currentNotices(notices: Notice[], dismissed: ReadonlySet<string>, now: Date): Notice[] {
+export function visibleNotices(notices: Notice[], dismissed: ReadonlySet<string>, now: Date): Notice[] {
 	const today = localDate(now);
 	return notices.filter((notice) => !dismissed.has(notice.id) && today <= notice.until);
-}
-
-export function visibleNotices(
-	notices: Notice[],
-	dismissed: ReadonlySet<string>,
-	now: Date,
-	conditions: NoticeConditions = {},
-): Notice[] {
-	return currentNotices(notices, dismissed, now).filter((notice) => !notice.onlyIf || conditions[notice.onlyIf] === true);
 }
 
 function localDate(date: Date): string {

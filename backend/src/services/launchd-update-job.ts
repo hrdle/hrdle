@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { join } from 'node:path';
 import { SERVICE } from '../../../shared/identity';
@@ -40,6 +40,7 @@ export function jobIsRunning(printOutput: string): boolean {
 export interface ReregisterDeps {
   run?: Run;
   plistPath?: string;
+  execPath?: string;
   uid?: number;
   setTimer?: (fn: () => void, ms: number) => void;
 }
@@ -50,6 +51,10 @@ export function reregisterUpdateJobOnce(deps: ReregisterDeps = {}): boolean {
   const uid = deps.uid ?? process.getuid?.() ?? 501;
   const plistPath = deps.plistPath ?? join(homedir(), 'Library', 'LaunchAgents', SERVICE.launchdUpdatePlist);
   if (!existsSync(plistPath)) return true;
+  // Only the hrdle the job runs: a second one on the same Mac (a dev or test
+  // server) would otherwise bounce the installed one's job.
+  const execPath = deps.execPath ?? process.execPath;
+  if (!readFileSync(plistPath, 'utf8').includes(`<string>${execPath}</string>`)) return true;
   const domain = `gui/${uid}`;
   const printed = exec(['launchctl', 'print', `${domain}/${SERVICE.launchdUpdateLabel}`]);
   if (printed.exitCode === 0 && jobIsRunning(printed.stdout)) return false;

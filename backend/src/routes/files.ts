@@ -22,7 +22,7 @@ async function baseFor(path: string): Promise<string | null> {
   if (await fileService.validatePathWithParent(path, home)) return home;
   const sessions = await backend.listSessions();
   for (const s of sessions) {
-    for (const cand of [s.currentPath, ...(s.panes ?? []).map((p) => p.path)]) {
+    for (const cand of [s.currentPath, ...(s.blocks ?? []).map((p) => p.path)]) {
       if (cand && (await fileService.validatePathWithParent(path, cand))) return cand;
     }
   }
@@ -46,7 +46,7 @@ async function isAllowedSessionDir(sessionWorkingDir: string): Promise<boolean> 
   }
   const sessions = await backend.listSessions();
   for (const s of sessions) {
-    for (const cand of [s.currentPath, ...(s.panes ?? []).map((p) => p.path)]) {
+    for (const cand of [s.currentPath, ...(s.blocks ?? []).map((p) => p.path)]) {
       if (!cand) continue;
       let base: string;
       try {
@@ -136,18 +136,16 @@ files.get('/read', async (c) => {
 });
 
 /**
- * GET /files/changes/:sessionWorkingDir?sessionId= - Files a Claude session changed
- * Path params:
- *   - sessionWorkingDir: URL-encoded working directory of the session
- * Query:
- *   - sessionId: the pane's Claude session id. Without it the answer is empty:
- *     a directory can hold several sessions, so it cannot name one
+ * GET /files/changes?dir=&sessionId= - Files a Claude conversation changed
+ *   - dir: the working directory
+ *   - sessionId: the block's Claude conversation id. Without it the answer is
+ *     empty: a directory can hold several conversations, so it cannot name one
  */
-files.get('/changes/:sessionWorkingDir', async (c) => {
-  const sessionWorkingDir = decodeURIComponent(c.req.param('sessionWorkingDir'));
+files.get('/changes', async (c) => {
+  const sessionWorkingDir = c.req.query('dir') ?? '';
 
   if (!sessionWorkingDir) {
-    return c.json({ error: 'Missing sessionWorkingDir parameter' }, 400);
+    return c.json({ error: 'Missing dir parameter' }, 400);
   }
 
   if (!(await isAllowedSessionDir(sessionWorkingDir))) {
@@ -172,15 +170,13 @@ files.get('/changes/:sessionWorkingDir', async (c) => {
 });
 
 /**
- * GET /files/git-changes/:workingDir - Get git-tracked changed files
- * Path params:
- *   - workingDir: URL-encoded working directory
+ * GET /files/git-changes?dir= - Git-tracked changed files under a directory
  */
-files.get('/git-changes/:workingDir', async (c) => {
-  const workingDir = decodeURIComponent(c.req.param('workingDir'));
+files.get('/git-changes', async (c) => {
+  const workingDir = c.req.query('dir') ?? '';
 
   if (!workingDir) {
-    return c.json({ error: 'Missing workingDir parameter' }, 400);
+    return c.json({ error: 'Missing dir parameter' }, 400);
   }
 
   if (!(await isAllowedSessionDir(workingDir))) {
@@ -256,20 +252,17 @@ files.get('/git-changes/:workingDir', async (c) => {
 });
 
 /**
- * GET /files/git-diff/:workingDir - Get unified diff for a file
- * Path params:
- *   - workingDir: URL-encoded working directory
- * Query params:
- *   - path: File path (relative to workingDir)
- *   - staged: "true" for staged diff
+ * GET /files/git-diff?dir=&path=&staged= - Unified diff for one file
+ *   - path: relative to dir
+ *   - staged: "true" for the staged diff
  */
-files.get('/git-diff/:workingDir', async (c) => {
-  const workingDir = decodeURIComponent(c.req.param('workingDir'));
+files.get('/git-diff', async (c) => {
+  const workingDir = c.req.query('dir') ?? '';
   const filePath = c.req.query('path');
   const staged = c.req.query('staged') === 'true';
 
   if (!workingDir || !filePath) {
-    return c.json({ error: 'Missing workingDir or path parameter' }, 400);
+    return c.json({ error: 'Missing dir or path parameter' }, 400);
   }
 
   if (!(await isAllowedSessionDir(workingDir))) {

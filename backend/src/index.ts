@@ -5,17 +5,18 @@ import { serveStatic } from 'hono/bun';
 import { auth } from './routes/auth';
 import { logs } from './routes/logs';
 import { sessions } from './routes/sessions';
+import { conversationRoutes } from './routes/conversations';
 import { upload } from './routes/upload';
 import { files } from './routes/files';
 import { dashboard, getDashboard } from './routes/dashboard';
 import { notify } from './routes/notify';
-import { peers } from './routes/peers';
+import { peers, setLocalApi } from './routes/peers';
 import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { startPaneStatusClock } from './services/pane-status-since';
 import { ensureMain } from './services/main-workspace';
 import { mainAvailable } from './services/main-settings';
 import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
-import { herdr } from './routes/herdr';
+import { integrations } from './routes/integrations';
 import { agents } from './routes/agents';
 import { rex } from './routes/rex';
 import { main } from './routes/main';
@@ -32,11 +33,6 @@ import { parseArgs, runCli, VERSION } from './cli';
 import { conditionalAuthMiddleware, isAuthRequired, getJwtSecret, initJwtSecret } from './middleware/auth';
 import { AuthService } from './services/auth';
 import { getDataDir } from './utils/storage';
-import {
-  herdrBinaryPath,
-  herdrSessionName,
-  herdrSocketPath,
-} from './services/herdr-client';
 import { backend } from './services/backend';
 import { t } from './i18n';
 import { IDENTITY, PASSWORD_ENV, TMP_PATHS, envVar } from '../../shared/identity';
@@ -74,13 +70,8 @@ const app = new Hono();
 
 // Middleware - custom logger that skips noisy polling endpoints
 app.use('*', logger((message, ...rest) => {
-  // Skip GET /api/sessions|/api/workspaces polling logs (fired every 5s per client)
-  if (
-    message.includes('GET') &&
-    (message.includes('/api/sessions') || message.includes('/api/workspaces')) &&
-    !message.includes('/api/sessions/') &&
-    !message.includes('/api/workspaces/')
-  ) {
+  // Skip GET /api/sessions polling logs (fired every 5s per client)
+  if (message.includes('GET') && message.includes('/api/sessions') && !message.includes('/api/sessions/')) {
     return;
   }
   // Skip POST /api/notify hook traffic — fires on every Claude/Codex hook
@@ -96,7 +87,9 @@ app.use('*', cors({
 }));
 
 // Health check
-app.get('/health', (c) => c.json({ status: 'ok', version: VERSION }));
+// `api` is the API's generation, which the glasses read to pick their
+// dialect: 2 is blocks and windows, absent is panes and tabs.
+app.get('/health', (c) => c.json({ status: 'ok', version: VERSION, api: 2 }));
 
 // Cache clear page - unregisters SW and clears all caches
 app.get('/clear-cache', (c) => {
@@ -200,18 +193,20 @@ app.get('/api/images/peer/:peerId/:filename', async (c) => {
 app.use('/api/logs/*', conditionalAuthMiddleware);
 app.use('/api/sessions/*', conditionalAuthMiddleware);
 app.use('/api/sessions', conditionalAuthMiddleware);
-// `/api/workspaces` is the canonical name (a Hrdle session IS a herdr
-// workspace); `/api/sessions` stays as an alias for CLI / peers / glasses.
-app.use('/api/workspaces/*', conditionalAuthMiddleware);
-app.use('/api/workspaces', conditionalAuthMiddleware);
-app.use('/api/upload/*', conditionalAuthMiddleware);
+app.use('/api/conversations', conditionalAuthMiddleware);
+app.use('/api/conversations/*', conditionalAuthMiddleware);
+app.use('/api/projects', conditionalAuthMiddleware);
+app.use('/api/projects/*', conditionalAuthMiddleware);
+app.use('/api/prompts/*', conditionalAuthMiddleware);
+// The upload only: a stored image is read without a token (`/api/images/:filename` above).
+app.use('/api/images', conditionalAuthMiddleware);
 app.use('/api/files/*', conditionalAuthMiddleware);
 app.use('/api/dashboard', conditionalAuthMiddleware);
 app.use('/api/even-agent/config', conditionalAuthMiddleware);
 app.use('/api/even-agent/token/*', conditionalAuthMiddleware);
 app.use('/api/peers', conditionalAuthMiddleware);
 app.use('/api/peers/*', conditionalAuthMiddleware);
-app.use('/api/herdr/*', conditionalAuthMiddleware);
+app.use('/api/integrations/*', conditionalAuthMiddleware);
 app.use('/api/agents/*', conditionalAuthMiddleware);
 app.use('/api/rex/*', conditionalAuthMiddleware);
 app.use('/api/main', conditionalAuthMiddleware);
@@ -240,14 +235,14 @@ app.use('/api/glasses/*', (c, next) => {
 
 app.route('/api/logs', logs);
 app.route('/api/sessions', sessions);
-// Alias mount: same router, canonical `workspace` name (see auth note above).
-app.route('/api/workspaces', sessions);
-app.route('/api/upload', upload);
+app.route('/api', conversationRoutes);
+app.route('/api/images', upload);
 app.route('/api/files', files);
 app.route('/api/dashboard', dashboard);
 app.route('/api/notify', notify);
 app.route('/api/peers', peers);
-app.route('/api/herdr', herdr);
+setLocalApi((req) => app.fetch(req));
+app.route('/api/integrations', integrations);
 app.route('/api/agents', agents);
 app.route('/api/rex', rex);
 app.route('/api/main', main);
@@ -331,81 +326,33 @@ if (whichResult.exitCode !== 0) {
   process.exit(1);
 }
 
-// herdr backend: verify the binary exists, then make sure the headless
-// server is reachable — auto-start it if not (it daemon-izes per user and
-// owns all pane PTYs, so hrdle restarts don't kill running agents).
-const herdrPath = herdrBinaryPath();
-if (!herdrPath) {
-  console.error(`${t('server.herdrNotFound')}`);
-  console.error(`   ${t('server.herdrInstallHint')}`);
+const pong = await backend.ping();
+if (!pong) {
+  console.error(
+    process.platform === 'darwin'
+      ? 'error: the Rex server is not reachable. Install the Rex app (https://www.superlogical.com/rex/download) and open it once.'
+      : 'error: the Rex server is not reachable. Install Rex, then run `rex server install`.',
+  );
   process.exit(1);
 }
+console.log(`rex ${pong.version ?? '?'} (api ${pong.protocol ?? '?'})`);
+// Migration: delete a month after 0.4.0 is released, with notify-hook-cleanup.ts.
+import('./services/rex/notify-hook-cleanup')
+  .then(({ removeNotifyHooks }) => removeNotifyHooks())
+  .catch((err: unknown) => console.warn('warning: could not remove the notify hooks:', err));
 
-// The socket API version this build was developed and tested against.
-// herdr auto-update only NOTIFIES (never self-applies), but a manual
-// `herdr update` + server restart can bump the protocol; surface that
-// loudly instead of failing on odd RPC shapes later.
-const HERDR_TESTED_PROTOCOL = 16;
-
-interface HerdrPong {
-  version?: string;
-  protocol?: number;
-}
-
-function herdrPing(): Promise<HerdrPong | null> {
-  return backend.ping();
-}
-
-let herdrPong = await herdrPing();
-if (!herdrPong) {
-  const herdrSession = herdrSessionName();
-  console.log(
-    herdrSession
-      ? `⏳ herdr server not running; starting it (session ${herdrSession})...`
-      : '⏳ herdr server not running; starting it...',
-  );
-  // `--session` rather than only pointing the child at a socket: HERDR_SOCKET_PATH
-  // moves the socket but leaves the logs and session.json in the default session
-  // directory, so two servers started that way would write the same workspace
-  // state over each other. Dropping it from the child's environment keeps an
-  // inherited value from quietly putting us back there.
-  const { HERDR_SOCKET_PATH: _inherited, ...childEnv } = process.env;
-  Bun.spawn(
-    herdrSession
-      ? [herdrPath, '--session', herdrSession, 'server']
-      : [herdrPath, 'server'],
-    {
-      stdin: 'ignore',
-      stdout: 'ignore',
-      stderr: 'ignore',
-      env: herdrSession ? childEnv : process.env,
-    },
-  ).unref();
-  for (let i = 0; i < 20 && !herdrPong; i++) {
-    await new Promise((r) => setTimeout(r, 250));
-    herdrPong = await herdrPing();
-  }
-  if (!herdrPong) {
-    console.error(`${t('server.herdrStartFailed')}`);
-    console.error(`   socket: ${herdrSocketPath()}`);
-    process.exit(1);
-  }
-  console.log('herdr server started');
-}
-console.log(`herdr ${herdrPong.version ?? '?'} (protocol ${herdrPong.protocol ?? '?'})`);
-
-// Settings written against a workspace name move onto its workspace id.
-// Needs herdr, so it runs here rather than at import time, and it is not
-// awaited: nothing about serving depends on it.
+// Needs Rex, so it runs here rather than at import time.
 startPaneStatusClock();
-scheduleUpdateJobReregistration();
-if (herdrPong.protocol !== undefined && herdrPong.protocol !== HERDR_TESTED_PROTOCOL) {
-  console.warn(
-    `warning: herdr protocol ${herdrPong.protocol} differs from the tested protocol ${HERDR_TESTED_PROTOCOL}. ` +
-      'Terminal features may misbehave — check the herdr changelog before relying on this setup.',
+{
+  const { startRexTurnNotify } = await import('./services/rex/rex-turn-notify');
+  const { notify } = await import('./routes/notify');
+  startRexTurnNotify((body) =>
+    Promise.resolve(
+      notify.request('/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+    ),
   );
 }
-
+scheduleUpdateJobReregistration();
 // Get Tailscale hostname
 const statusResult = Bun.spawnSync(['tailscale', 'status', '--json']);
 if (statusResult.exitCode !== 0) {

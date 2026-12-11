@@ -1,14 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { atomicWriteFile, ensureDataDir, getDataDir } from '../utils/storage';
+import { atomicWriteFile, ensureDataDir, getDataDir, rewriteUserFile } from '../utils/storage';
 import { agentCommandPath } from './agent-availability';
 import { hermesHome } from './hermes';
 
 /**
  * Hermes's `terminal.client_env_passthrough`, which decides what a client
- * sends the gateway with `session.create` - and so whether a session records
- * the herdr pane it was started in (see `hermes-pane-binding.ts`).
+ * sends the gateway with `session.create`. hrdle once put the herdr pane
+ * variables there; on Rex, Hermes reports its own session, so only taking
+ * them out again is still needed.
  *
  * The list is written through `hermes config set` and never by editing the
  * YAML, which Hermes owns (it keeps the file's comments). What hrdle added is
@@ -126,7 +127,7 @@ async function setList(bin: string, profile: HermesProfile, list: string[]): Pro
   const after = readPassthrough(readFileSync(profile.configPath, 'utf8'));
   const matches = !!after && after.length === list.length && after.every((name, i) => name === list[i]);
   if (res.ok && matches) return;
-  await atomicWriteFile(profile.configPath, before);
+  await rewriteUserFile(profile.configPath, before);
   const why = res.ok ? 'hermes left config.yaml unreadable or wrong' : (res.err.trim() || res.out.trim()).split('\n')[0] || 'config write failed';
   throw new Error(`${why}; config.yaml was restored`);
 }
@@ -143,6 +144,11 @@ async function readLedger(): Promise<Ledger> {
 async function writeLedger(ledger: Ledger): Promise<void> {
   const dir = await ensureDataDir();
   await atomicWriteFile(join(dir, LEDGER_FILE), `${JSON.stringify(ledger, null, 2)}\n`, 0o600);
+}
+
+/** The profiles whose list still carries what `applyHermesPaneEnv` added. */
+export async function hermesPaneEnvProfiles(): Promise<string[]> {
+  return Object.keys((await readLedger()).profiles);
 }
 
 export interface PaneEnvResult {

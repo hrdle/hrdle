@@ -44,12 +44,12 @@ export function resolveTargetSizes(
 ): Map<string, PaneDemand> {
   const out = new Map<string, PaneDemand>(base);
   if (clientCount < 2) return out;
-  for (const [paneId, b] of base) {
-    const d = reconciled.get(paneId);
+  for (const [blockId, b] of base) {
+    const d = reconciled.get(blockId);
     if (!d) continue;
     const cols = b.cols - d.cols >= tolerance ? d.cols : b.cols;
     const rows = b.rows - d.rows >= tolerance ? d.rows : b.rows;
-    if (cols !== b.cols || rows !== b.rows) out.set(paneId, { cols, rows });
+    if (cols !== b.cols || rows !== b.rows) out.set(blockId, { cols, rows });
   }
   return out;
 }
@@ -65,16 +65,16 @@ export function reconcilePaneSizes(
 ): Map<string, PaneDemand> {
   const out = new Map<string, PaneDemand>();
   for (const demands of demandsByClient) {
-    for (const paneId in demands) {
-      const cols = sanitize(demands[paneId]?.cols);
-      const rows = sanitize(demands[paneId]?.rows);
+    for (const blockId in demands) {
+      const cols = sanitize(demands[blockId]?.cols);
+      const rows = sanitize(demands[blockId]?.rows);
       if (cols === null || rows === null) continue;
-      const prev = out.get(paneId);
+      const prev = out.get(blockId);
       if (!prev) {
-        out.set(paneId, { cols, rows });
+        out.set(blockId, { cols, rows });
       } else {
         // Smallest-wins, independently per dimension (matches tmux window sizing).
-        out.set(paneId, {
+        out.set(blockId, {
           cols: Math.min(prev.cols, cols),
           rows: Math.min(prev.rows, rows),
         });

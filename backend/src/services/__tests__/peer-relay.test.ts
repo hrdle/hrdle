@@ -21,7 +21,7 @@ function peerItem(over: Partial<GlassesRelayItem> = {}): GlassesRelayItem {
     id: 'peer:p_mac:w2H-1',
     kind: 'waiting',
     sessionId: 'peer:p_mac:w2H',
-    paneId: '%1',
+    blockId: '%1',
     text: 'Which one?',
     createdAt: 1,
     ...over,
@@ -66,7 +66,7 @@ describe("another machine's completions", () => {
     // be assembled later. A completion happens once. Dropped because nothing
     // was subscribed to *this* machine, it never reaches the wearer on the
     // other one, and there is nothing left to recover it from.
-    postHookRelay({ sessionId: 'w2H', text: 'Response complete', paneId: '%1' });
+    postHookRelay({ sessionId: 'w2H', text: 'Response complete', blockId: '%1' });
 
     const items = await buildGlassesRelaySnapshot({ peers: false, force: true });
     expect(items.map((i) => [i.kind, i.text])).toEqual([['info', 'Response complete']]);
@@ -96,7 +96,7 @@ describe("another machine's questions", () => {
         id: 'w2H',
         name: 'herdr-pilot',
         instanceId: 'w2H',
-        panes: [{ paneId: '%1', agent: 'claude', agentSessionId: 's1', agentStatus: 'blocked' }],
+        blocks: [{ blockId: '%1', agent: 'claude', agentSessionId: 's1', agentStatus: 'blocked' }],
       } as never,
     ];
     glassesRelayDeps.readPaneText = async () => 'Which colour?';

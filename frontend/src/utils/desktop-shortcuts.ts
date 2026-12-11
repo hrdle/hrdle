@@ -3,15 +3,15 @@ export type ArrowKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 export type DesktopShortcut =
 	| { kind: "focus-pane"; key: ArrowKey }
 	| { kind: "split"; direction: "horizontal" | "vertical" }
-	| { kind: "close-pane" }
+	| { kind: "close-block" }
 	| { kind: "copy" }
 	| { kind: "paste" }
 	| { kind: "font-size"; delta: number }
 	| { kind: "font-size-reset" }
 	| { kind: "toggle-session-modal" }
 	| { kind: "toggle-dashboard" }
-	| { kind: "resize-pane"; direction: "L" | "R" | "U" | "D"; amount: number }
-	| { kind: "equalize-panes" }
+	| { kind: "resize-block"; direction: "L" | "R" | "U" | "D"; amount: number }
+	| { kind: "equalize-blocks" }
 	| { kind: "reload" }
 	| { kind: "switch-session"; index: number };
 
@@ -55,7 +55,7 @@ export function matchDesktopShortcut(e: KeyChord): DesktopShortcut | null {
 	if (e.shiftKey && key === "e") return { kind: "split", direction: "horizontal" };
 	if (e.shiftKey && key === "d") return { kind: "split", direction: "vertical" };
 	// Not Ctrl+Shift+W, which the browser keeps for closing its own window.
-	if (e.shiftKey && key === "x") return { kind: "close-pane" };
+	if (e.shiftKey && key === "x") return { kind: "close-block" };
 	if (!e.shiftKey && key === "c") return { kind: "copy" };
 	if (!e.shiftKey && key === "v") return { kind: "paste" };
 	if (!e.shiftKey && (e.key === "=" || e.key === "+")) {
@@ -68,13 +68,13 @@ export function matchDesktopShortcut(e: KeyChord): DesktopShortcut | null {
 	if (e.shiftKey && !e.altKey && isArrow(e.key)) {
 		const horizontal = e.key === "ArrowLeft" || e.key === "ArrowRight";
 		return {
-			kind: "resize-pane",
+			kind: "resize-block",
 			direction: ARROW_DIRECTION[e.key],
 			amount: horizontal ? 5 : 3,
 		};
 	}
 	if (e.shiftKey && !e.altKey && (e.key === "+" || e.key === "=")) {
-		return { kind: "equalize-panes" };
+		return { kind: "equalize-blocks" };
 	}
 	if (e.shiftKey && e.key === "F5") return { kind: "reload" };
 

@@ -8,10 +8,11 @@ interface PeerServerMetrics {
 	systemMetrics?: DashboardResponse["systemMetrics"];
 	diskUsage?: DashboardResponse["diskUsage"];
 	connectedClients?: number;
-	herdrUpdate?: DashboardResponse["herdrUpdate"];
 	hrdleUpdate?: DashboardResponse["hrdleUpdate"];
-	herdrIntegrations?: DashboardResponse["herdrIntegrations"];
-	rexReadiness?: DashboardResponse["rexReadiness"];
+	rexVersion?: DashboardResponse["rexVersion"];
+	integrations?: DashboardResponse["integrations"];
+	herdrLeftovers?: DashboardResponse["herdrLeftovers"];
+	herdrToMigrate?: DashboardResponse["herdrToMigrate"];
 }
 
 interface UsePeerServerMetricsReturn extends PeerServerMetrics {
@@ -46,10 +47,11 @@ export function usePeerServerMetrics(
 				systemMetrics: data.systemMetrics,
 				diskUsage: data.diskUsage,
 				connectedClients: data.connectedClients,
-				herdrUpdate: data.herdrUpdate,
 				hrdleUpdate: data.hrdleUpdate,
-				herdrIntegrations: data.herdrIntegrations,
-				rexReadiness: data.rexReadiness,
+				rexVersion: data.rexVersion,
+				integrations: data.integrations,
+				herdrLeftovers: data.herdrLeftovers,
+				herdrToMigrate: data.herdrToMigrate,
 			});
 			setError(null);
 		} catch (err) {

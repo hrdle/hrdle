@@ -6,7 +6,7 @@ Codex and other coding agents should use this file as the single source of repos
 
 ## Project Overview
 
-Hrdle is a web-based terminal session manager for coding agents — Claude Code, Codex, Grok, Kimi, OpenCode, pi and Hermes. It runs them in herdr workspaces and provides a web UI for remote access from tablets/mobile devices.
+Hrdle is a web-based terminal session manager for coding agents — Claude Code, Codex, Grok, OpenCode, pi and Hermes. It runs them in sessions on a Rex server and provides a web UI for remote access from tablets/mobile devices.
 
 The product identity lives in `identity.json` — everything composed from it (service units, data directory, scratch paths, hook command, storage keys) follows without a call site changing.
 
@@ -120,18 +120,20 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 
 ### Backend Services
 
-- **HerdrClient** (`services/herdr-client.ts`) - Low-level herdr socket API client: NDJSON RPC over `~/.config/herdr/herdr.sock` (one connection per request; `events.subscribe` held open), streaming-safe UTF-8 line reader, pane id mapping (`%N ↔ wK:pN`), and `PaneController` — a persistent `herdr terminal session control` subprocess per pane carrying raw PTY input (base64, no sanitization), absolute PTY resizes, and `terminal.frame` output records
-- **HerdrControlSession** (`services/herdr-control.ts`) - One instance per Hrdle session (= one herdr workspace). Owns the pane split tree, tracks the focused pane, spawns lazy per-pane controllers (WS subscribe / first input only — read-only REST never takes over a pane), scans frames for cursor position and alt-screen state, client lifecycle with 30s grace period. **Renders a single tab**: a herdr workspace is `workspace > tab > pane`, so it filters to the active tab (`workspace.get`'s `active_tab_id`), follows tab switches via `tab.*` events (`switchActiveTab` re-hydrates the tree), and never merges tabs into one flat chain. `selectTab`/`createTab`/`closeTab` drive the tab set. Also `captureViewportHerdr`: viewport composition from `pane.read` (visible at offset 0, `recent` slice for scrollback, capped at herdr's 1000-line read limit)
-- **HerdrLayout** (`services/herdr-layout.ts`) - Hrdle-owned split tree (herdr's own grid can't be resized headlessly): split/close/zoom/ratio adjust/absolute pane sizing, rendered to tmux-convention `TmuxLayoutNode` rects for the frontend
-- **HerdrService** (`services/herdr.ts`) - Session-level operations mapping Hrdle sessions onto herdr workspaces: list (with agent detection from `pane.process_info`, native agent session ids from `agent.list`, `blocked` status), create/kill, previews, and `moveSession` — herdr's workspace order **is** the session display order, so a reorder is a `workspace.move` and nothing is stored on the hrdle side. **A session's id is herdr's `workspace_id` (`w5Q`), never its label**: the label is text a person edits, and the workspace-naming convention has every agent rewrite it twice per task, so addressing by it makes a session's address change mid-conversation — spoken replies 404 against a name that has just been rewritten, and the next thing said goes to a different session. A label is still *accepted* (it is what `hrdle send local:dev:%1` types, and what an already-installed ehpk still holds), but an ambiguous one resolves to nothing rather than to whichever workspace sorts first, and the delivery paths say so instead of answering 404.
-- **HerdrUpdateService** (`services/herdr-update.ts`) - Detects herdr binary-vs-server version skew (`herdr update` swaps the binary but leaves the running server old) by parsing `herdr status --json`, cached 30s and refreshed off the dashboard poll. Reports only — applying (`herdr update` + supervised restart; for a Homebrew-managed binary `brew upgrade herdr` *before* the bounce instead, because `herdr update` refuses brew installs with exit 1) is an explicit user action via `POST /api/herdr/apply-update`; never the `hrdle update --auto` timer, never `--handoff`. A failed self-update no longer strands the stopped server — the supervisor is restored on the old version. The `brew` used is the one whose prefix owns the Cellar, never the one on PATH: the service PATH lists `/usr/local/bin` first, so an Apple Silicon machine with a leftover Intel Homebrew upgraded nothing and reported `Error: herdr not installed`. **The apply outlives its request** — a bottle download runs past both the browser's fetch timeout and Bun's `idleTimeout`, so `POST /apply-update` answers 202 and the outcome is polled from `GET /apply-status`. Unreadable status degrades to no warning
+- **RexClient** (`services/rex/rex-client.ts`) - The control connection to the Rex server: `rex.control.v1` JSON over a WebSocket on the server's Unix socket (`$REX_SOCKET`, else `$XDG_RUNTIME_DIR/rex/server.sock`). `ws` is a dependency only because Bun's own WebSocket cannot dial a Unix socket. One connection for the whole process, reopened when it drops, bootstrapped with `event_scope: 'all'` so block events (an agent's status, a block closing) reach `onEvent` listeners. Block methods are called as `block.method`
+- **RexBackend** (`services/backend/rex.ts`, behind `TerminalBackend` in `services/backend/types.ts`; `backend` in `services/backend/index.ts` is always it) - A hrdle session is a Rex session, a tab is a window, a pane is a terminal block. Which agent runs in a pane, its state and its conversation id come from the agents' own reports: program status (OSC 7501), resume records (OSC 7577), and for Claude Code the file it keeps per process (`~/.claude/sessions/<pid>.json`, `rex-ids.ts`). An agent is started by typing its command into the block's shell (`initial_input`), so quitting the agent leaves the shell; the command is prefixed with `command` because a shell alias of the same name (pnpm's `pi`) would otherwise run instead, and Codex gets `--no-daemon` (see RexIntegrations). A prompt is a bracketed paste then Enter, refused while the agent reports `blocked`. A new pane is ready once its agent first reports a state (`waitForAgent`). Reorder and rename write straight through to Rex (`session.move`, `session.set_label`), so hrdle stores neither
+- **RexTransport** (`services/backend/rex-transport.ts`, types in `services/backend/transport-types.ts`) - The control session's transport: one block's live output over a data connection (`rex.data.terminal.v1`), input and size over the control connection. The screen itself comes from `format` reads, so the Ghostty snapshot that opens a data connection is dropped. Structural events (`block_created`, `window_closed`, `active_window_changed`, `session_view_changed`, ...) re-read the session
+- **ControlSession** (`services/control-session.ts`) - One instance per session for the terminal WebSocket. Owns the pane split tree, tracks the focused pane, holds one stream per pane (WS subscribe / first input only - read-only REST never opens one), scans frames for cursor position and alt-screen state, client lifecycle with 30s grace period. **Renders a single tab**: it filters to the active window, follows tab switches, and never merges tabs into one flat chain. `selectTab`/`createTab`/`closeTab` drive the tab set. Also `captureViewport`: viewport composition from the block's `format` read (the visible rows at offset 0, a slice of the scrollback above them otherwise)
+- **PaneLayout** (`services/pane-layout.ts`) - Hrdle-owned split tree: split/close/zoom/ratio adjust/absolute pane sizing, rendered to tmux-convention `TmuxLayoutNode` rects for the frontend. Each client's screen is a different size from the server's own window, so the geometry the panes are sized to is decided here and shipped as cells. Zoom is this tree's, not Rex's `session.zoom_block`: the phone's one-pane-at-a-time view is a zoom here
+- **Session addressing** (`services/session-address.ts`) - **A session's id is Rex's session id (`session:<uuid>`), never its label**: the label is text a person edits, and the workspace-naming convention has every agent rewrite it twice per task, so addressing by it makes a session's address change mid-conversation - spoken replies 404 against a name that has just been rewritten, and the next thing said goes to a different session. A label is still *accepted* (`findSessionByAddress`), but an ambiguous one resolves to nothing rather than to whichever session sorts first, and the delivery paths say so instead of answering 404
 - **LaunchdUpdateJob** (`services/launchd-update-job.ts`) - On macOS, the server registers the daily update job with launchd again a minute after it starts, waiting while that job runs (booting a job out kills it, and it may be the update that restarted this server). launchd keeps a code requirement for each job's program from when it was registered; `hrdle update` replaces the program and re-registers only the server's job, so the update job's next run was refused (`Unable to get updated LWCR`, exit 78) without a line in `update.log`, and auto update stopped
-- **RexReadiness** (`services/rex-readiness.ts`, `shared/rex.ts`) - Whether this machine is ready for the release line that runs on Rex alone (`REX_REQUIRED_FROM`, 0.4.0), which has no herdr fallback. A server socket alone means ready, since the Rex build only dials it and never runs the CLI. Without one, installed is `rex` on a login shell's PATH or where Rex's installer puts it (`~/.local/bin`, `/usr/local/bin`, which a login shell can miss), or Rex.app on macOS, whose CLI sits inside the app and is not on PATH. The socket is: `$XDG_RUNTIME_DIR/rex/server.sock` on Linux, kept in place by `rex server install`; `~/Library/Application Support/rex/server.sock` on macOS, where `rex server install` is not supported and the app registers its server with launchd the first time it is opened. Served on the dashboard (`rexReadiness`, a card with the command) and at `GET /api/rex/readiness` (the `rexInstall` notice's condition). `hrdle update` by hand does not cross into that line while Rex is not ready: it takes the newest release of the current line instead, or stops if there is none, and `hrdle setup` runs `rex server install` where `rex` exists but prints Rex's installer rather than running a script from the internet
-- **HerdrIntegrations** (`services/herdr-integrations.ts`) - herdr's agent integrations (what reports an agent's native session id) that are outdated, or missing for an agent this machine can start, parsed from `herdr integration status` for the dashboard. Only `outdated (vN < vM)` and `not installed` lines are read; anything reworded is passed over, so a format change costs a warning rather than raising a false one. `POST /api/herdr/integrations/install` (the dashboard button, local server only) re-reads the list and installs each one
-- **PaneState** (`services/pane-state.ts`) - Backend-agnostic `stripAnsi` / `detectPaneState` heuristics for peer-dialog tooling (`hrdle send --wait`, `hrdle peek`)
-- **ClaudeCodeService** (`services/claude-code.ts`) - Monitors Claude Code state from `.jsonl` files; active-session matching uses only herdr's native agent session id
+- **AgentIntegrations** (`services/agent-integrations.ts`, `services/rex/rex-integrations.ts`) - What makes each agent report which conversation a pane holds, for the agents that do not do it themselves (Claude Code and pi do). Codex and Grok get a SessionStart hook (`~/.codex/hooks.json`, `~/.grok/hooks/hrdle-rex.json`) running `rex-resume-hook.sh` from the data directory, which writes the agent's resume command to its own terminal as OSC 7577 with a MAC from `OSC7577_TOKEN`; the script climbs the process tree to the terminal and does nothing when it passes an app-server, because Codex's shared daemon runs every pane's hooks and the pane would be wrong - which is also why Codex is started with `--no-daemon`. OpenCode gets a TUI plugin (`~/.config/opencode/hrdle-rex-resume/`, listed in `cli.json`) because its server is shared by every pane and only the TUI knows its terminal; `cli.json` is never created here, since OpenCode 2.x makes it by migrating `tui.json`. OpenCode 1.x reports no state to Rex, so it is asked to update rather than given a plugin. Rex only re-runs a resume command a trust rule names, so a marked block in `~/.config/rex/init.lua` adds the rule for Grok and keeps Codex's `--no-daemon`, followed by `server.config_reload`. Codex's rule also sets `detect`, because a resumed Codex reports itself only once it is next spoken to, and a second restart before that would lose it; the hook skips the threads Codex runs in its own home (consolidating its memories), whose reports would otherwise replace the pane's. Hermes reports its own resume command, but Rex refuses it (`program_differs`: the reporting process is Python, the command a launcher script), so a Hermes pane is not resumed when Rex restarts. Missing pieces are listed on the dashboard and installed by `POST /api/integrations/install` (the dashboard button, local server only) or `hrdle setup`
+- **PaneState** (`services/pane-state.ts`) - `stripAnsi` / `detectPaneState` heuristics over a captured screen
+- **ClaudeCodeService** (`services/claude-code.ts`) - Monitors Claude Code state from `.jsonl` files; active-session matching uses only the agent's own reported session id
+- **RexVersion / RexUpdater** (`services/rex/rex-version.ts`, `services/rex/rex-update.ts`) - The Rex server's version on the dashboard, against the newest on its channel (`blob.superlogical.com/api/releases/rex/<channel>`, cached 6h), and the installed rex when it is newer than the running server, which keeps its version until it restarts. `POST /api/rex/apply-update` (the dashboard button, local server only) re-runs Rex's installer and restarts `rex.service`, or only restarts when the new rex is already installed; it answers 202 and `GET /api/rex/apply-status` reports the outcome. Only an install Rex's installer made for the account (`~/.local/bin/rex`) under its systemd user unit is updated here: a system package is updated by the system, and the Mac app updates itself. The restart ends every pane's program, so it is never automatic
+- **RexReadiness** (`services/rex-readiness.ts`, `shared/rex.ts`) - Whether Rex is installed and its server set up, for `hrdle setup` (which runs `rex server install` where `rex` exists, and prints Rex's installer or the Mac app's download page rather than running a script from the internet) and for `hrdle update`, which does not cross into the Rex release line (`REX_REQUIRED_FROM`) on a machine without it. A server socket alone means ready. Without one, installed is `rex` on a login shell's PATH or where Rex's installer puts it (`~/.local/bin`, `/usr/local/bin`), or Rex.app on macOS, whose CLI sits inside the app and is not on PATH; `rex server install` is not supported there, and the app registers its server with launchd the first time it is opened
 - **SessionHistoryService** (`services/session-history.ts`) - Reads past Claude Code session history and conversations
-- **SessionMetadataService** (`services/session-metadata.ts`) - Persists session metadata (theme, STT vocabulary, last known sessions for recovery after reboot). Deliberately *not* session order or title — both live in herdr (order = workspace order, title = workspace label)
+- **SessionMetadataService** (`services/session-metadata.ts`) - Persists session metadata (theme, STT vocabulary, last known sessions for recovery after reboot). Deliberately *not* session order or title — both live in Rex (order = session order, title = session label)
 - **SessionsService** (`services/sessions.ts`) - Session CRUD operations with file-based persistence
 - **PromptHistoryService** (`services/prompt-history.ts`) - Searches prompt history across sessions
 - **FileService** (`services/file-service.ts`) - File operations confined to a base directory by realpath. The file routes take the home directory as that base, or a live session's directory when the path lies outside home (`baseFor` in `routes/files.ts`) - the viewer reaches configs and other projects, never `/etc`. A text file read whole carries its sha256 `hash`; a write sends it back and is refused (409 with `currentHash`) when the file changed in between, which is how an edit from the phone never silently undoes the agent's. Writes land on a symlink's target and keep the file's mode; delete takes a file or an *empty* directory only
@@ -148,44 +150,37 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - **CodexHistoryService** (`services/codex-history.ts`) - Reads Codex rollout transcripts (`~/.codex/sessions`) and merges them into project history alongside Claude Code sessions
 - **AgentProviders** (`services/agent-providers.ts`) - Common `AgentThreadService` / `AgentHistoryProvider` interfaces for thread-based agents (Codex, Grok, ...). The session list and routes iterate provider maps (`threadServices` in `services/session-list.ts`, `agentHistoryProviders` in `routes/session-history.ts`) instead of hardcoding an agent; adding an agent = one `AGENT_PROVIDERS` registry entry in `shared/types.ts` + implementations of these interfaces
 - **CachedSessionStore / StoreThreadService** (`services/agent-session-store.ts`) - The other half of the same four agents: each `*SessionStore` supplies only `scan()` and gets the 5-second cached `listSessions` / `findSession`, and each `*Service` supplies only `describe()` - the usage and recap read from its own records, given every wanted session at once so OpenCode can answer in one query - while the base matches ids and fills in the listing fields. Transcripts are read through `readFileTailSync` / `readFileHeadSync` (`utils/file-slice.ts`), a bounded slice of a file that can be many megabytes and is re-read on every sessions push
-- **ListedHistoryProvider** (`services/agent-history-listing.ts`) - The history listing every agent whose sessions can be listed at once shares (Grok, Kimi, OpenCode, pi): projects grouped by directory, a project's sessions, the most recent ones, and search over directory, title and first prompt. Each agent's `*-history.ts` supplies only `listSessions` and `getConversation`. Project names shorten the home directory through `homeShortPath` (`utils/home-path.ts`), which knows macOS's `/Users/` as well as `/home/`
-- **AgentUsage** (`services/agent-usage.ts`) - The dashboard's consumption summary for every agent without rate-limit windows (Grok, Kimi, OpenCode, pi, Hermes): each agent reads its own store into `UsageTurn`s, and `aggregateUsage` turns those into the 24h/7d windows, per-model totals and session count of one `AgentUsageSummary` shape; `CachedUsage` is the 30s cache that never rejects. Rendered by one `AgentUsageCard`. A token kind or cost an agent does not record stays absent rather than 0
+- **ListedHistoryProvider** (`services/agent-history-listing.ts`) - The history listing every agent whose sessions can be listed at once shares (Grok, OpenCode, pi): projects grouped by directory, a project's sessions, the most recent ones, and search over directory, title and first prompt. Each agent's `*-history.ts` supplies only `listSessions` and `getConversation`. Project names shorten the home directory through `homeShortPath` (`utils/home-path.ts`), which knows macOS's `/Users/` as well as `/home/`
+- **AgentUsage** (`services/agent-usage.ts`) - The dashboard's consumption summary for every agent without rate-limit windows (Grok, OpenCode, pi, Hermes): each agent reads its own store into `UsageTurn`s, and `aggregateUsage` turns those into the 24h/7d windows, per-model totals and session count of one `AgentUsageSummary` shape; `CachedUsage` is the 30s cache that never rejects. Rendered by one `AgentUsageCard`. A token kind or cost an agent does not record stays absent rather than 0
 - **GrokService / GrokSessionStore** (`services/grok.ts`) - Grok Build (xAI) integration: scans `~/.grok/sessions/<URL-encoded cwd>/<uuid>/` (`summary.json` metadata, `prompt_history.jsonl` first prompts, `updates.jsonl` `turn_completed` token usage), resolves the latest thread per working directory
 - **GrokHistoryService** (`services/grok-history.ts`) - Grok session history + conversation reader: parses `chat_history.jsonl` (user records with `prompt_index`, assistant `tool_calls`, `tool_result`) into Claude-shaped conversation turns
 - **GrokUsageService** (`services/grok-usage.ts`) - Aggregates Grok token consumption (24h/7d windows, per-model, plan badge) from `turn_completed` records for the dashboard's Grok tab. xAI exposes no rate-limit windows locally, so totals are all it can show
-- **KimiService / KimiSessionStore** (`services/kimi.ts`) - Kimi Code integration: scans `~/.kimi-code/sessions/wd_<name>_<hash>/session_<uuid>/` (`state.json` metadata, main `agents/main/wire.jsonl` first prompt + `usage.record` token usage + last text part as the recap substitute shown on workspace cards), resolves exact threads by native session id
-- **KimiHistoryService** (`services/kimi-history.ts`) - Kimi session history + conversation reader: parses `wire.jsonl` (`turn.prompt`, `content.part` text, `tool.call`, `tool.result` loop events) into Claude-shaped conversation turns
-- **KimiUsageService** (`services/kimi-usage.ts`) - Aggregates Kimi token consumption (24h/7d windows, per-model) from `usage.record` records across all agent wires (`agents/main` + sub-agents) for the dashboard's Kimi tab. Kimi exposes no rate-limit windows or plan data locally, so totals are all it can show. Also prices each window/model in USD when the model resolves to OpenRouter — cost is omitted (never zeroed) for unpriceable models
-- **KimiConfigService** (`services/kimi-config.ts`) - Parses `~/.kimi-code/config.toml` (via `Bun.TOML`) to map a `usage.record` model alias (`k3`) to its provider-side id (`moonshotai/kimi-k3`) and to supply the OpenRouter API key. Only OpenRouter-backed aliases are priceable
-- **OpenCodeService / OpenCodeSessionStore** (`services/opencode.ts`) - OpenCode (sst/opencode) integration, and the **only provider that reads a database instead of files**: sessions, messages and their parts are rows in `~/.local/share/opencode/opencode.db` (WAL) — there is no `storage/` tree. **Two schemas are live**: 1.x writes `session` / `message` / `part`; 2.x writes `session_v2` / `session_message` / `session_part`, copies every 1.x session across on its first start and leaves the old tables behind unwritten, so the presence of `session_v2` decides which set is read, never both. In 2.x a message's role is its `type` (`system`, `synthetic`, `compaction` and `idle` rows are bookkeeping), user text is on the message, and an assistant message's parts are `session_part` rows when 2.x wrote it but inline in `data.content` when it was copied from 1.x. The official installer still installs 1.x. Opened readonly per query, following the `codex.ts` precedent. Two things about that store are traps: the `project` table's `global` row is a catch-all whose `worktree` mutates as other directories are visited (so `session.directory` is the only stable cwd), and `session_input.prompt` looks like the first prompt but the table is never written at all in 1.18.13 — zero rows across sessions of both kinds, interactive TUI included — so the first user `text` part is used instead. Subagent sessions carry a `parent_id` and are excluded — they are turns of their parent, not sessions anyone opened
+- **OpenCodeService / OpenCodeSessionStore** (`services/opencode.ts`) - OpenCode (sst/opencode) integration, and the **only provider that reads a database instead of files**: sessions, messages and their parts are rows in `~/.local/share/opencode/opencode.db` (WAL) — there is no `storage/` tree. **Only OpenCode 2 is supported**: `session_v2` / `session_message` / `session_part` are read, and nothing else. 2.x copies every 1.x session across on its first start and leaves the old tables behind unwritten; 1.x itself reports nothing to Rex, so its store reads as empty and the integrations ask for an update. A message's role is its `type` (`system`, `synthetic`, `compaction` and `idle` rows are bookkeeping), user text is on the message, and an assistant message's parts are `session_part` rows when 2.x wrote it but inline in `data.content` when it was copied from 1.x. Opened readonly per query, following the `codex.ts` precedent. The `project` table's `global` row is a trap: a catch-all whose `worktree` mutates as other directories are visited, so `session.directory` is the only stable cwd. Subagent sessions carry a `parent_id` and are excluded — they are turns of their parent, not sessions anyone opened
 - **OpenCodeHistoryService** (`services/opencode-history.ts`) - OpenCode session history + conversation reader. A `tool` part holds the call **and** its result in one row (`state.input` / `state.output`; in 2.x `name` / `id` and `state.content`, with an error as `{ message }` rather than a string), which the parser splits back across an assistant/user turn boundary because that is the shape `ConversationViewer` pairs by `toolUseId`; `reasoning`, `step-start` and `step-finish` parts are dropped
-- **OpenCodeUsageService** (`services/opencode-usage.ts`) - Aggregates OpenCode token consumption (24h/7d windows, per-model) from assistant message rows for the dashboard's OpenCode tab. Like Grok and Kimi it has no rate-limit windows to show, but unlike them **the cost is not our estimate**: OpenCode computes and stores a per-turn `cost`, so the figure is its own. Absent (never zeroed) when no turn in the window carried one; a genuine 0 is what free models report
-- **PiService / PiSessionStore** (`services/pi.ts`) - pi (the terminal coding agent) integration: scans `~/.pi/agent/sessions/<cwd with / as ->/<timestamp>_<uuid>.jsonl`, one file per session whose first line is a `session` record (id, cwd) and whose later lines are `message` records or settings changes. Reads only the head (id, cwd, first prompt) and the tail (latest answer as the recap, the last assistant `usage` as the context) of each file, because a transcript can carry images. **Needs nothing installed in pi**: the file is what pi writes for itself. herdr's own pi integration reports the same file's *path* rather than an id, and `indexHerdrAgentPanes` turns that into the id for pi alone - the file is named after it. The context percent is measured against the window in `~/.pi/agent/models-store.json`, the catalog pi keeps for itself (`PiModelsStore`, keyed by provider *and* model id, since ids repeat across providers); a model with no window there gets no percent rather than a guessed one, and after a `compaction` record the context is unknown until the next answer, which is how pi's own footer treats it
+- **OpenCodeUsageService** (`services/opencode-usage.ts`) - Aggregates OpenCode token consumption (24h/7d windows, per-model) from assistant message rows for the dashboard's OpenCode tab. Like Grok it has no rate-limit windows to show, but unlike it **the cost is not our estimate**: OpenCode computes and stores a per-turn `cost`, so the figure is its own. Absent (never zeroed) when no turn in the window carried one; a genuine 0 is what free models report
+- **PiService / PiSessionStore** (`services/pi.ts`) - pi (the terminal coding agent) integration: scans `~/.pi/agent/sessions/<cwd with / as ->/<timestamp>_<uuid>.jsonl`, one file per session whose first line is a `session` record (id, cwd) and whose later lines are `message` records or settings changes. Reads only the head (id, cwd, first prompt) and the tail (latest answer as the recap, the last assistant `usage` as the context) of each file, because a transcript can carry images. **Needs nothing installed in pi**: the file is what pi writes for itself. pi reports its own resume command to Rex, which is where a pane's id comes from. The context percent is measured against the window in `~/.pi/agent/models-store.json`, the catalog pi keeps for itself (`PiModelsStore`, keyed by provider *and* model id, since ids repeat across providers); a model with no window there gets no percent rather than a guessed one, and after a `compaction` record the context is unknown until the next answer, which is how pi's own footer treats it
 - **PiHistoryService** (`services/pi-history.ts`) - pi session history + conversation reader. A tool's result is its own message with `role: "toolResult"` and the call's id, which is already the shape `ConversationViewer` pairs by `toolUseId`; `thinking` blocks ride on the assistant turn; `custom`, `custom_message` and settings records are not conversation. Records form a tree through `parentId` and are read in file order
 - **PiUsageService** (`services/pi-usage.ts`) - Aggregates pi token consumption (24h/7d windows, per-model) from the `usage` every assistant message carries, for the dashboard's pi tab. Like OpenCode, the cost is pi's own per-turn figure, absent (never zeroed) when no turn in the window carried one
-- **PiTurnWatcher** (`services/pi-turn-watcher.ts`, wired in `services/pi-turn-notify.ts`) - A finished pi turn as the hook event it would have been. pi has extensions rather than hooks, and an extension has to be installed, so a bare pi would finish in silence; but it writes every turn down, and the assistant message that ends one carries `stopReason: "stop"` (or `"error"`) where a turn still going carries `"toolUse"`. The live sessions' files are watched (`buildSessionsList` keeps the set current) and a new such record is posted to `/api/notify` in-process as a `Stop`, so the indicator, the notification text, the glasses relay and the push treat it like every other agent's. History is not news: only turns that end after the watch began are reported
 - **HermesService / HermesSessionStore** (`services/hermes.ts`) - Hermes Agent (Nous Research) integration. A session begun with `/new` inside a running TUI has no `sessions.cwd`; its directory is taken from the gateway's policy row, for the `local` platform only. Everything is in SQLite: `state.db` under `$HERMES_HOME` (default `~/.hermes`), plus one per named profile at `profiles/<name>/state.db`, and a session remembers which one it came from. The schema moves fast and its own docs call the column list abridged, so rows are read with `SELECT *` and picked apart in code: a dropped column costs a field, not the listing. Subagent, cron and kanban sessions, and sessions with no `cwd` (gateway chats), are not listed. Totals and cost are per session (Hermes's reported cost, else its estimate); there is no per-request context, so no context percent
 - **HermesUsageService** (`services/hermes-usage.ts`) - Hermes token consumption for the dashboard's Hermes tab, from `session_model_usage`: one row per session, model and task with its request count, totals and cost, but no per-request record, so a row counts wholly at its `last_seen`. Every task counts (title generation, approval and background review are billed calls), turns are model requests, and a subagent counts as its parent session. The cost is Hermes's own: reported, else its estimate
-- **HermesPaneBinding** (`services/hermes-pane-binding.ts`) - Which Hermes session a herdr pane holds. herdr cannot say: every Hermes turn runs in one gateway process per profile, and herdr's integration reports the pane from that process's environment, which is the pane the gateway was started from. So a Hermes pane's session comes from Hermes's own record: a client sends the variables in `terminal.client_env_passthrough` with `session.create`, and the gateway freezes them per session in `state_meta` (`gateway.local_policy.v1:<id>`, `policy.client_env_json`, a JSON string inside the JSON row). An explicit `--resume <id>` in the pane's argv wins (the stored pane is the one a session was *created* in), then the open session created last on that pane (`/new` ends the old one). A stored workspace that differs is a reused pane id. The key is a Hermes internal and is probed: when it does not read, herdr's report stands. A pane left unbound carries `agentSessionMissing`, which the chat view turns into what to do. herdr's working/idle status for a Hermes pane comes from the gateway's pane too, so it reads idle mid-turn; a bound pane is marked `working` while its session's last shown row leaves the turn open (a prompt, a tool call or result), and the turn watcher pushes the list when the database moves. The chat's stop button sends `/stop` to Hermes: its CLI clears the draft on Esc, and its Ctrl+C exits when the turn has already ended
 - **HermesCommands** (`services/hermes-commands.ts`) - The chat palette for a Hermes pane: what Hermes's TUI completes for `/` (`slash_completions`), minus aliases and the commands Hermes itself keeps off a composer because they draw a terminal screen (`command_catalog`'s `desktop`). Hermes has no CLI that prints this, so its own interpreter is run with the bootstrap `hermes --print-runtime-command` prints and a few lines in place of the module; anything unexpected is an empty palette. `GET .../commands` answers by the pane's agent, and Claude Code's built-ins and `.claude` commands are offered to Claude panes only
-- **HermesPassthrough** (`services/hermes-passthrough.ts`) - Puts `HERDR_PANE_ID`, `HERDR_TAB_ID` and `HERDR_WORKSPACE_ID` in every profile's `terminal.client_env_passthrough`, from `hrdle setup` or the dashboard's integration button (a `pane-env` item in `herdrIntegrations`), and takes out exactly those on `hrdle uninstall` (a ledger in the data directory records what was added). Written through `hermes config set`, never by editing the YAML, **but never trusted**: on Hermes 0.23, `set` of an empty list over a non-empty one writes a file that no longer parses, and Hermes then runs on its defaults. So an empty list is written with `config unset`, and every write is read back and the file restored byte for byte when it does not say what was asked
+- **HermesPassthrough** (`services/hermes-passthrough.ts`) - Takes back the `HERDR_PANE_ID` / `HERDR_TAB_ID` / `HERDR_WORKSPACE_ID` entries an earlier setup put in every Hermes profile's `terminal.client_env_passthrough`, exactly those and nothing else, from a ledger in the data directory (`hrdle uninstall`, `hrdle cleanup-herdr`). Written through `hermes config set`, never by editing the YAML, **but never trusted**: on Hermes 0.23, `set` of an empty list over a non-empty one writes a file that no longer parses, and Hermes then runs on its defaults. So an empty list is written with `config unset`, and every write is read back and the file restored byte for byte when it does not say what was asked
 - **HermesHistoryService** (`services/hermes-history.ts`) - Hermes conversations: rows are OpenAI chat messages (`assistant.tool_calls` JSON, `tool` rows with `tool_call_id`). Compaction archives rows and re-inserts live copies with the same `message_uid`, so rows are read in id order and a uid is shown once; the summary compaction injects (`_compressed_summary`) is dropped. `display_kind` is honoured: `hidden` rows are not shown, a message sent mid-turn (`steer`) loses the wrapper Hermes delivers it in, and any other user row the gateway wrote (a background process finishing, a delegation returning) is a one-line notice from its `display_text`. A turn begun by such a row is not notified
-- **HermesTurnWatcher** (`services/hermes-turn-watcher.ts`, wired in `services/hermes-turn-notify.ts`) - A finished Hermes turn as a `Stop`, like `PiTurnWatcher`. Hermes has shell hooks, but each needs config and a first-use approval in its TUI; the assistant row with `finish_reason = 'stop'` needs nothing. The database directory is watched (WAL files come and go), live sessions only, rows after the watch began only. There is no transcript file, so the notification line is built here (`describeTurn` in `routes/notify.ts`) and passed as `turn_summary`
 - **SttUsageService** (`services/stt-usage.ts`) - speech-to-text consumption by the glasses, **recorded rather than aggregated**: Groq has no usage endpoint and reports remaining quota only in `x-ratelimit-*` headers on a transcription response, so a request not written down as it happened is unrecoverable. `routes/glasses.ts` records on the way past (before the status is acted on - a 429 still spends quota - and without awaiting it), into `<dataDir>/stt-usage.json`. Tracks requests (capped per day) and audio seconds (capped per hour, and what the API is priced on) separately, because the two ceilings empty on different clocks. Cost is an estimate at the list price per hour of audio, never a billed figure. Named for the job rather than for Groq now that speech can be sent anywhere, but **only the billed target actually reaches the tally**: the record calls sit under `target.billed`, so a wearer using a custom endpoint exclusively sees an empty card
-- **PaneQuestion** (`services/pane-question.ts`) - The question a pane waits on as data another program can relay and answer, behind `GET/POST /api/sessions/:id/panes/:paneId/question|answer`. **Only screens with a reader of their own**: Claude's picker read by its frame - the `☐` chips, or from Claude Code 2.1.339 the `Ask ·` header, down to the footer (Claude Code does not write an open `AskUserQuestion` to its transcript until it is answered, so the screen is the only source), Kimi's question read from its wire, and Hermes's clarify panel read off its CLI screen (`pane-readers/hermes.ts`) - its open question reaches no transcript either, and the reader reads the panel's shape rather than its catalog wording, which is translated. Claude's permission prompt is read by its frame too (`pane-readers/claude-permission.ts`: the solid rule above, `Do you want ...?` right above row 1, `esc to cancel` ending the last line, whichever case and position the version draws it in; wrapped rows rejoined by the pane's width) and served as `kind: 'permission'` with the tool's `title` and `detail`. Its id covers the detail, because two Bash prompts ask the same question with the same rows. Its `No` row takes optional `text`, sent by walking to it and pressing Tab (`Tab to amend`). Other agents' prompts answer `unsupported`/`none` rather than a shape-matched guess, because a guess handed to a program is relayed to a person as fact. The keys (digits, the walk to a multi-select's text field, the Submit walk re-measured after the field) are planned here, one keystroke per write. The glasses still carry their own copy of that knowledge
+- **PaneQuestion** (`services/pane-question.ts`) - The question a pane waits on as data another program can relay and answer, behind `GET/POST /api/sessions/:id/blocks/:blockId/question|answer`. **Only screens with a reader of their own**: Claude's picker read by its frame - the `☐` chips, or from Claude Code 2.1.339 the `Ask ·` header, down to the footer (Claude Code does not write an open `AskUserQuestion` to its transcript until it is answered, so the screen is the only source), and Hermes's clarify panel read off its CLI screen (`pane-readers/hermes.ts`) - its open question reaches no transcript either, and the reader reads the panel's shape rather than its catalog wording, which is translated. Claude's permission prompt is read by its frame too (`pane-readers/claude-permission.ts`: the solid rule above, `Do you want ...?` right above row 1, `esc to cancel` ending the last line, whichever case and position the version draws it in; wrapped rows rejoined by the pane's width) and served as `kind: 'permission'` with the tool's `title` and `detail`. Its id covers the detail, because two Bash prompts ask the same question with the same rows. Its `No` row takes optional `text`, sent by walking to it and pressing Tab (`Tab to amend`). Other agents' prompts answer `unsupported`/`none` rather than a shape-matched guess, because a guess handed to a program is relayed to a person as fact. The keys (digits, the walk to a multi-select's text field, the Submit walk re-measured after the field) are planned here, one keystroke per write. The glasses still carry their own copy of that knowledge
 - **GlassesWidget** (`services/glasses-widget.ts`) - The G2 dashboard widget's lines, served at `GET /api/glasses/widget` (`?lang=ja|en`, else the server's locale). The widget is declarative: the Even app fetches the JSON every 60s or more and drops each string into a text container, with no expressions and no measuring, so grouping (`shared/board-groups.ts`, the board's own), truncation and the 512-byte cap are decided here. The card leads with what is waiting on the wearer, the expanded view with every group; then one empty line, then the main's reply in the lines left. The card ends with Claude's usage windows (the expanded view's `usage`) on its last row when they could be read, taken out of the reply's lines rather than the layout's, so it needs no ehpk. The card's rows are measured with the panel's own advances (`splitLines` from `glasses/src/metrics.ts`, the breaker the widget emulator uses), because a unit estimate has to err short and the row it wastes shows as a gap above the usage line. **The app does not fetch this URL directly**: the packer takes `data.endpoint` as one absolute URL for every install, so it is the relay (`IDENTITY.relayUrl`, [hrdle/hrdle-relay](https://github.com/hrdle/hrdle-relay)), which answers `302` to the server named in `u` - the address the setup screen stored in the app's host store, read by the Even app as widget config (`glasses/widget/`, emitted by `glasses/vite.config.ts`). The phone follows the redirect from inside the tailnet; the relay stores nothing. The language goes the same way, written to the host store by `startGlassesMode`. The app sends no `Authorization`, so a password-protected server answers it 401
 - **EvenAgent** (`services/even-agent.ts`, `routes/even-agent.ts`) - Even AI's custom agent, answered by the main: `POST /api/even-agent[/v1]/chat/completions` (and the base URL itself), OpenAI chat shape, JSON or SSE as asked. The Even app calls from the phone, so a tailnet address works; before saving it GETs the URL as typed and treats anything but a 2xx as "could not connect", so `GET /api/even-agent[/v1][/models]` answers a model list (401 for a wrong token). Every prompt it sends the main starts with `EVEN_AI_MARKER` (`[Even AI]`, `shared/types.ts`), which tells the main's Claude the words were spoken on the glasses, and `ConversationViewer` draws that turn and the main's last words after it (what went back, drawn as Markdown like any reply; only the copy returned to Even is stripped to plain text, by `replyPlainText`, which keeps its line breaks and a numbered list's numbers, and is not shortened: the lens was measured showing 5,700 characters / 14KB whole) as one card in the G2's look (`EvenAiCard`; green on black in the dark theme, a pale card with green accents in the light one, from `--color-g2-*`), hiding the reply's text rows while keeping its tool calls. The card is chosen by the marker alone (`utils/even-ai.ts`). The latest user message goes to the main's Claude pane through `promptPane`, and the answer is the main's first reply written after it, once the pane stops working - or a "still working" line at 280s, under the ~300s the Even app waits. Bun's `idleTimeout` (120s, and at most 255) would close the request first, so a space (JSON) or an SSE comment goes out every 20s while it waits. The app can send one utterance twice milliseconds apart; the second shares the first's wait. Its own bearer token in `<dataDir>/even-agent.json` (0600, made on first use, deleting the file revokes it), not the server password, so the route is outside the password middleware. The settings screen (`EvenAgentSection`) shows the URL and the token to copy and can make a new token, through `GET /api/even-agent/config` and `POST /api/even-agent/token/rotate`, which are behind the password; with the main off it shows neither, since nothing would answer. **The token is a prompt to Claude Code as the owner**, so the endpoint is for the tailnet only: never expose this port through Tailscale Funnel or a tunnel to reach it from Even's cloud - that publishes the whole API, `/config` included, on a server with no password. One ask is in flight at a time (a second is told the main is busy), a request whose client has gone stops polling, a reply is taken only if it is stamped after the prompt, the body is capped at 64KB and the utterance at 2000 characters, and the token file is reissued only when it is missing, never on a failed read. The protocol is read off the app rather than documented, so each request's shape (model, stream, roles, keys - never the words) is logged
 - **SttRequestResolver** (`services/stt-request.ts`) - The one place that decides what a transcription carries: `resolveSttRequest({ sessionId, lang })` returns the model, the language, the vocabulary prompt, each value's source and how the prompt was composed. `routes/glasses.ts` calls it once for `/stt` and serves it verbatim from `/stt-preview`, so the settings screen, the simulator and the terminal all read the object the transcription itself uses. Composition stays in `stt-prompt.ts`; the key stays out of the return value, because it is write-only
-- **OpenRouterPricingService / OpenRouterAccountService** (`services/openrouter.ts`) - Pay-as-you-go cost reporting: list prices from the public `/api/v1/models` (no auth, 24h cache) drive *estimated* per-window costs, while `/api/v1/key` + `/api/v1/credits` (keyed, 60s cache, 5min failure backoff) report OpenRouter's *billed* daily/weekly/monthly spend and credit balance. Estimates use rolling windows, OpenRouter's are calendar windows, so the two never match exactly
 - **ConversationImages** (`services/conversation-images.ts`) - Images a tool returned, taken out of a conversation before it goes over `/ws/mux` and written to the images directory under a content-hash name; the message carries `filename` instead of base64. A transcript keeps every screenshot an agent read, and the chat sends the whole conversation in one message on each subscribe and reconnect, so a long session was tens of megabytes that a phone on mobile data never finished receiving (an empty chat). A peer's images are read through `GET /api/images/peer/:peerId/:filename`. The REST history keeps the bytes
 - **ConversationWatcher** (`services/conversation-watcher.ts`) - Watches Claude Code / Codex `.jsonl` files and emits conversation updates to subscribed WebSocket clients
-- **HookStatusService** (`services/hook-status.ts`) - Reports whether the hooks Hrdle still needs are installed (`Stop` for notification text, `PostToolUse`/`AskUserQuestion` for the question's tool name). Indicator transitions come from herdr, not hooks
-- **HerdrAgentStatusWatcher** (`services/herdr-agent-status.ts`) - Subscribes to herdr's per-pane `pane.agent_status_changed` (plus pane lifecycle events, which re-subscribe the pane set) and triggers an immediate sessions push. Decides *when* to rebuild the list, never what's in it — a dropped event costs latency, not correctness
-- **PaneStatusClock** (`services/pane-status-since.ts`) - When each pane entered the status it is in, for the board's age column. herdr reports a status and a sequence number, never a time, so this is the server noting when it saw a change - from herdr's own status events (`startPaneStatusClock`, always on, because the session list is only built while a client is connected and would date an overnight finish from the next page load) and from each list build. **A pane's first sighting has no time**: it was already in that state when the server started. A finished pane borrows its transcript's last write; one still working shows nothing until it next changes
+- **RexTurnNotify** (`services/rex/rex-turn-notify.ts`) - Notifications from the agents' own status reports, with nothing installed in any agent: a pane going to `done` is posted to `/api/notify` in-process as a `Stop`, one going to `blocked` as the `PostToolUse`/`AskUserQuestion` that marks a question, with the agent's one-line `msg` as the text. OpenCode reports `idle`, not `done`, when a turn ends, so `idle` after `working` counts as `done`. A report is held a second for the summary that follows it as a second record
+- **NotifyHookCleanup** (`services/rex/notify-hook-cleanup.ts`) - Migration code, deleted one week after the Rex release: on start, the installed binary takes its own `notify` hooks out of `~/.claude/settings.json`, `~/.codex/hooks.json` and `~/.kimi-code/config.toml` (copied to `<dataDir>/notify-hooks-backup/` first), because a hook still posting a `Stop` would notify each turn twice. A server run from source does nothing, so a dev server cannot take hooks away from an installed one
+- **MigrateRex / CleanupHerdr** (`commands/migrate-rex.ts`, `commands/cleanup-herdr.ts`, `commands/herdr-paths.ts`) - Migration code, deleted one week after the Rex release with its CLI verbs. `migrate-rex` makes each workspace in herdr's own saved state (`session.json`) again as a Rex session - label, order, tabs, splits, each pane's directory - starts each agent on its own conversation, and carries the session's theme and speech vocabulary to the new id (`copySessionMetadata`); `--apply` is refused while herdr is running. `cleanup-herdr` lists what the herdr setup left (herdr's agent integrations, its supervised server, Hermes's `HERDR_*` passthrough entries) and takes them back only with `--apply`, keeping herdr itself and its state so it can be started again. The dashboard lists the same steps on each machine's card (`herdrLeftovers`, cached ten minutes) with the command to copy rather than a button
+- **PaneStatusClock** (`services/pane-status-since.ts`) - When each pane entered the status it is in, for the board's age column. Rex reports a status, not when this server should date it from, so this is the server noting when it saw a change - from Rex's events (`startPaneStatusClock`, through `backend.onPanesChanged`, always on, because the session list is only built while a client is connected and would date an overnight finish from the next page load) and from each list build. **A pane's first sighting has no time**: it was already in that state when the server started. A finished pane borrows its transcript's last write; one still working shows nothing until it next changes
 - **ClaudeBackgroundReader** (`services/claude-footer.ts`) - Background work as Claude Code's own footer counts it (`auto mode on · 1 shell`), read from the pane's screen because that line is the only place the count is published. Only what sits under the input box's bottom rule is footer - the same words above it are conversation. Read off the list's critical path: 22 panes took 110ms, so a build takes the last answer and starts the next read without waiting
 - **ClaudeMode** (`services/claude-mode.ts`) - Claude Code's permission mode from the same footer (`manual mode on`, `accept edits on`, `plan mode on`, `auto mode on`, `bypass permissions on`), and `cycleToMode`, which presses Shift+Tab until the footer agrees rather than counting presses - the cycle's length depends on how the session was started
 - **SlashCommands** (`services/slash-commands.ts`) - The person's own commands (`.claude/commands/**.md`, `a/b.md` is `/a:b`) and skills (`.claude/skills/*/SKILL.md`, minus `user-invocable: false`) for the chat's palette; a project's definition shadows the user's. Plugins come from Claude Code's own `plugins/installed_plugins.json`, enabled by `enabledPlugins` in the user's then the project's settings, and are named `/plugin:name` as Claude Code names them; a `project`/`local` install counts only in its own project directory
-- **MainSettings / MainWorkspace** (`services/main-settings.ts`, `services/main-workspace.ts`, `services/main-folder.ts`) - The main: one folder (default `~/main`) whose workspace is kept first in herdr's order and shown as "Main". A server setting in `<dataDir>/main.json`, **on by default** where Claude Code is installed (no file yet means on) and switched off from the settings screen; `HRDLE_MAIN=0` hides it altogether. A one-time tutorial step on the main's card (`mainCard` in `Onboarding.tsx`, its own storage key) says where to turn it off, because the main arrives with an update for people who finished the rest of the tour long ago. **The main is the folder, not a workspace id**: the workspace is found by its cwd (the stored id is only a hint, since herdr reuses ids), created when missing, and started with `claude --continue` when the folder has a conversation. Switching on and server start also start Claude Code in a found workspace with no agent; the list build only repairs presence and order, in the background. Off leaves the workspace and the folder as they are. `CLAUDE.md` in the folder is written once and is the person's; `.claude/rules/*` and `.claude/skills/new-space` are hrdle's and rewritten when they differ. The template's sample spaces go into `spaces/<name>/` once each (recorded in `.<binary>/samples.json`): a deleted sample stays deleted and an existing space of that name is left alone. A start with no conversation to continue is the main's first, and it is sent the template's `greeting` once Claude Code accepts input (waiting out the folder trust question); the chat leaves that prompt out, so the person opens onto the reply. **Their text is not in this repository**: it lives in [hrdle/space-template](https://github.com/hrdle/space-template) (`IDENTITY.templateRepo`), and `services/main-template/template.ts` takes the newest tag whose `runtime` equals `TEMPLATE_RUNTIME`, at start and daily, cached in the data directory, falling back to the copy bundled under `services/main-template/bundle/`. So changing how the main behaves is a tag there; refresh the bundle with `bun scripts/vendor-space-template.ts <checkout>`, and set `<BINARY>_SPACE_TEMPLATE_DIR` to a checkout to work on it against a dev server. Raise the runtime on both sides only when the contract with a space's code changes. The folder must lie strictly inside home, because `.claude/rules` in home itself would apply to every session. The main links the workspaces it mentions as `/?workspace=<id>` (`utils/workspace-link.ts`): a tap in the chat opens that workspace in place, and the same URL opened from outside opens the app at it. Its card in the list leads with its latest reply (`services/main-reply.ts`, a fenced block dropped whole) and counts the other workspaces waiting on the person or working, in the color the long-press menu sets as a surface rather than a stripe
+- **MainSettings / MainWorkspace** (`services/main-settings.ts`, `services/main-workspace.ts`, `services/main-folder.ts`) - The main: one folder (default `~/main`) whose session is kept first in Rex's order and shown as "Main". A server setting in `<dataDir>/main.json`, **on by default** where Claude Code is installed (no file yet means on) and switched off from the settings screen; `HRDLE_MAIN=0` hides it altogether. A one-time tutorial step on the main's card (`mainCard` in `Onboarding.tsx`, its own storage key) says where to turn it off, because the main arrives with an update for people who finished the rest of the tour long ago. **The main is the folder, not a workspace id**: the workspace is found by its cwd (the stored id is only a hint), created when missing, and started with `claude --continue` when the folder has a conversation. Switching on and server start also start Claude Code in a found workspace with no agent; the list build only repairs presence and order, in the background. Off leaves the workspace and the folder as they are. `CLAUDE.md` in the folder is written once and is the person's; `.claude/rules/*` and `.claude/skills/new-space` are hrdle's and rewritten when they differ. The template's sample spaces go into `spaces/<name>/` once each (recorded in `.<binary>/samples.json`): a deleted sample stays deleted and an existing space of that name is left alone. A start with no conversation to continue is the main's first, and it is sent the template's `greeting` once Claude Code accepts input (waiting out the folder trust question); the chat leaves that prompt out, so the person opens onto the reply. **Their text is not in this repository**: it lives in [hrdle/space-template](https://github.com/hrdle/space-template) (`IDENTITY.templateRepo`), and `services/main-template/template.ts` takes the newest tag whose `runtime` equals `TEMPLATE_RUNTIME`, at start and daily, cached in the data directory, falling back to the copy bundled under `services/main-template/bundle/`. So changing how the main behaves is a tag there; refresh the bundle with `bun scripts/vendor-space-template.ts <checkout>`, and set `<BINARY>_SPACE_TEMPLATE_DIR` to a checkout to work on it against a dev server. Raise the runtime on both sides only when the contract with a space's code changes. The folder must lie strictly inside home, because `.claude/rules` in home itself would apply to every session. The main links the workspaces it mentions as `/?workspace=<id>` (`utils/workspace-link.ts`): a tap in the chat opens that workspace in place, and the same URL opened from outside opens the app at it. Its card in the list leads with its latest reply (`services/main-reply.ts`, a fenced block dropped whole) and counts the other workspaces waiting on the person or working, in the color the long-press menu sets as a surface rather than a stripe
 - **SpaceHost** (`services/spaces/`) - Spaces: small web apps the main writes into `spaces/<name>/` of its folder (`app.ts` default-exporting a Hono app, `schema.sql`, `index.html`, `space.json`). Each runs in **its own process**, started on its first request, reached over a Unix socket and restarted when one of its `.ts`/`.js`/`.sql`/`.json` files changes, so agent-written code never runs inside hrdle. The process is the runner in `space-runner-source.ts`, written to the data directory and run with hrdle's own executable (`BUN_BE_BUN=1` makes the compiled binary act as bun); it hands the app a D1-shaped `env.DB` over `data.db`, so a space is written against Cloudflare's API. It gets a minimal environment (no keys), and exits when its stdin closes, because systemd's `KillMode=process` would otherwise leave it running after hrdle stops. Packages come from Bun's auto-install, which a `node_modules` folder turns off. The template and the `new-space` skill come from the template repository, written into the main's folder by `main-folder.ts`
 - **AuthService** (`services/auth.ts`) - Password-based authentication with session tokens
 - **PeerRegistry** (`services/peer-registry.ts`) - Persists peer server metadata to `peers.json` (with mutation locking), records per-peer success/failure state
@@ -196,47 +191,50 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 
 ### Key API Routes
 
-`/api/sessions` is three routers: `routes/sessions.ts` (workspace CRUD and prompts, and where the other two are mounted), `routes/session-history.ts` (`/history/*`, `/prompts/search`) and `routes/panes.ts` (`/:id/panes/*`, `/:id/tabs/*`). The history router is mounted before the `/:id` routes, which would otherwise take `history` as a session id. The list itself is built in `services/session-list.ts` (`buildSessionsList`, the indicator mapping, and the one `herdrService` everything shares), shared by `GET /` and the WebSocket push.
+The API follows Rex's hierarchy, session > window > block, with ids in the URL: create is POST, change is PATCH or PUT, remove is DELETE, and a verb stays in the path only for what is not a resource (`input`, `keys`, `prompt`, `answer`, `split`, `resume`). `/api/sessions` is `routes/sessions.ts` (sessions and their prompt) with `routes/blocks.ts` (`/:id/windows/*`, `/:id/blocks/*`) mounted inside it; a request for a peer's session id (`peer:<peerId>:<id>`) is forwarded whole by one middleware there, whatever follows the id. An agent's own conversations are `routes/conversations.ts`, mounted at `/api`. The list itself is built in `services/session-list.ts` (`buildSessionsList`, and the indicator mapping), shared by `GET /api/sessions` and the WebSocket push.
+
+`GET /health` answers `{ status, version, api: 2 }`. `api` is the API's generation, read by the glasses to choose their dialect: absent means a server that still says panes and tabs.
 
 **Sessions** (`/api/sessions`):
-- `GET /` - List all sessions with Claude Code state and pane info
-- `POST /` - Create a workspace (`{ name?, workingDir?, agent?, initialPrompt?, wait? }`). With `workingDir`, the workspace opens there and the agent is started through herdr's `agent.start`; whether it accepts input is herdr's `interactive_ready`, never an `idle` status read by us (herdr's own settle delay exists because the first idle comes before the TUI is drawn). `wait: true` answers only once it is ready and `initialPrompt` (sent with `agent.prompt`) has gone in, reporting `agentReady` / `agentError` in the 201 - the workspace exists either way. The name is a label: free text, not unique, never the id
+- `GET /` - List all sessions with agent state and their blocks (`blocks`, and `windows` / `activeWindowId` when there is more than one window)
+- `POST /` - Create a session (`{ name?, workingDir?, agent?, initialPrompt?, wait? }`). With `workingDir`, the session opens there and the agent's command is typed into its shell; it accepts input once it first reports a state of its own, and a `blocked` first report (a folder trust question) means the prompt is not typed over it. `wait: true` answers only once it is ready and `initialPrompt` has gone in, reporting `agentReady` / `agentError` in the 201 - the session exists either way. The name is a label: free text, not unique, never the id
 - `GET /:id` - Get session details
+- `PATCH /:id` - Change it: `{ title?, theme?, index? }`. `title` renames its Rex label (not unique; the id does not change, and an empty title is refused); `index` moves it in the display order, which is Rex's session order - hrdle stores none of its own, and the main stays first
 - `DELETE /:id` - Close session
-- `POST /:id/resume` - Resume Claude Code session with `claude -r`
-- `POST /:id/panes/focus` - Focus a pane (`{ paneId }`)
-- `POST /:id/panes/close` - Close a pane (`{ paneId }`, rejects last pane)
-- `POST /:id/panes/split` - Split a pane (`{ paneId, direction: 'h'|'v' }`)
-- `POST /:id/panes/input` - Send input to a pane over REST (used by `hrdle send` / peers)
-- `GET /:id/panes/:paneId/viewport` - Capture a pane viewport over REST (used by `hrdle peek` / `--wait`)
-- `GET /:id/panes/:paneId/question` - The question the pane is waiting on, whole and structured: `{ status: 'question', question: { questionId, agent, source, kind?, title?, detail?, question, multiSelect, options: [{ index, label, description?, checked?, freeText?, textOptional? }] } }` (`kind: 'permission'` for a Claude permission prompt), or `none` / `not-blocked` / `unsupported` / `ambiguous`
-- `POST /:id/panes/:paneId/answer` - Answer it: `{ questionId, choices: number[], text? }`. Re-read before sending; a `questionId` that no longer matches is a 409 carrying the current read. Responds with `next`, what the pane asks after (the call's next tab, the review screen, or nothing)
-- `POST /:id/panes/:paneId/prompt` - Submit a prompt (`{ text, images }`) to one pane's agent through herdr's `agent.prompt`; images are bracketed-pasted first
-- `POST /:id/panes/:paneId/keys` - Press control keys in one pane (`{ keys: ['esc'] }`, a closed set: `esc`, the arrows, `enter`, and `x` alone, refused with 409 unless the background tasks panel offers `x to stop`) - the chat view's stop button and panel keys
-- `GET /:id/panes/:paneId/panel` - A panel Claude Code draws over its input box (`/usage`, `/model`, `/config`), or in its place (`/tasks`), as text (`{ panel: { lines } | null }`); these write nothing to the transcript
-- `GET /:id/panes/:paneId/mode` / `POST` (`{ mode }`) - Claude Code's permission mode, read off its footer; POST presses Shift+Tab and re-reads after each press until the footer shows the target
-- `GET /:id/panes/:paneId/suggestion` - The next prompt Claude Code suggests in its empty input box (`{ suggestion }`), told from typed text by its faint attribute, so the screen is read with ANSI
-- `GET /:id/panes/:paneId/progress` - The line Claude Code draws above its input box while a turn runs (`{ progress: { glyph, label, detail? } | null }`, e.g. `Waddling…` / `5s · ↓ 390 tokens`). The finished form (`Sautéed for 32s · done`) has no ellipsis and reads as null
-- `GET /:id/panes/:paneId/commands` - The person's own slash commands and skills (`~/.claude`, the project's `.claude` from the pane's directory, and enabled plugins)
-- `POST /:id/tabs/select` - Switch the workspace's active tab (`{ tabId }`)
-- `POST /:id/tabs/create` - Create and switch to a new tab
-- `POST /:id/tabs/close` - Close a tab and all its panes (`{ tabId }`)
-- `POST /:id/prompt` - Send a prompt to the session's agent
-- `PUT /:id/theme` - Set session color theme
-- `PUT /:id/title` - Rename the session's herdr workspace. Labels need not be unique; the id is the workspace id and does not change
+- `POST /:id/resume` - Resume the agent's conversation in this session
+- `POST /:id/prompt` - Send a prompt (`{ text, images?, blockId? }`) to the session's agent: the block named, else the focused agent block, else the first; 409 when there is no agent. The same code as the block's own prompt
 - `PUT /:id/stt-prompt` - Set the words this session's speech is made of (leads its STT vocabulary bias)
-- `POST /:id/move` - Move a session to `{ index }` in the display order (writes straight through to herdr's workspace order — hrdle stores no order of its own)
-- `GET /prompts/search` - Search prompt history
 
-**Session History** (`/api/sessions/history`):
-- `GET /` - Get past Claude Code session history
-- `GET /projects` - List projects with sessions
-- `GET /projects/:dirName` - Get sessions for a project
-- `GET /search` - Search sessions across all projects
-- `GET /search/stream` - Stream search results (SSE)
-- `GET /:sessionId/conversation` - Get conversation for a session
-- `POST /resume` - Resume session from history
-- `POST /metadata` - Update session metadata
+**Windows** (`/api/sessions/:id/windows`):
+- `POST /` - Create a window and switch to it (201)
+- `PATCH /:windowId` - `{ active: true }` switches to it
+- `DELETE /:windowId` - Close a window and all its blocks
+
+**Blocks** (`/api/sessions/:id/blocks/:blockId`):
+- `PATCH /` - `{ focused: true }` focuses it
+- `DELETE /` - Close it (409 for the session's last block)
+- `POST /split` - Split it (`{ direction: 'h'|'v' }`, 201)
+- `POST /input` - Raw input bytes (`{ data }`), without a WebSocket subscription
+- `GET /viewport` - Capture its viewport
+- `GET /question` - The question the block is waiting on, whole and structured: `{ status: 'question', question: { questionId, agent, source, kind?, title?, detail?, question, multiSelect, options: [{ index, label, description?, checked?, freeText?, textOptional? }] } }` (`kind: 'permission'` for a Claude permission prompt), or `none` / `not-blocked` / `unsupported` / `ambiguous`
+- `POST /answer` - Answer it: `{ questionId, choices: number[], text? }`. Re-read before sending; a `questionId` that no longer matches is a 409 carrying the current read. Responds with `next`, what the block asks after (the call's next tab, the review screen, or nothing)
+- `POST /prompt` - Submit a prompt (`{ text, images }`) to the block's agent as a bracketed paste and Enter; images are bracketed-pasted first
+- `POST /keys` - Press control keys (`{ keys: ['esc'] }`, a closed set: `esc`, the arrows, `enter`, and `x` alone, refused with 409 unless the background tasks panel offers `x to stop`) - the chat view's stop button and panel keys
+- `GET /panel` - A panel Claude Code draws over its input box (`/usage`, `/model`, `/config`), or in its place (`/tasks`), as text (`{ panel: { lines } | null }`); these write nothing to the transcript
+- `GET /mode` / `PUT /mode` (`{ mode }`) - Claude Code's permission mode, read off its footer; PUT presses Shift+Tab and re-reads after each press until the footer shows the target
+- `GET /suggestion` - The next prompt Claude Code suggests in its empty input box (`{ suggestion }`), told from typed text by its faint attribute, so the screen is read with ANSI
+- `GET /progress` - The line Claude Code draws above its input box while a turn runs (`{ progress: { glyph, label, detail? } | null }`, e.g. `Waddling…` / `5s · ↓ 390 tokens`). The finished form (`Sautéed for 32s · done`) has no ellipsis and reads as null
+- `GET /commands` - The person's own slash commands and skills (`~/.claude`, the project's `.claude` from the block's directory, and enabled plugins)
+
+**Conversations** - an agent's own conversation, past or live; "session" is the thing the person works in:
+- `GET /api/conversations` - The most recent conversations across every project (`?metadata=true`)
+- `GET /api/conversations/search` - Search them (`?q`, `limit`); `/search/stream` streams the matches (SSE)
+- `GET /api/conversations/:conversationId` - Its messages (`?agent=` for a thread agent's reader, `projectDirName`, `last`). A peer's id is forwarded to the peer
+- `POST /api/conversations/metadata` - Metadata for `{ conversationIds }`, loaded lazily
+- `POST /api/conversations/:conversationId/resume` - Resume it in a new session (`{ projectPath, agent? }`), or answer with the session it is already open in (`alreadyOpen`). Responds `{ sessionId, name, conversationId, agent }`
+- `GET /api/projects` - Projects with conversations, every agent's merged by directory
+- `GET /api/projects/:dirName/conversations` - One project's conversations
+- `GET /api/prompts/search` - Search prompt history
 
 **Files** (`/api/files`):
 - `GET /list` - Directory listing
@@ -248,9 +246,11 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - `POST /rename` - Rename or move (`{ from, to }`; 409 if `to` exists)
 - `POST /delete` - Delete a file or an empty directory (`{ path }`; 409 when not empty)
 - `GET /browse` - Browse directory tree
-- `GET /changes/:sessionWorkingDir` - Claude Code changes from `.jsonl`
-- `GET /git-changes/:workingDir` - Git-tracked changed files (`git status --porcelain`)
-- `GET /git-diff/:workingDir?path=...` - Unified diff for a specific file (`git diff`)
+- `GET /changes?dir=&sessionId=` - Files a Claude conversation changed, from its `.jsonl`
+- `GET /git-changes?dir=` - Git-tracked changed files (`git status --porcelain`)
+- `GET /git-diff?dir=&path=&staged=` - Unified diff for one file (`git diff`)
+
+The three that take `dir` answer only for a live session's directory or one below it, compared by realpath: otherwise a client could point `git` at any repository on the host.
 - `GET /images/:filename` - Serve conversation images
 - `GET /language` - Detect file language
 - `POST /mkdir` - Create directory
@@ -262,35 +262,29 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - `POST /:id/verify` - Re-verify connectivity and auth for a peer
 - `PUT /order` - Set peer display order
 - `GET /sessions` - Aggregate active sessions across all peers
-- `GET /history/projects` - Aggregate project history across peers
-- `GET /history/:peerId/projects/:dirName` - Sessions for a peer's project
-- `GET /history/:peerId/:sessionId/conversation` - Conversation from a peer session
-- `POST /history/:peerId/resume` - Resume a session on a peer
-- `GET /:peerId/files/browse`, `POST /:peerId/files/mkdir`, `POST /:peerId/upload/image`, `GET /:peerId/dashboard` - Proxied peer operations
-- `GET /:peerId/main`, `/:peerId/main/spaces[/*]` - A peer's main and its spaces, forwarded with the peer's token. The chat, the spaces list and the space cards of a peer's main read these, so a space opened from there is framed from the peer's own spaces port
+- `GET /projects` - Aggregate projects across peers (each carries the peer's id, nickname and color; a peer's own answer does not know what this server calls it)
+- `/:peerId/<path>` (any method) - `/api/<path>` on that peer, with its token and its `Range` and conditional headers, streamed, and the peer's status passed through. Only the areas a peer serves are forwarded (`sessions`, `conversations`, `projects`, `prompts`, `files`, `images`, `dashboard`, `agents`, `main`). The local peer (`local`) is answered through this server's own API. A peer's main and its spaces go this way too, so a space opened from a peer's chat is framed from the peer's own spaces port
 
 **Terminal WebSocket** (`/ws/mux`):
 - `routes/terminal-mux.ts` is the open/message/close handlers and the per-session control dispatch; everything they share lives in `routes/mux/`: the open connections and `MuxData` (`connections.ts`), the glasses focus election (`client-focus.ts`), the sessions push (`sessions-push.ts`), unsolicited viewports (`viewport-push.ts`), conversation subscriptions (`conversation.ts`) and the glasses screen mirror (`glasses-screen.ts`)
 - Multiplexed WebSocket — single connection serves all sessions
 - Client subscribes/unsubscribes per session via JSON messages
-- Client messages (`MuxClientMessage`): `subscribe`, `unsubscribe`, `subscribe-conversation`, `unsubscribe-conversation`, then per-session (`ControlClientMessage`): `input`, `resize`, `split`, `close-pane`, `resize-pane`, `select-pane`, `adjust-pane`, `equalize-panes`, `zoom-pane`, `request-viewport`, `select-tab`, `create-tab`, `close-tab`, `ping`, `client-info`
+- Client messages (`MuxClientMessage`): `subscribe`, `unsubscribe`, `subscribe-conversation`, `unsubscribe-conversation`, then per-session (`ControlClientMessage`): `input`, `resize`, `split`, `close-block`, `resize-block`, `select-block`, `adjust-block`, `equalize-blocks`, `zoom-block`, `request-viewport`, `select-window`, `create-window`, `close-window`, `ping`, `client-info`. A block is named by `blockId`, a window by `windowId`
 - Server messages (`MuxServerMessage`): `subscribed`, `unsubscribed`, `sessions-updated`, `conversation-subscribed`, `conversation-unsubscribed`, `initial-conversation`, `conversation-update`, then per-session (`ControlServerMessage`): `layout`, `viewport`, `ready`, `pong`, `error`, `hook-event`
 - Server periodically pushes `sessions-updated` (5s interval) with full session list
 
 **Other**:
-- `GET /api/agents/availability` - Which agents this machine can start: each one's command looked up as a file on the PATH of an interactive login shell, the shell herdr opens a pane with (the service's own PATH is shorter, and `command -v` would count an alias). `GET /api/peers/:peerId/agents/availability` asks a peer; one that cannot say answers `{ agents: {} }`, read as unknown, never as missing
+- `GET /api/agents/availability` - Which agents this machine can start: each one's command looked up as a file on the PATH of an interactive login shell, the shell a pane opens with (the service's own PATH is shorter, and `command -v` would count an alias). `GET /api/peers/:peerId/agents/availability` asks a peer; one that cannot say is read as unknown, never as missing
 - `GET /api/main` / `PUT /api/main` (`{ enabled, folder? }`) - The main setting (`{ available: false }` on a server that does not offer it). Turning it on prepares the folder and the workspace before answering, with `workspaceId` and `enabledAt`; a device opens the main on its first load after `enabledAt` changes
 - `GET /api/main/spaces` - The main's spaces as the person arranged them (`{ spaces, hidden }`, each `{ name, title, description?, updatedAt }`). The order and what was taken off the list live in the main's folder (`.<binary>/spaces.json`, `space-menu.ts`), with the spaces rather than in the data directory; a space never placed goes on top. `PUT /spaces/order` (`{ names }`) and `PUT /spaces/:name/hidden` (`{ hidden }`) change it. Taking a space off the list keeps it served and reachable from "past spaces"; only deleting its folder removes it. A space's `screenshot.png`, which the main saves after changing how it looks, is its picture: beside it in the list and as a card under each link to it in the chat (`SpacePreviewCard`), served by `GET /spaces/:name/screenshot`
 - `/spaces/<name>/*` - A space's pages and API, forwarded to its process with the prefix removed. **Served from a port of its own, two above the app's** (`:5926` beside `:5924`; `+1` is discovery's), so a space is another origin: it cannot read the app's storage or token, and its own `fetch` is same-origin, which is what lets a login cookie ride on it. Framed at the app's origin under an opaque sandbox, measured in Chrome, a page load carried the cookie and the space's `fetch` never did, whatever its SameSite, so a password could not be put in front of the API. On a server with a password the app asks `GET /api/main/spaces/:name/open` for a one-minute, single-use ticket URL, and the spaces port trades the ticket for an HttpOnly cookie (`services/spaces/space-auth.ts`); a request without one is refused, except from this machine's own addresses, which is how the main's `curl` after a change still works. `/spaces/...` on the app's port, where every link the main writes points, answers this machine and redirects everyone else to the spaces port. **A space belongs to the server whose main wrote it.** The main writes links root-relative (`/spaces/<name>/`, `/?workspace=<id>`), so in a peer's chat they mean the peer: `ConversationViewer` moves them onto the peer's origin and the click opens the peer's space or workspace, and the spaces list beside a peer's main is that peer's (`spacesApiPath` in `utils/spaces.ts`). The list (`SpacesMenu`) is reached from the main's chat alone: on a phone its header's corner slides it in from the left, on a wider screen it sits open beside the chat until put away (remembered per browser). A space opened from it, or from a `/spaces/` link in the chat, takes the whole screen (`SpacesOverlay`) in an iframe sandboxed with `allow-same-origin` (its origin is the spaces port's, not the app's), its `color-scheme` set to the app's theme, and back returns to where it was opened from
-- `GET /api/dashboard` - Dashboard data (usage limits, statistics, cost estimates, system metrics, usage history, herdr version skew)
-- `POST /api/herdr/apply-update` - Apply a pending herdr update (`herdr update` + supervised restart). User-initiated only; restarts every pane PTY. Answers 202 and keeps working — the caller polls `/apply-status`
-- `GET /api/herdr/apply-status` - Whether an apply is still running, and why it failed once it is not
-- `POST /api/upload/image` - Upload image file
+- `GET /api/dashboard` - Dashboard data (usage limits, statistics, cost estimates, system metrics, usage history, missing agent integrations, what the herdr setup left behind)
+- `POST /api/integrations/install` - Install the missing agent integrations (the dashboard button, local server only)
+- `POST /api/images` - Upload a pasted image (multipart `image`); the stored file is served by `GET /api/images/:filename` without a token
 - `POST /api/glasses/stt` - Transcribe glasses audio through Groq
 - `GET /api/glasses/stt-preview?session=&lang=` - What a transcription from that session would carry (model, language, prompt, each value's source, how the prompt was composed). The same object `/stt` resolves; never the API key
 - `GET /api/glasses/settings` / `PUT /api/glasses/settings` - The voice-input settings the glasses app's own screens edit (key write-only)
-- `POST /api/notify` - Receive hook events from Claude Code / Codex
-- `GET /api/notify/hook-status` - Per-session hook indicator state (lists sessions with missing hook setup)
+- `POST /api/notify` - Receive a hook-shaped event; on Rex the server posts its own (RexTurnNotify) in-process
 - `POST /api/auth/login` - Login
 - `GET /api/auth/required` - Whether password auth is enabled
 - `POST /api/auth/logout` - Logout
@@ -300,7 +294,7 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 ### Frontend Components
 
 **Layout**:
-- **DesktopLayout.tsx** - The layout, for both screens. `variant` (`tablet` / `mobile`) is what differs; herdr control mode, the pane tree and the keyboard shortcuts are shared. **There is no desktop layout**: a PC gets the tablet one, floating keyboard included (`checkDeviceType` in `App.tsx`). On a PC the terminal is already on screen in herdr, and what Hrdle is for is not opening one. The phone's differences are the ones a phone actually has: no header (its bar is at the bottom, drawn by `TerminalComponent` so the soft keyboard cannot push it off), one pane at a time chosen from a tab bar, a full-screen dashboard rather than a side panel, and no remembered pane tree - its tree is whichever session the app says is active. **One pane at a time is a server zoom, not a narrowed render**: the resize this client sends is the whole window's, so a split would divide it again and the PTY would be half the screen
+- **DesktopLayout.tsx** - The layout, for both screens. `variant` (`tablet` / `mobile`) is what differs; the control session, the pane tree and the keyboard shortcuts are shared. **There is no desktop layout**: a PC gets the tablet one, floating keyboard included (`checkDeviceType` in `App.tsx`). On a PC the terminal is already on screen in Rex, and what Hrdle is for is not opening one. The phone's differences are the ones a phone actually has: no header (its bar is at the bottom, drawn by `TerminalComponent` so the soft keyboard cannot push it off), one pane at a time chosen from a tab bar, a full-screen dashboard rather than a side panel, and no remembered pane tree - its tree is whichever session the app says is active. **One pane at a time is a server zoom, not a narrowed render**: the resize this client sends is the whole window's, so a split would divide it again and the PTY would be half the screen
 - **PaneContainer.tsx** - Tree-based pane renderer with `ControlModeContext` for pane operations (split, close, zoom, resize)
 - **SessionModal.tsx** - Session picker modal (Ctrl+B) with pane count badges and expandable pane list
 
@@ -309,11 +303,11 @@ glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
 - **SelectionOverlay.tsx** - Touch-selection overlay rendered above the terminal: draggable start/end handles, copy/cancel controls, computed from xterm `_core` cell metrics
 - **PaneViewportStore** (`utils/pane-viewport-store.ts`) - What each pane last showed, its scroll offset and the frames it has been sent, between `useMultiplexedTerminal` and the Terminals. A reply for an offset already scrolled past is held but not painted; a scroll paints a held frame or a stitched one (`viewport-pseudo.ts`) until the server answers. Plain state, so the scroll rules are tested without a DOM; `DesktopLayout` owns one and does the requesting
 - **viewport-render.ts** (`utils/viewport-render.ts`) - Converts a `PaneViewport` into a VT sequence (`\x1b[?25l` + per-row `\x1b[r;1H\x1b[2K<line>` + cursor restore) that xterm.js can apply with a single `term.write()`
-- **terminal-links.ts** (`utils/terminal-links.ts`) - URLs visible in a viewport, rejoined across the rows they were wrapped over, shown as a copy/open chip in the corner of the pane. **A pane's own copy key cannot reach the browser's clipboard**, which is why this exists: `c to copy` on Claude Code's login screen writes `ESC ] 52 ; c ; <base64> ST` and nothing else once the host has no `DISPLAY` — and herdr's renderer consumes that sequence, so it appears neither in the control stream's frames nor anywhere in `herdr api schema --json` (measured on herdr 0.7.5; asked for upstream in herdrdev/herdr#1459). The `registerOscHandler(52, ...)` in `Terminal.tsx` is therefore dormant, deliberately kept for the day that lands. Rejoining is a heuristic and has to be: `recent_unwrapped` returns the same pieces as `visible`, because Claude Code's TUI hard-wraps its own output and leaves no wrap flag to consult. So the only join made is at the boundary itself — a URL ending the last column of a row that is *full*, continued by the leading URL-character run below. Both halves matter, and so does stripping the `\r` every row arrives with: with it left on, a full 160-column row measures 161, stops looking full, and every wrapped URL silently truncates
+- **terminal-links.ts** (`utils/terminal-links.ts`) - URLs visible in a viewport, rejoined across the rows they were wrapped over, shown as a copy/open chip in the corner of the pane. **A pane's own copy key cannot reach the browser's clipboard**, which is why this exists: `c to copy` on Claude Code's login screen writes `ESC ] 52 ; c ; <base64> ST` and nothing else once the host has no `DISPLAY`, and the server-side screen does not pass that sequence on to the browser. Rex keeps such a copy for about a minute behind a block's `clipboard_read` and `clipboard_written` event, which nothing here reads yet; the `registerOscHandler(52, ...)` in `Terminal.tsx` is dormant until something does. Rejoining is a heuristic and has to be: `recent_unwrapped` returns the same pieces as `visible`, because Claude Code's TUI hard-wraps its own output and leaves no wrap flag to consult. So the only join made is at the boundary itself — a URL ending the last column of a row that is *full*, continued by the leading URL-character run below. Both halves matter, and so does stripping the `\r` every row arrives with: with it left on, a full 160-column row measures 161, stops looking full, and every wrapped URL silently truncates
 
 **Session Management**:
 - **WorkspaceList.tsx** - Full session list with tabs (Active/History/Dashboard), pane list with focus/close/split actions, drag-to-reorder, the create-session modal (name, directory, agent, machine), pinch-to-zoom support. Its parts are in `components/workspace-list/`: `SessionItem.tsx` (one workspace card and its sortable wrapper), `PaneRows.tsx` (the tab and pane rows inside it), `CreateSessionModal.tsx` and `SessionMenuDialog.tsx`
-- **WorkspaceBoard.tsx** - The same sessions regrouped by what each agent needs from a person - `needs you`, `done · unseen`, `working`, `idle` - one line per workspace, switched to from the list's header and remembered per browser (`workspace-board`). **"Unseen" is herdr's, not ours**: herdr reports `done` for a pane that went quiet while unfocused and `idle` once it has been focused, `indicatorState` folds both into `completed`, and `unseen` on the pane and the session carries the difference through. So a row opens the pane that put the workspace in its group and *focuses* it, which is what marks it seen - for every device at once, and in herdr's own TUI. Grouping lives in `shared/board-groups.ts`, which the glasses widget reads too. It finds a session; renaming, reordering and pane operations stay on the list
+- **WorkspaceBoard.tsx** - The same sessions regrouped by what each agent needs from a person - `needs you`, `done · unseen`, `working`, `idle` - one line per workspace, switched to from the list's header and remembered per browser (`workspace-board`). **"Unseen" is the agent's own `done`**: a pane whose agent last reported `done` is unseen (`isUnseen` in `session-list.ts`), `indicatorState` folds `done` and `idle` into `completed`, and `unseen` on the pane and the session carries the difference through. A row opens the pane that put the workspace in its group and focuses it. Whether focusing turns `done` into `idle` on Rex depends on the agent's own reporting and is not verified. Grouping lives in `shared/board-groups.ts`, which the glasses widget reads too. It finds a session; renaming, reordering and pane operations stay on the list
 - **ConversationViewer.tsx** - The transcript, read-only, laid out after the Claude app: the user's turns as bubbles on the right, the agent's as a full-width column, on a warm neutral surface of its own (`--color-conv-*` in `index.css`), tinted with the session's color at half the terminal's strength (`useChatTint`; one color per session feeds the terminal, the chat, the list's stripe and the picker through `utils/session-colors.ts`). A tool call and its result render as **one** collapsed card - the transcript stores them a message apart (call on the assistant turn, result on the user turn after it), so `buildRows` pairs them by `toolUseId` and drops the result-only message, which otherwise appears as a "System" speaker saying the output of something two screens up. Consecutive turns from one speaker are labelled once. Code is syntax-highlighted through highlight.js (already in the bundle for the file viewer), but **not** with one of its themes - the `hljs-*` classes are re-coloured against the conversation palette under `.cv-code` in `index.css`, because every shipped theme is a different room's lighting and all the dark ones are cold. A fence names its own language; a tool result never does, so it borrows the language of the file the call named - and only when the output has line breaks, since a one-line result is a status message rather than a listing. A `clarify` call is the exception to the raw input and output: it shows as its question and numbered choices, and its result as the answer that came back, because a `questions` array printed as JSON is the one thing a reader cannot use (`utils/clarify.ts`)
 
 **History** (`components/history/`). Shares the conversation's palette (`--color-conv-*`): browsing past sessions and reading one are the same act, and a cold list opening onto a warm transcript announced a seam that isn't there.
@@ -446,21 +440,21 @@ its own window and a page cannot preventDefault it. Same for `Ctrl+W` and
 ### Terminal Communication
 
 ```
-Browser <--WebSocket (/ws/mux, JSON)--> Hono Server <--NDJSON socket + per-pane control streams--> herdr server <--PTY--> Claude Code
+Browser <--WebSocket (/ws/mux, JSON)--> Hono Server <--rex.control.v1 + per-block rex.data.terminal.v1 (Unix socket)--> Rex server <--PTY--> agent
 ```
 
-The backend upgrades HTTP to WebSocket at `/ws/mux`. A single multiplexed connection manages multiple session subscriptions. Each subscription creates a `HerdrControlSession` (one per herdr workspace) that talks to the herdr server over its socket API and holds one `PaneController` (persistent `herdr terminal session control` subprocess) per pane for raw input, PTY sizing, and `terminal.frame` output events. Terminal I/O is multiplexed per-pane and per-session using `MuxClientMessage` / `MuxServerMessage` types in `shared/types.ts`.
+The backend upgrades HTTP to WebSocket at `/ws/mux`. A single multiplexed connection manages multiple session subscriptions. Each subscription creates a `ControlSession` (one per Rex session) that reaches Rex through its `ControlTransport` and holds one stream per block for raw input, PTY sizing and output. Terminal I/O is multiplexed per-pane and per-session using `MuxClientMessage` / `MuxServerMessage` types in `shared/types.ts`.
 
-The frontend is **render-only**: xterm.js has `scrollback: 0`, and history is held by herdr. The server periodically and on-demand sends `PaneViewport` frames (a snapshot of `rows` lines at a given scrollback offset, plus cursor/mode metadata) which the client applies via `viewportToVTSequence()` + `term.write()`.
+The frontend is **render-only**: xterm.js has `scrollback: 0`, and history is held by Rex. The server periodically and on-demand sends `PaneViewport` frames (a snapshot of `rows` lines at a given scrollback offset, plus cursor/mode metadata) which the client applies via `viewportToVTSequence()` + `term.write()`.
 
 Key behaviors:
 - **Session push**: Server pushes `sessions-updated` every 5s with full session list (replaces polling)
-- **Layout**: Hrdle owns the split tree (`herdr-layout.ts`) because the herdr grid can't be resized headlessly; pane PTYs are sized individually via each pane's control stream, and layout updates go to all connected clients
+- **Layout**: Hrdle owns the split tree (`pane-layout.ts`) because each client's screen is a different size from the server's own window; pane PTYs are sized individually through the transport, and layout updates go to all connected clients
 - **Size management**: Client sends container size, the split tree computes pane rects, xterm.js uses `setExactSize()` from layout. `setClientSize` absorbs ±1-row mobile noise so viewports don't re-emit on minor resize
-- **Viewport protocol**: Client sends `request-viewport { paneId, offset }`. Server replies (and live-mode subscribers also receive unsolicited pushes on frame arrival) with `viewport { paneId, cols, rows, lines, cursor, modes, historySize, offset, atTail }`. `offset=0` = live edge (pane.read visible); `offset>0` = `recent` slice N rows above — capped at herdr's 1000-line read limit
+- **Viewport protocol**: Client sends `request-viewport { blockId, offset }`. Server replies (and live-mode subscribers also receive unsolicited pushes on frame arrival) with `viewport { blockId, cols, rows, lines, cursor, modes, historySize, offset, atTail }`. `offset=0` = live edge (the block's visible rows); `offset>0` = a slice of the scrollback N rows above, both from the block's `format` read
 - **Initial viewport**: Sent immediately on `subscribe` so mobile doesn't show a gray canvas while waiting for the first resize round-trip
-- **Cursor / alt-screen**: Scanned from control-stream frames (trailing CUP + `?25h/l`, `1049h/l` transitions; initial alt state guessed from a non-shell foreground process with zero host scrollback)
-- **Lazy controllers**: Read-only REST access (`hrdle peek`, viewport snapshots, previews) is pure RPC and never takes over a pane; control streams spawn on WS subscribe or first input
+- **Cursor / alt-screen**: Scanned from each pane's output stream (trailing CUP + `?25h/l`, `1049h/l` transitions; initial alt state guessed from a non-shell foreground process with zero host scrollback)
+- **Lazy streams**: Read-only REST access (viewport snapshots, previews) is a plain read and never opens a stream; streams open on WS subscribe or first input
 - **Scroll to live**: Tapping the terminal or showing the soft keyboard forces the client back to `offset=0`
 - **Input**: Raw bytes (base64) over the pane's control stream — mouse SGR, bracketed paste, and escape sequences pass through intact; ordering guaranteed by the single stdin pipe
 
@@ -481,16 +475,13 @@ hrdle update --auto     # Auto-update mode (for timer); never crosses a release 
 hrdle status            # Show service status
 hrdle restart           # Restart the registered service
 
-# Hook notification
-hrdle notify            # Send hook event (reads JSON from stdin)
-
-# Remote pane control (target: <peer>:<session>:<paneId>, peer = 'local' | peer id | nickname)
-hrdle send local:dev:%1 "ls"        # Send text to a pane
-hrdle send local:dev:%1 --submit "fix the bug"  # Bracketed-paste + Enter (Claude/Codex TUI submit)
-hrdle send local:dev:%1 --stdin     # Read payload from stdin (--base64 for binary-safe)
-hrdle send local:dev:%1 --wait "y"  # Send, then snapshot viewport with detected state
-                                    # (--wait-ms <n> delay, --lines <n> rows)
-hrdle peek local:dev:%1             # Snapshot a pane viewport (--lines <n>, default 20)
+# Moving a machine from herdr (migration commands, deleted one week after the
+# release that switches to Rex)
+hrdle migrate-rex                   # Show how herdr's workspaces would be made on Rex
+hrdle migrate-rex --apply           # Make them (refused while herdr is running)
+hrdle cleanup-herdr                 # List what the herdr setup left on this machine
+hrdle cleanup-herdr --apply         # Take it back; herdr itself and its state stay
+hrdle notify                        # Does nothing: kept so a leftover hook does not fail
 
 # Speech vocabulary for the session this runs in (session auto-resolved: cwd, then
 # /proc ancestry - same as `hrdle glasses`; --session <id> to name one)
@@ -539,37 +530,29 @@ installs latest and a late patch to the old line would otherwise take it.
 - Tailscale must be running (used for HTTPS certificates)
 - Run `sudo tailscale set --operator=$USER` once to allow cert generation
 - macOS: Install Tailscale via `brew install tailscale` (App Store version lacks CLI)
-- herdr must be installed (`curl -fsSL https://herdr.dev/install.sh | sh` or `brew install herdr`); hrdle auto-starts `herdr server` if it isn't running, but a supervised setup (systemd user unit with `Restart=always` + `~/.config/herdr/config.toml` with `resume_agents_on_restore = true`) is strongly recommended so agent sessions survive server restarts
-- For native session identity/restore, install the herdr integrations once: `herdr integration install claude` / `codex` / `kimi` (`hrdle setup` installs all initialized ones)
+- A Rex server must be reachable on this machine: install Rex and run `rex server install` once (a socket-activated user service on Linux). hrdle does not start one itself and exits at start with `error: the Rex server is not reachable` when there is none. Rex saves its sessions and restarts each agent from its trusted resume record, so agent sessions survive server restarts
+- For each agent to report which conversation a pane holds, install the agent integrations once: `hrdle setup` does it where Rex is installed, and the dashboard offers a button when one is missing
 
-## Hook notifications from Claude Code / Codex / Grok / Kimi
+## Notifications
 
-Hook events from Claude Code, Codex, Grok Build and Kimi Code (a response
-finished, an agent is waiting for input, and so on) reach the browser as OS
-notifications through Hrdle.
-
-Grok Build reads `~/.claude/settings.json`'s hooks by default through a
-compatibility layer, so the `hrdle notify` entry written for Claude fires as it
-is, with nothing extra to configure. Its stdin JSON is its own camelCase shape
-though (`hookEventName: "stop"`, `sessionId`, `transcriptPath`), so `/api/notify`
-normalizes it to Claude's (`normalizeHookBody` in `routes/notify.ts`).
-
-Kimi Code is configured under `[[hooks]]` in `~/.kimi-code/config.toml` (for
-example `event = "Stop"`, `command = "hrdle notify"`). Its stdin JSON is
-Claude-compatible snake_case (`hook_event_name`, `session_id`, ...), so no
-normalization is needed.
+A response finished, or an agent waiting on a question, reaches the browser as
+an OS notification. Nothing is installed in any agent for it: every agent
+reports its own state to Rex (OSC 7501), and `RexTurnNotify` turns a pane going
+to `done` into a `Stop` and one going to `blocked` into the
+`PostToolUse`/`AskUserQuestion` that marks a question, posted to `/api/notify`
+in-process with the agent's own one-line summary as the text.
 
 ### How it works
 
 ```
-Hook -> hrdle notify (stdin JSON) -> POST /api/notify -> WebSocket broadcast -> browser Notification API
-                                                      \-> while the glasses are up: a relay info item -> the G2 screen
+Rex block status (done / blocked) -> RexTurnNotify -> POST /api/notify (in-process) -> WebSocket broadcast -> browser Notification API
+                                                                                     \-> while the glasses are up: a relay info item -> the G2 screen
 ```
 
 While the glasses app is present (a subscriber of `subscribe-glasses-relay`), a
 notification goes to the G2 rather than the browser. `/api/notify` resolves the
-herdr workspace/pane from the hook's `session_id` (the agent session id) or its
-`cwd` (`resolveHookTarget`) and creates an `info` relay item with a 90-second TTL
+session/pane from the event's `session_id` (the agent session id) or its `cwd`
+(`resolveHookTarget`) and creates an `info` relay item with a 90-second TTL
 (`postHookRelay`). `hook-event` carries `deliveredToGlasses: true` only when an
 item actually landed, and the frontend skips `fireHookNotification` only when
 that flag is set. With no glasses, an unresolvable session or a rate limit, the
@@ -577,11 +560,15 @@ flag stays down and the browser notification goes out as before (a duplicate
 notification beats a lost one). Indicator updates always run regardless of the
 flag.
 
-While herdr reports `blocked` and a waiting item exists, no hook-derived info is
-created (it would only say the same thing twice). Conversely, if a hook arrived
-first, the hook-derived info (`source: 'auto'`) is removed once the waiting item
-appears. An agent's own `hrdle glasses` note (`source: 'agent'`) is unrelated and
-stays.
+While a pane is `blocked` and a waiting item exists, no event-derived info is
+created (it would only say the same thing twice). Conversely, if the event
+arrived first, the derived info (`source: 'auto'`) is removed once the waiting
+item appears. An agent's own `hrdle glasses` note (`source: 'agent'`) is
+unrelated and stays.
+
+`/api/notify` still accepts a hook body posted from outside (unauthenticated,
+normalizing Grok's camelCase shape in `normalizeHookBody`),
+but nothing hrdle installs posts to it any more.
 
 ### Speech to text on the glasses
 
@@ -701,60 +688,19 @@ Note that **silence and very short clips produce hallucinations** (a stock
 sign-off phrase, typically). The prompt does not remove them, so a length and
 volume floor is needed separately.
 
-### Setup
-
-1. For Claude Code, add `hrdle notify` to `hooks` in `~/.claude/settings.json`.
-   For Codex, add it to `~/.codex/hooks.json` (Codex warns when it is configured
-   in `config.toml` as well, so `hrdle setup` migrates an existing Hrdle hook
-   into the JSON):
-
-```json
-{
-  "hooks": {
-    "Stop": [{ "hooks": [{ "type": "command", "command": "hrdle notify" }] }],
-    "PostToolUse": [{
-      "matcher": "AskUserQuestion",
-      "hooks": [{ "type": "command", "command": "hrdle notify" }]
-    }]
-  }
-}
-```
-
-`PreToolUse` and `UserPromptSubmit` are not needed. The
-indicator's state transitions come from herdr's `pane.agent_status_changed`, so a
-hook only carries what herdr does not have: the notification body and the
-question's tool name. Leaving them registered does no harm.
-
-2. Make sure the `hrdle` binary is on PATH (hooks run from the Claude Code /
-   Codex process). A hook runs in a **non-interactive shell**, so `.zshrc` is not
-   read: a setup that adds `~/bin` or `~/.local/bin` to PATH from `.zshrc` cannot
-   resolve the bare name and fails with `command not found`. Write the
-   absolute path there instead (`/home/you/bin/hrdle notify`). Where hrdle writes
-   the command itself (`migrateCodexHooksToJson`, the hook setup prompt in the
-   UI), it uses the resolved path from `resolveNotifyCommand()`
-   (`services/notify-command.ts`).
-
-3. The Hrdle server must be running on the default port (5924). For a custom
-   port, pass `hrdle notify -p <port>`.
-
-4. Allow notification permission in the browser on first visit.
-
 ### Events
 
-| Hook event | Notification |
+| Event | Notification |
 |-------------|-------------|
-| `Stop` | Response complete |
-| `PostToolUse` (AskUserQuestion) | Waiting for your input |
+| `Stop` (a pane went to `done`) | Response complete |
+| `PostToolUse` (AskUserQuestion; a pane went to `blocked`) | Waiting for your input |
 | `SubagentStop` | Subagent finished |
 | `TaskCompleted` | Task complete |
 | anything else | Hook: {event name} |
 
 ### Notes
 
-- `hrdle notify` reads the Claude Code / Codex hook JSON from stdin
-- `/api/notify` is unauthenticated (local hooks call into it)
-- It coexists with existing hook scripts (several hooks can be registered for one
-  event)
+- Allow notification permission in the browser on first visit
 - Several WebSocket connections still produce one notification, thanks to the
   debounce
 - The glasses only show notifications from the one Hrdle they are connected to,
@@ -801,7 +747,7 @@ that is its own piece of work rather than a translation.
 
 Types are defined in `shared/types.ts` with Zod schemas for validation. Import from `../../../shared/types` in both backend and frontend.
 
-Key types: `ControlClientMessage`, `ControlServerMessage` (per-session terminal I/O), `MuxClientMessage`, `MuxServerMessage` (multiplexed WebSocket protocol), `PaneViewport` / `PaneCursor` / `PaneModes` (viewport frames), `SessionResponse`, `PaneInfo`, `TabInfo` (a workspace's tabs; `SessionResponse.tabs`/`activeTabId`, only when >1 tab), `TmuxLayoutNode`.
+Key types: `ControlClientMessage`, `ControlServerMessage` (per-session terminal I/O), `MuxClientMessage`, `MuxServerMessage` (multiplexed WebSocket protocol), `PaneViewport` / `PaneCursor` / `PaneModes` (viewport frames), `SessionResponse`, `BlockInfo`, `WindowInfo` (a session's windows; `SessionResponse.windows`/`activeWindowId`, only when >1 window), `TmuxLayoutNode`.
 
 ## What Hrdle is next to
 
@@ -809,19 +755,19 @@ Written down because it is easy to get wrong by assuming rather than looking.
 Anyone about to describe this product
 — a README, a store listing, the setup guide — should read this first.
 
-The agents are not the competition. Claude Code, Codex, Grok, Kimi, OpenCode and pi are the
+The agents are not the competition. Claude Code, Codex, Grok, OpenCode and pi are the
 things being run. The competition is:
 
 | | What it is | Where it wins |
 |---|---|---|
-| **Even Terminal** (`@evenrealities/even-terminal`, "Terminal Mode") | Even Realities' own. Spawns **one** agent, renders it to the G2, turns R1 gestures into keystrokes. QR pairing, Tailscale recommended. macOS/Linux/Windows | One agent on your glasses. One `npm install -g`, no herdr. Made by the people who made the glasses. Its own readme: "a renderer + input bridge, not a runtime" |
+| **Even Terminal** (`@evenrealities/even-terminal`, "Terminal Mode") | Even Realities' own. Spawns **one** agent, renders it to the G2, turns R1 gestures into keystrokes. QR pairing, Tailscale recommended. macOS/Linux/Windows | One agent on your glasses. One `npm install -g`, no Rex. Made by the people who made the glasses. Its own readme: "a renderer + input bridge, not a runtime" |
 | **cmux** (cmux.com) | Native macOS terminal for running agents in parallel: tabs, split panes, embedded browser, socket API — **and an iPhone app that mirrors the terminals** | Sitting at a Mac, watching several agents. Also does remote (SSH, attach to tmux) |
-| **herdr on its own** | Everything Hrdle knows about sessions | Any terminal. No extra layer to install |
+| **Rex on its own** | Everything Hrdle knows about sessions: panes, each agent's state, resume | At a computer, in Rex's own app. No extra layer to install |
 
 So three things that read like differentiators are **not**:
 
-- *"Sessions are yours to control"* — that is herdr's, and a Hrdle session **is**
-  a herdr pane
+- *"Sessions are yours to control"* — that is Rex's, and a Hrdle session **is**
+  a Rex session
 - *"See your agents on your glasses"* — Even ship that themselves
 - *"Reach it from your phone"* — cmux has an iPhone app
 
@@ -1130,79 +1076,77 @@ Frontend `console.log/warn/error/info` calls are automatically sent to the backe
 
 This enables debugging on mobile/tablet devices without access to browser DevTools. Use `tail -f /tmp/hrdle-browser.log` to monitor frontend logs in real-time (also exposed via `GET /api/logs`).
 
-### herdr Server State
+### Rex Server State
 
-If all terminals show "Connecting..." / "Session exited", check the herdr server first:
-
-```bash
-herdr status server                 # running? protocol version?
-systemctl --user status herdr      # if supervised via systemd
-```
-
-hrdle auto-starts `herdr server` at boot when the socket (`~/.config/herdr/herdr.sock`, or `$HERDR_SOCKET_PATH`) is unreachable. herdr's own log lives at `~/.config/herdr/herdr-server.log`. Sessions (workspaces) live in the herdr server process — restarting hrdle never kills them; restarting herdr restores workspaces from `session.json` and, with `resume_agents_on_restore`, resumes agent conversations natively.
-
-### Never test against the default herdr server
-
-The default server is the one the user is working in. Their sessions are on it,
-and one of them is usually the session doing the testing. **A dev server started
-for a test gets its own named herdr session:**
+If all terminals show "Connecting..." / "Session exited", or the server will not
+start (`error: the Rex server is not reachable`), check the Rex server first:
 
 ```bash
-herdr --session <name> server &                       # own dir, own session.json, own socket
-export HERDR_SOCKET_PATH=~/.config/herdr/sessions/<name>/herdr.sock
-herdr workspace create --cwd <dir> --label "<test>" --no-focus
-(cd backend && HERDR_SOCKET_PATH=$HERDR_SOCKET_PATH bun run src/index.ts -p 3457)
-herdr --session <name> server stop                    # and close its workspaces when done
+rex --autostart=false server status   # running? version, API revision, socket
+systemctl --user status rex.socket rex.service   # Linux, after `rex server install`
+journalctl --user -u rex.service      # its log there (`rex server logs` is for `rex server start`)
 ```
 
-`--session <name>` is the only thing that isolates state. It gives
-`~/.config/herdr/sessions/<name>/` — its own socket **and its own
-`session.json`**. Everything else that looks like it would:
+hrdle never starts a Rex server: it connects to `$REX_SOCKET`, else
+`$XDG_RUNTIME_DIR/rex/server.sock`. Sessions live in the Rex server - restarting
+hrdle never kills them; Rex saves them and, when it restarts, starts each agent
+again from its trusted resume record.
 
-- **`HERDR_SOCKET_PATH` alone does not.** It moves the socket; the state
-  directory still follows `$HOME`, so a second server restores the *user's*
-  workspaces and two processes then own one `session.json`
-- **`HERDR_CONFIG_PATH` does not either** — it overrides `config.toml` and
-  nothing else. Measured: a server started with both pointed at a scratch
-  directory comes up holding every one of the user's workspaces
-- A socket path is capped by `sun_path` (104 bytes). A scratchpad path is
-  already longer than that, which is a hint that the socket does not belong
-  there
+**Pass `--autostart=false` to the `rex` CLI when checking from an agent's
+shell.** By default the CLI starts a local server when it finds none, and a
+server started that way starts with the environment of the shell that ran it (see the transcript section below for what that costs).
 
-Two more things a test on the default server gets wrong:
+### Never test against the user's Rex server
 
-- **`pane.split` ignores the `pane_id` it is given and splits the focused
-  pane** — which is the user's, not the test's. Drive a test pane through
-  `hrdle send` / `hrdle peek` with an explicit `<peer>:<session>:<paneId>`
-  target, which does route where it says
-- **The dev server shares hrdle's own data directory** with production, so
-  `SessionMetadataService` hands it the user's remembered sessions and they
-  appear in `GET /api/sessions` with `panes: null`. Harmless to read, but do
-  not mistake them for the test's own, and do not write session metadata from a
-  test run
+The default Rex server is the one the user is working in. Their sessions are on
+it, and one of them is usually the session doing the testing. A test that
+creates sessions on it puts them in the user's list, and one that closes or
+destroys the wrong id closes the user's work.
 
-### A test server started by hand loses its agents' transcripts
+`rex server run` takes `--listen`, `--state-dir` and `--config`, and hrdle takes
+`REX_SOCKET`, so a server of its own for a test should look like this - **but
+this is not verified end to end**, so check what the test's hrdle lists before
+trusting it:
 
-Claude Code sets `CLAUDE_CODE_CHILD_SESSION=1` on its children, so an hrdle
-started from an agent's shell propagates the marker down to the agents in its
-own panes:
+```bash
+rex --autostart=false server run --listen unix://<dir>/rex.sock --state-dir <dir>/state --config <dir>/init.lua &
+(cd backend && REX_SOCKET=<dir>/rex.sock HRDLE_DATA_DIR=<dir>/data bun run src/index.ts -p 3457)
+rex --autostart=false -S unix://<dir>/rex.sock server stop
+```
+
+Where the test does run on the user's server, keep to sessions it created, name
+them so they are told apart (`t-...`), and destroy them when done. A session
+closed through `DELETE /api/sessions/:id` stays in the list as `lost` (so it can
+be resumed); deleting it a second time removes it.
+
+**The dev server shares hrdle's own data directory** with an installed one
+unless `HRDLE_DATA_DIR` says otherwise, so `SessionMetadataService` hands it the
+user's remembered sessions and they appear in `GET /api/sessions` as `lost`.
+Harmless to read, but do not mistake them for the test's own, and do not write
+session metadata from a test run.
+
+### An agent started under an agent's environment loses its transcript
+
+Claude Code sets `CLAUDE_CODE_CHILD_SESSION=1` on its children. Panes are
+children of the Rex server, so the marker reaches an agent in a pane only when
+the Rex server itself was started from an agent's shell - which is what a bare
+`rex` command does when no server is running:
 
 ```
 me (Claude Code)  CLAUDE_CODE_CHILD_SESSION=1
-      | starting hrdle by hand from here
-hrdle -> herdr(hrdle) -> pane -> claude
-                                  \- judged a "child session" -> transcript saving OFF
+      | `rex ...` with no server running starts one from here
+rex server -> pane -> claude
+                       \- judged a "child session" -> transcript saving OFF
 ```
 
 The pane says `Transcript saving is off — inherited CLAUDE_CODE_CHILD_SESSION
 marker`, and nothing else does. The conversation works normally, so the damage
 surfaces only when a restart tries to restore it and
-`claude --resume <id>` answers `No conversation found with session ID`:
-`resume_agents_on_restore` does its job against a log that was never written.
+`claude --resume <id>` answers `No conversation found with session ID`.
 
-Started through the systemd unit the environment is clean, so **test through the
-service** when the thing under test is session restore. Unset the marker
-otherwise.
+The same holds for any variable an agent's shell carries (`HERDR_PANE_ID`
+included). Run Rex as the user service (`rex server install`), whose
+environment is clean, and pass `--autostart=false` everywhere else.
 
 ### One worktree per task
 

@@ -64,13 +64,13 @@ export function threadSessionIdsOf(
     agent?: string;
     currentCommand?: string;
     agentSessionId?: string;
-    panes?: readonly { agent?: string; agentSessionId?: string }[];
+    blocks?: readonly { agent?: string; agentSessionId?: string }[];
   }[],
 ): string[] {
   const ids = new Set<string>();
   for (const s of sessions) {
     if ((s.agent ?? s.currentCommand) === agentId && s.agentSessionId) ids.add(s.agentSessionId);
-    for (const p of s.panes ?? []) {
+    for (const p of s.blocks ?? []) {
       if (p.agent === agentId && p.agentSessionId) ids.add(p.agentSessionId);
     }
   }

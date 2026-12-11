@@ -761,7 +761,7 @@ export function startDebugUI(): void {
     const top = state.relayWaiting[0]
     relay.textContent =
       `Relay: waiting=${state.relayWaiting.length} info=${state.relayInfo.length}` +
-      (top ? ` | top: [${top.kind}] ${top.sessionId}${top.paneId ?? ''} "${top.text.slice(0, 40)}"${top.choices?.length ? ` choices=${top.choices.length}` : ''}` : '') +
+      (top ? ` | top: [${top.kind}] ${top.sessionId}${top.blockId ?? ''} "${top.text.slice(0, 40)}"${top.choices?.length ? ` choices=${top.choices.length}` : ''}` : '') +
       (state.overlayItemId ? ` | overlay=${state.overlayItemId}` : '')
   }
 

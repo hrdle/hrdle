@@ -75,9 +75,9 @@ describe('peer のセッションに宛名を付ける', () => {
       session({
         ccSessionId: 'cc-uuid',
         agentSessionId: 'agent-uuid',
-        panes: [
-          { paneId: '%1', isActive: true, agentSessionId: 'pane-uuid' },
-          { paneId: '%2', isActive: false },
+        blocks: [
+          { blockId: '%1', isActive: true, agentSessionId: 'pane-uuid' },
+          { blockId: '%2', isActive: false },
         ],
       }),
       peer,
@@ -86,17 +86,17 @@ describe('peer のセッションに宛名を付ける', () => {
     expect(out.id).toBe('peer:p_a1b2:w1');
     expect(out.ccSessionId).toBe('peer:p_a1b2:cc-uuid');
     expect(out.agentSessionId).toBe('peer:p_a1b2:agent-uuid');
-    expect(out.panes?.[0].agentSessionId).toBe('peer:p_a1b2:pane-uuid');
+    expect(out.blocks?.[0].agentSessionId).toBe('peer:p_a1b2:pane-uuid');
     // 会話 id を持たない pane は持たないまま (空文字の id を作らない)。
-    expect(out.panes?.[1].agentSessionId).toBeUndefined();
+    expect(out.blocks?.[1].agentSessionId).toBeUndefined();
   });
 
-  test('paneId は触らない (相手の値をそのまま返すため)', () => {
+  test('blockId は触らない (相手の値をそのまま返すため)', () => {
     const out = namespacePeerSession(
-      session({ panes: [{ paneId: '%1', isActive: true }] }),
+      session({ blocks: [{ blockId: '%1', isActive: true }] }),
       peer,
     );
-    expect(out.panes?.[0].paneId).toBe('%1');
+    expect(out.blocks?.[0].blockId).toBe('%1');
   });
 
   test('どの機械のものか名前で分かる', () => {

@@ -2,7 +2,7 @@
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentProvider, type PaneInfo, samePeerId, type SessionState, type SessionTheme, type TmuxLayoutNode } from "../../../shared/types";
+import { type AgentProvider, type BlockInfo, samePeerId, type SessionState, type SessionTheme, type TmuxLayoutNode } from "../../../shared/types";
 import type { LayoutVariant } from "../actions/sessionActions";
 import { useMultiplexedTerminal } from "../hooks/useMultiplexedTerminal";
 import { usePeerConnection } from "../hooks/usePeerConnection";
@@ -49,7 +49,7 @@ interface OpenSession {
 	ccSessionId?: string;
 	theme?: SessionTheme;
 	agent?: AgentProvider;
-	panes?: PaneInfo[];
+	blocks?: BlockInfo[];
 	// Multi-server: peer this session belongs to. Unset = local Hub.
 	peerId?: string;
 	main?: boolean;
@@ -86,7 +86,7 @@ interface DesktopLayoutProps {
 	/** Focus one pane of the session being switched to - the session list can
 	 *  name a pane, not just a workspace. Held until the server's tree actually
 	 *  carries that pane, which is several messages after the switch. */
-	paneFocusRequest?: { paneId: string; requestId: number } | null;
+	paneFocusRequest?: { blockId: string; requestId: number } | null;
 	/** Bumped to open the session modal from outside (the tour's last step). */
 	sessionModalRequest?: number;
 	/** Whether the session modal is open, for the list's tour. */
@@ -101,10 +101,10 @@ function generatePaneId(): string {
 
 // Create initial single pane
 function createInitialState(sessionKey: string | null): DesktopState {
-	const paneId = generatePaneId();
+	const blockId = generatePaneId();
 	return {
-		root: { type: "terminal", sessionKey, id: paneId },
-		activePane: paneId,
+		root: { type: "terminal", sessionKey, id: blockId },
+		activePane: blockId,
 	};
 }
 
@@ -173,7 +173,7 @@ export function DesktopLayout({
 								ccSessionId: apiSession.ccSessionId,
 								agent: apiSession.agent,
 								agentSessionId: apiSession.agentSessionId,
-								panes: apiSession.panes,
+								blocks: apiSession.blocks,
 								peerId: apiSession.peerId ?? propSession.peerId,
 								bridgeSessionId: apiSession.bridgeSessionId,
 								state: apiSession.state,
@@ -192,7 +192,7 @@ export function DesktopLayout({
 								agentSessionId: apiSession.agentSessionId,
 								currentCommand: apiSession.currentCommand,
 								theme: apiSession.theme,
-								panes: apiSession.panes,
+								blocks: apiSession.blocks,
 								peerId: apiSession.peerId,
 								bridgeSessionId: apiSession.bridgeSessionId,
 								indicatorState: apiSession.indicatorState,
@@ -248,26 +248,26 @@ export function DesktopLayout({
 	// that state; this is the layout's copy of it, so the file browser's chat
 	// button and the phone's back gesture have something to act on.
 	const [chatOpenPanes, setChatOpenPanes] = useState<Set<string>>(new Set());
-	const handleChatOpenChange = useCallback((paneId: string, open: boolean) => {
+	const handleChatOpenChange = useCallback((blockId: string, open: boolean) => {
 		setChatOpenPanes((prev) => {
-			if (prev.has(paneId) === open) return prev;
+			if (prev.has(blockId) === open) return prev;
 			const next = new Set(prev);
-			if (open) next.add(paneId);
-			else next.delete(paneId);
+			if (open) next.add(blockId);
+			else next.delete(blockId);
 			return next;
 		});
 	}, []);
 	const [chatRequest, setChatRequest] = useState<{
-		paneId: string;
+		blockId: string;
 		open: boolean;
 		requestId: number;
 	} | null>(null);
 	const chatRequestIdRef = useRef(0);
 	const [chatInsert, setChatInsert] = useState<ChatInsert | null>(null);
 	const chatInsertIdRef = useRef(0);
-	const requestPaneChat = useCallback((paneId: string, open: boolean) => {
+	const requestPaneChat = useCallback((blockId: string, open: boolean) => {
 		chatRequestIdRef.current += 1;
-		setChatRequest({ paneId, open, requestId: chatRequestIdRef.current });
+		setChatRequest({ blockId, open, requestId: chatRequestIdRef.current });
 	}, []);
 
 	// Floating keyboard state (for tablet mode)
@@ -496,7 +496,7 @@ export function DesktopLayout({
 		peerWsBase: peerConn.wsBase,
 		token: peerConn.token,
 		live: true,
-		onPaneViewport: (paneId, viewport) => viewports.receive(paneId, viewport),
+		onPaneViewport: (blockId, viewport) => viewports.receive(blockId, viewport),
 		onLayoutChange: (layout, serverZoomedPaneId) => {
 			setControlLayout(layout);
 			setZoomedPaneId(serverZoomedPaneId);
@@ -537,10 +537,10 @@ export function DesktopLayout({
 					// Use the zoom that came WITH this layout message, not the ref —
 					// the ref lags until React re-renders with the new state.
 					const zoomedId = serverZoomedPaneId;
-					for (const [paneId, size] of sizes) {
-						const ref = terminalRefs.current?.get(paneId);
+					for (const [blockId, size] of sizes) {
+						const ref = terminalRefs.current?.get(blockId);
 						if (!ref) continue;
-						if (zoomedId && paneId === zoomedId) {
+						if (zoomedId && blockId === zoomedId) {
 							ref.setExactSize(layout.width, layout.height);
 						} else {
 							ref.setExactSize(size.cols, size.rows);
@@ -570,15 +570,15 @@ export function DesktopLayout({
 			// Fallback: explicitly request a viewport per pane in case resize was
 			// skipped (layoutPending, dedup). Viewport fetches are idempotent.
 			const requestAllViewports = (attempt = 0) => {
-				const paneIds = viewports.listenedPaneIds();
-				if (paneIds.length === 0 && attempt < 5) {
+				const blockIds = viewports.listenedPaneIds();
+				if (blockIds.length === 0 && attempt < 5) {
 					setTimeout(() => requestAllViewports(attempt + 1), 300);
 					return;
 				}
-				for (const paneId of paneIds) {
+				for (const blockId of blockIds) {
 					controlTerminalRef.current.requestViewport(
-						paneId,
-						viewports.offset(paneId),
+						blockId,
+						viewports.offset(blockId),
 					);
 				}
 			};
@@ -726,7 +726,7 @@ export function DesktopLayout({
 		}, 50);
 	}, []);
 
-	// Compute control pane tree synchronously (not via useEffect) to avoid paneId mismatch
+	// Compute control pane tree synchronously (not via useEffect) to avoid blockId mismatch
 	const controlPaneTree = useMemo(() => {
 		if (!controlLayout || !controlSessionKey) return null;
 		return tmuxLayoutToPaneNode(controlLayout, controlSessionKey);
@@ -787,22 +787,22 @@ export function DesktopLayout({
 	// Build control mode context for PaneContainer.
 	// Always defined - Terminal components always use control mode.
 	const controlModeContext: ControlModeContext = {
-		getControlConfig: (paneId: string): ControlModeConfig | undefined => {
+		getControlConfig: (blockId: string): ControlModeConfig | undefined => {
 			return {
-				paneId,
+				blockId,
 				sendInput: (data: string) => {
 					if (controlTerminalRef.current.isConnected) {
-						controlTerminalRef.current.sendInput(paneId, data);
+						controlTerminalRef.current.sendInput(blockId, data);
 					}
 				},
 				registerOnViewport: (callback) => {
-					const stop = viewports.listen(paneId, callback);
+					const stop = viewports.listen(blockId, callback);
 					// Always request a fresh viewport when a Terminal mounts, in case
 					// it joined after the initial viewport was sent.
 					if (controlTerminalRef.current.isConnected) {
 						controlTerminalRef.current.requestViewport(
-							paneId,
-							viewports.offset(paneId),
+							blockId,
+							viewports.offset(blockId),
 						);
 					}
 					return stop;
@@ -834,41 +834,41 @@ export function DesktopLayout({
 				},
 				scrollBy: (lines: number) => {
 					if (!controlTerminalRef.current.isConnected) return;
-					const next = viewports.scrollBy(paneId, lines);
+					const next = viewports.scrollBy(blockId, lines);
 					if (next !== null) {
-						controlTerminalRef.current.requestViewport(paneId, next);
+						controlTerminalRef.current.requestViewport(blockId, next);
 					}
 				},
 				scrollToLive: () => {
 					if (!controlTerminalRef.current.isConnected) return;
-					if (viewports.scrollToLive(paneId)) {
-						controlTerminalRef.current.requestViewport(paneId, 0);
+					if (viewports.scrollToLive(blockId)) {
+						controlTerminalRef.current.requestViewport(blockId, 0);
 					}
 				},
 				refreshViewport: () => {
 					if (!controlTerminalRef.current.isConnected) return;
 					controlTerminalRef.current.requestViewport(
-						paneId,
-						viewports.offset(paneId),
+						blockId,
+						viewports.offset(blockId),
 					);
 				},
 				getScrollState: () => ({
-					offset: viewports.offset(paneId),
-					historySize: viewports.historySize(paneId),
+					offset: viewports.offset(blockId),
+					historySize: viewports.historySize(blockId),
 				}),
 			};
 		},
-		splitPane: (paneId: string, direction: "h" | "v") => {
-			controlTerminalRef.current.splitPane(paneId, direction);
+		splitPane: (blockId: string, direction: "h" | "v") => {
+			controlTerminalRef.current.splitPane(blockId, direction);
 		},
-		closePane: (paneId: string) => {
-			controlTerminalRef.current.closePane(paneId);
+		closePane: (blockId: string) => {
+			controlTerminalRef.current.closePane(blockId);
 		},
-		zoomPane: (paneId: string) => {
-			console.log(`[zoom] ${paneId} (current=${zoomedPaneId})`);
+		zoomPane: (blockId: string) => {
+			console.log(`[zoom] ${blockId} (current=${zoomedPaneId})`);
 			// Send explicit intent only; the zoom state flips when the server's
 			// layout push confirms it, so all clients stay in sync.
-			controlTerminalRef.current.zoomPane(paneId, zoomedPaneId !== paneId);
+			controlTerminalRef.current.zoomPane(blockId, zoomedPaneId !== blockId);
 		},
 		isZoomed: zoomedPaneId !== null,
 		setKeyboardVisible: isTablet
@@ -880,7 +880,7 @@ export function DesktopLayout({
 			const pane = activePaneRef.current;
 			if (chatOpenPanes.has(pane)) {
 				chatInsertIdRef.current += 1;
-				setChatInsert({ paneId: pane, text, id: chatInsertIdRef.current });
+				setChatInsert({ blockId: pane, text, id: chatInsertIdRef.current });
 				return;
 			}
 			if (isTablet) {
@@ -918,8 +918,8 @@ export function DesktopLayout({
 		// The server responds with a layout message
 	}, []);
 
-	const handleClosePane = useCallback((paneId?: string) => {
-		const targetId = paneId || activePaneRef.current;
+	const handleClosePane = useCallback((blockId?: string) => {
+		const targetId = blockId || activePaneRef.current;
 		controlTerminalRef.current.closePane(targetId);
 		// The server responds with a layout message
 	}, []);
@@ -983,8 +983,9 @@ export function DesktopLayout({
 
 	const handleFocusNavigation = useCallback(
 		(key: string) => {
-			const allPanes = getAllPaneIds(desktopState.root);
-			const currentIndex = allPanes.indexOf(desktopState.activePane);
+			const { root, activePane } = desktopStateRef.current;
+			const allPanes = getAllPaneIds(root);
+			const currentIndex = allPanes.indexOf(activePane);
 			if (currentIndex === -1) return;
 
 			let nextIndex = currentIndex;
@@ -994,12 +995,12 @@ export function DesktopLayout({
 				nextIndex = (currentIndex + 1) % allPanes.length;
 			}
 
-			setDesktopState((prev) => ({ ...prev, activePane: allPanes[nextIndex] }));
-			// Focus the terminal
-			const ref = terminalRefs.current.get(allPanes[nextIndex]);
-			ref?.focus();
+			// The same path as a click: moving only the keyboard's focus left the
+			// active block behind, and a split or close then acted on that one.
+			handleFocusPaneRef.current(allPanes[nextIndex]);
+			terminalRefs.current.get(allPanes[nextIndex])?.focus();
 		},
-		[desktopState.root, desktopState.activePane],
+		[],
 	);
 
 	// Keyboard shortcuts. Which chord means what is `matchDesktopShortcut`'s;
@@ -1019,7 +1020,7 @@ export function DesktopLayout({
 				case "split":
 					handleSplit(shortcut.direction);
 					return;
-				case "close-pane":
+				case "close-block":
 					handleClosePane();
 					return;
 				case "copy": {
@@ -1050,14 +1051,14 @@ export function DesktopLayout({
 				case "toggle-dashboard":
 					setShowDashboard((prev) => !prev);
 					return;
-				case "resize-pane":
+				case "resize-block":
 					controlTerminalRef.current.adjustPane(
 						activePaneRef.current,
 						shortcut.direction,
 						shortcut.amount,
 					);
 					return;
-				case "equalize-panes": {
+				case "equalize-blocks": {
 					const root = desktopStateRef.current.root;
 					const dir =
 						root.type === "split" && root.direction === "vertical"
@@ -1132,20 +1133,20 @@ export function DesktopLayout({
 		[getActivePeerId],
 	);
 
-	const handleFocusPane = useCallback((paneId: string) => {
+	const handleFocusPane = useCallback((blockId: string) => {
 		// Clear selection in all terminals to prevent stale selection on other panes
 		for (const [, ref] of terminalRefs.current) {
 			ref?.clearSelection();
 		}
-		setDesktopState((prev) => ({ ...prev, activePane: paneId }));
-		controlTerminalRef.current.selectPane(paneId);
+		setDesktopState((prev) => ({ ...prev, activePane: blockId }));
+		controlTerminalRef.current.selectPane(blockId);
 	}, []);
 	// Reached from an effect declared above this point.
 	const handleFocusPaneRef = useRef(handleFocusPane);
 	handleFocusPaneRef.current = handleFocusPane;
 
 	const handleSelectSessionForPane = useCallback(
-		(paneId: string, sessionKey?: string) => {
+		(blockId: string, sessionKey?: string) => {
 			if (!sessionKey) return;
 
 			// All panes belong to one workspace (session).
@@ -1154,7 +1155,7 @@ export function DesktopLayout({
 			setDesktopState((prev) => ({
 				...prev,
 				root: updateAllSessionKeys(prev.root, sessionKey),
-				activePane: paneId,
+				activePane: blockId,
 			}));
 			// Clear stale layout so the new session's layout takes effect
 			setControlLayout(null);
@@ -1283,7 +1284,7 @@ export function DesktopLayout({
 		)
 			return;
 		appliedPaneFocusRef.current = paneFocusRequest.requestId;
-		setPendingPaneFocus(paneFocusRequest.paneId);
+		setPendingPaneFocus(paneFocusRequest.blockId);
 	}, [paneFocusRequest]);
 	// Pane ids repeat across workspaces (`%1` is in most of them), so finding
 	// the pane in the tree is not evidence the tree is the right session's: a
@@ -1323,17 +1324,17 @@ export function DesktopLayout({
 	}, []);
 	useEffect(() => {
 		if (!pendingMainInsert) return;
-		const paneId = desktopState.activePane;
-		const pane = findPaneById(desktopState.root, paneId);
+		const blockId = desktopState.activePane;
+		const pane = findPaneById(desktopState.root, blockId);
 		if (pane?.type !== "terminal" || !pane.sessionKey) return;
 		const target = parseSessionKey(pane.sessionKey);
 		if (target.id !== pendingMainInsert.workspaceId || !samePeerId(target.peerId, pendingMainInsert.peerId)) return;
-		if (!chatOpenPanes.has(paneId)) {
-			requestPaneChat(paneId, true);
+		if (!chatOpenPanes.has(blockId)) {
+			requestPaneChat(blockId, true);
 			return;
 		}
 		chatInsertIdRef.current += 1;
-		setChatInsert({ paneId, text: pendingMainInsert.text, id: chatInsertIdRef.current });
+		setChatInsert({ blockId, text: pendingMainInsert.text, id: chatInsertIdRef.current });
 		setPendingMainInsert(null);
 	}, [pendingMainInsert, desktopState.activePane, desktopState.root, chatOpenPanes, requestPaneChat]);
 
@@ -1403,8 +1404,8 @@ export function DesktopLayout({
 	// and the other two layouts toggle it from the pane header instead.
 	const activeChatPane = (() => {
 		if (!isMobile) return null;
-		const pane = activeSession?.panes?.find(
-			(p) => p.paneId === desktopState.activePane,
+		const pane = activeSession?.blocks?.find(
+			(p) => p.blockId === desktopState.activePane,
 		);
 		return pane?.agent ? desktopState.activePane : null;
 	})();
@@ -1414,8 +1415,8 @@ export function DesktopLayout({
 	// hold several sessions, so the directory cannot answer this.
 	const activeClaudeSessionId = (() => {
 		const pane =
-			activeSession?.panes?.find((p) => p.paneId === desktopState.activePane) ??
-			activeSession?.panes?.find((p) => p.isActive);
+			activeSession?.blocks?.find((p) => p.blockId === desktopState.activePane) ??
+			activeSession?.blocks?.find((p) => p.isActive);
 		return pane?.agent === "claude" ? (pane.agentSessionId ?? undefined) : undefined;
 	})();
 
@@ -1450,9 +1451,9 @@ export function DesktopLayout({
 	// Handle session selection from modal
 	const handleModalSelectSession = useCallback(
 		(session: { id: string; peerId?: string; currentPath?: string }) => {
-			const paneId = activePaneRef.current;
+			const blockId = activePaneRef.current;
 			handleSelectSessionForPane(
-				paneId,
+				blockId,
 				makeSessionKey(session.id, session.peerId),
 			);
 		},
@@ -1460,12 +1461,12 @@ export function DesktopLayout({
 	);
 
 	const handleModalSelectPane = useCallback(
-		(session: { id: string; peerId?: string }, paneId: string) => {
+		(session: { id: string; peerId?: string }, blockId: string) => {
 			handleSelectSessionForPane(
 				activePaneRef.current,
 				makeSessionKey(session.id, session.peerId),
 			);
-			setPendingPaneFocus(paneId);
+			setPendingPaneFocus(blockId);
 		},
 		[handleSelectSessionForPane],
 	);
@@ -1488,17 +1489,17 @@ export function DesktopLayout({
 		isMobile && mobileTabPanes.length > 1 ? (
 			<div className="flex bg-th-surface border-t border-th-border shrink-0 overflow-x-auto">
 				{mobileTabPanes.map((apiPane) => {
-					const paneId = apiPane.paneId;
-					const isActive = paneId === desktopState.activePane;
-					// Priority: agentName > command > paneId
-					const label = apiPane.agentName || apiPane.currentCommand || paneId;
+					const blockId = apiPane.blockId;
+					const isActive = blockId === desktopState.activePane;
+					// Priority: agentName > command > blockId
+					const label = apiPane.agentName || apiPane.currentCommand || blockId;
 					const colorCls =
 						apiPane.agentColor && AGENT_TEXT_COLOR[apiPane.agentColor];
 					return (
 						<button
 							type="button"
-							key={paneId}
-							onClick={() => handleFocusPane(paneId)}
+							key={blockId}
+							onClick={() => handleFocusPane(blockId)}
 							className={`px-3 min-h-10 text-xs font-mono whitespace-nowrap transition-colors ${
 								isActive
 									? `${colorCls || "text-th-text"} bg-th-surface-hover border-t-2 border-blue-400`
@@ -1584,16 +1585,6 @@ export function DesktopLayout({
 								}}
 							/>
 						</div>
-					</div>
-				)}
-
-				{/* Every pane PTY is being re-created; the terminals below are showing
-				    the last frame of processes that no longer exist. Saying so is the
-				    difference between a wait and a hang. */}
-				{controlTerminal.herdrRestarting && (
-					<div className="shrink-0 px-3 py-1.5 bg-amber-500/15 border-b border-amber-500/30 text-[11px] text-amber-200 light:text-amber-800 flex items-center gap-2">
-						<span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
-						{t("terminal.herdrRestarting")}
 					</div>
 				)}
 

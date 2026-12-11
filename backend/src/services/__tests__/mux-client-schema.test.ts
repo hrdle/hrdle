@@ -59,21 +59,21 @@ describe('MuxClientMessageSchema — pane-demands', () => {
 describe('MuxClientMessageSchema — zoom-pane', () => {
   test('retains the explicit zoomed flag (not stripped)', () => {
     const r = MuxClientMessageSchema.safeParse({
-      type: 'zoom-pane',
+      type: 'zoom-block',
       sessionId: 's',
-      paneId: '%1',
+      blockId: '%1',
       zoomed: true,
     });
     expect(r.success).toBe(true);
-    if (r.success && r.data.type === 'zoom-pane') {
+    if (r.success && r.data.type === 'zoom-block') {
       expect(r.data.zoomed).toBe(true);
     }
   });
 
   test('still valid without zoomed (toggle fallback)', () => {
-    const r = MuxClientMessageSchema.safeParse({ type: 'zoom-pane', sessionId: 's', paneId: '%1' });
+    const r = MuxClientMessageSchema.safeParse({ type: 'zoom-block', sessionId: 's', blockId: '%1' });
     expect(r.success).toBe(true);
-    if (r.success && r.data.type === 'zoom-pane') {
+    if (r.success && r.data.type === 'zoom-block') {
       expect(r.data.zoomed).toBeUndefined();
     }
   });

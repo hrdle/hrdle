@@ -17,7 +17,7 @@ const REREAD_MS = 8000;
  */
 export function usePaneSuggestion(
 	sessionId: string,
-	paneId: string,
+	blockId: string,
 	peerId: string | undefined,
 	active: boolean,
 ) {
@@ -25,14 +25,14 @@ export function usePaneSuggestion(
 
 	const read = useCallback(async () => {
 		try {
-			const res = await authFetch(paneUrl(sessionId, paneId, peerId, "suggestion"));
+			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "suggestion"));
 			if (!res.ok) return;
 			const data = (await res.json()) as { suggestion: string | null };
 			setSuggestion(data.suggestion ?? null);
 		} catch {
 			// The next read decides.
 		}
-	}, [sessionId, paneId, peerId]);
+	}, [sessionId, blockId, peerId]);
 
 	useEffect(() => {
 		if (!active) {

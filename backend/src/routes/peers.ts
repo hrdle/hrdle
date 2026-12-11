@@ -13,8 +13,6 @@ import {
   type ExtendedSessionResponse,
   type PeerHistoryProject,
   type PeerHistoryProjectsResponse,
-  type HistorySession,
-  isAgentProvider,
 } from '../../../shared/types';
 import {
   listPeers,
@@ -29,11 +27,7 @@ import { isSafePeerUrl } from '../services/peer-url';
 import { isPeerSessionId } from '../services/peer-sessions';
 import { discoverPeers } from '../services/peer-discovery';
 import { buildSessionsList } from '../services/session-list';
-import { agentHistoryProviders, sessionHistoryService } from './session-history';
-import { getDashboard } from './dashboard';
-import { saveUploadedImage } from './upload';
-import type { AgentAvailabilityResponse, DashboardResponse } from '../../../shared/types';
-import { getAgentAvailability } from '../services/agent-availability';
+import { agentHistoryProviders, sessionHistoryService } from './conversations';
 
 export const peers = new Hono();
 
@@ -158,8 +152,8 @@ peers.post('/:id/verify', async (c) => {
 });
 
 // -----------------------------------------------------------------------------
-// History aggregation
-// Fetches every peer's `/api/sessions/history/...` in parallel and merges them.
+// Project aggregation
+// Fetches every peer's `/api/projects` in parallel and merges them.
 // dirName can collide across peers, so the peer info always rides along and the
 // client identifies a project by the composite (peerId, dirName) key.
 // -----------------------------------------------------------------------------
@@ -208,8 +202,8 @@ function peerRecentlyFailed(peer: { lastErrorAt?: string }): boolean {
   return !Number.isNaN(ts) && Date.now() - ts < PEER_ERROR_COOLDOWN_MS;
 }
 
-// GET /api/peers/history/projects - merge the projects of every peer
-peers.get('/history/projects', async (c) => {
+// GET /api/peers/projects - merge the projects of every peer
+peers.get('/projects', async (c) => {
   const allPeers = await listPeers();
   const errors: { peerId: string; message: string }[] = [];
 
@@ -229,7 +223,7 @@ peers.get('/history/projects', async (c) => {
           peer.id,
           peer.url,
           peer.wsToken,
-          '/api/sessions/history/projects',
+          '/api/projects',
           undefined,
           PEER_LIST_TIMEOUT_MS,
         );
@@ -261,258 +255,6 @@ peers.get('/history/projects', async (c) => {
     ? { projects: merged, errors }
     : { projects: merged };
   return c.json(response);
-});
-
-async function buildLocalProjectSessions(dirName: string): Promise<HistorySession[]> {
-  const [claudeSessions, ...agentSessions] = await Promise.all([
-    sessionHistoryService.getProjectSessions(dirName),
-    ...Object.values(agentHistoryProviders).map(p => p.getProjectSessions(dirName)),
-  ]);
-  const merged: HistorySession[] = [
-    ...claudeSessions.map(s => ({ ...s, agent: s.agent ?? 'claude' as const })),
-    ...agentSessions.flat(),
-  ].sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
-  return merged;
-}
-
-// GET /api/peers/history/:peerId/projects/:dirName - sessions inside one peer's project
-peers.get('/history/:peerId/projects/:dirName', async (c) => {
-  const peerId = c.req.param('peerId');
-  const dirName = c.req.param('dirName');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-
-  let sessions: HistorySession[];
-  if (peer.url === SELF_PEER_URL) {
-    sessions = await buildLocalProjectSessions(dirName);
-  } else {
-    const path = `/api/sessions/history/projects/${encodeURIComponent(dirName)}`;
-    const res = await peerFetch(peer.id, peer.url, peer.wsToken, path);
-    if (!res.ok) return c.json({ error: `HTTP ${res.status}` }, 502);
-    const data = (await res.json()) as { sessions: HistorySession[] };
-    sessions = data.sessions ?? [];
-  }
-  // Attach the peer info
-  const enriched = sessions.map(s => ({
-    ...s,
-    peerId: peer.id,
-    peerNickname: peer.nickname,
-    peerColor: peer.color,
-  }));
-  return c.json({ sessions: enriched });
-});
-
-// GET /api/peers/history/:peerId/:sessionId/conversation - conversation history from one peer
-peers.get('/history/:peerId/:sessionId/conversation', async (c) => {
-  const peerId = c.req.param('peerId');
-  const sessionId = c.req.param('sessionId');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-
-  const agent = c.req.query('agent');
-  const projectDirName = c.req.query('projectDirName');
-  const lastQuery = c.req.query('last');
-  const last = lastQuery ? parseInt(lastQuery, 10) : undefined;
-
-  if (peer.url === SELF_PEER_URL) {
-    const provider = agent && isAgentProvider(agent) ? agentHistoryProviders[agent] : undefined;
-    const messages = provider
-      ? await provider.getConversation(sessionId)
-      : await sessionHistoryService.getConversation(sessionId, projectDirName);
-    return c.json({ messages: last ? messages.slice(-last) : messages });
-  }
-
-  const qs = new URLSearchParams();
-  if (agent) qs.set('agent', agent);
-  if (projectDirName) qs.set('projectDirName', projectDirName);
-  if (lastQuery) qs.set('last', lastQuery);
-  const suffix = qs.toString() ? `?${qs.toString()}` : '';
-  const path = `/api/sessions/history/${encodeURIComponent(sessionId)}/conversation${suffix}`;
-  const res = await peerFetch(peer.id, peer.url, peer.wsToken, path);
-  if (!res.ok) return c.json({ error: `HTTP ${res.status}` }, 502);
-  const data = (await res.json()) as { messages: unknown[] };
-  return c.json(data);
-});
-
-// POST /api/peers/history/:peerId/resume - resume a session on one peer
-peers.post('/history/:peerId/resume', async (c) => {
-  const peerId = c.req.param('peerId');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-
-  const body = await c.req.json().catch(() => ({}));
-
-  if (peer.url === SELF_PEER_URL) {
-    // self would have to call the hub's own resume path, but sessions.ts does not
-    // export it, and fetching the hub from inside the hub does not hold up either
-    // way once auth is in play. So this endpoint stays remote-only: the client
-    // calls /api/sessions/history/resume directly for local sessions.
-    return c.json({ error: 'Use /api/sessions/history/resume for local sessions' }, 400);
-  }
-
-  const init: RequestInit = {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  };
-  const path = '/api/sessions/history/resume';
-  const res = await peerFetch(peer.id, peer.url, peer.wsToken, path, init);
-  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-  // Pass the peer's status through untouched, so its error codes reach the client
-  if (res.ok) return c.json(data);
-  return c.json(data, (res.status >= 400 && res.status < 600 ? res.status : 502) as 400 | 401 | 404 | 409 | 500 | 502);
-});
-
-// -----------------------------------------------------------------------------
-// Files API proxy (browse / mkdir on a peer)
-// The new-session dialog has to show the peer's filesystem, so /api/files/browse
-// and /api/files/mkdir are made peer-aware.
-// -----------------------------------------------------------------------------
-
-// GET /api/peers/:peerId/files/browse?path=...
-peers.get('/:peerId/files/browse', async (c) => {
-  const peerId = c.req.param('peerId');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-
-  const qsPath = c.req.query('path');
-  const suffix = qsPath ? `?path=${encodeURIComponent(qsPath)}` : '';
-  const path = `/api/files/browse${suffix}`;
-
-  if (peer.url === SELF_PEER_URL) {
-    // self can use the hub's own /api/files/browse, and the client calling that
-    // directly beats routing through here, so this path is remote-only
-    return c.json({ error: 'Use /api/files/browse for local peer' }, 400);
-  }
-
-  const res = await peerFetch(peer.id, peer.url, peer.wsToken, path);
-  const data = await res.json().catch(() => ({}));
-  if (res.ok) return c.json(data as Record<string, unknown>);
-  return c.json(data as Record<string, unknown>, (res.status >= 400 && res.status < 600 ? res.status : 502) as 400 | 404 | 500 | 502);
-});
-
-// POST /api/peers/:peerId/files/mkdir
-peers.post('/:peerId/files/mkdir', async (c) => {
-  const peerId = c.req.param('peerId');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-  if (peer.url === SELF_PEER_URL) {
-    return c.json({ error: 'Use /api/files/mkdir for local peer' }, 400);
-  }
-
-  const body = await c.req.json().catch(() => ({}));
-  const init: RequestInit = {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  };
-  const res = await peerFetch(peer.id, peer.url, peer.wsToken, '/api/files/mkdir', init);
-  const data = await res.json().catch(() => ({}));
-  if (res.ok) return c.json(data as Record<string, unknown>);
-  return c.json(data as Record<string, unknown>, (res.status >= 400 && res.status < 600 ? res.status : 502) as 400 | 404 | 500 | 502);
-});
-
-// POST /api/peers/:peerId/upload/image
-// Forwards an image upload to the peer and returns the peer's local absolute path.
-// Required so the Claude Code running on that peer can read the file directly.
-peers.post('/:peerId/upload/image', async (c) => {
-  const peerId = c.req.param('peerId');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-
-  // -- local: store on the hub itself
-  if (peer.url === SELF_PEER_URL) {
-    try {
-      const formData = await c.req.formData();
-      const file = formData.get('image');
-      if (!file || !(file instanceof File)) {
-        return c.json({ error: 'No image file provided' }, 400);
-      }
-      const result = await saveUploadedImage(file);
-      return c.json({ success: true, ...result });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to upload image';
-      const status = /Invalid file type|too large/.test(message) ? 400 : 500;
-      if (status === 500) console.error('Upload error (self):', err);
-      return c.json({ error: message }, status);
-    }
-  }
-
-  // -- remote: relay the multipart body to the peer's /api/upload/image
-  let incoming: FormData;
-  try {
-    incoming = await c.req.formData();
-  } catch {
-    return c.json({ error: 'Invalid multipart body' }, 400);
-  }
-  const file = incoming.get('image');
-  if (!file || !(file instanceof File)) {
-    return c.json({ error: 'No image file provided' }, 400);
-  }
-
-  // Repack into a fresh FormData before forwarding: passing the original one
-  // straight to fetch as the body makes boundary handling unreliable
-  const outgoing = new FormData();
-  outgoing.append('image', file, file.name);
-
-  try {
-    const res = await peerFetch(peer.id, peer.url, peer.wsToken, '/api/upload/image', {
-      method: 'POST',
-      body: outgoing,
-    });
-    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) {
-      const status = (res.status >= 400 && res.status < 600 ? res.status : 502) as 400 | 401 | 404 | 500 | 502;
-      return c.json(data, status);
-    }
-    return c.json(data);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Upload to peer failed';
-    return c.json({ error: message }, 502);
-  }
-});
-
-// GET /api/peers/:peerId/dashboard - return the dashboard of a peer (or self)
-peers.get('/:peerId/dashboard', async (c) => {
-  const peerId = c.req.param('peerId');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-
-  if (peer.url === SELF_PEER_URL) {
-    // Through the cache, not `buildDashboard` directly: the local server card
-    // polls this on its own timer, and an uncached call here would rebuild
-    // everything (including the Anthropic fetch) behind the panel's back.
-    return c.json(await getDashboard());
-  }
-
-  try {
-    const res = await peerFetch(peer.id, peer.url, peer.wsToken, '/api/dashboard');
-    if (!res.ok) {
-      return c.json({ error: `HTTP ${res.status}` }, 502);
-    }
-    const data = (await res.json()) as DashboardResponse;
-    return c.json(data);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Fetch failed';
-    return c.json({ error: message }, 502);
-  }
-});
-
-// GET /api/peers/:peerId/agents/availability - which agents a peer can start.
-// A peer that cannot say (offline, or a version without the route) answers
-// with no agents, which the dialog reads as unknown rather than missing.
-peers.get('/:peerId/agents/availability', async (c) => {
-  const peerId = c.req.param('peerId');
-  const peer = (await listPeers()).find(p => p.id === peerId);
-  if (!peer) return c.json({ error: 'Peer not found' }, 404);
-  if (peer.url === SELF_PEER_URL) return c.json(await getAgentAvailability());
-  try {
-    const res = await peerFetch(peer.id, peer.url, peer.wsToken, '/api/agents/availability');
-    if (!res.ok) return c.json({ agents: {} } satisfies AgentAvailabilityResponse);
-    return c.json((await res.json()) as AgentAvailabilityResponse);
-  } catch {
-    return c.json({ agents: {} } satisfies AgentAvailabilityResponse);
-  }
 });
 
 // GET /api/peers/sessions - merge and return the session list of every peer
@@ -569,59 +311,68 @@ peers.get('/sessions', async (c) => {
 });
 
 // -----------------------------------------------------------------------------
-// Generic Files API proxy
+// One proxy for everything else
 // -----------------------------------------------------------------------------
-// FileViewer (list / read / raw / changes / git-changes / git-diff / language /
-// download / upload) needs to target the peer that owns the files on disk.
-// The individual /browse and /mkdir proxies above stay as-is — they were added
-// first and have specific shapes. Everything else is forwarded via this
-// catch-all so we don't have to hand-write a route per endpoint.
-//
+// `/api/peers/:peerId/<path>` is `/api/<path>` on that peer, with its token:
+// the same API, wherever the session or the files live. This server itself is
+// a peer too (`local`), and is asked the same way, through its own API with
+// the caller's own credentials.
+
 // We bypass peerFetch (5s timeout) so that streamed responses such as
 // /files/raw on a large image or video don't get cut off mid-flight.
+
+const PROXIED_AREAS = new Set(['sessions', 'conversations', 'projects', 'prompts', 'files', 'images', 'dashboard', 'agents', 'main']);
+
+type LocalApi = (req: Request) => Response | Promise<Response>;
+let localApi: LocalApi | null = null;
+
+/** The app itself, for a request addressed to this server as a peer. */
+export function setLocalApi(api: LocalApi): void {
+  localApi = api;
+}
 
 function normalizePeerBaseUrl(u: string): string {
   return u.replace(/\/+$/, '');
 }
 
-/**
- * `/api/peers/:peerId/<area>/<rest>?<query>` to the peer's `/api/<area>/<rest>?<query>`,
- * with the peer's token. `area` is the first path segment after the peer id.
- */
 async function proxyPeerApi(c: Context): Promise<Response> {
   const peerId = c.req.param('peerId');
   const peer = (await listPeers()).find(p => p.id === peerId);
   if (!peer) return c.json({ error: 'Peer not found' }, 404);
-  if (peer.url === SELF_PEER_URL) {
-    return c.json({ error: 'Use /api/* for local peer' }, 400);
-  }
-  if (!isSafePeerUrl(peer.url)) {
-    return c.json({ error: 'Unsafe peer URL' }, 400);
-  }
 
   const incoming = new URL(c.req.url);
-  const prefix = `/api/peers/${peerId}/`;
-  if (!incoming.pathname.startsWith(prefix)) return c.json({ error: 'Not found' }, 404);
-  const targetPath = `/api/${incoming.pathname.slice(prefix.length)}${incoming.search}`;
+  // Whatever follows the peer id, under whatever prefix this router is mounted at.
+  const segments = incoming.pathname.split('/');
+  const rest = segments.slice(segments.findIndex((seg) => decodeURIComponent(seg) === peerId) + 1).join('/');
+  if (!PROXIED_AREAS.has(rest.split('/')[0] ?? '')) return c.json({ error: 'Not found' }, 404);
+  const targetPath = `/api/${rest}${incoming.search}`;
 
   const headers = new Headers();
-  if (peer.wsToken) headers.set('Authorization', `Bearer ${peer.wsToken}`);
   const ct = c.req.header('Content-Type');
   if (ct) headers.set('Content-Type', ct);
   // Forward range/conditional headers so peer-hosted media (video/audio) can be
-  // seeked and large files stream as ranged 206s instead of full-body 200s —
-  // the peer's /files/raw supports Range only when the header reaches it.
+  // seeked and large files stream as ranged 206s instead of full-body 200s.
   for (const h of ['Range', 'If-Range', 'If-None-Match', 'If-Modified-Since']) {
     const v = c.req.header(h);
     if (v) headers.set(h, v);
   }
-
   const init: RequestInit = { method: c.req.method, headers };
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
     init.body = c.req.raw.body;
     // Bun requires duplex: 'half' when streaming a request body.
     (init as RequestInit & { duplex?: string }).duplex = 'half';
   }
+
+  if (peer.url === SELF_PEER_URL) {
+    if (!localApi) return c.json({ error: 'Not ready' }, 503);
+    const auth = c.req.header('Authorization');
+    if (auth) headers.set('Authorization', auth);
+    return localApi(new Request(new URL(targetPath, incoming.origin), init));
+  }
+  if (!isSafePeerUrl(peer.url)) {
+    return c.json({ error: 'Unsafe peer URL' }, 400);
+  }
+  if (peer.wsToken) headers.set('Authorization', `Bearer ${peer.wsToken}`);
 
   let upstream: Response;
   try {
@@ -641,22 +392,4 @@ async function proxyPeerApi(c: Context): Promise<Response> {
   return new Response(upstream.body, { status: upstream.status, headers: respHeaders });
 }
 
-peers.all('/:peerId/files/list', proxyPeerApi);
-peers.all('/:peerId/files/read', proxyPeerApi);
-peers.all('/:peerId/files/raw', proxyPeerApi);
-peers.all('/:peerId/files/download', proxyPeerApi);
-peers.all('/:peerId/files/upload', proxyPeerApi);
-peers.all('/:peerId/files/write', proxyPeerApi);
-peers.all('/:peerId/files/rename', proxyPeerApi);
-peers.all('/:peerId/files/delete', proxyPeerApi);
-peers.all('/:peerId/files/language', proxyPeerApi);
-peers.all('/:peerId/files/changes/:dir', proxyPeerApi);
-peers.all('/:peerId/files/git-changes/:dir', proxyPeerApi);
-peers.all('/:peerId/files/git-diff/:dir', proxyPeerApi);
-peers.all('/:peerId/files/images/:filename', proxyPeerApi);
-
-// A peer's main and its spaces: the list, its pictures, and the URL a space is
-// framed from, which is the peer's own spaces port.
-peers.get('/:peerId/main', proxyPeerApi);
-peers.all('/:peerId/main/spaces', proxyPeerApi);
-peers.all('/:peerId/main/spaces/*', proxyPeerApi);
+peers.all('/:peerId/*', proxyPeerApi);

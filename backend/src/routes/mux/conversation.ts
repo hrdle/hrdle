@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import { ConversationWatcher } from '../../services/conversation-watcher';
-import { findSessionByAddress } from '../../services/herdr';
+import { findSessionByAddress } from '../../services/session-address';
 import { backend } from '../../services/backend';
 import type { ConversationMessage } from '../../../../shared/types';
 import { externalizeImages } from '../../services/conversation-images';
@@ -40,7 +40,7 @@ export async function handleSubscribeConversation(
     // first agent pane's, so a second pane working elsewhere would have been
     // read against a project directory it has no transcript in.
     const pane = agentSessionId
-      ? session?.panes?.find(p => p.agentSessionId === agentSessionId)
+      ? session?.blocks?.find(p => p.agentSessionId === agentSessionId)
       : undefined;
     workingDir = pane?.path || session?.currentPath;
   } catch (err) {

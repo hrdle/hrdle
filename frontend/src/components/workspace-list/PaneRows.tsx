@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { ChevronRight, ExternalLink, X } from "lucide-react";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type SessionMetrics, type TabInfo } from "../../../../shared/types";
+import { type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type BlockInfo, type SessionMetrics, type WindowInfo } from "../../../../shared/types";
 import { openClaudeAppSession } from "../../utils/claude-app";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
 
@@ -85,11 +85,11 @@ function useRowLongPress(onLongPress: (() => void) | undefined) {
  * A name the user typed outranks one we derived: `herdr pane rename` is them
  * saying what the pane is for, where `claude` only says what is running.
  */
-function paneDisplayName(pane: PaneInfo): string {
+function paneDisplayName(pane: BlockInfo): string {
 	return pane.label || pane.agentName || pane.currentCommand || "shell";
 }
 
-function paneNameColorClass(pane: PaneInfo): string {
+function paneNameColorClass(pane: BlockInfo): string {
 	if (pane.agentColor && AGENT_NAME_COLORS[pane.agentColor]) {
 		return AGENT_NAME_COLORS[pane.agentColor];
 	}
@@ -119,16 +119,16 @@ function tabDisplayLabel(label: string, t: TFunction): string {
  * act on: a pane waiting on them, then one still working, then whichever spoke
  * most recently.
  */
-export function pickLeadPane(panes: PaneInfo[]): PaneInfo | undefined {
-	const rank = (p: PaneInfo) =>
+export function pickLeadPane(blocks: BlockInfo[]): BlockInfo | undefined {
+	const rank = (p: BlockInfo) =>
 		p.indicatorState === "waiting_input"
 			? 0
 			: p.indicatorState === "processing"
 				? 1
 				: 2;
-	const spokeAt = (p: PaneInfo) => (p.recapAt ? Date.parse(p.recapAt) : 0);
+	const spokeAt = (p: BlockInfo) => (p.recapAt ? Date.parse(p.recapAt) : 0);
 	// sort() is stable, so panes that tie on every key keep herdr's order.
-	return [...panes].sort(
+	return [...blocks].sort(
 		(a, b) =>
 			rank(a) - rank(b) ||
 			spokeAt(b) - spokeAt(a) ||
@@ -187,18 +187,18 @@ export function MemoryLabel({ bytes }: { bytes?: number }) {
  */
 export function CollapsedWorkspaceSummary({
 	lead,
-	panes,
-	tabs,
+	blocks,
+	windows,
 }: {
-	lead: PaneInfo;
-	panes: PaneInfo[];
-	tabs?: TabInfo[];
+	lead: BlockInfo;
+	blocks: BlockInfo[];
+	windows?: WindowInfo[];
 }) {
 	const { t, i18n } = useTranslation();
-	const rest = panes.filter((p) => p.paneId !== lead.paneId);
+	const rest = blocks.filter((p) => p.blockId !== lead.blockId);
 	const leadTab =
-		tabs && tabs.length > 1
-			? tabs.find((tab) => tab.id === lead.tabId)
+		windows && windows.length > 1
+			? windows.find((tab) => tab.id === lead.windowId)
 			: undefined;
 
 	return (
@@ -241,7 +241,7 @@ export function CollapsedWorkspaceSummary({
 				<div className="mt-1 flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px]">
 					{rest.map((pane) => (
 						<span
-							key={pane.paneId}
+							key={pane.blockId}
 							className="inline-flex items-center gap-1.5 min-w-0"
 						>
 							<span
@@ -273,11 +273,11 @@ export function PaneRow({
 	activateTab,
 }: {
 	session: ExtendedSessionResponse;
-	pane: PaneInfo;
+	pane: BlockInfo;
 	onSelect: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, paneId: string) => void;
+	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 	/** Long press: the pane's menu (its herdr id, close). */
-	onPaneMenu?: (session: ExtendedSessionResponse, pane: PaneInfo, name: string) => void;
+	onPaneMenu?: (session: ExtendedSessionResponse, pane: BlockInfo, name: string) => void;
 	/**
 	 * Set only when this pane sits in a tab the workspace is not rendering.
 	 * Awaited before opening the pane so the terminal is already on the right
@@ -306,7 +306,7 @@ export function PaneRow({
 					// lands on some other tab's pane.
 					if (activateTab) await activateTab();
 					if (onSelectPane) {
-						onSelectPane(session, pane.paneId);
+						onSelectPane(session, pane.blockId);
 					} else {
 						onSelect(session);
 					}
@@ -385,13 +385,13 @@ export function TabRow({
 	onTabMenu,
 }: {
 	session: ExtendedSessionResponse;
-	tab: TabInfo;
+	tab: WindowInfo;
 	isActive: boolean;
 	canClose: boolean;
 	/** The tab's menu: its herdr id, and close when `canClose`. */
 	onTabMenu?: (
 		session: ExtendedSessionResponse,
-		tab: TabInfo,
+		tab: WindowInfo,
 		canClose: boolean,
 	) => void;
 }) {
@@ -421,7 +421,7 @@ export function TabRow({
 				</span>
 				<span className="flex-1" />
 				<span className="text-[11px] text-th-text-faint shrink-0">
-					{t("session.panes", { count: tab.paneCount })}
+					{t("session.blocks", { count: tab.blockCount })}
 				</span>
 			</div>
 			{/* Desktop only. opacity-0 still takes hit tests, so on a phone — where

@@ -9,7 +9,7 @@ export const OPEN_WORKSPACE_EVENT = storageKey("open-workspace");
 
 export const WORKSPACE_PARAM = "workspace";
 
-const WORKSPACE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const WORKSPACE_ID = /^[A-Za-z0-9_:-]{1,64}$/;
 
 export interface OpenWorkspaceDetail {
 	workspaceId: string;

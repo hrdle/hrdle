@@ -142,7 +142,7 @@ export function useFileViewer(
 
 		try {
 			const response = await authFetch(
-				`${filesApiBase}/changes/${encodeURIComponent(sessionWorkingDir)}?sessionId=${encodeURIComponent(claudeSessionId)}`,
+				`${filesApiBase}/changes?dir=${encodeURIComponent(sessionWorkingDir)}&sessionId=${encodeURIComponent(claudeSessionId)}`,
 			);
 
 			if (!response.ok) {
@@ -169,7 +169,7 @@ export function useFileViewer(
 
 		try {
 			const response = await authFetch(
-				`${filesApiBase}/git-changes/${encodeURIComponent(sessionWorkingDir)}`,
+				`${filesApiBase}/git-changes?dir=${encodeURIComponent(sessionWorkingDir)}`,
 			);
 
 			if (!response.ok) {
@@ -194,11 +194,14 @@ export function useFileViewer(
 	const getGitDiff = useCallback(
 		async (filePath: string, staged?: boolean): Promise<string> => {
 			try {
-				const params = new URLSearchParams({ path: filePath });
+				const params = new URLSearchParams({
+					dir: sessionWorkingDir,
+					path: filePath,
+				});
 				if (staged) params.set("staged", "true");
 
 				const response = await authFetch(
-					`${filesApiBase}/git-diff/${encodeURIComponent(sessionWorkingDir)}?${params}`,
+					`${filesApiBase}/git-diff?${params}`,
 				);
 
 				if (!response.ok) {

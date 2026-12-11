@@ -1,5 +1,5 @@
 /**
- * Keeping the main's workspace in place: present, first in herdr's order, and
+ * Keeping the main's workspace in place: present, first in the session order, and
  * running Claude Code in the main's folder.
  *
  * The workspace is found by its folder, not remembered by id. herdr reuses a
@@ -13,7 +13,6 @@ import { readdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { claudeProjectDirName } from '../utils/claude-project-path';
-import { promptAgent, type StartedAgent, startAgent, waitForAgentReady } from './agent-launch';
 import { mainGreeting, prepareMainFolder } from './main-folder';
 import { composeGreeting } from './main-greeting';
 import {
@@ -27,8 +26,8 @@ import {
 export interface MainCandidate {
   id: string;
   currentPath?: string;
-  /** `herdrPaneId` is what `agent.start` takes; absent in a list that only marks the main. */
-  panes?: Array<{ path: string; agent?: string; herdrPaneId?: string }>;
+  /** `paneRef` is what `agent.start` takes; absent in a list that only marks the main. */
+  blocks?: Array<{ path: string; agent?: string; paneRef?: string }>;
 }
 
 /**
@@ -51,11 +50,11 @@ function samePath(a: string | undefined, b: string): boolean {
 }
 
 function inFolder(ws: MainCandidate, folder: string): boolean {
-  return samePath(ws.currentPath, folder) || (ws.panes ?? []).some((p) => samePath(p.path, folder));
+  return samePath(ws.currentPath, folder) || (ws.blocks ?? []).some((p) => samePath(p.path, folder));
 }
 
 function claudeInFolder(ws: MainCandidate, folder: string): boolean {
-  return (ws.panes ?? []).some((p) => p.agent === 'claude' && samePath(p.path, folder));
+  return (ws.blocks ?? []).some((p) => p.agent === 'claude' && samePath(p.path, folder));
 }
 
 /**
@@ -74,11 +73,13 @@ export function findMainWorkspace<T extends MainCandidate>(
 
 export interface MainWorkspaceDeps {
   listWorkspaces(): Promise<MainCandidate[]>;
-  createWorkspace(label: string, cwd: string): Promise<{ workspaceId: string; rootPaneId?: string }>;
-  startClaude(paneId: string, args: string[]): Promise<void>;
+  createWorkspace(label: string, cwd: string): Promise<{ workspaceId: string; rootPaneRef?: string }>;
+  startClaude(blockId: string, args: string[]): Promise<void>;
   moveToTop(workspaceId: string): Promise<void>;
   hasConversation(folder: string): Promise<boolean>;
   invalidate(): void;
+  /** Migration: delete with commands/herdr-paths.ts. */
+  herdrStillRuns(): Promise<boolean>;
 }
 
 export const MAIN_WORKSPACE_LABEL = 'main';
@@ -110,49 +111,56 @@ export async function ensureMainWorkspaceWith(
   hintId: string | undefined,
   deps: MainWorkspaceDeps,
   opts: { startIfIdle: boolean },
-): Promise<EnsureResult> {
+): Promise<EnsureResult | null> {
   const workspaces = await deps.listWorkspaces();
   const found = findMainWorkspace(workspaces, folder, hintId);
 
   if (!found) {
-    const { workspaceId, rootPaneId } = await deps.createWorkspace(MAIN_WORKSPACE_LABEL, folder);
+    // herdr may still hold the main, with Claude open on the conversation a
+    // new one would --continue: two processes on one transcript. It comes
+    // across with `hrdle migrate-rex`, which waits for herdr to stop.
+    if (await deps.herdrStillRuns()) return null;
+    const { workspaceId, rootPaneRef } = await deps.createWorkspace(MAIN_WORKSPACE_LABEL, folder);
     deps.invalidate();
     await deps.moveToTop(workspaceId);
-    if (rootPaneId) await deps.startClaude(rootPaneId, await claudeArgsFor(folder, deps));
+    if (rootPaneRef) await deps.startClaude(rootPaneRef, await claudeArgsFor(folder, deps));
     return { workspaceId, created: true };
   }
 
   if (workspaces.indexOf(found) !== 0) await deps.moveToTop(found.id);
   if (opts.startIfIdle && !claudeInFolder(found, folder)) {
-    const pane = (found.panes ?? []).find((p) => samePath(p.path, folder) && !p.agent && p.herdrPaneId);
-    if (pane?.herdrPaneId) await deps.startClaude(pane.herdrPaneId, await claudeArgsFor(folder, deps));
+    const pane = (found.blocks ?? []).find((p) => samePath(p.path, folder) && !p.agent && p.paneRef);
+    if (pane?.paneRef) await deps.startClaude(pane.paneRef, await claudeArgsFor(folder, deps));
   }
   return { workspaceId: found.id, created: false };
 }
 
 const GREETING_WAIT_MS = 30 * 60_000;
 
-async function greet(agent: StartedAgent): Promise<void> {
-  try {
+/** The command is typed into the pane's shell. A start with nothing to
+ * continue is the main's first, and it is asked to introduce itself. */
+async function startClaude(paneRef: string, args: string[]): Promise<void> {
+  const { rexBackend } = await import('./backend/rex');
+  const { rexClient } = await import('./rex/rex-client');
+  const { splitPaneRef } = await import('./rex/rex-ids');
+  const ids = splitPaneRef(paneRef);
+  if (!ids) return;
+  await rexClient.blockCall(ids.sessionId, ids.blockId, 'write', { data: `${['command', 'claude', ...args].join(' ')}\r` });
+  if (args.length > 0) return;
+  void (async () => {
     const text = mainGreeting();
     if (!text) return;
-    // A new folder opens on Claude Code's trust question, which the person
-    // answers in the chat; the greeting waits for that rather than giving up.
     const deadline = Date.now() + GREETING_WAIT_MS;
-    for (;;) {
-      const ready = await waitForAgentReady({ ...agent, kind: 'claude' }, { timeoutMs: 60_000 });
-      if (ready.ready && !ready.blocked) break;
-      if ((ready.ready && ready.blocked) || (!ready.ready && ready.code === 'timeout')) {
-        if (Date.now() > deadline) return;
-        await new Promise((r) => setTimeout(r, 2_000));
-        continue;
+    // A new folder opens on the trust question, answered in the chat first.
+    while (Date.now() < deadline) {
+      const r = await rexBackend.waitForAgent(ids.sessionId, ids.blockId);
+      if (r.ready && !r.blocked) {
+        await rexBackend.prompt(ids.sessionId, ids.blockId, composeGreeting(text));
+        return;
       }
-      return;
+      await new Promise((res) => setTimeout(res, 2_000));
     }
-    await promptAgent(agent.name, composeGreeting(text));
-  } catch (err) {
-    console.warn('[main] could not send the greeting:', err instanceof Error ? err.message : err);
-  }
+  })().catch((err) => console.warn('[main] could not send the greeting:', err instanceof Error ? err.message : err));
 }
 
 async function hasClaudeConversation(folder: string): Promise<boolean> {
@@ -173,29 +181,24 @@ async function defaultDeps(): Promise<MainWorkspaceDeps> {
       return list.map((ws) => ({
         id: ws.id,
         currentPath: ws.currentPath,
-        panes: ws.panes?.map((p) => ({
+        blocks: ws.blocks?.map((p) => ({
           path: p.path,
           agent: p.agent,
-          herdrPaneId: backend.paneRefIn(ws.id, p.paneId),
+          paneRef: backend.paneRefIn(ws.id, p.blockId),
         })),
       }));
     },
     createWorkspace: async (label, cwd) => {
       const { sessionId, rootPaneId } = await backend.createSession(label, cwd);
-      return { workspaceId: sessionId, rootPaneId };
+      return { workspaceId: sessionId, rootPaneRef: rootPaneId ? backend.paneRefIn(sessionId, rootPaneId) : undefined };
     },
-    async startClaude(paneId, args) {
-      const agent = await startAgent({ paneId, kind: 'claude', args });
-      // A start with nothing to continue is the main's first: it is asked to
-      // introduce itself, so the person opens onto what it can do rather than
-      // an empty chat. Not awaited - turning the main on answers at once.
-      if (args.length === 0) void greet(agent);
-    },
+    startClaude,
     async moveToTop(workspaceId) {
       await backend.moveSession(workspaceId, 0);
     },
     hasConversation: hasClaudeConversation,
     invalidate: () => backend.invalidate(),
+    herdrStillRuns: async () => (await import('../commands/herdr-paths')).herdrIsRunning(),
   };
 }
 
@@ -230,6 +233,7 @@ export function ensureMain(opts: { startIfIdle: boolean; prepareFolder: boolean 
     if (!folder) throw new Error(`main folder is not usable: ${settings.folder}`);
     if (opts.prepareFolder) await prepareMainFolder(folder);
     const result = await ensureMainWorkspaceWith(folder, settings.workspaceId, await defaultDeps(), opts);
+    if (!result) return null;
     if (result.workspaceId !== settings.workspaceId) {
       await updateMainSettings((s) => ({ ...s, workspaceId: result.workspaceId }));
     }

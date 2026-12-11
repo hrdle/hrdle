@@ -87,16 +87,6 @@ export const AGENT_PROVIDERS = {
     processPatterns: [/(?:^|\/)grok(?:\s|$)/],
     supportsConversationMetadata: false,
   },
-  kimi: {
-    id: 'kimi',
-    command: 'kimi',
-    resumeCommand: 'kimi --session',
-    labelKey: 'session.agentProvider.kimi',
-    install: { command: 'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash', url: 'https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started' },
-    displayName: 'Kimi',
-    processPatterns: [/(?:^|\/)kimi(?:\s|$)/],
-    supportsConversationMetadata: false,
-  },
   opencode: {
     id: 'opencode',
     command: 'opencode',
@@ -224,12 +214,12 @@ export interface SessionListResponse {
 
 /** One tab of a workspace (herdr workspace > tab > pane). Surfaced so the UI
  *  can list a multi-tab workspace's tabs and switch between them. */
-export interface TabInfo {
+export interface WindowInfo {
   /** herdr tab id (e.g. "w1:t2"); echoed back to select/close the tab. */
   id: string;
   /** Display label — herdr's tab number by default, or a custom rename. */
   label: string;
-  paneCount: number;
+  blockCount: number;
   active: boolean;
 }
 
@@ -255,13 +245,17 @@ export const LoginSchema = z.object({
 // this was `/^%\d+$/` every pane past the ninth was rejected at the boundary
 // and dropped by toTmuxPaneId, so splitting a busy workspace created a pane in
 // herdr that no layout, viewport or input path could ever address.
-export const PaneIdSchema = z.string().regex(/^%[0-9A-Za-z]+$/, 'Invalid pane ID');
+// A Rex block id is the pane id as Rex gives it.
+export const PANE_ID_PATTERN = /^(%[0-9A-Za-z]+|block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+export const PaneIdSchema = z.string().regex(PANE_ID_PATTERN, 'Invalid pane ID');
 
 // herdr tab id validation (e.g. "w1:t2", "w1W:t3"). Server-provided and echoed
 // back by the client to select/close a tab; bounded to the herdr id shape.
 // The part after `t` is base-36 like a pane's, not a decimal count: herdr hands
 // out `w7T:tD`, and a digits-only pattern rejects every such tab at the boundary.
-export const TabIdSchema = z.string().regex(/^[A-Za-z0-9]+:t[0-9A-Za-z]+$/, 'Invalid tab ID');
+export const TabIdSchema = z
+  .string()
+  .regex(/^([A-Za-z0-9]+:t[0-9A-Za-z]+|window:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/, 'Invalid tab ID');
 
 // Agent session id validation. Claude/Codex session ids are UUID-like; this
 // also bounds them to shell-safe characters because the id is typed into an
@@ -277,8 +271,8 @@ export const SessionIdSchema = z.string().regex(/^[A-Za-z0-9._-]+$/, 'Invalid se
  */
 export type AgentSessionMissing = 'hermes-not-configured' | 'hermes-predates-setup' | 'hermes-unsupported';
 
-export interface PaneInfo {
-  paneId: string;          // "%0", "%1"
+export interface BlockInfo {
+  blockId: string;          // "%0", "%1"
   currentCommand?: string;
   currentPath?: string;
   /** Agent provider reported by herdr for this pane. */
@@ -292,8 +286,8 @@ export interface PaneInfo {
   isActive: boolean;
   /** Tab this pane belongs to. `panes` spans every tab of the workspace, so a
    *  consumer describing the terminal — which renders one tab — filters on
-   *  this against the session's `activeTabId`. */
-  tabId?: string;
+   *  this against the session's `activeWindowId`. */
+  windowId?: string;
   /**
    * Name the user gave this pane with `herdr pane rename`.
    *
@@ -692,16 +686,16 @@ export interface CodexUsageLimits {
 
 /**
  * Token consumption of an agent that exposes no rate-limit windows locally
- * (Grok, Kimi, OpenCode, pi), so the dashboard shows totals aggregated from its
+ * (Grok, OpenCode, pi, Hermes), so the dashboard shows totals aggregated from its
  * own session data instead of cycle utilization bars.
  *
  * Where `costUsd` comes from differs per agent and is the dashboard's to say:
- * Kimi's is our estimate from OpenRouter list prices, OpenCode's and pi's are
- * the figure the agent recorded for each turn, Grok has none. Absent always
+ * OpenCode's and pi's are the figure the agent recorded for each turn, Grok
+ * has none. Absent always
  * means unknown, never free - a free model records a genuine 0.
  */
 export interface AgentUsageWindow {
-  /** Turns (Kimi: usage records; Hermes: model requests) in the window. */
+  /** Turns (Hermes: model requests) in the window. */
   turns: number;
   totalTokens: number;
   inputTokens: number;
@@ -714,13 +708,11 @@ export interface AgentUsageWindow {
 }
 
 export interface AgentUsageModelTotal {
-  /** Model id as the agent recorded it (Kimi: an alias such as `k3`). */
+  /** Model id as the agent recorded it. */
   model: string;
   totalTokens: number;
   /** Spend for this model over the 7-day window, USD. */
   costUsd?: number;
-  /** Kimi only: the provider-side id the alias was priced as (e.g. `moonshotai/kimi-k3`). */
-  pricedAs?: string;
 }
 
 export interface AgentUsageSummary {
@@ -734,48 +726,6 @@ export interface AgentUsageSummary {
   lastTurnAt?: string;
   /** Grok only: 'Free' when the latest turn ran on a `*-free` model id. */
   planType?: string;
-}
-
-/**
- * One calendar day of Kimi usage, in the server's local time.
- *
- * Local rather than UTC because the question this answers is "what did today
- * cost me" — and a day that ends at 09:00 local is not the day anyone means.
- * The rolling windows above cannot answer it: `last24h` at 10:00 is mostly
- * yesterday.
- */
-export interface KimiUsageDay {
-  /** Local calendar day, `YYYY-MM-DD`. */
-  date: string;
-  turns: number;
-  totalTokens: number;
-  /**
-   * Estimated spend for the day, USD. Absent means unknown — a day whose
-   * models could not be priced — never "free". A day with no turns at all is
-   * genuinely 0.
-   */
-  costUsd?: number;
-  /**
-   * False when this server never saw the day at all: it predates the history
-   * file, or the machine was down for the whole week the day belonged to.
-   * Distinct from an observed day with no usage, and a chart must not draw
-   * the two the same way — one is "you spent nothing", the other is "nobody
-   * was watching".
-   */
-  observed: boolean;
-}
-
-export interface KimiUsageSummary extends AgentUsageSummary {
-  /**
-   * Local calendar days, oldest first, today last. Contiguous — a day with no
-   * usage is present with zeroes, because a gap in a bar chart has to be a bar
-   * of height zero rather than a missing column.
-   *
-   * Seven entries on a fresh install, growing daily as completed days are
-   * written to the history file, up to a month. Seven is what the log files
-   * can still be read for; everything older comes from that file.
-   */
-  daily: KimiUsageDay[];
 }
 
 /**
@@ -857,30 +807,6 @@ export interface SttUsageSummary {
   rateLimit?: GroqSttRateLimit;
 }
 
-/**
- * Actual OpenRouter spend, read from OpenRouter's own accounting for the API
- * key configured in `~/.kimi-code/config.toml`. Unlike the Kimi `AgentUsageWindow.costUsd`
- * (a local estimate over rolling windows), these are billed figures over
- * OpenRouter's calendar windows and cover every request made with that key.
- */
-export interface OpenRouterAccountUsage {
-  /** Key spend in OpenRouter's current day / week / month, USD. */
-  usageDailyUsd?: number;
-  usageWeeklyUsd?: number;
-  usageMonthlyUsd?: number;
-  /** All-time spend on this key, USD. */
-  usageTotalUsd?: number;
-  /** Account-wide credits bought / consumed, USD. */
-  creditsPurchasedUsd?: number;
-  creditsUsedUsd?: number;
-  /** Purchased minus used. Can go negative on a post-paid account. */
-  creditsRemainingUsd?: number;
-  /** Key spending cap, USD. `null` = no cap set; absent = unknown. */
-  limitUsd?: number | null;
-  limitRemainingUsd?: number | null;
-  fetchedAt: string;
-}
-
 // Usage history snapshot for line chart
 export interface UsageSnapshot {
   timestamp: string; // ISO 8601
@@ -930,52 +856,16 @@ export interface UsageLimitsStatus {
 }
 
 /**
- * herdr binary-vs-server version skew. Present only when hrdle could
- * read herdr's status; absent means "don't say anything" (herdr missing or an
- * unreadable status) so a format change never turns into a false warning.
+ * An agent integration this machine is missing: what reports an agent's
+ * conversation id to Rex, so without it the chat or a resume cannot find the
+ * conversation. Reported only for an agent this machine can start.
  */
-export interface HerdrUpdateStatus {
-  /** Version of the herdr binary on disk. */
-  binaryVersion?: string;
-  /** Version of the herdr server process currently holding the panes. */
-  serverVersion?: string;
-  /** True when the running server is older than the binary hrdle spawns. */
-  restartNeeded: boolean;
-  /** True when herdr runs under systemd/launchd, so hrdle can restart it. */
-  canApply: boolean;
-  /**
-   * Newest stable release herdr publishes at `herdr.dev/latest.json`. Absent
-   * when the manifest could not be read — comparing versions we don't have
-   * would only produce a wrong answer confidently.
-   */
-  latestVersion?: string;
-  /**
-   * The published release is newer than the binary on disk. Independent
-   * of `restartNeeded`: with binary and server on the same old version there is
-   * no skew to see, and this is the only thing that says an update exists.
-   */
-  updateAvailable?: boolean;
-}
-
-/**
- * A herdr agent integration that needs attention. The integration is what
- * reports an agent's native session id to herdr, so an outdated or missing
- * one shows up as a chat or a resume that cannot find its conversation.
- */
-export interface HerdrIntegrationIssue {
+export interface AgentIntegrationIssue {
   agent: AgentProvider;
-  /** What `herdr integration install` takes, or `hermes-pane-env`. */
   target: string;
-  /**
-   * `missing` is reported only for an agent this machine can start.
-   * `pane-env`: Hermes is not set to record which pane a session runs in,
-   * which is hrdle's own setting rather than a herdr integration.
-   */
-  state: 'outdated' | 'missing' | 'pane-env';
+  state: 'missing';
   /** The command that fixes it, for a machine whose button is not here. */
   command?: string;
-  installed?: number;
-  latest?: number;
 }
 
 /**
@@ -995,6 +885,23 @@ export interface HrdleUpdateStatus {
    * not install: it waits for `hrdle update` run by hand.
    */
   manualUpdate?: boolean;
+}
+
+export interface RexVersionStatus {
+  /** What the running server was started from. */
+  serverVersion: string;
+  /** The installed rex, when it is not the server's: installed but not yet running. */
+  binaryVersion?: string;
+  /** Newest on the server's channel; absent when it could not be read. */
+  latestVersion?: string;
+  /** Absent (never false) when there is no `latestVersion` to compare against. */
+  updateAvailable?: boolean;
+  /** A newer rex is installed than the server runs. */
+  restartNeeded?: boolean;
+  /** How rex was installed: by its installer for this account, as a system package, or as the Mac app. */
+  install?: 'user' | 'package' | 'app' | 'other';
+  /** This server can update and restart Rex itself. */
+  canApply?: boolean;
 }
 
 /**
@@ -1024,13 +931,9 @@ export interface DashboardResponse {
   usageLimitsStatus?: UsageLimitsStatus; // Error/state info for UI
   codexUsageLimits?: CodexUsageLimits | null; // From Codex rollouts
   grokUsage?: AgentUsageSummary | null; // From Grok updates.jsonl turn_completed records
-  kimiUsage?: KimiUsageSummary | null; // From Kimi wire.jsonl usage.record records
   opencodeUsage?: AgentUsageSummary | null; // From OpenCode's assistant message rows
   piUsage?: AgentUsageSummary | null; // From the usage on pi's assistant messages
   hermesUsage?: AgentUsageSummary | null; // From Hermes's session_model_usage table
-  // Billed OpenRouter spend for the key in ~/.kimi-code/config.toml. Null when
-  // no OpenRouter provider is configured or the account can't be reached.
-  openRouterUsage?: OpenRouterAccountUsage | null;
   // Groq speech-to-text spend by the glasses. Null until this server has made
   // a transcription; there is no history to read back from Groq.
   sttUsage?: SttUsageSummary | null;
@@ -1042,12 +945,14 @@ export interface DashboardResponse {
   systemMetrics?: SystemMetrics; // System CPU/memory metrics
   diskUsage?: { total: number; used: number; available: number; mountpoint: string };
   connectedClients?: number;
-  herdrUpdate?: HerdrUpdateStatus;
   hrdleUpdate?: HrdleUpdateStatus;
-  /** Absent from servers that do not report it. */
-  rexReadiness?: RexReadiness;
+  rexVersion?: RexVersionStatus;
   /** Absent when herdr could not be asked; empty when nothing needs doing. */
-  herdrIntegrations?: HerdrIntegrationIssue[];
+  integrations?: AgentIntegrationIssue[];
+  /** What `cleanup-herdr --apply` would take back; absent when nothing is left. */
+  herdrLeftovers?: string[];
+  /** herdr's saved workspaces not yet made on Rex, and how to stop herdr first. Migration: goes with cleanup-herdr. */
+  herdrToMigrate?: { workspaces: string[]; stopCommand: string };
   /** When this payload's slow parts were assembled. */
   generatedAt?: string;
   /**
@@ -1102,7 +1007,7 @@ export interface ExtendedSessionResponse extends SessionResponse {
   /** The main's latest reply as plain text, which its card leads with. Only on the main. */
   mainReply?: { text: string; at?: string };
   indicatorState?: IndicatorState;
-  /** Some pane of this workspace is `unseen` (see `PaneInfo.unseen`). */
+  /** Some pane of this workspace is `unseen` (see `BlockInfo.unseen`). */
   unseen?: boolean;
   /**
    * What the agent is doing right now, while it is doing it.
@@ -1145,11 +1050,11 @@ export interface ExtendedSessionResponse extends SessionResponse {
    */
   ccRecapKind?: 'summary' | 'last-message';
   waitingToolName?: string;
-  panes?: PaneInfo[];
-  /** Tabs of this workspace. Only present when it has more than one tab — a
-   *  single-tab workspace renders no tab list. `panes` reflects the active tab. */
-  tabs?: TabInfo[];
-  activeTabId?: string;
+  blocks?: BlockInfo[];
+  /** Windows of this session. Only present when it has more than one — a
+   *  single-window session renders no window list. `blocks` reflects the active window. */
+  windows?: WindowInfo[];
+  activeWindowId?: string;
   messageCount?: number;
   gitBranch?: string;
   durationMinutes?: number;
@@ -1301,15 +1206,15 @@ export interface TmuxLayoutNode {
   y: number;
   // Leaf only. A number for a numeric pane token (`%3`), the whole `%N` string
   // for anything base36 (`%A`) — see paneWireId in herdr-layout.ts. Read it
-  // through paneIdFromLayout rather than interpolating it: `%${paneId}` on a
+  // through paneIdFromLayout rather than interpolating it: `%${blockId}` on a
   // string produces `%%A`.
-  paneId?: number | string;
+  blockId?: number | string;
   children?: TmuxLayoutNode[];
 }
 
 /** The `%N` pane id of a layout leaf, whichever form it arrived in. */
-export function paneIdFromLayout(paneId: number | string | undefined): string {
-  return typeof paneId === 'string' ? paneId : `%${paneId ?? 0}`;
+export function paneIdFromLayout(blockId: number | string | undefined): string {
+  return typeof blockId === 'string' ? blockId : `%${blockId ?? 0}`;
 }
 
 // -----------------------------------------------------------------------------
@@ -1329,6 +1234,9 @@ export interface PaneCursor {
 
 export interface PaneModes {
   altScreen: boolean;      // alternate screen buffer active (vim, htop, etc.)
+  // The client's xterm owns the paste event, and it wraps a paste in
+  // ESC[200~ only when it knows the app asked for that.
+  bracketedPaste?: boolean;
 }
 
 // A client's reported render size for one pane it is currently displaying.
@@ -1342,7 +1250,7 @@ export interface PaneDemand {
 }
 
 export interface PaneViewport {
-  paneId: string;
+  blockId: string;
   cols: number;            // pane width (cells)
   rows: number;            // pane height (cells)
   lines: string[];         // exactly `rows` entries, top-to-bottom, ANSI-encoded
@@ -1369,16 +1277,16 @@ export const CTRL_ENTER_INPUT = '\x1b[27;5;13~';
 
 // Client → Server messages
 export type ControlClientMessage =
-  | { type: 'input'; paneId: string; data: string } // base64
+  | { type: 'input'; blockId: string; data: string } // base64
   // `active` claims the session size for THIS client (tap-to-resize): the
   // active client owns the shared size, so two devices on one session don't
   // fight over it. Sent on a genuine user tap/focus; automatic (layout-driven)
   // resizes omit it and only take effect if the client is already active.
   | { type: 'resize'; cols: number; rows: number; active?: boolean }
-  | { type: 'split'; paneId: string; direction: 'h' | 'v' }
-  | { type: 'close-pane'; paneId: string }
-  | { type: 'resize-pane'; paneId: string; cols: number; rows: number }
-  | { type: 'select-pane'; paneId: string }
+  | { type: 'split'; blockId: string; direction: 'h' | 'v' }
+  | { type: 'close-block'; blockId: string }
+  | { type: 'resize-block'; blockId: string; cols: number; rows: number }
+  | { type: 'select-block'; blockId: string }
   | { type: 'ping'; timestamp: number }
   // `visible` mirrors document.visibilityState. It decides which client owns
   // the glasses focus when several are connected; re-sent on every
@@ -1402,7 +1310,7 @@ export type ControlClientMessage =
   // client sends only the panes it shows (mobile: one; desktop: its split
   // rects). Additive to `resize`; ignored unless per-client sizing is enabled.
   | { type: 'pane-demands'; demands: Record<string, PaneDemand> }
-  | { type: 'adjust-pane'; paneId: string; direction: 'L' | 'R' | 'U' | 'D'; amount: number }
+  | { type: 'adjust-block'; blockId: string; direction: 'L' | 'R' | 'U' | 'D'; amount: number }
   // Set the ratios of specific splits in one shot. Each entry identifies a
   // split as the lowest common ancestor of paneA and paneB (expected direction
   // `dir`). Sent when a divider drag ends: boundary-style dragging adjusts the
@@ -1412,22 +1320,22 @@ export type ControlClientMessage =
       type: 'set-split-ratios';
       entries: Array<{ paneA: string; paneB: string; dir: 'h' | 'v'; ratio: number }>;
     }
-  | { type: 'equalize-panes'; direction: 'horizontal' | 'vertical' }
+  | { type: 'equalize-blocks'; direction: 'horizontal' | 'vertical' }
   // Zoom a pane to fill the client area. `zoomed` makes the intent explicit
   // (true = zoom, false = unzoom); when omitted the server toggles (kept for
   // older clients / the glasses app). Mobile always sends an explicit value so
   // that re-issuing zoom on reconnect is idempotent rather than a toggle.
-  | { type: 'zoom-pane'; paneId: string; zoomed?: boolean }
+  | { type: 'zoom-block'; blockId: string; zoomed?: boolean }
   // Ask the server for a viewport `offset` rows above the live edge.
   // offset=0 means live mode; the server will also push fresh viewports
   // unsolicited when new output arrives.
-  | { type: 'request-viewport'; paneId: string; offset: number }
+  | { type: 'request-viewport'; blockId: string; offset: number }
   // Tab operations (herdr workspace > tab > pane). Hrdle renders one tab at a
-  // time; these switch/create/close the workspace's tabs. `tabId` is a herdr
-  // tab id echoed back from `SessionResponse.tabs`.
-  | { type: 'select-tab'; tabId: string }
-  | { type: 'create-tab' }
-  | { type: 'close-tab'; tabId: string };
+  // time; these switch/create/close the workspace's tabs. `windowId` is a herdr
+  // tab id echoed back from `SessionResponse.windows`.
+  | { type: 'select-window'; windowId: string }
+  | { type: 'create-window' }
+  | { type: 'close-window'; windowId: string };
 
 // Server → Client messages
 export type ControlServerMessage =
@@ -1443,7 +1351,7 @@ export type ControlServerMessage =
   | { type: 'ready' }
   | { type: 'pong'; timestamp: number }
   | { type: 'session-exited'; reason: string }
-  | { type: 'error'; message: string; paneId?: string }
+  | { type: 'error'; message: string; blockId?: string }
   // `deliveredToGlasses`: a relay item for this event was created. Informational
   // — nothing suppresses a notification on it any more.
   //
@@ -1520,7 +1428,7 @@ export interface GlassesScreen {
    * should not have to parse display text back apart. Absent on ehpks that
    * predate the field and on screens with no session (empty list, fatal).
    */
-  session?: { id: string; name?: string; paneId?: string };
+  session?: { id: string; name?: string; blockId?: string };
   /** Epoch ms the frame was produced, so a stalled mirror is visible. */
   at: number;
 }
@@ -1586,7 +1494,7 @@ export interface GlassesRelayItem {
   /** Workspace id (`w5Q`) of the originating session, never its label. */
   sessionId: string;
   /** Pane id ("%N") of the blocked pane — reply routing for multi-pane. */
-  paneId?: string;
+  blockId?: string;
   kind: 'waiting' | 'info';
   /** display-width-clamped text (≈ one G2 page, 189 Japanese chars). */
   text: string;
@@ -1836,7 +1744,7 @@ export type MuxClientMessage =
 
 // Runtime validation for client→server /ws/mux frames. The unions above are
 // compile-time only; the WS handler receives untrusted JSON and interpolates
-// paneId/cols/rows into backend RPC parameters, so every frame is
+// blockId/cols/rows into backend RPC parameters, so every frame is
 // validated here before dispatch. Unknown keys are stripped (zod
 // default), so forward-compatible clients are unaffected.
 const WsPaneDim = z.number().int().min(1).max(2000);
@@ -1844,12 +1752,12 @@ const WsAmount = z.number().int().min(1).max(2000);
 const WsOffset = z.number().int().min(0).max(10_000_000);
 
 const controlClientMessageOptions = [
-  z.object({ type: z.literal('input'), paneId: PaneIdSchema, data: z.string() }),
+  z.object({ type: z.literal('input'), blockId: PaneIdSchema, data: z.string() }),
   z.object({ type: z.literal('resize'), cols: WsPaneDim, rows: WsPaneDim, active: z.boolean().optional() }),
-  z.object({ type: z.literal('split'), paneId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
-  z.object({ type: z.literal('close-pane'), paneId: PaneIdSchema }),
-  z.object({ type: z.literal('resize-pane'), paneId: PaneIdSchema, cols: WsPaneDim, rows: WsPaneDim }),
-  z.object({ type: z.literal('select-pane'), paneId: PaneIdSchema }),
+  z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
+  z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),
+  z.object({ type: z.literal('resize-block'), blockId: PaneIdSchema, cols: WsPaneDim, rows: WsPaneDim }),
+  z.object({ type: z.literal('select-block'), blockId: PaneIdSchema }),
   z.object({ type: z.literal('ping'), timestamp: z.number() }),
   z.object({
     type: z.literal('client-info'),
@@ -1858,7 +1766,7 @@ const controlClientMessageOptions = [
     automated: z.boolean().optional(),
     fresh: z.boolean().optional(),
   }),
-  z.object({ type: z.literal('adjust-pane'), paneId: PaneIdSchema, direction: z.enum(['L', 'R', 'U', 'D']), amount: WsAmount }),
+  z.object({ type: z.literal('adjust-block'), blockId: PaneIdSchema, direction: z.enum(['L', 'R', 'U', 'D']), amount: WsAmount }),
   z.object({
     type: z.literal('set-split-ratios'),
     entries: z
@@ -1873,14 +1781,14 @@ const controlClientMessageOptions = [
       .min(1)
       .max(32),
   }),
-  z.object({ type: z.literal('equalize-panes'), direction: z.enum(['horizontal', 'vertical']) }),
+  z.object({ type: z.literal('equalize-blocks'), direction: z.enum(['horizontal', 'vertical']) }),
   // `zoomed` carries the explicit zoom/unzoom intent; without it here zod
   // strips the field and the server silently falls back to toggle semantics.
-  z.object({ type: z.literal('zoom-pane'), paneId: PaneIdSchema, zoomed: z.boolean().optional() }),
-  z.object({ type: z.literal('request-viewport'), paneId: PaneIdSchema, offset: WsOffset }),
-  z.object({ type: z.literal('select-tab'), tabId: TabIdSchema }),
-  z.object({ type: z.literal('create-tab') }),
-  z.object({ type: z.literal('close-tab'), tabId: TabIdSchema }),
+  z.object({ type: z.literal('zoom-block'), blockId: PaneIdSchema, zoomed: z.boolean().optional() }),
+  z.object({ type: z.literal('request-viewport'), blockId: PaneIdSchema, offset: WsOffset }),
+  z.object({ type: z.literal('select-window'), windowId: TabIdSchema }),
+  z.object({ type: z.literal('create-window') }),
+  z.object({ type: z.literal('close-window'), windowId: TabIdSchema }),
   z.object({
     type: z.literal('pane-demands'),
     demands: z
@@ -1933,7 +1841,7 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
         .object({
           id: z.string().max(200),
           name: z.string().max(500).optional(),
-          paneId: z.string().max(50).optional(),
+          blockId: z.string().max(50).optional(),
         })
         .optional(),
       at: z.number(),
@@ -1985,10 +1893,4 @@ export type MuxServerMessage =
   // when nothing is live, and again when the publisher disconnects, so a demo
   // audience sees "Disconnected" rather than a frozen screen.
   | { type: 'glasses-screen'; screen: GlassesScreen | null }
-  // The herdr server is being restarted by this host. Every pane PTY is
-  // re-created, so the terminal a client is showing goes stale with no frame to
-  // announce it — the page just stops responding and reads as hung. `restored`
-  // is the cue to re-subscribe and ask for a fresh viewport rather than waiting
-  // for output that will never be prompted.
-  | { type: 'herdr-restart'; phase: 'restarting' | 'restored' | 'failed' }
   | (ControlServerMessage & { sessionId: string });

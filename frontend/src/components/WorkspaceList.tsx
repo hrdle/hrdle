@@ -24,7 +24,6 @@ import { useSessionHistory } from "../hooks/useSessionHistory";
 import { authFetch } from "../services/api";
 import { ConversationViewer } from "./ConversationViewer";
 import { SessionHistoryV2 } from "./history/SessionHistoryV2";
-import { HOOK_COMMAND } from "../../../shared/identity";
 import { storageKey } from "../utils/app-storage";
 import { WorkspaceBoard } from "./WorkspaceBoard";
 import { CreateSessionModal } from "./workspace-list/CreateSessionModal";
@@ -34,14 +33,14 @@ import {
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
 import { SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
-import { HerdrIdRow } from "./workspace-list/HerdrIdRow";
-import { herdrPaneId } from "../utils/herdr-ids";
+import { IdRow } from "./workspace-list/IdRow";
+import { fullPaneId } from "../utils/pane-ids";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
 interface SessionListProps {
 	onSelectSession: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, paneId: string) => void;
+	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 	onBack?: () => void;
 	onClose?: () => void; // Close button in header (used in modal)
 	contentScale?: number; // Scale factor for content (tabs remain fixed)
@@ -88,14 +87,14 @@ export function WorkspaceList({
 	);
 	const [paneMenu, setPaneMenu] = useState<{
 		sessionId: string;
-		paneId: string;
-		herdrId: string;
+		blockId: string;
+		paneRef: string;
 		name: string;
 	} | null>(null);
 	const [closePaneError, setClosePaneError] = useState<string | null>(null);
 	const [tabMenu, setTabMenu] = useState<{
 		sessionId: string;
-		tabId: string;
+		windowId: string;
 		label: string;
 		canClose: boolean;
 	} | null>(null);
@@ -118,14 +117,6 @@ export function WorkspaceList({
 	};
 	const [showSearch, setShowSearch] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
-	const [hookConfigured, setHookConfigured] = useState<boolean | null>(null);
-	// Falls back to the bare name until the server answers with a resolved path.
-	const [hookCommand, setHookCommand] = useState(HOOK_COMMAND);
-	const [hookBannerDismissed, setHookBannerDismissed] = useState(
-		() =>
-			typeof localStorage !== "undefined" &&
-			localStorage.getItem(storageKey("hook-banner-dismissed")) === "1",
-	);
 
 	// Conversation viewer state
 	const [viewingConversation, setViewingConversation] = useState<{
@@ -137,22 +128,6 @@ export function WorkspaceList({
 	} | null>(null);
 	const [conversation, setConversation] = useState<ConversationMessage[]>([]);
 	const [loadingConversation, setLoadingConversation] = useState(false);
-
-	// Check hook configuration status. The server also reports the invocation to
-	// write (an absolute path when it can resolve one) — a bare `hrdle notify`
-	// dies in the hook's non-interactive shell if PATH lacks the install dir.
-	useEffect(() => {
-		if (hookBannerDismissed) return;
-		authFetch(`${API_BASE}/api/notify/hook-status`)
-			.then((r) => r.json())
-			.then((data) => {
-				setHookConfigured(data.configured);
-				if (typeof data.command === "string" && data.command) {
-					setHookCommand(data.command);
-				}
-			})
-			.catch(() => {});
-	}, [hookBannerDismissed]);
 
 	// Resume an agent session, preserving the original agent (claude / codex / ...)
 	const handleResume = useCallback(
@@ -176,12 +151,11 @@ export function WorkspaceList({
 						const response = await sessionFetch(
 							session,
 							peers,
-							`/api/sessions/history/resume`,
+							`/api/conversations/${encodeURIComponent(conversationId)}/resume`,
 							{
 								method: "POST",
 								headers: { "Content-Type": "application/json" },
 								body: JSON.stringify({
-									sessionId: conversationId,
 									projectPath: session.currentPath,
 									agent: session.agent,
 								}),
@@ -193,8 +167,8 @@ export function WorkspaceList({
 							// so we can navigate immediately, instead of waiting for the WS push and
 							// searching `sessions` (which is stale inside this closure).
 							onSelectSession({
-								id: data.tmuxSessionId,
-								name: data.name ?? data.tmuxSessionId,
+								id: data.sessionId,
+								name: data.name ?? data.sessionId,
 								createdAt: "",
 								lastAccessedAt: "",
 								state: "working",
@@ -223,7 +197,7 @@ export function WorkspaceList({
 					const response = await sessionFetch(
 						session,
 						peers,
-						`/api/workspaces/${sessionId}/resume`,
+						`/api/sessions/${encodeURIComponent(sessionId)}/resume`,
 						{
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
@@ -293,7 +267,7 @@ export function WorkspaceList({
 		async (
 			sessionId: string,
 			action: "focus" | "close" | "split",
-			paneId: string,
+			blockId: string,
 			direction?: "h" | "v",
 		) => {
 			try {
@@ -302,16 +276,19 @@ export function WorkspaceList({
 				// sessionFetch so the request reaches the owning Hub/peer with the
 				// right token, not always the local Hub origin.
 				const session = sessions.find((s) => s.id === sessionId);
-				const path =
+				const path = `/api/sessions/${encodeURIComponent(sessionId)}/blocks/${encodeURIComponent(blockId)}`;
+				const request: RequestInit =
 					action === "split"
-						? `/api/workspaces/${sessionId}/panes/split`
-						: `/api/workspaces/${sessionId}/panes/${action}`;
-				const body = action === "split" ? { paneId, direction } : { paneId };
-				const response = await sessionFetch(session, peers, path, {
-					method: "POST",
-					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(body),
-				});
+						? { method: "POST", body: JSON.stringify({ direction }) }
+						: action === "focus"
+							? { method: "PATCH", body: JSON.stringify({ focused: true }) }
+							: { method: "DELETE" };
+				const response = await sessionFetch(
+					session,
+					peers,
+					action === "split" ? `${path}/split` : path,
+					{ ...request, headers: { "Content-Type": "application/json" } },
+				);
 				if (!response.ok) {
 					console.error(`Pane ${action} failed: ${response.status}`);
 				}
@@ -329,16 +306,21 @@ export function WorkspaceList({
 		async (
 			sessionId: string,
 			action: "select" | "create" | "close",
-			tabId?: string,
+			windowId?: string,
 		) => {
 			try {
 				const session = sessions.find((s) => s.id === sessionId);
-				const path = `/api/workspaces/${sessionId}/tabs/${action}`;
-				const body = action === "create" ? {} : { tabId };
+				const windows = `/api/sessions/${encodeURIComponent(sessionId)}/windows`;
+				const one = `${windows}/${encodeURIComponent(windowId ?? "")}`;
+				const [path, request]: [string, RequestInit] =
+					action === "create"
+						? [windows, { method: "POST" }]
+						: action === "select"
+							? [one, { method: "PATCH", body: JSON.stringify({ active: true }) }]
+							: [one, { method: "DELETE" }];
 				const response = await sessionFetch(session, peers, path, {
-					method: "POST",
+					...request,
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify(body),
 				});
 				if (!response.ok) {
 					console.error(`Tab ${action} failed: ${response.status}`);
@@ -393,9 +375,9 @@ export function WorkspaceList({
 				const res = await sessionFetch(
 					moved,
 					peers,
-					`/api/workspaces/${encodeURIComponent(moved.id)}/move`,
+					`/api/sessions/${encodeURIComponent(moved.id)}`,
 					{
-						method: "POST",
+						method: "PATCH",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ index: targetIndex }),
 					},
@@ -490,9 +472,9 @@ export function WorkspaceList({
 				await sessionFetch(
 					sessionForMenu as ExtendedSessionResponse,
 					peers,
-					`/api/workspaces/${sessionForMenu.id}/title`,
+					`/api/sessions/${encodeURIComponent(sessionForMenu.id)}`,
 					{
-						method: "PUT",
+						method: "PATCH",
 						headers: { "Content-Type": "application/json" },
 						body: JSON.stringify({ title }),
 					},
@@ -510,7 +492,7 @@ export function WorkspaceList({
 				await sessionFetch(
 					sessionForMenu as ExtendedSessionResponse,
 					peers,
-					`/api/workspaces/${sessionForMenu.id}/stt-prompt`,
+					`/api/sessions/${encodeURIComponent(sessionForMenu.id)}/stt-prompt`,
 					{
 						method: "PUT",
 						headers: { "Content-Type": "application/json" },
@@ -796,60 +778,6 @@ export function WorkspaceList({
 								    answering now, so say so before any of it is acted on. */}
 								{serverReachable === false && <ServerUnreachableBanner />}
 
-								{/* Hook configuration banner */}
-								{hookConfigured === false && !hookBannerDismissed && (
-									<div className="mb-3 p-2.5 bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 rounded-lg text-[12px] text-amber-400 light:text-amber-700 flex items-start gap-2">
-										<span className="flex-1">
-											{t("onboarding.hookNotConfigured")}
-										</span>
-										<button
-											type="button"
-											onClick={async () => {
-												// Find the first available session to send the setup prompt
-												const target = sessions[0];
-												if (!target) return;
-												try {
-													const res = await authFetch(
-														`${API_BASE}/api/workspaces/${encodeURIComponent(target.id)}/prompt`,
-														{
-															method: "POST",
-															headers: { "Content-Type": "application/json" },
-															body: JSON.stringify({
-																text: t("onboarding.hookSetupPrompt", {
-																	command: hookCommand,
-																}),
-															}),
-														},
-													);
-													if (res.ok) {
-														setHookBannerDismissed(true);
-														localStorage.setItem(
-															storageKey("hook-banner-dismissed"),
-															"1",
-														);
-														onSelectSession(target);
-													}
-												} catch {}
-											}}
-											className="shrink-0 text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700"
-										>
-											{t("onboarding.hookSetupAction")}
-										</button>
-										<button
-											type="button"
-											onClick={() => {
-												setHookBannerDismissed(true);
-												localStorage.setItem(
-													storageKey("hook-banner-dismissed"),
-													"1",
-												);
-											}}
-											className="shrink-0 text-amber-500 light:text-amber-700 hover:text-amber-300 light:hover:text-amber-700"
-										>
-											{t("onboarding.hookNotConfiguredDismiss")}
-										</button>
-									</div>
-								)}
 
 								{filteredSessions.length === 0 && listed.length === 0 ? (
 									<div className="text-center text-th-text-faint py-12">
@@ -899,19 +827,19 @@ export function WorkspaceList({
 															onPaneMenu={(s, pane, name) =>
 																setPaneMenu({
 																	sessionId: s.id,
-																	paneId: pane.paneId,
-																	herdrId: herdrPaneId(s.id, pane.paneId),
+																	blockId: pane.blockId,
+																	paneRef: fullPaneId(s.id, pane.blockId),
 																	name,
 																})
 															}
-															onSelectTab={(s, tabId) =>
-																handleTabAction(s.id, "select", tabId)
+															onSelectTab={(s, windowId) =>
+																handleTabAction(s.id, "select", windowId)
 															}
 															onCreateTab={(s) => handleTabAction(s.id, "create")}
 															onTabMenu={(s, tab, canClose) =>
 																setTabMenu({
 																	sessionId: s.id,
-																	tabId: tab.id,
+																	windowId: tab.id,
 																	label: tab.label,
 																	canClose,
 																})
@@ -972,7 +900,7 @@ export function WorkspaceList({
 							{paneMenu.name}
 						</h3>
 						<div className="mb-4">
-							<HerdrIdRow label={t("session.herdrPaneId")} id={paneMenu.herdrId} />
+							<IdRow label={t("session.blockId")} id={paneMenu.paneRef} />
 						</div>
 						{closePaneError && (
 							<p
@@ -1008,12 +936,8 @@ export function WorkspaceList({
 										const res = await sessionFetch(
 											session,
 											peers,
-											`/api/workspaces/${encodeURIComponent(paneMenu.sessionId)}/panes/close`,
-											{
-												method: "POST",
-												headers: { "Content-Type": "application/json" },
-												body: JSON.stringify({ paneId: paneMenu.paneId }),
-											},
+											`/api/sessions/${encodeURIComponent(paneMenu.sessionId)}/blocks/${encodeURIComponent(paneMenu.blockId)}`,
+											{ method: "DELETE" },
 										);
 										if (!res.ok) {
 											const body = (await res.json().catch(() => ({}))) as {
@@ -1064,7 +988,7 @@ export function WorkspaceList({
 								: tabMenu.label}
 						</h3>
 						<div className="mb-4">
-							<HerdrIdRow label={t("session.herdrTabId")} id={tabMenu.tabId} />
+							<IdRow label={t("session.windowId")} id={tabMenu.windowId} />
 						</div>
 						{tabMenu.canClose && (
 							<p className="text-[13px] text-th-text-muted mb-4">
@@ -1086,7 +1010,7 @@ export function WorkspaceList({
 										await handleTabAction(
 											tabMenu.sessionId,
 											"close",
-											tabMenu.tabId,
+											tabMenu.windowId,
 										);
 										setTabMenu(null);
 									}}

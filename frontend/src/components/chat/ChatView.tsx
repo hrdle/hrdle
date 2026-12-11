@@ -25,7 +25,7 @@ interface ChatViewProps {
 	/** The peer the session runs on, when it is not this machine. */
 	peerId?: string;
 	/** The pane the conversation belongs to; the composer writes to its agent. */
-	paneId?: string;
+	blockId?: string;
 	/** The pane's agent is mid-turn: the composer offers to stop it. */
 	working?: boolean;
 	/** The pane's agent is waiting on the person: a question may be up. */
@@ -135,7 +135,7 @@ export function ChatView({
 	agentSessionId,
 	agentSessionMissing,
 	peerId,
-	paneId,
+	blockId,
 	working = false,
 	waiting = false,
 	mayAsk = false,
@@ -220,15 +220,15 @@ export function ChatView({
 	// A pane with an agent in it can be written to whatever there is to read:
 	// a prompt is how a conversation with nothing in it yet gets its first turn.
 	const canPrompt =
-		!!paneId && status !== "missing-agent" && status !== "unsupported-agent";
+		!!blockId && status !== "missing-agent" && status !== "unsupported-agent";
 
 	return (
 		<div className="relative flex h-full min-h-0 flex-col bg-cv-bg">
 			<div className="min-h-0 flex-1">{content}</div>
-			{canPrompt && paneId && (
+			{canPrompt && blockId && (
 				<ChatComposer
 					sessionId={sessionId}
-					paneId={paneId}
+					blockId={blockId}
 					peerId={peerId}
 					working={working}
 					waiting={waiting}

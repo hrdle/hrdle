@@ -8,7 +8,7 @@ interface SessionModalProps {
 	isOpen: boolean;
 	onClose: () => void;
 	onSelectSession: (session: SessionResponse) => void;
-	onSelectPane?: (session: SessionResponse, paneId: string) => void;
+	onSelectPane?: (session: SessionResponse, blockId: string) => void;
 }
 
 export function SessionModal({
@@ -43,8 +43,8 @@ export function SessionModal({
 	);
 
 	const handleSelectPane = useCallback(
-		(session: SessionResponse, paneId: string) => {
-			onSelectPane?.(session, paneId);
+		(session: SessionResponse, blockId: string) => {
+			onSelectPane?.(session, blockId);
 			onClose();
 		},
 		[onSelectPane, onClose],

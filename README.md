@@ -4,18 +4,14 @@
 
 **Start your coding agents from your phone. Answer them from your glasses.**
 
-Hrdle runs Claude Code, Codex, Grok, Kimi, OpenCode, pi and Hermes on a machine of
+Hrdle runs Claude Code, Codex, Grok, OpenCode, pi and Hermes on a machine of
 yours — headless is fine — and puts the controls on your phone, your tablet and EVEN
 Realities G2 glasses. Other tools let you watch work you began at a desk. Hrdle lets you
 begin it without one.
 
-Only Claude Code and Hermes are verified end to end. Codex, Grok, Kimi, OpenCode and pi
-are implemented against their CLIs but have not been verified yet.
-
-> **Moving to Rex.** Hrdle is preparing to replace [herdr](https://herdr.dev/), the
-> terminal multiplexer it runs agents in, with Rex. Until the switch it still runs on
-> herdr, and the install below sets herdr up. Existing installs will be told before
-> anything changes.
+Only Claude Code, the agent Hrdle is used with day to day, is tested. Codex, Grok,
+OpenCode, pi and Hermes are implemented against their CLIs but untested: expect rough
+edges with them.
 
 ![Hrdle demo — a session started from the phone, a question answered with a tap, a file fixed in place, and a spoken reply from the G2 glasses reaching the agent](docs/demo.gif)
 
@@ -35,7 +31,7 @@ Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdl
 - **A chat for every agent** — questions and permission prompts become cards you tap. Send text, images and slash commands; stop it mid-turn. Codex is the exception: its prompts stay in the terminal, without cards.
 - **Know who needs you** — sessions grouped into waiting on you, done, working and idle. Notifications reach the phone, or the glasses.
 - **Hands-free on the G2** — read the conversation, answer by voice or ring, get one-line notes from the agent itself. Speech is transcribed on your own server.
-- **On the G2's dashboard, and in Even AI** — a widget shows who is waiting on you and the main's latest reply, without opening the app (Even App 2.5 or later). And Even AI's custom agent can be your main, the Claude Code workspace Hrdle keeps first in the list: ask Even AI, and it answers from your own machine. The URL and token to enter are in Settings and at the end of the glasses setup guide.
+- **On the G2's dashboard, and in Even AI** — a widget shows who is waiting on you and the main's latest reply, without opening the app (Even App 2.5 or later). And Even AI's custom agent can be your main, the Claude Code session Hrdle keeps first in the list: ask Even AI, and it answers from your own machine. The URL and token to enter are in Settings and at the end of the glasses setup guide.
 - **Several machines, one list** — servers on your tailnet are discovered and merged: sessions, history and usage together.
 - **Files, history, usage** — fix a file the agent touched, search and resume past sessions, and see your usage against its limits.
 
@@ -67,15 +63,15 @@ glasses app reaches you through EVEN Hub's store review, so a fix there can take
 
 ## Install
 
-Needs [Tailscale](https://tailscale.com/) (run `sudo tailscale set --operator=$USER` once)
-and at least one agent. Then:
+Needs [Tailscale](https://tailscale.com/) (run `sudo tailscale set --operator=$USER` once),
+Rex with its server installed (`rex server install`), and at
+least one agent. Then:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hrdle/hrdle/main/install.sh | bash
 ```
 
-It installs [herdr](https://herdr.dev/) if it is missing, registers a service that
-restarts and updates itself, and prints the URL to open. Add a password with
+It registers a service that restarts and updates itself, and prints the URL to open. Add a password with
 `hrdle setup -P <password>`; without one, anyone on your tailnet can open it.
 
 Using the glasses? [The setup guide](https://hrdle-setup.abe00makoto.workers.dev) takes
@@ -98,8 +94,6 @@ hrdle setup / uninstall  # Register / remove the service
 hrdle update             # Update to the latest release
 hrdle status / restart   # Service status / restart
 hrdle address            # This server's address, for the glasses and a browser
-hrdle send <target> ...  # Type into a pane, on this or another machine
-hrdle peek <target>      # Read a pane
 ```
 
 Run `hrdle --help` for the rest.
@@ -113,7 +107,7 @@ bun run test
 bun run lint
 ```
 
-Bun, Hono and React, on top of herdr's socket API. The full map of services, routes and
+Bun, Hono and React, on top of Rex's control API. The full map of services, routes and
 components is [`architecture.html`](https://raw.githack.com/hrdle/hrdle/main/architecture.html).
 The glasses app is in [`glasses/`](glasses/README.md).
 

@@ -47,7 +47,7 @@ interface UseSessionHistoryResult {
 		projectPath: string,
 		agent?: AgentProvider,
 		peerId?: string,
-	) => Promise<{ tmuxSessionId: string } | null>;
+	) => Promise<{ sessionId: string } | null>;
 	fetchConversation: (
 		sessionId: string,
 		projectDirName?: string,
@@ -58,6 +58,7 @@ interface UseSessionHistoryResult {
 
 export function useSessionHistory(): UseSessionHistoryResult {
 	const [projects, setProjects] = useState<ProjectInfo[]>([]);
+	const projectsRef = useRef<ProjectInfo[]>([]);
 	const [isLoadingProjects, setIsLoadingProjects] = useState(true);
 	const [sessionsByProject, setSessionsByProject] = useState<
 		Map<ProjectKey, HistorySession[]>
@@ -79,12 +80,13 @@ export function useSessionHistory(): UseSessionHistoryResult {
 				setError(null);
 			}
 			const response = await authFetch(
-				`${API_BASE}/api/peers/history/projects`,
+				`${API_BASE}/api/peers/projects`,
 			);
 			if (!response.ok) {
 				throw new Error("Failed to fetch projects");
 			}
 			const data = (await response.json()) as PeerHistoryProjectsResponse;
+			projectsRef.current = data.projects || [];
 			setProjects((prev) => {
 				const newJson = JSON.stringify(data.projects || []);
 				const prevJson = JSON.stringify(prev);
@@ -114,15 +116,27 @@ export function useSessionHistory(): UseSessionHistoryResult {
 			try {
 				setLoadingProjects((prev) => new Set(prev).add(key));
 				const response = await authFetch(
-					`${API_BASE}/api/peers/history/${encodeURIComponent(peerId)}/projects/${encodeURIComponent(dirName)}`,
+					`${API_BASE}/api/peers/${encodeURIComponent(peerId)}/projects/${encodeURIComponent(dirName)}/conversations`,
 				);
 				if (!response.ok) {
 					throw new Error("Failed to fetch project sessions");
 				}
-				const data = (await response.json()) as { sessions?: HistorySession[] };
+				const data = (await response.json()) as {
+					conversations?: HistorySession[];
+				};
+				// The peer answers for itself and does not know what this server calls it.
+				const project = projectsRef.current.find(
+					(p) => p.peerId === peerId && p.dirName === dirName,
+				);
+				const conversations = (data.conversations ?? []).map((s) => ({
+					...s,
+					peerId,
+					peerNickname: project?.peerNickname,
+					peerColor: project?.peerColor,
+				}));
 				setSessionsByProject((prev) => {
 					const next = new Map(prev);
-					next.set(key, data.sessions ?? []);
+					next.set(key, conversations);
 					return next;
 				});
 			} catch (err) {
@@ -158,13 +172,14 @@ export function useSessionHistory(): UseSessionHistoryResult {
 		) => {
 			try {
 				const isRemote = peerId && peerId !== LOCAL_PEER_ID;
+				const path = `/api/conversations/${encodeURIComponent(sessionId)}/resume`;
 				const url = isRemote
-					? `${API_BASE}/api/peers/history/${encodeURIComponent(peerId)}/resume`
-					: `${API_BASE}/api/sessions/history/resume`;
+					? `${API_BASE}/api/peers/${encodeURIComponent(peerId)}${path.slice(4)}`
+					: `${API_BASE}${path}`;
 				const response = await authFetch(url, {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ sessionId, projectPath, agent }),
+					body: JSON.stringify({ projectPath, agent }),
 				});
 				if (!response.ok) {
 					const errorData = await response.json().catch(() => ({}));
@@ -173,7 +188,7 @@ export function useSessionHistory(): UseSessionHistoryResult {
 					throw err;
 				}
 				const data = await response.json();
-				return { tmuxSessionId: data.tmuxSessionId };
+				return { sessionId: data.sessionId };
 			} catch (err) {
 				console.error("Failed to resume session:", err);
 				throw err;
@@ -192,8 +207,8 @@ export function useSessionHistory(): UseSessionHistoryResult {
 			try {
 				const isRemote = peerId && peerId !== LOCAL_PEER_ID;
 				const base = isRemote
-					? `${API_BASE}/api/peers/history/${encodeURIComponent(peerId)}/${encodeURIComponent(sessionId)}/conversation`
-					: `${API_BASE}/api/sessions/history/${encodeURIComponent(sessionId)}/conversation`;
+					? `${API_BASE}/api/peers/${encodeURIComponent(peerId)}/conversations/${encodeURIComponent(sessionId)}`
+					: `${API_BASE}/api/conversations/${encodeURIComponent(sessionId)}`;
 				const url = new URL(base, window.location.origin);
 				if (projectDirName) {
 					url.searchParams.set("projectDirName", projectDirName);
@@ -238,7 +253,7 @@ export function useSessionHistory(): UseSessionHistoryResult {
 		const controller = new AbortController();
 		searchAbortRef.current = controller;
 		try {
-			const url = `${API_BASE}/api/sessions/history/search/stream?q=${encodeURIComponent(query)}`;
+			const url = `${API_BASE}/api/conversations/search/stream?q=${encodeURIComponent(query)}`;
 			const token = getAuthToken();
 			const headers: Record<string, string> = {};
 			if (token) headers.Authorization = `Bearer ${token}`;

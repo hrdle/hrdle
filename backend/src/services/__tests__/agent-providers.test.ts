@@ -4,8 +4,8 @@ import { threadSessionIdsOf, withThreadUsage } from '../agent-providers';
 describe('the ids a thread service is asked for', () => {
   test('are the workspace\'s own and every pane\'s, once each', () => {
     const ids = threadSessionIdsOf('pi', [
-      { agent: 'pi', agentSessionId: 'a', panes: [{ agent: 'pi', agentSessionId: 'a' }, { agent: 'pi', agentSessionId: 'b' }] },
-      { agent: 'claude', agentSessionId: 'c', panes: [{ agent: 'claude', agentSessionId: 'c' }, { agent: 'pi', agentSessionId: 'd' }] },
+      { agent: 'pi', agentSessionId: 'a', blocks: [{ agent: 'pi', agentSessionId: 'a' }, { agent: 'pi', agentSessionId: 'b' }] },
+      { agent: 'claude', agentSessionId: 'c', blocks: [{ agent: 'claude', agentSessionId: 'c' }, { agent: 'pi', agentSessionId: 'd' }] },
     ]);
     expect(ids).toEqual(['a', 'b', 'd']);
   });

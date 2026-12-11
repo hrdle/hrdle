@@ -1,16 +1,14 @@
-import { AlertTriangle, Check, Copy, ExternalLink } from "lucide-react";
+import { AlertTriangle, Check, Copy } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
-	HerdrIntegrationIssue,
-	HerdrUpdateStatus,
+	AgentIntegrationIssue,
 	HrdleUpdateStatus,
-	RexReadiness,
+	RexVersionStatus,
 	SystemMetrics,
 	SystemMetricsSnapshot,
 } from "../../../../shared/types";
 import { IDENTITY } from "../../../../shared/identity";
-import { isRexReady, REX_REQUIRED_FROM } from "../../../../shared/rex";
 import { useIsLightMode } from "../../hooks/useIsLightMode";
 import { authFetch } from "../../services/api";
 import { storageKey } from "../../utils/app-storage";
@@ -274,156 +272,17 @@ function formatSpeed(bps: number): string {
 	return `${bps.toFixed(0)} B/s`;
 }
 
-// ─── herdr version skew notice ───
-/**
- * `herdr update` swaps the binary but leaves the running server on the old
- * version, and hrdle spawns that binary to drive panes — so the skew shows up
- * as "the terminal won't connect". Applying costs every running command, so
- * the restart happens only when the user presses this button.
- */
-const APPLY_POLL_MS = 2000;
-/** Long enough for a bottle download on a slow link; short of forever. */
-const APPLY_POLL_LIMIT_MS = 15 * 60 * 1000;
-
-/**
- * Waits out an apply the server answered 202 to, returning its error or null.
- * Asked for rather than pushed because a reload mid-update must still be able
- * to find out how it went.
- */
-async function waitForHerdrApply(): Promise<string | null> {
-	const deadline = Date.now() + APPLY_POLL_LIMIT_MS;
-	while (Date.now() < deadline) {
-		await new Promise((resolve) => setTimeout(resolve, APPLY_POLL_MS));
-		try {
-			const res = await authFetch(`${API_BASE}/api/herdr/apply-status`);
-			if (!res.ok) continue;
-			const body = await res.json();
-			if (!body.applying) return (body.error as string | null) ?? null;
-		} catch {
-			// The restart drops connections; keep asking.
-		}
-	}
-	return null;
-}
-
-function HerdrUpdateNotice({
-	status,
-	allowApply,
-	onApplied,
-}: {
-	status: HerdrUpdateStatus;
-	allowApply: boolean;
-	onApplied?: () => void;
-}) {
-	const { t } = useTranslation();
-	const [applying, setApplying] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-
-	const apply = useCallback(async () => {
-		setApplying(true);
-		setError(null);
-		try {
-			const res = await authFetch(`${API_BASE}/api/herdr/apply-update`, {
-				method: "POST",
-			});
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.error || `HTTP ${res.status}`);
-			}
-			const failure = await waitForHerdrApply();
-			if (failure) throw new Error(failure);
-			onApplied?.();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : "Unknown error");
-		} finally {
-			setApplying(false);
-		}
-	}, [onApplied]);
-
-	// The button is offered only for the local server: it restarts *this*
-	// host's herdr, and an unsupervised server can't be restarted at all.
-	const canApply = allowApply && status.canApply;
-
-	// Two different situations wear the same button. A newer release means a
-	// stop/update/start; skew alone means only the running server is stale, and
-	// saying "a new version is available" there would be a lie.
-	const isNewRelease = status.updateAvailable === true;
-
-	return (
-		<div className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5">
-			<div className="flex items-start gap-1.5">
-				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
-				<div className="min-w-0 space-y-0.5">
-					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
-						{isNewRelease
-							? t("dashboard.herdrReleaseTitle", {
-									version: status.latestVersion,
-								})
-							: t("dashboard.herdrUpdateTitle")}
-					</p>
-					{isNewRelease
-						? status.binaryVersion && (
-								<p className="text-[10px] text-amber-200/60 light:text-amber-800 font-mono tabular-nums">
-									{t("dashboard.herdrReleaseVersions", {
-										installed: status.binaryVersion,
-										latest: status.latestVersion,
-									})}
-								</p>
-							)
-						: status.serverVersion &&
-							status.binaryVersion && (
-								<p className="text-[10px] text-amber-200/60 light:text-amber-800 font-mono tabular-nums">
-									{t("dashboard.herdrUpdateVersions", {
-										server: status.serverVersion,
-										binary: status.binaryVersion,
-									})}
-								</p>
-							)}
-					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
-						{t("dashboard.herdrUpdateCost")}
-					</p>
-				</div>
-			</div>
-			{canApply ? (
-				<button
-					type="button"
-					onClick={apply}
-					disabled={applying}
-					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-				>
-					{applying
-						? t("dashboard.herdrUpdateApplying")
-						: isNewRelease
-							? t("dashboard.herdrUpdateApply")
-							: t("dashboard.herdrRestartApply")}
-				</button>
-			) : (
-				allowApply && (
-					<p className="text-[10px] text-amber-200/50 light:text-amber-800 leading-snug">
-						{t("dashboard.herdrUpdateManualHint")}
-					</p>
-				)
-			)}
-			{error && (
-				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
-					{t("dashboard.herdrUpdateFailed", { error })}
-				</p>
-			)}
-		</div>
-	);
-}
-
 /**
  * herdr's agent integrations that are behind or missing. Each one is what
  * tells herdr an agent's session id, so this is the warning that comes before
  * a chat or a resume that cannot find its conversation.
  */
-function HerdrIntegrationNotice({
+function IntegrationNotice({
 	issues,
 	allowApply,
 	onApplied,
 }: {
-	issues: HerdrIntegrationIssue[];
+	issues: AgentIntegrationIssue[];
 	allowApply: boolean;
 	onApplied?: () => void;
 }) {
@@ -435,7 +294,7 @@ function HerdrIntegrationNotice({
 		setApplying(true);
 		setError(null);
 		try {
-			const res = await authFetch(`${API_BASE}/api/herdr/integrations/install`, {
+			const res = await authFetch(`${API_BASE}/api/integrations/install`, {
 				method: "POST",
 			});
 			if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -454,42 +313,32 @@ function HerdrIntegrationNotice({
 			onApplied?.();
 		}
 	}, [onApplied]);
-	const command = issues
-		.map((issue) => issue.command ?? `herdr integration install ${issue.target}`)
-		.join(" && ");
+	const command = [
+		...new Set(issues.map((issue) => issue.command).filter(Boolean)),
+	].join(" && ");
 	return (
 		<div
 			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
-			data-testid="herdr-integration-notice"
+			data-testid="integration-notice"
 		>
 			<div className="flex items-start gap-1.5">
 				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
 					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
-						{t("dashboard.herdrIntegrationTitle")}
+						{t("dashboard.integrationTitle")}
 					</p>
 					<ul className="text-[10px] text-amber-200/70 light:text-amber-800 font-mono tabular-nums">
 						{issues.map((issue) => (
 							<li key={issue.target}>
-								{issue.state === "outdated"
-									? t("dashboard.herdrIntegrationOutdated", {
-											agent: issue.target,
-											installed: issue.installed,
-											latest: issue.latest,
-										})
-									: issue.state === "pane-env"
-										? t("dashboard.hermesPaneEnvMissing")
-										: t("dashboard.herdrIntegrationMissing", {
-											agent: issue.target,
-										})}
+								{t("dashboard.integrationMissing", { agent: issue.target })}
 							</li>
 						))}
 					</ul>
 					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
 						{t(
 							allowApply
-								? "dashboard.herdrIntegrationWhyApply"
-								: "dashboard.herdrIntegrationWhy",
+								? "dashboard.integrationWhyApply"
+								: "dashboard.integrationWhy",
 						)}
 					</p>
 				</div>
@@ -502,8 +351,8 @@ function HerdrIntegrationNotice({
 					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
 					{applying
-						? t("dashboard.herdrIntegrationApplying")
-						: t("dashboard.herdrIntegrationApply")}
+						? t("dashboard.integrationApplying")
+						: t("dashboard.integrationApply")}
 				</button>
 			) : (
 			<div className="flex items-center gap-1">
@@ -519,8 +368,8 @@ function HerdrIntegrationNotice({
 						}
 					}}
 					className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
-					aria-label={t("dashboard.herdrIntegrationCopy")}
-					title={t("dashboard.herdrIntegrationCopy")}
+					aria-label={t("dashboard.integrationCopy")}
+					title={t("dashboard.integrationCopy")}
 				>
 					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
 				</button>
@@ -528,9 +377,58 @@ function HerdrIntegrationNotice({
 			)}
 			{error && (
 				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
-					{t("dashboard.herdrIntegrationFailed", { error })}
+					{t("dashboard.integrationFailed", { error })}
 				</p>
 			)}
+		</div>
+	);
+}
+
+/**
+ * Moving this machine off herdr: first its workspaces onto Rex, then what the
+ * herdr setup left behind. Both stop or start servers, so each is offered as a
+ * command to run on the machine rather than a button pressed from a phone.
+ */
+function HerdrNotice({
+	testId,
+	title,
+	items,
+	why,
+	command,
+}: { testId: string; title: string; items: string[]; why: string; command: string }) {
+	const { t } = useTranslation();
+	const [copied, setCopied] = useState(false);
+	return (
+		<div
+			className="rounded-md border border-th-border bg-th-bg/40 p-2 space-y-1.5"
+			data-testid={testId}
+		>
+			<p className="text-[11px] font-medium text-th-text">{title}</p>
+			<ul className="text-[10px] text-th-text-muted font-mono">
+				{items.map((item) => (
+					<li key={item}>{item}</li>
+				))}
+			</ul>
+			<p className="text-[10px] text-th-text-muted leading-snug">{why}</p>
+			<div className="flex items-center gap-1">
+				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-th-text">
+					{command}
+				</code>
+				<button
+					type="button"
+					onClick={async () => {
+						if (await copyText(command)) {
+							setCopied(true);
+							setTimeout(() => setCopied(false), 1500);
+						}
+					}}
+					className="shrink-0 rounded p-1 text-th-text-muted hover:bg-th-bg/40"
+					aria-label={t("dashboard.integrationCopy")}
+					title={t("dashboard.integrationCopy")}
+				>
+					{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+				</button>
+			</div>
 		</div>
 	);
 }
@@ -639,51 +537,115 @@ function CopyCommand({ command }: { command: string }) {
 	);
 }
 
+// ─── Main component ───
+const REX_APPLY_POLL_MS = 2000;
+/** Long enough for the installer on a slow link; short of forever. */
+const REX_APPLY_POLL_LIMIT_MS = 15 * 60 * 1000;
+
+/** Asked for rather than pushed, so a reload mid-update can still find out how it went. */
+async function waitForRexApply(): Promise<string | null> {
+	const deadline = Date.now() + REX_APPLY_POLL_LIMIT_MS;
+	while (Date.now() < deadline) {
+		await new Promise((resolve) => setTimeout(resolve, REX_APPLY_POLL_MS));
+		try {
+			const res = await authFetch(`${API_BASE}/api/rex/apply-status`);
+			if (!res.ok) continue;
+			const body = await res.json();
+			if (!body.applying) return (body.error as string | null) ?? null;
+		} catch {
+			// The restart can drop the connection for a moment; keep asking.
+		}
+	}
+	return null;
+}
+
 /**
- * The next release line runs on Rex alone and does not start without it, so
- * the machine is told while it is still on herdr.
+ * A newer Rex, or one installed but not yet running. Applying restarts the Rex
+ * server, which ends every pane's program, so it waits for the button.
  */
-function RexReadinessNotice({ readiness }: { readiness: RexReadiness }) {
+function RexUpdateNotice({
+	status,
+	allowApply,
+	onApplied,
+}: {
+	status: RexVersionStatus;
+	allowApply: boolean;
+	onApplied?: () => void;
+}) {
 	const { t } = useTranslation();
-	const version = REX_REQUIRED_FROM;
-	const why = readiness.installed
-		? readiness.command
-			? t("dashboard.rexServerWhy")
-			: t("dashboard.rexOpenAppWhy")
-		: readiness.url
-			? t("dashboard.rexDownloadWhy", { version })
-			: t("dashboard.rexMissingWhy", { version });
+	const [applying, setApplying] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const isNewRelease = status.updateAvailable === true;
+
+	const apply = useCallback(async () => {
+		setApplying(true);
+		setError(null);
+		try {
+			const res = await authFetch(`${API_BASE}/api/rex/apply-update`, { method: "POST" });
+			if (!res.ok) {
+				const body = await res.json().catch(() => ({}));
+				throw new Error(body.error || `HTTP ${res.status}`);
+			}
+			const failure = await waitForRexApply();
+			if (failure) throw new Error(failure);
+			onApplied?.();
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Unknown error");
+		} finally {
+			setApplying(false);
+		}
+	}, [onApplied]);
+
+	const hint =
+		status.install === "app"
+			? t("dashboard.rexUpdateAppHint")
+			: status.install === "package"
+				? t("dashboard.rexUpdatePackageHint")
+				: t("dashboard.rexUpdateManualHint");
+
 	return (
 		<div
 			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
-			data-testid="rex-readiness-notice"
+			data-testid="rex-update-notice"
 		>
 			<div className="flex items-start gap-1.5">
 				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
 					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
-						{t("dashboard.rexTitle", { version })}
+						{isNewRelease
+							? t("dashboard.rexReleaseTitle", { version: status.latestVersion })
+							: t("dashboard.rexRestartTitle", { version: status.binaryVersion })}
 					</p>
-					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">{why}</p>
+					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
+						{t("dashboard.rexUpdateCost")}
+					</p>
 				</div>
 			</div>
-			{readiness.command && <CopyCommand command={readiness.command} />}
-			{readiness.url && (
-				<a
-					href={readiness.url}
-					target="_blank"
-					rel="noreferrer"
-					className="inline-flex items-center gap-1 text-[10px] text-amber-200 light:text-amber-800 underline"
+			{allowApply && status.canApply ? (
+				<button
+					type="button"
+					onClick={apply}
+					disabled={applying}
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
-					{t("dashboard.rexDownloadLink")}
-					<ExternalLink className="w-3 h-3" />
-				</a>
+					{applying
+						? t("dashboard.rexUpdateApplying")
+						: isNewRelease
+							? t("dashboard.rexUpdateApply")
+							: t("dashboard.rexRestartApply")}
+				</button>
+			) : (
+				<p className="text-[10px] text-amber-200/50 light:text-amber-800 leading-snug">{hint}</p>
+			)}
+			{error && (
+				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
+					{t("dashboard.rexUpdateFailed", { error })}
+				</p>
 			)}
 		</div>
 	);
 }
 
-// ─── Main component ───
 interface ServerInfoProps {
 	systemMetrics?: SystemMetrics;
 	diskUsage?: {
@@ -694,18 +656,20 @@ interface ServerInfoProps {
 	};
 	/** Hide the throughput chart (it tracks this browser's WS bytes, not the peer's). */
 	hideThroughput?: boolean;
-	/** herdr binary-vs-server skew, and whether a newer release exists. */
-	herdrUpdate?: HerdrUpdateStatus;
 	/** This server's own version and whether it is the published one. */
 	hrdleUpdate?: HrdleUpdateStatus;
-	/** herdr agent integrations that are outdated, or missing for an installed agent. */
-	herdrIntegrations?: HerdrIntegrationIssue[];
-	/** Whether this machine has what the Rex-only release line needs. */
-	rexReadiness?: RexReadiness;
+	/** The Rex server under this one, and the newest on its channel. */
+	rexVersion?: RexVersionStatus;
+	/** Agent integrations missing for an agent this machine can start. */
+	integrations?: AgentIntegrationIssue[];
+	/** What the herdr setup left behind on this machine. */
+	herdrLeftovers?: string[];
+	/** herdr's workspaces not yet on Rex, and how to stop herdr here. */
+	herdrToMigrate?: { workspaces: string[]; stopCommand: string };
 	/** Offer the apply button — local server only; the endpoint restarts this host's herdr. */
-	allowHerdrApply?: boolean;
+	allowIntegrationApply?: boolean;
 	/** Re-poll after an apply so the warning clears once the server is current. */
-	onHerdrApplied?: () => void;
+	onIntegrationsApplied?: () => void;
 }
 
 // Throughput history (kept in module scope so it persists across re-renders)
@@ -737,12 +701,13 @@ export function ServerInfo({
 	systemMetrics,
 	diskUsage,
 	hideThroughput = false,
-	herdrUpdate,
 	hrdleUpdate,
-	herdrIntegrations,
-	rexReadiness,
-	allowHerdrApply = false,
-	onHerdrApplied,
+	rexVersion,
+	integrations,
+	herdrLeftovers,
+	herdrToMigrate,
+	allowIntegrationApply = false,
+	onIntegrationsApplied,
 }: ServerInfoProps) {
 	const { t } = useTranslation();
 	const isLight = useIsLightMode();
@@ -798,27 +763,47 @@ export function ServerInfo({
 	// muted and once bold, directly above each other.
 	return (
 		<div className="space-y-3">
-			{(herdrUpdate?.restartNeeded || herdrUpdate?.updateAvailable) && (
-				<HerdrUpdateNotice
-					status={herdrUpdate}
-					allowApply={allowHerdrApply}
-					onApplied={onHerdrApplied}
+			{integrations && integrations.length > 0 && (
+				<IntegrationNotice
+					issues={integrations}
+					allowApply={allowIntegrationApply}
+					onApplied={onIntegrationsApplied}
 				/>
 			)}
 
-			{herdrIntegrations && herdrIntegrations.length > 0 && (
-				<HerdrIntegrationNotice
-					issues={herdrIntegrations}
-					allowApply={allowHerdrApply}
-					onApplied={onHerdrApplied}
+			{herdrToMigrate && herdrToMigrate.workspaces.length > 0 ? (
+				// The cleanup stops herdr, so it waits until nothing is left to move.
+				<HerdrNotice
+					testId="herdr-migrate-notice"
+					title={t("dashboard.herdrMigrateTitle")}
+					items={herdrToMigrate.workspaces}
+					why={t("dashboard.herdrMigrateWhy")}
+					command={`${herdrToMigrate.stopCommand}; ${IDENTITY.binaryName} migrate-rex --apply`}
 				/>
+			) : (
+				herdrLeftovers &&
+				herdrLeftovers.length > 0 && (
+					<HerdrNotice
+						testId="herdr-cleanup-notice"
+						title={t("dashboard.herdrCleanupTitle")}
+						items={herdrLeftovers}
+						why={t("dashboard.herdrCleanupWhy")}
+						command={`${IDENTITY.binaryName} cleanup-herdr --apply`}
+					/>
+				)
 			)}
 
-			{rexReadiness && !isRexReady(rexReadiness) && <RexReadinessNotice readiness={rexReadiness} />}
+			{rexVersion && (rexVersion.updateAvailable || rexVersion.restartNeeded) && (
+				<RexUpdateNotice
+					status={rexVersion}
+					allowApply={allowIntegrationApply}
+					onApplied={onIntegrationsApplied}
+				/>
+			)}
 
 			{hrdleUpdate?.manualUpdate && <ManualUpdateNotice latest={hrdleUpdate.latestVersion} />}
 
-			{(hrdleUpdate || herdrUpdate?.binaryVersion) && (
+			{(hrdleUpdate || rexVersion) && (
 				<div className="space-y-1">
 					<VersionRow
 						name={IDENTITY.productName}
@@ -827,17 +812,13 @@ export function ServerInfo({
 						updateAvailable={hrdleUpdate?.updateAvailable}
 					/>
 					<VersionRow
-						name="herdr"
-						installed={herdrUpdate?.binaryVersion}
-						latest={herdrUpdate?.latestVersion}
-						updateAvailable={herdrUpdate?.updateAvailable}
-						// Only worth printing when it disagrees with the binary; equal
-						// versions are the normal case and would just be noise.
+						name="Rex"
+						installed={rexVersion?.serverVersion}
+						latest={rexVersion?.latestVersion}
+						updateAvailable={rexVersion?.updateAvailable}
 						detail={
-							herdrUpdate?.restartNeeded && herdrUpdate?.serverVersion
-								? t("dashboard.herdrServerRunning", {
-										version: herdrUpdate.serverVersion,
-									})
+							rexVersion?.restartNeeded && rexVersion.binaryVersion
+								? t("dashboard.rexRestartNeeded", { version: rexVersion.binaryVersion })
 								: undefined
 						}
 					/>

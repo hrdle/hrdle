@@ -86,7 +86,7 @@ describe('it fits the panel in both', () => {
         // The row carries a cursor, brackets and a context bar besides the
         // name, so the name alone has to leave room for them.
         expect(textWidth(`>  [${s.name}] ctx:_`)).toBeLessThanOrEqual(BODY_WIDTH)
-        for (const p of s.panes ?? []) expect(textWidth(`>      ${p.label} ctx:_`)).toBeLessThanOrEqual(BODY_WIDTH)
+        for (const p of s.blocks ?? []) expect(textWidth(`>      ${p.label} ctx:_`)).toBeLessThanOrEqual(BODY_WIDTH)
       }
     })
 

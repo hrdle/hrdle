@@ -42,7 +42,7 @@ const settle = (ms = 0) => new Promise((r) => setTimeout(r, ms))
 /** A workspace holding no question, so a tap goes to the microphone rather
  *  than to the picker. */
 function quietSession(): number {
-  return demoSessions().findIndex((s) => s.indicatorState === 'completed' && !s.panes)
+  return demoSessions().findIndex((s) => s.indicatorState === 'completed' && !s.blocks)
 }
 
 function lastMessage(c: GlassesController) {

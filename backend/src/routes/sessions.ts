@@ -1,16 +1,15 @@
 import { Hono } from 'hono';
-import { panes } from './panes';
-import { sessionHistory } from './session-history';
+import { blocks, promptBlock } from './blocks';
 import { backend } from '../services/backend';
+import { rexBackend } from '../services/backend/rex';
 import { buildSessionsList, isUnseen, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
 import { mainWorkspaceIdIn } from '../services/main-workspace';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
-import { promptAgent, startAgent, waitForAgentReady, type StartedAgent } from '../services/agent-launch';
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
-import { AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
-import { findSessionByAddress } from '../services/herdr';
+import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
+import { findSessionByAddress } from '../services/session-address';
 import { setSessionTheme, setSessionSttPrompt, setSessionSttGlossary, addSessionSttTerms, removeLastKnownSession } from '../services/session-metadata';
 import { STT_PROMPT_MAX_CHARS, seedWorkspaceVocabulary, sessionPromptTerms } from '../services/stt-prompt';
 import { getIndicatorOverride } from './notify';
@@ -27,8 +26,24 @@ async function isDirectory(path: string): Promise<boolean> {
 
 export const sessions = new Hono();
 
-// Before the `/:id` routes, which would otherwise take `/history` as an id.
-sessions.route('/', sessionHistory);
+// A peer's session (`peer:<peerId>:<id>`, the glasses' merged list) is served
+// by the machine that owns it: the request goes there as it came, under the
+// peer's own id.
+sessions.use('/:id/*', async (c, next) => {
+  const id = c.req.param('id');
+  const peerRef = parsePeerSessionId(id);
+  if (!peerRef) return next();
+  // Whatever follows the id, under whatever prefix this router is mounted at.
+  const segments = new URL(c.req.url).pathname.split('/');
+  const at = segments.findIndex((seg) => decodeURIComponent(seg) === id);
+  const rest = segments.slice(at + 1).join('/');
+  const method = c.req.method;
+  return forwardToPeer(peerRef, `${peerSessionPath(peerRef, `/${rest}`)}${new URL(c.req.url).search}`, {
+    method,
+    headers: { 'Content-Type': c.req.header('Content-Type') ?? 'application/json' },
+    body: method === 'GET' || method === 'HEAD' ? undefined : await c.req.text(),
+  });
+});
 
 const ResumeSessionSchema = z.object({
   ccSessionId: SessionIdSchema.optional(),
@@ -64,10 +79,10 @@ sessions.post('/', async (c) => {
   }
   const { agent, workingDir, initialPrompt, wait } = parsed.data;
 
-  const herdrSessions = await backend.listSessions();
+  const listed = await backend.listSessions();
   // The label is free text and need not be unique: a session is addressed by
-  // its workspace id, and herdr allows two workspaces the same label.
-  const name = parsed.data.name ?? `session-${herdrSessions.length + 1}`;
+  // its id, and two sessions may share a label.
+  const name = parsed.data.name ?? `session-${listed.length + 1}`;
 
   const cwd = workingDir ? expandHome(workingDir) : undefined;
   if (cwd && !(await isDirectory(cwd))) {
@@ -76,7 +91,7 @@ sessions.post('/', async (c) => {
 
   let created: { sessionId: string; rootPaneId?: string };
   try {
-    created = await backend.createSession(name, cwd);
+    created = await backend.createSession(name, cwd, cwd ? backend.agentCommand(agent) : undefined);
   } catch (_error) {
     return c.json({ error: 'Failed to create session' }, 500);
   }
@@ -93,59 +108,25 @@ sessions.post('/', async (c) => {
   // either way and needs its id.
   const launch: AgentLaunchReport = {};
 
-  if (cwd) {
-    let started: StartedAgent | undefined;
-    try {
-      if (!created.rootPaneId) throw new Error('herdr workspace.create returned no root pane');
-      started = await startAgent({ paneId: created.rootPaneId, kind: agent });
-      launch.agentName = started.name;
-    } catch (err) {
-      launch.agentReady = false;
-      launch.agentError = { code: 'start_failed', message: (err as Error).message };
-    }
-
-    if (started) {
-      const agentRef = { ...started, kind: agent };
-      const readyThenPrompt = async () => {
-        const result = await waitForAgentReady(agentRef);
-        if (!result.ready || !initialPrompt || result.blocked) return { result, promptSent: false };
-        await promptAgent(agentRef.name, initialPrompt);
-        return { result, promptSent: true };
-      };
-      const blockedError = {
-        code: 'blocked',
-        message: 'the agent is asking a question first, so the initial prompt was not sent',
-      };
-
-      if (wait) {
-        try {
-          const { result, promptSent } = await readyThenPrompt();
-          launch.agentReady = result.ready;
-          if (!result.ready) launch.agentError = { code: result.code, message: result.message };
-          else if (initialPrompt && result.blocked) launch.agentError = blockedError;
-          if (initialPrompt) launch.promptSent = promptSent;
-        } catch (err) {
-          // Ready, but the prompt did not go through.
-          launch.agentReady = true;
-          launch.promptSent = false;
-          launch.agentError = { code: 'prompt_failed', message: (err as Error).message };
-        }
-      } else if (initialPrompt) {
-        readyThenPrompt()
-          .then(({ result }) => {
-            const why = !result.ready ? result : result.blocked ? blockedError : null;
-            if (why) {
-              console.warn(`[sessions] initial prompt not sent for ${instanceId}: ${why.code} ${why.message}`);
-            }
-          })
-          .catch((err) => {
-            console.warn(`[sessions] initial prompt delivery failed for ${instanceId}:`, err);
-          });
-      }
+  if (cwd && created.rootPaneId) {
+    const blockId = created.rootPaneId;
+    const readyThenPrompt = async () => {
+      const result = await rexBackend.waitForAgent(instanceId, blockId);
+      if (!result.ready || !initialPrompt || result.blocked) return { result, promptSent: false };
+      return { result, promptSent: (await backend.prompt(instanceId, blockId, initialPrompt)) === 'ok' };
+    };
+    if (wait) {
+      const { result, promptSent } = await readyThenPrompt();
+      launch.agentReady = result.ready;
+      if (!result.ready) launch.agentError = { code: 'timeout', message: 'the agent did not report a state in time' };
+      else if (initialPrompt && result.blocked) launch.agentError = { code: 'blocked', message: 'the agent is asking a question first, so the initial prompt was not sent' };
+      if (initialPrompt) launch.promptSent = promptSent;
+    } else if (initialPrompt) {
+      readyThenPrompt().catch((err) => console.warn(`[sessions] initial prompt delivery failed for ${instanceId}:`, err));
     }
   }
 
-  // The id is herdr's workspace id, the same value the list answers with.
+  // The id is the session's id, the same value the list answers with.
   // Handing back the label instead leaves the caller holding an id that
   // matches nothing in `GET /sessions`, and the frontend persists it into
   // the pane tree — so the desktop comes back from a reload with a session
@@ -165,12 +146,12 @@ sessions.post('/', async (c) => {
 // GET /sessions/:id - Get a specific session
 sessions.get('/:id', async (c) => {
   const id = c.req.param('id');
-  const herdrSessions = await backend.listSessions();
+  const listed = await backend.listSessions();
   // By id, then by name - the same two ways every other route accepts, and
   // for the same reason: a name is what a person types and what an
   // older client still holds. An ambiguous name resolves to nothing rather
   // than to whichever workspace happens to sort first.
-  const { session, ambiguous } = findSessionByAddress(herdrSessions, id);
+  const { session, ambiguous } = findSessionByAddress(listed, id);
 
   if (!session) {
     return c.json({ error: ambiguous ? 'Ambiguous session name' : 'Session not found' }, 404);
@@ -226,8 +207,8 @@ sessions.post('/:id/resume', async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = ResumeSessionSchema.safeParse(body);
 
-  const herdrSessions = await backend.listSessions();
-  const { session, ambiguous } = findSessionByAddress(herdrSessions, id);
+  const listed = await backend.listSessions();
+  const { session, ambiguous } = findSessionByAddress(listed, id);
   if (!session) {
     return c.json({ error: ambiguous ? 'Ambiguous session name' : 'Session not found' }, 404);
   }
@@ -236,7 +217,7 @@ sessions.post('/:id/resume', async (c) => {
     const sessionId = parsed.success ? (parsed.data.sessionId ?? parsed.data.ccSessionId) : undefined;
     const requestedAgent = parsed.success ? parsed.data.agent : undefined;
     const agent: AgentProvider = requestedAgent ?? session.agent ?? DEFAULT_AGENT_PROVIDER;
-    const command = agentResumeCommand(agent, sessionId);
+    const command = backend.agentCommand(agent, sessionId);
 
     await sendTextToSession(id, command);
 
@@ -246,51 +227,28 @@ sessions.post('/:id/resume', async (c) => {
   }
 });
 
-// PUT /sessions/:id/theme - Update session theme color
-const UpdateThemeSchema = z.object({
-  theme: z.enum(['red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink']).nullable(),
-});
+// PATCH /sessions/:id - Rename, recolour or reorder a session.
+// The name and the order live in the backend (the session's label and its
+// place in the list), not in an hrdle-side store. The label is *not* the
+// session id, so a rename changes what it is called and nothing about how it
+// is reached.
+const PatchSessionSchema = z
+  .object({
+    title: z.string().max(100).optional(),
+    theme: z.enum(['red', 'orange', 'amber', 'green', 'teal', 'blue', 'indigo', 'purple', 'pink']).nullable().optional(),
+    index: z.number().int().min(0).optional(),
+  })
+  .refine((b) => b.title !== undefined || b.theme !== undefined || b.index !== undefined, 'nothing to change');
 
-sessions.put('/:id/theme', async (c) => {
+sessions.patch('/:id', async (c) => {
   const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = UpdateThemeSchema.safeParse(body);
-
+  const parsed = PatchSessionSchema.safeParse(await c.req.json().catch(() => ({})));
   if (!parsed.success) {
-    return c.json({ error: 'Invalid theme' }, 400);
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
   }
-
-  const exists = await backend.sessionExists(id);
-  if (!exists) {
-    return c.json({ error: 'Session not found' }, 404);
-  }
-
-  try {
-    await setSessionTheme(id, parsed.data.theme);
-    return c.json({ success: true, theme: parsed.data.theme });
-  } catch (_error) {
-    return c.json({ error: 'Failed to update theme' }, 500);
-  }
-});
-
-// PUT /sessions/:id/title - Rename the session's herdr workspace. The name
-// lives in herdr (workspace label), not in an hrdle-side store — same rule as
-// the display order. The label is *not* the session id, so a rename
-// changes what it is called and nothing about how it is reached.
-const UpdateTitleSchema = z.object({
-  title: z.string().max(100).nullable(),
-});
-
-sessions.put('/:id/title', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = UpdateTitleSchema.safeParse(body);
-
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid title' }, 400);
-  }
+  const { theme, index } = parsed.data;
   const title = parsed.data.title?.trim();
-  if (!title) {
+  if (parsed.data.title !== undefined && !title) {
     return c.json({ error: 'Title must not be empty' }, 400);
   }
 
@@ -300,13 +258,20 @@ sessions.put('/:id/title', async (c) => {
   }
 
   try {
-    // The id does not change with the name, so nothing is rekeyed and
-    // nothing has to switch addresses, which is the whole point: a rename
-    // must not retire the session's address mid-conversation.
-    const sessionId = await backend.renameSession(id, title);
-    return c.json({ success: true, title, id: sessionId });
-  } catch (_error) {
-    return c.json({ error: 'Failed to update title' }, 500);
+    if (theme !== undefined) await setSessionTheme(id, theme);
+    if (title) await backend.renameSession(id, title);
+    if (index !== undefined) {
+      // The main stays first: it does not move, and nothing moves above it.
+      const mainId = await mainWorkspaceIdIn(await backend.listSessions());
+      if (!(mainId && id === mainId)) {
+        const moved = await backend.moveSession(id, mainId ? Math.max(index, 1) : index);
+        if (!moved) return c.json({ error: 'Session not found' }, 404);
+      }
+    }
+    if (title || index !== undefined) pushSessionsNow();
+    return c.json({ success: true, ...(title ? { title } : {}), ...(theme !== undefined ? { theme } : {}) });
+  } catch (error) {
+    return c.json({ error: error instanceof Error ? error.message : 'Failed to update session' }, 500);
   }
 });
 
@@ -369,82 +334,25 @@ sessions.put('/:id/stt-prompt', async (c) => {
   }
 });
 
-// POST /sessions/:id/move - Move a session to `index` in the display order.
-// The order lives in herdr (workspace order), not in hrdle — so this is a
-// write straight through to herdr rather than to a hrdle-side store.
-sessions.post('/:id/move', async (c) => {
-  const id = c.req.param('id');
-  const body = await c.req.json().catch(() => ({}));
-  const index = (body as { index?: unknown }).index;
-  if (typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
-    return c.json({ error: 'Invalid index' }, 400);
-  }
-  try {
-    // The main stays first: it does not move, and nothing moves above it.
-    const mainId = await mainWorkspaceIdIn(await backend.listSessions());
-    if (mainId && id === mainId) return c.json({ success: true });
-    const moved = await backend.moveSession(id, mainId ? Math.max(index, 1) : index);
-    if (!moved) return c.json({ error: 'Session not found' }, 404);
-    pushSessionsNow();
-    return c.json({ success: true });
-  } catch (error) {
-    return c.json(
-      { error: error instanceof Error ? error.message : 'Failed to move session' },
-      500,
-    );
-  }
-});
+sessions.route('/', blocks);
 
-sessions.route('/', panes);
-
+// POST /sessions/:id/prompt - Submit a prompt to the session's agent:
+// `blockId` when given (the glasses answer the block that asked, which in a
+// session of several blocks is not necessarily the focused one), else the
+// focused agent block, else the first one.
 sessions.post('/:id/prompt', async (c) => {
   const id = c.req.param('id');
-  // Addressed to a peer's session, the body goes to the same endpoint on that
-  // machine unread; the checks (text present, pane named) run there, in this
-  // same code.
-  const peerRef = parsePeerSessionId(id);
-  if (peerRef) {
-    return forwardToPeer(peerRef, peerSessionPath(peerRef, '/prompt'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: await c.req.text(),
-    });
+  const body = (await c.req.json().catch(() => ({}))) as { blockId?: unknown };
+  let blockId = body.blockId;
+  if (blockId !== undefined && !PaneIdSchema.safeParse(blockId).success) {
+    return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const body = await c.req.json().catch(() => ({}));
-  const text = body.text as string | undefined;
-  const paneId = body.paneId as string | undefined;
-
-  if (!text) {
-    return c.json({ error: 'text is required' }, 400);
+  if (blockId === undefined) {
+    const { session } = findSessionByAddress(await backend.listSessions(), id);
+    const agentBlocks = (session?.blocks ?? []).filter((p) => p.agent);
+    blockId = (agentBlocks.find((p) => p.isActive) ?? agentBlocks[0])?.blockId;
+    if (!session) return c.json({ error: 'Session not found' }, 404);
+    if (!blockId) return c.json({ error: 'No agent is running in this session' }, 409);
   }
-  if (paneId !== undefined) {
-    const parsed = PaneIdSchema.safeParse(paneId);
-    if (!parsed.success) {
-      return c.json({ error: 'Invalid pane ID' }, 400);
-    }
-  }
-
-  // The delivery paths say *why* nothing was reached: a name that now points at
-  // two workspaces has to be answered differently from one that points at none
-  //, because only one of them is fixed by saying which session.
-  const status = await backend.addressStatus(id);
-  if (status !== 'ok') {
-    return c.json(
-      status === 'ambiguous'
-        ? { error: `"${id}" names more than one session - address it by session id` }
-        : { error: 'Session not found' },
-      404,
-    );
-  }
-
-  try {
-    // Bracketed paste + separately-delivered \r (see sendTextToSession)
-    const targetPaneId = await sendTextToSession(id, text, { bracketed: true, paneId });
-    return c.json({ success: true, paneId: targetPaneId });
-  } catch (error) {
-    if (error instanceof Error && error.message === 'Pane not found') {
-      return c.json({ error: 'Pane not found' }, 404);
-    }
-    return c.json({ error: 'Failed to send prompt' }, 500);
-  }
+  return promptBlock(c, id, blockId as string, body);
 });

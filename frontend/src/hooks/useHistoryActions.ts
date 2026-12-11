@@ -84,12 +84,12 @@ export function useHistoryActions({
 				if (result) {
 					await new Promise((resolve) => setTimeout(resolve, 1000));
 
-					const response = await authFetch(`${API_BASE}/api/workspaces`);
+					const response = await authFetch(`${API_BASE}/api/sessions`);
 					let foundSession: SessionResponse | undefined;
 					if (response.ok) {
 						const data = await response.json();
 						foundSession = data.sessions?.find(
-							(s: { id: string }) => s.id === result.tmuxSessionId,
+							(s: { id: string }) => s.id === result.sessionId,
 						);
 					}
 

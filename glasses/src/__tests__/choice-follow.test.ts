@@ -35,9 +35,9 @@ function platform(): GlassesPlatform {
 
 type Internals = {
   onRelayUpsert(item: GlassesRelayItem): void
-  enterChoice(options: string[], target: { sessionId: string; paneId?: string; itemId?: string }): void
+  enterChoice(options: string[], target: { sessionId: string; blockId?: string; itemId?: string }): void
   choiceFollowUntil: number
-  choiceTarget: { sessionId: string; paneId?: string; itemId?: string } | null
+  choiceTarget: { sessionId: string; blockId?: string; itemId?: string } | null
 }
 
 const inner = (c: GlassesController) => c as unknown as Internals
@@ -48,7 +48,7 @@ function waiting(over: Partial<GlassesRelayItem> = {}): GlassesRelayItem {
     kind: 'waiting',
     source: 'auto',
     sessionId: 's1',
-    paneId: '%0',
+    blockId: '%0',
     text: 'And how should the tests be split?',
     choices: ['One file per module', 'One file for the lot'],
     createdAt: 2,
@@ -60,7 +60,7 @@ function waiting(over: Partial<GlassesRelayItem> = {}): GlassesRelayItem {
 function inPicker(): GlassesController {
   const c = new GlassesController(platform())
   c.state.sessions = [{ id: 's1', name: 'ws', state: 'idle' }] as GlassesController['state']['sessions']
-  inner(c).enterChoice(['Rewrite it', 'Patch minimally'], { sessionId: 's1', paneId: '%0', itemId: 'q1' })
+  inner(c).enterChoice(['Rewrite it', 'Patch minimally'], { sessionId: 's1', blockId: '%0', itemId: 'q1' })
   return c
 }
 
@@ -108,7 +108,7 @@ describe('the next question of a multi-step ask', () => {
 describe('what it declines to follow', () => {
   test('another pane of the same workspace', () => {
     const c = justAnswered()
-    inner(c).onRelayUpsert(waiting({ paneId: '%1' }))
+    inner(c).onRelayUpsert(waiting({ blockId: '%1' }))
     expect(c.state.mode).toBe('overlay')
   })
 
@@ -158,7 +158,7 @@ describe('what it declines to follow', () => {
     // There is no pane behind the demo's picker to follow.
     const c = new GlassesController(platform())
     c.startDemo()
-    inner(c).enterChoice(['a', 'b'], { sessionId: 'demo-open', paneId: '%0', itemId: 'q1' })
+    inner(c).enterChoice(['a', 'b'], { sessionId: 'demo-open', blockId: '%0', itemId: 'q1' })
     inner(c).onRelayUpsert(waiting({ sessionId: 'demo-open' }))
     expect(c.state.choiceOptions).toEqual(['a', 'b'])
   })

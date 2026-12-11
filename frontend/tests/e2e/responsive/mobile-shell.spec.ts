@@ -63,7 +63,7 @@ test.describe('mobile shell', () => {
 
     // Its tabs are what identify the list itself rather than a session name
     // that happens to be on screen either way.
-    const list = page.getByRole('button', { name: 'ワークスペース' });
+    const list = page.getByRole('button', { name: 'セッション' });
     await expect(list).toBeVisible();
 
     // The list's own header rather than one tab's label width: a merged

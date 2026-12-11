@@ -125,7 +125,7 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		surface: { mobile: null, tablet: "pane" },
 	},
 	{
-		id: "close-pane",
+		id: "close-block",
 		icon: X,
 		labelKey: "action.closePane",
 		surface: { mobile: null, tablet: "pane" },

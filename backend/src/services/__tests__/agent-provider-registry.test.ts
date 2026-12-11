@@ -6,7 +6,7 @@ import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, detectAgentProviderFromArgs } from
 // Every id below is one herdr reports (`agent.list`'s `agent` field).
 describe('agent provider registry', () => {
   test('the ids are the labels herdr reports', () => {
-    expect([...AGENT_PROVIDER_IDS].sort()).toEqual(['claude', 'codex', 'grok', 'hermes', 'kimi', 'opencode', 'pi']);
+    expect([...AGENT_PROVIDER_IDS].sort()).toEqual(['claude', 'codex', 'grok', 'hermes', 'opencode', 'pi']);
     for (const id of AGENT_PROVIDER_IDS) expect(AGENT_PROVIDERS[id].id).toBe(id);
   });
 

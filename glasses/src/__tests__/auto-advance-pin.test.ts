@@ -117,7 +117,7 @@ describe('the footer says which of the two the screen is in', () => {
       kind: 'waiting',
       source: 'auto',
       sessionId: 's1',
-      paneId: '%0',
+      blockId: '%0',
       text: 'Which store should the counters live in?',
       createdAt: 1,
     }] as GlassesRelayItem[]
@@ -338,7 +338,7 @@ describe('the auto-advance clock yields to a reader', () => {
       kind: 'waiting',
       source: 'auto',
       sessionId: 's1',
-      paneId: '%0',
+      blockId: '%0',
       text: 'Which migration?',
       present: 'banner',
       createdAt: 1,

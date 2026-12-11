@@ -8,11 +8,12 @@ import { OpenCodeHistoryService, parseOpenCodeMessages } from '../opencode-histo
 import { OpenCodeUsageService } from '../opencode-usage';
 
 /**
- * OpenCode 1.18 keeps sessions, messages and parts as rows in one SQLite
- * database. These fixtures reproduce the subset of its schema the reader
- * touches, with rows shaped exactly as observed on a real install: message
- * bodies carry role and tokens but no text, and every visible string lives on a
- * `part` row discriminated by `type`.
+ * OpenCode 2 keeps sessions, messages and parts as rows in one SQLite
+ * database. `buildDb` writes the subset of its schema the reader touches, with
+ * rows shaped as observed on a real install: a message carries its role as
+ * `type`, a user message carries its own text, and an assistant message's
+ * pieces are `session_part` rows. The specs below are written as messages with
+ * parts, and placed where 2.x keeps each of them.
  */
 
 const dirs: string[] = [];
@@ -23,89 +24,30 @@ afterEach(() => {
 
 interface PartSpec {
   messageId: string;
-  data: unknown;
+  data: Record<string, unknown>;
   timeCreated: number;
 }
 
 function buildDb(options: {
-  sessions: Array<Record<string, unknown>>;
-  messages: Array<{ id: string; sessionId: string; timeCreated: number; data: unknown }>;
+  sessions: V2Session[];
+  messages: Array<{ id: string; sessionId: string; timeCreated: number; data: { role: string } & Record<string, unknown> }>;
   parts: PartSpec[];
 }): string {
-  const dir = mkdtempSync(join(tmpdir(), 'opencode-test-'));
-  dirs.push(dir);
-  const dbPath = join(dir, 'opencode.db');
-  const db = new Database(dbPath, { create: true });
-
-  db.run(`CREATE TABLE session (
-    id text PRIMARY KEY, project_id text NOT NULL, parent_id text, slug text,
-    directory text NOT NULL, title text NOT NULL, version text,
-    cost real DEFAULT 0 NOT NULL,
-    tokens_input integer DEFAULT 0 NOT NULL, tokens_output integer DEFAULT 0 NOT NULL,
-    tokens_reasoning integer DEFAULT 0 NOT NULL, tokens_cache_read integer DEFAULT 0 NOT NULL,
-    tokens_cache_write integer DEFAULT 0 NOT NULL, agent text, model text,
-    time_created integer NOT NULL, time_updated integer NOT NULL, time_archived integer
-  )`);
-  db.run(`CREATE TABLE message (
-    id text PRIMARY KEY, session_id text NOT NULL,
-    time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL
-  )`);
-  db.run(`CREATE TABLE part (
-    id text PRIMARY KEY, message_id text NOT NULL, session_id text NOT NULL,
-    time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL
-  )`);
-
-  for (const session of options.sessions) {
-    db.run(
-      `INSERT INTO session (id, project_id, parent_id, directory, title, cost,
-        tokens_input, tokens_output, tokens_cache_read, model, time_created, time_updated, time_archived)
-       VALUES (?, 'global', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [
-        session.id as string,
-        (session.parentId as string | null) ?? null,
-        session.directory as string,
-        (session.title as string) ?? '',
-        (session.cost as number) ?? 0,
-        (session.tokensInput as number) ?? 0,
-        (session.tokensOutput as number) ?? 0,
-        (session.tokensCacheRead as number) ?? 0,
-        (session.model as string | null) ?? null,
-        (session.timeCreated as number) ?? 0,
-        (session.timeUpdated as number) ?? 0,
-        (session.timeArchived as number | null) ?? null,
-      ],
-    );
-  }
-
-  let messageSeq = 0;
-  for (const message of options.messages) {
-    messageSeq++;
-    db.run('INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)', [
-      message.id,
-      message.sessionId,
-      message.timeCreated,
-      message.timeCreated,
-      JSON.stringify(message.data),
-    ]);
-  }
-  expect(messageSeq).toBe(options.messages.length);
-
-  const sessionOfMessage = new Map(options.messages.map((m) => [m.id, m.sessionId]));
-  let partSeq = 0;
-  for (const part of options.parts) {
-    partSeq++;
-    db.run('INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?)', [
-      `prt_${partSeq}`,
-      part.messageId,
-      sessionOfMessage.get(part.messageId) ?? '',
-      part.timeCreated,
-      part.timeCreated,
-      JSON.stringify(part.data),
-    ]);
-  }
-
-  db.close();
-  return dbPath;
+  const sessionOf = new Map(options.messages.map((m) => [m.id, m.sessionId]));
+  const partsOf = (id: string) => options.parts
+    .filter((p) => p.messageId === id)
+    .sort((a, b) => a.timeCreated - b.timeCreated);
+  const messages = [...options.messages].sort((a, b) => a.timeCreated - b.timeCreated).map(({ data: { role, ...rest }, ...m }) => {
+    if (role !== 'user') return { ...m, type: role, data: rest };
+    const text = partsOf(m.id).find((p) => p.data.type === 'text')?.data.text;
+    return { ...m, type: 'user', data: { ...rest, ...(typeof text === 'string' ? { text } : {}) } };
+  });
+  const parts = options.messages
+    .filter((m) => m.data.role !== 'user')
+    .flatMap((m) => partsOf(m.id).map((p, ordinal) => ({
+      messageId: m.id, sessionId: sessionOf.get(m.id) ?? '', ordinal, data: p.data, timeCreated: p.timeCreated,
+    })));
+  return buildDbV2({ sessions: options.sessions, messages, parts });
 }
 
 /**
@@ -160,8 +102,7 @@ function standardFixture(): string {
         timeCreated: NOW - 19_000,
         data: {
           role: 'assistant',
-          modelID: 'deepseek-v4-flash-free',
-          providerID: 'opencode',
+          model: { id: 'deepseek-v4-flash-free', providerID: 'opencode' },
           cost: 0.1,
           tokens: { total: 11237, input: 9342, output: 103, reasoning: 0, cache: { write: 0, read: 1792 } },
         },
@@ -172,8 +113,7 @@ function standardFixture(): string {
         timeCreated: NOW - 5_000,
         data: {
           role: 'assistant',
-          modelID: 'deepseek-v4-flash-free',
-          providerID: 'opencode',
+          model: { id: 'deepseek-v4-flash-free', providerID: 'opencode' },
           cost: 0.15,
           tokens: { total: 11342, input: 325, output: 9, reasoning: 0, cache: { write: 0, read: 11008 } },
         },
@@ -187,13 +127,12 @@ function standardFixture(): string {
         messageId: 'msg_a1',
         data: {
           type: 'tool',
-          tool: 'read',
-          callID: 'call_e747',
+          name: 'read',
+          id: 'call_e747',
           state: {
             status: 'completed',
             input: { filePath: '/home/dev/project/note.txt' },
-            output: '<content>\n1: probe file\n</content>',
-            title: 'note.txt',
+            content: [{ type: 'text', text: '<content>\n1: probe file\n</content>' }],
           },
         },
         timeCreated: NOW - 18_800,
@@ -306,7 +245,7 @@ describe('OpenCodeSessionStore', () => {
       parts: [
         { messageId: 'msg_a1', data: { type: 'text', text: 'Done: refactored the parser and all tests pass.' }, timeCreated: NOW - 900 },
         { messageId: 'msg_a2', data: { type: 'text', text: '\n\n' }, timeCreated: NOW - 100 },
-        { messageId: 'msg_a2', data: { type: 'tool', tool: 'bash', callID: 'c1', state: { status: 'running', input: {} } }, timeCreated: NOW - 90 },
+        { messageId: 'msg_a2', data: { type: 'tool', name: 'bash', id: 'c1', state: { status: 'running', input: {} } }, timeCreated: NOW - 90 },
       ],
     });
     const store = new OpenCodeSessionStore(dbPath);
@@ -407,8 +346,8 @@ describe('parseOpenCodeMessages', () => {
         role: 'assistant',
         parts: [JSON.stringify({
           type: 'tool',
-          tool: 'bash',
-          callID: 'call_pending',
+          name: 'bash',
+          id: 'call_pending',
           state: { status: 'running', input: { command: 'ls' } },
         })],
       },
@@ -429,12 +368,12 @@ describe('parseOpenCodeMessages', () => {
         role: 'assistant',
         parts: [JSON.stringify({
           type: 'tool',
-          tool: 'read',
-          callID: 'call_denied',
+          name: 'read',
+          id: 'call_denied',
           state: {
             status: 'error',
             input: { filePath: '/etc/shadow' },
-            error: 'The user rejected permission to use this specific tool call.',
+            error: { type: 'tool.execution', message: 'The user rejected permission to use this specific tool call.' },
           },
         })],
       },
@@ -450,7 +389,7 @@ describe('parseOpenCodeMessages', () => {
     const messages = parseOpenCodeMessages([
       {
         role: 'assistant',
-        parts: [JSON.stringify({ type: 'tool', tool: 'bash', callID: 'c', state: { status: 'error' } })],
+        parts: [JSON.stringify({ type: 'tool', name: 'bash', id: 'c', state: { status: 'error' } })],
       },
     ]);
     expect(messages[1]?.toolResult?.[0]).toEqual({
@@ -521,16 +460,21 @@ describe('OpenCodeUsageService', () => {
 });
 
 /**
- * OpenCode 2 schema, with rows shaped as observed on a 2.4.5 install that had
- * migrated a 1.19 database: the old tables stay behind (and stale), messages
- * carry their role as `type`, user text lives on the message, and an assistant
- * message's parts are `session_part` rows when 2.x wrote it but inline in
- * `data.content` when it was copied from 1.x.
+ * Rows shaped as observed on a 2.4.5 install that had migrated a 1.19
+ * database: the old tables stay behind (and stale), and an assistant message's
+ * parts are `session_part` rows when 2.x wrote it but inline in `data.content`
+ * when it was copied from 1.x.
  */
+interface V2Session {
+  id: string; directory: string; title?: string; parentId?: string; model?: string;
+  cost?: number; tokensInput?: number; tokensOutput?: number; tokensCacheRead?: number;
+  timeCreated?: number; timeUpdated: number; timeArchived?: number;
+}
+
 function buildDbV2(options: {
-  sessions: Array<{ id: string; directory: string; title?: string; parentId?: string; model?: string; timeUpdated: number }>;
+  sessions: V2Session[];
   messages: Array<{ id: string; sessionId: string; type: string; timeCreated: number; data: unknown }>;
-  parts: Array<{ messageId: string; sessionId: string; ordinal: number; data: Record<string, unknown> }>;
+  parts: Array<{ messageId: string; sessionId: string; ordinal: number; data: Record<string, unknown>; timeCreated?: number }>;
   staleV1Sessions?: string[];
 }): string {
   const dir = mkdtempSync(join(tmpdir(), 'opencode-v2-test-'));
@@ -563,9 +507,14 @@ function buildDbV2(options: {
   }
   for (const s of options.sessions) {
     db.run(
-      `INSERT INTO session_v2 (id, project_id, parent_id, directory, title, model, time_created, time_updated)
-       VALUES (?, 'global', ?, ?, ?, ?, ?, ?)`,
-      [s.id, s.parentId ?? null, s.directory, s.title ?? null, s.model ?? null, s.timeUpdated, s.timeUpdated],
+      `INSERT INTO session_v2 (id, project_id, parent_id, directory, title, model, cost,
+        tokens_input, tokens_output, tokens_cache_read, time_created, time_updated, time_archived)
+       VALUES (?, 'global', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        s.id, s.parentId ?? null, s.directory, s.title ?? null, s.model ?? null, s.cost ?? 0,
+        s.tokensInput ?? 0, s.tokensOutput ?? 0, s.tokensCacheRead ?? 0,
+        s.timeCreated ?? s.timeUpdated, s.timeUpdated, s.timeArchived ?? null,
+      ],
     );
   }
   const seq = new Map<string, number>();
@@ -579,8 +528,8 @@ function buildDbV2(options: {
   }
   for (const p of options.parts) {
     db.run(
-      `INSERT INTO session_part (message_id, session_id, ordinal, type, time_created, time_updated, data) VALUES (?, ?, ?, ?, 0, 0, ?)`,
-      [p.messageId, p.sessionId, p.ordinal, String(p.data.type), JSON.stringify(p.data)],
+      `INSERT INTO session_part (message_id, session_id, ordinal, type, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [p.messageId, p.sessionId, p.ordinal, String(p.data.type), p.timeCreated ?? 0, p.timeCreated ?? 0, JSON.stringify(p.data)],
     );
   }
   db.close();

@@ -4,7 +4,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ArrowRight, ChevronRight, ExternalLink, GripVertical, MessageSquare, Play, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type PaneInfo, type TabInfo } from "../../../../shared/types";
+import { AGENT_PROVIDERS, agentSupportsConversationMetadata, type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type BlockInfo, type WindowInfo } from "../../../../shared/types";
 import { openClaudeAppSession } from "../../utils/claude-app";
 import { sessionAccent } from "../../utils/session-colors";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
@@ -100,7 +100,7 @@ function SessionItem({
 	/** The other workspaces' standing, counted on the main's card. */
 	mainTally?: { waiting: number; working: number };
 	onSelect: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, paneId: string) => void;
+	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 	onShowMenu: (session: ExtendedSessionResponse) => void;
 	onResume?: (sessionId: string, ccSessionId?: string) => void;
 	onDelete?: (sessionId: string, peerId?: string) => void;
@@ -113,17 +113,17 @@ function SessionItem({
 	onPaneAction?: (
 		sessionId: string,
 		action: "focus" | "close" | "split",
-		paneId: string,
+		blockId: string,
 		direction?: "h" | "v",
 	) => void;
-	onPaneMenu?: (session: ExtendedSessionResponse, pane: PaneInfo, name: string) => void;
+	onPaneMenu?: (session: ExtendedSessionResponse, pane: BlockInfo, name: string) => void;
 	/** Switch the workspace to a tab. Awaited before opening a pane it owns. */
 	onSelectTab?: (
 		session: ExtendedSessionResponse,
-		tabId: string,
+		windowId: string,
 	) => void | Promise<void>;
 	onCreateTab?: (session: ExtendedSessionResponse) => void;
-	onTabMenu?: (session: ExtendedSessionResponse, tab: TabInfo, canClose: boolean) => void;
+	onTabMenu?: (session: ExtendedSessionResponse, tab: WindowInfo, canClose: boolean) => void;
 }) {
 	const { t, i18n } = useTranslation();
 	const longPressTimerRef = useRef<number | null>(null);
@@ -200,8 +200,8 @@ function SessionItem({
 		// Expandable when there is more than one pane OR more than one tab — the
 		// expanded area lists both so the user can switch tabs / panes from here.
 		const canExpand =
-			(session.panes && session.panes.length > 1) ||
-			(session.tabs && session.tabs.length > 1);
+			(session.blocks && session.blocks.length > 1) ||
+			(session.windows && session.windows.length > 1);
 
 		// The main opens straight onto its chat: a choice between its terminal
 		// and the Claude app is a choice about a terminal it does not show.
@@ -233,15 +233,15 @@ function SessionItem({
 	// Multi-pane / multi-tab workspace: a single card-header summary of
 	// model/ctx/mem would be ambiguous, so those move to the per-pane rows.
 	const isMultiWorkspace =
-		(extSession.panes?.length ?? 0) > 1 || (extSession.tabs?.length ?? 0) > 1;
+		(extSession.blocks?.length ?? 0) > 1 || (extSession.windows?.length ?? 0) > 1;
 	// A single-tab workspace has no hierarchy worth drawing — its panes are
 	// listed flat, with the "new tab" action still available underneath.
-	const hasTabTree = (extSession.tabs?.length ?? 0) > 1;
+	const hasTabTree = (extSession.windows?.length ?? 0) > 1;
 	// ...but a collapsed card would then carry nothing but its badges, so one
 	// pane stands in for the workspace until the rows themselves are on screen.
 	const collapsedLead =
 		isMultiWorkspace && !panesExpanded
-			? pickLeadPane(extSession.panes ?? [])
+			? pickLeadPane(extSession.blocks ?? [])
 			: undefined;
 	// Derive card-level indicatorState from panes (priority: waiting_input > processing > idle)
 	const cardIndicator: IndicatorState | undefined = workspaceIndicator(extSession);
@@ -511,16 +511,16 @@ function SessionItem({
 					) : null}
 
 					{/* Secondary badge: pane count (only if > 1) */}
-					{extSession.panes && extSession.panes.length > 1 && (
+					{extSession.blocks && extSession.blocks.length > 1 && (
 						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-cyan-400 light:text-cyan-700 bg-cyan-500/15">
-							{t("session.panes", { count: extSession.panes.length })}
+							{t("session.blocks", { count: extSession.blocks.length })}
 						</span>
 					)}
 
 					{/* Secondary badge: tab count (only if the workspace has > 1 tab) */}
-					{extSession.tabs && extSession.tabs.length > 1 && (
+					{extSession.windows && extSession.windows.length > 1 && (
 						<span className="text-[11px] px-2 py-0.5 rounded-full shrink-0 whitespace-nowrap text-violet-300 light:text-violet-700 bg-violet-500/15">
-							{t("session.tabsCount", { count: extSession.tabs.length })}
+							{t("session.tabsCount", { count: extSession.windows.length })}
 						</span>
 					)}
 				</div>
@@ -594,8 +594,8 @@ function SessionItem({
 				{collapsedLead && (
 					<CollapsedWorkspaceSummary
 						lead={collapsedLead}
-						panes={extSession.panes ?? []}
-						tabs={extSession.tabs}
+						blocks={extSession.blocks ?? []}
+						windows={extSession.windows}
 					/>
 				)}
 
@@ -610,7 +610,7 @@ function SessionItem({
 			    Single-pane only — multi-pane sessions carry these actions per pane. */}
 			{showJumpMenu &&
 				extSession.bridgeSessionId &&
-				(!extSession.panes || extSession.panes.length <= 1) && (
+				(!extSession.blocks || extSession.blocks.length <= 1) && (
 				<div
 					className="mx-4 mb-3 pt-2 border-t border-th-tint/[0.06] flex flex-col gap-1"
 					onClick={(e) => e.stopPropagation()}
@@ -651,7 +651,7 @@ function SessionItem({
 			    first — the tab row itself has nothing left to select. Long-press a
 			    row to close it (tabs also get a hover ✕, since desktop has no long
 			    press). */}
-			{panesExpanded && (hasTabTree || extSession.panes) && (
+			{panesExpanded && (hasTabTree || extSession.blocks) && (
 				<div
 					className="mx-4 mb-3 pt-2 border-t border-th-tint/[0.06]"
 					onClick={(e) => e.stopPropagation()}
@@ -659,32 +659,32 @@ function SessionItem({
 					onTouchStart={(e) => e.stopPropagation()}
 				>
 					{hasTabTree
-						? extSession.tabs?.map((tab) => {
+						? extSession.windows?.map((tab) => {
 								const isActive =
-									tab.active || extSession.activeTabId === tab.id;
+									tab.active || extSession.activeWindowId === tab.id;
 								return (
 									<div key={tab.id}>
 										<TabRow
 											session={session}
 											tab={tab}
 											isActive={isActive}
-											canClose={(extSession.tabs?.length ?? 0) > 1}
+											canClose={(extSession.windows?.length ?? 0) > 1}
 											onTabMenu={onTabMenu}
 										/>
 										{/* `panes` spans every tab now, so each tab takes its
                         own. Rendering them all under the active one would
                         claim a pane belongs where it does not. A pane with no
-                        tabId predates the field and stays with the active tab,
+                        windowId predates the field and stays with the active tab,
                         which is where it always appeared. */}
-										{extSession.panes && (
+										{extSession.blocks && (
 											<div className="ml-4 pl-1 border-l border-th-tint/[0.08]">
-												{extSession.panes
+												{extSession.blocks
 													.filter((p) =>
-														p.tabId ? p.tabId === tab.id : isActive,
+														p.windowId ? p.windowId === tab.id : isActive,
 													)
 													.map((pane) => (
 														<PaneRow
-															key={pane.paneId}
+															key={pane.blockId}
 															session={extSession}
 															pane={pane}
 															onSelect={onSelect}
@@ -702,9 +702,9 @@ function SessionItem({
 									</div>
 								);
 							})
-						: extSession.panes?.map((pane) => (
+						: extSession.blocks?.map((pane) => (
 								<PaneRow
-									key={pane.paneId}
+									key={pane.blockId}
 									session={extSession}
 									pane={pane}
 									onSelect={onSelect}

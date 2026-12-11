@@ -393,7 +393,7 @@ function toolIcon(name: string) {
 	return Wrench;
 }
 
-// Todo/plan tool inputs (Claude TodoWrite, Kimi TodoList, Codex update_plan)
+// Todo/plan tool inputs (Claude TodoWrite, Codex update_plan)
 // render as a graphical checklist instead of raw JSON.
 interface TodoDisplayItem {
 	text: string;

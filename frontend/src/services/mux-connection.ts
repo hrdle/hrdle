@@ -85,7 +85,7 @@ function flushConversationPending() {
 }
 
 export type MuxCallbacks = {
-	onPaneViewport?: (paneId: string, viewport: PaneViewport) => void;
+	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
@@ -102,8 +102,7 @@ export type MuxCallbacks = {
 	onConnect?: () => void;
 	onDisconnect?: () => void;
 	onSessionExit?: (reason: string) => void;
-	onError?: (error: string, paneId?: string) => void;
-	onHerdrRestart?: (phase: "restarting" | "restored" | "failed") => void;
+	onError?: (error: string, blockId?: string) => void;
 	setIsConnected?: (v: boolean) => void;
 	sessionId: string;
 	sessionInstanceId?: string;
@@ -340,29 +339,10 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 				// per peer including the Hub itself), so the terminal sharedWs ignores
 				// these pushes to avoid double-updating the cache.
 				break;
-			// This host is restarting herdr, so every pane PTY is being re-created
-			// under us. The socket survives, which is exactly the problem: no
-			// frame ever arrives to say the terminal on screen is now a corpse, so
-			// the page reads as hung until someone reloads it.
-			case "herdr-restart": {
-				const phase = msg.phase as "restarting" | "restored" | "failed";
-				cb?.onHerdrRestart?.(phase);
-				if (phase === "restarting") break;
-				// Re-subscribe against the panes that exist now and pull a fresh
-				// viewport, rather than waiting for output nothing will prompt.
-				if (currentSession) {
-					subscribeToSession(currentSession, cb?.sessionInstanceId, true);
-				}
-				for (const sid of subscribedConversations) {
-					pendingConversationSubs.add(sid);
-				}
-				flushConversationPending();
-				break;
-			}
 			case "viewport": {
 				if (msgSessionId !== currentSession) return;
 				const viewport = msg.viewport as PaneViewport;
-				cb?.onPaneViewport?.(viewport.paneId, viewport);
+				cb?.onPaneViewport?.(viewport.blockId, viewport);
 				break;
 			}
 			case "layout": {
@@ -381,7 +361,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 			}
 			case "error": {
 				if (msgSessionId && msgSessionId !== currentSession) return;
-				cb?.onError?.(msg.message as string, msg.paneId as string | undefined);
+				cb?.onError?.(msg.message as string, msg.blockId as string | undefined);
 				break;
 			}
 			case "hook-event": {

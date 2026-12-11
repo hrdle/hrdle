@@ -66,7 +66,7 @@ export function CardTitle({ children }: { children: ReactNode }) {
 	);
 }
 
-/** A row of stat tiles inside a card — the shape Grok/Kimi/OpenRouter share. */
+/** A row of stat tiles inside a card — the shape the agent usage cards share. */
 export function StatTile({
 	label,
 	children,

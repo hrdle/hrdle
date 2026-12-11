@@ -17,6 +17,7 @@ import { IDENTITY } from '../../../../shared/identity';
 process.env[IDENTITY.dataDirEnv] = mkdtempSync(join(tmpdir(), 'peer-proxy-'));
 
 const { sessions } = await import('../sessions');
+const { conversationRoutes } = await import('../conversations');
 const { createPeer, deletePeer } = await import('../../services/peer-registry');
 const { makePeerSessionId, resetPeerSessionsCache } = await import('../../services/peer-sessions');
 
@@ -68,33 +69,33 @@ describe('peer のセッション宛の転送', () => {
     const seen = stubFetch(() => Response.json({ messages: [{ role: 'assistant', content: 'hi' }] }));
 
     const id = makePeerSessionId(peer.id, 'cc-uuid');
-    const res = await sessions.request(`/history/${encodeURIComponent(id)}/conversation?last=10`);
+    const res = await conversationRoutes.request(`/conversations/${encodeURIComponent(id)}?last=10`);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ messages: [{ role: 'assistant', content: 'hi' }] });
     expect(seen).toHaveLength(1);
     expect(seen[0].url).toBe(
-      'https://mac.example.ts.net/api/sessions/history/cc-uuid/conversation?last=10',
+      'https://mac.example.ts.net/api/conversations/cc-uuid?last=10',
     );
   });
 
-  test('返答はそのまま相手の同じ入口へ渡す (paneId は相手の値のまま)', async () => {
+  test('返答はそのまま相手の同じ入口へ渡す (blockId は相手の値のまま)', async () => {
     const peer = await addPeer();
-    const seen = stubFetch(() => Response.json({ success: true, paneId: '%3' }));
+    const seen = stubFetch(() => Response.json({ success: true, blockId: 'block:3' }));
 
     const res = await sessions.request(
       `/${encodeURIComponent(makePeerSessionId(peer.id, 'w1'))}/prompt`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: 'こんにちは', paneId: '%3' }),
+        body: JSON.stringify({ text: 'こんにちは', blockId: 'block:3' }),
       },
     );
 
     expect(res.status).toBe(200);
     expect(seen[0].url).toBe('https://mac.example.ts.net/api/sessions/w1/prompt');
     expect(seen[0].method).toBe('POST');
-    expect(JSON.parse(seen[0].body)).toEqual({ text: 'こんにちは', paneId: '%3' });
+    expect(JSON.parse(seen[0].body)).toEqual({ text: 'こんにちは', blockId: 'block:3' });
   });
 
   test('キー入力 (選択肢の返事) も同じ経路を通る', async () => {
@@ -102,16 +103,16 @@ describe('peer のセッション宛の転送', () => {
     const seen = stubFetch(() => Response.json({ success: true }));
 
     await sessions.request(
-      `/${encodeURIComponent(makePeerSessionId(peer.id, 'w1'))}/panes/input`,
+      `/${encodeURIComponent(makePeerSessionId(peer.id, 'w1'))}/blocks/block:3/input`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paneId: '%3', data: '\r' }),
+        body: JSON.stringify({ data: '\r' }),
       },
     );
 
-    expect(seen[0].url).toBe('https://mac.example.ts.net/api/sessions/w1/panes/input');
-    expect(JSON.parse(seen[0].body)).toEqual({ paneId: '%3', data: '\r' });
+    expect(seen[0].url).toBe('https://mac.example.ts.net/api/sessions/w1/blocks/block:3/input');
+    expect(JSON.parse(seen[0].body)).toEqual({ data: '\r' });
   });
 
   test('相手が答えた失敗はそのまま返す (成功に見せない)', async () => {

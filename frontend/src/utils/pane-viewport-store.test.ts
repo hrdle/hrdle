@@ -4,7 +4,7 @@ import { PaneViewportStore } from "./pane-viewport-store";
 
 function frame(offset: number, historySize = 100, tag = "f"): PaneViewport {
 	return {
-		paneId: "%1",
+		blockId: "%1",
 		cols: 4,
 		rows: 3,
 		lines: [`${tag}${offset}a`, `${tag}${offset}b`, `${tag}${offset}c`],
@@ -16,9 +16,9 @@ function frame(offset: number, historySize = 100, tag = "f"): PaneViewport {
 	};
 }
 
-function record(store: PaneViewportStore, paneId = "%1") {
+function record(store: PaneViewportStore, blockId = "%1") {
 	const seen: Array<{ viewport: PaneViewport; isPseudo?: boolean }> = [];
-	const stop = store.listen(paneId, (viewport, isPseudo) => {
+	const stop = store.listen(blockId, (viewport, isPseudo) => {
 		seen.push({ viewport, isPseudo });
 	});
 	return { seen, stop };

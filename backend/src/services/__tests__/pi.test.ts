@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { indexHerdrAgentPanes } from '../herdr';
 import { parsePiTail, PiModelsStore, PiService, PiSessionStore, piSessionIdFromPath } from '../pi';
 import { parsePiSession, PiHistoryService } from '../pi-history';
 import { PiUsageService } from '../pi-usage';
@@ -51,14 +50,6 @@ describe('the session id is the file name', () => {
   });
   test('and not from something that is not a session file', () => {
     expect(piSessionIdFromPath('/x/notes.txt')).toBeUndefined();
-  });
-  test("which is how herdr's path report becomes an address, for pi alone", () => {
-    const panes = indexHerdrAgentPanes([
-      { pane_id: 'w1:p1', agent: 'pi', agent_status: 'idle', agent_session: { kind: 'path', value: `/home/me/.pi/agent/sessions/--x--/${FILE}` } },
-      { pane_id: 'w2:p1', agent: 'codex', agent_status: 'idle', agent_session: { kind: 'path', value: '/home/me/.codex/sessions/rollout.jsonl' } },
-    ]);
-    expect(panes.get('w1:p1')?.sessionId).toBe(ID);
-    expect(panes.get('w2:p1')?.sessionId).toBeUndefined();
   });
 });
 

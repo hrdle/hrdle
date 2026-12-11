@@ -9,7 +9,7 @@ function mainWith(state: string, agentSessionId = 'conv-1'): ExtendedSessionResp
       id: 'w1',
       name: 'main',
       main: true,
-      panes: [{ paneId: '%1', agent: 'claude', agentSessionId, isActive: true, indicatorState: state }],
+      blocks: [{ blockId: '%1', agent: 'claude', agentSessionId, isActive: true, indicatorState: state }],
     } as unknown as ExtendedSessionResponse,
   ];
 }

@@ -341,11 +341,11 @@ export function applyHookIndicatorUpdate(
 		let peerChanged = false;
 		const next = sessions.map((session) => {
 			if (session.ccSessionId !== ccSessionId) return session;
-			if (!session.panes) return session;
+			if (!session.blocks) return session;
 			peerChanged = true;
 			return {
 				...session,
-				panes: session.panes.map((pane) => ({ ...pane, indicatorState })),
+				blocks: session.blocks.map((pane) => ({ ...pane, indicatorState })),
 			};
 		});
 		if (peerChanged) {

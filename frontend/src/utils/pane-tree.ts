@@ -179,16 +179,16 @@ export function applyBoundaryDrag(
 // Update one pane's session key in the tree
 export function updateSessionKey(
 	root: PaneNode,
-	paneId: string,
+	blockId: string,
 	sessionKey: string,
 ): PaneNode {
-	if (root.id === paneId && root.type === "terminal") {
+	if (root.id === blockId && root.type === "terminal") {
 		return { ...root, sessionKey };
 	}
 	if (root.type === "split") {
 		return {
 			...root,
-			children: root.children.map((c) => updateSessionKey(c, paneId, sessionKey)),
+			children: root.children.map((c) => updateSessionKey(c, blockId, sessionKey)),
 		};
 	}
 	return root;
@@ -223,7 +223,7 @@ export function tmuxLayoutToPaneNode(
 		return {
 			type: "terminal",
 			sessionKey,
-			id: paneIdFromLayout(node.paneId),
+			id: paneIdFromLayout(node.blockId),
 		};
 	}
 
@@ -258,8 +258,8 @@ export function extractPaneSizes(
 ): Map<string, { cols: number; rows: number }> {
 	const sizes = new Map<string, { cols: number; rows: number }>();
 	function walk(n: TmuxLayoutNode) {
-		if (n.type === "leaf" && n.paneId !== undefined) {
-			sizes.set(paneIdFromLayout(n.paneId), { cols: n.width, rows: n.height });
+		if (n.type === "leaf" && n.blockId !== undefined) {
+			sizes.set(paneIdFromLayout(n.blockId), { cols: n.width, rows: n.height });
 		}
 		if (n.children) {
 			n.children.forEach(walk);

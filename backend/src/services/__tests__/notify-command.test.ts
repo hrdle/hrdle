@@ -1,7 +1,5 @@
 import { describe, expect, test } from 'bun:test';
 import { notifyCommandFor } from '../notify-command';
-import { mergeNotifyHooksJson } from '../codex-hook-config';
-import { parseHookJson } from '../hook-status';
 import { HOOK_COMMAND, IDENTITY } from '../../../../shared/identity';
 
 /**
@@ -28,17 +26,5 @@ describe('notifyCommandFor', () => {
     // is not a command. Dev is also where PATH is least likely to be broken.
     expect(notifyCommandFor('/home/me/.bun/bin/bun')).toBe(HOOK_COMMAND);
     expect(notifyCommandFor('/usr/local/bin/node')).toBe(HOOK_COMMAND);
-  });
-});
-
-describe('an absolute command still reads as configured', () => {
-  test('the hook we write is recognized as our own', () => {
-    const written = mergeNotifyHooksJson(null, `${INSTALLED} notify`);
-    expect(parseHookJson(written)).toEqual({ stop: true, askUserQuestion: true });
-  });
-
-  test('and writing again does not add a second copy', () => {
-    const once = mergeNotifyHooksJson(null, `${INSTALLED} notify`);
-    expect(mergeNotifyHooksJson(once, `${INSTALLED} notify`)).toBe(once);
   });
 });

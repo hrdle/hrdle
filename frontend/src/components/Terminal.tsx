@@ -43,7 +43,7 @@ import {
 // the scrollback, and the client asks for a viewport offset rows above the
 // live edge whenever the user scrolls.
 export interface ControlModeConfig {
-	paneId: string;
+	blockId: string;
 	sendInput: (data: string) => void;
 	/** Subscribe for viewport updates pushed by the server (offset=0 stream)
 	 *  or returned in response to scroll. Returns an unsubscribe fn. */
@@ -1216,13 +1216,13 @@ export const TerminalComponent = memo(
 
 			if (
 				prevControlPaneIdRef.current !== null &&
-				prevControlPaneIdRef.current !== cm.paneId
+				prevControlPaneIdRef.current !== cm.blockId
 			) {
 				terminalRef.current.clearSelection();
 				terminalRef.current.clear();
 				terminalRef.current.reset();
 			}
-			prevControlPaneIdRef.current = cm.paneId;
+			prevControlPaneIdRef.current = cm.blockId;
 
 			const term = terminalRef.current;
 			if (term) {
@@ -1303,7 +1303,7 @@ export const TerminalComponent = memo(
 				setUrlsOpen(false);
 			};
 			// eslint-disable-next-line react-hooks/exhaustive-deps
-		}, [!!controlMode, controlMode?.paneId]);
+		}, [!!controlMode, controlMode?.blockId]);
 
 		// Track visual viewport for soft keyboard offset
 		useEffect(() => {

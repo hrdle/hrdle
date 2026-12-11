@@ -1,33 +1,8 @@
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { isRexReady } from "../../../shared/rex";
-import type { RexReadiness } from "../../../shared/types";
 import { useServiceWorkerUpdate } from "../hooks/useServiceWorkerUpdate";
-import { authFetch } from "../services/api";
-import {
-	NOTICES,
-	type NoticeConditions,
-	currentNotices,
-	dismissNotice,
-	readDismissed,
-	visibleNotices,
-} from "../utils/notices";
-
-const API_BASE = import.meta.env.VITE_API_URL || "";
-const CONDITIONS_REFRESH_MS = 5 * 60 * 1000;
-
-async function readConditions(): Promise<NoticeConditions> {
-	try {
-		const res = await authFetch(`${API_BASE}/api/rex/readiness`);
-		if (!res.ok) return {};
-		const readiness = (await res.json()) as Partial<RexReadiness>;
-		if (typeof readiness.installed !== "boolean") return {};
-		return { rexNotReady: !isRexReady(readiness as RexReadiness) };
-	} catch {
-		return {};
-	}
-}
+import { NOTICES, dismissNotice, readDismissed, visibleNotices } from "../utils/notices";
 
 /**
  * The release's announcement, one at a time, at the top where the update
@@ -40,27 +15,8 @@ export function NoticePrompt() {
 	const { t } = useTranslation();
 	const { updateAvailable } = useServiceWorkerUpdate();
 	const [dismissed, setDismissed] = useState(() => readDismissed());
-	const [conditions, setConditions] = useState<NoticeConditions>({});
-	const needsConditions = currentNotices(NOTICES, dismissed, new Date()).some((n) => n.onlyIf);
 
-	// Asked again now and then: a page opened before signing in gets a 401 the
-	// first time, and a machine that has just installed Rex should stop being told.
-	useEffect(() => {
-		if (!needsConditions) return;
-		let cancelled = false;
-		const read = () =>
-			readConditions().then((next) => {
-				if (!cancelled) setConditions(next);
-			});
-		read();
-		const timer = setInterval(read, CONDITIONS_REFRESH_MS);
-		return () => {
-			cancelled = true;
-			clearInterval(timer);
-		};
-	}, [needsConditions]);
-
-	const notice = visibleNotices(NOTICES, dismissed, new Date(), conditions)[0];
+	const notice = visibleNotices(NOTICES, dismissed, new Date())[0];
 	if (!notice || updateAvailable) return null;
 
 	return (

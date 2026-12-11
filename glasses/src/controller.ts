@@ -21,7 +21,7 @@
 //                 doubleTap=dismiss top waiting item, else back to list
 //   overlay:      swipe=cycle waiting queue  tap=jump to item session
 //                 (choice mode when the item has choices)  doubleTap=dismiss
-//   choice:       swipe=arrow keys to the item's sessionId+paneId  tap=Enter
+//   choice:       swipe=arrow keys to the item's sessionId+blockId  tap=Enter
 //                 doubleTap=cancel (item stays queued)
 //   voice:        tap=stop→transcribe / send  doubleTap=cancel
 
@@ -286,11 +286,11 @@ export interface GlassesPlatform {
   exitNow?: () => void
 }
 
-/** Where a reply (choice keys / voice prompt) is routed. paneId targets the
+/** Where a reply (choice keys / voice prompt) is routed. blockId targets the
  *  exact blocked pane in multi-pane workspaces (replyTo routing). */
 interface ReplyTarget {
   sessionId: string
-  paneId?: string
+  blockId?: string
   /** The relay item being answered. Auto items self-clear when herdr reports
    *  the pane unblocked; agent self-notes have no blocked epoch, so they are
    *  dropped explicitly on a successful reply. */
@@ -1060,7 +1060,7 @@ export class GlassesController {
   private somethingIsWorking(): boolean {
     const st = this.state
     if (st.mode === 'conversation') {
-      const pane = (this.currentSession()?.panes ?? []).find((p) => p.paneId === st.selectedPaneId)
+      const pane = (this.currentSession()?.blocks ?? []).find((p) => p.blockId === st.selectedPaneId)
       return (pane ?? this.currentSession())?.indicatorState === 'processing'
     }
     if (st.mode !== 'session_list') return false
@@ -1068,7 +1068,7 @@ export class GlassesController {
     return st.sessions.some(
       (s) =>
         s.indicatorState === 'processing' ||
-        (s.panes ?? []).some((p) => p.indicatorState === 'processing'),
+        (s.blocks ?? []).some((p) => p.indicatorState === 'processing'),
     )
   }
 
@@ -1092,7 +1092,7 @@ export class GlassesController {
           at: Date.now(),
           mode: st.mode === 'conversation' ? 'conversation' : 'session_list',
           sessionId: session?.id,
-          paneId: st.selectedPaneId,
+          blockId: st.selectedPaneId,
           offset: st.conversationOffset,
           page: st.conversationPage,
           pinned: this.readerPinned,
@@ -1107,7 +1107,7 @@ export class GlassesController {
       at?: number
       mode?: string
       sessionId?: string
-      paneId?: string
+      blockId?: string
       offset?: number
       page?: number
       pinned?: boolean
@@ -1127,7 +1127,7 @@ export class GlassesController {
     this.restoringResumePoint = true
     try {
       st.sessionIndex = idx
-      st.selectedPaneId = saved.paneId
+      st.selectedPaneId = saved.blockId
       st.mode = 'conversation'
       this.ws.subscribe(saved.sessionId)
       this.render()
@@ -1466,7 +1466,7 @@ export class GlassesController {
     st.listOnNotifications = row.notifications === true
     if (row.notifications) return
     st.sessionIndex = row.sessionIndex
-    st.selectedPaneId = row.paneId
+    st.selectedPaneId = row.blockId
   }
 
   // ── machines ──
@@ -1545,7 +1545,7 @@ export class GlassesController {
         // A heading opens or shuts; only a pane's own row leads in. The
         // cursor stays on the heading either way, which is where a reader
         // shutting a fold expects to still be.
-        if ((s.panes?.length ?? 0) >= 2 && !st.selectedPaneId) {
+        if ((s.blocks?.length ?? 0) >= 2 && !st.selectedPaneId) {
           const open = new Set(st.expandedWorkspaces ?? [])
           if (open.has(s.id)) open.delete(s.id)
           else open.add(s.id)
@@ -1672,7 +1672,7 @@ export class GlassesController {
           if (top.choices?.length) {
             this.enterChoice(
               top.choices,
-              { sessionId: top.sessionId, paneId: top.paneId, itemId: top.id },
+              { sessionId: top.sessionId, blockId: top.blockId, itemId: top.id },
               this.inlineFromItem(top),
               top.choiceDetails,
               top.choiceFreeText,
@@ -1687,7 +1687,7 @@ export class GlassesController {
           // here, of the terminal buffer, and it is what actually served the
           // junk: a `grep` listing and a paragraph of prose, both offered as
           // menus on 2026-08-12. Speaking the answer is the honest fallback.
-          await this.startVoice({ sessionId: top.sessionId, paneId: top.paneId, itemId: top.id })
+          await this.startVoice({ sessionId: top.sessionId, blockId: top.blockId, itemId: top.id })
           return
         }
         // No relay item: the tap opens the microphone's screen without
@@ -1706,15 +1706,15 @@ export class GlassesController {
         // refuses to guess, so the reply used to 404 into a swallowed catch.
         // Undefined here means "this workspace's active pane", which is the
         // right fallback and the one the server already implements.
-        const paneId = this.currentPane()?.paneId
+        const blockId = this.currentPane()?.blockId
         // The demo has no server behind it, so its picker is scripted here
         // rather than arriving as a relay item. It is the multi-select, which
         // is the picker with the most to show.
         if (this.demo && cur && isSessionWaiting(cur)) {
-          this.enterChoice(demoChoices(), { sessionId: cur.id, paneId })
+          this.enterChoice(demoChoices(), { sessionId: cur.id, blockId })
           return
         }
-        if (cur) await this.startVoice({ sessionId: cur.id, paneId })
+        if (cur) await this.startVoice({ sessionId: cur.id, blockId })
         return
       }
       case 'doubleTap': {
@@ -2024,7 +2024,7 @@ export class GlassesController {
   private echoTimer: ReturnType<typeof setTimeout> | null = null
 
   /**
-   * Choice keys go to the item's sessionId+paneId. REST needs no subscription
+   * Choice keys go to the item's sessionId+blockId. REST needs no subscription
    * and routes to the exact blocked pane; WS input is the fallback.
    *
    * Only ever a key that names what it wants - a digit, a Tab, an Enter - and
@@ -2073,8 +2073,8 @@ export class GlassesController {
     // Cursor movement is local to the panel in a demo; there is no pane whose
     // cursor could disagree with it, and nothing to send a key to.
     if (this.demo) return
-    if (t.paneId) {
-      await sendPaneInput(t.sessionId, t.paneId, data).catch(() => {
+    if (t.blockId) {
+      await sendPaneInput(t.sessionId, t.blockId, data).catch(() => {
         this.ws.sendInput(t.sessionId, data)
       })
     } else {
@@ -2424,7 +2424,7 @@ export class GlassesController {
   }
 
   /**
-   * Free-text voice reply → POST prompt with the item's sessionId + paneId.
+   * Free-text voice reply → POST prompt with the item's sessionId + blockId.
    *
    * A send that failed used to be indistinguishable from one that worked: the
    * error was swallowed, the item was marked answered anyway, and the screen
@@ -2455,11 +2455,11 @@ export class GlassesController {
           this.fillChoiceField(text)
           return
         }
-        await sendPrompt(t.sessionId, text, t.paneId)
+        await sendPrompt(t.sessionId, text, t.blockId)
       } catch (err) {
         this.log(
           'error',
-          `voice send failed (session=${t.sessionId} pane=${t.paneId ?? 'active'}): ${err}`,
+          `voice send failed (session=${t.sessionId} pane=${t.blockId ?? 'active'}): ${err}`,
         )
         return
       }
@@ -2614,7 +2614,7 @@ export class GlassesController {
     // workspace's pane id came along: pane ids repeat across workspaces, so
     // it matched a pane of this one and, with the fold reading a chosen pane
     // as "open", showed this workspace unfolded for no reason.
-    this.state.selectedPaneId = item.paneId
+    this.state.selectedPaneId = item.blockId
     // Reached only by a tap on the item, so this is a choice like any other.
     this.ws.claimFocus(item.sessionId)
     this.ws.subscribe(item.sessionId)
@@ -2628,7 +2628,7 @@ export class GlassesController {
     if (item.choices?.length) {
       this.enterChoice(
         item.choices,
-        { sessionId: item.sessionId, paneId: item.paneId, itemId: item.id },
+        { sessionId: item.sessionId, blockId: item.blockId, itemId: item.id },
         this.inlineFromItem(item),
         item.choiceDetails,
         item.choiceFreeText,
@@ -2664,7 +2664,7 @@ export class GlassesController {
     if (!t || item.sessionId !== t.sessionId || item.id === t.itemId) return false
     // An unknown pane on either side is the single-pane case, where the
     // session already identifies the target.
-    if (t.paneId && item.paneId && item.paneId !== t.paneId) return false
+    if (t.blockId && item.blockId && item.blockId !== t.blockId) return false
     if (this.state.mode === 'choice') return true
     return this.state.mode === 'conversation' && Date.now() < this.choiceFollowUntil
   }
@@ -2691,7 +2691,7 @@ export class GlassesController {
     const keepCursor =
       this.state.mode === 'choice' &&
       this.choiceTarget?.sessionId === target.sessionId &&
-      this.choiceTarget?.paneId === target.paneId &&
+      this.choiceTarget?.blockId === target.blockId &&
       sameLabels(this.state.choiceOptions, options)
     this.choiceTarget = target
     this.choiceFollowUntil = 0
@@ -3010,7 +3010,7 @@ export class GlassesController {
       this.wake(false)
       this.enterChoice(
         item.choices as string[],
-        { sessionId: item.sessionId, paneId: item.paneId, itemId: item.id },
+        { sessionId: item.sessionId, blockId: item.blockId, itemId: item.id },
         this.inlineFromItem(item),
         item.choiceDetails,
         item.choiceFreeText,
@@ -3118,7 +3118,7 @@ export class GlassesController {
   private currentPane(): Pane | undefined {
     const id = this.state.selectedPaneId
     if (!id) return undefined
-    return (this.currentSession()?.panes ?? []).find((p) => p.paneId === id)
+    return (this.currentSession()?.blocks ?? []).find((p) => p.blockId === id)
   }
 
   /**

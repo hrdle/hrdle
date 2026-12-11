@@ -15,7 +15,7 @@ async function openList(page: Page): Promise<void> {
   await bootApp(page);
   await clickListOpener(page);
   await expect(
-    page.getByRole('button', { name: 'ワークスペース', exact: true }),
+    page.getByRole('button', { name: 'セッション', exact: true }),
   ).toBeVisible();
 }
 
@@ -30,7 +30,7 @@ test.describe('workspace list header', () => {
     page,
   }) => {
     await openList(page);
-    const tabs = page.getByRole('button', { name: 'ワークスペース', exact: true });
+    const tabs = page.getByRole('button', { name: 'セッション', exact: true });
     const viewSwitch = page.getByRole('button', { name: 'リスト', exact: true });
     const create = page.locator('[data-onboarding="new-session"]');
 
@@ -43,10 +43,10 @@ test.describe('workspace list header', () => {
     if (test.info().project.name === 'responsive-mobile') {
       expect(below).toBeGreaterThan(20);
       // Narrow: search is a button that opens a field, not a field.
-      await expect(page.getByPlaceholder('ワークスペース...')).toBeHidden();
+      await expect(page.getByPlaceholder('セッション...')).toBeHidden();
     } else {
       expect(Math.abs(below)).toBeLessThan(4);
-      await expect(page.getByPlaceholder('ワークスペース...')).toBeVisible();
+      await expect(page.getByPlaceholder('セッション...')).toBeVisible();
     }
   });
 
@@ -57,7 +57,7 @@ test.describe('workspace list header', () => {
     await page.getByRole('button', { name: '履歴', exact: true }).click();
 
     // A workspace search here filtered a list that is not on screen.
-    await expect(page.getByPlaceholder('ワークスペース...')).toHaveCount(0);
+    await expect(page.getByPlaceholder('セッション...')).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: 'リスト', exact: true }),
     ).toHaveCount(0);

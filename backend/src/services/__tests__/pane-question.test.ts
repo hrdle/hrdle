@@ -9,7 +9,6 @@ import {
   readStructuredQuestion,
   splitKeystrokes,
 } from '../pane-question';
-import type { QuestionsRead } from '../agent-question';
 
 const DOWN = '\x1b[B';
 
@@ -60,14 +59,13 @@ const MULTI_ON_FIELD = MULTI.replace('❯ 1. [ ] 認証機能', '  1. [ ] 認証
   '❯ 5. [ ] Type something',
 );
 
-const noRecord = { readAgentQuestions: async (): Promise<QuestionsRead> => ({ known: true }) };
 
 function claude(text: string, agentStatus = 'blocked'): PaneSnapshot {
   return { agent: 'claude', agentSessionId: 's1', agentStatus, text };
 }
 
-async function read(snapshot: PaneSnapshot, deps = noRecord): Promise<PaneQuestionRead> {
-  return readStructuredQuestion(snapshot, deps);
+async function read(snapshot: PaneSnapshot): Promise<PaneQuestionRead> {
+  return readStructuredQuestion(snapshot);
 }
 
 function question(r: PaneQuestionRead) {
@@ -114,40 +112,6 @@ describe('reading the question', () => {
   test('a claude pane with no picker is not a question, whatever herdr says', async () => {
     expect((await read(claude('Do you want to proceed?\n❯ 1. Yes\n  2. No'))).status).toBe('none');
     expect((await read(claude('● done.', 'done'))).status).toBe('not-blocked');
-  });
-
-  test('kimi is read from its record and numbered in call order', async () => {
-    const deps = {
-      readAgentQuestions: async (): Promise<QuestionsRead> => ({
-        known: true,
-        questions: [
-          {
-            question: 'Which one?',
-            options: [{ label: 'A', description: 'first' }, { label: 'B' }],
-            multiSelect: false,
-            ambiguous: false,
-          },
-        ],
-      }),
-    };
-    const r = question(
-      await read({ agent: 'kimi', agentSessionId: 'k1', agentStatus: 'blocked', text: 'Which one?' }, deps),
-    );
-    expect(r.question.source).toBe('record');
-    expect(r.question.options).toEqual([
-      { index: 0, label: 'A', description: 'first' },
-      { index: 1, label: 'B' },
-    ]);
-    expect(r.keys.keys).toEqual(['1', '2']);
-  });
-
-  test('a kimi call whose front tab the pane does not show is ambiguous', async () => {
-    const q = (text: string) => ({ question: text, options: [{ label: 'x' }], multiSelect: false, ambiguous: true });
-    const deps = {
-      readAgentQuestions: async (): Promise<QuestionsRead> => ({ known: true, questions: [q('One?'), q('Two?')] }),
-    };
-    const r = await read({ agent: 'kimi', agentStatus: 'blocked', text: 'nothing here' }, deps);
-    expect(r.status).toBe('ambiguous');
   });
 
   test('an agent without a structured reader is unsupported', async () => {
@@ -254,7 +218,7 @@ describe('carrying the answer out', () => {
         written.push(d);
       },
       sleep: async () => {},
-      reread: () => readStructuredQuestion(claude(MULTI_ON_FIELD), noRecord),
+      reread: () => readStructuredQuestion(claude(MULTI_ON_FIELD)),
     });
     expect(result).toEqual({ ok: true });
     // Four single arrows, the words in one piece, then the walk from row 5 to

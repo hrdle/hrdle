@@ -1,11 +1,12 @@
 import { getBaseUrl } from './api.ts'
 import type { Session, GlassesRelayItem, ClientFocus, GlassesScreen, GlassesInputKind } from './types.ts'
+import { fromOldServer, withOldKeys } from './old-server.ts'
 
 export interface WsCallbacks {
   /** `focus` is the session the phone/tablet in the user's hand is
    *  showing; undefined when every client is hidden. */
   onSessionsUpdated: (sessions: Session[], focus?: ClientFocus) => void
-  onTerminalOutput: (sessionId: string, paneId: string, text: string) => void
+  onTerminalOutput: (sessionId: string, blockId: string, text: string) => void
   onReady: () => void
   onError: (err: string) => void
   // Glasses relay channel. Only received while subscribed via
@@ -187,7 +188,7 @@ export class WsClient {
 
   private handleJsonMessage(data: string): void {
     try {
-      const msg = JSON.parse(data)
+      const msg = fromOldServer(JSON.parse(data))
       if (msg.type === 'sessions-updated') {
         this.lastSessions = msg.sessions
         this.callbacks.onSessionsUpdated(msg.sessions, msg.focus as ClientFocus | undefined)
@@ -196,7 +197,7 @@ export class WsClient {
         // so we get one even if our active pane differs from the default.
         const targetPane = this.getActivePaneId(msg.sessionId) || '%0'
         console.log('[ws] subscribed to', msg.sessionId, '— requesting viewport for', targetPane)
-        this.send({ type: 'request-viewport', sessionId: msg.sessionId, paneId: targetPane, offset: 0 })
+        this.send({ type: 'request-viewport', sessionId: msg.sessionId, blockId: targetPane, offset: 0 })
       } else if (msg.type === 'viewport' && msg.sessionId && msg.viewport) {
         this.applyViewport(msg.sessionId, msg.viewport)
       } else if (msg.type === 'glasses-relay-snapshot' && Array.isArray(msg.items)) {
@@ -219,16 +220,16 @@ export class WsClient {
 
   private applyViewport(
     sessionId: string,
-    viewport: { paneId: string; lines: string[] },
+    viewport: { blockId: string; lines: string[] },
   ): void {
     const cleanLines = viewport.lines
       .map((l) => stripAnsi(l))
       .filter((l) => l.trim().length > 0)
-    const key = `${sessionId}:${viewport.paneId}`
+    const key = `${sessionId}:${viewport.blockId}`
     this.terminalBuffers.set(key, cleanLines.slice(-this.maxLines))
     this.callbacks.onTerminalOutput(
       sessionId,
-      viewport.paneId,
+      viewport.blockId,
       this.getTerminalText(sessionId),
     )
   }
@@ -335,8 +336,8 @@ export class WsClient {
   }
 
   /** Request fresh terminal content and wait for the response */
-  requestContentAndWait(sessionId: string, paneId?: string, timeoutMs = 3000): Promise<void> {
-    const targetPane = paneId || this.getActivePaneId(sessionId) || '%0'
+  requestContentAndWait(sessionId: string, blockId?: string, timeoutMs = 3000): Promise<void> {
+    const targetPane = blockId || this.getActivePaneId(sessionId) || '%0'
     return new Promise<void>((resolve) => {
       const key = `${sessionId}:${targetPane}`
       const before = this.terminalBuffers.get(key)
@@ -351,33 +352,33 @@ export class WsClient {
       // Poll briefly for buffer change after the viewport push arrives
       const interval = setInterval(check, 50)
       setTimeout(() => clearInterval(interval), timeoutMs)
-      this.send({ type: 'request-viewport', sessionId, paneId: targetPane, offset: 0 })
+      this.send({ type: 'request-viewport', sessionId, blockId: targetPane, offset: 0 })
     })
   }
 
-  requestContent(sessionId: string, paneId?: string): void {
-    const targetPane = paneId || this.getActivePaneId(sessionId) || '%0'
-    this.send({ type: 'request-viewport', sessionId, paneId: targetPane, offset: 0 })
+  requestContent(sessionId: string, blockId?: string): void {
+    const targetPane = blockId || this.getActivePaneId(sessionId) || '%0'
+    this.send({ type: 'request-viewport', sessionId, blockId: targetPane, offset: 0 })
   }
 
-  sendInput(sessionId: string, text: string, paneId?: string): void {
+  sendInput(sessionId: string, text: string, blockId?: string): void {
     const data = btoa(text)
-    // Use specified paneId, or find the first active pane from sessions data
-    const targetPane = paneId || this.getActivePaneId(sessionId) || '%0'
-    this.send({ type: 'input', sessionId, paneId: targetPane, data })
+    // Use specified blockId, or find the first active pane from sessions data
+    const targetPane = blockId || this.getActivePaneId(sessionId) || '%0'
+    this.send({ type: 'input', sessionId, blockId: targetPane, data })
   }
 
   private getActivePaneId(sessionId: string): string | null {
     // Find active pane from the last sessions-updated data
     const session = this.lastSessions?.find(s => s.id === sessionId)
-    if (!session?.panes) return null
-    const active = session.panes.find((p: { isActive?: boolean }) => p.isActive)
-    return active?.paneId || session.panes[0]?.paneId || null
+    if (!session?.blocks) return null
+    const active = session.blocks.find((p: { isActive?: boolean }) => p.isActive)
+    return active?.blockId || session.blocks[0]?.blockId || null
   }
 
   private send(msg: Record<string, unknown>): void {
     if (this.ws?.readyState === WebSocket.OPEN) {
-      this.ws.send(JSON.stringify(msg))
+      this.ws.send(JSON.stringify(withOldKeys(msg)))
     }
   }
 

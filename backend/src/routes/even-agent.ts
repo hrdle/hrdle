@@ -117,9 +117,9 @@ async function handle(c: import('hono').Context) {
   const result = dedupe(text, () =>
     singleFlight(() => askMain(text, {
       listSessions: buildSessionsList,
-      prompt: async (sessionId, paneId, prompt) => {
+      prompt: async (sessionId, blockId, prompt) => {
         try {
-          return await backend.prompt(sessionId, paneId, `${EVEN_AI_MARKER} ${prompt}`);
+          return await backend.prompt(sessionId, blockId, `${EVEN_AI_MARKER} ${prompt}`);
         } catch (error) {
           if (isAgentBlocked(error)) return 'blocked';
           throw error;

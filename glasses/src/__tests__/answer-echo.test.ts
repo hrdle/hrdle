@@ -23,7 +23,7 @@ function waiting(): GlassesRelayItem {
     kind: 'waiting',
     source: 'auto',
     sessionId: 's1',
-    paneId: '%0',
+    blockId: '%0',
     text: '好きな麺はどれですか？',
     choices: ['うどん', 'そば'],
     createdAt: 1,
@@ -84,7 +84,7 @@ describe('what a tap records', () => {
   }
 
   type Internals = {
-    enterChoice(options: string[], target: { sessionId: string; paneId?: string; itemId?: string }): void
+    enterChoice(options: string[], target: { sessionId: string; blockId?: string; itemId?: string }): void
     sendChoiceKey(data: string): void
     handle(action: 'tap'): Promise<void>
   }
@@ -94,7 +94,7 @@ describe('what a tap records', () => {
     const c = new GlassesController(platform())
     c.state.sessions = [{ id: 's1', name: 'ws', state: 'idle' }] as GlassesController['state']['sessions']
     inner(c).sendChoiceKey = () => {}
-    inner(c).enterChoice(['うどん', 'そば'], { sessionId: 's1', paneId: '%0', itemId: 'q1' })
+    inner(c).enterChoice(['うどん', 'そば'], { sessionId: 's1', blockId: '%0', itemId: 'q1' })
     c.state.choiceIndex = 1
     await inner(c).handle('tap')
     expect(c.state.answered?.text).toBe('そば')
@@ -106,7 +106,7 @@ describe('what a tap records', () => {
     c.state.sessions = [{ id: 's1', name: 'ws', state: 'idle' }] as GlassesController['state']['sessions']
     inner(c).sendChoiceKey = () => {}
     inner(c).enterChoice(['[✔] うどん', '[ ] そば', '[✔] らーめん'], {
-      sessionId: 's1', paneId: '%0', itemId: 'q1',
+      sessionId: 's1', blockId: '%0', itemId: 'q1',
     })
     c.state.choiceIndex = 3 // the send row
     await inner(c).handle('tap')

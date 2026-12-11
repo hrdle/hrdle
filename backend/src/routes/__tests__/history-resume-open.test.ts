@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { findWorkspaceRunningConversation } from '../session-history';
+import { findWorkspaceRunningConversation } from '../conversations';
 
 describe('findWorkspaceRunningConversation', () => {
   const sessions = [
     { id: 'w1', agentSessionId: 'aaa' },
-    { id: 'w2', panes: [{ agentSessionId: 'bbb' }, { agentSessionId: 'ccc' }] },
+    { id: 'w2', blocks: [{ agentSessionId: 'bbb' }, { agentSessionId: 'ccc' }] },
     { id: 'w3' },
   ];
 

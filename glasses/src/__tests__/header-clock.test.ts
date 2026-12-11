@@ -18,7 +18,7 @@ const TIME = /\d{2}:\d{2}/
 function conversationWith(name: string): string {
   const state = {
     mode: 'conversation',
-    sessions: [{ id: 'w1', name, panes: [], indicatorState: 'idle' }],
+    sessions: [{ id: 'w1', name, blocks: [], indicatorState: 'idle' }],
     sessionIndex: 0,
     conversation: [{ role: 'assistant', text: 'hello' }],
     conversationOffset: 0,

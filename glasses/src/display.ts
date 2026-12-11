@@ -645,7 +645,7 @@ function padBadge(badge: string): string {
  * which is exactly when the summary is the only thing there is to go on.
  */
 function workspaceLabel(s: Session, frame: string): string {
-  const panes = s.panes ?? []
+  const panes = s.blocks ?? []
   if (s.indicatorState === 'waiting_input') return WAITING_BADGE
   if (panes.some((p) => p.indicatorState === 'waiting_input')) return WAITING_BADGE
   if (s.indicatorState === 'processing') return padBadge(frame)
@@ -815,7 +815,7 @@ export function otherSessionInfoCount(state: AppState): number {
 export interface ListRow {
   sessionIndex: number
   /** Absent on the workspace's own row. */
-  paneId?: string
+  blockId?: string
   /**
    * A fold, not a target.
    *
@@ -861,14 +861,14 @@ export function listRows(sessions: Session[], withNotifications = false, expande
   // `notifications` before touching it.
   if (withNotifications) rows.push({ sessionIndex: -1, notifications: true })
   sessions.forEach((s, sessionIndex) => {
-    const panes = s.panes ?? []
+    const panes = s.blocks ?? []
     if (panes.length < 2) {
       rows.push({ sessionIndex })
       return
     }
     rows.push({ sessionIndex, header: true })
     if (!expanded.has(s.id)) return
-    for (const p of panes) rows.push({ sessionIndex, paneId: p.paneId })
+    for (const p of panes) rows.push({ sessionIndex, blockId: p.blockId })
   })
   return rows
 }
@@ -889,7 +889,7 @@ export function expandedSet(state: AppState): Set<string> {
 
 /** Whether the list shows the workspace's panes, when it has several. */
 function isFolded(s: Session, expanded: ReadonlySet<string>): boolean {
-  return (s.panes?.length ?? 0) >= 2 && !expanded.has(s.id)
+  return (s.blocks?.length ?? 0) >= 2 && !expanded.has(s.id)
 }
 
 // ─── Machines ───
@@ -928,7 +928,7 @@ export function machineGroups(state: AppState): MachineGroup[] {
       groups.push(g)
     }
     g.count++
-    const panes = s.panes ?? []
+    const panes = s.blocks ?? []
     if (relayIds.has(s.id) || s.indicatorState === 'waiting_input' || panes.some((p) => p.indicatorState === 'waiting_input')) g.waiting++
     if (s.indicatorState === 'processing' || panes.some((p) => p.indicatorState === 'processing')) g.working = true
   })
@@ -1017,7 +1017,7 @@ export function rowCursor(state: AppState): number {
   if (state.listOnNotifications && withNotifications) return 0
   // No pane chosen and the workspace has several: that is its heading.
   const found = rows.findIndex(
-    (r) => !r.notifications && r.sessionIndex === state.sessionIndex && r.paneId === state.selectedPaneId,
+    (r) => !r.notifications && r.sessionIndex === state.sessionIndex && r.blockId === state.selectedPaneId,
   )
   if (found >= 0) return found
   // The pane went away underneath the cursor. The workspace's own row is what
@@ -1055,14 +1055,14 @@ function paneStatusLabel(p: Pane, frame: string): string {
  * tab's default label is its number, which names nothing, so it is passed
  * over. The id stays as the last resort, because an empty row points at nothing.
  */
-function paneName(p: Pane | undefined, paneId: string, s?: Session): string {
+function paneName(p: Pane | undefined, blockId: string, s?: Session): string {
   const label = p?.label?.trim()
   if (label) return label
-  const tab = p?.tabId ? s?.tabs?.find((t) => t.id === p.tabId) : undefined
+  const tab = p?.windowId ? s?.windows?.find((t) => t.id === p.windowId) : undefined
   const tabName = tab?.label.trim()
-  if (!tabName || /^\d+$/.test(tabName)) return paneId
-  const shared = (s?.panes ?? []).filter((x) => x.tabId === p?.tabId).length > 1
-  return shared ? `${tabName} ${paneId}` : tabName
+  if (!tabName || /^\d+$/.test(tabName)) return blockId
+  const shared = (s?.blocks ?? []).filter((x) => x.windowId === p?.windowId).length > 1
+  return shared ? `${tabName} ${blockId}` : tabName
 }
 
 /**
@@ -1270,7 +1270,7 @@ function sessionListBody(state: AppState): string {
     const s = sessions[row.sessionIndex]
     // Pad the badge so every name starts in the same column: a list where
     // `>[!] name` and `  name` begin three columns apart is hard to scan.
-    if (row.header || !row.paneId) {
+    if (row.header || !row.blockId) {
       // A relay item is a question already asked and still unanswered, which
       // outlives the indicator that raised it; that one keeps its mark.
       // The relay knows about questions herdr has not called `blocked` - an
@@ -1280,16 +1280,16 @@ function sessionListBody(state: AppState): string {
       // Shut, a heading says how many panes it hides: every workspace is
       // bracketed, so without this a two-pane workspace shut looks exactly
       // like a one-pane workspace, and a tap on each does a different thing.
-      const hidden = isFolded(s, expanded) ? ` ${FOLD_MARK}${s.panes?.length}` : ''
+      const hidden = isFolded(s, expanded) ? ` ${FOLD_MARK}${s.blocks?.length}` : ''
       const name = `${here}${label} ${WS_OPEN}${listName(s)}${WS_CLOSE}${hidden}`
       // A heading's panes carry their own mark on the rows underneath it, and
       // one bar covering three agents would be a level describing none of them.
       return row.header ? name : withCtx(name, ctxMark(s.metrics))
     }
-    const panes = s.panes ?? []
-    const p = panes.find((x) => x.paneId === row.paneId)
+    const panes = s.blocks ?? []
+    const p = panes.find((x) => x.blockId === row.blockId)
     const dir = p ? paneDetail(p, panes) : ''
-    const name = `${here}${p ? paneStatusLabel(p, frame) : BADGE_BLANK}${PANE_INDENT}${paneName(p, row.paneId, s)}`
+    const name = `${here}${p ? paneStatusLabel(p, frame) : BADGE_BLANK}${PANE_INDENT}${paneName(p, row.blockId, s)}`
     return withCtx(`${name}${dir ? ` ${dir}` : ''}`, ctxMark(p?.metrics))
   })
 
@@ -1370,7 +1370,7 @@ function kindOfAgent(agent: string | undefined): 'summary' | 'last-message' {
 function conversationNoticeText(state: AppState, page = state.conversationPage): string {
   const session = state.sessions[state.sessionIndex]
   const pane = state.selectedPaneId
-    ? (session?.panes ?? []).find((p) => p.paneId === state.selectedPaneId)
+    ? (session?.blocks ?? []).find((p) => p.blockId === state.selectedPaneId)
     : undefined
   const banner = relayBannerLines(state)
   // Recap heads the latest view; deeper paging drops it for message space,
@@ -1533,7 +1533,7 @@ function conversationContent(state: AppState): {
   // Reading one pane of a workspace, its status is the one that applies — the
   // workspace's is a summary of panes the reader is not looking at.
   const pane = state.selectedPaneId
-    ? (session?.panes ?? []).find((p) => p.paneId === state.selectedPaneId)
+    ? (session?.blocks ?? []).find((p) => p.blockId === state.selectedPaneId)
     : undefined
   const waiting = pane
     ? pane.indicatorState === 'waiting_input' || (!!pane.waitingToolName && pane.waitingToolName !== 'UserInput')
@@ -1631,7 +1631,7 @@ function conversationContent(state: AppState): {
   return {
     noticeText,
     headerText: withClock(
-      `${session ? sName(session) : '---'}${pane ? ` ${paneName(pane, pane.paneId, session)}` : ''}`,
+      `${session ? sName(session) : '---'}${pane ? ` ${paneName(pane, pane.blockId, session)}` : ''}`,
       `${statusBadge}${noticeMark}${demoTail}`,
     ),
     bodyText,
@@ -1652,8 +1652,8 @@ function cursorMetrics(state: AppState, row: ListRow | undefined): RowMetrics | 
   if (!row || row.notifications) return undefined
   const s = state.sessions[row.sessionIndex]
   if (!s) return undefined
-  if (!row.paneId) return s.metrics
-  return (s.panes ?? []).find((p) => p.paneId === row.paneId)?.metrics
+  if (!row.blockId) return s.metrics
+  return (s.blocks ?? []).find((p) => p.blockId === row.blockId)?.metrics
 }
 
 /** Everything the list screen has to say, in the one bar it still has. */

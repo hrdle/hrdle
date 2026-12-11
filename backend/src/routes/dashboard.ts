@@ -3,19 +3,15 @@ import { StatsService } from '../services/stats-service';
 import { anthropicUsageService } from '../services/anthropic-usage';
 import { CodexUsageService } from '../services/codex-usage';
 import { GrokUsageService } from '../services/grok-usage';
-import { KimiUsageService } from '../services/kimi-usage';
-import { KimiConfigService } from '../services/kimi-config';
 import { OpenCodeUsageService } from '../services/opencode-usage';
 import { PiUsageService } from '../services/pi-usage';
 import { HermesUsageService } from '../services/hermes-usage';
-import { OpenRouterAccountService } from '../services/openrouter';
 import { sttUsageService } from '../services/stt-usage';
 import { UsageHistoryService } from '../services/usage-history';
 import { SystemMetricsService } from '../services/system-metrics';
-import { HerdrUpdateService } from '../services/herdr-update';
 import { hrdleUpdateService } from '../services/hrdle-update';
-import { getRexReadiness } from '../services/rex-readiness';
-import { getIntegrationIssues } from '../services/herdr-integrations';
+import { rexVersionService } from '../services/rex/rex-version';
+import { getIntegrationIssues } from '../services/agent-integrations';
 import { getConnectedClientCount } from './mux/connections';
 import { staleWhileRevalidate } from '../utils/stale-while-revalidate';
 import { VERSION } from '../cli';
@@ -24,19 +20,11 @@ import type { DashboardResponse } from '../../../shared/types';
 const statsService = new StatsService();
 const codexUsageService = new CodexUsageService();
 const grokUsageService = new GrokUsageService();
-const kimiConfigService = new KimiConfigService();
-const kimiUsageService = new KimiUsageService(undefined, kimiConfigService);
 const opencodeUsageService = new OpenCodeUsageService();
 const piUsageService = new PiUsageService();
 const hermesUsageService = new HermesUsageService();
-// Kimi is the only OpenRouter consumer here, so its config supplies the key.
-const openRouterAccountService = new OpenRouterAccountService(() =>
-  kimiConfigService.getOpenRouterApiKey(),
-);
 const usageHistoryService = new UsageHistoryService();
 const systemMetricsService = new SystemMetricsService();
-// Shared with the /api/herdr apply route so an apply invalidates this cache.
-export const herdrUpdateService = new HerdrUpdateService();
 
 async function getDiskUsage(): Promise<{ total: number; used: number; available: number; mountpoint: string } | null> {
   try {
@@ -87,17 +75,13 @@ export async function leg<T>(label: string, work: () => T | Promise<T>, fallback
 }
 
 export async function buildDashboard(): Promise<DashboardResponse> {
-  // The herdr skew check rides on this poll instead of its own timer;
-  // it is cached, so the extra spawn is far rarer than the request rate.
-  const [usageLimits, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, piUsage, hermesUsage, openRouterUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, herdrUpdate, hrdleUpdate, herdrIntegrations, rexReadiness] = await Promise.all([
+  const [usageLimits, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers, herdrToMigrate] = await Promise.all([
     leg('anthropic usage', () => anthropicUsageService.getUsageLimits(), null),
     leg('codex usage', () => codexUsageService.getUsageLimits(), null),
     leg('grok usage', () => grokUsageService.getUsageSummary(), null),
-    leg('kimi usage', () => kimiUsageService.getUsageSummary(), null),
     leg('opencode usage', () => opencodeUsageService.getUsageSummary(), null),
     leg('pi usage', () => piUsageService.getUsageSummary(), null),
     leg('hermes usage', () => hermesUsageService.getUsageSummary(), null),
-    leg('openrouter usage', () => openRouterAccountService.getUsage(), null),
     leg('stt usage', () => sttUsageService.getUsageSummary(), null),
     leg('daily activity', () => statsService.getDailyActivity(14), []),
     leg('model usage', () => statsService.getModelUsage(), []),
@@ -105,10 +89,16 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     leg('usage history', () => usageHistoryService.getHistory(), []),
     leg('system metrics', () => systemMetricsService.getMetrics(), undefined),
     leg('disk usage', () => getDiskUsage(), null),
-    leg('herdr update', () => herdrUpdateService.getStatus(), undefined),
     leg('hrdle update', () => hrdleUpdateService.getStatus(), undefined),
-    leg('herdr integrations', () => getIntegrationIssues(), undefined),
-    leg('rex readiness', () => getRexReadiness(), undefined),
+    leg('rex version', () => rexVersionService.getStatus(), undefined),
+    leg('integrations', () => getIntegrationIssues(), undefined),
+    // Migration: delete a month after 0.4.0 is released, with cleanup-herdr.ts.
+    leg('herdr leftovers', async () => (await import('../commands/cleanup-herdr')).herdrLeftovers(), undefined),
+    leg('herdr to migrate', async () => {
+      const left = await (await import('../commands/migrate-rex')).herdrWorkspacesNotOnRex();
+      if (left.length === 0) return undefined;
+      return { workspaces: left, stopCommand: (await import('../commands/herdr-paths')).herdrStopCommand() };
+    }, undefined),
   ]);
 
   // Record snapshot for history
@@ -126,11 +116,9 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     usageLimitsStatus: anthropicUsageService.getStatus(),
     codexUsageLimits,
     grokUsage,
-    kimiUsage,
     opencodeUsage,
     piUsage,
     hermesUsage,
-    openRouterUsage,
     sttUsage,
     usageHistory,
     dailyActivity,
@@ -140,10 +128,11 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     systemMetrics,
     diskUsage: diskUsage || undefined,
     connectedClients: getConnectedClientCount(),
-    herdrUpdate,
     hrdleUpdate,
-    herdrIntegrations,
-    rexReadiness,
+    rexVersion,
+    integrations,
+    herdrLeftovers,
+    herdrToMigrate,
     generatedAt: new Date().toISOString(),
   };
 }
@@ -178,9 +167,8 @@ export async function getDashboard(): Promise<DashboardResponse> {
  * Force the next `getDashboard` to rebuild and wait.
  *
  * For the one case where a user action changes the payload and then asks for it
- * back: applying a herdr update clears that service's own cache, but the
- * assembled payload here would still carry `restartNeeded: true` and put the
- * warning banner back on screen right after the button that dismissed it.
+ * back: installing the integrations would otherwise leave the dashboard
+ * showing the warning the button just resolved.
  */
 export function invalidateDashboardCache(): void {
   cache.invalidate();

@@ -15,16 +15,13 @@ const VERSION = pkg.version;
  * There is deliberately no dev branch here. One used to sit in front of this,
  * picking `devPort` when `--watch` appeared in argv — but bun does not pass
  * `--watch` to the script, so it was false in every run and the explicit
- * `-p` in the dev script was what actually chose the port. Restoring the
- * detection would do more than undo dead code: this default is also where
- * `hrdle send` and `hrdle peek` address the local server (`options.port`
- * below), and those want the installed service, not whatever a checkout
- * happens to be running. scripts/dev-backend.sh passes `-p` instead.
+ * `-p` in the dev script was what actually chose the port. The dev
+ * script passes `-p` instead.
  */
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'send' | 'peek' | 'glasses' | 'address' | 'stt-prompt';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'migrate-rex' | 'cleanup-herdr';
   port: number;
   host: string;
   password?: string;
@@ -33,16 +30,6 @@ interface CliOptions {
   debugSubcommand?: 'enable' | 'disable' | 'profile' | 'status';
   debugPort?: number;
   debugSeconds?: number;
-  sendTarget?: string;
-  sendText?: string;
-  sendStdin?: boolean;
-  sendNewline?: boolean;
-  sendSubmit?: boolean;
-  sendBase64?: boolean;
-  sendWait?: boolean;
-  sendWaitMs?: number;
-  sendLines?: number;
-  peekTarget?: string;
   glassesText?: string;
   glassesKind?: 'waiting' | 'info';
   /** `--choices`, for `glasses`. */
@@ -57,6 +44,9 @@ interface CliOptions {
   sttPromptClear?: boolean;
   sttGlossary?: boolean;
   sttPromptReplace?: boolean;
+  migrateApply?: boolean;
+  migrateFrom?: string;
+  migrateForce?: boolean;
 }
 
 function printHelp(): void {
@@ -73,6 +63,12 @@ ${t('cli.usage')}
   ${IDENTITY.binaryName} address             Print where this server can be reached: the short
                             address for the glasses app's Connect step, and the
                             URL for a browser
+  ${IDENTITY.binaryName} migrate-rex         Show how herdr's workspaces would be made on Rex
+                            (--apply to make them, after stopping herdr)
+  ${IDENTITY.binaryName} cleanup-herdr       Show what the herdr setup left on this machine
+                            (--apply to take it back; herdr itself is kept.
+                            Refused while herdr holds workspaces not on Rex
+                            yet, unless --force)
   ${IDENTITY.binaryName} notify              Send hook event (reads JSON from stdin)
   ${IDENTITY.binaryName} glasses <text>      Post a self-note to the G2 glasses relay channel
                             [--kind waiting|info] [--choices "a,b"] [--session <id>]
@@ -85,12 +81,6 @@ ${t('cli.usage')}
                             none of this product's words takes --no-glossary
                             and gets the whole budget for its own.
                             [--session <id>] [--replace] [--glossary|--no-glossary]
-  ${IDENTITY.binaryName} send <target> [text]  Send input to a pane on a peer or local server
-                              target: <peer>:<session>:<paneId>
-                              (peer can be 'local', a peer id, or a nickname)
-  ${IDENTITY.binaryName} peek <target>       Snapshot a pane's current viewport (last 20 rows
-                            by default) — useful for checking peer state
-                            without opening the peer UI.
   ${IDENTITY.binaryName} debug <sub>         Toggle Bun inspector mode on the running service
                             sub: enable | disable | profile | status
 
@@ -106,21 +96,6 @@ update options:
 debug options:
   --port <port>          Inspector port (default 9229)
   --seconds <n>          For 'profile' sub: enable for N seconds then auto-disable
-
-send options:
-  --stdin                Read payload from stdin instead of arg
-  --newline              Append \\r to payload (acts like pressing Enter once)
-  --submit               Wrap payload in bracketed paste markers + Enter for
-                         Claude Code / Codex TUI submit (works at any length)
-  --base64               Treat payload as base64 (binary-safe)
-  --wait                 After sending, snapshot the peer pane viewport and
-                         print it (with detected state: idle / processing /
-                         permission_prompt / ask_user_question / unknown).
-  --wait-ms <n>          Delay before snapshot when --wait is set (default 800)
-  --lines <n>            Trailing rows to include in viewport (default 20)
-
-peek options:
-  --lines <n>            Trailing rows to include in viewport (default 20)
 
 ${t('cli.examples')}
   ${t('cli.exampleStart')}
@@ -164,6 +139,26 @@ export function parseArgs(args: string[]): CliOptions {
         break;
       case 'address':
         options.command = 'address';
+        break;
+      case 'migrate-rex':
+        options.command = 'migrate-rex';
+        break;
+      case 'cleanup-herdr':
+        options.command = 'cleanup-herdr';
+        break;
+      case '--apply':
+        options.migrateApply = true;
+        break;
+      case '--force':
+        options.migrateForce = true;
+        break;
+      case '--from':
+        i++;
+        if (!args[i]) {
+          console.error('--from takes the path of a herdr session.json');
+          process.exit(1);
+        }
+        options.migrateFrom = args[i];
         break;
       case 'notify':
         options.command = 'notify';
@@ -223,60 +218,6 @@ export function parseArgs(args: string[]): CliOptions {
         break;
       case '--glossary':
         options.sttGlossary = true;
-        break;
-      case 'send': {
-        options.command = 'send';
-        const next = args[i + 1];
-        if (next && !next.startsWith('-')) {
-          options.sendTarget = next;
-          i++;
-          const maybeText = args[i + 1];
-          if (maybeText !== undefined && !maybeText.startsWith('-')) {
-            options.sendText = maybeText;
-            i++;
-          }
-        }
-        break;
-      }
-      case 'peek': {
-        options.command = 'peek';
-        const next = args[i + 1];
-        if (next && !next.startsWith('-')) {
-          options.peekTarget = next;
-          i++;
-        }
-        break;
-      }
-      case '--stdin':
-        options.sendStdin = true;
-        break;
-      case '--newline':
-        options.sendNewline = true;
-        break;
-      case '--submit':
-        options.sendSubmit = true;
-        break;
-      case '--base64':
-        options.sendBase64 = true;
-        break;
-      case '--wait':
-        options.sendWait = true;
-        break;
-      case '--wait-ms':
-        i++;
-        options.sendWaitMs = parseInt(args[i], 10);
-        if (Number.isNaN(options.sendWaitMs) || options.sendWaitMs < 0) {
-          console.error('--wait-ms must be a non-negative integer');
-          process.exit(1);
-        }
-        break;
-      case '--lines':
-        i++;
-        options.sendLines = parseInt(args[i], 10);
-        if (Number.isNaN(options.sendLines) || options.sendLines < 0) {
-          console.error('--lines must be a non-negative integer');
-          process.exit(1);
-        }
         break;
       case 'debug': {
         options.command = 'debug';
@@ -404,6 +345,18 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
       await runAddress(options.port);
       return 'exit';
 
+    case 'migrate-rex': {
+      const { runMigrateRex } = await import('./commands/migrate-rex');
+      await runMigrateRex({ apply: !!options.migrateApply, from: options.migrateFrom });
+      return 'exit';
+    }
+
+    case 'cleanup-herdr': {
+      const { runCleanupHerdr } = await import('./commands/cleanup-herdr');
+      await runCleanupHerdr({ apply: !!options.migrateApply, force: !!options.migrateForce });
+      return 'exit';
+    }
+
     case 'notify':
       await runNotify(options);
       return 'exit';
@@ -414,14 +367,6 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
 
     case 'stt-prompt':
       await runSttPromptCommand(options);
-      return 'exit';
-
-    case 'send':
-      await runSend(options);
-      return 'exit';
-
-    case 'peek':
-      await runPeek(options);
       return 'exit';
 
     case 'debug':
@@ -435,7 +380,7 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
 
 async function runSetup(options: CliOptions): Promise<void> {
   const { setupService } = await import('./commands/setup');
-  await setupService(options.port, options.password);
+  await setupService(options.port, options.password, !!options.portExplicit);
 }
 
 async function runUninstall(): Promise<void> {
@@ -482,53 +427,6 @@ async function runSttPromptCommand(options: CliOptions): Promise<void> {
     session: options.session,
     port: options.port,
   });
-}
-
-async function runSend(options: CliOptions): Promise<void> {
-  if (!options.sendTarget) {
-    console.error(
-      `target is required: ${IDENTITY.binaryName} send <peer>:<session>:<paneId> [text]`,
-    );
-    process.exit(1);
-  }
-  const { runSend: runSendImpl } = await import('./commands/send');
-  try {
-    await runSendImpl({
-      target: options.sendTarget,
-      text: options.sendText,
-      stdin: options.sendStdin ?? false,
-      newline: options.sendNewline ?? false,
-      submit: options.sendSubmit ?? false,
-      base64: options.sendBase64 ?? false,
-      localPort: options.port,
-      wait: options.sendWait ?? false,
-      waitMs: options.sendWaitMs ?? 800,
-      lines: options.sendLines ?? 20,
-    });
-  } catch (err) {
-    console.error(`${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
-  }
-}
-
-async function runPeek(options: CliOptions): Promise<void> {
-  if (!options.peekTarget) {
-    console.error(
-      `target is required: ${IDENTITY.binaryName} peek <peer>:<session>:<paneId>`,
-    );
-    process.exit(1);
-  }
-  const { runPeek: runPeekImpl } = await import('./commands/send');
-  try {
-    await runPeekImpl({
-      target: options.peekTarget,
-      lines: options.sendLines ?? 20,
-      localPort: options.port,
-    });
-  } catch (err) {
-    console.error(`${err instanceof Error ? err.message : String(err)}`);
-    process.exit(1);
-  }
 }
 
 async function runStatus(): Promise<void> {

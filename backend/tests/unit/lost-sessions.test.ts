@@ -7,7 +7,7 @@ describe('liveSessionMatcher', () => {
       id: 'w5Q',
       currentPath: '/repo',
       agentSessionId: 'aaaa',
-      panes: [{ agentSessionId: 'aaaa' }, { agentSessionId: 'bbbb' }],
+      blocks: [{ agentSessionId: 'aaaa' }, { agentSessionId: 'bbbb' }],
     },
   ];
   const stillHere = liveSessionMatcher(live);

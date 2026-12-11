@@ -105,6 +105,17 @@ export async function setSessionTheme(sessionId: string, theme: SessionTheme | n
   });
 }
 
+/** Give a session's theme and vocabulary to another id. Used only by `migrate-rex`. */
+export async function copySessionMetadata(fromId: string, toId: string): Promise<void> {
+  await withMetadataLock(async () => {
+    const data = await load();
+    const meta = data.sessions[fromId];
+    if (!meta) return;
+    data.sessions[toId] = { ...meta };
+    await save(data);
+  });
+}
+
 // Last known sessions: separate file to avoid race conditions with metadata writes
 export async function getLastKnownSessions(): Promise<LastKnownSession[]> {
   const filePath = await getLastKnownFilePath();

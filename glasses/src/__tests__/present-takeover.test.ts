@@ -44,7 +44,7 @@ function item(over: Partial<GlassesRelayItem> = {}): GlassesRelayItem {
     kind: 'waiting',
     source: 'auto',
     sessionId: 's1',
-    paneId: '%0',
+    blockId: '%0',
     text: 'Which migration?',
     present: 'takeover',
     createdAt: 1,

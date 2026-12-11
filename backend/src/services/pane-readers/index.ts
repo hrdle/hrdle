@@ -7,7 +7,7 @@
  * on 2026-08-12 a wearer was offered `71` / `const INFO_TTL_MS = 5 * 60_000;`
  * off a `grep`, and four options out of a sentence Claude had written in prose.
  *
- * The agent running in the pane is known (`PaneInfo.agent`), and each one draws
+ * The agent running in the pane is known (`BlockInfo.agent`), and each one draws
  * its question inside furniture of its own. So the reading is dispatched on it,
  * and **an agent with no reader gets no options** rather than the general rule.
  * That default is the point of the change: a guess offered to someone wearing
@@ -26,7 +26,6 @@ import { readPiSelect } from './pi';
 import type { PickerOption } from './shared';
 import { readGrokPicker } from './grok';
 import { readHermesClarify } from './hermes';
-import { readKimiPrompt } from './kimi';
 
 export type { PickerOption } from './shared';
 
@@ -53,8 +52,8 @@ export interface PaneQuestion {
   /**
    * How the pane takes an answer, when it is not by the option's own number.
    *
-   * `arrow` is a list with no keys of its own - kimi's trust prompt, OpenCode's
-   * permission row - answered by walking the pane's own cursor to the row and
+   * `arrow` is a list with no keys of its own - OpenCode's permission row -
+   * answered by walking the pane's own cursor to the row and
    * pressing Enter. The walk needs a starting point, which is `choiceSelected`,
    * and an item carrying one without the other cannot be answered at all.
    */
@@ -95,17 +94,12 @@ export interface PaneQuestion {
  * needs the escape sequences this path has already had stripped. What they do
  * not get is a guess made from the shape of their output.
  *
- * kimi has both a reader and a record. The record (`agent-question.ts`) carries
- * its `AskUserQuestion`; the reader carries the two prompts the record knows
- * nothing about, its approval and its trust screens.
- *
  * hermes has a reader and no record: its clarify panel is drawn by its own CLI
  * and the open question reaches no transcript until it is answered, so the
  * screen is the only source.
  */
 const READERS: Partial<Record<AgentProvider, (read: PaneRead) => PaneQuestion | undefined>> = {
   claude: (r) => readClaudePicker(r.lines),
-  kimi: (r) => readKimiPrompt(r.lines),
   grok: (r) => readGrokPicker(r.lines),
   opencode: readOpenCodePicker,
   pi: (r) => readPiSelect(r.lines),

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { clientOwnsSessionSize } from '../herdr-control';
+import { clientOwnsSessionSize } from '../control-session';
 
 /**
  * Active-client sizing: the device being interacted with owns the shared

@@ -122,19 +122,19 @@
   <script type="application/json" id="arch-data">{
   "name": "Hrdle",
   "version": "0.3.295",
-  "generated": "2026-12-10",
-  "summary": "Web-based terminal session manager for coding agents (Claude Code, Codex, Grok, Kimi, OpenCode). Runs them in herdr workspaces and provides a web UI for remote access from tablets and phones, plus a companion app for the EVEN G2 glasses",
+  "generated": "2026-12-11",
+  "summary": "Web-based terminal session manager for coding agents (Claude Code, Codex, Grok, OpenCode, pi, Hermes). Runs them in sessions on a Rex server and provides a web UI for remote access from tablets and phones, plus a companion app for the EVEN G2 glasses",
   "stack": {
     "backend": "Bun runtime + Hono",
     "frontend": "React 19 + Vite + Tailwind v4 + xterm.js",
     "shared": "Zod v4 schemas in shared/types.ts",
-    "transport": "Multiplexed WebSocket /ws/mux + the herdr socket API (NDJSON RPC) + per-pane control streams. The terminal is drawn server-side: PaneViewport frames composed from pane.read (herdr holds the history, up to 1000 lines)",
+    "transport": "Multiplexed WebSocket /ws/mux + Rex's control API (rex.control.v1) and a data connection per block (rex.data.terminal.v1), over the Rex server's Unix socket. The terminal is drawn server-side: PaneViewport frames composed from each block's format read (Rex holds the history)",
     "glasses": "EvenHub SDK app (glasses/, built to out.ehpk) plus a browser simulator served at /glasses"
   },
   "workspaces": [
     {
       "name": "backend",
-      "desc": "Hono API server (Bun). Drives herdr, serves history and peers, and provides the CLI"
+      "desc": "Hono API server (Bun). Drives Rex, serves history and peers, and provides the CLI"
     },
     {
       "name": "frontend",
@@ -153,15 +153,15 @@
     " Clients",
     "   |- Browser (React SPA) ------ tablet / mobile / desktop",
     "   |- G2 Glasses (EvenHub) ----- REST + /ws/mux (relay, screen mirror, STT)",
-    "   |- Web Push ---------------- OS notification with no tab awake",
-    "   '- hrdle send / peek -------- CLI (REST)",
+    "   '- Web Push ---------------- OS notification with no tab awake",
     "            |",
     "            |  HTTPS / WSS (Tailscale certs)",
     "            v",
-    "   +------------------+  NDJSON/ctrl  +-------+  PTY   +----------------------------+",
-    "   | Hono API server  | <-----------> | herdr | <----> | Claude / Codex / Grok /    |",
-    "   |   (Bun, :5924)   |  control mode +-------+        | Kimi / OpenCode  (panes)   |",
-    "   +--------+---------+                                +----------------------------+",
+    "   +------------------+  control/data  +-----+  PTY   +----------------------------+",
+    "   | Hono API server  | <------------> | Rex | <----> | Claude / Codex / Grok /    |",
+    "   |   (Bun, :5924)   |  Unix socket   +-----+        | OpenCode / pi / Hermes     |",
+    "   +--------+---------+                                |                  (blocks)  |",
+    "            |                                          +----------------------------+",
     "            |",
     "            |  /api/peers (JWT proxy login, SSRF guard)",
     "            v",
@@ -172,64 +172,9 @@
   "backend": {
     "services": [
       {
-        "name": "HerdrClient",
-        "file": "backend/src/services/herdr-client.ts",
-        "summary": "Low-level client for the herdr socket API. NDJSON RPC (one connection per request; only events.subscribe is held open), a UTF-8-safe line reader built on a streaming TextDecoder, pane id conversion (%N <-> wK:pN), and PaneController (a resident control stream: raw input as base64, terminal.resize, terminal.frame)",
-        "deps": []
-      },
-      {
-        "name": "HerdrControlSession",
-        "file": "backend/src/services/herdr-control.ts",
-        "summary": "One instance per session (= one herdr workspace). Owns the split tree, tracks focus, spawns lazy controllers (WS subscribe or first input only; read-only REST stays pure RPC), tracks the cursor and alt-screen state by scanning frames, and gives a client a 30s grace period. Renders a single tab: a herdr workspace is workspace > tab > pane, so it filters to the active tab, follows tab.* events and never merges tabs into one flat chain; selectTab / createTab / closeTab drive the tab set. captureViewportHerdr composes the viewport (the visible slice, then recent, capped at herdr's 1000-line read limit). A pane with no runtime yet returns no scroll, which is a normal transient state right after a restore rather than a reason to refuse: it falls back to the client's rows and continues the subscribe, because refusing deadlocks against herdr's resume (which waits for a client size) and the session never opens",
-        "deps": [
-          "HerdrClient",
-          "HerdrLayout",
-          "PaneSizing"
-        ]
-      },
-      {
-        "name": "HerdrAgentStatusWatcher",
-        "file": "backend/src/services/herdr-agent-status.ts",
-        "summary": "Subscribes to herdr's pane.agent_status_changed (a per-pane subscription that requires pane_id) and to pane lifecycle events, pushing the session list the moment an agent's state changes. The values come from pane.list, so a dropped event costs latency rather than correctness (#390)",
-        "deps": [
-          "HerdrClient"
-        ]
-      },
-      {
-        "name": "HerdrLayout",
-        "file": "backend/src/services/herdr-layout.ts",
-        "summary": "The split tree this app owns (herdr's grid cannot be resized headlessly). Split, close, zoom, ratio adjustment and absolute sizing, rendered to tmux-convention TmuxLayoutNode rectangles",
-        "deps": []
-      },
-      {
-        "name": "HerdrService",
-        "file": "backend/src/services/herdr.ts",
-        "summary": "Maps session-level operations onto herdr workspaces: listing (agent detection from pane.process_info, native session ids from agent.list, agent_status idle/working/blocked/done), create and kill, previews, and moveSession. A session's id is herdr's workspace_id (w5Q), not its label - a label is text a person edits and the naming convention rewrites twice per task, so addressing by it moves a session's address mid-conversation. A label is still accepted, but an ambiguous one resolves to nothing rather than to whichever workspace sorts first. herdr's workspace order is the display order, so a reorder is a workspace.move and nothing is stored on this side",
-        "deps": [
-          "HerdrClient"
-        ]
-      },
-      {
-        "name": "SessionIdMigration",
-        "file": "backend/src/services/session-id-migration.ts",
-        "summary": "Moves settings written against a workspace *name* onto its workspace id, once at startup. Deliberately conservative: a key moves only when exactly one live workspace carries that name and the destination has no settings of its own, because a wrong guess paints a session in a colour chosen for a different one",
-        "deps": [
-          "HerdrClient",
-          "SessionMetadataService"
-        ]
-      },
-      {
-        "name": "HerdrUpdateService",
-        "file": "backend/src/services/herdr-update.ts",
-        "summary": "Detects version skew between the herdr binary and the running server (herdr update swaps the binary and leaves the server on the old build). Reads herdr status --json with a 30s cache and warns on the dashboard. Applying it (update plus a supervised restart) happens only through POST /api/herdr/apply-update as a user action, never from the auto-update path. Output it cannot interpret degrades to no warning (#393)",
-        "deps": [
-          "HerdrClient"
-        ]
-      },
-      {
         "name": "PaneState",
         "file": "backend/src/services/pane-state.ts",
-        "summary": "The stripAnsi / detectPaneState heuristics (pane state for `send --wait` and `peek`)",
+        "summary": "The stripAnsi / detectPaneState heuristics over a captured screen",
         "deps": []
       },
       {
@@ -241,22 +186,21 @@
       {
         "name": "PaneReaders",
         "file": "backend/src/services/pane-readers/",
-        "summary": "What a pane is asking, read the way that pane's agent draws it. Dispatched on PaneInfo.agent, and an agent with no reader gets no options rather than a general rule - a guess offered to someone wearing the glasses is answered, while an omission is only read. One shape-matching reader for all of them offered a grep hit and a line of prose as answers. The blast radius is per agent: a TUI that changes breaks its own reader and no one else's. Beside the readers: screen-shape.ts, the read by shape alone that the glasses relay uses where no reader applies (an agent without one, a permission prompt), and picker-keys.ts, the keys each row of a read picker answers to, shared by the relay and the question API",
+        "summary": "What a pane is asking, read the way that pane's agent draws it. Dispatched on BlockInfo.agent, and an agent with no reader gets no options rather than a general rule - a guess offered to someone wearing the glasses is answered, while an omission is only read. One shape-matching reader for all of them offered a grep hit and a line of prose as answers. The blast radius is per agent: a TUI that changes breaks its own reader and no one else's. Beside the readers: screen-shape.ts, the read by shape alone that the glasses relay uses where no reader applies (an agent without one, a permission prompt), and picker-keys.ts, the keys each row of a read picker answers to, shared by the relay and the question API",
         "deps": []
       },
       {
         "name": "AgentQuestion",
         "file": "backend/src/services/agent-question.ts",
-        "summary": "The question an agent is waiting on, read from the agent's own record rather than from the screen it drew: Claude's transcript carries the AskUserQuestion call with its options and descriptions, kimi writes its own down. Scraping pixels for \"the row painted differently\" offered a wearer a line of source code as the answer to a question nobody asked",
+        "summary": "The question an agent is waiting on, read from the agent's own record rather than from the screen it drew: Claude's transcript carries the AskUserQuestion call with its options and descriptions. Scraping pixels for \"the row painted differently\" offered a wearer a line of source code as the answer to a question nobody asked",
         "deps": [
-          "ClaudeCodeService",
-          "KimiService"
+          "ClaudeCodeService"
         ]
       },
       {
         "name": "ClaudeCodeService",
         "file": "backend/src/services/claude-code.ts",
-        "summary": "Watches Claude Code session state through the .jsonl files under ~/.claude/projects. Layered caches (TTY 10s, session data 30s, path resolution 3s, each capped at 1000 entries). Parses the JSONL to detect a permission prompt, tool use and the waiting-for-input state. An active session is matched only by herdr's native agent session id",
+        "summary": "Watches Claude Code session state through the .jsonl files under ~/.claude/projects. Layered caches (TTY 10s, session data 30s, path resolution 3s, each capped at 1000 entries). Parses the JSONL to detect a permission prompt, tool use and the waiting-for-input state. An active session is matched only by the agent's own reported session id",
         "deps": []
       },
       {
@@ -268,7 +212,7 @@
       {
         "name": "SessionMetadataService",
         "file": "backend/src/services/session-metadata.ts",
-        "summary": "Persists a session's theme, its STT vocabulary and the last known sessions for recovery after a reboot. Deliberately not the session order or the title - both live in herdr (order = workspace order, title = workspace label), so nothing here can disagree with what herdr shows",
+        "summary": "Persists a session's theme, its STT vocabulary and the last known sessions for recovery after a reboot. Deliberately not the session order or the title - both live in Rex (order = session order, title = session label), so nothing here can disagree with what Rex shows",
         "deps": []
       },
       {
@@ -336,7 +280,7 @@
       {
         "name": "AgentProviders",
         "file": "backend/src/services/agent-providers.ts",
-        "summary": "The common AgentThreadService / AgentHistoryProvider interfaces for thread-based agents (Codex, Grok, Kimi, OpenCode). Claude stays on its own path (jsonl metadata + WebSocket stream); routes iterate provider maps instead of hardcoding an agent, so adding one is a single AGENT_PROVIDERS entry in shared/types.ts plus an implementation of each interface",
+        "summary": "The common AgentThreadService / AgentHistoryProvider interfaces for thread-based agents (Codex, Grok, OpenCode). Claude stays on its own path (jsonl metadata + WebSocket stream); routes iterate provider maps instead of hardcoding an agent, so adding one is a single AGENT_PROVIDERS entry in shared/types.ts plus an implementation of each interface",
         "deps": []
       },
       {
@@ -366,14 +310,6 @@
         "deps": []
       },
       {
-        "name": "CodexHookConfig",
-        "file": "backend/src/services/codex-hook-config.ts",
-        "summary": "Migrates a notify hook configured in Codex's config.toml into ~/.codex/hooks.json, because Codex warns when the same hook is configured in both. The command it writes is the resolved absolute path from NotifyCommand",
-        "deps": [
-          "NotifyCommand"
-        ]
-      },
-      {
         "name": "GrokService",
         "file": "backend/src/services/grok.ts",
         "summary": "Grok Build (xAI) integration. Scans ~/.grok/sessions/<URL-encoded cwd>/<uuid>/ - summary.json for metadata, prompt_history.jsonl for first prompts, updates.jsonl turn_completed records for token usage - and resolves the latest thread per working directory",
@@ -396,46 +332,9 @@
         ]
       },
       {
-        "name": "KimiService",
-        "file": "backend/src/services/kimi.ts",
-        "summary": "Kimi Code integration. Scans ~/.kimi-code/sessions/wd_<name>_<hash>/session_<uuid>/ - state.json for metadata, agents/main/wire.jsonl for the first prompt, usage.record token usage and the last text part used as the recap substitute on workspace cards - and resolves exact threads by native session id",
-        "deps": []
-      },
-      {
-        "name": "KimiHistoryService",
-        "file": "backend/src/services/kimi-history.ts",
-        "summary": "Kimi session history and conversation reader: parses wire.jsonl (turn.prompt, content.part text, tool.call, tool.result) into Claude-shaped conversation turns",
-        "deps": [
-          "KimiService"
-        ]
-      },
-      {
-        "name": "KimiUsageService",
-        "file": "backend/src/services/kimi-usage.ts",
-        "summary": "Aggregates Kimi token consumption (24h and 7d windows, per model) from usage.record records across every agent wire (agents/main plus sub-agents). Kimi exposes no rate-limit windows or plan data locally, so totals are all it can show. Prices each window and model in USD when the model resolves to OpenRouter; cost is omitted, never zeroed, for a model it cannot price",
-        "deps": [
-          "KimiService",
-          "KimiConfigService",
-          "OpenRouterPricingService / OpenRouterAccountService",
-          "KimiUsageStore"
-        ]
-      },
-      {
-        "name": "KimiUsageStore",
-        "file": "backend/src/services/kimi-usage-store.ts",
-        "summary": "Completed days of Kimi spend written down so the chart is not stuck at seven. The aggregation can only see as far back as wire.jsonl's rolling cutoff, but a finished local day never changes, so it is computed once inside the aggregation that was going to run anyway and never recomputed. A day is priced at the list price in force when it was rolled up, which is closer to what was billed than re-pricing history at today's rates",
-        "deps": []
-      },
-      {
-        "name": "KimiConfigService",
-        "file": "backend/src/services/kimi-config.ts",
-        "summary": "Parses ~/.kimi-code/config.toml (via Bun.TOML) to map a usage.record model alias (k3) to its provider-side id (moonshotai/kimi-k3) and to supply the OpenRouter API key. Only OpenRouter-backed aliases are priceable",
-        "deps": []
-      },
-      {
         "name": "OpenCodeService",
         "file": "backend/src/services/opencode.ts",
-        "summary": "OpenCode (sst/opencode) integration, and the only provider that reads a database instead of files: 1.18 keeps sessions, messages and parts as rows in ~/.local/share/opencode/opencode.db (WAL), opened readonly per query. Two traps in that store: the project table's `global` row is a catch-all whose worktree mutates as other directories are visited, so session.directory is the only stable cwd; and session_input.prompt is never written at all in 1.18.13, so the first user text part is used instead. Subagent sessions carry a parent_id and are excluded - they are turns of their parent",
+        "summary": "OpenCode (sst/opencode) integration, and the only provider that reads a database instead of files: OpenCode 2 keeps sessions, messages and parts as rows (session_v2 / session_message / session_part) in ~/.local/share/opencode/opencode.db (WAL), opened readonly per query; 1.x is not supported. The project table's `global` row is a catch-all whose worktree mutates as other directories are visited, so session.directory is the only stable cwd. Subagent sessions carry a parent_id and are excluded - they are turns of their parent",
         "deps": []
       },
       {
@@ -449,24 +348,10 @@
       {
         "name": "OpenCodeUsageService",
         "file": "backend/src/services/opencode-usage.ts",
-        "summary": "Aggregates OpenCode token consumption (24h and 7d windows, per model) from assistant message rows. Like Grok and Kimi it has no rate-limit windows to show, but unlike them the cost is not an estimate: OpenCode computes and stores a per-turn cost, so the figure is its own. Absent (never zeroed) when no turn in the window carried one; a genuine 0 is what free models report",
+        "summary": "Aggregates OpenCode token consumption (24h and 7d windows, per model) from assistant message rows. Like Grok it has no rate-limit windows to show, but unlike it the cost is not an estimate: OpenCode computes and stores a per-turn cost, so the figure is its own. Absent (never zeroed) when no turn in the window carried one; a genuine 0 is what free models report",
         "deps": [
           "OpenCodeService"
         ]
-      },
-      {
-        "name": "OpenRouterPricingService / OpenRouterAccountService",
-        "file": "backend/src/services/openrouter.ts",
-        "summary": "Pay-as-you-go cost reporting. List prices from the public /api/v1/models (no auth, 24h cache) drive the estimated per-window costs, while /api/v1/key and /api/v1/credits (keyed, 60s cache, 5min failure backoff) report OpenRouter's billed daily, weekly and monthly spend and the credit balance. Estimates use rolling windows and OpenRouter's are calendar windows, so the two never match exactly",
-        "deps": [
-          "KimiConfigService"
-        ]
-      },
-      {
-        "name": "GroqSttUsageService",
-        "file": "backend/src/services/groq-stt-usage.ts",
-        "summary": "Groq speech-to-text consumption by the glasses, recorded rather than aggregated: Groq has no usage endpoint and reports remaining quota only in x-ratelimit-* headers on a transcription response, so a request not written down as it happened is unrecoverable. The route records on the way past (before the status is acted on - a 429 still spends quota - and without awaiting it). Requests (capped per day) and audio seconds (capped per hour, and what the API is priced on) are tracked separately because the two ceilings empty on different clocks. Cost is an estimate at the list price per hour of audio, never a billed figure",
-        "deps": []
       },
       {
         "name": "SttRequestResolver",
@@ -495,9 +380,9 @@
       {
         "name": "GlassesRelayService",
         "file": "backend/src/services/glasses-relay.ts",
-        "summary": "The \"tell the wearer only what they need to decide\" channel. Three jobs: a store (one waiting item per pane, one info item per session; waiting items live for a blocked epoch, info items carry a TTL), a tracker that turns per-pane herdr agent_status transitions into waiting items, and delivery of glasses-relay / -remove / -snapshot to subscribed mux connections. Assembly and sending happen only while a glasses client is subscribed - the presence gate - and status tracking rides on the sessions pipeline events, so it costs nothing extra",
+        "summary": "The \"tell the wearer only what they need to decide\" channel. Three jobs: a store (one waiting item per pane, one info item per session; waiting items live for a blocked epoch, info items carry a TTL), a tracker that turns per-pane agent status transitions into waiting items, and delivery of glasses-relay / -remove / -snapshot to subscribed mux connections. Assembly and sending happen only while a glasses client is subscribed - the presence gate - and status tracking rides on the sessions pipeline events, so it costs nothing extra",
         "deps": [
-          "HerdrService",
+          "RexBackend",
           "PaneReaders",
           "AgentQuestion"
         ]
@@ -524,15 +409,9 @@
         ]
       },
       {
-        "name": "HookStatusService",
-        "file": "backend/src/services/hook-status.ts",
-        "summary": "Reports whether the hooks this app still needs are configured (Stop for the notification body, PostToolUse/AskUserQuestion for the question's tool name). The indicator's state transitions come from herdr, so PreToolUse and UserPromptSubmit are unnecessary (#390)",
-        "deps": []
-      },
-      {
         "name": "NotifyCommand",
         "file": "backend/src/services/notify-command.ts",
-        "summary": "Resolves the absolute path to write into a hook configuration. A hook runs in a non-interactive shell, so a PATH set from .zshrc is not read and the bare name fails with command not found",
+        "summary": "The command a hook would run, as an absolute path for an installed binary. Used now only to recognize the notify hooks this app wrote, so they can be taken out",
         "deps": []
       },
       {
@@ -544,7 +423,7 @@
       {
         "name": "HrdleUpdateService",
         "file": "backend/src/services/hrdle-update.ts",
-        "summary": "Whether a newer release of hrdle itself exists, surfaced on the dashboard beside herdr's. The self-updater always knew, but only in a terminal nobody has open. 6h TTL with a failure backoff, because unauthenticated GitHub allows 60 requests an hour for the whole host and a freely retrying failure would take `hrdle update` down with it. Reporting only - installing stays with `hrdle update`",
+        "summary": "Whether a newer release of hrdle itself exists, surfaced on the dashboard. The self-updater always knew, but only in a terminal nobody has open. 6h TTL with a failure backoff, because unauthenticated GitHub allows 60 requests an hour for the whole host and a freely retrying failure would take `hrdle update` down with it. Reporting only - installing stays with `hrdle update`",
         "deps": []
       },
       {
@@ -587,6 +466,85 @@
         "file": "backend/src/services/discovery.ts",
         "summary": "One plaintext endpoint, GET /whoami on port + 1, answering with the server's Tailscale FQDN, product name and version and nothing else, so a phone can be told `91.210.90` instead of a 43-character URL. Plaintext is the requirement, not a shortcut: the certificate is issued for the FQDN, so reaching the machine by IP fails TLS and fetch has no way past a certificate error. One unverified request buys the name; everything after it is ordinary verified HTTPS, and a tailnet caller's packets are inside WireGuard regardless. Only callers on a private or CGNAT address get an answer",
         "deps": []
+      },
+      {
+        "name": "RexClient",
+        "file": "backend/src/services/rex/rex-client.ts",
+        "summary": "The control connection to the Rex server: rex.control.v1 JSON over a WebSocket on the server's Unix socket ($REX_SOCKET, else $XDG_RUNTIME_DIR/rex/server.sock). One connection per process, reopened when it drops, bootstrapped with event_scope all so block events reach onEvent listeners",
+        "deps": []
+      },
+      {
+        "name": "RexBackend",
+        "file": "backend/src/services/backend/rex.ts",
+        "summary": "The TerminalBackend on Rex: a session is a Rex session, a tab a window, a pane a terminal block. Which agent runs in a pane, its state and its conversation id come from the agents' own reports (program status, OSC 7501; resume records, OSC 7577) and from the file Claude Code keeps per process. An agent is started by typing its command into the block's shell; a prompt is a bracketed paste then Enter, refused while the agent reports blocked. A session's id is Rex's session id, never its label. Reorder and rename write straight through to Rex, so nothing about order or title is stored on this side",
+        "deps": [
+          "RexClient"
+        ]
+      },
+      {
+        "name": "RexTransport",
+        "file": "backend/src/services/backend/rex-transport.ts",
+        "summary": "The control session's transport on Rex: one block's live output over a data connection (rex.data.terminal.v1), input and size over the control connection; structural events re-read the session. Types in transport-types.ts",
+        "deps": [
+          "RexClient"
+        ]
+      },
+      {
+        "name": "ControlSession",
+        "file": "backend/src/services/control-session.ts",
+        "summary": "One instance per session for the terminal WebSocket. Owns the split tree, tracks focus, opens a pane's stream lazily (WS subscribe or first input; read-only REST never does), tracks the cursor and alt-screen state from the output, and gives a client a 30s grace period. Renders a single tab and follows tab switches; selectTab / createTab / closeTab drive the tab set. captureViewport composes the viewport from the block's format read",
+        "deps": [
+          "RexTransport",
+          "PaneLayout",
+          "PaneSizing"
+        ]
+      },
+      {
+        "name": "PaneLayout",
+        "file": "backend/src/services/pane-layout.ts",
+        "summary": "The split tree this app owns, because each client's screen is a different size from the server's own window. Split, close, zoom, ratio adjustment and absolute sizing, rendered to tmux-convention TmuxLayoutNode rectangles shipped as cells. The phone's one-pane view is a zoom here, not Rex's",
+        "deps": []
+      },
+      {
+        "name": "AgentIntegrations",
+        "file": "backend/src/services/agent-integrations.ts",
+        "summary": "What makes each agent report which conversation a pane holds, where it does not do so itself (rex/rex-integrations.ts): a SessionStart hook for Codex and Grok that writes the resume command to the agent's terminal as OSC 7577, a TUI plugin for OpenCode, and trust rules in a marked block of ~/.config/rex/init.lua (Grok, Codex's --no-daemon and detect). Missing pieces are listed on the dashboard and installed by POST /api/integrations/install or hrdle setup",
+        "deps": [
+          "RexClient"
+        ]
+      },
+      {
+        "name": "RexTurnNotify",
+        "file": "backend/src/services/rex/rex-turn-notify.ts",
+        "summary": "Notifications from the agents' own status reports: a pane going to done is posted to /api/notify in-process as a Stop, one going to blocked as the AskUserQuestion that marks a question, with the agent's one-line summary. OpenCode's idle after working counts as done",
+        "deps": [
+          "RexBackend"
+        ]
+      },
+      {
+        "name": "NotifyHookCleanup",
+        "file": "backend/src/services/rex/notify-hook-cleanup.ts",
+        "summary": "Migration code, deleted one week after the Rex release: the installed binary takes its own notify hooks out of the Claude, Codex and Kimi configs on start (each file copied aside first), because a hook still posting a Stop would notify each turn twice",
+        "deps": [
+          "NotifyCommand"
+        ]
+      },
+      {
+        "name": "MigrateRex",
+        "file": "backend/src/commands/migrate-rex.ts",
+        "summary": "Migration code, deleted one week after the Rex release: makes each workspace in herdr's saved state again as a Rex session (label, order, tabs, splits, directories, each agent on its own conversation) and carries theme and speech vocabulary to the new id. --apply is refused while herdr runs",
+        "deps": [
+          "RexBackend",
+          "SessionMetadataService"
+        ]
+      },
+      {
+        "name": "CleanupHerdr",
+        "file": "backend/src/commands/cleanup-herdr.ts",
+        "summary": "Migration code, deleted one week after the Rex release: lists what the herdr setup left (agent integrations, the supervised server, Hermes's HERDR_* passthrough entries) and takes it back only with --apply, keeping herdr itself and its state. The dashboard lists the same steps with the command to copy",
+        "deps": [
+          "HermesPassthrough"
+        ]
       }
     ],
     "routes": [
@@ -594,7 +552,7 @@
         "method": "GET",
         "path": "/health",
         "group": "System",
-        "description": "Health check. Returns status and version. Unauthenticated (peer discovery uses it)",
+        "description": "Health check. Returns status and version. Unauthenticated (peer discovery uses it). Carries api: 2, the API generation the glasses choose their dialect by",
         "file": "backend/src/index.ts"
       },
       {
@@ -657,190 +615,197 @@
         "method": "GET",
         "path": "/api/sessions",
         "group": "Sessions",
-        "description": "Every session (with agent state and pane info). Also mounted at /api/workspaces, which is the name the UI uses",
+        "description": "Every session with agent state and its blocks (windows and activeWindowId when there is more than one window)",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "POST",
         "path": "/api/sessions",
         "group": "Sessions",
-        "description": "Creates a session. Accepts agent (claude/codex/grok/kimi/opencode), name, workingDir and initialPrompt",
+        "description": "Creates a session ({ name?, workingDir?, agent?, initialPrompt?, wait? })",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "GET",
         "path": "/api/sessions/:id",
         "group": "Sessions",
-        "description": "Session details",
+        "description": "One session",
+        "file": "backend/src/routes/sessions.ts"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/sessions/:id",
+        "group": "Sessions",
+        "description": "Changes it ({ title?, theme?, index? }): title renames its Rex label, index moves it in Rex's session order",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "DELETE",
         "path": "/api/sessions/:id",
         "group": "Sessions",
-        "description": "Closes a session (a herdr workspace). The last-known information is kept",
+        "description": "Closes a session",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "POST",
         "path": "/api/sessions/:id/resume",
         "group": "Sessions",
-        "description": "Resumes the agent inside a session (the provider's resumeCommand)",
-        "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/sessions/:id/theme",
-        "group": "Sessions",
-        "description": "Sets a session's color theme",
-        "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "PUT",
-        "path": "/api/sessions/:id/title",
-        "group": "Sessions",
-        "description": "Renames the session's herdr workspace. The label is the name and part of how a session is addressed, so the response carries the new id",
+        "description": "Resumes the agent's conversation in this session",
         "file": "backend/src/routes/sessions.ts"
       },
       {
         "method": "PUT",
         "path": "/api/sessions/:id/stt-prompt",
         "group": "Sessions",
-        "description": "Sets the words this session's speech is made of (leads its STT vocabulary bias)",
+        "description": "The words this session's speech is made of",
         "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/move",
-        "group": "Sessions",
-        "description": "Moves a session to { index } in the display order. Written straight through to herdr's workspace order - nothing about order is stored on this side",
-        "file": "backend/src/routes/sessions.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/focus",
-        "group": "Sessions",
-        "description": "Focuses a pane ({ paneId })",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/close",
-        "group": "Sessions",
-        "description": "Closes a pane. The last one is refused",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/split",
-        "group": "Sessions",
-        "description": "Splits a pane ({ paneId, direction: 'h'|'v' })",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/panes/input",
-        "group": "Sessions",
-        "description": "Sends input to a pane over REST (used by `send` and by peers). With wait=true it returns a viewport snapshot taken after the send",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/sessions/:id/panes/:paneId/viewport",
-        "group": "Sessions",
-        "description": "Captures a pane viewport over REST (used by `peek`). The lines query sets how many trailing rows to return",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/tabs/select",
-        "group": "Sessions",
-        "description": "Switches the workspace's active tab ({ tabId })",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/tabs/create",
-        "group": "Sessions",
-        "description": "Creates a tab and switches to it",
-        "file": "backend/src/routes/panes.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/sessions/:id/tabs/close",
-        "group": "Sessions",
-        "description": "Closes a tab and every pane in it ({ tabId })",
-        "file": "backend/src/routes/panes.ts"
       },
       {
         "method": "POST",
         "path": "/api/sessions/:id/prompt",
         "group": "Sessions",
-        "description": "Sends prompt text to the session's agent",
+        "description": "A prompt to the session's agent ({ text, images?, blockId? }): the block named, else the focused agent block; 409 with no agent",
         "file": "backend/src/routes/sessions.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history",
-        "group": "Session History",
-        "description": "Recent session history. The metadata query loads the metadata lazily",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "POST",
+        "path": "/api/sessions/:id/windows",
+        "group": "Sessions",
+        "description": "Creates a window and switches to it",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/projects",
-        "group": "Session History",
-        "description": "The project list (Claude Code, Codex, Grok, Kimi and OpenCode merged)",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "PATCH",
+        "path": "/api/sessions/:id/windows/:windowId",
+        "group": "Sessions",
+        "description": "Switches to it ({ active: true })",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/projects/:dirName",
-        "group": "Session History",
-        "description": "Sessions inside a project",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "DELETE",
+        "path": "/api/sessions/:id/windows/:windowId",
+        "group": "Sessions",
+        "description": "Closes a window and every block in it",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/search",
-        "group": "Session History",
-        "description": "Session search across every project (q, limit)",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "PATCH",
+        "path": "/api/sessions/:id/blocks/:blockId",
+        "group": "Sessions",
+        "description": "Focuses it ({ focused: true })",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/sessions/history/search/stream",
-        "group": "Session History",
-        "description": "Streams search results over SSE",
-        "file": "backend/src/routes/session-history.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/sessions/history/:sessionId/conversation",
-        "group": "Session History",
-        "description": "A session's conversation. The agent query picks the provider (codex / grok / kimi / opencode); projectDirName and last are also supported",
-        "file": "backend/src/routes/session-history.ts"
+        "method": "DELETE",
+        "path": "/api/sessions/:id/blocks/:blockId",
+        "group": "Sessions",
+        "description": "Closes it (409 for the last block)",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
         "method": "POST",
-        "path": "/api/sessions/history/metadata",
-        "group": "Session History",
-        "description": "Lazily loads metadata for the given sessionIds",
-        "file": "backend/src/routes/session-history.ts"
+        "path": "/api/sessions/:id/blocks/:blockId/split",
+        "group": "Sessions",
+        "description": "Splits it ({ direction: 'h'|'v' })",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
         "method": "POST",
-        "path": "/api/sessions/history/resume",
-        "group": "Session History",
-        "description": "Resumes a session from history (creates a new workspace, preferring the cwd recorded in the conversation log)",
-        "file": "backend/src/routes/session-history.ts"
+        "path": "/api/sessions/:id/blocks/:blockId/input",
+        "group": "Sessions",
+        "description": "Raw input bytes ({ data }) without a WebSocket subscription",
+        "file": "backend/src/routes/blocks.ts"
       },
       {
         "method": "GET",
-        "path": "/api/sessions/prompts/search",
-        "group": "Session History",
-        "description": "Searches the prompt history (q, limit)",
-        "file": "backend/src/routes/session-history.ts"
+        "path": "/api/sessions/:id/blocks/:blockId/viewport",
+        "group": "Sessions",
+        "description": "Captures its viewport",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/sessions/:id/blocks/:blockId/question",
+        "group": "Sessions",
+        "description": "The question the block waits on, structured; POST .../answer answers it",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sessions/:id/blocks/:blockId/prompt",
+        "group": "Sessions",
+        "description": "A prompt to that block's agent",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/sessions/:id/blocks/:blockId/keys",
+        "group": "Sessions",
+        "description": "Control keys from a closed set (esc, arrows, enter, x)",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/sessions/:id/blocks/:blockId/mode",
+        "group": "Sessions",
+        "description": "Claude Code's permission mode; PUT changes it",
+        "file": "backend/src/routes/blocks.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/conversations",
+        "group": "Conversations",
+        "description": "The most recent conversations across every project",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/conversations/search",
+        "group": "Conversations",
+        "description": "Searches them; /search/stream streams the matches (SSE)",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/conversations/:conversationId",
+        "group": "Conversations",
+        "description": "One conversation's messages (?agent, projectDirName, last); a peer's id is forwarded",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/conversations/metadata",
+        "group": "Conversations",
+        "description": "Metadata for { conversationIds }, loaded lazily",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/conversations/:conversationId/resume",
+        "group": "Conversations",
+        "description": "Resumes it in a new session, or names the session it is already open in",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects",
+        "group": "Conversations",
+        "description": "Projects with conversations, every agent's merged by directory",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/projects/:dirName/conversations",
+        "group": "Conversations",
+        "description": "One project's conversations",
+        "file": "backend/src/routes/conversations.ts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/prompts/search",
+        "group": "Conversations",
+        "description": "Searches prompt history",
+        "file": "backend/src/routes/conversations.ts"
       },
       {
         "method": "GET",
@@ -893,23 +858,23 @@
       },
       {
         "method": "GET",
-        "path": "/api/files/changes/:sessionWorkingDir",
+        "path": "/api/files/changes",
         "group": "Files",
-        "description": "Claude Code's file changes, from the JSONL",
+        "description": "Files a Claude conversation changed (?dir=&sessionId=)",
         "file": "backend/src/routes/files.ts"
       },
       {
         "method": "GET",
-        "path": "/api/files/git-changes/:workingDir",
+        "path": "/api/files/git-changes",
         "group": "Files",
-        "description": "Changed files from git status --porcelain (with branch information)",
+        "description": "Git-tracked changed files (?dir=), for a live session's directory only",
         "file": "backend/src/routes/files.ts"
       },
       {
         "method": "GET",
-        "path": "/api/files/git-diff/:workingDir",
+        "path": "/api/files/git-diff",
         "group": "Files",
-        "description": "Unified diff for one file (supports the staged query)",
+        "description": "Unified diff for one file (?dir=&path=&staged=)",
         "file": "backend/src/routes/files.ts"
       },
       {
@@ -984,100 +949,37 @@
       },
       {
         "method": "GET",
-        "path": "/api/peers/history/projects",
+        "path": "/api/peers/projects",
         "group": "Peers",
-        "description": "Merges and returns the project history of every peer",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/history/:peerId/projects/:dirName",
-        "group": "Peers",
-        "description": "Sessions inside one peer's project",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/history/:peerId/:sessionId/conversation",
-        "group": "Peers",
-        "description": "A session's conversation on one peer",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/peers/history/:peerId/resume",
-        "group": "Peers",
-        "description": "Resumes a session on one peer",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/:peerId/dashboard",
-        "group": "Peers",
-        "description": "Dashboard data for one peer (or self)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/peers/:peerId/files/browse",
-        "group": "Peers",
-        "description": "Browses a directory on a peer (proxied)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/peers/:peerId/files/mkdir",
-        "group": "Peers",
-        "description": "Creates a directory on a peer (proxied)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/peers/:peerId/upload/image",
-        "group": "Peers",
-        "description": "Forwards an image upload to a peer and returns its absolute path there",
+        "description": "Projects of every peer, merged; each carries the peer's id, nickname and color",
         "file": "backend/src/routes/peers.ts"
       },
       {
         "method": "ALL",
-        "path": "/api/peers/:peerId/files/*",
+        "path": "/api/peers/:peerId/*",
         "group": "Peers",
-        "description": "A general proxy for the Files API (list / read / raw / download / upload / language / changes / git-changes / git-diff / images passed through to a peer)",
+        "description": "/api/<path> on that peer with its token, Range and status passed through: sessions, conversations, projects, prompts, files, images, dashboard, agents, main. The local peer is answered by this server's own API",
         "file": "backend/src/routes/peers.ts"
       },
       {
         "method": "GET",
         "path": "/api/dashboard",
         "group": "Dashboard",
-        "description": "Dashboard data: Anthropic usage limits, Codex / Grok / Kimi / OpenCode consumption, Groq STT spend, OpenRouter billed spend, statistics, cost estimates, system metrics, usage history, connected clients, and the herdr / hrdle update status. Slow parts are cached, and a payload served past its freshness window comes back with stale set",
+        "description": "Dashboard data: Anthropic usage limits, Codex / Grok / OpenCode / pi / Hermes consumption, Groq STT spend, statistics, cost estimates, system metrics, usage history, connected clients, the hrdle update status, missing agent integrations and what the herdr setup left behind. Slow parts are cached, and a payload served past its freshness window comes back with stale set",
         "file": "backend/src/routes/dashboard.ts"
       },
       {
         "method": "POST",
-        "path": "/api/herdr/apply-update",
-        "group": "Dashboard",
-        "description": "Applies a pending herdr update (herdr update plus a supervised restart). User-initiated only - it restarts every pane PTY, so the auto-update timer never calls it",
-        "file": "backend/src/routes/herdr.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/upload/image",
+        "path": "/api/images",
         "group": "Upload",
-        "description": "Image upload (PNG/JPEG/GIF/WebP, max 10MB). Returns the local path",
+        "description": "Uploads a pasted image (multipart image)",
         "file": "backend/src/routes/upload.ts"
       },
       {
         "method": "POST",
         "path": "/api/notify",
         "group": "Notify",
-        "description": "Receives hook events from Claude Code, Codex, Grok and Kimi and broadcasts them over the WebSocket. Grok's camelCase stdin shape is normalized to Claude's. While the glasses are subscribed it also creates a relay info item, and hook-event then carries deliveredToGlasses so the browser does not notify twice. Unauthenticated (local hooks call it)",
-        "file": "backend/src/routes/notify.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/notify/hook-status",
-        "group": "Notify",
-        "description": "Checks whether the notify command is registered in the agents' hook configuration. Returns the list of missing events",
+        "description": "Receives hook events from Claude Code, Codex and Grok and broadcasts them over the WebSocket. Grok's camelCase stdin shape is normalized to Claude's. While the glasses are subscribed it also creates a relay info item, and hook-event then carries deliveredToGlasses so the browser does not notify twice. Unauthenticated (local hooks call it)",
         "file": "backend/src/routes/notify.ts"
       },
       {
@@ -1191,6 +1093,13 @@
         "group": "Logs",
         "description": "Clears the browser log",
         "file": "backend/src/routes/logs.ts"
+      },
+      {
+        "method": "POST",
+        "path": "/api/integrations/install",
+        "group": "Other",
+        "description": "Installs the missing agent integrations (the dashboard button, local server only)",
+        "file": "backend/src/routes/integrations.ts"
       }
     ]
   },
@@ -1215,8 +1124,7 @@
           "useMultiplexedTerminal",
           "usePeerConnection",
           "useWorkspaces",
-          "usePeers",
-          "useRemoteControlMode"
+          "usePeers"
         ],
         "parents": [
           "App"
@@ -1260,7 +1168,6 @@
         "summary": "The workspace list (Active / History / Dashboard tabs): pane operations, drag-to-reorder, pinch zoom and the History V1/V2 split. Starting work from a phone rather than only watching it is what this screen is for. Its rows, the create-session modal and the session menu live in components/workspace-list/",
         "hooks": [
           "useWorkspaces",
-          "useHistoryV2Flag",
           "useSessionHistory"
         ],
         "parents": [
@@ -1301,15 +1208,6 @@
         "hooks": [],
         "parents": [
           "DesktopLayout"
-        ]
-      },
-      {
-        "name": "SessionHistory",
-        "file": "frontend/src/components/SessionHistory.tsx",
-        "summary": "Session history V1 (grouped by project). The legacy implementation, kept until V2 settles",
-        "hooks": [],
-        "parents": [
-          "WorkspaceList"
         ]
       },
       {
@@ -1614,24 +1512,6 @@
         ]
       },
       {
-        "name": "GroqSttUsageCard",
-        "file": "frontend/src/components/dashboard/GroqSttUsageCard.tsx",
-        "summary": "Groq speech-to-text spend by the glasses: requests against the daily cap and audio seconds against the hourly one, shown separately because the two ceilings empty on different clocks",
-        "hooks": [],
-        "parents": [
-          "Dashboard"
-        ]
-      },
-      {
-        "name": "KimiDailyCostChart",
-        "file": "frontend/src/components/dashboard/KimiDailyCostChart.tsx",
-        "summary": "Daily Kimi spend priced in USD, drawn from the rolled-up completed days rather than the seven the aggregation can still see",
-        "hooks": [],
-        "parents": [
-          "Dashboard"
-        ]
-      },
-      {
         "name": "NetworkLatency",
         "file": "frontend/src/components/dashboard/NetworkLatency.tsx",
         "summary": "WebSocket and API latency",
@@ -1740,11 +1620,6 @@
         "summary": "The shared logic for resuming, navigating and showing a conversation from history (used by both the V1 and V2 views)"
       },
       {
-        "name": "useHistoryV2Flag",
-        "file": "frontend/src/hooks/useHistoryV2Flag.ts",
-        "summary": "History V2's feature flag. localStorage `hrdle-history-v2` (older prefixes still read) (on by default), watching the storage event"
-      },
-      {
         "name": "useDashboard",
         "file": "frontend/src/hooks/useDashboard.ts",
         "summary": "Polls /api/dashboard (every 60s) and returns the DashboardResponse"
@@ -1785,11 +1660,6 @@
         "summary": "Tracks the data-theme attribute the theme toggle stamps on <html>. SVG charts pick their grid and background colours in JS rather than CSS, so they need the theme as a value"
       },
       {
-        "name": "useRemoteControlMode",
-        "file": "frontend/src/hooks/useRemoteControlMode.ts",
-        "summary": "The opt-in, PC-only mode that lets a local herdr client own the terminal instead of this page. Off unless localStorage says exactly \"true\""
-      },
-      {
         "name": "useServiceWorkerUpdate",
         "file": "frontend/src/hooks/useServiceWorkerUpdate.ts",
         "summary": "Registers the service worker at module scope (before React mounts, so a worker already waiting from a previous visit is reported immediately) and re-checks sw.js every 30 minutes - a tablet left on one page for hours would otherwise miss a release until the next manual reload"
@@ -1827,7 +1697,7 @@
       {
         "name": "useThreadConversation",
         "file": "frontend/src/hooks/useThreadConversation.ts",
-        "summary": "The polling conversation loader for thread-based agents (codex / grok / kimi / opencode): transcript plus token usage, keyed by the agent's own thread id"
+        "summary": "The polling conversation loader for thread-based agents (codex / grok / opencode / pi / hermes): transcript plus token usage, keyed by the agent's own thread id"
       },
       {
         "name": "usePeers",
@@ -1863,7 +1733,7 @@
   },
   "websocket": {
     "endpoint": "/ws/mux",
-    "description": "One multiplexed WebSocket. The client subscribes per session, and the terminal is delivered as PaneViewport frames (offset-based, server-side scrollback). Besides answering request-viewport, a live subscriber (offset=0) also receives unsolicited pushes when a herdr frame arrives. The same socket carries the conversation stream, the glasses relay and the glasses screen mirror. Every client frame is validated with zod",
+    "description": "One multiplexed WebSocket. The client subscribes per session, and the terminal is delivered as PaneViewport frames (offset-based, server-side scrollback). Besides answering request-viewport, a live subscriber (offset=0) also receives unsolicited pushes when a pane's output arrives. The same socket carries the conversation stream, the glasses relay and the glasses screen mirror. Every client frame is validated with zod",
     "client_messages": {
       "mux_level": [
         "subscribe",
@@ -1881,18 +1751,18 @@
         "input",
         "resize",
         "split",
-        "close-pane",
-        "resize-pane",
-        "select-pane",
-        "adjust-pane",
-        "equalize-panes",
-        "zoom-pane",
+        "close-block",
+        "resize-block",
+        "select-block",
+        "adjust-block",
+        "equalize-blocks",
+        "zoom-block",
         "set-split-ratios",
         "pane-demands",
         "request-viewport",
-        "select-tab",
-        "create-tab",
-        "close-tab",
+        "select-window",
+        "create-window",
+        "close-window",
         "ping",
         "client-info"
       ]
@@ -1910,8 +1780,7 @@
         "glasses-relay-remove",
         "glasses-relay-snapshot",
         "glasses-superseded",
-        "glasses-screen",
-        "herdr-restart"
+        "glasses-screen"
       ],
       "per_session": [
         "layout",
@@ -1934,27 +1803,27 @@
   "types": [
     {
       "name": "SessionResponse",
-      "fields": "id (herdr's workspace_id), name, createdAt, lastAccessedAt, state, currentPath, agent, theme"
+      "fields": "id (Rex's session id), name, createdAt, lastAccessedAt, state, currentPath, agent, theme"
     },
     {
       "name": "ExtendedSessionResponse",
       "fields": "extends SessionResponse + indicatorState, ccSessionId, bridgeSessionId, agentSessionId, currentCommand, ccSummary, ccFirstPrompt, ccRecap, ccRecapAt, ccRecapKind, waitingToolName, panes, tabs, activeTabId, messageCount, gitBranch, durationMinutes, firstMessageId, metrics, peerId, peerNickname, peerColor"
     },
     {
-      "name": "PaneInfo",
-      "fields": "paneId, currentCommand, currentPath, agentName, agentColor, isActive, indicatorState, pid"
+      "name": "BlockInfo",
+      "fields": "blockId, currentCommand, currentPath, agentName, agentColor, isActive, indicatorState, pid"
     },
     {
-      "name": "TabInfo",
-      "fields": "A workspace's tabs. Carried on ExtendedSessionResponse only when there is more than one - a single-tab workspace renders no tab list, and `panes` reflects the active tab"
+      "name": "WindowInfo",
+      "fields": "A session's windows. Carried on ExtendedSessionResponse only when there is more than one - a single-window session renders no window list, and `blocks` reflects the active window"
     },
     {
       "name": "TmuxLayoutNode",
-      "fields": "type ('leaf' | 'horizontal' | 'vertical'), width, height, x, y, paneId?, children?"
+      "fields": "type ('leaf' | 'horizontal' | 'vertical'), width, height, x, y, blockId?, children?"
     },
     {
       "name": "PaneViewport",
-      "fields": "paneId, cols, rows, lines (exactly rows lines, ANSI-encoded), cursor (PaneCursor), modes (PaneModes), historySize, offset (0 = the live edge), atTail"
+      "fields": "blockId, cols, rows, lines (exactly rows lines, ANSI-encoded), cursor (PaneCursor), modes (PaneModes), historySize, offset (0 = the live edge), atTail"
     },
     {
       "name": "PaneCursor",
@@ -1970,7 +1839,7 @@
     },
     {
       "name": "ControlClientMessage",
-      "fields": "input | resize | split | close-pane | resize-pane | select-pane | adjust-pane | equalize-panes | zoom-pane | set-split-ratios | pane-demands | request-viewport | select-tab | create-tab | close-tab | ping | client-info"
+      "fields": "input | resize | split | close-block | resize-block | select-block | adjust-block | equalize-blocks | zoom-block | set-split-ratios | pane-demands | request-viewport | select-window | create-window | close-window | ping | client-info"
     },
     {
       "name": "ControlServerMessage",
@@ -1982,7 +1851,7 @@
     },
     {
       "name": "MuxServerMessage",
-      "fields": "subscribed | unsubscribed | sessions-updated | conversation-* | initial-conversation | glasses-relay | glasses-relay-remove | glasses-relay-snapshot | glasses-superseded | glasses-screen | herdr-restart | (ControlServerMessage + sessionId)"
+      "fields": "subscribed | unsubscribed | sessions-updated | conversation-* | initial-conversation | glasses-relay | glasses-relay-remove | glasses-relay-snapshot | glasses-superseded | glasses-screen | (ControlServerMessage + sessionId)"
     },
     {
       "name": "ClientFocus",
@@ -2026,23 +1895,19 @@
     },
     {
       "name": "DashboardResponse",
-      "fields": "usageLimits, usageLimitsStatus, codexUsageLimits, grokUsage, kimiUsage, opencodeUsage, openRouterUsage, groqSttUsage, usageHistory, dailyActivity, modelUsage, hourlyActivity, version, systemMetrics, diskUsage, connectedClients, herdrUpdate, hrdleUpdate, generatedAt, stale"
+      "fields": "usageLimits, usageLimitsStatus, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, groqSttUsage, usageHistory, dailyActivity, modelUsage, hourlyActivity, version, systemMetrics, diskUsage, connectedClients, hrdleUpdate, integrations, herdrLeftovers, generatedAt, stale"
     },
     {
-      "name": "HerdrUpdateStatus / HrdleUpdateStatus",
-      "fields": "Version skew reports for herdr (binary vs running server) and for hrdle itself. Reporting only; both are applied by an explicit user action"
+      "name": "HrdleUpdateStatus",
+      "fields": "Whether a newer release of hrdle itself exists, and whether it must be installed by hand. Reporting only; applied by an explicit user action"
     },
     {
-      "name": "GrokUsageSummary / KimiUsageSummary / OpenCodeUsageSummary",
-      "fields": "Per-agent 24h and 7d token windows. None of these three expose rate-limit windows locally, so totals are all they can show. Kimi is priced against OpenRouter list prices (an estimate); OpenCode carries its own per-turn cost (not an estimate)"
+      "name": "AgentUsageSummary (Grok / OpenCode / pi / Hermes)",
+      "fields": "Per-agent 24h and 7d token windows. None of these agents expose rate-limit windows locally, so totals are all they can show. OpenCode and pi carry their own per-turn cost, Hermes its reported or estimated one; Grok has none"
     },
     {
       "name": "GroqSttUsageSummary",
       "fields": "Requests (capped per day) and audio seconds (capped per hour) for glasses speech-to-text, recorded as they happen because Groq has no usage endpoint to read back"
-    },
-    {
-      "name": "OpenRouterAccountUsage",
-      "fields": "OpenRouter's own billed daily / weekly / monthly spend and credit balance (calendar windows, unlike the rolling estimates)"
     },
     {
       "name": "ConversationMessage",
@@ -2062,7 +1927,7 @@
     },
     {
       "name": "AgentProvider",
-      "fields": "'claude' | 'codex' | 'grok' | 'kimi' | 'opencode' (the AGENT_PROVIDERS registry defines the resume command, the process patterns and the rest; adding an agent is one entry plus the provider interfaces)"
+      "fields": "'claude' | 'codex' | 'grok' | 'opencode' | 'pi' | 'hermes' (the AGENT_PROVIDERS registry defines the resume command, the process patterns and the rest; adding an agent is one entry plus the provider interfaces)"
     },
     {
       "name": "SttModel",
@@ -2074,19 +1939,19 @@
       "name": "Terminal input",
       "steps": [
         "The browser (xterm onData / InputBar)",
-        "useMultiplexedTerminal.sendInput → JSON { type:'input', sessionId, paneId, data: base64 }",
+        "useMultiplexedTerminal.sendInput → JSON { type:'input', sessionId, blockId, data: base64 }",
         "Validated with zod in /ws/mux (terminal-mux.ts)",
-        "HerdrControlSession.sendInput (raw bytes as base64 into the control stream)",
-        "The herdr pane's PTY -> the Claude Code / Codex process"
+        "ControlSession.sendInput (raw bytes into the block, through the transport)",
+        "The Rex block's PTY -> the agent process"
       ]
     },
     {
       "name": "Terminal output (viewport)",
       "steps": [
-        "herdr terminal.frame (pane control stream)",
-        "HerdrControlSession sees the output (a frame arrives)",
-        "PaneViewport captures the visible region (padFill unless it is an alt screen)",
-        "The viewport frame { paneId, lines, cursor, modes, historySize, offset, atTail } is pushed to live subscribers",
+        "A block's output on its data connection (rex.data.terminal.v1)",
+        "ControlSession sees the output",
+        "captureViewport reads the visible rows from the block's format read (padFill unless it is an alt screen)",
+        "The viewport frame { blockId, lines, cursor, modes, historySize, offset, atTail } is pushed to live subscribers",
         "Frontend: viewportToVTSequence() turns it into a VT sequence",
         "xterm.js term.write() updates the screen (render-only, scrollback:0)"
       ]
@@ -2095,7 +1960,7 @@
       "name": "Reading the scrollback",
       "steps": [
         "The user scrolls (wheel or touch)",
-        "Sends request-viewport { paneId, offset: N }",
+        "Sends request-viewport { blockId, offset: N }",
         "The server reads the viewport N lines up",
         "Replies with a viewport (atTail=false, the cursor hidden)",
         "Tapping the terminal or showing the soft keyboard returns to offset=0 (live)"
@@ -2106,18 +1971,18 @@
       "steps": [
         "A pane operation (split / close / resize / zoom)",
         "A split or resize, or a pane event, triggers a reconcile",
-        "HerdrLayout converts the split tree into TmuxLayoutNode rectangles",
+        "PaneLayout converts the split tree into TmuxLayoutNode rectangles",
         "The layout frame goes to every subscribed client",
         "PaneContainer redraws the tree and Terminal.setExactSize() fixes the size"
       ]
     },
     {
-      "name": "Hook notifications",
+      "name": "Notifications",
       "steps": [
-        "A Claude Code / Codex / Grok / Kimi hook (Stop, or PostToolUse for AskUserQuestion)",
-        "The notify command (reading the hook JSON from stdin; Grok's camelCase shape is normalized)",
-        "POST /api/notify (unauthenticated)",
-        "The pane is resolved from the hook's session_id or cwd. With glasses subscribed, a relay info item is created instead (90s TTL)",
+        "An agent reports its own state to Rex (OSC 7501): done, or blocked on a question",
+        "RexTurnNotify sees program_status_changed and waits a second for the one-line summary that follows",
+        "POST /api/notify in-process, as a Stop or as the AskUserQuestion that marks a question",
+        "The pane is resolved from the agent session id or cwd. With glasses subscribed, a relay info item is created instead (90s TTL)",
         "The hook-event frame is broadcast over the WebSocket, carrying deliveredToGlasses",
         "A browser OS notification fires only when that flag is down - a duplicate notification beats a lost one",
         "Web Push covers the case where no tab is awake to fire it"
@@ -2129,7 +1994,7 @@
         "The client sends subscribe-conversation { sessionId, agentSessionId } - the pane's agent session, since a workspace with two agent panes holds two conversations",
         "ConversationWatcher watches that JSONL with fs.watch (150ms debounce)",
         "initial-conversation carries the whole thing; conversation-update then carries new turns only",
-        "A thread agent (codex / grok / kimi / opencode) has no server-side tail, so useThreadConversation polls instead",
+        "A thread agent (codex / grok / opencode / pi / hermes) has no server-side tail, so useThreadConversation polls instead",
         "ChatView / ConversationViewer render the increment"
       ]
     },
@@ -2144,24 +2009,14 @@
       ]
     },
     {
-      "name": "Remote pane control (`send` / `peek`)",
-      "steps": [
-        "CLI: hrdle send <peer>:<session>:<paneId> [text]",
-        "Resolves the peer (local / peer id / nickname) and its credentials",
-        "POST /api/sessions/:id/panes/input (with --wait it captures a viewport afterwards)",
-        "GET /api/sessions/:id/panes/:paneId/viewport (hrdle peek)",
-        "Prints the viewport's last N lines and the detected state (idle / processing / permission_prompt / ask_user_question)"
-      ]
-    },
-    {
       "name": "Answering from the glasses",
       "steps": [
-        "herdr reports a pane going blocked (pane.agent_status_changed)",
+        "An agent reports its pane blocked (its own status, OSC 7501)",
         "GlassesRelayService assembles a waiting item - but only while a glasses client is subscribed (the presence gate)",
         "The question comes from the agent's own record (AgentQuestion) or its pane reader, never from a general shape match; an agent with no reader gets no options",
         "glasses-relay is pushed to subscribed mux connections; the G2 draws it",
         "The wearer answers with a ring or touch gesture -> glasses-input -> the key that answers that row (choiceKeys, decided on the server)",
-        "Raw bytes go to the pane's control stream, exactly as a browser keystroke would"
+        "Raw bytes go to the block, exactly as a browser keystroke would"
       ]
     },
     {

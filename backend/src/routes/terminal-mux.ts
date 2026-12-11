@@ -1,6 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import { backend } from '../services/backend';
-import { getOrCreateHerdrControlSession, type HerdrControlSession } from '../services/herdr-control';
+import { getOrCreateControlSession, type ControlSession } from '../services/control-session';
 import { subscribeGlassesRelay, unsubscribeGlassesRelay } from '../services/glasses-relay';
 import { recordGlassesInput } from '../services/glasses-screen-recorder';
 import type { ControlClientMessage, MuxClientMessage } from '../../../shared/types';
@@ -49,7 +49,7 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
   }
 
   // Validate the frame before any field reaches a herdr control-stream command.
-  // Invalid/unknown frames (incl. paneId or cols/rows injection attempts) are
+  // Invalid/unknown frames (incl. blockId or cols/rows injection attempts) are
   // dropped here.
   const parsed = MuxClientMessageSchema.safeParse(raw);
   if (!parsed.success) return;
@@ -211,6 +211,28 @@ export function muxClose(ws: ServerWebSocket<MuxData>, code: number, reason: str
   ws.data.conversationWatchers.clear();
 }
 
+/**
+ * Bumped by every subscribe and unsubscribe. A subscribe awaits before it
+ * records itself, and an unsubscribe (or a second subscribe) arriving in that
+ * gap would otherwise find nothing to undo and leave this one behind.
+ */
+const subscribeGenerations = new WeakMap<ServerWebSocket<MuxData>, Map<string, number>>();
+
+function bumpSubscribeGeneration(ws: ServerWebSocket<MuxData>, sessionId: string): number {
+  let byWs = subscribeGenerations.get(ws);
+  if (!byWs) {
+    byWs = new Map();
+    subscribeGenerations.set(ws, byWs);
+  }
+  const next = (byWs.get(sessionId) ?? 0) + 1;
+  byWs.set(sessionId, next);
+  return next;
+}
+
+function isCurrentSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, generation: number): boolean {
+  return subscribeGenerations.get(ws)?.get(sessionId) === generation;
+}
+
 async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) {
   console.log(`[mux] subscribe: ${sessionId} (current subs: ${ws.data.subscriptions.size})`);
   // Already subscribed — reset state so the next resize re-emits initial viewports.
@@ -235,17 +257,21 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     return;
   }
 
-  const exists = await backend.sessionExists(sessionId);
+  const generation = bumpSubscribeGeneration(ws, sessionId);
+  const exists = await backend.sessionExists(sessionId).catch((err: unknown) => {
+    console.warn(`[mux] could not look up ${sessionId}:`, err);
+    return false;
+  });
   if (!exists) {
     ws.send(JSON.stringify({ type: 'error', message: 'Session not found', sessionId }));
     return;
   }
 
-  let controlSession: HerdrControlSession | null = null;
+  let controlSession: ControlSession | null = null;
   let clientAdded = false;
   const cleanupFns: Array<() => void> = [];
   try {
-    controlSession = await getOrCreateHerdrControlSession(sessionId);
+    controlSession = await getOrCreateControlSession(sessionId);
     controlSession.addClient();
     clientAdded = true;
     // A live terminal client needs the per-pane control streams (raw input,
@@ -268,9 +294,9 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     // emitted at subscribe time (below) so we don't need to gate this on
     // `sub.initialized`.
     cleanupFns.push(
-      controlSession.onOutput((paneId, _data) => {
-        if ((sub.liveOffset.get(paneId) ?? 0) !== 0) return;
-        schedulePush(ws, sessionId, sub, paneId);
+      controlSession.onOutput((blockId, _data) => {
+        if ((sub.liveOffset.get(blockId) ?? 0) !== 0) return;
+        schedulePush(ws, sessionId, sub, blockId);
       })
     );
 
@@ -296,8 +322,8 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     // has already run at that point and didn't see this subscription, so the
     // listeners and addClient() would leak (the grace period would never
     // start and the pane control-stream subprocess would live forever).
-    if (!activeMuxConnections.has(ws)) {
-      console.log(`[mux] client disconnected during subscribe to ${sessionId}; rolling back`);
+    if (!activeMuxConnections.has(ws) || !isCurrentSubscribe(ws, sessionId, generation)) {
+      console.log(`[mux] client left or moved on during subscribe to ${sessionId}; rolling back`);
       for (const fn of cleanupFns) {
         try { fn(); } catch { /* ignore */ }
       }
@@ -359,6 +385,7 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
 
 function handleUnsubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) {
   console.log(`[mux] unsubscribe: ${sessionId} (current subs: ${ws.data.subscriptions.size})`);
+  bumpSubscribeGeneration(ws, sessionId);
   const sub = ws.data.subscriptions.get(sessionId);
   if (sub) {
     cleanupSubscription(ws, sessionId, sub);
@@ -397,15 +424,15 @@ async function handleControlMessage(
     switch (msg.type) {
       case 'input': {
         const data = Buffer.from(msg.data, 'base64');
-        console.log(`[mux] input pane=${msg.paneId} bytes=${data.length}`);
+        console.log(`[mux] input pane=${msg.blockId} bytes=${data.length}`);
         // Typing on a device makes it the size owner (active-client sizing).
         controlSession.markClientActive(ws.data.visitorId);
-        await controlSession.sendInput(msg.paneId, data);
+        await controlSession.sendInput(msg.blockId, data);
         // Pre-arm a push: input usually generates output but a silent program
         // (waiting for full line, etc.) wouldn't, and we still want to refresh
         // cursor position promptly.
-        if ((sub.liveOffset.get(msg.paneId) ?? 0) === 0) {
-          schedulePush(ws, sessionId, sub, msg.paneId);
+        if ((sub.liveOffset.get(msg.blockId) ?? 0) === 0) {
+          schedulePush(ws, sessionId, sub, msg.blockId);
         }
         break;
       }
@@ -426,9 +453,9 @@ async function handleControlMessage(
           } else {
             controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows);
           }
-          for (const paneId of sub.knownPanes) {
-            if ((sub.liveOffset.get(paneId) ?? 0) === 0) {
-              schedulePush(ws, sessionId, sub, paneId);
+          for (const blockId of sub.knownPanes) {
+            if ((sub.liveOffset.get(blockId) ?? 0) === 0) {
+              schedulePush(ws, sessionId, sub, blockId);
             }
           }
         } catch (err) {
@@ -437,58 +464,58 @@ async function handleControlMessage(
         break;
       }
       case 'split': {
-        await controlSession.splitPane(msg.paneId, msg.direction);
+        await controlSession.splitPane(msg.blockId, msg.direction);
         break;
       }
-      case 'close-pane': {
+      case 'close-block': {
         try {
-          await controlSession.closePane(msg.paneId);
+          await controlSession.closePane(msg.blockId);
         } catch (e) {
           ws.send(JSON.stringify({
             type: 'error',
             message: e instanceof Error ? e.message : 'Failed to close pane',
-            paneId: msg.paneId,
+            blockId: msg.blockId,
             sessionId,
           }));
         }
         break;
       }
-      case 'resize-pane': {
-        await controlSession.resizePane(msg.paneId, msg.cols, msg.rows);
+      case 'resize-block': {
+        await controlSession.resizePane(msg.blockId, msg.cols, msg.rows);
         break;
       }
-      case 'select-pane': {
-        await controlSession.selectPane(msg.paneId);
+      case 'select-block': {
+        await controlSession.selectPane(msg.blockId);
         break;
       }
-      case 'adjust-pane': {
-        await controlSession.adjustPaneSize(msg.paneId, msg.direction, msg.amount);
+      case 'adjust-block': {
+        await controlSession.adjustPaneSize(msg.blockId, msg.direction, msg.amount);
         break;
       }
       case 'set-split-ratios': {
         await controlSession.setSplitRatios(msg.entries);
         break;
       }
-      case 'equalize-panes': {
+      case 'equalize-blocks': {
         await controlSession.equalizePanes(msg.direction);
         break;
       }
-      case 'zoom-pane': {
+      case 'zoom-block': {
         try {
-          await controlSession.zoomPane(msg.paneId, msg.zoomed);
+          await controlSession.zoomPane(msg.blockId, msg.zoomed);
           await new Promise(resolve => setTimeout(resolve, 100));
           // Zoom changes pane size; emit a fresh viewport in live mode.
-          if ((sub.liveOffset.get(msg.paneId) ?? 0) === 0) {
-            await pushViewport(ws, sessionId, sub, msg.paneId, 0);
+          if ((sub.liveOffset.get(msg.blockId) ?? 0) === 0) {
+            await pushViewport(ws, sessionId, sub, msg.blockId, 0);
           }
         } catch (err) {
-          console.warn(`[mux] zoom-pane failed for ${msg.paneId}:`, err);
+          console.warn(`[mux] zoom-pane failed for ${msg.blockId}:`, err);
         }
         break;
       }
       case 'request-viewport': {
-        sub.liveOffset.set(msg.paneId, Math.max(0, msg.offset | 0));
-        await pushViewport(ws, sessionId, sub, msg.paneId, msg.offset);
+        sub.liveOffset.set(msg.blockId, Math.max(0, msg.offset | 0));
+        await pushViewport(ws, sessionId, sub, msg.blockId, msg.offset);
         break;
       }
       case 'client-info': {
@@ -514,13 +541,13 @@ async function handleControlMessage(
         controlSession.setPaneDemands(ws.data.visitorId, msg.demands);
         break;
       }
-      case 'select-tab':
-      case 'create-tab':
-      case 'close-tab': {
+      case 'select-window':
+      case 'create-window':
+      case 'close-window': {
         try {
-          if (msg.type === 'select-tab') await controlSession.selectTab(msg.tabId);
-          else if (msg.type === 'create-tab') await controlSession.createTab();
-          else await controlSession.closeTab(msg.tabId);
+          if (msg.type === 'select-window') await controlSession.selectTab(msg.windowId);
+          else if (msg.type === 'create-window') await controlSession.createTab();
+          else await controlSession.closeTab(msg.windowId);
           // Reflect the new tab set / active tab in the pushed session list now,
           // not after the 2s cache TTL (the layout already switched via reconcile).
           invalidateWorkspacesCache();

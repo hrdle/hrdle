@@ -11,7 +11,6 @@ import { DailyUsageChart } from "./DailyUsageChart";
 import { SttUsageCard } from "./SttUsageCard";
 import { HourlyHeatmap } from "./HourlyHeatmap";
 import { AgentUsageCard } from "./AgentUsageCard";
-import { KimiDailyCostChart } from "./KimiDailyCostChart";
 import { ModelUsageChart } from "./ModelUsageChart";
 import { PeerServerCard } from "./PeerServerCard";
 import { UsageLimits } from "./UsageLimits";
@@ -23,7 +22,7 @@ interface DashboardProps {
 	defaultAgent?: AgentProvider;
 }
 
-type AgentTab = "claude" | "codex" | "grok" | "kimi" | "opencode" | "pi" | "hermes";
+type AgentTab = "claude" | "codex" | "grok" | "opencode" | "pi" | "hermes";
 
 /**
  * One section header, so the sections read as sections.
@@ -70,11 +69,9 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 	const [agentTab, setAgentTab] = useState<AgentTab | null>(null);
 	const codexLimits = data?.codexUsageLimits;
 	const grokUsage = data?.grokUsage;
-	const kimiUsage = data?.kimiUsage;
 	const opencodeUsage = data?.opencodeUsage;
 	const piUsage = data?.piUsage;
 	const hermesUsage = data?.hermesUsage;
-	const openRouterUsage = data?.openRouterUsage;
 	const sttUsage = data?.sttUsage;
 	// Claude is "available" when we have any actionable Claude data. The endpoint
 	// returns empty arrays / no-credentials errors on a Codex-only machine.
@@ -89,9 +86,6 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 		...(claudeAvailable ? (["claude"] as const) : []),
 		...(codexLimits ? (["codex"] as const) : []),
 		...(grokUsage ? (["grok"] as const) : []),
-		// OpenRouter spend alone is enough: the key comes from the Kimi config, so
-		// billed usage is worth showing even before any session lands in the window.
-		...(kimiUsage || openRouterUsage ? (["kimi"] as const) : []),
 		...(opencodeUsage ? (["opencode"] as const) : []),
 		...(piUsage ? (["pi"] as const) : []),
 		...(hermesUsage ? (["hermes"] as const) : []),
@@ -168,77 +162,6 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 								)
 							}
 						/>
-					</div>
-				) : effectiveTab === "kimi" ? (
-					<div className={gridClass(compact)}>
-						<AgentUsageCard
-							title={t("dashboard.kimiUsage")}
-							footnote={t("dashboard.kimiNoRateLimitInfo")}
-							usage={kimiUsage}
-							costLabel={t("dashboard.usageCostEstimated")}
-						/>
-						{kimiUsage?.daily && (
-							<div className="md:col-span-2">
-								<KimiDailyCostChart daily={kimiUsage.daily} />
-							</div>
-						)}
-						{openRouterUsage && (
-							<Card
-								className="md:col-span-2"
-								title={t("dashboard.openRouterSpend")}
-								aside={
-									<span className="text-[10px] text-th-text-muted shrink-0">
-										{t("dashboard.openRouterActual")}
-									</span>
-								}
-								footnote={t("dashboard.openRouterWindowNote")}
-							>
-								<div className="grid grid-cols-3 gap-2.5">
-									{(
-										[
-											["openRouterToday", openRouterUsage.usageDailyUsd],
-											["openRouterThisWeek", openRouterUsage.usageWeeklyUsd],
-											["openRouterThisMonth", openRouterUsage.usageMonthlyUsd],
-										] as const
-									).map(([labelKey, usd]) => (
-										<StatTile key={labelKey} label={t(`dashboard.${labelKey}`)}>
-											<div className="text-lg font-semibold text-th-text tabular-nums">
-												{usd === undefined ? "—" : formatUsd(usd)}
-											</div>
-										</StatTile>
-									))}
-								</div>
-								{openRouterUsage.creditsRemainingUsd !== undefined && (
-									<div className="mt-3 flex justify-between text-xs text-th-text-secondary">
-										<span>{t("dashboard.openRouterBalance")}</span>
-										<span className="tabular-nums">
-											<span
-												className={
-													openRouterUsage.creditsRemainingUsd <= 0
-														? "text-red-400 light:text-red-700 font-semibold"
-														: "text-th-text"
-												}
-											>
-												{formatUsd(openRouterUsage.creditsRemainingUsd)}
-											</span>
-											{openRouterUsage.creditsPurchasedUsd !== undefined && (
-												<span className="ml-1 text-th-text-muted">
-													/ {formatUsd(openRouterUsage.creditsPurchasedUsd)}
-												</span>
-											)}
-										</span>
-									</div>
-								)}
-								{openRouterUsage.limitRemainingUsd != null && (
-									<div className="mt-1 flex justify-between text-xs text-th-text-secondary">
-										<span>{t("dashboard.openRouterKeyLimitRemaining")}</span>
-										<span className="tabular-nums">
-											{formatUsd(openRouterUsage.limitRemainingUsd)}
-										</span>
-									</div>
-								)}
-							</Card>
-						)}
 					</div>
 				) : effectiveTab === "opencode" ? (
 					<div className={gridClass(compact)}>

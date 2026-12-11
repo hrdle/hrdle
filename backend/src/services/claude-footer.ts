@@ -82,7 +82,7 @@ export class ClaudeBackgroundReader {
    * same read answers it, so a pane's screen is fetched once for both.
    */
   constructor(
-    private readScreen: (herdrPaneId: string) => Promise<string | null>,
+    private readScreen: (paneRef: string) => Promise<string | null>,
     private isAsking: (screen: string) => boolean = () => false,
   ) {}
 
@@ -90,11 +90,11 @@ export class ClaudeBackgroundReader {
    * @param status herdr's status for the pane now. A change re-reads at once:
    * a question appearing or going away is what moves it.
    */
-  get(herdrPaneId: string, now: number, status?: string): string[] {
-    const entry = this.entry(herdrPaneId);
+  get(paneRef: string, now: number, status?: string): string[] {
+    const entry = this.entry(paneRef);
     const moved = status !== undefined && status !== entry.seenIn;
     entry.seenIn = status;
-    if (!entry.reading && (moved || now - entry.at >= REFRESH_AFTER_MS)) void this.read(herdrPaneId, entry);
+    if (!entry.reading && (moved || now - entry.at >= REFRESH_AFTER_MS)) void this.read(paneRef, entry);
     return entry.value;
   }
 
@@ -103,30 +103,30 @@ export class ClaudeBackgroundReader {
    * pane was in the status it is in now: a question dismissed with Esc leaves
    * the pane `done`, and the read from before that still shows it.
    */
-  asking(herdrPaneId: string, status?: string): boolean {
-    const entry = this.cache.get(herdrPaneId);
+  asking(paneRef: string, status?: string): boolean {
+    const entry = this.cache.get(paneRef);
     return !!entry?.asking && entry.readIn === status;
   }
 
   /** Read now rather than on the next schedule: after a key that may have stopped a task. */
-  async refresh(herdrPaneId: string): Promise<void> {
-    const entry = this.entry(herdrPaneId);
-    if (!entry.reading) await this.read(herdrPaneId, entry);
+  async refresh(paneRef: string): Promise<void> {
+    const entry = this.entry(paneRef);
+    if (!entry.reading) await this.read(paneRef, entry);
   }
 
-  private entry(herdrPaneId: string) {
-    let entry = this.cache.get(herdrPaneId);
+  private entry(paneRef: string) {
+    let entry = this.cache.get(paneRef);
     if (!entry) {
       entry = { at: 0, value: [], asking: false, reading: false };
-      this.cache.set(herdrPaneId, entry);
+      this.cache.set(paneRef, entry);
     }
     return entry;
   }
 
-  private read(herdrPaneId: string, target: ScreenEntry): Promise<void> {
+  private read(paneRef: string, target: ScreenEntry): Promise<void> {
     target.reading = true;
     const readIn = target.seenIn;
-    return this.readScreen(herdrPaneId)
+    return this.readScreen(paneRef)
       .then((screen) => {
         if (!screen) {
           target.value = [];

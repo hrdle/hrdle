@@ -1,7 +1,7 @@
 /**
  * Multi-server: helper that calls a peer's API directly based on a session's peerId.
  *
- * The hub's REST API (/api/workspaces/:id/theme and friends) only covers local
+ * The hub's REST API (PATCH /api/sessions/:id and friends) only covers local
  * sessions, so a peer's session is fetched from the peer's own URL with the
  * token already stored for it.
  */

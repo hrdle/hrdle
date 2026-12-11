@@ -1,4 +1,4 @@
-import { getOrCreateHerdrControlSession, type HerdrControlSession } from './herdr-control';
+import { getOrCreateControlSession, type ControlSession } from './control-session';
 
 /**
  * Run `fn` against the session's control session with REST client
@@ -9,9 +9,9 @@ import { getOrCreateHerdrControlSession, type HerdrControlSession } from './herd
  */
 export async function withControlSession<T>(
   sessionId: string,
-  fn: (cs: HerdrControlSession) => Promise<T>,
+  fn: (cs: ControlSession) => Promise<T>,
 ): Promise<T> {
-  const cs = await getOrCreateHerdrControlSession(sessionId);
+  const cs = await getOrCreateControlSession(sessionId);
   cs.addClient();
   try {
     return await fn(cs);
@@ -30,27 +30,27 @@ export async function withControlSession<T>(
 export async function sendTextToSession(
   sessionId: string,
   text: string,
-  opts?: { bracketed?: boolean; paneId?: string },
+  opts?: { bracketed?: boolean; blockId?: string },
 ): Promise<string> {
   return withControlSession(sessionId, async (cs) => {
     // Same as raw pane input: an addressed pane may be sitting in another tab,
     // and a reply that cannot land is worse than one that moves the view.
-    if (opts?.paneId) await cs.ensurePaneReachable(opts.paneId);
+    if (opts?.blockId) await cs.ensurePaneReachable(opts.blockId);
     const panes = await cs.listPanes();
-    // An explicit paneId (e.g. a relay item's replyTo pane) wins: in a
+    // An explicit blockId (e.g. a relay item's replyTo pane) wins: in a
     // multi-pane workspace the blocked pane is not necessarily the active one.
-    const target = opts?.paneId
-      ? panes.find((p) => p.paneId === opts.paneId)
+    const target = opts?.blockId
+      ? panes.find((p) => p.blockId === opts.blockId)
       : panes.find((p) => p.isActive) || panes[0];
-    if (!target) throw new Error(opts?.paneId ? 'Pane not found' : 'No pane found');
+    if (!target) throw new Error(opts?.blockId ? 'Pane not found' : 'No pane found');
     const payload = opts?.bracketed ? `\x1b[200~${text}\x1b[201~` : text;
-    await cs.sendInput(target.paneId, Buffer.from(payload, 'utf-8'));
+    await cs.sendInput(target.blockId, Buffer.from(payload, 'utf-8'));
     // Deliver the submit \r as its own write, slightly later: agent TUIs
     // can swallow a \r that arrives in the same chunk as the bracketed-paste
     // terminator (treated as part of the paste), leaving the prompt sitting
     // unsubmitted in the input box.
     await new Promise((r) => setTimeout(r, 80));
-    await cs.sendInput(target.paneId, Buffer.from('\r', 'utf-8'));
-    return target.paneId;
+    await cs.sendInput(target.blockId, Buffer.from('\r', 'utf-8'));
+    return target.blockId;
   });
 }

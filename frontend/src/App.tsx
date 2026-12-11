@@ -6,7 +6,7 @@ import {
 	type AgentLaunchReport,
 	type ExtendedSessionResponse,
 	type IndicatorState,
-	type PaneInfo,
+	type BlockInfo,
 	type SessionState,
 	type SessionTheme,
 	threadAgentOf,
@@ -114,7 +114,7 @@ interface OpenSession {
 	agentSessionId?: string;
 	currentCommand?: string;
 	theme?: SessionTheme;
-	panes?: PaneInfo[];
+	blocks?: BlockInfo[];
 	indicatorState?: IndicatorState;
 	/** The tool call the agent is on, while it is on one. */
 	activity?: { tool: string; target?: string };
@@ -136,7 +136,7 @@ function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
 		agentSessionId: s.agentSessionId,
 		currentCommand: s.currentCommand,
 		theme: s.theme,
-		panes: s.panes,
+		blocks: s.blocks,
 		indicatorState: s.indicatorState,
 		activity: s.activity,
 		peerId: s.peerId,
@@ -302,7 +302,7 @@ export function App() {
 	// The session list can name a pane, not just a workspace. The layout owns
 	// which pane is in front, so this is a request rather than a value.
 	const [paneFocusRequest, setPaneFocusRequest] = useState<{
-		paneId: string;
+		blockId: string;
 		requestId: number;
 	} | null>(null);
 	const paneFocusRequestIdRef = useRef(0);
@@ -353,7 +353,7 @@ export function App() {
 					bridgeSessionId: apiSession.bridgeSessionId,
 					agent: apiSession.agent,
 					agentSessionId: apiSession.agentSessionId,
-					panes: apiSession.panes,
+					blocks: apiSession.blocks,
 					state: apiSession.state,
 					indicatorState: apiSession.indicatorState,
 					activity: apiSession.activity,
@@ -367,7 +367,7 @@ export function App() {
 					next.ccSessionId === session.ccSessionId &&
 					next.agent === session.agent &&
 					next.agentSessionId === session.agentSessionId &&
-					next.panes === session.panes &&
+					next.blocks === session.blocks &&
 					next.state === session.state &&
 					next.indicatorState === session.indicatorState &&
 					next.main === session.main
@@ -385,7 +385,7 @@ export function App() {
 	// stabilizes it, and t is reached through a ref.
 	const createInitialSession = useCallback(async (): Promise<OpenSession | null> => {
 		try {
-			const response = await authFetch(`${API_BASE}/api/workspaces`, {
+			const response = await authFetch(`${API_BASE}/api/sessions`, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({
@@ -426,7 +426,7 @@ export function App() {
 			setLoadError(null);
 			try {
 				// Fetch all sessions (including external)
-				const sessionsRes = await authFetch(`${API_BASE}/api/workspaces`);
+				const sessionsRes = await authFetch(`${API_BASE}/api/sessions`);
 				const allSessions: ExtendedSessionResponse[] = sessionsRes.ok
 					? (await sessionsRes.json()).sessions
 					: [];
@@ -546,12 +546,11 @@ export function App() {
 						: session.ccSessionId;
 					if (conversationId && session.currentPath) {
 						const response = await authFetch(
-							`${API_BASE}/api/sessions/history/resume`,
+							`${API_BASE}/api/conversations/${encodeURIComponent(conversationId)}/resume`,
 							{
 								method: "POST",
 								headers: { "Content-Type": "application/json" },
 								body: JSON.stringify({
-									sessionId: conversationId,
 									projectPath: session.currentPath,
 									agent: session.agent,
 								}),
@@ -561,8 +560,8 @@ export function App() {
 							throw new Error("Failed to resume session");
 						}
 						const data = await response.json();
-						newSessionId = data.tmuxSessionId;
-						newSessionName = data.name ?? data.tmuxSessionId;
+						newSessionId = data.sessionId;
+						newSessionName = data.name ?? data.sessionId;
 					} else {
 						// No conversation id: fall back to a fresh session in the same agent.
 						const newSession = await createSession(
@@ -621,7 +620,7 @@ export function App() {
 
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
-		(session: ExtendedSessionResponse, paneId: string) => {
+		(session: ExtendedSessionResponse, blockId: string) => {
 			const key = sessionKeyOf(session);
 			setOpenSessions((prev) =>
 				prev.some((s) => sessionKeyOf(s) === key)
@@ -631,7 +630,7 @@ export function App() {
 			setActiveSessionKey(key);
 			setShowSessionList(false);
 			setPaneFocusRequest({
-				paneId,
+				blockId,
 				requestId: ++paneFocusRequestIdRef.current,
 			});
 		},

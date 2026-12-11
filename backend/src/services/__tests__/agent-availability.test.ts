@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { findAgents, parseShellPath } from '../agent-availability';
+import { findAgents, loginShell, parseShellPath } from '../agent-availability';
 
 describe('parseShellPath', () => {
   test('takes the marked line out of whatever the rc files printed', () => {
@@ -26,5 +26,15 @@ describe('findAgents', () => {
     expect(result.agents.pi).toEqual({ installed: false });
     expect(result.agents.opencode).toEqual({ installed: false });
     expect(new Set(seen)).toEqual(new Set(['/a:/b']));
+  });
+});
+
+describe('loginShell', () => {
+  test('takes the account shell when there is one', () => {
+    expect(loginShell('/usr/bin/fish', 'darwin')).toBe('/usr/bin/fish');
+  });
+  test('reads unknown as no answer', () => {
+    expect(loginShell('unknown', 'darwin')).toBe('/bin/zsh');
+    expect(loginShell(null, 'linux')).toBe('/bin/sh');
   });
 });

@@ -22,14 +22,6 @@ describe("visibleNotices", () => {
 		expect(visibleNotices(list, new Set(), new Date(2026, 11, 21, 0, 1)).map((n) => n.id)).toEqual(["later"]);
 	});
 
-	test("a conditional notice shows only where its condition is known to hold", () => {
-		const gated: Notice[] = [{ id: "rex", until: "2027-01-31", onlyIf: "rexNotReady" }, ...list];
-		const day = new Date(2026, 11, 6);
-		expect(visibleNotices(gated, new Set(), day).map((n) => n.id)).toEqual(["switch", "later"]);
-		expect(visibleNotices(gated, new Set(), day, { rexNotReady: false }).map((n) => n.id)).toEqual(["switch", "later"]);
-		expect(visibleNotices(gated, new Set(), day, { rexNotReady: true }).map((n) => n.id)).toEqual(["rex", "switch", "later"]);
-	});
-
 	test("a dismissed notice stays hidden", () => {
 		expect(visibleNotices(list, new Set(["switch"]), new Date(2026, 11, 6)).map((n) => n.id)).toEqual(["later"]);
 	});
