@@ -2,7 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-11
+
+### Changed
+- Hrdle runs on Rex instead of herdr. Sessions, their windows and blocks, the
+  live terminal, agent start and resume, and notifications all come from a Rex
+  server; herdr is no longer used. Agents report their own state and
+  conversation to Rex, so the notify hooks in each agent's config are taken
+  out on the first start, with a backup in the data directory.
+- The interface uses Rex's words: session, window, block. The REST and
+  WebSocket API is renamed to match, so a peer has to be on 0.4 as well.
+- Rex's version is shown on the dashboard, and Rex can be updated from there.
+- `install.sh` and `hrdle setup` install or check the Rex server. On macOS,
+  install the Rex app and open it once.
+- OpenCode 2 or later is required; OpenCode 1 reports nothing to Rex.
+
+### Removed
+- Kimi Code is no longer a supported agent.
+- `hrdle send` and `hrdle peek`. `hrdle notify` does nothing.
+
+### Added
+- `hrdle migrate-rex [--apply]` moves an existing install's workspaces from
+  herdr to Rex: names, order, tabs, splits, folders, conversations, colours
+  and speech vocabulary. `--apply` runs only once herdr has stopped.
+- `hrdle cleanup-herdr [--apply]` takes back what the herdr setup left: the
+  agent integrations, the herdr service and Hermes's pane variables. The
+  dashboard lists what it would do.
 
 ### Fixed
 - The chat shows Claude Code's working line (the verb, time and tokens above
