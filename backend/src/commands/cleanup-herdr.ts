@@ -28,6 +28,20 @@ const exec: Exec = (argv) => {
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() };
 };
 
+/** Loaded, or not disabled: it is running or will start at the next login. */
+function launchdServiceLive(domain: string, run: Exec): boolean {
+  if (run(['launchctl', 'print', `${domain}/com.herdr.server`]).ok) return true;
+  return !/"com\.herdr\.server" => (?:disabled|true)/.test(run(['launchctl', 'print-disabled', domain]).out);
+}
+
+function systemdServiceLive(run: Exec): boolean {
+  const word = (argv: string[]) => run(argv).out.split('\n')[0]?.trim();
+  return (
+    word(['systemctl', '--user', 'is-active', 'herdr.service']) === 'active' ||
+    word(['systemctl', '--user', 'is-enabled', 'herdr.service']) === 'enabled'
+  );
+}
+
 /** The agents `herdr integration status` reports as installed, current or not. */
 export function installedIntegrations(status: string): string[] {
   const agents: string[] = [];
@@ -59,11 +73,12 @@ export async function planHerdrCleanup(
     }
   }
 
-  // The unit and the plist stay, so herdr can be started again by hand.
+  // The unit and the plist stay, so herdr can be started again by hand - and
+  // so their presence alone says nothing about whether this step is still due.
   if (platform === 'darwin') {
     const plist = path.join(home, 'Library', 'LaunchAgents', 'com.herdr.server.plist');
-    if (existsSync(plist)) {
-      const domain = `gui/${process.getuid?.() ?? 501}`;
+    const domain = `gui/${process.getuid?.() ?? 501}`;
+    if (existsSync(plist) && launchdServiceLive(domain, run)) {
       steps.push({
         label: `stop the herdr server and keep it from starting at login (${plist} stays)`,
         run: async () => {
@@ -75,7 +90,7 @@ export async function planHerdrCleanup(
     }
   } else {
     const unit = path.join(home, '.config', 'systemd', 'user', 'herdr.service');
-    if (existsSync(unit)) {
+    if (existsSync(unit) && systemdServiceLive(run)) {
       steps.push({
         label: `stop the herdr server and keep it from starting at boot (${unit} stays)`,
         run: async () => must(['systemctl', '--user', 'disable', '--now', 'herdr.service']),
