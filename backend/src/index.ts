@@ -340,6 +340,10 @@ console.log(`rex ${pong.version ?? '?'} (api ${pong.protocol ?? '?'})`);
 import('./services/rex/notify-hook-cleanup')
   .then(({ removeNotifyHooks }) => removeNotifyHooks())
   .catch((err: unknown) => console.warn('warning: could not remove the notify hooks:', err));
+// Migration: delete a month after 0.4.0 is released, with unit-herdr-cleanup.ts.
+import('./services/rex/unit-herdr-cleanup')
+  .then(({ removeHerdrFromUnit }) => removeHerdrFromUnit())
+  .catch((err: unknown) => console.warn('warning: could not take herdr out of the service unit:', err));
 
 // Needs Rex, so it runs here rather than at import time.
 startPaneStatusClock();
