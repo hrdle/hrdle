@@ -11,7 +11,11 @@
  * it is the conversation or the prompt being typed, where "2 shells" is just
  * words somebody wrote.
  */
-const RULE = /^[\s─━]*[─━]{10,}[\s─━]*$/;
+/**
+ * A rule of the input box. While a teammate is the message target, Claude Code
+ * writes its name into the top one (`──── @fable-beauty ─`).
+ */
+export const INPUT_RULE = /^[\s─━]*[─━]{10,}(?: [^─━]+ [─━]+)?[\s─━]*$/;
 const COUNT = /^\d+ [a-z]+(?: [a-z]+)?$/;
 const FOOTER_MAX_LINES = 4;
 
@@ -23,7 +27,7 @@ export function claudeFooterLines(screen: string): string[] | null {
   const lines = screen.split('\n').map((l) => l.replace(/\r$/, ''));
   let rule = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (RULE.test(lines[i] ?? '')) {
+    if (INPUT_RULE.test(lines[i] ?? '')) {
       rule = i;
       break;
     }

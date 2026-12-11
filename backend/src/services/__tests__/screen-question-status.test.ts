@@ -31,6 +31,22 @@ describe('claudeScreenAsks', () => {
     expect(claudeScreenAsks(fixture('claude-permission-bash.txt'))).toBe(true);
   });
 
+  // herdr's own rules miss the multi-select and the narrow single question:
+  // their footers carry no `enter to select` + `navigate` pair.
+  it.each([
+    'claude-ask-single.txt',
+    'claude-ask-single-narrow.txt',
+    'claude-ask-tabs.txt',
+    'claude-ask-review.txt',
+    'claude-ask-multi.txt',
+    'claude-ask-multi-narrow.txt',
+    'claude-ask-multi-field.txt',
+    'claude-permission-2-1-341.txt',
+    'claude-permission-2-1-341-narrow.txt',
+  ])('sees Claude Code 2.1.341 asking in %s', (name) => {
+    expect(claudeScreenAsks(fixture(name))).toBe(true);
+  });
+
   it('does not see one in ordinary output', () => {
     const RULE = '─'.repeat(80);
     expect(claudeScreenAsks(['● Done.', ' 1. first', ' 2. second', RULE, '❯ ', RULE, '  ⏵⏵ auto mode on'].join('\n'))).toBe(false);
