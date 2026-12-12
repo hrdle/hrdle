@@ -7,6 +7,7 @@ import { OpenCodeUsageService } from '../services/opencode-usage';
 import { PiUsageService } from '../services/pi-usage';
 import { HermesUsageService } from '../services/hermes-usage';
 import { sttUsageService } from '../services/stt-usage';
+import { glassesDeviceService } from '../services/glasses-device';
 import { UsageHistoryService } from '../services/usage-history';
 import { SystemMetricsService } from '../services/system-metrics';
 import { hrdleUpdateService } from '../services/hrdle-update';
@@ -155,10 +156,14 @@ export async function getDashboard(): Promise<DashboardResponse> {
   // payload can carry current ones. Without this the CPU line and client count
   // would sit at whatever the last build saw, which reads as a hung panel
   // rather than a fast one.
+  // The glasses' battery likewise: an in-memory read that changes the moment
+  // the app disconnects, and a level up to a build old would outlive that.
+  const glassesBattery = await leg('glasses battery', () => glassesDeviceService.getStatus(), null);
   const payload: DashboardResponse = {
     ...value,
     systemMetrics: systemMetricsService.getMetrics(),
     connectedClients: getConnectedClientCount(),
+    glassesBattery,
   };
   return stale ? { ...payload, stale: true } : payload;
 }

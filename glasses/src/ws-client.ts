@@ -112,6 +112,9 @@ export class WsClient {
    *  view of who is current survives a dropped socket. */
   private instanceId: string | undefined
   private screenSubscribed = false
+  /** The last device report, re-sent on reconnect: the server drops a reading
+   *  with the socket that carried it, and the host only pushes on a change. */
+  private deviceReport: Record<string, unknown> | null = null
   /** Set by `close()`. Refuses every later connect, including the automatic
    *  one, so a socket closed on the way out stays closed. */
   private closed = false
@@ -162,6 +165,7 @@ export class WsClient {
       if (this.screenSubscribed) {
         this.send({ type: 'subscribe-glasses-screen' })
       }
+      if (this.deviceReport) this.send(this.deviceReport)
       this.callbacks.onReady()
     }
 
@@ -289,6 +293,14 @@ export class WsClient {
    *  its own frames back at itself. */
   publishScreen(screen: GlassesScreen): void {
     this.send({ type: 'glasses-screen', screen })
+  }
+
+  /** Publish the glasses' link state and battery for the dashboard. Device
+   *  only: the simulator has no glasses to report. Must follow
+   *  `subscribeGlassesRelay` on the socket, which the server requires. */
+  publishDevice(report: { linked: boolean; batteryLevel?: number; charging?: boolean }): void {
+    this.deviceReport = { type: 'glasses-device', ...report }
+    this.send(this.deviceReport)
   }
 
   /** Publish a ring gesture for the recording. Device-only, like

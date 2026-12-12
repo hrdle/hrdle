@@ -352,6 +352,31 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
    */
   let deviceNote = ''
   let statusProbed = false
+  let lastDeviceReport = ''
+  /**
+   * The battery for the dashboard, sent only on a change: the host pushes a
+   * status for every field that moves, and most of them are not this.
+   *
+   * `fromJson` fills an absent field with its zero, so neither zero is a
+   * reading. A level of 0 is left out: linked glasses at 0% would be off, and
+   * the dashboard has to say "unknown" rather than draw an empty battery.
+   * `charging` goes only as `true`, since `false` would claim "not charging"
+   * on the strength of a field the host may never have filled - the same
+   * ambiguity as `isWearing` below.
+   */
+  function publishDevice(s: { connectType?: string; batteryLevel?: number; isCharging?: boolean }): void {
+    const linked = s.connectType === 'connected'
+    const level = s.batteryLevel
+    const report = {
+      linked,
+      ...(linked && typeof level === 'number' && level > 0 && level <= 100 ? { batteryLevel: level } : {}),
+      ...(linked && s.isCharging ? { charging: true } : {}),
+    }
+    const key = JSON.stringify(report)
+    if (key === lastDeviceReport) return
+    lastDeviceReport = key
+    controller.ws.publishDevice(report)
+  }
   let lastConnect: string | undefined
   function applyDeviceStatus(s: {
     connectType?: string
@@ -391,6 +416,7 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
       deviceNote = ''
       return
     }
+    publishDevice(s)
     // `isWearing` is deliberately not reported: `false` here does not mean
     // "not being worn".
     //

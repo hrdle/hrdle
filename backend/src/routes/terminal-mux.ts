@@ -3,6 +3,7 @@ import { backend } from '../services/backend';
 import { getOrCreateControlSession, type ControlSession } from '../services/control-session';
 import { subscribeGlassesRelay, unsubscribeGlassesRelay } from '../services/glasses-relay';
 import { recordGlassesInput } from '../services/glasses-screen-recorder';
+import { glassesDeviceService } from '../services/glasses-device';
 import type { ControlClientMessage, MuxClientMessage } from '../../../shared/types';
 import { MuxClientMessageSchema } from '../../../shared/types';
 import { invalidateWorkspacesCache } from '../services/session-list';
@@ -105,6 +106,9 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
     // host does not do for us (everything-evenhub#16, "Ghost WebViews on
     // relaunch").
     await subscribeGlassesRelay(ws, msg.onDevice !== false, msg.instanceId);
+    // What puts the battery card on the dashboard: this server is one the
+    // glasses app is used with. The simulator does not count.
+    if (msg.onDevice !== false) void glassesDeviceService.noteAppSeen();
     return;
   }
 
@@ -140,6 +144,14 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
   // resulting frame, not the finger, so nothing is broadcast.
   if (msg.type === 'glasses-input') {
     recordGlassesInput(msg.input);
+    return;
+  }
+
+  // The glasses' battery for the dashboard. Held per connection, so it goes
+  // when the app does.
+  if (msg.type === 'glasses-device') {
+    if (!ws.data.isGlasses) return;
+    void glassesDeviceService.report(ws, msg);
     return;
   }
 
@@ -196,6 +208,7 @@ export function muxClose(ws: ServerWebSocket<MuxData>, code: number, reason: str
     console.log(`[glasses-relay] device gone: ${who} code=${code} reason=${reason || '(none)'}`);
   }
   releaseGlassesScreen(ws);
+  glassesDeviceService.forget(ws);
   if (activeMuxConnections.size === 0) stopSessionsPush();
   // A disconnect can hand the focus to another device.
   else maybePushFocus();
