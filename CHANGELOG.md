@@ -2,14 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.4] - 2026-12-12
 
 ### Added
 - The dashboard shows the G2 glasses' battery level, and whether they are
   charging, for anyone who uses the glasses app with this server. When the app
   is not connected or the glasses are not linked to the phone it says
   "Unknown", with the last reading and when it was taken, rather than 0%.
-  Needs the next glasses app build.
+  Needs glasses app v0.0.95 or later.
 
 ## [0.4.3] - 2026-12-12
 
