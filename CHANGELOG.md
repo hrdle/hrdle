@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- The dashboard no longer lists a herdr workspace as not yet on Rex when it
+  was moved and then closed on Rex. A workspace whose conversation was written
+  to after herdr last saved its state counts as moved, and
+  `hrdle migrate-rex --apply` no longer makes it again.
+
 ## [0.4.4] - 2026-12-12
 
 ### Added

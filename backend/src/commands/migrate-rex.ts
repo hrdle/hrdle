@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { AGENT_PROVIDER_IDS, type AgentProvider } from '../../../shared/types';
@@ -119,16 +119,25 @@ function describe(ws: PlannedWorkspace): string {
 export interface RexHoldings {
   labels: Set<string>;
   conversations: Set<string>;
+  /**
+   * Conversations written to after herdr last saved its state. herdr stopped
+   * there, so whatever wrote them ran on Rex: the workspace moved and was
+   * closed since, and making it again would bring back what was closed.
+   */
+  continued?: Set<string>;
 }
 
 /**
  * A herdr workspace is already on Rex when a session has its label, or when
  * any of its agents' conversations is open in a block - a session is often
- * renamed after it moved, and its label then says nothing.
+ * renamed after it moved, and its label then says nothing - or went on after
+ * herdr stopped.
  */
 export function isOnRex(ws: PlannedWorkspace, rex: RexHoldings): boolean {
   if (rex.labels.has(ws.label)) return true;
-  return ws.windows.some((w) => w.panes.some((p) => !!p.agentSessionId && rex.conversations.has(p.agentSessionId)));
+  return ws.windows.some((w) =>
+    w.panes.some((p) => !!p.agentSessionId && (rex.conversations.has(p.agentSessionId) || !!rex.continued?.has(p.agentSessionId))),
+  );
 }
 
 async function rexHoldings(): Promise<RexHoldings> {
@@ -141,13 +150,84 @@ async function rexHoldings(): Promise<RexHoldings> {
   };
 }
 
+/** When each Claude conversation's transcript was last written, wherever its project directory is. */
+async function claudeWrittenAt(ids: string[], projectsDir: string): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (!ids.length) return out;
+  const dirs = await readdir(projectsDir).catch(() => [] as string[]);
+  await Promise.all(
+    ids.map(async (id) => {
+      for (const dir of dirs) {
+        const st = await stat(path.join(projectsDir, dir, `${id}.jsonl`)).catch(() => null);
+        if (st) {
+          out.set(id, st.mtimeMs);
+          return;
+        }
+      }
+    }),
+  );
+  return out;
+}
+
+/** When each of the other agents' conversations last changed, as their own stores report it. */
+async function threadWrittenAt(byAgent: Map<AgentProvider, string[]>): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const { threadServices } = await import('../services/session-list');
+  await Promise.all(
+    [...byAgent].map(async ([agent, ids]) => {
+      const threads = await threadServices[agent]?.getThreadsByIds(ids).catch(() => undefined);
+      for (const [id, t] of threads ?? []) {
+        const at = t.updatedAt ? Date.parse(t.updatedAt) : Number.NaN;
+        if (Number.isFinite(at)) out.set(id, at);
+      }
+    }),
+  );
+  return out;
+}
+
+export interface WrittenAtReaders {
+  claude: (ids: string[]) => Promise<Map<string, number>>;
+  threads: (byAgent: Map<AgentProvider, string[]>) => Promise<Map<string, number>>;
+}
+
+const defaultReaders: WrittenAtReaders = {
+  claude: (ids) => claudeWrittenAt(ids, path.join(homedir(), '.claude', 'projects')),
+  threads: threadWrittenAt,
+};
+
+/** The planned conversations written to after `since` (ms). */
+export async function conversationsContinuedSince(
+  plan: PlannedWorkspace[],
+  since: number,
+  readers: WrittenAtReaders = defaultReaders,
+): Promise<Set<string>> {
+  const claude: string[] = [];
+  const others = new Map<AgentProvider, string[]>();
+  for (const p of plan.flatMap((ws) => ws.windows.flatMap((w) => w.panes))) {
+    if (!p.agent || !p.agentSessionId) continue;
+    if (p.agent === 'claude') claude.push(p.agentSessionId);
+    else others.set(p.agent, [...(others.get(p.agent) ?? []), p.agentSessionId]);
+  }
+  const [a, b] = await Promise.all([readers.claude(claude), readers.threads(others)]);
+  return new Set([...a, ...b].filter(([, at]) => at > since).map(([id]) => id));
+}
+
+async function holdingsFor(plan: PlannedWorkspace[], from: string): Promise<RexHoldings> {
+  const rex = await rexHoldings();
+  // A running herdr writes its panes' conversations after its last save too.
+  if (await herdrIsRunning()) return rex;
+  const savedAt = await stat(from).then((s) => s.mtimeMs).catch(() => undefined);
+  if (savedAt === undefined) return rex;
+  return { ...rex, continued: await conversationsContinuedSince(plan, savedAt) };
+}
+
 /**
  * The labels of herdr's saved workspaces that are not on Rex yet, which is
  * what migrate-rex would make. Empty when herdr left nothing behind.
  */
 export async function herdrWorkspacesNotOnRex(
   from = path.join(homedir(), '.config', 'herdr', 'session.json'),
-  holdings: () => Promise<RexHoldings> = rexHoldings,
+  holdings: (plan: PlannedWorkspace[]) => Promise<RexHoldings> = (plan) => holdingsFor(plan, from),
 ): Promise<string[]> {
   let saved: { workspaces?: HerdrSavedWorkspace[] };
   try {
@@ -155,10 +235,9 @@ export async function herdrWorkspacesNotOnRex(
   } catch {
     return [];
   }
-  const rex = await holdings();
-  return planMigration(saved)
-    .filter((ws) => !isOnRex(ws, rex))
-    .map((ws) => ws.label);
+  const plan = planMigration(saved);
+  const rex = await holdings(plan);
+  return plan.filter((ws) => !isOnRex(ws, rex)).map((ws) => ws.label);
 }
 
 export async function runMigrateRex(opts: { apply: boolean; from?: string }): Promise<void> {
@@ -179,10 +258,10 @@ export async function runMigrateRex(opts: { apply: boolean; from?: string }): Pr
     process.exit(1);
   }
 
-  const rex = await rexHoldings();
+  const rex = await holdingsFor(plan, from);
   for (const ws of plan) {
     if (isOnRex(ws, rex)) {
-      console.log(`skip: ${ws.label} (already on Rex: a session has this name or one of its conversations)`);
+      console.log(`skip: ${ws.label} (already on Rex: a session has this name or one of its conversations, or a conversation went on after herdr stopped)`);
       continue;
     }
     const res = await rexClient.call<{ session_id: string; initial_windows?: Array<{ window_id: string }> }>('session.create', {
