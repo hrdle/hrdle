@@ -807,6 +807,25 @@ export interface SttUsageSummary {
   rateLimit?: GroqSttRateLimit;
 }
 
+/**
+ * The G2 glasses' battery, as the glasses app last reported it to this server.
+ *
+ * The level is a percentage and nothing more: the SDK reports no capacity. A
+ * missing `level` means unknown (no app connected, the glasses not linked to
+ * the phone, or nothing reported yet) and must never be drawn as 0%.
+ */
+export interface GlassesBatteryStatus {
+  /** 0-100 while a connected app is reporting linked glasses; absent otherwise. */
+  level?: number;
+  /** Present only beside `level`, and only when the host sent it. */
+  charging?: boolean;
+  /** When the current reading arrived (ISO). */
+  updatedAt?: string;
+  /** The last reading this server received, kept across disconnects and
+   *  restarts so "unknown" can still say what it was and when. */
+  lastKnown?: { level: number; charging?: boolean; at: string };
+}
+
 // Usage history snapshot for line chart
 export interface UsageSnapshot {
   timestamp: string; // ISO 8601
@@ -937,6 +956,8 @@ export interface DashboardResponse {
   // Groq speech-to-text spend by the glasses. Null until this server has made
   // a transcription; there is no history to read back from Groq.
   sttUsage?: SttUsageSummary | null;
+  /** Absent unless the glasses app has connected to this server on a device. */
+  glassesBattery?: GlassesBatteryStatus | null;
   usageHistory: UsageSnapshot[]; // Usage history for line chart
   dailyActivity: DailyActivity[];
   modelUsage: ModelUsage[];
@@ -1740,6 +1761,10 @@ export type MuxClientMessage =
   // footage shows the wearer driving, and a debugging trail shows whether the
   // user was mid-interaction right before an app death.
   | { type: 'glasses-input'; input: GlassesInput }
+  // The glasses' own state as the host reports it, for the dashboard. `linked`
+  // false means the host says the glasses are not connected to the phone, which
+  // makes any level beside it a leftover rather than a reading.
+  | { type: 'glasses-device'; linked: boolean; batteryLevel?: number; charging?: boolean }
   | (ControlClientMessage & { sessionId: string });
 
 // Runtime validation for client→server /ws/mux frames. The unions above are
@@ -1855,6 +1880,12 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
       kind: z.enum(['tap', 'doubleTap', 'swipeUp', 'swipeDown', 'longPress']),
       at: z.number(),
     }),
+  }),
+  z.object({
+    type: z.literal('glasses-device'),
+    linked: z.boolean(),
+    batteryLevel: z.number().min(0).max(100).optional(),
+    charging: z.boolean().optional(),
   }),
   // Control frames carry a sessionId in the mux protocol (ping may send "").
   ...controlClientMessageOptions.map((o) => o.extend({ sessionId: z.string() })),

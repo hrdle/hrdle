@@ -9,6 +9,7 @@ import { formatTokens, formatUsd } from "../../utils/format";
 import { Card, StatTile } from "./Card";
 import { DailyUsageChart } from "./DailyUsageChart";
 import { SttUsageCard } from "./SttUsageCard";
+import { GlassesBatteryCard } from "./GlassesBatteryCard";
 import { HourlyHeatmap } from "./HourlyHeatmap";
 import { AgentUsageCard } from "./AgentUsageCard";
 import { ModelUsageChart } from "./ModelUsageChart";
@@ -73,6 +74,7 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 	const piUsage = data?.piUsage;
 	const hermesUsage = data?.hermesUsage;
 	const sttUsage = data?.sttUsage;
+	const glassesBattery = data?.glassesBattery;
 	// Claude is "available" when we have any actionable Claude data. The endpoint
 	// returns empty arrays / no-credentials errors on a Codex-only machine.
 	const claudeAvailable =
@@ -246,6 +248,8 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 					{/* Not in the agent section above: Groq is not an agent, it is this
 					    server's own outbound spend on the glasses' voice input. */}
 					{sttUsage && <SttUsageCard usage={sttUsage} />}
+					{/* Absent until the glasses app has connected here from a device. */}
+					{glassesBattery && <GlassesBatteryCard battery={glassesBattery} />}
 					{sortedPeers.map((peer) => (
 						<PeerServerCard key={peer.id} peer={peer} />
 					))}
