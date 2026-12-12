@@ -13,9 +13,9 @@ Only Claude Code, the agent Hrdle is used with day to day, is tested. Codex, Gro
 OpenCode, pi and Hermes are implemented against their CLIs but untested: expect rough
 edges with them.
 
-VIDEO_EN
+https://github.com/user-attachments/assets/06a8b12e-7a46-4f03-86c0-33bb52543e7e
 
-The G2 widget, Even AI giving the main session its orders, a 3D racing game built as a space, and sessions that survive a Rex restart (55s). [日本語版](VIDEO_JA)
+The G2 widget, Even AI giving the main session its orders, a 3D racing game built as a space, and sessions that survive a Rex restart (55s). [日本語版](https://github.com/user-attachments/assets/915afba8-2713-4099-9252-d703e2d25928)
 
 <table>
 <tr>

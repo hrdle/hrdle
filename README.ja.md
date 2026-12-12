@@ -12,9 +12,9 @@ Hrdle は Claude Code、Codex、Grok、OpenCode、pi、Hermes を手元のマシ
 検証しているのは、普段 Hrdle と使っている Claude Code だけです。Codex、Grok、OpenCode、
 pi、Hermes は各 CLI に合わせて実装していますが未検証で、粗いところがあるかもしれません。
 
-VIDEO_JA
+https://github.com/user-attachments/assets/915afba8-2713-4099-9252-d703e2d25928
 
-G2 のウィジェット、Even AI からメインへの指示、スペースとして作った3Dレースゲーム、Rex を再起動しても戻るセッション（55秒）。[English](VIDEO_EN)
+G2 のウィジェット、Even AI からメインへの指示、スペースとして作った3Dレースゲーム、Rex を再起動しても戻るセッション（55秒）。[English](https://github.com/user-attachments/assets/06a8b12e-7a46-4f03-86c0-33bb52543e7e)
 
 <table>
 <tr>
