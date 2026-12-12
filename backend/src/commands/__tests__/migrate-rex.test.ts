@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { isOnRex, planMigration } from '../migrate-rex';
+import { conversationsContinuedSince, isOnRex, planMigration } from '../migrate-rex';
 
 describe('planMigration', () => {
   const saved: Parameters<typeof planMigration>[0] = {
@@ -56,6 +56,63 @@ describe('planMigration', () => {
       const [work, repos] = planMigration(saved);
       expect(isOnRex(work, { ...none, conversations: new Set(['abc']) })).toBe(true);
       expect(isOnRex(repos, { ...none, conversations: new Set(['abc']) })).toBe(false);
+    });
+
+    // Moved, then closed on Rex: nothing is open, but the conversation went on after herdr stopped.
+    test('by a conversation that went on after herdr stopped', () => {
+      const [work, repos] = planMigration(saved);
+      expect(isOnRex(work, { ...none, continued: new Set(['abc']) })).toBe(true);
+      expect(isOnRex(repos, { ...none, continued: new Set(['abc']) })).toBe(false);
+    });
+  });
+
+  describe('conversationsContinuedSince', () => {
+    const plan = planMigration({
+      workspaces: [
+        {
+          id: 'w1',
+          custom_name: 'a',
+          tabs: [
+            {
+              layout: { Split: { direction: 'Horizontal', first: { Pane: 1 }, second: { Pane: 2 } } },
+              panes: {
+                '1': { agent_session: { agent: 'claude', value: 'c-new' } },
+                '2': { agent_session: { agent: 'codex', value: 'x-old' } },
+              },
+            },
+          ],
+        },
+        {
+          id: 'w2',
+          custom_name: 'b',
+          tabs: [{ layout: { Pane: 3 }, panes: { '3': { agent_session: { agent: 'claude', value: 'c-old' } } } }],
+        },
+      ],
+    });
+
+    test('asks each agent about its own conversations and keeps those written after the save', async () => {
+      const asked: { claude?: string[]; threads?: [string, string[]][] } = {};
+      const continued = await conversationsContinuedSince(plan, 1000, {
+        claude: async (ids) => {
+          asked.claude = ids;
+          return new Map([['c-new', 2000], ['c-old', 500]]);
+        },
+        threads: async (byAgent) => {
+          asked.threads = [...byAgent];
+          return new Map([['x-old', 1000]]);
+        },
+      });
+      expect(asked.claude).toEqual(['c-new', 'c-old']);
+      expect(asked.threads).toEqual([['codex', ['x-old']]]);
+      expect([...continued]).toEqual(['c-new']);
+    });
+
+    test('a conversation no store knows counts as not continued', async () => {
+      const continued = await conversationsContinuedSince(plan, 1000, {
+        claude: async () => new Map(),
+        threads: async () => new Map(),
+      });
+      expect(continued.size).toBe(0);
     });
   });
 });

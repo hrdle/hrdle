@@ -30,7 +30,7 @@ export const claudeCodeService = new ClaudeCodeService();
 // Thread-based agents (everything except Claude). Adding an agent means one
 // instance here and its history provider in `routes/session-history.ts`; the
 // list and the routes iterate these maps.
-const threadServices: Partial<Record<AgentProvider, AgentThreadService>> = {
+export const threadServices: Partial<Record<AgentProvider, AgentThreadService>> = {
   codex: new CodexService(),
   grok: new GrokService(),
   opencode: new OpenCodeService(),
