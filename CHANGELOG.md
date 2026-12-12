@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.5] - 2026-12-12
 
 ### Fixed
 - The dashboard no longer lists a herdr workspace as not yet on Rex when it
