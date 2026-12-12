@@ -12,9 +12,9 @@ Hrdle は Claude Code、Codex、Grok、OpenCode、pi、Hermes を手元のマシ
 検証しているのは、普段 Hrdle と使っている Claude Code だけです。Codex、Grok、OpenCode、
 pi、Hermes は各 CLI に合わせて実装していますが未検証で、粗いところがあるかもしれません。
 
-![Hrdle デモ — スマホからセッションを始め、質問にタップで答え、ファイルをその場で直し、G2 グラスからの声の返事がエージェントに届くまで](docs/demo-ja.gif)
+VIDEO_JA
 
-フル動画: [34秒](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-ja.mp4) · [53秒](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-full-ja.mp4) — [English](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-en.mp4)
+G2 のウィジェット、Even AI からメインへの指示、スペースとして作った3Dレースゲーム、Rex を再起動しても戻るセッション（55秒）。[English](VIDEO_EN)
 
 <table>
 <tr>
