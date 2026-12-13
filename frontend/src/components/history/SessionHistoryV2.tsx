@@ -415,6 +415,7 @@ export function SessionHistoryV2({
 						t("history.noTitle")
 					}
 					subtitle={selectedSession.projectName}
+					agent={selectedSession.agent}
 					messages={conversation}
 					isLoading={loadingConversation}
 					onClose={closeModal}
