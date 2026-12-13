@@ -43,6 +43,15 @@ export function parseCodexPanel(screen: string): ClaudePanel | null {
   // screens' halves and would read as nonsense.
   if (lines[end]!.includes('│')) return null;
 
+  return trimmed(lines.slice(codexPanelTop(lines, end), end + 1));
+}
+
+/**
+ * Where the panel that reaches down to `end` begins: after the first gap of
+ * two blank lines below the last history bullet above it. Lines are given with
+ * their trailing whitespace already trimmed.
+ */
+export function codexPanelTop(lines: string[], end: number): number {
   let cell = -1;
   for (let i = end - 1; i >= 0; i--) {
     if (HISTORY_BULLET.test(lines[i]!)) {
@@ -50,8 +59,7 @@ export function parseCodexPanel(screen: string): ClaudePanel | null {
       break;
     }
   }
-  const start = afterFirstGap(lines, cell + 1, end) ?? afterBlank(lines, cell + 1, end) ?? cell + 1;
-  return trimmed(lines.slice(start, end + 1));
+  return afterFirstGap(lines, cell + 1, end) ?? afterBlank(lines, cell + 1, end) ?? cell + 1;
 }
 
 /** The line after the first run of two or more blank lines in [from, to). */

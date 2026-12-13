@@ -461,6 +461,7 @@
     "questionFailed": "回答できませんでした: {{reason}}",
     "questionWriteAnswer": "ほかの答えを書く",
     "permissionWaiting": "Claude が許可を求めています",
+    "permissionWaitingCodex": "Codex が許可を求めています",
     "permissionDenyHint": "入力欄に書いて送ると、その指示を添えて断ります",
     "permissionWriteDeny": "断って、代わりにしてほしいことを書く",
     "modeLabel": "モード: {{mode}}",
