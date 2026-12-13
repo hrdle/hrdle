@@ -166,6 +166,49 @@ export function readRolloutTail(text: string): RolloutTail {
   };
 }
 
+/**
+ * The latest `task_complete` in a rollout, with or without words. Unlike the
+ * recap, an answerless turn is not skipped: what ended *this* turn is asked.
+ */
+export function latestTaskComplete(text: string): { text?: string; at?: string } | undefined {
+  const lines = text.split('\n');
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]?.trim();
+    if (!line?.includes('"task_complete"')) continue;
+    try {
+      const event = JSON.parse(line) as {
+        timestamp?: string;
+        type?: string;
+        payload?: { type?: string; last_agent_message?: unknown };
+      };
+      if (event.type !== 'event_msg' || event.payload?.type !== 'task_complete') continue;
+      const answer = event.payload.last_agent_message;
+      return { ...(typeof answer === 'string' ? { text: answer } : {}), at: event.timestamp };
+    } catch {}
+  }
+  return undefined;
+}
+
+const DEFAULT_DB_PATH = join(homedir(), '.codex', 'state_5.sqlite');
+
+/** How a thread's latest turn ended, read now rather than from the list's cache. */
+export function readCodexTurnEnd(sessionId: string, dbPath = DEFAULT_DB_PATH): { text?: string; at?: string } | undefined {
+  if (!existsSync(dbPath)) return undefined;
+  let db: Database | undefined;
+  let rolloutPath: string | null | undefined;
+  try {
+    db = new Database(dbPath, { readonly: true });
+    rolloutPath = db.query<{ rollout_path: string | null }, [string]>('SELECT rollout_path FROM threads WHERE id = ?').get(sessionId)?.rollout_path;
+  } catch {
+    return undefined;
+  } finally {
+    db?.close();
+  }
+  if (!rolloutPath) return undefined;
+  const text = readFileTailSync(rolloutPath, 512 * 1024);
+  return text === undefined ? undefined : latestTaskComplete(text);
+}
+
 function readTail(rolloutPath?: string | null): RolloutTail {
   if (!rolloutPath) return {};
   const text = readFileTailSync(rolloutPath, 4 * 1024 * 1024);
@@ -194,7 +237,7 @@ export class CodexService {
   private cache: { timestamp: number; data: Map<string, CodexThread> } | null = null;
   private static readonly CACHE_TTL = 5000;
 
-  constructor(dbPath = join(homedir(), '.codex', 'state_5.sqlite')) {
+  constructor(dbPath = DEFAULT_DB_PATH) {
     this.dbPath = dbPath;
   }
 
