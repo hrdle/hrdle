@@ -28,6 +28,20 @@ async function baseFor(path: string): Promise<string | null> {
   }
   return null;
 }
+
+/**
+ * Agents put what they made for a person in `/tmp` and link it from the chat
+ * (Codex writes `sandbox:/tmp/...`), so the viewer reads there as well. Read
+ * only: what an agent writes there for a moment is not the person's to edit
+ * from the phone, and every write route keeps `baseFor`.
+ */
+const SHARED_TMP = '/tmp';
+
+async function readBaseFor(path: string): Promise<string | null> {
+  const base = await baseFor(path);
+  if (base) return base;
+  return (await fileService.validatePath(path, SHARED_TMP)) ? SHARED_TMP : null;
+}
 const changeTracker = new FileChangeTracker();
 
 /**
@@ -74,7 +88,7 @@ files.get('/list', async (c) => {
     return c.json({ error: 'Missing path parameter' }, 400);
   }
 
-  const base = await baseFor(path);
+  const base = await readBaseFor(path);
   if (!base) return c.json({ error: 'Access denied' }, 403);
 
   try {
@@ -111,7 +125,7 @@ files.get('/read', async (c) => {
     return c.json({ error: 'Missing path parameter' }, 400);
   }
 
-  const base = await baseFor(path);
+  const base = await readBaseFor(path);
   if (!base) return c.json({ error: 'Access denied' }, 403);
 
   try {
@@ -493,7 +507,7 @@ files.get('/raw', async (c) => {
     return c.json({ error: 'Missing path parameter' }, 400);
   }
 
-  const base = await baseFor(path);
+  const base = await readBaseFor(path);
   if (!base) return c.json({ error: 'Access denied' }, 403);
 
   try {
@@ -590,7 +604,7 @@ files.get('/download', async (c) => {
     return c.json({ error: 'Missing path parameter' }, 400);
   }
 
-  const base = await baseFor(path);
+  const base = await readBaseFor(path);
   if (!base) return c.json({ error: 'Access denied' }, 403);
 
   try {
