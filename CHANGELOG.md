@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.8] - 2026-12-13
+
+### Fixed
+- The dashboard's Claude usage card no longer turns red each time the usage
+  API is rate limited. Claude Code on the same account shares that limit, so
+  it happens routinely. While the last value is under 30 minutes old, the card
+  shows it with its age ("showing the value from 12m ago"); the warning
+  appears only when the value cannot be refreshed for longer than that. The
+  warning no longer blames statusline.
+
+### Changed
+- The usage limits are fetched at most every 5 minutes instead of every
+  minute. The time left to each reset still counts down between fetches.
+
 ## [0.4.7] - 2026-12-13
 
 ### Added
