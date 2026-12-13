@@ -1,5 +1,5 @@
 import "katex/dist/katex.min.css";
-import ReactMarkdown, { type Components } from "react-markdown";
+import ReactMarkdown, { type Components, type UrlTransform } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkMath from "remark-math";
 import { markdownPlugins } from "../utils/markdown-plugins";
@@ -16,15 +16,18 @@ import { markdownPlugins } from "../utils/markdown-plugins";
 export default function MathMarkdown({
 	content,
 	components,
+	urlTransform,
 }: {
 	content: string;
 	components: Components;
+	urlTransform?: UrlTransform;
 }) {
 	return (
 		<ReactMarkdown
 			remarkPlugins={[...markdownPlugins, remarkMath]}
 			rehypePlugins={[rehypeKatex]}
 			components={components}
+			urlTransform={urlTransform}
 		>
 			{content}
 		</ReactMarkdown>

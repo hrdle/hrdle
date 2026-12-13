@@ -66,6 +66,8 @@ interface FileViewerProps {
 	claudeSessionId?: string;
 	onClose: () => void;
 	initialPath?: string;
+	/** A file to show, asked for from outside (a link in the chat); `seq` repeats the ask. */
+	openFile?: { path: string; seq: number };
 	onCopyPrompt?: (text: string) => void;
 	hidden?: boolean;
 	onShowSessions?: () => void;
@@ -117,6 +119,7 @@ export function FileViewer({
 	claudeSessionId,
 	onClose,
 	initialPath,
+	openFile,
 	onCopyPrompt,
 	hidden,
 	onShowSessions,
@@ -537,6 +540,14 @@ export function FileViewer({
 		const initPath = initialPath || sessionWorkingDir;
 		listDirectory(initPath);
 	}, [initialPath, sessionWorkingDir, listDirectory]);
+
+	useEffect(() => {
+		if (!openFile) return;
+		void readFile(openFile.path);
+		setViewMode("file");
+		setPreviewMode(false);
+		scrollRatioRef.current = 0;
+	}, [openFile?.seq]);
 
 	// Handle file selection
 	const handleSelectFile = useCallback(

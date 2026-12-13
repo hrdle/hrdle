@@ -42,7 +42,16 @@ import { useTranslation } from "react-i18next";
 import { copyText } from "../utils/clipboard";
 import { CARD_LANGUAGE } from "../utils/html-card";
 import { HtmlCard } from "./chat/HtmlCard";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { type Components } from "react-markdown";
+import { useAuthBlobUrl } from "../hooks/useAuthBlobUrl";
+import { authFetch } from "../services/api";
+import {
+	codexUrlTransform,
+	rawFileUrl,
+	requestOpenFile,
+	sandboxPath,
+} from "../utils/codex-sandbox-links";
+import { isImageFile } from "./files/file-types";
 import type {
 	ConversationMessage,
 	ToolResultImage,
@@ -122,6 +131,12 @@ function processImageReferences(content: string): string {
  * `/?workspace=w1`) points into that server.
  */
 const ConversationPeerContext = createContext<LinkOwner | undefined>(undefined);
+
+/**
+ * The agent whose conversation this is, for the renderers only one agent
+ * needs. Exported for the test; the viewer provides it from its `agent` prop.
+ */
+export const ConversationAgentContext = createContext<string | undefined>(undefined);
 
 function ChatLink({ href, children }: { href?: string; children?: React.ReactNode }) {
 	const owner = useContext(ConversationPeerContext);
@@ -362,6 +377,69 @@ const markdownComponents = {
 	),
 };
 
+/**
+ * A file Codex linked as `sandbox:/path`: an image opens in the lightbox,
+ * anything else (or an image the server will not hand over) in the file
+ * viewer, which says why when it cannot read it either.
+ */
+async function openSandboxFile(path: string, peerId?: string): Promise<void> {
+	if (isImageFile(path)) {
+		try {
+			const res = await authFetch(rawFileUrl(path, peerId));
+			if (res.ok) {
+				openLightbox(URL.createObjectURL(await res.blob()));
+				return;
+			}
+		} catch {
+			// Falls through to the viewer, which reports the failure.
+		}
+	}
+	requestOpenFile(path, peerId);
+}
+
+function CodexLink({ href, children }: { href?: string; children?: React.ReactNode }) {
+	const owner = useContext(ConversationPeerContext);
+	const path = sandboxPath(href);
+	if (!path) return <ChatLink href={href}>{children}</ChatLink>;
+	const peerId = remotePeerId(owner?.peerId);
+	return (
+		<a
+			href={rawFileUrl(path, peerId)}
+			title={path}
+			className="text-cv-accent underline underline-offset-2"
+			onClick={(e) => {
+				e.preventDefault();
+				void openSandboxFile(path, peerId);
+			}}
+		>
+			{children}
+		</a>
+	);
+}
+
+const ChatImage = markdownComponents.img;
+
+function SandboxImage({ path, alt }: { path: string; alt?: string }) {
+	const owner = useContext(ConversationPeerContext);
+	const peerId = remotePeerId(owner?.peerId);
+	const src = useAuthBlobUrl(rawFileUrl(path, peerId));
+	if (!src) {
+		return (
+			<CodexLink href={`sandbox:${path}`}>{alt || path}</CodexLink>
+		);
+	}
+	return <ChatImage src={src} alt={alt} />;
+}
+
+const codexMarkdownComponents = {
+	...markdownComponents,
+	a: CodexLink,
+	img: ({ src, alt }: { src?: string; alt?: string }) => {
+		const path = sandboxPath(src);
+		return path ? <SandboxImage path={path} alt={alt} /> : <ChatImage src={src} alt={alt} />;
+	},
+};
+
 const MathMarkdown = lazy(() => import("./MathMarkdown"));
 
 export function Markdown({ content }: { content: string }) {
@@ -369,13 +447,17 @@ export function Markdown({ content }: { content: string }) {
 		() => prepareMath(processImageReferences(content)),
 		[content],
 	);
+	const codex = useContext(ConversationAgentContext) === "codex";
+	const components: Components = codex ? codexMarkdownComponents : markdownComponents;
+	const urlTransform = codex ? codexUrlTransform : undefined;
 
 	// Also the fallback: until the chunk is here the message reads as the agent
 	// typed it, which beats a blank where a paragraph was.
 	const plain = (
 		<ReactMarkdown
 			remarkPlugins={markdownPlugins}
-			components={markdownComponents}
+			components={components}
+			urlTransform={urlTransform}
 		>
 			{source}
 		</ReactMarkdown>
@@ -385,7 +467,11 @@ export function Markdown({ content }: { content: string }) {
 		<div className="[&>*:first-child]:mt-0 [&>*:last-child]:mb-0">
 			{hasMath ? (
 				<Suspense fallback={plain}>
-					<MathMarkdown content={source} components={markdownComponents} />
+					<MathMarkdown
+						content={source}
+						components={components}
+						urlTransform={urlTransform}
+					/>
 				</Suspense>
 			) : (
 				plain
@@ -1511,6 +1597,7 @@ export function ConversationViewer({
 
 	return (
 		<ConversationPeerContext.Provider value={peerOwner}>
+		<ConversationAgentContext.Provider value={agent}>
 		<div className={containerClass}>
 			{/* Floating font-size controls (bottom-left) — only visible when the
           user is actively changing the size (via pinch / button) or hovering
@@ -1704,6 +1791,7 @@ export function ConversationViewer({
 				<ImageLightbox src={lightboxSrc} onClose={closeLightbox} />
 			)}
 		</div>
+		</ConversationAgentContext.Provider>
 		</ConversationPeerContext.Provider>
 	);
 }
