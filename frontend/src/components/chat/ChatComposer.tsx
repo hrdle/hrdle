@@ -14,6 +14,7 @@ import { QuestionCard } from "./QuestionCard";
 import {
 	type PaletteEntry,
 	SlashPalette,
+	entrySigil,
 	filterEntries,
 	slashQuery,
 	usePaneCommands,
@@ -286,10 +287,10 @@ export function ChatComposer({
 		query !== null && paletteDismissed !== text ? filterEntries(allCommands, query) : [];
 	const paletteOpen = paletteEntries.length > 0;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the highlight starts over with each keystroke
-	useEffect(() => setActiveEntry(0), [query]);
+	useEffect(() => setActiveEntry(0), [query?.sigil, query?.word]);
 
 	const pickEntry = (entry: PaletteEntry) => {
-		setText(`/${entry.name} `);
+		setText(`${entrySigil(entry)}${entry.name} `);
 		textareaRef.current?.focus();
 	};
 

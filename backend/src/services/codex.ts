@@ -26,6 +26,9 @@ export interface CodexThread {
   cwd: string;
   createdAt?: string;
   updatedAt?: string;
+  /** The answer that ended the latest turn, from its `task_complete`. */
+  recap?: string;
+  recapAt?: string;
 }
 
 interface CodexThreadRow {
@@ -111,34 +114,74 @@ function modelFromLine(line: string): string | undefined {
   }
 }
 
-function findLatestTokenUsageInText(text: string): CodexTokenUsage | undefined {
+const RECAP_MAX_CHARS = 500;
+
+function recapFromLine(line: string): { recap: string; recapAt?: string } | undefined {
+  try {
+    const event = JSON.parse(line) as {
+      timestamp?: string;
+      type?: string;
+      payload?: { type?: string; last_agent_message?: unknown };
+    };
+    if (event.type !== 'event_msg' || event.payload?.type !== 'task_complete') return undefined;
+    const text = event.payload.last_agent_message;
+    if (typeof text !== 'string' || !text.trim()) return undefined;
+    const trimmed = text.trim();
+    return {
+      recap: trimmed.length > RECAP_MAX_CHARS ? `${trimmed.slice(0, RECAP_MAX_CHARS)}...` : trimmed,
+      recapAt: event.timestamp,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+interface RolloutTail {
+  tokenUsage?: CodexTokenUsage;
+  recap?: string;
+  recapAt?: string;
+}
+
+/**
+ * The latest token count, model and finished answer, read backwards from the
+ * end of a rollout. A turn that was interrupted has no `task_complete`, so the
+ * recap stays the answer before it.
+ */
+export function readRolloutTail(text: string): RolloutTail {
   const lines = text.split('\n');
   let usage: CodexTokenUsage | undefined;
   let model: string | undefined;
+  let recap: { recap: string; recapAt?: string } | undefined;
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]?.trim();
     if (!line) continue;
     if (!usage && line.includes('"token_count"')) usage = tokenUsageFromLine(line);
     if (!model && line.includes('"turn_context"')) model = modelFromLine(line);
-    if (usage && model) break;
+    if (!recap && line.includes('"task_complete"')) recap = recapFromLine(line);
+    if (usage && model && recap) break;
   }
-  if (!usage && !model) return undefined;
-  return { ...usage, model };
+  return {
+    tokenUsage: usage || model ? { ...usage, model } : undefined,
+    ...recap,
+  };
 }
 
-function readLatestTokenUsage(rolloutPath?: string | null): CodexTokenUsage | undefined {
-  if (!rolloutPath) return undefined;
+function readTail(rolloutPath?: string | null): RolloutTail {
+  if (!rolloutPath) return {};
   const text = readFileTailSync(rolloutPath, 4 * 1024 * 1024);
-  return text === undefined ? undefined : findLatestTokenUsageInText(text);
+  return text === undefined ? {} : readRolloutTail(text);
 }
 
 function rowToThread(row: CodexThreadRow): CodexThread {
+  const tail = readTail(row.rollout_path);
   return {
     sessionId: row.id,
     title: row.title || undefined,
     firstPrompt: row.first_user_message || undefined,
     tokensUsed: typeof row.tokens_used === 'number' ? row.tokens_used : undefined,
-    tokenUsage: readLatestTokenUsage(row.rollout_path),
+    tokenUsage: tail.tokenUsage,
+    recap: tail.recap,
+    recapAt: tail.recapAt,
     gitBranch: row.git_branch || undefined,
     cwd: row.cwd,
     createdAt: epochToIso(row.created_at, row.created_at_ms),

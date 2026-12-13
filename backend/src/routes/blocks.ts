@@ -10,6 +10,7 @@ import { parseClaudeSuggestion } from '../services/claude-suggestion';
 import { panelOffersStop, parseClaudePanel } from '../services/claude-panel';
 import { listSlashCommands } from '../services/slash-commands';
 import { hermesSlashCommands } from '../services/hermes-commands';
+import { codexSlashCommands } from '../services/codex-commands';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
 import { findSessionByAddress } from '../services/session-address';
@@ -610,6 +611,7 @@ blocks.get('/:id/blocks/:blockId/commands', async (c) => {
   const cwd = pane?.cwd ?? null;
   // Each agent has its own commands; Claude Code's are no use to another.
   if (agent === 'hermes') return c.json({ agent, commands: await hermesSlashCommands(cwd) });
+  if (agent === 'codex') return c.json({ agent, commands: await codexSlashCommands(cwd) });
   if (agent && agent !== 'claude') return c.json({ agent, commands: [] });
   return c.json({ agent: agent ?? 'claude', commands: await listSlashCommands(cwd) });
 });
