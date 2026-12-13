@@ -1,0 +1,14 @@
+› Run the shell command: sleep 12 && echo done . Then reply with: ok
+
+
+• Waiting for the command to finish.
+
+    ▸ Running sleep 12 && echo done
+
+• Working (8s • esc to interrupt) · 1 background terminal running · /ps to view · /stop to close
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Astra medium · ~/repos/hrdle
+  ← for agents · ? for shortcuts

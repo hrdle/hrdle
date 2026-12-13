@@ -14,6 +14,8 @@ export interface QuestionOption {
 
 export interface PaneQuestion {
 	questionId: string;
+	/** The agent whose prompt it is (`claude`, `codex`, ...). */
+	agent?: string;
 	question: string;
 	multiSelect: boolean;
 	options: QuestionOption[];

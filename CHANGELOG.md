@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.8] - 2026-12-13
+
+### Fixed
+- The dashboard's Claude usage card no longer turns red each time the usage
+  API is rate limited. Claude Code on the same account shares that limit, so
+  it happens routinely. While the last value is under 30 minutes old, the card
+  shows it with its age ("showing the value from 12m ago"); the warning
+  appears only when the value cannot be refreshed for longer than that. The
+  warning no longer blames statusline.
+
+### Changed
+- The usage limits are fetched at most every 5 minutes instead of every
+  minute. The time left to each reset still counts down between fetches.
+
+## [0.4.7] - 2026-12-13
+
+### Added
+- The G2 glasses battery card shows how the level changed over the last 24
+  hours or 7 days: a gap where the glasses app was not connected, and a band
+  where the glasses were charging.
+
+### Changed
+- When the glasses app is not reporting, the battery card shows the last
+  reading as the level, with how long ago it was taken and why there is no
+  live one (the app is closed, or the glasses are not linked to the phone).
+  The number fades as it ages. "Unknown" is left for when there has never
+  been a reading, with a hint on how to get one.
+
 ## [0.4.6] - 2026-12-13
 
 ### Added

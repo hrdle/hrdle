@@ -5,6 +5,7 @@ import type { AgentStatus } from './backend/types';
 import { type PaneQuestion, readPaneQuestion } from './pane-readers';
 import { type ClaudePermission, readClaudePermission } from './pane-readers/claude-permission';
 import { type ClaudeTrust, readClaudeTrust } from './pane-readers/claude-trust';
+import { type CodexApproval, readCodexApproval } from './pane-readers/codex';
 
 /**
  * The question a pane is waiting on, as data a program can relay and answer.
@@ -207,6 +208,33 @@ function fromTrust(t: ClaudeTrust): PaneQuestionRead {
   };
 }
 
+function fromCodexApproval(a: CodexApproval): PaneQuestionRead {
+  // The row answered by Esc declines and hands the input box back, so what to
+  // do instead is a prompt sent after it.
+  const options: StructuredOption[] = a.options.map((o, i) => ({
+    index: i,
+    label: o.label,
+    ...(o.key === '\x1b' ? { freeText: true, textOptional: true } : {}),
+  }));
+  const detail = a.detail.slice(0, MAX_PERMISSION_DETAIL_LINES).join('\n');
+  return {
+    status: 'question',
+    question: {
+      // The detail is in the id, as for Claude's prompt: two commands asked in a
+      // row read the same question with the same rows.
+      questionId: questionIdOf('codex', a.question, false, options.map((o) => o.label), detail),
+      agent: 'codex',
+      source: 'screen',
+      kind: 'permission',
+      ...(detail ? { detail } : {}),
+      question: a.question,
+      multiSelect: false,
+      options,
+    },
+    keys: { keys: a.options.map((o) => o.key), fieldRows: [], actionRows: [] },
+  };
+}
+
 export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQuestionRead> {
   const blocked = pane.agentStatus === 'blocked';
   if (pane.agent === 'claude') {
@@ -219,6 +247,13 @@ export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQu
     if (permission) return fromPermission(permission);
     const trust = pane.text ? readClaudeTrust(pane.text.split('\n')) : undefined;
     if (trust) return fromTrust(trust);
+    return blocked ? { status: 'none' } : { status: 'not-blocked' };
+  }
+  if (pane.agent === 'codex') {
+    // Codex writes an approval request to its rollout only once it is
+    // answered; the prompt on the screen is the one source while it waits.
+    const approval = pane.text ? readCodexApproval(pane.text.split('\n')) : undefined;
+    if (approval) return fromCodexApproval(approval);
     return blocked ? { status: 'none' } : { status: 'not-blocked' };
   }
   if (pane.agent === 'hermes') {
