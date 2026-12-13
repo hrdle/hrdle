@@ -13,9 +13,9 @@ Only Claude Code, the agent Hrdle is used with day to day, is tested. Codex, Gro
 OpenCode, pi and Hermes are implemented against their CLIs but untested: expect rough
 edges with them.
 
-![Hrdle demo — a session started from the phone, a question answered with a tap, a file fixed in place, and a spoken reply from the G2 glasses reaching the agent](docs/demo.gif)
+https://github.com/user-attachments/assets/1da7606f-c106-4308-8833-12b3a838236d
 
-Full video: [34s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-en.mp4) · [53s](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-full-en.mp4) — [日本語](https://github.com/hrdle/hrdle/releases/download/v0.3.238/hrdle-promo-short-ja.mp4)
+The Even G2 widget, Even AI giving the main session its orders, a 3D racing game built as a space, and sessions that survive a Rex restart, shown in the Rex app on a Mac and on a Linux server (55s). [日本語版](https://github.com/user-attachments/assets/68379be3-61b3-4aa6-94a1-8d37c8a06ebd)
 
 <table>
 <tr>
