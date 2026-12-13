@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.10] - 2026-12-13
+
+### Added
+- An image opened from the chat can be zoomed: pinch to zoom up to 8x and drag
+  to move around, or double tap to zoom in on that spot and back out. On a
+  computer, the mouse wheel or trackpad zooms and dragging moves.
+- A very wide or very tall image gets a button that fills the screen with it,
+  so a wide image on a phone can be read without turning the phone.
+
+### Fixed
+- An opened image now covers the whole screen. The bar at the bottom of the
+  phone used to sit on top of it.
+
 ## [0.4.9] - 2026-12-13
 
 ### Added
