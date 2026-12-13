@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.6] - 2026-12-13
+
+### Added
+- When an agent reads an image file (Claude Code's Read, pi's read), the chat
+  shows the image on the tool's card, even while the card is folded. A tap
+  opens it full screen.
+
+### Fixed
+- A scroll in the chat that starts on an image no longer opens the image full
+  screen.
+
 ## [0.4.5] - 2026-12-12
 
 ### Fixed
