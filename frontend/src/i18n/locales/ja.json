@@ -705,5 +705,9 @@
     "needsMain": "メインが答える機能です。使うには、上でメインをオンにしてください。",
     "chatLabel": "Even AI",
     "chatWaiting": "回答中…"
+  },
+  "lightbox": {
+    "fill": "画面いっぱいに拡大",
+    "fit": "画面に合わせる"
   }
 }

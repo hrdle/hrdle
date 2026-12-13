@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
-/** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images and the lightbox backdrop; keyboard users close it with Escape */
+/** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images */
 import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
+import { ImageLightbox } from "./ImageLightbox";
 import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -1300,15 +1301,7 @@ export function ConversationViewer({
 		return () => window.removeEventListener("hrdle-image-zoom", onZoom);
 	}, []);
 
-	// Esc to close lightbox
-	useEffect(() => {
-		if (!lightboxSrc) return;
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key === "Escape") setLightboxSrc(null);
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-	}, [lightboxSrc]);
+	const closeLightbox = useCallback(() => setLightboxSrc(null), []);
 
 	const chatFont = useChatFontSize();
 	const { fontSize, changeFontSize, resetFontSize } = chatFont;
@@ -1707,45 +1700,8 @@ export function ConversationViewer({
 				</div>
 			)}
 
-			{/* Image lightbox — tap an inline image to open at full size */}
 			{lightboxSrc && (
-				<div
-					className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/90 p-4"
-					onClick={() => setLightboxSrc(null)}
-					onTouchEnd={() => setLightboxSrc(null)}
-				>
-					<button
-						type="button"
-						onClick={(e) => {
-							e.stopPropagation();
-							setLightboxSrc(null);
-						}}
-						className="absolute right-3 top-3 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70"
-						aria-label="Close"
-					>
-						<svg
-							aria-hidden="true"
-							className="h-5 w-5"
-							fill="none"
-							stroke="currentColor"
-							viewBox="0 0 24 24"
-						>
-							<path
-								strokeLinecap="round"
-								strokeLinejoin="round"
-								strokeWidth={2}
-								d="M6 18L18 6M6 6l12 12"
-							/>
-						</svg>
-					</button>
-					<img
-						src={lightboxSrc}
-						alt="Expanded"
-						className="max-h-full max-w-full select-none object-contain"
-						onClick={(e) => e.stopPropagation()}
-						draggable={false}
-					/>
-				</div>
+				<ImageLightbox src={lightboxSrc} onClose={closeLightbox} />
 			)}
 		</div>
 		</ConversationPeerContext.Provider>

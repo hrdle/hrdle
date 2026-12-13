@@ -23,7 +23,7 @@ const SRC = join(import.meta.dir, "..", "..");
  * its own track.
  */
 const FIXED: Record<string, string[]> = {
-	"components/ConversationViewer.tsx": ["bg-black/90", "bg-black/50", "hover:bg-black/70", "text-white"],
+	"components/ImageLightbox.tsx": ["bg-black/90", "bg-black/50", "hover:bg-black/70", "text-white"],
 	"components/chat/ChatComposer.tsx": ["border-white/70", "bg-black/70", "text-white"],
 	"components/chat/SlashPalette.tsx": ["text-[#e8957a]"],
 	"components/dashboard/ModelUsageChart.tsx": ["bg-slate", "bg-zinc"],
