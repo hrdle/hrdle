@@ -2,7 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
-import type { ConversationMessage, ToolUseInfo, ToolResultInfo } from '../../../shared/types';
+import type { ConversationMessage, ToolResultImage, ToolUseInfo, ToolResultInfo } from '../../../shared/types';
+import { externalizeImages } from './conversation-images';
 
 interface RolloutEvent {
   timestamp?: string;
@@ -13,8 +14,13 @@ interface RolloutEvent {
     name?: string;
     arguments?: string;
     call_id?: string;
-    output?: string;
+    output?: unknown;
     item?: RolloutItem;
+    role?: string;
+    content?: Array<{ type?: string; text?: string; image_url?: string }>;
+    summary?: Array<{ type?: string; text?: string }>;
+    local_images?: unknown;
+    images?: unknown;
   };
 }
 
@@ -22,8 +28,9 @@ interface RolloutEvent {
 interface RolloutItem {
   type?: string;
   id?: string;
-  content?: Array<{ type?: string; text?: string }>;
+  content?: Array<{ type?: string; text?: string; path?: string }>;
   command?: unknown;
+  path?: string;
   cwd?: string;
   aggregated_output?: string;
   stdout?: string;
@@ -67,6 +74,34 @@ function commandText(command: unknown): string {
   return argv.join(' ');
 }
 
+const DATA_URL = /^data:(image\/[\w.+-]+);base64,(.+)$/s;
+
+function imageFromUrl(url: unknown): ToolResultImage | null {
+  if (typeof url !== 'string') return null;
+  const m = DATA_URL.exec(url);
+  return m ? { mediaType: m[1]!, data: m[2]! } : null;
+}
+
+/** The images in a message's or a tool output's parts (`input_image` data URLs). */
+function partImages(parts: unknown): ToolResultImage[] {
+  if (!Array.isArray(parts)) return [];
+  return parts.flatMap((part) =>
+    part && typeof part === 'object' && (part as { type?: unknown }).type === 'input_image'
+      ? [imageFromUrl((part as { image_url?: unknown }).image_url)].filter((i): i is ToolResultImage => i !== null)
+      : [],
+  );
+}
+
+/** A tool output's text: a string as it is, a list of parts as its text parts joined. */
+function outputText(output: unknown): string {
+  if (typeof output === 'string') return output;
+  if (!Array.isArray(output)) return '';
+  return output
+    .map((part) => (part && typeof part === 'object' && typeof (part as { text?: unknown }).text === 'string' ? (part as { text: string }).text : ''))
+    .filter(Boolean)
+    .join('\n');
+}
+
 function itemFailed(item: RolloutItem): boolean {
   return typeof item.status === 'string' && item.status !== 'completed';
 }
@@ -89,6 +124,12 @@ function toolFromItem(item: RolloutItem): { use: ToolUseInfo; result: ToolResult
       const paths = Object.keys(changes);
       use = { id, name: 'apply_patch', input: { path: paths[0] ?? '', changes } };
       output = [item.stdout, item.stderr].filter(Boolean).join('\n');
+      break;
+    }
+    case 'ImageView': {
+      const path = typeof item.path === 'string' ? item.path.replace(/^file:\/\//, '') : '';
+      use = { id, name: 'view_image', input: { path } };
+      output = '';
       break;
     }
     case 'Extension': {
@@ -132,20 +173,28 @@ function toolFromItem(item: RolloutItem): { use: ToolUseInfo; result: ToolResult
  * The `response_item` copies (`message`, `custom_tool_call`) are left alone:
  * the user `message` carries injected environment context, and a
  * `custom_tool_call` is the JavaScript that drove the tool rather than the
- * command it ran. `function_call` stays read, because a tool such as
+ * command it ran. Images are the exception, because only those copies carry
+ * the bytes: the items name a file (`local_image`, `ImageView`'s `path`) that
+ * may be a temporary copy long gone. So the person's images come from the
+ * user `message` before its `UserMessage` item, and a `view_image`'s from the
+ * `input_image` in the script output that follows it; a script's image with
+ * no `view_image` waiting for it is not shown, since nothing says what it is.
+ * `reasoning` summaries become the turn's thinking. `function_call` stays read, because a tool such as
  * `request_user_input` still arrives that way and has no item.
  */
 export class CodexConversationService {
   private dbPath: string;
+  private imagesDir: string | undefined;
 
-  constructor(dbPath = join(homedir(), '.codex', 'state_5.sqlite')) {
+  constructor(dbPath = join(homedir(), '.codex', 'state_5.sqlite'), imagesDir?: string) {
     this.dbPath = dbPath;
+    this.imagesDir = imagesDir;
   }
 
   async getConversation(threadId: string): Promise<ConversationMessage[]> {
     const rolloutPath = this.lookupRolloutPath(threadId);
     if (!rolloutPath) return [];
-    return this.parseRollout(rolloutPath);
+    return externalizeImages(this.parseRollout(rolloutPath), this.imagesDir);
   }
 
   private lookupRolloutPath(threadId: string): string | null {
@@ -177,10 +226,12 @@ export class CodexConversationService {
     const messages: ConversationMessage[] = [];
     let current: ConversationMessage | null = null;
     const callIdToName = new Map<string, string>();
+    let userImages: ToolResultImage[] = [];
+    const awaitingImage: ToolResultInfo[] = [];
 
     const flush = () => {
       if (!current) return;
-      const hasContent = !!current.content || !!current.toolUse?.length || !!current.toolResult?.length;
+      const hasContent = !!current.content || !!current.thinking || !!current.toolUse?.length || !!current.toolResult?.length;
       if (hasContent) messages.push(current);
       current = null;
     };
@@ -207,10 +258,29 @@ export class CodexConversationService {
       if (!payload) continue;
       const ts = event.timestamp;
 
+      if (event.type === 'response_item' && payload.type === 'message') {
+        if (payload.role === 'user') userImages = partImages(payload.content);
+        continue;
+      }
+
+      if (event.type === 'response_item' && payload.type === 'reasoning') {
+        const text = (Array.isArray(payload.summary) ? payload.summary : [])
+          .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+          .filter(Boolean)
+          .join('\n\n');
+        if (!text) continue;
+        const turn = ensureRole('assistant', ts);
+        turn.thinking = turn.thinking ? `${turn.thinking}\n\n${text}` : text;
+        continue;
+      }
+
       if (event.type === 'event_msg' && payload.type === 'user_message') {
         flush();
         const content = typeof payload.message === 'string' ? payload.message : '';
-        if (content) messages.push({ role: 'user', content, timestamp: ts });
+        const attached = [payload.local_images, payload.images].some((list) => Array.isArray(list) && list.length > 0);
+        const images = attached ? userImages : [];
+        userImages = [];
+        if (content || images.length) messages.push({ role: 'user', content, timestamp: ts, ...(images.length ? { images } : {}) });
         continue;
       }
 
@@ -228,7 +298,10 @@ export class CodexConversationService {
         if (item.type === 'UserMessage') {
           flush();
           const content = itemText(item);
-          if (content) messages.push({ role: 'user', content, timestamp: ts });
+          const attached = Array.isArray(item.content) && item.content.some((part) => part?.type === 'local_image' || part?.type === 'image');
+          const images = attached ? userImages : [];
+          userImages = [];
+          if (content || images.length) messages.push({ role: 'user', content, timestamp: ts, ...(images.length ? { images } : {}) });
           continue;
         }
         if (item.type === 'AgentMessage') {
@@ -244,6 +317,16 @@ export class CodexConversationService {
         call.toolUse = call.toolUse ? [...call.toolUse, tool.use] : [tool.use];
         const reply = ensureRole('user', ts);
         reply.toolResult = reply.toolResult ? [...reply.toolResult, tool.result] : [tool.result];
+        if (item.type === 'ImageView') awaitingImage.push(tool.result);
+        continue;
+      }
+
+      if (event.type === 'response_item' && payload.type === 'custom_tool_call_output') {
+        for (const image of partImages(payload.output)) {
+          const result = awaitingImage.shift();
+          if (!result) break;
+          result.images = [...(result.images ?? []), image];
+        }
         continue;
       }
 
@@ -263,13 +346,14 @@ export class CodexConversationService {
 
       if (event.type === 'response_item' && payload.type === 'function_call_output') {
         const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
-        const output = typeof payload.output === 'string' ? payload.output : '';
         const turn = ensureRole('user', ts);
         const result: ToolResultInfo = {
           toolUseId: callId,
           toolName: callIdToName.get(callId),
-          output,
+          output: outputText(payload.output),
         };
+        const images = partImages(payload.output);
+        if (images.length) result.images = images;
         turn.toolResult = turn.toolResult ? [...turn.toolResult, result] : [result];
       }
     }
