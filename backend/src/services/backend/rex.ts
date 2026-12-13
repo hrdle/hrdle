@@ -339,8 +339,9 @@ export class RexBackend implements TerminalBackend {
 
   agentCommand(agent: AgentProvider, sessionId?: string): string {
     let cmd = sessionId ? agentResumeCommand(agent, sessionId) : AGENT_PROVIDERS[agent].command;
-    // Codex's shared daemon runs every pane's hooks, so none of them can tell
-    // which pane's conversation it is reporting (rex-integrations).
+    // Codex keeps `--no-daemon` in the resume command it reports, and Rex's
+    // rule keeps it on a restart (REX_TRUST_LUA): one Codex per pane, never a
+    // daemon shared between panes.
     if (agent === 'codex') cmd = cmd.replace(/^codex\b/, 'codex --no-daemon');
     // `command` skips the shell's aliases: `pi` is pnpm's in oh-my-zsh.
     return `command ${cmd}`;
