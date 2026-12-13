@@ -47,7 +47,9 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite }: Quest
 				<span className="text-cv-text-muted text-xs">
 					{t(
 						question.kind === "permission"
-							? "conversation.permissionWaiting"
+							? question.agent === "codex"
+								? "conversation.permissionWaitingCodex"
+								: "conversation.permissionWaiting"
 							: "conversation.questionWaiting",
 					)}
 				</span>

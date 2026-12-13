@@ -454,6 +454,7 @@
     "questionFailed": "Not answered: {{reason}}",
     "questionWriteAnswer": "Write a different answer",
     "permissionWaiting": "Claude is asking for permission",
+    "permissionWaitingCodex": "Codex is asking for permission",
     "permissionDenyHint": "Write in the composer to decline with an instruction",
     "permissionWriteDeny": "Decline and say what to do instead",
     "modeLabel": "Mode: {{mode}}",

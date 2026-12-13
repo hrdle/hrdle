@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { SessionInfo as WorkspaceInfo } from '../backend/types';
 import { clampDisplayWidth, displayWidth } from '../../utils/display-width';
 import { matchOpenQuestion } from '../agent-question';
@@ -1885,14 +1887,24 @@ describe('recorded questions beat the scrape', () => {
   });
 
   test('an agent with no reader of its own keeps the general read', async () => {
-    // codex has neither a record this side can open nor a reader here, so the
-    // numbered rows on its pane are all there is to go on. Claude no longer
-    // reaches this path at all - it has a reader, and that reader is the whole
-    // answer for it.
-    const sock = await blockedClaudePane(QUESTION_PANE, 'codex');
+    // An agent this side has no reader for has neither a record it can open
+    // nor a reader here, so the numbered rows on its pane are all there is to
+    // go on. Claude no longer reaches this path at all - it has a reader, and
+    // that reader is the whole answer for it.
+    const sock = await blockedClaudePane(QUESTION_PANE, 'some-new-agent');
 
     const item = sock.ofType('glasses-relay')[0].item as Record<string, unknown>;
     expect(item.choices).toEqual(['Rewrite it', 'Patch minimally', 'Leave as is']);
+  });
+
+  test("codex's approval prompt goes with the keys its rows name", async () => {
+    const approval = readFileSync(join(import.meta.dir, '../pane-readers/__tests__/fixtures/codex-approval.txt'), 'utf8');
+    const sock = await blockedClaudePane(approval, 'codex');
+
+    const item = sock.ofType('glasses-relay')[0].item as Record<string, unknown>;
+    expect(item.text).toBe('Would you like to run the following command?');
+    expect((item.choices as string[])[0]).toBe('Yes, proceed');
+    expect(item.choiceKeys).toEqual(['y', 'p', '\x1b']);
   });
 });
 

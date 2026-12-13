@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   type AnswerStep,
   executeAnswer,
@@ -115,8 +117,8 @@ describe('reading the question', () => {
   });
 
   test('an agent without a structured reader is unsupported', async () => {
-    const r = await read({ agent: 'codex', agentStatus: 'blocked', text: '1. Yes\n2. No' });
-    expect(r).toEqual({ status: 'unsupported', agent: 'codex' });
+    const r = await read({ agent: 'grok', agentStatus: 'blocked', text: '1. Yes\n2. No' });
+    expect(r).toEqual({ status: 'unsupported', agent: 'grok' });
   });
 
   test('the public read carries no keys', async () => {
@@ -299,6 +301,43 @@ describe('a hermes clarify panel', () => {
 
   test('a hermes pane with no panel on it is not a question', async () => {
     expect((await read({ agent: 'hermes', agentStatus: 'blocked', text: '● done.' })).status).toBe('none');
+  });
+});
+
+describe('a codex approval prompt', () => {
+  const APPROVAL = readFileSync(join(import.meta.dir, '../pane-readers/__tests__/fixtures/codex-approval.txt'), 'utf8');
+
+  test('is a permission answered by the key each row names', async () => {
+    const r = question(await read({ agent: 'codex', agentStatus: 'blocked', text: APPROVAL }));
+    expect(r.question.agent).toBe('codex');
+    expect(r.question.kind).toBe('permission');
+    expect(r.question.detail).toContain('$ touch /tmp/build-cache');
+    expect(r.keys.keys).toEqual(['y', 'p', '\x1b']);
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [0] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: 'y' }],
+    });
+  });
+
+  test('declining with words sends Esc, then the words as a prompt', async () => {
+    const r = question(await read({ agent: 'codex', agentStatus: 'blocked', text: APPROVAL }));
+    expect(r.question.options[2]).toMatchObject({ freeText: true, textOptional: true });
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [2], text: 'use mktemp' })).toEqual({
+      ok: true,
+      steps: [
+        { kind: 'keys', data: '\x1b' },
+        { kind: 'prompt', data: 'use mktemp' },
+      ],
+    });
+    expect(planAnswer(r, { questionId: r.question.questionId, choices: [2] })).toEqual({
+      ok: true,
+      steps: [{ kind: 'keys', data: '\x1b' }],
+    });
+  });
+
+  test('a codex pane with no prompt on it is not a question', async () => {
+    expect((await read({ agent: 'codex', agentStatus: 'blocked', text: '• done.' })).status).toBe('none');
+    expect((await read({ agent: 'codex', agentStatus: 'working', text: '• done.' })).status).toBe('not-blocked');
   });
 });
 
