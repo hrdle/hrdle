@@ -108,7 +108,7 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
     await subscribeGlassesRelay(ws, msg.onDevice !== false, msg.instanceId);
     // What puts the battery card on the dashboard: this server is one the
     // glasses app is used with. The simulator does not count.
-    if (msg.onDevice !== false) void glassesDeviceService.noteAppSeen();
+    if (msg.onDevice !== false) void glassesDeviceService.noteAppSeen(ws);
     return;
   }
 
@@ -208,7 +208,7 @@ export function muxClose(ws: ServerWebSocket<MuxData>, code: number, reason: str
     console.log(`[glasses-relay] device gone: ${who} code=${code} reason=${reason || '(none)'}`);
   }
   releaseGlassesScreen(ws);
-  glassesDeviceService.forget(ws);
+  void glassesDeviceService.forget(ws);
   if (activeMuxConnections.size === 0) stopSessionsPush();
   // A disconnect can hand the focus to another device.
   else maybePushFocus();

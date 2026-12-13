@@ -824,6 +824,19 @@ export interface GlassesBatteryStatus {
   /** The last reading this server received, kept across disconnects and
    *  restarts so "unknown" can still say what it was and when. */
   lastKnown?: { level: number; charging?: boolean; at: string };
+  /** The glasses app has a socket open here from a device. With no `level`,
+   *  this tells the app being closed from the glasses being unlinked. */
+  appConnected?: boolean;
+  /** Readings of the last week, oldest first, one per change. A `null` level
+   *  is a break: from there until the next reading nothing was measured. */
+  history?: GlassesBatterySample[];
+}
+
+export interface GlassesBatterySample {
+  /** Epoch ms. */
+  at: number;
+  level: number | null;
+  charging?: true;
 }
 
 // Usage history snapshot for line chart
