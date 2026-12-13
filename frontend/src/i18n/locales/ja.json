@@ -422,6 +422,7 @@
     "reasonUnreachableTitle": "会話を読み込めませんでした",
     "reasonUnreachableBody": "この会話を持っているサーバから応答がありません。別のマシンのセッションなら、そのマシンがオフラインかもしれません。自動で再試行します。",
     "reasonEmptyTitle": "まだ会話がありません",
+    "reasonCodexBeforeFirstPromptBody": "Codex は最初のプロンプトを受け取ったときに会話を始めます。下の入力欄から送ってください。\n返事が来ても会話が表示されなければ、ダッシュボードからエージェント連携を入れるか、ホストで次を実行してください:\n{{bin}} setup",
     "reasonEmptyBody": "この会話にはまだメッセージがありません。会話が始まると、ここに表示されます。",
     "composerLabel": "このブロックのエージェントへのメッセージ",
     "composerPlaceholder": "Enter 2 回で送信",

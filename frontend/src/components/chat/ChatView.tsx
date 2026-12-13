@@ -119,6 +119,16 @@ const WAITING_TO_START = {
 };
 
 /**
+ * `no-session-id` on a Codex pane. Codex makes its thread when the first prompt
+ * is submitted, and only then reports it, so a pane nobody has written to yet
+ * is not missing an integration.
+ */
+const CODEX_BEFORE_FIRST_PROMPT = {
+	title: "conversation.reasonEmptyTitle",
+	body: "conversation.reasonCodexBeforeFirstPromptBody",
+};
+
+/**
  * A pane's conversation, read from the agent's own transcript, with a
  * composer under it.
  *
@@ -172,7 +182,9 @@ export function ChatView({
 	const reason =
 		status === "no-session-id" && waiting && !agentSessionMissing
 			? WAITING_TO_START
-			: REASON_KEYS[status];
+			: status === "no-session-id" && agent === "codex"
+				? CODEX_BEFORE_FIRST_PROMPT
+				: REASON_KEYS[status];
 	let content: React.ReactNode;
 	if (reason) {
 		content = (
