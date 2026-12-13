@@ -121,7 +121,9 @@ const WAITING_TO_START = {
 /**
  * `no-session-id` on a Codex pane. Codex makes its thread when the first prompt
  * is submitted, and only then reports it, so a pane nobody has written to yet
- * is not missing an integration.
+ * is not missing an integration. From 0.176 Codex reports the thread itself and
+ * keeps the token from its hooks, and it withholds the report for a launch
+ * `codex resume` could not reproduce, which no integration can work around.
  */
 const CODEX_BEFORE_FIRST_PROMPT = {
 	title: "conversation.reasonEmptyTitle",
