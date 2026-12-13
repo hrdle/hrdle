@@ -249,6 +249,7 @@ export function ChatView({
 					mayAsk={mayAsk}
 					background={agent === "claude" ? background : undefined}
 					showMode={agent === "claude"}
+					showProgress={agent === "claude" || agent === "codex"}
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}

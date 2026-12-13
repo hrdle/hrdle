@@ -5,6 +5,7 @@ import { cycleToMode, parseClaudeMode } from '../services/claude-mode';
 import { isAgentBlocked } from '../services/backend/types';
 import { backend } from '../services/backend';
 import { parseClaudeProgress } from '../services/claude-progress';
+import { parseCodexProgress } from '../services/codex-progress';
 import { parseClaudeSuggestion } from '../services/claude-suggestion';
 import { panelOffersStop, parseClaudePanel } from '../services/claude-panel';
 import { listSlashCommands } from '../services/slash-commands';
@@ -534,8 +535,8 @@ blocks.get('/:id/blocks/:blockId/suggestion', async (c) => {
   return c.json({ suggestion: screen ? parseClaudeSuggestion(screen) : null });
 });
 
-// GET /sessions/:id/blocks/:blockId/progress - The line Claude Code draws above
-// its input box while a turn runs (verb, elapsed time, tokens)
+// GET /sessions/:id/blocks/:blockId/progress - The line Claude Code or Codex
+// draws above its input box while a turn runs (verb, elapsed time, tokens)
 blocks.get('/:id/blocks/:blockId/progress', async (c) => {
   const id = c.req.param('id');
   const blockId = c.req.param('blockId');
@@ -544,8 +545,9 @@ blocks.get('/:id/blocks/:blockId/progress', async (c) => {
   }
   const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const screen = await backend.read(target, 'visible');
-  return c.json({ progress: screen ? parseClaudeProgress(screen) : null });
+  const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
+  if (!screen) return c.json({ progress: null });
+  return c.json({ progress: agent === 'codex' ? parseCodexProgress(screen) : parseClaudeProgress(screen) });
 });
 
 // GET /sessions/:id/blocks/:blockId/panel - A panel Claude Code draws over its

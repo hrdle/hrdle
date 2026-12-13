@@ -62,6 +62,8 @@ interface ChatComposerProps {
 	background?: string[];
 	/** Claude Code has a permission mode the composer can show and change. */
 	showMode?: boolean;
+	/** The agent draws a progress line the server can read (Claude, Codex). */
+	showProgress?: boolean;
 	/**
 	 * A command the stop button sends instead of pressing Esc. Hermes's CLI
 	 * stops a turn on `/stop`; Esc there only clears the draft, and its
@@ -98,6 +100,7 @@ export function ChatComposer({
 	mayAsk = false,
 	background,
 	showMode = false,
+	showProgress = showMode,
 	stopCommand,
 	onSent,
 	insert,
@@ -267,7 +270,7 @@ export function ChatComposer({
 			);
 		}
 	};
-	const progress = usePaneProgress(sessionId, blockId, peerId, showMode && working);
+	const progress = usePaneProgress(sessionId, blockId, peerId, showProgress && working);
 	const offerSuggestion =
 		suggestion !== null && text.length === 0 && attachments.length === 0 && !expanded;
 	const acceptSuggestion = () => {

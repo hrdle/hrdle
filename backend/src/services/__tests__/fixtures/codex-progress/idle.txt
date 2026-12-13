@@ -1,0 +1,9 @@
+
+• ok
+  └ Tip: When goals are enabled, use /goal to set or inspect the objective for a long-running task.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-6.2-Astra medium · ~/repos/hrdle
+  ← for agents · ? for shortcuts
