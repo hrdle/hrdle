@@ -65,6 +65,12 @@ interface ChatComposerProps {
 	/** The agent draws a progress line the server can read (Claude, Codex). */
 	showProgress?: boolean;
 	/**
+	 * The agent whose screens the composer looks for after a slash command:
+	 * Claude Code's panels and Codex's pickers answer on the screen rather than
+	 * in the transcript.
+	 */
+	panelAgent?: "claude" | "codex";
+	/**
 	 * A command the stop button sends instead of pressing Esc. Hermes's CLI
 	 * stops a turn on `/stop`; Esc there only clears the draft, and its
 	 * Ctrl+C exits Hermes when the turn has already ended.
@@ -100,6 +106,7 @@ export function ChatComposer({
 	mayAsk = false,
 	background,
 	showMode = false,
+	panelAgent,
 	showProgress = showMode,
 	stopCommand,
 	onSent,
@@ -376,9 +383,9 @@ export function ChatComposer({
 				),
 			);
 			// Claude Code's `/usage`, `/model` and the like answer with a panel on
-			// the screen rather than in the transcript. That panel is Claude's
-			// drawing; another agent's screen has nothing it would recognise.
-			if (showMode && prompt.startsWith("/")) panel.watch();
+			// the screen rather than in the transcript, and so do Codex's pickers.
+			// The server reads each by its own agent's drawing.
+			if (panelAgent && prompt.startsWith("/")) panel.watch();
 			setText("");
 			for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
 			setAttachments([]);
@@ -486,6 +493,7 @@ export function ChatComposer({
 			)}
 			{panel.lines && !question && !expanded && (
 				<PanelCard
+					agent={panelAgent}
 					lines={panel.lines}
 					busy={panel.busy}
 					error={panel.error}
