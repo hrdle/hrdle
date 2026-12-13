@@ -66,6 +66,16 @@ function formatTimeUntil(iso: string): string {
 	return `${seconds}s`;
 }
 
+/** How long ago, coarse on purpose: the value is minutes old at best. */
+export function formatAge(iso: string, now = Date.now()): string | null {
+	const ms = now - new Date(iso).getTime();
+	if (!Number.isFinite(ms) || ms < 60_000) return null;
+	const minutes = Math.floor(ms / 60_000);
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.floor(minutes / 60);
+	return `${hours}h${(minutes % 60).toString().padStart(2, "0")}m`;
+}
+
 function ErrorMessage({ status }: { status: UsageLimitsStatus }) {
 	const { t } = useTranslation();
 	if (!status.errorReason) return null;
@@ -102,6 +112,18 @@ function ErrorMessage({ status }: { status: UsageLimitsStatus }) {
 				</div>
 			)}
 		</div>
+	);
+}
+
+function StaleLabel({ lastSuccessAt }: { lastSuccessAt?: string }) {
+	const { t } = useTranslation();
+	const age = lastSuccessAt ? formatAge(lastSuccessAt) : null;
+	return (
+		<>
+			{age
+				? t("dashboard.usageStaleDataAge", { age })
+				: t("dashboard.usageStaleData")}
+		</>
 	);
 }
 
@@ -266,7 +288,7 @@ export function UsageLimits({
 			aside={
 				status?.isStale ? (
 					<span className="text-[10px] text-th-text-muted shrink-0">
-						{t("dashboard.usageStaleData")}
+						<StaleLabel lastSuccessAt={status.lastSuccessAt} />
 					</span>
 				) : undefined
 			}

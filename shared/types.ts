@@ -871,6 +871,7 @@ export interface UsageLimitsStatus {
   errorReason?: UsageLimitsErrorReason;
   rateLimitedUntil?: string; // ISO 8601 — when backoff ends
   lastFetchAt?: string; // ISO 8601 — when the last attempt happened
+  lastSuccessAt?: string; // ISO 8601 — when the value being served was fetched
   isStale?: boolean; // true when serving cached data while backing off
 }
 
