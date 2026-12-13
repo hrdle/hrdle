@@ -7,6 +7,13 @@ export interface PaletteEntry {
 	name: string;
 	description?: string;
 	kind: "builtin" | "command" | "skill";
+	/** What the agent is typed with when it is not `/`: Codex mentions a skill as `$name`. */
+	sigil?: "$";
+}
+
+export interface PaletteQuery {
+	sigil: "/" | "$";
+	word: string;
 }
 
 /**
@@ -32,8 +39,8 @@ const BUILTINS = [
 /**
  * The pane's commands, read once per pane: they change rarely, and a stale
  * list costs a retype. The server answers for the pane's agent (Claude Code's
- * own commands and skills, or Hermes's); the built-ins above are Claude
- * Code's and are offered to Claude alone.
+ * own commands and skills, Hermes's, or Codex's); the built-ins above are
+ * Claude Code's and are offered to Claude alone.
  */
 export function usePaneCommands(
 	sessionId: string,
@@ -67,16 +74,24 @@ export function usePaneCommands(
 	return [...builtins, ...custom.filter((c) => !builtinNames.has(c.name))];
 }
 
-/** The word being typed when the composer holds only `/word` so far, else null. */
-export function slashQuery(text: string): string | null {
-	const m = /^\/([^\s/]*)$/.exec(text);
-	return m ? (m[1] ?? "").toLowerCase() : null;
+/** The word being typed when the composer holds only `/word` or `$word` so far, else null. */
+export function slashQuery(text: string): PaletteQuery | null {
+	const m = /^([/$])([^\s/$]*)$/.exec(text);
+	if (!m) return null;
+	return { sigil: m[1] === "$" ? "$" : "/", word: (m[2] ?? "").toLowerCase() };
 }
 
-export function filterEntries(entries: PaletteEntry[], query: string): PaletteEntry[] {
-	const starts = entries.filter((e) => e.name.toLowerCase().startsWith(query));
-	const contains = entries.filter(
-		(e) => !e.name.toLowerCase().startsWith(query) && e.name.toLowerCase().includes(query),
+/** How an entry is typed into the composer. */
+export function entrySigil(entry: PaletteEntry): "/" | "$" {
+	return entry.sigil ?? "/";
+}
+
+export function filterEntries(entries: PaletteEntry[], query: PaletteQuery): PaletteEntry[] {
+	const own = entries.filter((e) => entrySigil(e) === query.sigil);
+	const word = query.word;
+	const starts = own.filter((e) => e.name.toLowerCase().startsWith(word));
+	const contains = own.filter(
+		(e) => !e.name.toLowerCase().startsWith(word) && e.name.toLowerCase().includes(word),
 	);
 	return [...starts, ...contains];
 }
@@ -123,7 +138,10 @@ export function SlashPalette({ entries, active, onPick, onHover }: SlashPaletteP
 					}`}
 				>
 					<span className="flex items-center gap-2">
-						<span className="text-[#e8957a] light:text-cv-accent text-[15px]">/{entry.name}</span>
+						<span className="text-[#e8957a] light:text-cv-accent text-[15px]">
+							{entrySigil(entry)}
+							{entry.name}
+						</span>
 						{entry.kind !== "builtin" && (
 							<span className="rounded border border-cv-border px-1.5 text-[10px] text-cv-text-secondary">
 								{t(entry.kind === "skill" ? "conversation.slashSkill" : "conversation.slashCommand")}

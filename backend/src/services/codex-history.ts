@@ -5,17 +5,23 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { ConversationMessage, HistorySession } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
+import { readRolloutTail } from './codex';
 import { CodexConversationService } from './codex-conversation';
 import type { ProjectInfo } from './session-history';
 import { homeShortPath } from '../utils/home-path';
+import { readFileTailSync } from '../utils/file-slice';
 
 interface RolloutInfo {
   rolloutPath: string;
   sessionId: string;
   cwd: string;
   firstPrompt?: string;
+  recap?: string;
   modified: string;
 }
+
+/** The finished answer sits near the end; a tail this long reaches it past any tool output. */
+const RECAP_TAIL_BYTES = 512 * 1024;
 
 /**
  * Encode an absolute path into the same dirName key that Claude uses
@@ -153,7 +159,14 @@ export class CodexHistoryService {
     }
 
     const info: RolloutInfo | null = sessionId && cwd
-      ? { rolloutPath, sessionId, cwd, firstPrompt, modified: new Date(mtimeMs).toISOString() }
+      ? {
+          rolloutPath,
+          sessionId,
+          cwd,
+          firstPrompt,
+          recap: readRolloutTail(readFileTailSync(rolloutPath, RECAP_TAIL_BYTES) ?? '').recap,
+          modified: new Date(mtimeMs).toISOString(),
+        }
       : null;
     this.cache.set(rolloutPath, { mtimeMs, info });
     return info;
@@ -245,8 +258,7 @@ export class CodexHistoryService {
       projectName: homeShortPath(r.cwd),
       firstPrompt: r.firstPrompt,
       lastPrompt: r.firstPrompt,
-      // Codex transcripts have no recap (Claude-only feature).
-      recap: undefined,
+      recap: r.recap,
       modified: r.modified,
       agent: 'codex',
     };

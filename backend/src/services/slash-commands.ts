@@ -17,6 +17,8 @@ export interface SlashCommand {
   description?: string;
   kind: 'command' | 'skill';
   scope: 'user' | 'project' | 'plugin';
+  /** What the agent is typed with when it is not `/`: Codex mentions a skill as `$name`. */
+  sigil?: '$';
 }
 
 const DESCRIPTION_MAX = 200;

@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Reply with one word: ok
+
+
+▸ Worked for 6s • 3:32 PM
+
+• ok
+
+
+  >_ Session status                                                                       v0.177.4
+
+   Overview   Configuration   Session
+
+  Model:               GPT-6.2-Astra (reasoning medium, summaries auto)
+  Context window:      [███████████████████░] 96% left (21K used / 258K)
+  Weekly limit:        [████████████████████] 98% left (resets 3:17 PM on 20 Dec)
+
+
+
+  ←/→ tabs · ↑/↓/j/k select · c copy all · u usage settings · esc close
+

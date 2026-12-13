@@ -9,6 +9,7 @@ import {
 } from '../services/glasses-relay';
 import { sendPush, type PushResult } from '../services/push';
 import { IDENTITY } from '../../../shared/identity';
+import { readCodexTurnEnd } from '../services/codex';
 
 /** `/home/you/repos/thing` -> `~/repos/thing`, which is what the browser
  *  notification has always used as its title. */
@@ -65,6 +66,11 @@ export async function isAllowedTranscriptPath(path: string): Promise<boolean> {
  * written there yet. An agent with no transcript file (Hermes keeps SQLite) is
  * described by the in-process watcher that saw the turn end.
  */
+export const turnMessageDeps = { readCodexTurnEnd, now: () => Date.now() };
+
+/** A turn's end older than this is not the one being announced. */
+const CODEX_TURN_END_FRESH_MS = 2 * 60 * 1000;
+
 export async function turnMessage(body: Record<string, unknown>): Promise<string | undefined> {
   if (typeof body.last_assistant_message === 'string') {
     const line = firstAnswerLine(body.last_assistant_message);
@@ -75,7 +81,16 @@ export async function turnMessage(body: Record<string, unknown>): Promise<string
     const line = await generateSmartMessage(transcriptPath);
     if (line) return line;
   }
-  return typeof body.turn_summary === 'string' ? body.turn_summary : undefined;
+  if (typeof body.turn_summary === 'string') return body.turn_summary;
+  // Codex reports no summary with its status, but its rollout has the answer
+  // that ended the turn. Only on a Stop: on a question it would be the answer
+  // to the turn before.
+  if (body.agent === 'codex' && body.hook_event_name === 'Stop' && typeof body.session_id === 'string') {
+    const end = turnMessageDeps.readCodexTurnEnd(body.session_id);
+    const at = end?.at ? Date.parse(end.at) : Number.NaN;
+    if (end?.text && turnMessageDeps.now() - at < CODEX_TURN_END_FRESH_MS) return firstAnswerLine(end.text);
+  }
+  return undefined;
 }
 
 /**

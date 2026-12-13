@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { firstAnswerLine, generateClaudeSmartMessage, turnMessage } from '../notify';
+import { firstAnswerLine, generateClaudeSmartMessage, turnMessage, turnMessageDeps } from '../notify';
+import { latestTaskComplete } from '../../services/codex';
 
 const claudeDir = join(homedir(), '.claude');
 const transcript = join(claudeDir, '.hrdle-test-turn-message.jsonl');
@@ -58,5 +59,38 @@ describe('turnMessage', () => {
 
   test('an agent with no transcript is described by the summary it was sent with', async () => {
     expect(await turnMessage({ hook_event_name: 'Stop', turn_summary: 'Hermes finished.' })).toBe('Hermes finished.');
+  });
+});
+
+describe('a Codex turn', () => {
+  const real = { ...turnMessageDeps };
+  const NOW = Date.parse('2026-12-13T07:00:00Z');
+  const stop = { hook_event_name: 'Stop', agent: 'codex', session_id: 'thread-1' };
+  afterAll(() => Object.assign(turnMessageDeps, real));
+
+  const ending = (end: { text?: string; at?: string } | undefined) => {
+    turnMessageDeps.now = () => NOW;
+    turnMessageDeps.readCodexTurnEnd = () => end;
+  };
+
+  test('a Stop is described by the answer that ended the turn', async () => {
+    ending({ text: 'Renamed the helper and updated its callers.', at: '2026-12-13T06:59:58Z' });
+    expect(await turnMessage(stop)).toBe('Renamed the helper and updated its callers.');
+  });
+
+  test("an end from long ago is not this turn's", async () => {
+    ending({ text: 'Renamed the helper and updated its callers.', at: '2026-12-13T06:30:00Z' });
+    expect(await turnMessage(stop)).toBeUndefined();
+  });
+
+  test('a question is not described by the last answer', async () => {
+    ending({ text: 'Renamed the helper and updated its callers.', at: '2026-12-13T06:59:58Z' });
+    expect(await turnMessage({ ...stop, hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion' })).toBeUndefined();
+  });
+
+  test('a turn that ended without words takes no earlier answer', () => {
+    const line = (answer: unknown, timestamp: string) =>
+      JSON.stringify({ timestamp, type: 'event_msg', payload: { type: 'task_complete', last_agent_message: answer } });
+    expect(latestTaskComplete([line('before', 't1'), line(null, 't2')].join('\n'))).toEqual({ at: 't2' });
   });
 });
