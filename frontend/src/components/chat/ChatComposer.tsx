@@ -62,6 +62,8 @@ interface ChatComposerProps {
 	background?: string[];
 	/** Claude Code has a permission mode the composer can show and change. */
 	showMode?: boolean;
+	/** The agent draws a progress line the server can read (Claude, Codex). */
+	showProgress?: boolean;
 	/**
 	 * The agent whose screens the composer looks for after a slash command:
 	 * Claude Code's panels and Codex's pickers answer on the screen rather than
@@ -105,6 +107,7 @@ export function ChatComposer({
 	background,
 	showMode = false,
 	panelAgent,
+	showProgress = showMode,
 	stopCommand,
 	onSent,
 	insert,
@@ -274,7 +277,7 @@ export function ChatComposer({
 			);
 		}
 	};
-	const progress = usePaneProgress(sessionId, blockId, peerId, showMode && working);
+	const progress = usePaneProgress(sessionId, blockId, peerId, showProgress && working);
 	const offerSuggestion =
 		suggestion !== null && text.length === 0 && attachments.length === 0 && !expanded;
 	const acceptSuggestion = () => {
