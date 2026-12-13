@@ -442,6 +442,7 @@
     "composerStopFailed": "Not stopped: {{reason}}",
     "suggestionUse": "Put the suggestion in the composer: {{text}}",
     "panelOpen": "Claude Code's screen",
+    "panelOpenCodex": "Codex's screen",
     "panelLeft": "Left",
     "panelUp": "Up",
     "panelDown": "Down",

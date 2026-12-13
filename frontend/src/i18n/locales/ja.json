@@ -439,6 +439,7 @@
     "composerStopFailed": "止められませんでした: {{reason}}",
     "suggestionUse": "候補を入力欄に入れる: {{text}}",
     "panelOpen": "Claude Code の画面",
+    "panelOpenCodex": "Codex の画面",
     "panelLeft": "左（←）",
     "panelUp": "上（↑）",
     "panelDown": "下（↓）",

@@ -1,0 +1,40 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+› Reply with one word: ok
+
+
+▸ Worked for 6s • 3:32 PM
+
+• ok
+
+
+  Experimental features
+  Checked features are configured on. Some experimental features take effect only in new tasks or
+  after restarting the Codex server.
+
+
+› [ ] Analytics plan history         Preview five-hour and weekly allowance history for consumer
+                                     accounts in /analytics.
+  [ ] Local and Cloud tasks          Restart a local macOS or Linux TUI for /agents.
+  [ ] Custom status line             Restart the TUI, then use /statusline.
+  [ ] Bundled tools in login shells  Keep bundled tools such as ripgrep available when login shell
+                                     startup resets PATH.
+  [ ] Network proxy                  Apply network proxy restrictions to sandboxed sessions that
+                                     already have network access.
+  [ ] System proxy                   Use macOS or Windows system proxy settings for Codex requests.
+  [ ] Prevent sleep while running    Keep your computer awake while Codex is running a thread.
+
+
+  space toggle · enter save · esc cancel

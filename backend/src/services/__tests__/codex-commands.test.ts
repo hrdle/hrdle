@@ -2,11 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { CODEX_BUILTINS, skillsFromList } from '../codex-commands';
 
 describe('Codex palette', () => {
-  test('built-ins are typed with a slash and never open a screen of their own', () => {
+  test('built-ins are typed with a slash, and none needs a screen the chat cannot drive', () => {
     const names = CODEX_BUILTINS.map((c) => c.name);
-    expect(names).toContain('new');
-    expect(names).toContain('compact');
-    for (const screen of ['model', 'review', 'diff', 'status', 'resume', 'exit', 'recap']) {
+    for (const ok of ['new', 'compact', 'model', 'permissions', 'review', 'status']) expect(names).toContain(ok);
+    for (const screen of ['diff', 'experimental', 'resume', 'exit', 'recap']) {
       expect(names).not.toContain(screen);
     }
     expect(CODEX_BUILTINS.every((c) => c.sigil === undefined && c.kind === 'command')).toBe(true);

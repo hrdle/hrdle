@@ -6,11 +6,12 @@ import { agentCommandPath } from './agent-availability';
  *
  * Codex prints no list of its slash commands, and its app server has no method
  * for them, so the built-ins are written down here, as Codex 0.177.4's own `/`
- * popup lists them, and only those that do their work without a screen of
- * their own: a picker (`/model`, `/review`), a pager (`/diff`) or an overlay
- * (`/status`) is drawn in the terminal, and the chat would sit on a pane
- * waiting for keys nobody can see the need for. `/recap` is left out too: its
- * answer is a terminal cell that never reaches the transcript.
+ * popup lists them, and only those the chat can carry through: commands that
+ * do their work at once, and pickers and overlays whose screen
+ * `codex-panel.ts` reads and the arrow keys, Enter and Esc drive. Left out
+ * are `/diff` (a pane beside the conversation), screens driven by other keys
+ * (`/experimental` toggles with space), and `/recap`, whose answer is a
+ * terminal cell that never reaches the transcript.
  *
  * Codex has no user-defined slash commands any more (`~/.codex/prompts` is not
  * read; `/presets` keeps numbered shortcut slots). What a person adds is a
@@ -20,11 +21,16 @@ import { agentCommandPath } from './agent-availability';
  * plugins' and its own system skills.
  */
 export const CODEX_BUILTINS: readonly SlashCommand[] = [
+  { name: 'model', description: 'choose what model and reasoning effort to use', kind: 'command', scope: 'user' },
+  { name: 'permissions', description: 'choose what Codex is allowed to do', kind: 'command', scope: 'user' },
+  { name: 'review', description: 'review my current changes and find issues', kind: 'command', scope: 'user' },
+  { name: 'status', description: 'show current session configuration and token usage', kind: 'command', scope: 'user' },
+  { name: 'usage', description: 'view account usage or use a usage limit reset', kind: 'command', scope: 'user' },
   { name: 'new', description: 'start a new chat during a conversation', kind: 'command', scope: 'user' },
   { name: 'compact', description: 'summarize conversation to prevent hitting the context limit', kind: 'command', scope: 'user' },
   { name: 'plan', description: 'switch to Plan mode', kind: 'command', scope: 'user' },
   { name: 'goal', description: 'set or view the goal for a long-running task', kind: 'command', scope: 'user' },
-  { name: 'rename', description: 'rename the current thread (/rename <name>)', kind: 'command', scope: 'user' },
+  { name: 'rename', description: 'rename the current thread', kind: 'command', scope: 'user' },
   { name: 'init', description: 'create an AGENTS.md file with instructions for Codex', kind: 'command', scope: 'user' },
   { name: 'fork', description: 'fork the current chat', kind: 'command', scope: 'user' },
   { name: 'stop', description: 'stop all background terminals', kind: 'command', scope: 'user' },
