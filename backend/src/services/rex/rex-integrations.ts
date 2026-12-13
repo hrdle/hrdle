@@ -14,7 +14,9 @@ import { rexClient } from './rex-client';
  * it after a restart, and hrdle reads the conversation id out of it. Nothing
  * here matches by directory: two panes in one directory are common.
  *
- * - Codex and Grok: a SessionStart hook runs the script below.
+ * - Codex: nothing to install. From 0.176 it reports itself, and it takes
+ *   `OSC7577_TOKEN` out of its own environment, so no hook of its could.
+ * - Grok: a SessionStart hook runs the script below.
  * - OpenCode: a TUI plugin. Its server can be shared by every pane, so only the
  *   TUI knows its own terminal.
  * - Rex: trust rules, so a restart runs the reported command by itself.
@@ -34,13 +36,6 @@ id=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\\([^"]*\\)".*/\\1/p')
 [ -n "$id" ] || id=$(printf '%s' "$input" | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p')
 [ -n "$id" ] || exit 0
 case "$1" in
-  codex)
-    # Codex runs threads of its own (consolidating its memories) inside its
-    # home, in the same process as the pane's conversation, and each starts
-    # with this hook: reporting one would resume that thread instead.
-    cwd=$(printf '%s' "$input" | sed -n 's/.*"cwd" *: *"\\([^"]*\\)".*/\\1/p')
-    case "$cwd/" in "\${CODEX_HOME:-$HOME/.codex}"/*) exit 0 ;; esac
-    set -- codex resume "$id" ;;
   grok) set -- grok --resume "$id" ;;
   *) exit 0 ;;
 esac
@@ -48,10 +43,6 @@ esac
 # and its terminal is where Rex reads the report from.
 p=$PPID; tty=""
 while [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do
-  # A shared server (Codex's app-server daemon) runs hooks for every pane, and
-  # its ancestor is whichever pane started it: climbing past it would report
-  # this conversation in another pane.
-  case "$(ps -o args= -p "$p" 2>/dev/null)" in *app-server*) exit 0 ;; esac
   t=$(ps -o tty= -p "$p" 2>/dev/null | tr -d ' ')
   case "$t" in ""|"?"|"??") p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ') ;; *) tty="/dev/$t"; break ;; esac
 done
@@ -128,13 +119,12 @@ export default { id: "hrdle.rex-resume", setup };
 const OPENCODE_DIR = 'hrdle-rex-resume';
 
 /**
- * Codex starts without its shared daemon (`--no-daemon`) on Rex, because the
- * daemon runs every pane's hooks and none of them can tell its pane; Rex's own
- * rule for Codex would drop the flag on a restart. A resumed Codex reports
- * itself only once it is next spoken to, so Rex reads its command line instead
- * (`detect`): otherwise a second restart before that would lose it. Grok has
- * no rule of Rex's own. An id element is what lets a rule trust a
- * reported command.
+ * hrdle starts Codex with `--no-daemon` (`agentCommand` in backend/rex.ts) and
+ * Codex keeps the flag in the command it reports, which Rex's own rule for
+ * Codex does not trust. A resumed Codex reports itself only once it is next
+ * spoken to, so Rex reads its command line instead (`detect`): otherwise a
+ * second restart before that would lose it. Grok has no rule of Rex's own. An
+ * id element is what lets a rule trust a reported command.
  */
 export const REX_TRUST_LUA = [
   'rex.set("resume.trust.codex.flags.--no-daemon", "keep")',
@@ -225,6 +215,7 @@ export async function removeRexIntegrations(home = homedir(), dataDir = getDataD
   const failed: string[] = [];
   const config = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
   const edits: Array<[string, (c: string) => string | null]> = [
+    // Migration, deleted with withoutLegacyCodexHook.
     [path.join(home, '.codex', 'hooks.json'), stripSessionStartHook],
     [path.join(config, 'opencode', 'cli.json'), (c) => stripPluginList(c, 'plugins', `./${OPENCODE_DIR}`)],
     [path.join(config, 'rex', 'init.lua'), stripInitLua],
@@ -272,21 +263,44 @@ async function changed(files: Array<{ file: string; content: string; mode?: numb
   return out.length ? out : undefined;
 }
 
-async function opencodeMajor(): Promise<number | null> {
+/** `[major, minor]` of an agent's `--version`, or null when it cannot be read. */
+async function agentVersion(agent: 'opencode' | 'codex'): Promise<[number, number] | null> {
   try {
     // The service's PATH is shorter than a pane's.
-    const bin = await agentCommandPath('opencode');
+    const bin = await agentCommandPath(agent);
     if (!bin) return null;
     const proc = Bun.spawn([bin, '--version'], { stdout: 'pipe', stderr: 'ignore' });
     const out = await new Response(proc.stdout).text();
-    const m = /(\d+)\.\d+\.\d+/.exec(out);
-    return m ? Number(m[1]) : null;
+    const m = /(\d+)\.(\d+)\.\d+/.exec(out);
+    return m ? [Number(m[1]), Number(m[2])] : null;
   } catch {
     return null;
   }
 }
 
-export function rexIntegrationTargets(home = homedir(), dataDir = getDataDir()): Target[] {
+/** The first Codex that reports its own conversation to Rex. */
+export const CODEX_REPORTS_FROM: [number, number] = [0, 176];
+
+// Migration: an earlier setup put a SessionStart hook for Codex in
+// ~/.codex/hooks.json. Delete on 2026-12-20, with its call in the codex target,
+// the hooks.json line in removeRexIntegrations and stripSessionStartHook.
+async function withoutLegacyCodexHook(file: string) {
+  const content = await read(file);
+  if (content === null) return [];
+  let next: string | null;
+  try {
+    next = stripSessionStartHook(content);
+  } catch {
+    return [];
+  }
+  return next === null ? [] : [{ file, content: next }];
+}
+
+export function rexIntegrationTargets(
+  home = homedir(),
+  dataDir = getDataDir(),
+  versionFor: typeof agentVersion = agentVersion,
+): Target[] {
   const hookPath = path.join(dataDir, HOOK_FILE);
   const hook = { file: hookPath, content: HOOK_SCRIPT, mode: 0o755 };
   const hookFor = (agent: string, file: string) => async () => {
@@ -301,7 +315,20 @@ export function rexIntegrationTargets(home = homedir(), dataDir = getDataDir()):
   const opencodeDir = path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'opencode');
   const rexInit = path.join(process.env.XDG_CONFIG_HOME || path.join(home, '.config'), 'rex', 'init.lua');
   return [
-    { target: 'codex', agent: 'codex', plan: hookFor('codex', path.join(home, '.codex', 'hooks.json')) },
+    {
+      target: 'codex',
+      agent: 'codex',
+      plan: async () => {
+        const version = await versionFor('codex');
+        if (version === null) throw new Error('could not read the Codex version');
+        const [major, minor] = CODEX_REPORTS_FROM;
+        if (version[0] < major || (version[0] === major && version[1] < minor)) {
+          throw new Error(`Codex ${version.join('.')} does not report its conversation to Rex; update Codex to ${major}.${minor} or later`);
+        }
+        const files = await withoutLegacyCodexHook(path.join(home, '.codex', 'hooks.json'));
+        return files.length ? files : undefined;
+      },
+    },
     { target: 'grok', agent: 'grok', plan: hookFor('grok', path.join(home, '.grok', 'hooks', 'hrdle-rex.json')) },
     {
       target: 'opencode',
@@ -309,7 +336,7 @@ export function rexIntegrationTargets(home = homedir(), dataDir = getDataDir()):
       plan: async () => {
         const files = [{ file: path.join(opencodeDir, OPENCODE_DIR, 'tui.js'), content: OPENCODE_PLUGIN }];
         // 1.x reports no state to Rex, so on Rex it is not an agent at all.
-        const major = await opencodeMajor();
+        const major = (await versionFor('opencode'))?.[0] ?? null;
         if (major === null) throw new Error('could not read the OpenCode version');
         if (major < 2) throw new Error(`OpenCode ${major}.x reports nothing to Rex; update OpenCode to 2 or later`);
         // 2.x reads its TUI plugins from cli.json and creates that file on its

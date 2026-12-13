@@ -75,23 +75,54 @@ describe('rexIntegrationTargets', () => {
   test('the hook targets plan the script and the hook file, then nothing once written', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
     const data = path.join(home, 'data');
-    const codex = rexIntegrationTargets(home, data).find((t) => t.target === 'codex');
-    const plan = await codex?.plan();
-    expect(plan?.map((f) => f.file)).toEqual([path.join(data, HOOK_FILE), path.join(home, '.codex', 'hooks.json')]);
+    const grok = rexIntegrationTargets(home, data).find((t) => t.target === 'grok');
+    const hooks = path.join(home, '.grok', 'hooks', 'hrdle-rex.json');
+    const plan = await grok?.plan();
+    expect(plan?.map((f) => f.file)).toEqual([path.join(data, HOOK_FILE), hooks]);
     for (const f of plan ?? []) {
       mkdirSync(path.dirname(f.file), { recursive: true });
       writeFileSync(f.file, f.content);
     }
-    expect(await codex?.plan()).toBeUndefined();
-    expect(readFileSync(path.join(home, '.codex', 'hooks.json'), 'utf8')).toContain(`${HOOK_FILE} codex`);
+    expect(await grok?.plan()).toBeUndefined();
+    expect(readFileSync(hooks, 'utf8')).toContain(`${HOOK_FILE} grok`);
   });
 
   test('a hooks file that is not JSON is reported, not overwritten', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
-    mkdirSync(path.join(home, '.codex'));
-    writeFileSync(path.join(home, '.codex', 'hooks.json'), '{ nope');
-    const codex = rexIntegrationTargets(home, home).find((t) => t.target === 'codex');
-    await expect(codex?.plan()).rejects.toThrow('not JSON');
+    mkdirSync(path.join(home, '.grok', 'hooks'), { recursive: true });
+    writeFileSync(path.join(home, '.grok', 'hooks', 'hrdle-rex.json'), '{ nope');
+    const grok = rexIntegrationTargets(home, home).find((t) => t.target === 'grok');
+    await expect(grok?.plan()).rejects.toThrow('not JSON');
+  });
+});
+
+describe('the codex target', () => {
+  const codexAt = (home: string, version: [number, number] | null) =>
+    rexIntegrationTargets(home, home, async () => version).find((t) => t.target === 'codex');
+
+  test('a Codex that reports itself needs nothing installed', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
+    expect(await codexAt(home, [0, 176])?.plan()).toBeUndefined();
+    expect(await codexAt(home, [1, 0])?.plan()).toBeUndefined();
+  });
+
+  test('an older Codex is asked to update', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
+    await expect(codexAt(home, [0, 175])?.plan()).rejects.toThrow('update Codex to 0.176');
+    await expect(codexAt(home, null)?.plan()).rejects.toThrow('could not read the Codex version');
+  });
+
+  test("the hook an earlier setup left in Codex's hooks.json is taken out, the person's stay", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
+    const file = path.join(home, '.codex', 'hooks.json');
+    mkdirSync(path.dirname(file), { recursive: true });
+    const mine = JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'echo hi' }] }] } });
+    writeFileSync(file, mergeSessionStartHook(mine, `/d/${HOOK_FILE} codex`));
+    const plan = await codexAt(home, [0, 177])?.plan();
+    expect(plan?.map((f) => f.file)).toEqual([file]);
+    expect(JSON.parse(plan?.[0]?.content ?? '{}').hooks.SessionStart).toEqual([{ hooks: [{ type: 'command', command: 'echo hi' }] }]);
+    writeFileSync(file, plan?.[0]?.content ?? '');
+    expect(await codexAt(home, [0, 177])?.plan()).toBeUndefined();
   });
 });
 
@@ -106,11 +137,12 @@ describe('HOOK_SCRIPT', () => {
     return r.stdout.toString().trim();
   };
 
-  test("reports a Codex conversation, not a thread Codex runs in its own home", () => {
-    expect(run('codex', { session_id: 'a', cwd: '/home/u/project' })).toBe('codex resume a');
-    expect(run('codex', { session_id: 'b', cwd: '/home/u/.codex/memories' })).toBe('');
-    expect(run('codex', { session_id: 'c', cwd: '/srv/codex/memories' }, { CODEX_HOME: '/srv/codex' })).toBe('');
-    expect(run('codex', { session_id: 'd', cwd: '/home/u/.codexfoo' })).toBe('codex resume d');
+  test('reports a Grok conversation', () => {
+    expect(run('grok', { sessionId: 'a', cwd: '/home/u/project' })).toBe('grok --resume a');
+  });
+
+  test('reports nothing for Codex, which reports itself', () => {
+    expect(run('codex', { session_id: 'a', cwd: '/home/u/project' })).toBe('');
   });
 });
 
