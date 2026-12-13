@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.9] - 2026-12-13
+
+### Added
+- Codex panes get more of what Claude panes have in the chat:
+  - `/` lists Codex's own commands, and `$` lists its skills.
+  - Pickers such as `/model` and `/permissions` show as a card you can move
+    through and choose from.
+  - An approval prompt ("run this command?") shows as a question card. It can
+    be answered from the chat and from the glasses, including declining with
+    an instruction.
+  - While Codex works, its progress line (elapsed time, background terminals)
+    shows above the input.
+- Codex conversations show the images you attached, the images Codex looked
+  at, and its reasoning.
+- The workspace list and the history show a Codex conversation's latest answer
+  as its summary.
+- The notification for a finished Codex turn quotes the start of its answer.
+
+### Changed
+- Nothing is installed for Codex any more. Codex 0.176 and later report their
+  conversation to Rex themselves; the hook an earlier setup added to
+  `~/.codex/hooks.json` is removed by the next `hrdle setup` or the
+  dashboard's install button, and your own entries there stay. An older Codex
+  is listed on the dashboard with a request to update it.
+- A Codex pane with no conversation yet says why: Codex starts one at the
+  first prompt. Codex does not report a launch it could not resume the same
+  way, which covers one started with `-c`, `-s`, `-a`, `--add-dir` or
+  `--profile`, or from your home folder.
+
 ## [0.4.8] - 2026-12-13
 
 ### Fixed
