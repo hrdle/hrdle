@@ -225,7 +225,7 @@ The API follows Rex's hierarchy, session > window > block, with ids in the URL: 
 - `GET /panel` - A panel Claude Code draws over its input box (`/usage`, `/model`, `/config`), or in its place (`/tasks`), as text (`{ panel: { lines } | null }`); these write nothing to the transcript
 - `GET /mode` / `PUT /mode` (`{ mode }`) - Claude Code's permission mode, read off its footer; PUT presses Shift+Tab and re-reads after each press until the footer shows the target
 - `GET /suggestion` - The next prompt Claude Code suggests in its empty input box (`{ suggestion }`), told from typed text by its faint attribute, so the screen is read with ANSI
-- `GET /progress` - The line Claude Code draws above its input box while a turn runs (`{ progress: { glyph, label, detail? } | null }`, e.g. `Waddling…` / `5s · ↓ 390 tokens`). The finished form (`Sautéed for 32s · done`) has no ellipsis and reads as null
+- `GET /progress` - The line Claude Code draws above its input box while a turn runs (`{ progress: { glyph, label, detail? } | null }`, e.g. `Waddling…` / `5s · ↓ 390 tokens`). The finished form (`Sautéed for 32s · done`) has no ellipsis and reads as null. On a Codex pane, Codex's own line (`• Working (8s • esc to interrupt) · 1 background terminal running`, `services/codex-progress.ts`), told from history by the `esc to interrupt` closing its parentheses
 - `GET /commands` - The person's own slash commands and skills (`~/.claude`, the project's `.claude` from the block's directory, and enabled plugins)
 
 **Conversations** - an agent's own conversation, past or live; "session" is the thing the person works in:
