@@ -708,5 +708,9 @@
     "needsMain": "Answered by the main. Turn the main on above to use it.",
     "chatLabel": "Even AI",
     "chatWaiting": "Answering..."
+  },
+  "lightbox": {
+    "fill": "Fill the screen",
+    "fit": "Fit to screen"
   }
 }
