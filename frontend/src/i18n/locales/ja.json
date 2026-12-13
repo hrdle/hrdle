@@ -431,6 +431,7 @@
     "reasonUnreachableTitle": "会話を読み込めませんでした",
     "reasonUnreachableBody": "この会話を持っているサーバから応答がありません。別のマシンのセッションなら、そのマシンがオフラインかもしれません。自動で再試行します。",
     "reasonEmptyTitle": "まだ会話がありません",
+    "reasonCodexBeforeFirstPromptBody": "Codex は最初のプロンプトを受け取ったときに会話を始めます。下の入力欄から送ってください。\n返事が来ても会話が表示されなければ、Codex がこの会話を報告していません。Codex は、同じ状態で再開できない起動のときは報告しません: -c・-s・-a・--add-dir・--profile を付けたとき、CODEX_HOME を変えたとき、サンドボックスがフルアクセスのとき、ホームなど Codex 本体を含むフォルダで起動したとき。設定は ~/.codex/config.toml に書き、オプションなしで起動し直してください。\nCodex 0.175 以前なら、ダッシュボードからエージェント連携を入れるか、ホストで {{bin}} setup を実行してください。",
     "reasonEmptyBody": "この会話にはまだメッセージがありません。会話が始まると、ここに表示されます。",
     "composerLabel": "このブロックのエージェントへのメッセージ",
     "composerPlaceholder": "Enter 2 回で送信",
