@@ -18,3 +18,19 @@ export function toolImageSrc(
 	}
 	return image.data ? `data:${image.mediaType};base64,${image.data}` : null;
 }
+
+/**
+ * Tools whose image result is the file the call named, by name: Claude Code's
+ * `Read` and pi's `read`. Such a card shows the picture even while folded,
+ * since the file it read is what the card is about. Any other tool's images
+ * stay in its result, where they are one part of an output.
+ */
+const FILE_READ_TOOLS = new Set(["Read", "read"]);
+
+export function readImagePreview(
+	toolName: string | undefined,
+	images: ToolResultImage[] | undefined,
+): ToolResultImage[] | null {
+	if (!toolName || !FILE_READ_TOOLS.has(toolName)) return null;
+	return images && images.length > 0 ? images : null;
+}

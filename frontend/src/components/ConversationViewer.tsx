@@ -48,7 +48,7 @@ import type {
 	ToolResultInfo,
 	ToolUseInfo,
 } from "../../../shared/types";
-import { toolImageSrc } from "../utils/tool-image-src";
+import { readImagePreview, toolImageSrc } from "../utils/tool-image-src";
 import { withoutImagePlaceholders } from "../utils/image-placeholders";
 import { markdownPlugins } from "../utils/markdown-plugins";
 import { prepareMath } from "../utils/math-content";
@@ -152,6 +152,39 @@ function openLightbox(src: string) {
 	window.dispatchEvent(
 		new CustomEvent("hrdle-image-zoom", { detail: { src } }),
 	);
+}
+
+// Module-level rather than per image: the chat re-renders on every push, and a
+// handler closure made before the finger landed would not see where it landed.
+let zoomTouchStart: { x: number; y: number } | null = null;
+
+/**
+ * Tap to zoom. A touch that moved is a scroll that began on the image, and
+ * opening the lightbox for it took over the screen mid-swipe.
+ */
+function zoomHandlers(src: string | undefined) {
+	return {
+		onClick: (e: React.MouseEvent) => {
+			if (!src) return;
+			e.preventDefault();
+			e.stopPropagation();
+			openLightbox(src);
+		},
+		onTouchStart: (e: React.TouchEvent) => {
+			const touch = e.touches[0];
+			zoomTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
+		},
+		onTouchEnd: (e: React.TouchEvent) => {
+			if (!src) return;
+			const touch = e.changedTouches[0];
+			const start = zoomTouchStart;
+			zoomTouchStart = null;
+			if (start && touch && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) return;
+			e.preventDefault();
+			e.stopPropagation();
+			openLightbox(src);
+		},
+	};
 }
 
 // =============================================================================
@@ -320,18 +353,7 @@ const markdownComponents = {
 		<img
 			src={src}
 			alt={alt || "Screenshot"}
-			onClick={(e) => {
-				if (!src) return;
-				e.preventDefault();
-				e.stopPropagation();
-				openLightbox(src);
-			}}
-			onTouchEnd={(e) => {
-				if (!src) return;
-				e.preventDefault();
-				e.stopPropagation();
-				openLightbox(src);
-			}}
+			{...zoomHandlers(src)}
 			className="my-3 h-auto max-w-full cursor-zoom-in rounded-xl border border-cv-border"
 			loading="lazy"
 			draggable={false}
@@ -507,7 +529,6 @@ function ToolResultBody({
 	const preview = isLong
 		? `${result.output.substring(0, maxPreview)}...`
 		: result.output;
-	const imagePeerId = useContext(ConversationPeerContext)?.peerId;
 	const hasImages = !!result.images && result.images.length > 0;
 	const hasOutput = result.output.length > 0;
 	// An error is a message, not a listing: colouring it as source would only
@@ -535,40 +556,48 @@ function ToolResultBody({
 					)}
 				</pre>
 			)}
-			{hasImages && (
-				<div className="flex flex-wrap gap-2">
-					{result.images?.map((img, i) => {
-						const src = toolImageSrc(img, imagePeerId, API_BASE);
-						if (!src) return null;
-						return (
-							<img
-								// biome-ignore lint/suspicious/noArrayIndexKey: images array is render-only, order-stable
-								key={i}
-								src={src}
-								alt="Tool result"
-								onClick={(e) => {
-									e.preventDefault();
-									e.stopPropagation();
-									openLightbox(src);
-								}}
-								onTouchEnd={(e) => {
-									e.preventDefault();
-									e.stopPropagation();
-									openLightbox(src);
-								}}
-								className="h-auto max-w-[280px] cursor-zoom-in rounded-lg border border-cv-border"
-								loading="lazy"
-								draggable={false}
-							/>
-						);
-					})}
-				</div>
+			{hasImages && result.images && (
+				<ToolImages
+					images={result.images}
+					className="h-auto max-w-[280px] cursor-zoom-in rounded-lg border border-cv-border"
+				/>
 			)}
 			{!hasOutput && !hasImages && (
 				<p className="font-mono text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted">
 					{t("conversation.noOutput")}
 				</p>
 			)}
+		</div>
+	);
+}
+
+/** A tool result's images, each opening the lightbox on a tap. */
+function ToolImages({
+	images,
+	className,
+}: {
+	images: ToolResultImage[];
+	className: string;
+}) {
+	const imagePeerId = useContext(ConversationPeerContext)?.peerId;
+	return (
+		<div className="flex flex-wrap gap-2">
+			{images.map((img, i) => {
+				const src = toolImageSrc(img, imagePeerId, API_BASE);
+				if (!src) return null;
+				return (
+					<img
+						// biome-ignore lint/suspicious/noArrayIndexKey: images array is render-only, order-stable
+						key={i}
+						src={src}
+						alt="Tool result"
+						{...zoomHandlers(src)}
+						className={className}
+						loading="lazy"
+						draggable={false}
+					/>
+				);
+			})}
 		</div>
 	);
 }
@@ -735,6 +764,10 @@ function ToolCard({
 		: undefined;
 	const Icon = isError ? TriangleAlert : toolIcon(name);
 	const done = todos ? todos.filter((i) => i.status === "done").length : 0;
+	// The picture a file read returned stays on the folded card, so the result
+	// below it leaves its images out rather than drawing them twice.
+	const preview = readImagePreview(call?.name ?? result?.toolName, result?.images);
+	const shownResult = preview && result ? { ...result, images: undefined } : result;
 
 	return (
 		<div className="my-2 overflow-hidden rounded-xl border border-cv-border">
@@ -768,15 +801,23 @@ function ToolCard({
 					{call && !todos && !clarify && (
 						<ToolInputView fields={toolInputFields(call.input, summary)} />
 					)}
-					{result && (
+					{shownResult && !(preview && !shownResult.output) && (
 						<div className={call ? "border-t border-cv-border pt-2.5" : ""}>
 							{clarifyResult ? (
 								<ClarifyAnswers result={clarifyResult} />
 							) : (
-								<ToolResultBody result={result} filePath={calledPath} />
+								<ToolResultBody result={shownResult} filePath={calledPath} />
 							)}
 						</div>
 					)}
+				</div>
+			)}
+			{preview && (
+				<div className="border-t border-cv-border px-3 py-2.5">
+					<ToolImages
+						images={preview}
+						className="h-auto max-h-60 w-auto max-w-full cursor-zoom-in rounded-lg border border-cv-border object-contain"
+					/>
 				</div>
 			)}
 		</div>
@@ -1009,16 +1050,7 @@ function AttachedImages({ images }: { images: ToolResultImage[] }) {
 						key={i}
 						src={src}
 						alt="Attached"
-						onClick={(e) => {
-							e.preventDefault();
-							e.stopPropagation();
-							openLightbox(src);
-						}}
-						onTouchEnd={(e) => {
-							e.preventDefault();
-							e.stopPropagation();
-							openLightbox(src);
-						}}
+						{...zoomHandlers(src)}
 						className="max-h-48 max-w-[240px] cursor-zoom-in rounded-xl border border-cv-border object-cover"
 						loading="lazy"
 						draggable={false}

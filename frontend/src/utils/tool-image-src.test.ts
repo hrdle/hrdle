@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { LOCAL_PEER_ID } from "../../../shared/types";
-import { toolImageSrc } from "./tool-image-src";
+import { readImagePreview, toolImageSrc } from "./tool-image-src";
 
 describe("toolImageSrc", () => {
 	const file = { mediaType: "image/png", filename: "tool-abc.png" };
@@ -22,5 +22,25 @@ describe("toolImageSrc", () => {
 
 	it("has nothing to show for an image with neither", () => {
 		expect(toolImageSrc({ mediaType: "image/png" }, undefined)).toBeNull();
+	});
+});
+
+describe("readImagePreview", () => {
+	const images = [{ mediaType: "image/png", filename: "tool-abc.png" }];
+
+	it("previews the image a file read returned", () => {
+		expect(readImagePreview("Read", images)).toBe(images);
+		expect(readImagePreview("read", images)).toBe(images);
+	});
+
+	it("leaves another tool's images in its result", () => {
+		expect(readImagePreview("mcp__browser__screenshot", images)).toBeNull();
+		expect(readImagePreview("Bash", images)).toBeNull();
+	});
+
+	it("has nothing to preview for a text read or a pending one", () => {
+		expect(readImagePreview("Read", [])).toBeNull();
+		expect(readImagePreview("Read", undefined)).toBeNull();
+		expect(readImagePreview(undefined, images)).toBeNull();
 	});
 });
