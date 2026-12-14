@@ -36,6 +36,8 @@ export interface UseAgentConversationResult {
 	conversationId: string | null;
 	/** What the view can show; anything but loading/ready carries a reason. */
 	status: ConversationStatus;
+	/** The directory the conversation ran in, for an agent that links files relative to it. */
+	workingDir?: string;
 }
 
 /**
@@ -87,6 +89,7 @@ export function useAgentConversation({
 		return {
 			messages: thread.messages,
 			conversationId: agentSessionId ?? null,
+			workingDir: thread.cwd,
 			status: conversationStatus({
 				agent,
 				agentSessionId,

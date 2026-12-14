@@ -158,7 +158,7 @@ export function ChatView({
 	const { t } = useTranslation();
 	const [followSignal, setFollowSignal] = useState(0);
 	const [sent, setSent] = useState<SentPrompt | null>(null);
-	const { messages, conversationId, status } = useAgentConversation({
+	const { messages, conversationId, status, workingDir } = useAgentConversation({
 		agent,
 		sessionId,
 		agentSessionId,
@@ -227,6 +227,7 @@ export function ChatView({
 				inline
 				agent={agent}
 				peerId={peerId}
+				workingDir={workingDir}
 			/>
 		);
 	}

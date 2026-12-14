@@ -19,14 +19,18 @@ afterAll(() => {
 	loaded = false;
 });
 
-const { ConversationAgentContext, Markdown } = await import("../components/ConversationViewer");
+const { ConversationAgentContext, ConversationCwdContext, Markdown } = await import("../components/ConversationViewer");
 
-const render = (agent: string | undefined, md: string) =>
+const render = (agent: string | undefined, md: string, cwd?: string) =>
 	renderToStaticMarkup(
 		createElement(
 			ConversationAgentContext.Provider,
 			{ value: agent },
-			createElement(Markdown, { content: md }),
+			createElement(
+				ConversationCwdContext.Provider,
+				{ value: cwd },
+				createElement(Markdown, { content: md }),
+			),
 		),
 	);
 
@@ -63,5 +67,33 @@ describe("Codex sandbox image links as thumbnails", () => {
 		const md = "[x](sandbox:/tmp/x.png) ![y](/tmp/y.png)";
 		expect(render("claude", md)).not.toContain("blob:");
 		expect(render(undefined, md)).toBe(render("claude", md));
+	});
+
+	it("draws an image Codex embedded from a file as the same thumbnail", () => {
+		const html = render("codex", "![before](sandbox:/tmp/brush/01-post.png)");
+		expect(html).toContain('src="blob:/api/files/raw?path=%2Ftmp%2Fbrush%2F01-post.png"');
+		expect(html).toContain('alt="before"');
+		expect(html).toContain("max-h-32");
+	});
+
+	it("resolves a relative image against the conversation's directory", () => {
+		const html = render("codex", "![サンタのそりから眺める夜景](storyboard/v2/02.png)", "/home/u/repos/christmas-2026");
+		expect(html).toContain(
+			'src="blob:/api/files/raw?path=%2Fhome%2Fu%2Frepos%2Fchristmas-2026%2Fstoryboard%2Fv2%2F02.png"',
+		);
+		expect(html).toContain('alt="サンタのそりから眺める夜景"');
+	});
+
+	it("keeps a relative link to a file that is not an image a link", () => {
+		const html = render("codex", "[改訂版の絵コンテPDFを開く](storyboard/v2/storyboard.pdf)", "/home/u/repos/christmas-2026");
+		expect(html).toContain('href="/api/files/raw?path=%2Fhome%2Fu%2Frepos%2Fchristmas-2026%2Fstoryboard%2Fv2%2Fstoryboard.pdf"');
+		expect(html).not.toContain("<img");
+	});
+
+	it("does not resolve another agent's relative images", () => {
+		const md = "![x](storyboard/v2/02.png)";
+		const html = render("claude", md, "/home/u/repos/christmas-2026");
+		expect(html).toContain('src="storyboard/v2/02.png"');
+		expect(html).not.toContain("blob:");
 	});
 });

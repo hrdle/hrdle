@@ -50,6 +50,11 @@ export interface AgentHistoryProvider {
   getRecentSessions(limit?: number): Promise<HistorySession[]>;
   searchSessions(query: string, limit?: number): Promise<HistorySession[]>;
   getConversation(sessionId: string): Promise<ConversationMessage[]>;
+  /**
+   * The directory the conversation ran in, for an agent that writes paths
+   * relative to it in its answers. Absent where nothing reads it.
+   */
+  getConversationCwd?(sessionId: string): Promise<string | undefined>;
 }
 
 /**

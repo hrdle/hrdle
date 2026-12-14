@@ -251,6 +251,21 @@ export class CodexHistoryService {
     return hit ? this.conversationService.parseRollout(hit.rolloutPath) : [];
   }
 
+  /**
+   * Codex links its files relative to the directory it was started in
+   * (`storyboard/v2/02.png`). That is the rollout's directory; the pane's
+   * path is not a substitute, since a pane running Codex is listed with none.
+   */
+  async getConversationCwd(sessionId: string): Promise<string | undefined> {
+    const viaDb = this.conversationService.lookupRolloutPath(sessionId);
+    if (viaDb) {
+      const info = await this.readRolloutInfo(viaDb);
+      if (info) return info.cwd;
+    }
+    const rollouts = await this.listRollouts();
+    return rollouts.find((r) => r.sessionId === sessionId)?.cwd;
+  }
+
   private toHistorySession(r: RolloutInfo): HistorySession {
     return {
       sessionId: r.sessionId,

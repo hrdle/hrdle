@@ -416,6 +416,7 @@ export function SessionHistoryV2({
 					}
 					subtitle={selectedSession.projectName}
 					agent={selectedSession.agent}
+					workingDir={selectedSession.projectPath}
 					messages={conversation}
 					isLoading={loadingConversation}
 					onClose={closeModal}

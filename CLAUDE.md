@@ -232,7 +232,7 @@ The API follows Rex's hierarchy, session > window > block, with ids in the URL: 
 **Conversations** - an agent's own conversation, past or live; "session" is the thing the person works in:
 - `GET /api/conversations` - The most recent conversations across every project (`?metadata=true`)
 - `GET /api/conversations/search` - Search them (`?q`, `limit`); `/search/stream` streams the matches (SSE)
-- `GET /api/conversations/:conversationId` - Its messages (`?agent=` for a thread agent's reader, `projectDirName`, `last`). A peer's id is forwarded to the peer
+- `GET /api/conversations/:conversationId` - Its messages (`?agent=` for a thread agent's reader, `projectDirName`, `last`), and for Codex the directory it ran in (`cwd`), which the chat resolves its relative file links against. A peer's id is forwarded to the peer
 - `POST /api/conversations/metadata` - Metadata for `{ conversationIds }`, loaded lazily
 - `POST /api/conversations/:conversationId/resume` - Resume it in a new session (`{ projectPath, agent? }`), or answer with the session it is already open in (`alreadyOpen`). Responds `{ sessionId, name, conversationId, agent }`
 - `GET /api/projects` - Projects with conversations, every agent's merged by directory

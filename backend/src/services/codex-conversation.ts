@@ -197,7 +197,7 @@ export class CodexConversationService {
     return externalizeImages(this.parseRollout(rolloutPath), this.imagesDir);
   }
 
-  private lookupRolloutPath(threadId: string): string | null {
+  lookupRolloutPath(threadId: string): string | null {
     if (!existsSync(this.dbPath)) return null;
     let db: Database | undefined;
     try {
