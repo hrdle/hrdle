@@ -6,6 +6,7 @@ import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+	ArrowDown,
 	Bell,
 	Bot,
 	Brain,
@@ -77,6 +78,11 @@ import {
 	languageFromClassName,
 } from "../utils/codeHighlight";
 import { getToolSummary } from "../utils/toolSummary";
+import {
+	type EdgeState,
+	afterReaderResize,
+	afterScroll,
+} from "../utils/chat-follow";
 import { ansiSegments } from "../utils/ansi-segments";
 import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
 import {
@@ -1255,6 +1261,9 @@ function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string })
 /** How long after the last touch or wheel the list may still be moving on its own. */
 const FLING_MS = 1200;
 
+/** How long after a tap a resize of the list is still the tap's doing. */
+const READER_RESIZE_MS = 1000;
+
 const MessageRow = memo(function MessageRow({
 	row,
 	agent,
@@ -1508,31 +1517,59 @@ export function ConversationViewer({
 			el.removeEventListener("wheel", onInput);
 		};
 	}, []);
+	// New rows arrived while the reader was away from the end.
+	const [unseen, setUnseen] = useState(false);
+	const applyEdge = useCallback((next: EdgeState) => {
+		leftEdgeRef.current = next.leftEdge;
+		atBottomRef.current = next.atBottom;
+		if (next.atBottom) setUnseen(false);
+	}, []);
+	const edgeState = useCallback(
+		(): EdgeState => ({
+			leftEdge: leftEdgeRef.current,
+			atBottom: atBottomRef.current,
+		}),
+		[],
+	);
 	useEffect(() => {
 		const el = parentRef.current;
 		if (!el) return;
-		// The trailing space counts as "at the bottom". Auto-follow aligns the
-		// last message to the viewport edge, which leaves the column's own
-		// padding below it — `pt + pb` of unconsumed scroll — so a bare 24px
-		// threshold would read that as "the reader scrolled away" and stop
-		// following after the first message.
-		const BOTTOM_THRESHOLD = CV_BOTTOM_SPACE + 48;
 		let lastTop = el.scrollTop;
 		const onScroll = () => {
 			const top = el.scrollTop;
-			// Moved up by the reader's own hand: they have left the live edge,
-			// however close to it they still are. The threshold is for where a
-			// programmatic follow lands, not for what a finger meant.
-			const fromEnd = el.scrollHeight - top - el.clientHeight;
-			if (userScrolling() && top < lastTop - 1) leftEdgeRef.current = true;
-			else if (fromEnd <= CV_BOTTOM_SPACE + 8) leftEdgeRef.current = false;
+			const movedUpByHand = userScrolling() && top < lastTop - 1;
 			lastTop = top;
-			atBottomRef.current = !leftEdgeRef.current && fromEnd <= BOTTOM_THRESHOLD;
+			applyEdge(afterScroll(edgeState(), el, movedUpByHand, CV_BOTTOM_SPACE));
 			settleRef.current();
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
 		return () => el.removeEventListener("scroll", onScroll);
-	}, [userScrolling]);
+	}, [userScrolling, applyEdge, edgeState]);
+
+	// Opening a card grows the list under the reader without scrolling it, so
+	// the scroll handler never hears of it. The column is resized only once the
+	// virtualizer has measured the row, a frame or two after the tap.
+	const readerActedAtRef = useRef(-Infinity);
+	useEffect(() => {
+		const el = parentRef.current;
+		const column = el?.firstElementChild;
+		if (!el || !column) return;
+		const onAct = () => {
+			readerActedAtRef.current = performance.now();
+		};
+		const ro = new ResizeObserver(() => {
+			if (performance.now() - readerActedAtRef.current > READER_RESIZE_MS) return;
+			applyEdge(afterReaderResize(edgeState(), el, CV_BOTTOM_SPACE));
+		});
+		el.addEventListener("click", onAct, true);
+		el.addEventListener("keydown", onAct, true);
+		ro.observe(column);
+		return () => {
+			el.removeEventListener("click", onAct, true);
+			el.removeEventListener("keydown", onAct, true);
+			ro.disconnect();
+		};
+	}, [applyEdge, edgeState]);
 
 	// A row that arrived mid-gesture was not followed; once the list comes to
 	// rest at the bottom, catch up with it. Armed by the deferral itself as
@@ -1594,6 +1631,8 @@ export function ConversationViewer({
 							scrollToEnd();
 						});
 					}
+				} else if (prevRowCount > 0) {
+					setUnseen(true);
 				}
 			}
 			setPrevRowCount(rows.length);
@@ -1605,16 +1644,19 @@ export function ConversationViewer({
 	const followEndRef = useRef(scrollToEnd);
 	followEndRef.current = scrollToEnd;
 
-	useEffect(() => {
-		if (followSignal === 0) return;
-		atBottomRef.current = true;
-		leftEdgeRef.current = false;
+	const followFromHere = useCallback(() => {
+		applyEdge({ leftEdge: false, atBottom: true });
 		requestAnimationFrame(() => {
 			if (rowsLenRef.current > 0) {
 				virtualizer.scrollToIndex(rowsLenRef.current - 1, { align: "end" });
 			}
 		});
-	}, [followSignal, virtualizer]);
+	}, [applyEdge, virtualizer]);
+
+	useEffect(() => {
+		if (followSignal === 0) return;
+		followFromHere();
+	}, [followSignal, followFromHere]);
 
 	// Snap to bottom when the container becomes visible (e.g. unhidden after
 	// mounting under display:none). Without this, scrollToEnd above runs while
@@ -1788,6 +1830,17 @@ export function ConversationViewer({
 					)}
 				</div>
 			</div>
+
+			{unseen && (
+				<button
+					type="button"
+					onClick={followFromHere}
+					className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-cv-border bg-cv-surface px-3 py-1.5 text-[12px] font-medium text-cv-text shadow-md transition-colors hover:bg-cv-surface-hover"
+				>
+					<ArrowDown className="h-3.5 w-3.5" />
+					{t("conversation.jumpToLatest")}
+				</button>
+			)}
 
 			{!inline && resumeError && (
 				<div

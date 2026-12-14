@@ -416,6 +416,7 @@
     "clarifySkipped": "Skipped",
     "clarifyUnanswered": "Not answered",
     "noMessages": "No messages",
+    "jumpToLatest": "New messages",
     "showAll": "Show all",
     "collapse": "Collapse",
     "backToTerminal": "Back to terminal",
