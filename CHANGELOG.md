@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.12] - 2026-12-14
+
+### Added
+- An image Codex links in its answer (`sandbox:/tmp/...png`) is now shown as a
+  thumbnail in the chat, including inside a table, instead of only as a link.
+  Tap it to see it full screen. If the image cannot be loaded, the link stays.
+
 ## [0.4.11] - 2026-12-14
 
 ### Fixed
