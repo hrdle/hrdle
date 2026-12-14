@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.13] - 2026-12-14
+
+### Fixed
+- Images and files Codex links by a path relative to its working folder
+  (`storyboard/v2/02.png`) now work in the chat. Such an image was shown as a
+  broken icon; it now appears as a thumbnail that opens full screen when
+  tapped, and any other file opens in the file viewer.
+
+### Changed
+- An image Codex puts in its answer from a file on the machine is shown as a
+  thumbnail, the same as one it links to. Tap it to see it full screen.
+
 ## [0.4.12] - 2026-12-14
 
 ### Added
