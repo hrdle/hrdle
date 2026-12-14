@@ -31,6 +31,7 @@ import {
 import { SessionModal } from "./SessionModal";
 import type { ControlModeConfig, TerminalRef } from "./Terminal";
 import { storageKey } from "../utils/app-storage";
+import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
 import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneSizes, firstLeafId, getAllPaneIds, tmuxLayoutToPaneNode, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
 import {
 	DEFAULT_FONT_SIZE,
@@ -221,6 +222,12 @@ export function DesktopLayout({
 			return next;
 		});
 	}, []);
+	// A file linked from the chat: the viewer opens on its directory and shows it.
+	const [fileViewerOpenFile, setFileViewerOpenFile] = useState<{
+		dir: string;
+		path: string;
+		seq: number;
+	} | null>(null);
 	const closeFileViewer = useCallback((dir: string) => {
 		setFileViewerOpenDirs((prev) => {
 			const next = new Set(prev);
@@ -229,6 +236,25 @@ export function DesktopLayout({
 		});
 	}, []);
 	const [showSessionModal, setShowSessionModal] = useState(false);
+	// A link in a conversation read from the session modal's history opens the
+	// viewer, which the modal (and the phone's session list) would cover.
+	useEffect(() => {
+		const onOpenFile = (e: Event) => {
+			const detail = (e as CustomEvent<OpenFileDetail>).detail;
+			if (!detail?.path) return;
+			const dir = parentDir(detail.path);
+			openFileViewer(dir, detail.peerId);
+			setFileViewerOpenFile((prev) => ({
+				dir,
+				path: detail.path,
+				seq: (prev?.seq ?? 0) + 1,
+			}));
+			setShowSessionModal(false);
+			onCloseSessionList?.();
+		};
+		window.addEventListener(OPEN_FILE_EVENT, onOpenFile);
+		return () => window.removeEventListener(OPEN_FILE_EVENT, onOpenFile);
+	}, [openFileViewer, onCloseSessionList]);
 	// Turning the main on from the settings panel inside the session modal
 	// opens the main, which the modal would otherwise keep covering.
 	useEffect(() => {
@@ -1649,6 +1675,7 @@ export function DesktopLayout({
 					key={dir}
 					sessionWorkingDir={dir}
 					peerId={peerId}
+					openFile={fileViewerOpenFile?.dir === dir ? fileViewerOpenFile : undefined}
 					claudeSessionId={
 						dir === activeFileViewerDir ? activeClaudeSessionId : undefined
 					}
