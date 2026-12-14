@@ -49,7 +49,7 @@ import {
 	codexUrlTransform,
 	rawFileUrl,
 	requestOpenFile,
-	sandboxPath,
+	codexFilePath,
 } from "../utils/codex-sandbox-links";
 import { isImageFile } from "./files/file-types";
 import type {
@@ -137,6 +137,12 @@ const ConversationPeerContext = createContext<LinkOwner | undefined>(undefined);
  * needs. Exported for the test; the viewer provides it from its `agent` prop.
  */
 export const ConversationAgentContext = createContext<string | undefined>(undefined);
+
+/**
+ * The directory the conversation ran in, which Codex writes its file links
+ * relative to. Exported for the test; the viewer provides it from `workingDir`.
+ */
+export const ConversationCwdContext = createContext<string | undefined>(undefined);
 
 function ChatLink({ href, children }: { href?: string; children?: React.ReactNode }) {
 	const owner = useContext(ConversationPeerContext);
@@ -463,7 +469,7 @@ function SandboxThumbnail({
 
 function CodexLink({ href, children }: { href?: string; children?: React.ReactNode }) {
 	const owner = useContext(ConversationPeerContext);
-	const path = sandboxPath(href);
+	const path = codexFilePath(href, useContext(ConversationCwdContext));
 	if (!path) return <ChatLink href={href}>{children}</ChatLink>;
 	const peerId = remotePeerId(owner?.peerId);
 	if (isImageFile(path)) {
@@ -474,25 +480,22 @@ function CodexLink({ href, children }: { href?: string; children?: React.ReactNo
 
 const ChatImage = markdownComponents.img;
 
-function SandboxImage({ path, alt }: { path: string; alt?: string }) {
+/** An image Codex embedded from a file on its machine: the same thumbnail as a linked one. */
+function CodexImage({ src, alt }: { src?: string; alt?: string }) {
 	const owner = useContext(ConversationPeerContext);
-	const peerId = remotePeerId(owner?.peerId);
-	const src = useAuthBlobUrl(rawFileUrl(path, peerId));
-	if (!src) {
-		return (
-			<SandboxFileLink path={path} peerId={peerId}>{alt || path}</SandboxFileLink>
-		);
-	}
-	return <ChatImage src={src} alt={alt} />;
+	const path = codexFilePath(src, useContext(ConversationCwdContext));
+	if (!path) return <ChatImage src={src} alt={alt} />;
+	return (
+		<SandboxThumbnail path={path} peerId={remotePeerId(owner?.peerId)}>
+			{alt || path}
+		</SandboxThumbnail>
+	);
 }
 
 const codexMarkdownComponents = {
 	...markdownComponents,
 	a: CodexLink,
-	img: ({ src, alt }: { src?: string; alt?: string }) => {
-		const path = sandboxPath(src);
-		return path ? <SandboxImage path={path} alt={alt} /> : <ChatImage src={src} alt={alt} />;
-	},
+	img: CodexImage,
 };
 
 const MathMarkdown = lazy(() => import("./MathMarkdown"));
@@ -1379,6 +1382,8 @@ interface ConversationViewerProps {
 	agent?: string;
 	/** The peer the conversation is on, for the images and links in it. */
 	peerId?: string;
+	/** The directory the conversation ran in, for Codex's relative file links. */
+	workingDir?: string;
 }
 
 export function ConversationViewer({
@@ -1399,6 +1404,7 @@ export function ConversationViewer({
 	inline = false,
 	agent,
 	peerId,
+	workingDir,
 }: ConversationViewerProps) {
 	const { t } = useTranslation();
 	const { peers } = usePeers();
@@ -1653,6 +1659,7 @@ export function ConversationViewer({
 	return (
 		<ConversationPeerContext.Provider value={peerOwner}>
 		<ConversationAgentContext.Provider value={agent}>
+		<ConversationCwdContext.Provider value={workingDir}>
 		<div className={containerClass}>
 			{/* Floating font-size controls (bottom-left) — only visible when the
           user is actively changing the size (via pinch / button) or hovering
@@ -1846,6 +1853,7 @@ export function ConversationViewer({
 				<ImageLightbox src={lightboxSrc} onClose={closeLightbox} />
 			)}
 		</div>
+		</ConversationCwdContext.Provider>
 		</ConversationAgentContext.Provider>
 		</ConversationPeerContext.Provider>
 	);

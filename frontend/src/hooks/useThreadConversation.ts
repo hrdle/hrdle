@@ -27,6 +27,8 @@ interface UseThreadConversationResult {
 	/** The last request failed (a peer offline, the server down). An empty
 	 *  list then means nothing was read, not that nothing was said. */
 	failed: boolean;
+	/** The directory the conversation ran in, when the server knows it. */
+	cwd: string | undefined;
 }
 
 /**
@@ -45,6 +47,7 @@ export function useThreadConversation({
 	const [messages, setMessages] = useState<ConversationMessage[]>([]);
 	const [isReady, setIsReady] = useState(false);
 	const [failed, setFailed] = useState(false);
+	const [cwd, setCwd] = useState<string | undefined>(undefined);
 
 	useEffect(() => {
 		// Per-effect cancellation flag. A shared ref would be reset when the
@@ -54,6 +57,7 @@ export function useThreadConversation({
 		setMessages([]);
 		setIsReady(false);
 		setFailed(false);
+		setCwd(undefined);
 
 		if (!enabled || !threadId || !agent) {
 			return;
@@ -71,6 +75,7 @@ export function useThreadConversation({
 				const data = await response.json();
 				if (cancelled) return;
 				setMessages(data.messages ?? []);
+				setCwd(typeof data.cwd === "string" ? data.cwd : undefined);
 				setFailed(false);
 			} catch (err) {
 				if (cancelled) return;
@@ -90,5 +95,5 @@ export function useThreadConversation({
 		};
 	}, [agent, threadId, peerId, enabled, pollIntervalMs]);
 
-	return { messages, isReady, failed };
+	return { messages, isReady, failed, cwd };
 }

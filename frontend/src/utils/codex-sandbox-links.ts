@@ -26,6 +26,45 @@ export function sandboxPath(url: string | undefined | null): string | null {
 	return path;
 }
 
+const SCHEME = /^[a-z][a-z0-9+.-]*:/i;
+
+/**
+ * The file a relative link in Codex's answer names. Codex writes a file it
+ * made relative to the directory it runs in (`![night](storyboard/v2/02.png)`),
+ * which in the app would resolve against the page and fetch nothing. A link
+ * with a scheme, a root-relative one (an app link), and a bare `#` or `?` are
+ * not files.
+ */
+export function relativeFilePath(
+	url: string | undefined | null,
+	cwd: string | undefined | null,
+): string | null {
+	if (!url || !cwd?.startsWith("/")) return null;
+	const raw = url.trim().replace(/[?#].*$/, "");
+	if (!raw || raw.startsWith("/") || raw.startsWith("~") || SCHEME.test(raw)) return null;
+	let rel = raw;
+	try {
+		rel = decodeURI(rel);
+	} catch {
+		// A lone `%` is a literal character in a file name, not an escape.
+	}
+	const parts = cwd.split("/").filter(Boolean);
+	for (const seg of rel.split("/")) {
+		if (seg === "" || seg === ".") continue;
+		if (seg === "..") parts.pop();
+		else parts.push(seg);
+	}
+	return `/${parts.join("/")}`;
+}
+
+/** The local file a link in Codex's answer names, whichever way it was written. */
+export function codexFilePath(
+	url: string | undefined | null,
+	cwd: string | undefined | null,
+): string | null {
+	return sandboxPath(url) ?? relativeFilePath(url, cwd);
+}
+
 /** react-markdown's transform, letting `sandbox:` through for the link and image renderers to read. */
 export function codexUrlTransform(url: string): string {
 	return sandboxPath(url) ? url : defaultUrlTransform(url);

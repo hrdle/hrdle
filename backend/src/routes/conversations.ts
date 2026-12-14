@@ -182,10 +182,13 @@ conversationRoutes.get('/conversations/:conversationId', async (c) => {
   const last = lastQuery ? parseInt(lastQuery, 10) : undefined;
   const agent = c.req.query('agent');
   const provider = agent && isAgentProvider(agent) ? agentHistoryProviders[agent] : undefined;
-  const messages = provider
-    ? await provider.getConversation(sessionId)
-    : await sessionHistoryService.getConversation(sessionId, projectDirName);
-  return c.json({ messages: last ? messages.slice(-last) : messages });
+  const [messages, cwd] = await Promise.all([
+    provider
+      ? provider.getConversation(sessionId)
+      : sessionHistoryService.getConversation(sessionId, projectDirName),
+    provider?.getConversationCwd?.(sessionId),
+  ]);
+  return c.json({ messages: last ? messages.slice(-last) : messages, ...(cwd ? { cwd } : {}) });
 });
 
 // POST /conversations/metadata - Metadata for the conversations named, loaded lazily

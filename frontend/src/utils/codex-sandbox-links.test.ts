@@ -1,8 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ConversationAgentContext, Markdown } from "../components/ConversationViewer";
-import { codexUrlTransform, parentDir, rawFileUrl, sandboxPath } from "./codex-sandbox-links";
+import { ConversationAgentContext, ConversationCwdContext, Markdown } from "../components/ConversationViewer";
+import {
+	codexFilePath,
+	codexUrlTransform,
+	parentDir,
+	rawFileUrl,
+	relativeFilePath,
+	sandboxPath,
+} from "./codex-sandbox-links";
 
 describe("sandboxPath", () => {
 	it("reads the absolute path after the scheme", () => {
@@ -20,6 +27,40 @@ describe("sandboxPath", () => {
 		expect(sandboxPath("sandbox:relative.png")).toBeNull();
 		expect(sandboxPath("sandbox://host/x.png")).toBeNull();
 		expect(sandboxPath(undefined)).toBeNull();
+	});
+});
+
+describe("relativeFilePath", () => {
+	const cwd = "/home/u/repos/christmas-2026";
+
+	it("resolves a path against the conversation's directory", () => {
+		expect(relativeFilePath("storyboard/v2/02.png", cwd)).toBe("/home/u/repos/christmas-2026/storyboard/v2/02.png");
+		expect(relativeFilePath("./out.pdf", `${cwd}/`)).toBe("/home/u/repos/christmas-2026/out.pdf");
+		expect(relativeFilePath("../shared/a.png", cwd)).toBe("/home/u/repos/shared/a.png");
+	});
+
+	it("decodes escapes and drops a fragment or query", () => {
+		expect(relativeFilePath("%E7%B5%B5/a%20b.png", cwd)).toBe("/home/u/repos/christmas-2026/絵/a b.png");
+		expect(relativeFilePath("notes.md#scene-2", cwd)).toBe("/home/u/repos/christmas-2026/notes.md");
+	});
+
+	it("is null for anything that is not a relative path, or without a directory", () => {
+		expect(relativeFilePath("/spaces/habits/", cwd)).toBeNull();
+		expect(relativeFilePath("https://example.com/a.png", cwd)).toBeNull();
+		expect(relativeFilePath("mailto:a@example.com", cwd)).toBeNull();
+		expect(relativeFilePath("sandbox:/tmp/a.png", cwd)).toBeNull();
+		expect(relativeFilePath("#top", cwd)).toBeNull();
+		expect(relativeFilePath("~/a.png", cwd)).toBeNull();
+		expect(relativeFilePath("a.png", undefined)).toBeNull();
+		expect(relativeFilePath("a.png", "relative/dir")).toBeNull();
+	});
+});
+
+describe("codexFilePath", () => {
+	it("reads a sandbox link first, then a relative one", () => {
+		expect(codexFilePath("sandbox:/tmp/a.png", "/w")).toBe("/tmp/a.png");
+		expect(codexFilePath("a.png", "/w")).toBe("/w/a.png");
+		expect(codexFilePath("/spaces/x/", "/w")).toBeNull();
 	});
 });
 
@@ -45,12 +86,16 @@ describe("rawFileUrl / parentDir", () => {
 });
 
 describe("Markdown with sandbox links", () => {
-	const render = (agent: string | undefined, src: string) =>
+	const render = (agent: string | undefined, src: string, cwd?: string) =>
 		renderToStaticMarkup(
 			createElement(
 				ConversationAgentContext.Provider,
 				{ value: agent },
-				createElement(Markdown, { content: src }),
+				createElement(
+					ConversationCwdContext.Provider,
+					{ value: cwd },
+					createElement(Markdown, { content: src }),
+				),
 			),
 		);
 
@@ -76,5 +121,27 @@ describe("Markdown with sandbox links", () => {
 
 	it("keeps a Codex root-relative link an app link", () => {
 		expect(render("codex", "[y](/spaces/habits/)")).toBe(render("claude", "[y](/spaces/habits/)"));
+	});
+
+	it("turns a Codex relative link into a link to the file in its directory", () => {
+		const html = render("codex", "[絵コンテPDF](storyboard/v2/storyboard.pdf)", "/home/u/xmas");
+		expect(html).toContain('href="/api/files/raw?path=%2Fhome%2Fu%2Fxmas%2Fstoryboard%2Fv2%2Fstoryboard.pdf"');
+		expect(html).toContain('title="/home/u/xmas/storyboard/v2/storyboard.pdf"');
+	});
+
+	it("shows a Codex relative image as a link to it until its bytes arrive", () => {
+		const html = render("codex", "![夜景](storyboard/v2/02.png)", "/home/u/xmas");
+		expect(html).toContain('href="/api/files/raw?path=%2Fhome%2Fu%2Fxmas%2Fstoryboard%2Fv2%2F02.png"');
+		expect(html).toContain(">夜景</a>");
+	});
+
+	it("leaves a Codex relative link alone when the directory is unknown", () => {
+		const md = "[x](storyboard/a.pdf)";
+		expect(render("codex", md)).toBe(render("claude", md));
+	});
+
+	it("leaves another agent's relative links exactly as before", () => {
+		const md = "[x](storyboard/a.pdf) ![y](storyboard/b.png)";
+		expect(render("claude", md, "/home/u/xmas")).toBe(render("claude", md));
 	});
 });
