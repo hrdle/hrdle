@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.14] - 2026-12-14
+
+### Fixed
+- The chat no longer jumps to the bottom when a new message arrives while you
+  are reading a tool result you opened near the end. It stays where you are,
+  and a "New messages" button takes you back to the latest and keeps following
+  from there.
+
 ## [0.4.13] - 2026-12-14
 
 ### Fixed
