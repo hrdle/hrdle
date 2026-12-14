@@ -397,11 +397,15 @@ async function openSandboxFile(path: string, peerId?: string): Promise<void> {
 	requestOpenFile(path, peerId);
 }
 
-function CodexLink({ href, children }: { href?: string; children?: React.ReactNode }) {
-	const owner = useContext(ConversationPeerContext);
-	const path = sandboxPath(href);
-	if (!path) return <ChatLink href={href}>{children}</ChatLink>;
-	const peerId = remotePeerId(owner?.peerId);
+function SandboxFileLink({
+	path,
+	peerId,
+	children,
+}: {
+	path: string;
+	peerId?: string;
+	children?: React.ReactNode;
+}) {
 	return (
 		<a
 			href={rawFileUrl(path, peerId)}
@@ -417,6 +421,57 @@ function CodexLink({ href, children }: { href?: string; children?: React.ReactNo
 	);
 }
 
+function textOf(node: React.ReactNode): string {
+	if (typeof node === "string" || typeof node === "number") return String(node);
+	if (Array.isArray(node)) return node.map(textOf).join("");
+	return "";
+}
+
+/**
+ * An image Codex linked rather than embedded, drawn in place of the link's
+ * text. Codex puts these in table cells (a before/after column), so the size
+ * is capped to a thumbnail; the lightbox is a tap away. Until the bytes
+ * arrive, or when they never do, the link stays as it was.
+ */
+function SandboxThumbnail({
+	path,
+	peerId,
+	children,
+}: {
+	path: string;
+	peerId?: string;
+	children?: React.ReactNode;
+}) {
+	const src = useAuthBlobUrl(rawFileUrl(path, peerId));
+	const [brokenSrc, setBrokenSrc] = useState<string | null>(null);
+	if (!src || src === brokenSrc) {
+		return <SandboxFileLink path={path} peerId={peerId}>{children}</SandboxFileLink>;
+	}
+	return (
+		<img
+			src={src}
+			alt={textOf(children) || path}
+			title={path}
+			{...zoomHandlers(src)}
+			onError={() => setBrokenSrc(src)}
+			className="inline-block max-h-32 w-auto max-w-[min(10rem,100%)] cursor-zoom-in rounded-lg border border-cv-border object-contain align-middle"
+			loading="lazy"
+			draggable={false}
+		/>
+	);
+}
+
+function CodexLink({ href, children }: { href?: string; children?: React.ReactNode }) {
+	const owner = useContext(ConversationPeerContext);
+	const path = sandboxPath(href);
+	if (!path) return <ChatLink href={href}>{children}</ChatLink>;
+	const peerId = remotePeerId(owner?.peerId);
+	if (isImageFile(path)) {
+		return <SandboxThumbnail path={path} peerId={peerId}>{children}</SandboxThumbnail>;
+	}
+	return <SandboxFileLink path={path} peerId={peerId}>{children}</SandboxFileLink>;
+}
+
 const ChatImage = markdownComponents.img;
 
 function SandboxImage({ path, alt }: { path: string; alt?: string }) {
@@ -425,7 +480,7 @@ function SandboxImage({ path, alt }: { path: string; alt?: string }) {
 	const src = useAuthBlobUrl(rawFileUrl(path, peerId));
 	if (!src) {
 		return (
-			<CodexLink href={`sandbox:${path}`}>{alt || path}</CodexLink>
+			<SandboxFileLink path={path} peerId={peerId}>{alt || path}</SandboxFileLink>
 		);
 	}
 	return <ChatImage src={src} alt={alt} />;
