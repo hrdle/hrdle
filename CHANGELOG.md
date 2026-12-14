@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.11] - 2026-12-14
+
+### Fixed
+- A file Codex links in its answer (`sandbox:/tmp/...`) now opens when tapped
+  in the chat. An image opens full screen; anything else opens in the file
+  viewer. An image Codex puts in its answer this way is shown in place.
+- The file viewer can now read files under `/tmp`, where agents often leave
+  screenshots and other results. Files there can be read but not edited,
+  renamed or deleted from the viewer.
+
 ## [0.4.10] - 2026-12-13
 
 ### Added
