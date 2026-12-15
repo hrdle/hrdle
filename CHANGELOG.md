@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.15] - 2026-12-15
+
+### Added
+- Sakana Code can be used as an agent. Start it from the new-session dialog,
+  read and write to it in the chat, and find its past conversations in the
+  history to resume them. The session list shows its state, latest answer,
+  model and context use, and a finished or failed turn is notified.
+- In a Sakana Code chat: the `/` palette with its commands and skills, the
+  permission mode, the progress line, and the screens `/model`, `/effort`,
+  `/status` and `/usage` open. When it asks whether to trust a folder before
+  starting, the question is answered from the chat.
+- The dashboard has a Sakana Code tab with its token use over 24 hours and
+  seven days.
+
+### Changed
+- The Rex integration has a new rule that brings Sakana Code conversations back
+  after the Rex server restarts. The dashboard shows the integration as missing
+  until its install button is pressed once (or `hrdle setup` is run).
+
 ## [0.4.14] - 2026-12-14
 
 ### Fixed
