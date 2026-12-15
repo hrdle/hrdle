@@ -10,6 +10,7 @@ import {
 import { sendPush, type PushResult } from '../services/push';
 import { IDENTITY } from '../../../shared/identity';
 import { readCodexTurnEnd } from '../services/codex';
+import { readSakanaTurnEnd } from '../services/sakana';
 
 /** `/home/you/repos/thing` -> `~/repos/thing`, which is what the browser
  *  notification has always used as its title. */
@@ -66,10 +67,10 @@ export async function isAllowedTranscriptPath(path: string): Promise<boolean> {
  * written there yet. An agent with no transcript file (Hermes keeps SQLite) is
  * described by the in-process watcher that saw the turn end.
  */
-export const turnMessageDeps = { readCodexTurnEnd, now: () => Date.now() };
+export const turnMessageDeps = { readCodexTurnEnd, readSakanaTurnEnd, now: () => Date.now() };
 
 /** A turn's end older than this is not the one being announced. */
-const CODEX_TURN_END_FRESH_MS = 2 * 60 * 1000;
+const TURN_END_FRESH_MS = 2 * 60 * 1000;
 
 export async function turnMessage(body: Record<string, unknown>): Promise<string | undefined> {
   if (typeof body.last_assistant_message === 'string') {
@@ -88,7 +89,14 @@ export async function turnMessage(body: Record<string, unknown>): Promise<string
   if (body.agent === 'codex' && body.hook_event_name === 'Stop' && typeof body.session_id === 'string') {
     const end = turnMessageDeps.readCodexTurnEnd(body.session_id);
     const at = end?.at ? Date.parse(end.at) : Number.NaN;
-    if (end?.text && turnMessageDeps.now() - at < CODEX_TURN_END_FRESH_MS) return firstAnswerLine(end.text);
+    if (end?.text && turnMessageDeps.now() - at < TURN_END_FRESH_MS) return firstAnswerLine(end.text);
+  }
+  // Sakana Code reports no summary either; its transcript has the answer, or
+  // the error the turn failed with.
+  if (body.agent === 'sakana' && body.hook_event_name === 'Stop' && typeof body.session_id === 'string') {
+    const end = turnMessageDeps.readSakanaTurnEnd(body.session_id);
+    const at = end?.at ? Date.parse(end.at) : Number.NaN;
+    if (end && turnMessageDeps.now() - at < TURN_END_FRESH_MS) return firstAnswerLine(end.text);
   }
   return undefined;
 }

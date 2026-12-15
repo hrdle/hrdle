@@ -402,3 +402,26 @@ describe('RexBackend.onPanesChanged', () => {
     off();
   });
 });
+
+describe('Sakana Code asking to trust a directory', () => {
+  const asking = 'Sakana Code may behave in ways you do not intend.\nTrust the contents of /home/me/app? [y/N]';
+  const pane = async (block: FakeBlock) => {
+    const rex = fakeRex([{ session_id: 's1', label: 'app', view: oneWindow(['block:a']) }], { 'block:a': block });
+    return (await new RexBackend(rex.client).listSessions())[0]?.blocks?.[0];
+  };
+  const sakana = (pid: number) => ({ foreground: { name: 'sakana', cwd: '/home/me/app', pid } });
+  const idle = { state: 'idle', app: 'sakana-code', updated_at: '2026-12-15T00:00:01Z', owner: { pid: 1 } };
+
+  test('waits on the person before it has reported anything', async () => {
+    expect(await pane({ process: sakana(2), content: asking })).toMatchObject({ agent: 'sakana', agentStatus: 'blocked', path: '/home/me/app' });
+  });
+
+  test('the state an earlier run left in the block is not its own', async () => {
+    expect(await pane({ process: sakana(2), status: [idle], content: asking })).toMatchObject({ agentStatus: 'blocked' });
+  });
+
+  test('once it reports for itself the screen is not asked', async () => {
+    expect(await pane({ process: sakana(1), status: [idle], content: asking })).toMatchObject({ agent: 'sakana', agentStatus: 'idle' });
+    expect((await pane({ process: sakana(2), content: 'starting' }))?.agent).toBeUndefined();
+  });
+});

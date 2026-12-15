@@ -1,7 +1,7 @@
 import { type Context, Hono } from 'hono';
 import { refreshClaudeBackground } from '../services/session-list';
 import { withControlSession } from '../services/session-input';
-import { cycleToMode, parseClaudeMode } from '../services/claude-mode';
+import { type ClaudeMode, cycleToMode, type ModeIo, parseClaudeMode } from '../services/claude-mode';
 import { isAgentBlocked } from '../services/backend/types';
 import { backend } from '../services/backend';
 import { parseClaudeProgress } from '../services/claude-progress';
@@ -12,6 +12,8 @@ import { parseCodexPanel } from '../services/codex-panel';
 import { listSlashCommands } from '../services/slash-commands';
 import { hermesSlashCommands } from '../services/hermes-commands';
 import { codexSlashCommands } from '../services/codex-commands';
+import { sakanaSlashCommands } from '../services/sakana-commands';
+import { parseSakanaMode, parseSakanaPanel, parseSakanaProgress, type SakanaMode } from '../services/sakana-screen';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
 import { findSessionByAddress } from '../services/session-address';
@@ -332,7 +334,10 @@ async function questionSnapshot(
   // More than the glasses' 30: a picker whose options carry descriptions can
   // push its own chip out of a shorter window, and without the chip there is
   // no picker.
-  const text = await backend.read(backend.paneRefIn(ws.instanceId, blockId), 'recent', { lines: 60 });
+  // Sakana's prompt is plain output the terminal wrapped, so it can be unwrapped;
+  // the others wrap their own.
+  const source = pane.agent === 'sakana' ? 'recent_unwrapped' : 'recent';
+  const text = await backend.read(backend.paneRefIn(ws.instanceId, blockId), source, { lines: 60 });
   return {
     snapshot: {
       agent: pane.agent,
@@ -509,6 +514,10 @@ const PaneModeSchema = z.object({
   mode: z.enum(['manual', 'acceptEdits', 'plan', 'auto']),
 });
 
+// Full access is left out: only a session started with it has it, and Shift+Tab
+// never returns to it.
+const SakanaModeSchema = z.object({ mode: z.enum(['readOnly', 'workspaceWrite']) });
+
 // GET /sessions/:id/blocks/:blockId/mode - Claude Code's permission mode, read off its footer
 blocks.get('/:id/blocks/:blockId/mode', async (c) => {
   const id = c.req.param('id');
@@ -518,8 +527,9 @@ blocks.get('/:id/blocks/:blockId/mode', async (c) => {
   }
   const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const screen = await backend.read(target, 'visible');
-  return c.json({ mode: screen ? parseClaudeMode(screen) : null });
+  const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
+  if (!screen) return c.json({ mode: null });
+  return c.json({ mode: agent === 'sakana' ? parseSakanaMode(screen) : parseClaudeMode(screen) });
 });
 
 // GET /sessions/:id/blocks/:blockId/suggestion - The next prompt Claude Code
@@ -548,6 +558,7 @@ blocks.get('/:id/blocks/:blockId/progress', async (c) => {
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ progress: null });
+  if (agent === 'sakana') return c.json({ progress: parseSakanaProgress(screen) });
   return c.json({ progress: agent === 'codex' ? parseCodexProgress(screen) : parseClaudeProgress(screen) });
 });
 
@@ -564,6 +575,7 @@ blocks.get('/:id/blocks/:blockId/panel', async (c) => {
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ panel: null });
+  if (agent === 'sakana') return c.json({ panel: parseSakanaPanel(screen) });
   return c.json({ panel: agent === 'codex' ? parseCodexPanel(screen) : parseClaudePanel(screen) });
 });
 
@@ -574,17 +586,22 @@ blocks.put('/:id/blocks/:blockId/mode', async (c) => {
   if (!PaneIdSchema.safeParse(blockId).success) {
     return c.json({ error: 'Invalid block ID' }, 400);
   }
-  const parsed = PaneModeSchema.safeParse(await c.req.json().catch(() => ({})));
-  if (!parsed.success) {
-    return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
-  }
+  const body = await c.req.json().catch(() => ({}));
   const target = await backend.paneRef(id, blockId);
   if (!target) return c.json({ error: 'Session not found' }, 404);
-  const result = await cycleToMode(parsed.data.mode, {
+  const io: ModeIo = {
     read: () => backend.read(target, 'visible'),
     pressShiftTab: () => backend.sendKeys(target, ['shift+tab']),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-  });
+  };
+  const sakana = (await paneAgentOf(target)) === 'sakana';
+  const parsed = (sakana ? SakanaModeSchema : PaneModeSchema).safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
+  }
+  const result = sakana
+    ? await cycleToMode(parsed.data.mode as SakanaMode, io, parseSakanaMode)
+    : await cycleToMode(parsed.data.mode as ClaudeMode, io);
   if (!result.ok) return c.json({ error: result.error, mode: result.mode }, 409);
   return c.json({ mode: result.mode });
 });
@@ -615,6 +632,7 @@ blocks.get('/:id/blocks/:blockId/commands', async (c) => {
   // Each agent has its own commands; Claude Code's are no use to another.
   if (agent === 'hermes') return c.json({ agent, commands: await hermesSlashCommands(cwd) });
   if (agent === 'codex') return c.json({ agent, commands: await codexSlashCommands(cwd) });
+  if (agent === 'sakana') return c.json({ agent, commands: await sakanaSlashCommands(cwd) });
   if (agent && agent !== 'claude') return c.json({ agent, commands: [] });
   return c.json({ agent: agent ?? 'claude', commands: await listSlashCommands(cwd) });
 });

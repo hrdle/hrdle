@@ -1,5 +1,6 @@
 import type { AgentProvider } from '../../../../shared/types';
 import { rexBackend } from '../backend/rex';
+import { stateOfStatus } from './rex-ids';
 import { rexClient, type RexEvent } from './rex-client';
 
 /**
@@ -43,8 +44,8 @@ export function hookBodyFor(
 
 export function statusChangeOf(ev: RexEvent): StatusChange | null {
   if (ev.type !== 'block_event' || ev.name !== 'program_status_changed' || !ev.blockId) return null;
-  const record = ev.payload.record as { state?: string; msg?: string } | undefined;
-  return { blockId: ev.blockId, sessionId: ev.sessionId, state: record?.state, msg: record?.msg };
+  const record = ev.payload.record as { app?: string; state?: string; msg?: string } | undefined;
+  return { blockId: ev.blockId, sessionId: ev.sessionId, state: stateOfStatus(record), msg: record?.msg };
 }
 
 // An agent reports the state first and its one-line summary a moment later

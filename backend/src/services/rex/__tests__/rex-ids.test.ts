@@ -20,6 +20,7 @@ describe('rex ids', () => {
 
   test('agents are named by the app they report', () => {
     expect(agentOfApp('claude-code')).toBe('claude');
+    expect(agentOfApp('sakana-code')).toBe('sakana');
     expect(agentOfApp('kimi-code')).toBeUndefined();
     expect(agentOfApp('vim')).toBeUndefined();
   });
@@ -31,6 +32,9 @@ describe('rex ids', () => {
     expect(
       sessionIdInCommand(['pi', '--session', '/h/.pi/agent/sessions/x/2026_0a1b2c3d-0000-4000-8000-000000000000.jsonl']),
     ).toBe('0a1b2c3d-0000-4000-8000-000000000000');
+    expect(
+      sessionIdInCommand(['/h/.sakana/cli/current/sakana', 'resume', '1797336344239-2cfe1e71', '-C', '/w', '--permission-mode', 'workspace-write']),
+    ).toBe('1797336344239-2cfe1e71');
     expect(sessionIdInCommand(['grok'])).toBeNull();
     expect(sessionIdInCommand(['codex', '--no-daemon', '-s', 'workspace-write', 'resume', 'r3'])).toBe('r3');
     expect(sessionIdInCommand(['opencode', '-s', 'ses_1'])).toBe('ses_1');
@@ -61,10 +65,20 @@ describe('rex backend helpers', () => {
     expect(agentStatusOf(undefined)).toBeUndefined();
   });
 
+  test("Sakana's failed turn is over, and only Sakana's", () => {
+    expect(agentStatusOf({ app: 'sakana-code', state: 'error' })).toBe('done');
+    expect(agentStatusOf({ app: 'codex', state: 'error' })).toBe('unknown');
+  });
+
   test('the session id source differs by agent', () => {
     expect(agentSessionIdOf('claude', { owner: { pid: 7 } }, [], () => 'from-pid')).toBe('from-pid');
     expect(agentSessionIdOf('opencode', { id: 'ses_x' }, [])).toBe('ses_x');
     expect(agentSessionIdOf('grok', undefined, [{ program: 'grok', command: ['grok', '--resume', 'g1'], chosen: true }])).toBe('g1');
+    expect(
+      agentSessionIdOf('sakana', undefined, [
+        { program: 'sakana', command: ['/h/.sakana/cli/current/sakana', 'resume', '17-ab', '-C', '/w'], chosen: true },
+      ]),
+    ).toBe('17-ab');
     // A resume record left by another program in the pane is not this agent's.
     expect(agentSessionIdOf('grok', undefined, [{ program: 'claude', command: ['claude', '--resume', 'c1'] }])).toBeUndefined();
   });

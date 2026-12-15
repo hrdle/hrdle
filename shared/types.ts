@@ -124,6 +124,17 @@ export const AGENT_PROVIDERS = {
     processPatterns: [/(?:^|\/)hermes(?:\s|$)/, /\/\.hermes\/hermes-agent\b/],
     supportsConversationMetadata: false,
   },
+  sakana: {
+    id: 'sakana',
+    command: 'sakana',
+    // Finds a session of the directory it runs in, so a resume starts there.
+    resumeCommand: 'sakana resume',
+    labelKey: 'session.agentProvider.sakana',
+    install: { command: 'curl -fsSL https://dl.code.sakana.ai/cli/install.sh | sh', url: 'https://console.sakana.ai/get-started' },
+    displayName: 'Sakana Code',
+    processPatterns: [/(?:^|\/)sakana(?:\s|$)/],
+    supportsConversationMetadata: false,
+  },
 } as const;
 
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;
@@ -967,6 +978,7 @@ export interface DashboardResponse {
   opencodeUsage?: AgentUsageSummary | null; // From OpenCode's assistant message rows
   piUsage?: AgentUsageSummary | null; // From the usage on pi's assistant messages
   hermesUsage?: AgentUsageSummary | null; // From Hermes's session_model_usage table
+  sakanaUsage?: AgentUsageSummary | null; // From the token_usage records in Sakana Code's transcripts
   // Groq speech-to-text spend by the glasses. Null until this server has made
   // a transcription; there is no history to read back from Groq.
   sttUsage?: SttUsageSummary | null;

@@ -56,6 +56,12 @@ const AGENT_BADGES: Record<AgentProvider, AgentBadgeStyle> = {
 		barClassName: "bg-sky-400/70",
 		labelClassName: "text-sky-300",
 	},
+	sakana: {
+		label: AGENT_PROVIDERS.sakana.displayName,
+		badgeClassName: "text-fuchsia-300 bg-fuchsia-400/10 border-fuchsia-400/20",
+		barClassName: "bg-fuchsia-400/70",
+		labelClassName: "text-fuchsia-300",
+	},
 };
 
 /** Badge style for a provider; unknown/undefined falls back to Claude. */

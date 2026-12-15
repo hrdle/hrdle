@@ -94,3 +94,17 @@ describe('a Codex turn', () => {
     expect(latestTaskComplete([line('before', 't1'), line(null, 't2')].join('\n'))).toEqual({ at: 't2' });
   });
 });
+
+describe('a Sakana turn', () => {
+  const real = { ...turnMessageDeps };
+  const stop = { hook_event_name: 'Stop', agent: 'sakana', session_id: '17-ab' };
+  afterAll(() => Object.assign(turnMessageDeps, real));
+
+  test('a Stop is described by how the turn ended, when it just did', async () => {
+    turnMessageDeps.now = () => Date.parse('2026-12-15T12:00:00Z');
+    turnMessageDeps.readSakanaTurnEnd = () => ({ text: 'Rebuilt the page.', at: '2026-12-15T11:59:58Z' });
+    expect(await turnMessage(stop)).toBe('Rebuilt the page.');
+    turnMessageDeps.readSakanaTurnEnd = () => ({ text: 'Rebuilt the page.', at: '2026-12-15T11:30:00Z' });
+    expect(await turnMessage(stop)).toBeUndefined();
+  });
+});

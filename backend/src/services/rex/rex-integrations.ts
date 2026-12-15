@@ -21,7 +21,7 @@ import { rexClient } from './rex-client';
  *   TUI knows its own terminal.
  * - Rex: trust rules, so a restart runs the reported command by itself.
  *
- * Claude Code (Rex's own hook) and pi report without any of this.
+ * Claude Code (Rex's own hook), pi and Sakana Code report without any of this.
  * Outside a Rex pane there is no `OSC7577_TOKEN`, and all of it does nothing.
  */
 
@@ -125,11 +125,34 @@ const OPENCODE_DIR = 'hrdle-rex-resume';
  * spoken to, so Rex reads its command line instead (`detect`): otherwise a
  * second restart before that would lose it. Grok has no rule of Rex's own. An
  * id element is what lets a rule trust a reported command.
+ *
+ * Sakana Code has none either. It reports itself by its full path, which a rule
+ * naming the bare command does not match, and its ids are not UUIDs. The flags
+ * are the ones it can be started with: a flag the rule leaves out would make
+ * the whole record untrusted. `-C` is kept as typed, because the restart runs
+ * in the directory the first launch did; `--last` and `--fork` chose the
+ * conversation the report now names.
  */
 export const REX_TRUST_LUA = [
   'rex.set("resume.trust.codex.flags.--no-daemon", "keep")',
   'rex.set("resume.trust.codex.detect", true)',
   'rex.set("resume.trust.grok", { command = { "grok", "--resume", rex.match.uuid } })',
+  'rex.set("resume.trust.sakana", {',
+  '  command = { (os.getenv("HOME") or "") .. "/.sakana/cli/current/sakana", "resume", rex.match.name },',
+  '  flags = {',
+  '    ["--model"] = { "keep", values = 1 },',
+  '    ["--effort"] = { "keep", values = 1 },',
+  '    ["--permission-mode"] = { "keep", values = 1 },',
+  '    ["-C"] = { "keep", values = 1 },',
+  '    ["--cwd"] = { "keep", values = 1 },',
+  '    ["--cd"] = { "keep", values = 1 },',
+  '    ["--yolo"] = "keep",',
+  '    ["--deny-network"] = "keep",',
+  '    ["--no-web-search"] = "keep",',
+  '    ["--last"] = "drop",',
+  '    ["--fork"] = "drop",',
+  '  },',
+  '})',
 ].join('\n');
 
 const LUA_BEGIN = '-- hrdle: begin (rewritten by hrdle)';

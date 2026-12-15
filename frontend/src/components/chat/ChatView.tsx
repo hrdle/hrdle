@@ -130,6 +130,12 @@ const CODEX_BEFORE_FIRST_PROMPT = {
 	body: "conversation.reasonCodexBeforeFirstPromptBody",
 };
 
+/** `no-session-id` on a Sakana Code pane, which also reports its conversation from the first prompt on. */
+const SAKANA_BEFORE_FIRST_PROMPT = {
+	title: "conversation.reasonEmptyTitle",
+	body: "conversation.reasonSakanaBeforeFirstPromptBody",
+};
+
 /**
  * A pane's conversation, read from the agent's own transcript, with a
  * composer under it.
@@ -186,7 +192,9 @@ export function ChatView({
 			? WAITING_TO_START
 			: status === "no-session-id" && agent === "codex"
 				? CODEX_BEFORE_FIRST_PROMPT
-				: REASON_KEYS[status];
+				: status === "no-session-id" && agent === "sakana"
+					? SAKANA_BEFORE_FIRST_PROMPT
+					: REASON_KEYS[status];
 	let content: React.ReactNode;
 	if (reason) {
 		content = (
@@ -249,9 +257,9 @@ export function ChatView({
 					waiting={waiting}
 					mayAsk={mayAsk}
 					background={agent === "claude" ? background : undefined}
-					showMode={agent === "claude"}
-					panelAgent={agent === "claude" || agent === "codex" ? agent : undefined}
-					showProgress={agent === "claude" || agent === "codex"}
+					modeAgent={agent === "claude" || agent === "sakana" ? agent : undefined}
+					panelAgent={agent === "claude" || agent === "codex" || agent === "sakana" ? agent : undefined}
+					showProgress={agent === "claude" || agent === "codex" || agent === "sakana"}
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}

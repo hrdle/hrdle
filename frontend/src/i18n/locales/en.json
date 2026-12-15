@@ -93,7 +93,8 @@
       "grok": "Grok",
       "opencode": "OpenCode",
       "pi": "pi",
-      "hermes": "Hermes"
+      "hermes": "Hermes",
+      "sakana": "Sakana Code"
     },
     "workingDirectory": "Working Directory",
     "newFolder": "New Folder",
@@ -239,7 +240,7 @@
     "rexRestartNeeded": "(installed {{version}}, runs after a Rex restart)",
     "rexReleaseTitle": "Rex {{version}} is out",
     "rexRestartTitle": "Rex {{version}} is installed but not running yet",
-    "rexUpdateCost": "Updating restarts the Rex server, which ends every program in every block. Claude Code, Codex, Grok, OpenCode and pi come back to their conversations; Hermes may not, and its blocks come back as shells.",
+    "rexUpdateCost": "Updating restarts the Rex server, which ends every program in every block. Claude Code, Codex, Grok, OpenCode, pi and Sakana Code come back to their conversations; Hermes may not, and its blocks come back as shells.",
     "rexUpdateApply": "Update Rex and restart it",
     "rexRestartApply": "Restart Rex",
     "rexUpdateApplying": "Updating Rex...",
@@ -259,6 +260,8 @@
     "piNoRateLimitInfo": "pi does not expose rate-limit windows locally, so token totals are aggregated from its conversation files instead of showing cycle utilization. The cost is the figure pi recorded for each turn, not an estimate of ours.",
     "hermesUsage": "Hermes Usage",
     "hermesNoRateLimitInfo": "Hermes does not expose rate-limit windows locally, so token totals come from its own per-conversation, per-model records instead of cycle utilization. Turns count model requests, including its background tasks, and each record is dated by its last use. The cost is Hermes's own figure: what the provider reported, else its estimate.",
+    "sakanaUsage": "Sakana Code Usage",
+    "sakanaNoRateLimitInfo": "Token totals are added up from the usage Sakana Code records at the end of each turn. It records no cost and no limits; send /usage in a Sakana Code chat to see the plan and what is left.",
     "grokUsage": "Grok Usage",
     "grokNoRateLimitInfo": "xAI does not expose rate-limit windows locally, so token totals are aggregated from Grok's conversation logs instead of showing cycle utilization.",
     "glassesBattery": "G2 Glasses Battery",
@@ -436,6 +439,7 @@
     "reasonUnreachableBody": "The server holding this conversation did not answer. If it runs on another machine, that machine may be offline. This retries on its own.",
     "reasonEmptyTitle": "Nothing said yet",
     "reasonCodexBeforeFirstPromptBody": "Codex starts its conversation when it gets the first prompt. Send one below.\nIf the conversation still does not show after it answers, Codex has not reported it. Codex does not report a launch it could not resume the same way: one started with -c, -s, -a, --add-dir or --profile, with CODEX_HOME changed, with a full-access sandbox, or in a folder that holds Codex itself, such as your home. Put those settings in ~/.codex/config.toml and start Codex again without options.\nCodex 0.175 and earlier do not report their conversation at all; update Codex.",
+    "reasonSakanaBeforeFirstPromptBody": "Sakana Code starts its conversation when it gets the first prompt. Send one below.",
     "reasonEmptyBody": "This conversation has no messages yet. They appear here as it starts.",
     "composerLabel": "Message to this block's agent",
     "composerPlaceholder": "Enter twice to send",
@@ -454,6 +458,7 @@
     "suggestionUse": "Put the suggestion in the composer: {{text}}",
     "panelOpen": "Claude Code's screen",
     "panelOpenCodex": "Codex's screen",
+    "panelOpenSakana": "Sakana Code's screen",
     "panelLeft": "Left",
     "panelUp": "Up",
     "panelDown": "Down",
@@ -466,6 +471,7 @@
     "questionWriteAnswer": "Write a different answer",
     "permissionWaiting": "Claude is asking for permission",
     "permissionWaitingCodex": "Codex is asking for permission",
+    "permissionWaitingSakana": "Sakana Code is asking for permission",
     "permissionDenyHint": "Write in the composer to decline with an instruction",
     "permissionWriteDeny": "Decline and say what to do instead",
     "modeLabel": "Mode: {{mode}}",
@@ -476,13 +482,18 @@
       "acceptEdits": "Accept edits",
       "plan": "Plan",
       "auto": "Auto",
-      "bypass": "Bypass"
+      "bypass": "Bypass",
+      "readOnly": "Read only",
+      "workspaceWrite": "Workspace write",
+      "fullAccess": "Full access"
     },
     "modeHint": {
       "manual": "Ask before every tool use",
       "acceptEdits": "Edit files without asking",
       "plan": "Research and plan, change nothing",
-      "auto": "Go ahead with what is judged safe"
+      "auto": "Go ahead with what is judged safe",
+      "readOnly": "Read files and run commands, change nothing",
+      "workspaceWrite": "Change files in the working folder"
     },
     "slashTitle": "Commands",
     "slashSkill": "Skill",

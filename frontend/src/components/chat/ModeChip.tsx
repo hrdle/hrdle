@@ -3,14 +3,28 @@ import { useTranslation } from "react-i18next";
 import { authFetch } from "../../services/api";
 import { paneUrl } from "./pane-url";
 
-type Mode = "manual" | "acceptEdits" | "plan" | "auto" | "bypass";
-/** What the chip offers. Bypass is shown when the pane is in it, never offered. */
-const OFFERED: Exclude<Mode, "bypass">[] = ["manual", "acceptEdits", "plan", "auto"];
+export type ModeAgent = "claude" | "sakana";
+
+type Mode =
+	| "manual"
+	| "acceptEdits"
+	| "plan"
+	| "auto"
+	| "bypass"
+	| "readOnly"
+	| "workspaceWrite"
+	| "fullAccess";
+/** What the chip offers. Bypass and full access are shown when the pane is in them, never offered. */
+const OFFERED: Record<ModeAgent, Mode[]> = {
+	claude: ["manual", "acceptEdits", "plan", "auto"],
+	sakana: ["readOnly", "workspaceWrite"],
+};
 
 /** How often the mode is read again: Shift+Tab in herdr's own TUI changes it too. */
 const REREAD_MS = 8000;
 
 interface ModeChipProps {
+	agent: ModeAgent;
 	sessionId: string;
 	blockId: string;
 	peerId?: string;
@@ -19,11 +33,11 @@ interface ModeChipProps {
 }
 
 /**
- * Claude Code's permission mode as a chip, and the menu that changes it. The
+ * Claude Code's or Sakana Code's permission mode as a chip, and the menu that changes it. The
  * server cycles Shift+Tab and reads the footer after each press, so the chip
  * shows what the pane says rather than what was asked for.
  */
-export function ModeChip({ sessionId, blockId, peerId, readable }: ModeChipProps) {
+export function ModeChip({ agent, sessionId, blockId, peerId, readable }: ModeChipProps) {
 	const { t } = useTranslation();
 	const [mode, setMode] = useState<Mode | null>(null);
 	const [open, setOpen] = useState(false);
@@ -136,7 +150,7 @@ export function ModeChip({ sessionId, blockId, peerId, readable }: ModeChipProps
 					<div className="px-3.5 pt-2.5 pb-1 text-cv-text-muted text-xs">
 						{t("conversation.modeTitle")}
 					</div>
-					{OFFERED.map((m) => (
+					{OFFERED[agent].map((m) => (
 						<button
 							key={m}
 							type="button"

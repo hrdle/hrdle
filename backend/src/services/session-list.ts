@@ -10,6 +10,7 @@ import { GrokService } from './grok';
 import { OpenCodeService } from './opencode';
 import { PiService } from './pi';
 import { HermesService } from './hermes';
+import { SakanaService } from './sakana';
 import { threadSessionIdsOf, withThreadUsage, type AgentThread, type AgentThreadService } from './agent-providers';
 import { getAllSessionMetadata, getLastKnownSessions, saveLastKnownSessions, type LastKnownSession } from './session-metadata';
 import { computeSessionMetrics } from './session-metrics';
@@ -36,6 +37,7 @@ export const threadServices: Partial<Record<AgentProvider, AgentThreadService>> 
   opencode: new OpenCodeService(),
   pi: new PiService(),
   hermes: new HermesService(),
+  sakana: new SakanaService(),
 };
 /**
  * Whether a session remembered from before a restart is still running.

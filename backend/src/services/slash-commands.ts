@@ -50,7 +50,7 @@ function describe(meta: Record<string, string>): string | undefined {
   return d.length > DESCRIPTION_MAX ? `${d.slice(0, DESCRIPTION_MAX - 1)}…` : d;
 }
 
-async function readSkills(root: string, scope: SlashCommand['scope'], prefix = ''): Promise<SlashCommand[]> {
+export async function readSkills(root: string, scope: SlashCommand['scope'], prefix = ''): Promise<SlashCommand[]> {
   const dirs = await readdir(root, { withFileTypes: true }).catch(() => []);
   const out: SlashCommand[] = [];
   for (const dir of dirs) {

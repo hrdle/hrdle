@@ -12,6 +12,7 @@ import { GrokHistoryService } from '../services/grok-history';
 import { OpenCodeHistoryService } from '../services/opencode-history';
 import { PiHistoryService } from '../services/pi-history';
 import { HermesHistoryService } from '../services/hermes-history';
+import { SakanaHistoryService } from '../services/sakana-history';
 import type { AgentHistoryProvider } from '../services/agent-providers';
 import { PromptHistoryService } from '../services/prompt-history';
 import { forwardToPeer, parsePeerSessionId } from '../services/peer-sessions';
@@ -26,6 +27,7 @@ export const agentHistoryProviders: Partial<Record<AgentProvider, AgentHistoryPr
   opencode: new OpenCodeHistoryService(),
   pi: new PiHistoryService(),
   hermes: new HermesHistoryService(),
+  sakana: new SakanaHistoryService(),
 };
 const promptHistoryService = new PromptHistoryService();
 const resumes = new ResumeOnce<{ workspaceId: string; name: string }>(60_000);

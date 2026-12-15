@@ -23,7 +23,7 @@ interface DashboardProps {
 	defaultAgent?: AgentProvider;
 }
 
-type AgentTab = "claude" | "codex" | "grok" | "opencode" | "pi" | "hermes";
+type AgentTab = "claude" | "codex" | "grok" | "opencode" | "pi" | "hermes" | "sakana";
 
 /**
  * One section header, so the sections read as sections.
@@ -73,6 +73,7 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 	const opencodeUsage = data?.opencodeUsage;
 	const piUsage = data?.piUsage;
 	const hermesUsage = data?.hermesUsage;
+	const sakanaUsage = data?.sakanaUsage;
 	const sttUsage = data?.sttUsage;
 	const glassesBattery = data?.glassesBattery;
 	// Claude is "available" when we have any actionable Claude data. The endpoint
@@ -91,6 +92,7 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 		...(opencodeUsage ? (["opencode"] as const) : []),
 		...(piUsage ? (["pi"] as const) : []),
 		...(hermesUsage ? (["hermes"] as const) : []),
+		...(sakanaUsage ? (["sakana"] as const) : []),
 	];
 	const showAgentTabs = availableTabs.length > 1;
 	// A tab the reader chose wins; otherwise the agent in use; otherwise the
@@ -190,6 +192,14 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 							footnote={t("dashboard.hermesNoRateLimitInfo")}
 							usage={hermesUsage}
 							costLabel={t("dashboard.usageCostRecorded")}
+						/>
+					</div>
+				) : effectiveTab === "sakana" ? (
+					<div className={gridClass(compact)}>
+						<AgentUsageCard
+							title={t("dashboard.sakanaUsage")}
+							footnote={t("dashboard.sakanaNoRateLimitInfo")}
+							usage={sakanaUsage}
 						/>
 					</div>
 				) : effectiveTab === "codex" ? (

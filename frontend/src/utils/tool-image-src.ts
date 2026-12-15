@@ -21,11 +21,11 @@ export function toolImageSrc(
 
 /**
  * Tools whose image result is the file the call named, by name: Claude Code's
- * `Read`, pi's `read` and Codex's `view_image`. Such a card shows the picture
+ * `Read`, pi's `read`, Codex's `view_image` and Sakana Code's `read_image`. Such a card shows the picture
  * even while folded, since the file it read is what the card is about. Any other tool's images
  * stay in its result, where they are one part of an output.
  */
-const FILE_READ_TOOLS = new Set(["Read", "read", "view_image"]);
+const FILE_READ_TOOLS = new Set(["Read", "read", "view_image", "read_image"]);
 
 export function readImagePreview(
 	toolName: string | undefined,

@@ -91,7 +91,8 @@
       "grok": "Grok",
       "opencode": "OpenCode",
       "pi": "pi",
-      "hermes": "Hermes"
+      "hermes": "Hermes",
+      "sakana": "Sakana Code"
     },
     "workingDirectory": "作業ディレクトリ",
     "newFolder": "新規フォルダ",
@@ -237,7 +238,7 @@
     "rexRestartNeeded": "（{{version}} は導入済み、Rex の再起動で反映）",
     "rexReleaseTitle": "Rex {{version}} が出ています",
     "rexRestartTitle": "Rex {{version}} は入っていますが、まだ動いていません",
-    "rexUpdateCost": "更新すると Rex のサーバが再起動し、全ブロックのプログラムが一度終わります。Claude Code・Codex・Grok・OpenCode・pi は会話に戻ります。Hermes は戻らないことがあり、そのブロックはシェルで戻ります。",
+    "rexUpdateCost": "更新すると Rex のサーバが再起動し、全ブロックのプログラムが一度終わります。Claude Code・Codex・Grok・OpenCode・pi・Sakana Code は会話に戻ります。Hermes は戻らないことがあり、そのブロックはシェルで戻ります。",
     "rexUpdateApply": "Rex を更新して再起動",
     "rexRestartApply": "Rex を再起動",
     "rexUpdateApplying": "Rex を更新しています...",
@@ -257,6 +258,8 @@
     "piNoRateLimitInfo": "pi はレート制限情報をローカルに公開していないため、サイクル使用率の代わりに会話ファイルから集計したトークン消費量を表示しています。金額は pi 自身がターンごとに記録した値で、こちらの推定ではありません。",
     "hermesUsage": "Hermes 使用量",
     "hermesNoRateLimitInfo": "Hermes はレート制限情報をローカルに公開していないため、サイクル使用率の代わりに、Hermes 自身が会話・モデルごとに記録した合計を表示しています。ターン数はモデルへのリクエスト数で、裏で動く処理の分も含みます。各記録は最後に使った時刻で集計します。金額は Hermes 自身の値で、プロバイダが報告した額か、なければ Hermes の推定です。",
+    "sakanaUsage": "Sakana Code 使用量",
+    "sakanaNoRateLimitInfo": "Sakana Code がターンの終わりごとに記録する使用量を合計したトークン消費量です。金額と制限は記録されません。プランや残りは、Sakana Code のチャットで /usage を送ると確認できます。",
     "grokUsage": "Grok 使用量",
     "grokNoRateLimitInfo": "xAI はレート制限情報をローカルに公開していないため、サイクル使用率の代わりに Grok の会話ログから集計したトークン消費量を表示しています。",
     "glassesBattery": "G2 グラスのバッテリー",
@@ -433,6 +436,7 @@
     "reasonUnreachableBody": "この会話を持っているサーバから応答がありません。別のマシンのセッションなら、そのマシンがオフラインかもしれません。自動で再試行します。",
     "reasonEmptyTitle": "まだ会話がありません",
     "reasonCodexBeforeFirstPromptBody": "Codex は最初のプロンプトを受け取ったときに会話を始めます。下の入力欄から送ってください。\n返事が来ても会話が表示されなければ、Codex がこの会話を報告していません。Codex は、同じ状態で再開できない起動のときは報告しません: -c・-s・-a・--add-dir・--profile を付けたとき、CODEX_HOME を変えたとき、サンドボックスがフルアクセスのとき、ホームなど Codex 本体を含むフォルダで起動したとき。設定は ~/.codex/config.toml に書き、オプションなしで起動し直してください。\nCodex 0.175 以前は会話を報告しないので、Codex を更新してください。",
+    "reasonSakanaBeforeFirstPromptBody": "Sakana Code は最初のプロンプトを受け取ると会話を始めます。下から送ってください。",
     "reasonEmptyBody": "この会話にはまだメッセージがありません。会話が始まると、ここに表示されます。",
     "composerLabel": "このブロックのエージェントへのメッセージ",
     "composerPlaceholder": "Enter 2 回で送信",
@@ -451,6 +455,7 @@
     "suggestionUse": "候補を入力欄に入れる: {{text}}",
     "panelOpen": "Claude Code の画面",
     "panelOpenCodex": "Codex の画面",
+    "panelOpenSakana": "Sakana Code の画面",
     "panelLeft": "左（←）",
     "panelUp": "上（↑）",
     "panelDown": "下（↓）",
@@ -463,6 +468,7 @@
     "questionWriteAnswer": "ほかの答えを書く",
     "permissionWaiting": "Claude が許可を求めています",
     "permissionWaitingCodex": "Codex が許可を求めています",
+    "permissionWaitingSakana": "Sakana Code が許可を求めています",
     "permissionDenyHint": "入力欄に書いて送ると、その指示を添えて断ります",
     "permissionWriteDeny": "断って、代わりにしてほしいことを書く",
     "modeLabel": "モード: {{mode}}",
@@ -473,13 +479,18 @@
       "acceptEdits": "編集を自動承認",
       "plan": "Plan",
       "auto": "Auto",
-      "bypass": "Bypass"
+      "bypass": "Bypass",
+      "readOnly": "読み取りのみ",
+      "workspaceWrite": "作業フォルダに書き込み",
+      "fullAccess": "フルアクセス"
     },
     "modeHint": {
       "manual": "ツールを使う前に毎回確認する",
       "acceptEdits": "ファイルの編集は確認なしで進める",
       "plan": "調べて計画だけ立てる。変更はしない",
-      "auto": "安全な操作は判断して自動で進める"
+      "auto": "安全な操作は判断して自動で進める",
+      "readOnly": "読み取りとコマンド実行だけ。何も変更しない",
+      "workspaceWrite": "作業フォルダの中のファイルを変更できる"
     },
     "slashTitle": "コマンド",
     "slashSkill": "スキル",
