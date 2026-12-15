@@ -5,6 +5,7 @@ import { CodexUsageService } from '../services/codex-usage';
 import { GrokUsageService } from '../services/grok-usage';
 import { OpenCodeUsageService } from '../services/opencode-usage';
 import { PiUsageService } from '../services/pi-usage';
+import { SakanaUsageService } from '../services/sakana-usage';
 import { HermesUsageService } from '../services/hermes-usage';
 import { sttUsageService } from '../services/stt-usage';
 import { glassesDeviceService } from '../services/glasses-device';
@@ -24,6 +25,7 @@ const grokUsageService = new GrokUsageService();
 const opencodeUsageService = new OpenCodeUsageService();
 const piUsageService = new PiUsageService();
 const hermesUsageService = new HermesUsageService();
+const sakanaUsageService = new SakanaUsageService();
 const usageHistoryService = new UsageHistoryService();
 const systemMetricsService = new SystemMetricsService();
 
@@ -76,13 +78,14 @@ export async function leg<T>(label: string, work: () => T | Promise<T>, fallback
 }
 
 export async function buildDashboard(): Promise<DashboardResponse> {
-  const [usageLimits, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers, herdrToMigrate] = await Promise.all([
+  const [usageLimits, codexUsageLimits, grokUsage, opencodeUsage, piUsage, hermesUsage, sakanaUsage, sttUsage, dailyActivity, modelUsage, hourlyActivity, usageHistory, systemMetrics, diskUsage, hrdleUpdate, rexVersion, integrations, herdrLeftovers, herdrToMigrate] = await Promise.all([
     leg('anthropic usage', () => anthropicUsageService.getUsageLimits(), null),
     leg('codex usage', () => codexUsageService.getUsageLimits(), null),
     leg('grok usage', () => grokUsageService.getUsageSummary(), null),
     leg('opencode usage', () => opencodeUsageService.getUsageSummary(), null),
     leg('pi usage', () => piUsageService.getUsageSummary(), null),
     leg('hermes usage', () => hermesUsageService.getUsageSummary(), null),
+    leg('sakana usage', () => sakanaUsageService.getUsageSummary(), null),
     leg('stt usage', () => sttUsageService.getUsageSummary(), null),
     leg('daily activity', () => statsService.getDailyActivity(14), []),
     leg('model usage', () => statsService.getModelUsage(), []),
@@ -120,6 +123,7 @@ export async function buildDashboard(): Promise<DashboardResponse> {
     opencodeUsage,
     piUsage,
     hermesUsage,
+    sakanaUsage,
     sttUsage,
     usageHistory,
     dailyActivity,

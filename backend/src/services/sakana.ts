@@ -7,6 +7,7 @@ import { readFileTailSync } from '../utils/file-slice';
 import { numberOrUndefined } from '../utils/number';
 import type { AgentTokenUsage } from './agent-providers';
 import { CachedSessionStore, StoreThreadService, type ThreadDetails } from './agent-session-store';
+import { splitAttachedImages } from './sakana-images';
 
 /**
  * Sakana Code lists its sessions in one SQLite table (`~/.sakana/sessions.db`)
@@ -91,10 +92,19 @@ export function isToolImageTurn(record: SakanaRecord): boolean {
   return Array.isArray(record.tool_output_attachments) && record.tool_output_attachments.length > 0;
 }
 
+/**
+ * What an assistant record says. Sakana has the model end its answer with
+ * annotations for itself (`<!--pragma[@std/session-title] {...}-->`), which its
+ * own screen leaves out.
+ */
+export function assistantText(record: SakanaRecord): string {
+  return typeof record.content === 'string' ? record.content.replace(/(?:\s*<!--pragma\[(?:(?!-->)[\s\S])*-->)+\s*$/, '') : '';
+}
+
 /** The answer that ended a turn. Text beside a tool call is narration on the way to it. */
 function finalAnswer(record: SakanaRecord): string | undefined {
   if (record.type !== 'message' || record.role !== 'assistant' || record.tool_calls?.length) return undefined;
-  return typeof record.content === 'string' && record.content.trim() ? record.content.trim() : undefined;
+  return assistantText(record).trim() || undefined;
 }
 
 const RECAP_MAX_CHARS = 500;
@@ -232,7 +242,7 @@ function toSession(row: SessionRow): SakanaSessionInfo {
     cwd: row.project,
     path: join(row.project, '.sakana', 'sessions', `${row.id}.jsonl`),
     title: row.name || undefined,
-    firstPrompt: row.title || undefined,
+    firstPrompt: splitAttachedImages(row.title ?? '').text || undefined,
     model: row.model || undefined,
     createdAt: isoTime(row.created_at),
     updatedAt: isoTime(row.updated_at) ?? isoTime(row.created_at) ?? new Date(0).toISOString(),
@@ -253,6 +263,11 @@ export class SakanaService extends StoreThreadService<SakanaSessionInfo, SakanaS
 }
 
 const defaultStore = new SakanaSessionStore();
+
+/** The project a session belongs to, which `-C` can make another directory than the process's own. */
+export async function sakanaProjectOf(sessionId: string): Promise<string | undefined> {
+  return (await defaultStore.findSession(sessionId))?.cwd;
+}
 
 export function readSakanaTurnEnd(sessionId: string): { text: string; at?: string } | undefined {
   return defaultStore.readTurnEnd(sessionId);

@@ -27,6 +27,7 @@ import type { PickerOption } from './shared';
 import { readGrokPicker } from './grok';
 import { readHermesClarify } from './hermes';
 import { readCodexApprovalPicker } from './codex';
+import { readSakanaTrustPicker } from './sakana';
 
 export type { PickerOption } from './shared';
 
@@ -106,6 +107,7 @@ const READERS: Partial<Record<AgentProvider, (read: PaneRead) => PaneQuestion | 
   pi: (r) => readPiSelect(r.lines),
   hermes: (r) => readHermesClarify(r.lines),
   codex: (r) => readCodexApprovalPicker(r.lines),
+  sakana: (r) => readSakanaTrustPicker(r.lines),
 };
 
 /**

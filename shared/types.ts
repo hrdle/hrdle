@@ -978,6 +978,7 @@ export interface DashboardResponse {
   opencodeUsage?: AgentUsageSummary | null; // From OpenCode's assistant message rows
   piUsage?: AgentUsageSummary | null; // From the usage on pi's assistant messages
   hermesUsage?: AgentUsageSummary | null; // From Hermes's session_model_usage table
+  sakanaUsage?: AgentUsageSummary | null; // From the token_usage records in Sakana Code's transcripts
   // Groq speech-to-text spend by the glasses. Null until this server has made
   // a transcription; there is no history to read back from Groq.
   sttUsage?: SttUsageSummary | null;

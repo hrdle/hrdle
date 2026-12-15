@@ -11,6 +11,9 @@ import {
   uuidV7Time,
 } from '../rex/rex-ids';
 import { keyBytes } from '../rex/rex-keys';
+import { readSakanaTrust } from '../pane-readers/sakana';
+import { sakanaProjectOf } from '../sakana';
+import { promptWithImages } from '../sakana-images';
 import {
   BackendError,
   type AgentPane,
@@ -261,18 +264,23 @@ export class RexBackend implements TerminalBackend {
       call<{ records?: ResumeRecord[] }>('program_resume_records'),
     ]);
     const record = currentStatus(status?.records ?? []);
-    const agent = agentOfApp(record?.effective_app ?? record?.app);
     const fg = proc?.foreground ?? proc?.child;
+    const base = { blockId, path: fg?.cwd ?? proc?.child?.cwd ?? '', isActive: focused, windowId, pid: fg?.pid };
+    // Sakana Code asks whether to trust a directory before it reports anything,
+    // so the pane would pass for a shell, or for the Sakana that ran there last.
+    if (fg?.name === 'sakana' && fg.pid !== record?.owner?.pid) {
+      const screen = await this.read(paneRefOf(rexSessionId, blockId), 'recent_unwrapped', { lines: 20 });
+      if (screen && readSakanaTrust(screen.split('\n'))) {
+        return { ...base, command: 'sakana', agent: 'sakana', agentStatus: 'blocked' };
+      }
+    }
+    const agent = agentOfApp(record?.effective_app ?? record?.app);
     return {
-      blockId: blockId,
+      ...base,
       command: agent ?? fg?.name ?? '',
-      path: fg?.cwd ?? proc?.child?.cwd ?? '',
       agent,
       agentSessionId: agentSessionIdOf(agent, record, resume?.records ?? []),
       agentStatus: agent ? agentStatusOf(record) : undefined,
-      isActive: focused,
-      windowId,
-      pid: fg?.pid,
     };
   }
 
@@ -400,6 +408,11 @@ export class RexBackend implements TerminalBackend {
     if (!pane.agent) return 'no-agent';
     if (pane.agentStatus === 'blocked') throw new BackendError('the agent is waiting on a question', 'agent_blocked');
     const write = (data: string) => this.rex.blockCall(p.sessionId, p.blockId, 'write', { data });
+    if (pane.agent === 'sakana' && images.length > 0) {
+      const project = (pane.agentSessionId && (await sakanaProjectOf(pane.agentSessionId))) || pane.path;
+      text = promptWithImages(project, text, images);
+      images = [];
+    }
     for (const image of images) {
       await write(`\x1b[200~${image}\x1b[201~`);
       await sleep(IMAGE_PASTE_SETTLE_MS);

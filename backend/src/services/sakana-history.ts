@@ -4,11 +4,14 @@ import { TMP_PATHS } from '../../../shared/identity';
 import type { ConversationMessage, ToolResultImage, ToolResultInfo, ToolUseInfo } from '../../../shared/types';
 import { ListedHistoryProvider } from './agent-history-listing';
 import { TOOL_IMAGE_PREFIX } from './conversation-images';
-import { isoTime, isToolImageTurn, parseSakanaRecord, type SakanaRecord, type SakanaSessionInfo, SakanaSessionStore } from './sakana';
+import { attachedImage, splitAttachedImages } from './sakana-images';
+import { assistantText, isoTime, isToolImageTurn, parseSakanaRecord, type SakanaRecord, type SakanaSessionInfo, SakanaSessionStore } from './sakana';
 
 type Attachment = NonNullable<SakanaRecord['tool_output_attachments']>[number];
 /** The picture a tool showed the model, given the path its call named. */
 export type ImageResolver = (path: string, attachment: Attachment) => ToolResultImage | undefined;
+/** The picture a prompt carried, given its file name. */
+export type AttachedResolver = (name: string) => ToolResultImage | undefined;
 
 const EXTENSIONS: Record<string, string> = {
   'image/png': 'png',
@@ -97,7 +100,11 @@ function reasoningOf(record: SakanaRecord): string {
  * becomes the user turn the viewer pairs by `toolUseId`. The system prompt,
  * the middleware records and the token counts are not conversation.
  */
-export function parseSakanaSession(text: string, resolveImage: ImageResolver = () => undefined): ConversationMessage[] {
+export function parseSakanaSession(
+  text: string,
+  resolveImage: ImageResolver = () => undefined,
+  resolveAttached: AttachedResolver = () => undefined,
+): ConversationMessage[] {
   const messages: ConversationMessage[] = [];
   const calls = new Map<string, ToolUseInfo>();
   const results = new Map<string, ToolResultInfo>();
@@ -114,7 +121,6 @@ export function parseSakanaSession(text: string, resolveImage: ImageResolver = (
       continue;
     }
     if (record.type !== 'message') continue;
-    const content = typeof record.content === 'string' ? record.content : '';
 
     if (record.role === 'user' && isToolImageTurn(record)) {
       for (const attachment of record.tool_output_attachments ?? []) {
@@ -124,7 +130,9 @@ export function parseSakanaSession(text: string, resolveImage: ImageResolver = (
         if (result && image) result.images = [...(result.images ?? []), image];
       }
     } else if (record.role === 'user') {
-      messages.push({ role: 'user', content, timestamp });
+      const { names, text: content } = splitAttachedImages(typeof record.content === 'string' ? record.content : '');
+      const images = names.map(resolveAttached).filter((image) => image !== undefined);
+      messages.push({ role: 'user', content, timestamp, ...(images.length > 0 ? { images } : {}) });
     } else if (record.role === 'assistant') {
       const toolUse: ToolUseInfo[] = [];
       for (const call of record.tool_calls ?? []) {
@@ -137,7 +145,7 @@ export function parseSakanaSession(text: string, resolveImage: ImageResolver = (
       const thinking = reasoningOf(record);
       messages.push({
         role: 'assistant',
-        content,
+        content: assistantText(record),
         timestamp,
         ...(thinking ? { thinking } : {}),
         ...(toolUse.length > 0 ? { toolUse } : {}),
@@ -168,7 +176,11 @@ export class SakanaHistoryService extends ListedHistoryProvider<SakanaSessionInf
     const session = await this.store.findSession(sessionId);
     if (!session) return [];
     try {
-      return parseSakanaSession(await this.store.readTranscript(session), imageFromDisk(session.cwd, this.imagesDir));
+      return parseSakanaSession(
+        await this.store.readTranscript(session),
+        imageFromDisk(session.cwd, this.imagesDir),
+        (name) => attachedImage(session.cwd, name, this.imagesDir),
+      );
     } catch {
       return [];
     }

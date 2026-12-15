@@ -4,7 +4,7 @@ import type { ToolResultImage } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
 import { loadInputHistory, pushInputHistory } from "../../utils/input-history";
 import { uploadImage } from "../../utils/upload-image";
-import { ModeChip } from "./ModeChip";
+import { ModeChip, type ModeAgent } from "./ModeChip";
 import { usePaneProgress } from "./usePaneProgress";
 import { usePaneSuggestion } from "./usePaneSuggestion";
 import { PanelCard } from "./PanelCard";
@@ -60,16 +60,16 @@ interface ChatComposerProps {
 	mayAsk?: boolean;
 	/** Background work Claude Code counts for the pane; a tap opens its task list. */
 	background?: string[];
-	/** Claude Code has a permission mode the composer can show and change. */
-	showMode?: boolean;
-	/** The agent draws a progress line the server can read (Claude, Codex). */
+	/** The agent whose permission mode the composer can show and change. */
+	modeAgent?: ModeAgent;
+	/** The agent draws a progress line the server can read (Claude, Codex, Sakana). */
 	showProgress?: boolean;
 	/**
 	 * The agent whose screens the composer looks for after a slash command:
-	 * Claude Code's panels and Codex's pickers answer on the screen rather than
+	 * Claude Code's panels and Codex's and Sakana's pickers answer on the screen rather than
 	 * in the transcript.
 	 */
-	panelAgent?: "claude" | "codex";
+	panelAgent?: "claude" | "codex" | "sakana";
 	/**
 	 * A command the stop button sends instead of pressing Esc. Hermes's CLI
 	 * stops a turn on `/stop`; Esc there only clears the draft, and its
@@ -105,15 +105,16 @@ export function ChatComposer({
 	waiting = false,
 	mayAsk = false,
 	background,
-	showMode = false,
+	modeAgent,
 	panelAgent,
-	showProgress = showMode,
+	showProgress = false,
 	stopCommand,
 	onSent,
 	insert,
 	onInsertApplied,
 }: ChatComposerProps) {
 	const { t } = useTranslation();
+	const claude = modeAgent === "claude";
 	const [text, setText] = useState("");
 	const [sending, setSending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -247,7 +248,7 @@ export function ChatComposer({
 		sessionId,
 		blockId,
 		peerId,
-		showMode && !working && !waiting && !question,
+		claude && !working && !waiting && !question,
 	);
 	const promptRefusal = async (res: Response): Promise<Error> => {
 		const data = await res.json().catch(() => ({}));
@@ -287,7 +288,7 @@ export function ChatComposer({
 	};
 
 	const query = slashQuery(text);
-	const allCommands = usePaneCommands(sessionId, blockId, peerId, query !== null, showMode);
+	const allCommands = usePaneCommands(sessionId, blockId, peerId, query !== null, claude);
 	const [paletteDismissed, setPaletteDismissed] = useState<string | null>(null);
 	const [activeEntry, setActiveEntry] = useState(0);
 	const paletteEntries =
@@ -762,8 +763,9 @@ export function ChatComposer({
 						</div>
 					)}
 					</div>
-					{showMode && (
+					{modeAgent && (
 						<ModeChip
+							agent={modeAgent}
 							sessionId={sessionId}
 							blockId={blockId}
 							peerId={peerId}

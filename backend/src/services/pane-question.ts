@@ -6,6 +6,7 @@ import { type PaneQuestion, readPaneQuestion } from './pane-readers';
 import { type ClaudePermission, readClaudePermission } from './pane-readers/claude-permission';
 import { type ClaudeTrust, readClaudeTrust } from './pane-readers/claude-trust';
 import { type CodexApproval, readCodexApproval } from './pane-readers/codex';
+import { readSakanaTrust, SAKANA_TRUST_ANSWERS, type SakanaTrust } from './pane-readers/sakana';
 
 /**
  * The question a pane is waiting on, as data a program can relay and answer.
@@ -235,6 +236,24 @@ function fromCodexApproval(a: CodexApproval): PaneQuestionRead {
   };
 }
 
+function fromSakanaTrust(t: SakanaTrust): PaneQuestionRead {
+  const options = SAKANA_TRUST_ANSWERS.map((a, index) => ({ index, label: a.label }));
+  return {
+    status: 'question',
+    question: {
+      questionId: questionIdOf('sakana', t.question, false, options.map((o) => o.label)),
+      agent: 'sakana',
+      source: 'screen',
+      kind: 'permission',
+      ...(t.detail ? { detail: t.detail } : {}),
+      question: t.question,
+      multiSelect: false,
+      options,
+    },
+    keys: { keys: SAKANA_TRUST_ANSWERS.map((a) => a.keys), fieldRows: [], actionRows: [] },
+  };
+}
+
 export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQuestionRead> {
   const blocked = pane.agentStatus === 'blocked';
   if (pane.agent === 'claude') {
@@ -262,6 +281,11 @@ export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQu
     // the evidence, as Claude's is, so herdr's status is not consulted.
     const picker = pane.text ? readPaneQuestion('hermes', { lines: pane.text.split('\n') }) : undefined;
     if (picker) return fromPicker(picker, 'hermes');
+    return blocked ? { status: 'none' } : { status: 'not-blocked' };
+  }
+  if (pane.agent === 'sakana') {
+    const trust = pane.text ? readSakanaTrust(pane.text.split('\n')) : undefined;
+    if (trust) return fromSakanaTrust(trust);
     return blocked ? { status: 'none' } : { status: 'not-blocked' };
   }
   return { status: 'unsupported', ...(pane.agent ? { agent: pane.agent } : {}) };

@@ -52,18 +52,19 @@ export interface ModeIo {
  * session was started, and a count computed in advance lands on the wrong mode
  * the first time one is missing.
  */
-export async function cycleToMode(
-  target: ClaudeMode,
+export async function cycleToMode<M extends string = ClaudeMode>(
+  target: M,
   io: ModeIo,
-): Promise<{ ok: true; mode: ClaudeMode } | { ok: false; mode: ClaudeMode | null; error: string }> {
+  parse: (screen: string) => M | null = parseClaudeMode as (screen: string) => M | null,
+): Promise<{ ok: true; mode: M } | { ok: false; mode: M | null; error: string }> {
   const first = await io.read();
-  let mode = first ? parseClaudeMode(first) : null;
+  let mode = first ? parse(first) : null;
   if (mode === null) return { ok: false, mode, error: 'The pane is not showing its input box (a question or dialog may be open)' };
   for (let i = 0; i < MAX_PRESSES && mode !== target; i++) {
     await io.pressShiftTab();
     await io.sleep(SETTLE_MS);
     const screen = await io.read();
-    mode = screen ? parseClaudeMode(screen) : null;
+    mode = screen ? parse(screen) : null;
     if (mode === null) return { ok: false, mode, error: 'The pane stopped showing its input box' };
   }
   if (mode !== target) return { ok: false, mode, error: `This session does not offer ${target}` };

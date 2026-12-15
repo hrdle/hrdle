@@ -1,9 +1,17 @@
 import { useTranslation } from "react-i18next";
 import type { PanelKey } from "./usePanePanel";
 
+type PanelAgent = "claude" | "codex" | "sakana";
+
+const HEADINGS: Record<PanelAgent, string> = {
+	claude: "conversation.panelOpen",
+	codex: "conversation.panelOpenCodex",
+	sakana: "conversation.panelOpenSakana",
+};
+
 interface PanelCardProps {
 	/** Whose screen it is, for the card's heading. */
-	agent?: "claude" | "codex";
+	agent?: PanelAgent;
 	lines: string[];
 	busy: boolean;
 	error: string | null;
@@ -31,7 +39,7 @@ function offersStop(lines: string[]): boolean {
 }
 
 /**
- * A panel Claude Code drew over its input box, or a picker Codex drew in its
+ * A panel Claude Code drew over its input box, or a picker Codex or Sakana Code drew in its
  * place, shown as the text it is, with
  * the keys it is driven by. The text keeps its columns - usage bars and tables
  * are laid out in them - so a narrow screen scrolls it sideways rather than
@@ -48,7 +56,7 @@ export function PanelCard({ agent, lines, busy, error, onKey }: PanelCardProps) 
 		>
 			<div className="flex items-center gap-2 px-3.5 pt-2.5">
 				<span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
-				<span className="flex-1 text-cv-text-muted text-xs">{t(agent === "codex" ? "conversation.panelOpenCodex" : "conversation.panelOpen")}</span>
+				<span className="flex-1 text-cv-text-muted text-xs">{t(HEADINGS[agent ?? "claude"])}</span>
 			</div>
 			<pre className="mx-3.5 mt-1.5 min-h-0 flex-1 overflow-auto rounded-lg border border-cv-border bg-cv-bg px-2.5 py-2 font-mono text-[11.5px] text-cv-text-secondary leading-snug">
 				{lines.join("\n")}

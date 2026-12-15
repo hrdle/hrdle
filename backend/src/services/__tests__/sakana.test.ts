@@ -3,7 +3,9 @@ import { describe, expect, test } from 'bun:test';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { IDENTITY } from '../../../../shared/identity';
 import { parseSakanaTail, parseSakanaTurnEnd, SakanaService, SakanaSessionStore } from '../sakana';
+import { attachedImage, promptWithImages, splitAttachedImages } from '../sakana-images';
 import { imageFromDisk, parseSakanaSession, SakanaHistoryService } from '../sakana-history';
 
 // Records as Sakana Code 0.2.1 writes them.
@@ -90,6 +92,14 @@ describe('the latest state in a transcript', () => {
     expect(parseSakanaTail(jsonl([usage(1200, 0)])).tokenUsage?.contextPercent).toBeUndefined();
   });
 
+  test('the title the model is asked to append is not part of the answer', () => {
+    const titled = { ...ANSWER, content: 'It printed <!-- hi -->.\n\n<!--pragma[@std/session-title] {"title":"Greeting"}-->' };
+    const text = jsonl([SYSTEM, PROMPT, titled]);
+    expect(parseSakanaSession(text).at(-1)?.content).toBe('It printed <!-- hi -->.');
+    expect(parseSakanaTail(text).recap).toBe('It printed <!-- hi -->.');
+    expect(parseSakanaTurnEnd(text)?.text).toBe('It printed <!-- hi -->.');
+  });
+
   test('words beside a tool call are not the recap', () => {
     const tail = parseSakanaTail(jsonl([...TURN, PROMPT, { ...CALL, content: 'Let me look.' }]));
     expect(tail.recap).toBe('It printed hi.');
@@ -99,6 +109,31 @@ describe('the latest state in a transcript', () => {
     expect(parseSakanaTurnEnd(jsonl([...TURN, usage(1, 1)]))?.text).toBe('It printed hi.');
     expect(parseSakanaTurnEnd(jsonl([...TURN, PROMPT, { type: 'turn_failed', ts: TS, message: 'api error 400' }]))?.text).toBe('api error 400');
     expect(parseSakanaTurnEnd(jsonl([...TURN, PROMPT, CALL]))).toBeUndefined();
+  });
+});
+
+describe('images attached to a prompt', () => {
+  test('are copied into the project, and shown as pictures rather than paths', () => {
+    const root = mkdtempSync(join(tmpdir(), 'sakana-attach-'));
+    const project = join(root, 'my app');
+    const served = join(root, 'served');
+    mkdirSync(project);
+    mkdirSync(served);
+    for (const name of ['1-a.png', '2-b.jpg']) writeFileSync(join(served, name), name);
+    const prompt = promptWithImages(project, 'what is this?\nand that?', [join(served, '1-a.png'), join(served, '2-b.jpg')]);
+    expect(prompt.split('\n')[0]).toBe(join(project, '.sakana', `${IDENTITY.tmpPrefix}-images`, '1-a.png'));
+    expect(splitAttachedImages(prompt)).toEqual({ names: ['1-a.png', '2-b.jpg'], text: 'what is this?\nand that?' });
+
+    const empty = join(root, 'cleared');
+    const message = parseSakanaSession(jsonl([{ ...PROMPT, content: prompt }]), undefined, (name) => attachedImage(project, name, empty))[0];
+    expect(message?.content).toBe('what is this?\nand that?');
+    expect(message?.images).toEqual([{ mediaType: 'image/png', filename: '1-a.png' }, { mediaType: 'image/jpeg', filename: '2-b.jpg' }]);
+    expect(existsSync(join(empty, '1-a.png'))).toBe(true);
+  });
+
+  test('one that cannot be copied is still named, and a path someone typed is left alone', () => {
+    expect(promptWithImages('/nonexistent-project', 'look', ['/tmp/gone.png'])).toBe('/tmp/gone.png\nlook');
+    expect(splitAttachedImages('/tmp/a.png look')).toEqual({ names: [], text: '/tmp/a.png look' });
   });
 });
 
