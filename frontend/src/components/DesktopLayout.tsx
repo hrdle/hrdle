@@ -2,7 +2,7 @@
 import { ChevronDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentProvider, type BlockInfo, samePeerId, type SessionState, type SessionTheme, type TmuxLayoutNode } from "../../../shared/types";
+import { LOCAL_PEER_ID, samePeerId, type SessionState, type TmuxLayoutNode } from "../../../shared/types";
 import type { LayoutVariant } from "../actions/sessionActions";
 import { useMultiplexedTerminal } from "../hooks/useMultiplexedTerminal";
 import { usePeerConnection } from "../hooks/usePeerConnection";
@@ -31,6 +31,8 @@ import {
 import { SessionModal } from "./SessionModal";
 import type { ControlModeConfig, TerminalRef } from "./Terminal";
 import { storageKey } from "../utils/app-storage";
+import { authFetch } from "../services/api";
+import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } from "../utils/open-session";
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
 import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneSizes, firstLeafId, getAllPaneIds, tmuxLayoutToPaneNode, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
 import {
@@ -41,21 +43,6 @@ import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 
 const DESKTOP_STATE_KEY = storageKey("desktop-state");
-interface OpenSession {
-	id: string;
-	name: string;
-	instanceId?: string;
-	state: SessionState;
-	currentPath?: string;
-	ccSessionId?: string;
-	theme?: SessionTheme;
-	agent?: AgentProvider;
-	blocks?: BlockInfo[];
-	// Multi-server: peer this session belongs to. Unset = local Hub.
-	peerId?: string;
-	main?: boolean;
-}
-
 interface DesktopState {
 	root: PaneNode;
 	activePane: string;
@@ -166,40 +153,8 @@ export function DesktopLayout({
 							p.id === apiSession.id && samePeerId(p.peerId, apiSession.peerId),
 					);
 					return propSession
-						? {
-								...propSession,
-								instanceId: apiSession.instanceId,
-								theme: apiSession.theme,
-								currentCommand: apiSession.currentCommand,
-								ccSessionId: apiSession.ccSessionId,
-								agent: apiSession.agent,
-								agentSessionId: apiSession.agentSessionId,
-								blocks: apiSession.blocks,
-								peerId: apiSession.peerId ?? propSession.peerId,
-								bridgeSessionId: apiSession.bridgeSessionId,
-								state: apiSession.state,
-								indicatorState: apiSession.indicatorState,
-								activity: apiSession.activity,
-								main: apiSession.main,
-							}
-						: {
-								id: apiSession.id,
-								name: apiSession.name,
-								instanceId: apiSession.instanceId,
-								state: apiSession.state,
-								currentPath: apiSession.currentPath,
-								ccSessionId: apiSession.ccSessionId,
-								agent: apiSession.agent,
-								agentSessionId: apiSession.agentSessionId,
-								currentCommand: apiSession.currentCommand,
-								theme: apiSession.theme,
-								blocks: apiSession.blocks,
-								peerId: apiSession.peerId,
-								bridgeSessionId: apiSession.bridgeSessionId,
-								indicatorState: apiSession.indicatorState,
-								activity: apiSession.activity,
-								main: apiSession.main,
-							};
+						? refreshOpenSession(propSession, apiSession)
+						: apiToOpenSession(apiSession);
 				})
 			: propSessions;
 	const [fileViewerDirs, setFileViewerDirs] = useState<
@@ -222,6 +177,23 @@ export function DesktopLayout({
 			return next;
 		});
 	}, []);
+	const openSessionFiles = useCallback(
+		async (session: OpenSession | null) => {
+			const peerId = session?.peerId;
+			const dir = sessionDir(session);
+			if (dir) return openFileViewer(dir, peerId);
+			// The home is the machine's the session runs on, so that machine is asked.
+			try {
+				const base = peerId && peerId !== LOCAL_PEER_ID ? `/api/peers/${encodeURIComponent(peerId)}/files` : "/api/files";
+				const res = await authFetch(`${import.meta.env.VITE_API_URL || ""}${base}/browse`);
+				const home = res.ok ? ((await res.json()) as { path?: string }).path : undefined;
+				if (home) openFileViewer(home, peerId);
+			} catch (err) {
+				console.warn("Could not open the home directory:", err);
+			}
+		},
+		[openFileViewer],
+	);
 	// A file linked from the chat: the viewer opens on its directory and shows it.
 	const [fileViewerOpenFile, setFileViewerOpenFile] = useState<{
 		dir: string;
@@ -926,7 +898,7 @@ export function DesktopLayout({
 			? onShowSessionList
 			: () => setShowSessionModal(true),
 		onShowDashboard: () => setShowDashboard(true),
-		onOpenFileViewer: openFileViewer,
+		onOpenFileViewer: openSessionFiles,
 		chatRequest,
 		chatInsert,
 		onChatInsertApplied: (id: number) =>
@@ -1457,7 +1429,7 @@ export function DesktopLayout({
 	const followedSessionKeyRef = useRef<string | null>(activePaneSessionKey);
 	useEffect(() => {
 		if (followedSessionKeyRef.current === activePaneSessionKey) return;
-		const dir = activeSession?.currentPath;
+		const dir = sessionDir(activeSession);
 		// The session list can arrive a render after the switch. Leave the ref
 		// alone until it does, or the switch is recorded as handled and the
 		// panel stays where it was.
@@ -1465,7 +1437,7 @@ export function DesktopLayout({
 		followedSessionKeyRef.current = activePaneSessionKey;
 		if (!shouldFollowSessionDir(dir, activeFileViewerDir, fileViewerOpenDirs))
 			return;
-		openFileViewer(dir, activeSession.peerId);
+		openFileViewer(dir, activeSession?.peerId);
 	}, [
 		activePaneSessionKey,
 		activeSession,
@@ -1586,10 +1558,7 @@ export function DesktopLayout({
 								className="flex items-center gap-0.5"
 								handlers={{
 									files: {
-										onSelect: () => {
-											const dir = activeSession?.currentPath;
-											if (dir) openFileViewer(dir, activeSession?.peerId);
-										},
+										onSelect: () => void openSessionFiles(activeSession),
 									},
 									dashboard: {
 										active: showDashboard,

@@ -78,6 +78,7 @@ interface StatusRecord {
 interface ResumeRecord {
   program?: string;
   command?: string[];
+  cwd?: string;
   chosen?: boolean;
   owner?: { pid?: number };
 }
@@ -138,6 +139,20 @@ export function agentSessionIdOf(
     return sessionIdInCommand(chosen.command) ?? undefined;
   }
   return undefined;
+}
+
+/**
+ * The directory a pane works in, or '' when nothing says. Codex makes its
+ * process unreadable to everyone else, so Rex has no cwd for it and neither
+ * does /proc; the resume record of that same process names the directory. The
+ * shell the agent was typed into is asked after it, because an agent can be
+ * started for another directory than the shell's.
+ */
+export function panePath(proc: ProcessInfo | null, resume: ResumeRecord[]): string {
+  const fg = proc?.foreground ?? proc?.child;
+  if (fg?.cwd) return fg.cwd;
+  const own = fg?.pid ? resume.filter((r) => r.owner?.pid === fg.pid && r.cwd) : [];
+  return (own.find((r) => r.chosen) ?? own[own.length - 1])?.cwd || proc?.child?.cwd || '';
 }
 
 export class RexBackend implements TerminalBackend {
@@ -215,7 +230,10 @@ export class RexBackend implements TerminalBackend {
     if (!p) return null;
     try {
       const info = await this.rex.blockCall<ProcessInfo>(p.sessionId, p.blockId, 'process');
-      return { cwd: info.foreground?.cwd ?? info.child?.cwd };
+      const cwd = (info.foreground ?? info.child)?.cwd;
+      if (cwd) return { cwd };
+      const session = (await this.listSessions()).find((s) => s.id === p.sessionId);
+      return { cwd: session?.blocks?.find((b) => b.blockId === p.blockId)?.path || undefined };
     } catch {
       return null;
     }
@@ -265,7 +283,7 @@ export class RexBackend implements TerminalBackend {
     ]);
     const record = currentStatus(status?.records ?? []);
     const fg = proc?.foreground ?? proc?.child;
-    const base = { blockId, path: fg?.cwd ?? proc?.child?.cwd ?? '', isActive: focused, windowId, pid: fg?.pid };
+    const base = { blockId, path: panePath(proc, resume?.records ?? []), isActive: focused, windowId, pid: fg?.pid };
     // Sakana Code asks whether to trust a directory before it reports anything,
     // so the pane would pass for a shell, or for the Sakana that ran there last.
     if (fg?.name === 'sakana' && fg.pid !== record?.owner?.pid) {
@@ -307,6 +325,10 @@ export class RexBackend implements TerminalBackend {
         ).flat();
         const shown = activeWindow ? blocks.filter((p) => p.windowId === activeWindow.window_id) : blocks;
         const agentPane = shown.find((p) => p.isActive && p.agent) ?? shown.find((p) => p.agent);
+        // A Codex that has no conversation yet has no resume record either; the
+        // session's other panes are the best evidence of where it is.
+        const currentPath = agentPane?.path || [...shown, ...blocks].find((p) => p.path)?.path;
+        for (const p of blocks) p.path ||= currentPath ?? '';
         const windowList: WindowInfo[] = windows.map((w, i) => ({
           id: w.window_id,
           label: w.label && !/^Window [0-9a-f]{8}$/.test(w.label) ? w.label : String(i + 1),
@@ -320,7 +342,7 @@ export class RexBackend implements TerminalBackend {
           createdAt: (uuidV7Time(s.session_id) ?? new Date(0)).toISOString(),
           currentCommand: agentPane?.agent ?? shown[0]?.command,
           agent: agentPane?.agent,
-          currentPath: agentPane?.path ?? shown[0]?.path,
+          currentPath,
           blocks,
           agentSessionId: agentPane?.agentSessionId,
           agentStatus: shown.some((p) => p.agentStatus === 'blocked') ? 'blocked' : agentPane?.agentStatus,

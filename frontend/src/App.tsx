@@ -2,13 +2,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
-	type AgentProvider,
 	type AgentLaunchReport,
 	type ExtendedSessionResponse,
-	type IndicatorState,
-	type BlockInfo,
 	type SessionState,
-	type SessionTheme,
 	threadAgentOf,
 } from "../../shared/types";
 import { MobileDashboard } from "./components/dashboard/MobileDashboard";
@@ -36,6 +32,7 @@ import {
 	type NotificationTarget,
 } from "./utils/notificationNavigation";
 import { storageKey } from "./utils/app-storage";
+import { apiToOpenSession, type OpenSession, refreshOpenSession } from "./utils/open-session";
 import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
 import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
 import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
@@ -97,51 +94,6 @@ function LoadingScreen({
 			)}
 		</div>
 	);
-}
-
-// Session info type (simplified from SessionTabs)
-interface OpenSession {
-	id: string;
-	name: string;
-	instanceId?: string;
-	state: SessionState;
-	currentPath?: string;
-	ccSessionId?: string;
-	// Remote Control deep-link target (`session_…`). Present only while Remote
-	// Control is active; drives the "Open in Claude app" button.
-	bridgeSessionId?: string;
-	agent?: AgentProvider;
-	agentSessionId?: string;
-	currentCommand?: string;
-	theme?: SessionTheme;
-	blocks?: BlockInfo[];
-	indicatorState?: IndicatorState;
-	/** The tool call the agent is on, while it is on one. */
-	activity?: { tool: string; target?: string };
-	// Multi-server: the peer this session lives on. Unset = local Hub.
-	peerId?: string;
-	main?: boolean;
-}
-
-function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
-	return {
-		id: s.id,
-		name: s.name,
-		instanceId: s.instanceId,
-		state: s.state,
-		currentPath: s.currentPath,
-		ccSessionId: s.ccSessionId,
-		bridgeSessionId: s.bridgeSessionId,
-		agent: s.agent,
-		agentSessionId: s.agentSessionId,
-		currentCommand: s.currentCommand,
-		theme: s.theme,
-		blocks: s.blocks,
-		indicatorState: s.indicatorState,
-		activity: s.activity,
-		peerId: s.peerId,
-		main: s.main,
-	};
 }
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
@@ -343,38 +295,7 @@ export function App() {
 						s.id === session.id &&
 						isSameNotificationPeer(s.peerId, session.peerId),
 				);
-				if (!apiSession) return session;
-				const next = {
-					...session,
-					instanceId: apiSession.instanceId,
-					theme: apiSession.theme,
-					currentCommand: apiSession.currentCommand,
-					ccSessionId: apiSession.ccSessionId,
-					bridgeSessionId: apiSession.bridgeSessionId,
-					agent: apiSession.agent,
-					agentSessionId: apiSession.agentSessionId,
-					blocks: apiSession.blocks,
-					state: apiSession.state,
-					indicatorState: apiSession.indicatorState,
-					activity: apiSession.activity,
-					main: apiSession.main,
-				};
-				// Skip update if nothing actually changed (avoid extra renders)
-				if (
-					next.instanceId === session.instanceId &&
-					next.theme === session.theme &&
-					next.currentCommand === session.currentCommand &&
-					next.ccSessionId === session.ccSessionId &&
-					next.agent === session.agent &&
-					next.agentSessionId === session.agentSessionId &&
-					next.blocks === session.blocks &&
-					next.state === session.state &&
-					next.indicatorState === session.indicatorState &&
-					next.main === session.main
-				) {
-					return session;
-				}
-				return next;
+				return apiSession ? refreshOpenSession(session, apiSession) : session;
 			}),
 		);
 	}, [deviceType, apiSessions]);
