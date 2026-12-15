@@ -4,6 +4,7 @@ import {
   agentOfApp,
   agentOfProgram,
   claudeSessionIdOfPid,
+  isGeminiProcess,
   paneRefOf,
   sessionIdInCommand,
   splitPaneRef,
@@ -14,6 +15,9 @@ import { keyBytes } from '../rex/rex-keys';
 import { readSakanaTrust } from '../pane-readers/sakana';
 import { sakanaProjectOf } from '../sakana';
 import { promptWithImages } from '../sakana-images';
+import { geminiProjectTempDir } from '../gemini';
+import { promptWithGeminiImages } from '../gemini-images';
+import { geminiState, geminiStateOfTitle } from '../gemini-screen';
 import {
   BackendError,
   type AgentPane,
@@ -83,8 +87,8 @@ interface ResumeRecord {
 }
 
 export interface ProcessInfo {
-  foreground?: { name?: string; cwd?: string; pid?: number };
-  child?: { name?: string; cwd?: string; pid?: number };
+  foreground?: { name?: string; cwd?: string; pid?: number; script?: string };
+  child?: { name?: string; cwd?: string; pid?: number; script?: string };
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -274,6 +278,22 @@ export class RexBackend implements TerminalBackend {
         return { ...base, command: 'sakana', agent: 'sakana', agentStatus: 'blocked' };
       }
     }
+    if (isGeminiProcess(fg)) {
+      // Gemini CLI reports no state; its window title says it. Both the title
+      // and the resume record outlive the process that wrote them.
+      const title = await call<{ title?: string; owner?: { pid?: number } }>('title');
+      const said = title?.owner?.pid === fg?.pid ? title?.title : undefined;
+      const screen =
+        geminiStateOfTitle(said) === 'working' ? null : await this.read(paneRefOf(rexSessionId, blockId), 'visible');
+      const own = (resume?.records ?? []).filter((r) => r.owner?.pid === fg?.pid);
+      return {
+        ...base,
+        command: 'gemini',
+        agent: 'gemini',
+        agentSessionId: agentSessionIdOf('gemini', undefined, own),
+        agentStatus: geminiState(said, screen),
+      };
+    }
     const agent = agentOfApp(record?.effective_app ?? record?.app);
     return {
       ...base,
@@ -413,6 +433,10 @@ export class RexBackend implements TerminalBackend {
       text = promptWithImages(project, text, images);
       images = [];
     }
+    if (pane.agent === 'gemini' && images.length > 0) {
+      text = promptWithGeminiImages(geminiProjectTempDir(pane.path), text, images);
+      images = [];
+    }
     for (const image of images) {
       await write(`\x1b[200~${image}\x1b[201~`);
       await sleep(IMAGE_PASTE_SETTLE_MS);
@@ -470,7 +494,9 @@ export class RexBackend implements TerminalBackend {
     ]);
     const blockEvents = new Set(['program_status_changed', 'program_status_removed', 'program_resume_changed', 'process_changed', 'child_exited']);
     const off = this.rex.onEvent((ev) => {
-      if (relevant.has(ev.type) || (ev.type === 'block_event' && ev.name && blockEvents.has(ev.name))) fire();
+      // Other agents animate their titles, which says nothing about the list.
+      const geminiTitle = ev.name === 'title_changed' && geminiStateOfTitle(ev.payload.title as string | undefined);
+      if (geminiTitle || relevant.has(ev.type) || (ev.type === 'block_event' && ev.name && blockEvents.has(ev.name))) fire();
     });
     // Opening the connection is what starts the events.
     this.rex.call('server.version').catch((err: unknown) => {

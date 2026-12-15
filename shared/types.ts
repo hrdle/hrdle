@@ -135,6 +135,17 @@ export const AGENT_PROVIDERS = {
     processPatterns: [/(?:^|\/)sakana(?:\s|$)/],
     supportsConversationMetadata: false,
   },
+  gemini: {
+    id: 'gemini',
+    command: 'gemini',
+    // Finds a session of the directory it runs in, so a resume starts there.
+    resumeCommand: 'gemini --resume',
+    labelKey: 'session.agentProvider.gemini',
+    install: { command: 'npm install -g @google/gemini-cli', url: 'https://geminicli.com/docs/get-started/installation' },
+    displayName: 'Gemini CLI',
+    processPatterns: [/(?:^|\/)gemini(?:\s|$)/],
+    supportsConversationMetadata: false,
+  },
 } as const;
 
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;
@@ -979,6 +990,7 @@ export interface DashboardResponse {
   piUsage?: AgentUsageSummary | null; // From the usage on pi's assistant messages
   hermesUsage?: AgentUsageSummary | null; // From Hermes's session_model_usage table
   sakanaUsage?: AgentUsageSummary | null; // From the token_usage records in Sakana Code's transcripts
+  geminiUsage?: AgentUsageSummary | null; // From the tokens on the answers in Gemini CLI's transcripts
   // Groq speech-to-text spend by the glasses. Null until this server has made
   // a transcription; there is no history to read back from Groq.
   sttUsage?: SttUsageSummary | null;

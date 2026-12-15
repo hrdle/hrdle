@@ -1,0 +1,40 @@
+│ ✓  Ask User                              │
+│                                          │
+│ User answered:                           │
+│   Toppings: Which toppings?              │
+│     → Olives, Basil                      │
+╰──────────────────────────────────────────╯
+
+✦ The tool has run. All done, with a list:
+
+   - one
+   - two
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+ > /model
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
+ > MULTIQ
+▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+╭──────────────────────────────────────────────╮
+│ Answer Questions                             │
+│                                              │
+│ ← □ Toppings │ □ Name │ □ Sure │ ≡ Review →  │
+│                                              │
+│ Which toppings do you want on it, given that │
+│ the oven is small and we only have about     │
+│ twenty minutes before everyone arrives?      │
+│ (Select all that apply)                      │
+│                                              │
+│ ▲                                            │
+│ ● 1. [ ] Cheese                              │
+│          Mozzarella                          │
+│   2. [ ] Olives                              │
+│          Black ones                          │
+│   3. [ ] Ham                                 │
+│          Smoked                              │
+│ ▼                                            │
+│                                              │
+│ Enter to select · ←/→ to switch questions ·  │
+│ Esc to cancel                                │
+╰──────────────────────────────────────────────╯

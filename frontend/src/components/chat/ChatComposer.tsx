@@ -62,14 +62,14 @@ interface ChatComposerProps {
 	background?: string[];
 	/** The agent whose permission mode the composer can show and change. */
 	modeAgent?: ModeAgent;
-	/** The agent draws a progress line the server can read (Claude, Codex, Sakana). */
+	/** The agent draws a progress line the server can read (Claude, Codex, Sakana, Gemini). */
 	showProgress?: boolean;
 	/**
 	 * The agent whose screens the composer looks for after a slash command:
-	 * Claude Code's panels and Codex's and Sakana's pickers answer on the screen rather than
+	 * Claude Code's panels and Codex's, Sakana's and Gemini's pickers answer on the screen rather than
 	 * in the transcript.
 	 */
-	panelAgent?: "claude" | "codex" | "sakana";
+	panelAgent?: "claude" | "codex" | "sakana" | "gemini";
 	/**
 	 * A command the stop button sends instead of pressing Esc. Hermes's CLI
 	 * stops a turn on `/stop`; Esc there only clears the draft, and its

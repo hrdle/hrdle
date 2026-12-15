@@ -42,10 +42,15 @@ export abstract class StoreThreadService<
   /** Details for each of `sessions`, in the same order. */
   protected abstract describe(sessions: S[]): Promise<ThreadDetails[]> | ThreadDetails[];
 
+  /** The sessions under these ids. */
+  protected async wanted(ids: Set<string>): Promise<S[]> {
+    return (await this.store.listSessions()).filter((s) => ids.has(s.sessionId));
+  }
+
   async getThreadsByIds(sessionIds: string[]): Promise<Map<string, AgentThread>> {
     const ids = new Set(sessionIds.filter(Boolean));
     if (ids.size === 0) return new Map();
-    const wanted = (await this.store.listSessions()).filter((s) => ids.has(s.sessionId));
+    const wanted = await this.wanted(ids);
     if (wanted.length === 0) return new Map();
 
     const details = await this.describe(wanted);

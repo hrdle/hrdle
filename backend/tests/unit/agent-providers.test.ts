@@ -41,7 +41,7 @@ describe('Agent provider registry', () => {
   });
 
   test('rejects unsupported create-session agents', () => {
-    const parsed = CreateSessionSchema.safeParse({ name: 'example', agent: 'gemini' });
+    const parsed = CreateSessionSchema.safeParse({ name: 'example', agent: 'no-such-agent' });
 
     expect(parsed.success).toBe(false);
   });

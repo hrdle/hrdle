@@ -1,12 +1,13 @@
 import { useTranslation } from "react-i18next";
 import type { PanelKey } from "./usePanePanel";
 
-type PanelAgent = "claude" | "codex" | "sakana";
+type PanelAgent = "claude" | "codex" | "sakana" | "gemini";
 
 const HEADINGS: Record<PanelAgent, string> = {
 	claude: "conversation.panelOpen",
 	codex: "conversation.panelOpenCodex",
 	sakana: "conversation.panelOpenSakana",
+	gemini: "conversation.panelOpenGemini",
 };
 
 interface PanelCardProps {
@@ -39,7 +40,7 @@ function offersStop(lines: string[]): boolean {
 }
 
 /**
- * A panel Claude Code drew over its input box, or a picker Codex or Sakana Code drew in its
+ * A panel Claude Code drew over its input box, or a picker Codex, Sakana Code or Gemini CLI drew in its
  * place, shown as the text it is, with
  * the keys it is driven by. The text keeps its columns - usage bars and tables
  * are laid out in them - so a narrow screen scrolls it sideways rather than

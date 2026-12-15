@@ -79,6 +79,7 @@ describe('rex backend helpers', () => {
         { program: 'sakana', command: ['/h/.sakana/cli/current/sakana', 'resume', '17-ab', '-C', '/w'], chosen: true },
       ]),
     ).toBe('17-ab');
+    expect(agentSessionIdOf('gemini', undefined, [{ program: 'gemini', command: ['gemini', '--resume', 'a-1'], chosen: true }])).toBe('a-1');
     // A resume record left by another program in the pane is not this agent's.
     expect(agentSessionIdOf('grok', undefined, [{ program: 'claude', command: ['claude', '--resume', 'c1'] }])).toBeUndefined();
   });

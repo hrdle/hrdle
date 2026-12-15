@@ -257,9 +257,9 @@ export function ChatView({
 					waiting={waiting}
 					mayAsk={mayAsk}
 					background={agent === "claude" ? background : undefined}
-					modeAgent={agent === "claude" || agent === "sakana" ? agent : undefined}
-					panelAgent={agent === "claude" || agent === "codex" || agent === "sakana" ? agent : undefined}
-					showProgress={agent === "claude" || agent === "codex" || agent === "sakana"}
+					modeAgent={agent === "claude" || agent === "sakana" || agent === "gemini" ? agent : undefined}
+					panelAgent={agent === "claude" || agent === "codex" || agent === "sakana" || agent === "gemini" ? agent : undefined}
+					showProgress={agent === "claude" || agent === "codex" || agent === "sakana" || agent === "gemini"}
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}

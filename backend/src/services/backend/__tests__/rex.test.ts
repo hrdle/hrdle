@@ -12,6 +12,7 @@ interface FakeBlock {
   process?: unknown;
   status?: unknown[];
   resume?: unknown[];
+  title?: unknown;
   content?: string;
   rows?: number;
 }
@@ -32,6 +33,7 @@ function fakeRex(sessions: Array<{ session_id: string; label: string; view: Omit
   const blockAnswer = (blockId: string, method: string): unknown => {
     const b = blocks[blockId] ?? {};
     if (method === 'process') return b.process ?? {};
+    if (method === 'title') return b.title ?? {};
     if (method === 'program_status') return { records: b.status ?? [] };
     if (method === 'program_resume_records') return { records: b.resume ?? [] };
     if (method === 'format') return { content: b.content ?? '' };
@@ -423,5 +425,45 @@ describe('Sakana Code asking to trust a directory', () => {
   test('once it reports for itself the screen is not asked', async () => {
     expect(await pane({ process: sakana(1), status: [idle], content: asking })).toMatchObject({ agent: 'sakana', agentStatus: 'idle' });
     expect((await pane({ process: sakana(2), content: 'starting' }))?.agent).toBeUndefined();
+  });
+});
+
+describe('Gemini CLI', () => {
+  const ID = '54cadd5f-c826-46d1-a389-b78d93d80f74';
+  const pane = async (block: FakeBlock) => {
+    const rex = fakeRex([{ session_id: 's1', label: 'app', view: oneWindow(['block:a']) }], { 'block:a': block });
+    return (await new RexBackend(rex.client).listSessions())[0]?.blocks?.[0];
+  };
+  const node = { foreground: { name: 'node', script: '/h/.npm-global/bin/gemini', cwd: '/home/me/app', pid: 2 } };
+  const title = (text: string, pid = 2) => ({ title: text.padEnd(80), owner: { pid, name: 'node' } });
+  const record = (pid: number) => [{ program: 'gemini', command: ['gemini', '--resume', ID], chosen: true, owner: { pid } }];
+  const box = `${'─'.repeat(40)}\n Shift+Tab to accept edits\n${'▄'.repeat(40)}\n >   Type your message\n${'▀'.repeat(40)}\n`;
+  const trust = `╭${'─'.repeat(50)}╮\n│ Do you trust the files in this folder?           │\n│                                                  │\n│ ● 1. Trust folder (app)                          │\n│   2. Don't trust                                 │\n╰${'─'.repeat(50)}╯`;
+
+  test('is known by the script node runs, and its state by its title', async () => {
+    expect(await pane({ process: node, title: title('✦  Working… (app)'), resume: record(2) })).toMatchObject({
+      agent: 'gemini',
+      command: 'gemini',
+      agentStatus: 'working',
+      agentSessionId: ID,
+      path: '/home/me/app',
+    });
+    expect(await pane({ process: node, title: title('◇  Ready (app)'), content: box })).toMatchObject({ agentStatus: 'idle' });
+    const other = { foreground: { ...node.foreground, script: '/h/app/server.js' } };
+    expect((await pane({ process: other, title: title('◇  Ready (app)'), content: box }))?.agent).toBeUndefined();
+  });
+
+  test('a dialog of its own waits, whatever the title says', async () => {
+    expect(await pane({ process: node, title: title('◇  Ready (app)'), content: trust })).toMatchObject({ agentStatus: 'blocked' });
+  });
+
+  test('is not ready for a prompt before its input box is drawn', async () => {
+    expect(await pane({ process: node, title: title('◇  Ready (app)'), content: 'Gemini CLI v0.73.0' })).toMatchObject({ agentStatus: 'unknown' });
+  });
+
+  test('what an earlier run left in the block is not its own', async () => {
+    const left = await pane({ process: node, title: title('✦  Working… (app)', 1), content: box, resume: record(1) });
+    expect(left).toMatchObject({ agentStatus: 'idle' });
+    expect(left?.agentSessionId).toBeUndefined();
   });
 });

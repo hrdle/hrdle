@@ -95,6 +95,20 @@ describe('a Codex turn', () => {
   });
 });
 
+describe('a Gemini turn', () => {
+  const real = { ...turnMessageDeps };
+  const stop = { hook_event_name: 'Stop', agent: 'gemini', session_id: 'a-1' };
+  afterAll(() => Object.assign(turnMessageDeps, real));
+
+  test('a Stop is described by how the turn ended, when it just did', async () => {
+    turnMessageDeps.now = () => Date.parse('2026-12-15T12:00:00Z');
+    turnMessageDeps.readGeminiTurnEnd = () => ({ text: 'Rebuilt the page.', at: '2026-12-15T11:59:58Z' });
+    expect(await turnMessage(stop)).toBe('Rebuilt the page.');
+    turnMessageDeps.readGeminiTurnEnd = () => undefined;
+    expect(await turnMessage(stop)).toBeUndefined();
+  });
+});
+
 describe('a Sakana turn', () => {
   const real = { ...turnMessageDeps };
   const stop = { hook_event_name: 'Stop', agent: 'sakana', session_id: '17-ab' };

@@ -6,7 +6,16 @@ import { type PaneQuestion, readPaneQuestion } from './pane-readers';
 import { type ClaudePermission, readClaudePermission } from './pane-readers/claude-permission';
 import { type ClaudeTrust, readClaudeTrust } from './pane-readers/claude-trust';
 import { type CodexApproval, readCodexApproval } from './pane-readers/codex';
+import {
+  type GeminiDialog,
+  geminiChoiceKeys,
+  geminiRowLabel,
+  isGeminiEditorRow,
+  isGeminiReject,
+  readGeminiDialog,
+} from './pane-readers/gemini';
 import { readSakanaTrust, SAKANA_TRUST_ANSWERS, type SakanaTrust } from './pane-readers/sakana';
+import { readGeminiPendingCall } from './gemini';
 
 /**
  * The question a pane is waiting on, as data a program can relay and answer.
@@ -25,7 +34,10 @@ import { readSakanaTrust, SAKANA_TRUST_ANSWERS, type SakanaTrust } from './pane-
  * and so is its folder trust prompt (`pane-readers/claude-trust.ts`), which
  * asks the same thing of a whole folder. Hermes's clarify panel is read off its CLI screen (`pane-readers/hermes.ts`):
  * it reaches no transcript either, and it is the one agent here that wraps by
- * column, so the reader re-joins a word the box broke. Every other agent's
+ * column, so the reader re-joins a word the box broke. Gemini CLI writes the
+ * call that asks to its transcript first and draws three of its choices at a
+ * time, so there the screen says which question is in front and the call what
+ * it offers. Every other agent's
  * prompts are left out: there the screen is read by its shape, and a guess
  * handed to another program is relayed to a person as fact.
  */
@@ -75,6 +87,13 @@ interface AnswerKeys {
   send?: string;
   /** The keys that open a text field in a row (`Tab to amend`); the text and an Enter follow. */
   amend?: { index: number; keys: string };
+  /**
+   * Steps down the list a row at a time, when it shows a few rows at once: the
+   * ticks on the others are not known until they have been on the screen.
+   */
+  reveal?: { key: string; rows: number };
+  /** The text field keeps what was typed in it, and is emptied when it is not the answer. */
+  emptyField?: boolean;
 }
 
 export type PaneQuestionRead =
@@ -94,6 +113,9 @@ export interface PaneSnapshot {
   /** The pane's text, escape sequences stripped. */
   text: string | null;
 }
+
+/** Where an agent's record of the question it has open is read from. */
+export const pendingCallOf = { gemini: readGeminiPendingCall };
 
 const BOX = /^\[([ xX*✓✔])\]\s*/;
 
@@ -254,6 +276,147 @@ function fromSakanaTrust(t: SakanaTrust): PaneQuestionRead {
   };
 }
 
+interface GeminiAsked {
+  question: string;
+  multiSelect: boolean;
+  options: Array<{ label: string; description?: string }>;
+  /** What the field says before anything is typed in it. */
+  placeholder?: string;
+}
+
+/** The questions of a Gemini `ask_user` call, as its arguments name them. */
+function geminiAsked(args: Record<string, unknown> | undefined): GeminiAsked[] {
+  return (Array.isArray(args?.questions) ? args.questions : []).map((q) => ({
+    question: typeof q?.question === 'string' ? q.question : '',
+    multiSelect: q?.multiSelect === true,
+    options:
+      q?.type === 'yesno'
+        ? [{ label: 'Yes' }, { label: 'No' }]
+        : (Array.isArray(q?.options) ? q.options : []).filter((o: unknown) => typeof (o as { label?: unknown })?.label === 'string'),
+    placeholder: typeof q?.placeholder === 'string' ? q.placeholder : undefined,
+  }));
+}
+
+/** The letters of a question alone: the pane wraps it and draws its Markdown. */
+const bareText = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '');
+
+/** Which question of the call is in front, or undefined when the pane does not say. */
+function geminiInFront(asked: GeminiAsked[], shown: string): GeminiAsked | undefined {
+  if (asked.length === 1) return asked[0];
+  const text = bareText(shown);
+  const same = text ? asked.filter((q) => bareText(q.question) === text) : [];
+  return same.length === 1 ? same[0] : undefined;
+}
+
+const DOWN = '\x1b[B';
+
+function fromGemini(dialog: GeminiDialog, asked: GeminiAsked[]): PaneQuestionRead {
+  const ask = (
+    question: Omit<StructuredQuestion, 'questionId' | 'agent' | 'source'>,
+    keys: Partial<AnswerKeys> & Pick<AnswerKeys, 'keys'>,
+  ): PaneQuestionRead => ({
+    status: 'question',
+    question: {
+      questionId: questionIdOf(
+        'gemini',
+        question.question,
+        question.multiSelect,
+        question.options.map((o) => o.label),
+        `${question.title ?? ''}\n${question.detail ?? ''}`,
+      ),
+      agent: 'gemini',
+      source: 'screen',
+      ...question,
+    },
+    keys: { fieldRows: [], actionRows: [], ...keys },
+  });
+  const detail = dialog.detail.slice(0, MAX_PERMISSION_DETAIL_LINES).join('\n');
+
+  if (dialog.kind === 'permission') {
+    const rows = dialog.rows.filter((r) => !isGeminiEditorRow(r));
+    return ask(
+      {
+        kind: 'permission',
+        ...(dialog.title ? { title: dialog.title } : {}),
+        ...(detail ? { detail } : {}),
+        question: dialog.question,
+        multiSelect: false,
+        // Esc stops the turn and gives the input box back, so what to do
+        // instead is a prompt sent after it.
+        options: rows.map((r, index) => ({
+          index,
+          label: geminiRowLabel(r),
+          ...(isGeminiReject(r) ? { freeText: true, textOptional: true } : {}),
+        })),
+      },
+      { keys: rows.map((r) => (isGeminiReject(r) ? '\x1b' : String(r.number))) },
+    );
+  }
+
+  if (dialog.kind === 'review') {
+    return ask(
+      { question: dialog.question, multiSelect: false, options: [{ index: 0, label: 'Submit answers' }] },
+      { keys: ['\r'] },
+    );
+  }
+
+  const front = geminiInFront(asked, dialog.question);
+  if (dialog.kind === 'text') {
+    return ask(
+      {
+        question: front?.question ?? dialog.question,
+        multiSelect: false,
+        options: [{ index: 0, label: front?.placeholder ?? 'Type your answer', freeText: true }],
+      },
+      { keys: [''] },
+    );
+  }
+
+  // A plan to approve lists every choice on the screen; a call's own options
+  // are taken from the call, since the pane shows three rows of them at a time.
+  if (!front && dialog.clipped) return asked.length > 1 ? { status: 'ambiguous' } : { status: 'none' };
+  const field = dialog.rows.at(-1)!;
+  const choices = front
+    ? front.options
+    : dialog.rows.slice(0, -1).map((r) => ({ label: r.label, ...(r.description ? { description: r.description } : {}) }));
+  const multiSelect = front ? front.multiSelect : field.checked !== undefined;
+  // `All of the above` sits between the choices and the field, and ticking every
+  // box says the same.
+  const all = multiSelect && choices.length > 1 ? 1 : 0;
+  const fieldIndex = choices.length;
+  const fieldNumber = fieldIndex + all + 1;
+  const cursor = dialog.onDone ? fieldNumber + 1 : (dialog.rows.find((r) => r.cursor)?.number ?? 1);
+  const rowKeys = geminiChoiceKeys(dialog, fieldNumber);
+  const ticked = new Map(dialog.rows.map((r) => [r.number, r.checked]));
+  return ask(
+    {
+      ...(front ? {} : { kind: 'permission' as const, ...(detail ? { detail } : {}) }),
+      question: front?.question ?? dialog.question,
+      multiSelect,
+      options: [
+        ...choices.map((o, index) => ({
+          index,
+          label: o.label,
+          ...(o.description ? { description: o.description } : {}),
+          ...(multiSelect && ticked.get(index + 1) !== undefined ? { checked: ticked.get(index + 1) } : {}),
+        })),
+        { index: fieldIndex, label: front ? (front.placeholder ?? 'Enter a custom value') : field.label, freeText: true },
+      ],
+    },
+    {
+      keys: [...rowKeys.slice(0, fieldIndex), rowKeys.at(-1)!],
+      ...(multiSelect
+        ? {
+            fieldRows: [fieldIndex],
+            send: `${DOWN.repeat(fieldNumber + 1 - cursor)}\r`,
+            reveal: { key: DOWN, rows: fieldNumber + 1 },
+            emptyField: true,
+          }
+        : {}),
+    },
+  );
+}
+
 export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQuestionRead> {
   const blocked = pane.agentStatus === 'blocked';
   if (pane.agent === 'claude') {
@@ -287,6 +450,14 @@ export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQu
     const trust = pane.text ? readSakanaTrust(pane.text.split('\n')) : undefined;
     if (trust) return fromSakanaTrust(trust);
     return blocked ? { status: 'none' } : { status: 'not-blocked' };
+  }
+  if (pane.agent === 'gemini') {
+    const dialog = pane.text ? readGeminiDialog(pane.text.split('\n')) : undefined;
+    if (!dialog) return blocked ? { status: 'none' } : { status: 'not-blocked' };
+    // Gemini writes the call to its transcript before it asks, which is where a
+    // list the pane cuts short is whole.
+    const asking = dialog.kind !== 'permission' && pane.agentSessionId;
+    return fromGemini(dialog, asking ? geminiAsked(pendingCallOf.gemini(asking, 'ask_user')?.args) : []);
   }
   return { status: 'unsupported', ...(pane.agent ? { agent: pane.agent } : {}) };
 }
@@ -389,6 +560,8 @@ export function planAnswer(read: PaneQuestionRead, req: AnswerRequest): AnswerPl
     // Typed where it stands, without an Enter: Enter on a picker row toggles it.
     if (keys.keys[field]) steps.push({ kind: 'keys', data: keys.keys[field] });
     steps.push({ kind: 'type', data: text });
+  } else if (keys.emptyField) {
+    for (const row of keys.fieldRows) steps.push({ kind: 'keys', data: keys.keys[row] });
   }
   steps.push({ kind: 'send' });
   return { ok: true, steps };
@@ -428,6 +601,30 @@ export interface AnswerIo {
 export const KEYSTROKE_GAP_MS = 40;
 /** Long enough for the pane to redraw what the last key did before it is read again. */
 export const SETTLE_MS = 400;
+
+/**
+ * The question with every tick known, so that a digit is pressed only where it
+ * changes one. Moves the pane's cursor down its list, and changes nothing else.
+ */
+export async function revealTicks(read: PaneQuestionRead, io: AnswerIo): Promise<PaneQuestionRead> {
+  if (read.status !== 'question' || !read.keys.reveal) return read;
+  const { key, rows } = read.keys.reveal;
+  const { questionId } = read.question;
+  const ticks = new Map<number, boolean>();
+  let now: PaneQuestionRead = read;
+  for (let step = 0; step <= rows; step++) {
+    if (now.status !== 'question' || now.question.questionId !== questionId) return now;
+    const { question, keys } = now;
+    for (const o of question.options) if (o.checked !== undefined) ticks.set(o.index, o.checked);
+    if (question.options.every((o) => ticks.has(o.index) || keys.fieldRows.includes(o.index))) {
+      return { ...now, question: { ...question, options: question.options.map((o) => ({ ...o, checked: ticks.get(o.index) })) } };
+    }
+    await io.write(key);
+    await io.sleep(SETTLE_MS);
+    now = await io.reread();
+  }
+  return { status: 'ambiguous' };
+}
 
 export async function executeAnswer(
   steps: AnswerStep[],

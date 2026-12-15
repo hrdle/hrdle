@@ -1,5 +1,6 @@
 import type { AgentProvider } from '../../../../shared/types';
 import { rexBackend } from '../backend/rex';
+import { geminiStateOfTitle } from '../gemini-screen';
 import { stateOfStatus } from './rex-ids';
 import { rexClient, type RexEvent } from './rex-client';
 
@@ -8,7 +9,8 @@ import { rexClient, type RexEvent } from './rex-client';
  * every agent reports its own state, so there is nothing to install in any of
  * them: a pane going to `done` is a `Stop`, and one going to `blocked` is the
  * `PostToolUse`/`AskUserQuestion` that marks a question. The agent's own
- * one-line `msg` is the notification text. The body is handed to
+ * one-line `msg` is the notification text. Gemini CLI reports nothing, and its
+ * window title is read instead. The body is handed to
  * `/api/notify` in-process, so the indicator, the glasses relay and the push
  * treat it like any hook.
  */
@@ -18,6 +20,8 @@ export interface StatusChange {
   sessionId?: string;
   state?: string;
   msg?: string;
+  /** Set when only this agent could have said it: a title is any program's to write. */
+  agent?: AgentProvider;
 }
 
 export type HookBody = Record<string, unknown>;
@@ -25,9 +29,12 @@ export type HookBody = Record<string, unknown>;
 /** The hook body for a pane that has just finished or stopped on a question. */
 export function hookBodyFor(
   change: StatusChange,
-  pane: { agent?: AgentProvider; agentSessionId?: string; path?: string } | undefined,
+  pane: { agent?: AgentProvider; agentSessionId?: string; agentStatus?: string; path?: string } | undefined,
 ): HookBody | null {
-  if (!pane?.agent) return null;
+  if (!pane?.agent || (change.agent && change.agent !== pane.agent)) return null;
+  // A title says too little: `Ready` over a dialog, `Action Required` over a
+  // command that has gone quiet. The pane's own state was read off its screen.
+  const state = !change.agent ? change.state : pane.agentStatus === 'blocked' ? 'blocked' : change.state === 'blocked' ? undefined : change.state;
   const base = {
     session_id: pane.agentSessionId,
     // Which pane it was is known here; without it /api/notify can only guess
@@ -37,12 +44,16 @@ export function hookBodyFor(
     agent: pane.agent,
     ...(change.msg ? { turn_summary: change.msg } : {}),
   };
-  if (change.state === 'done') return { hook_event_name: 'Stop', ...base };
-  if (change.state === 'blocked') return { hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', ...base };
+  if (state === 'done') return { hook_event_name: 'Stop', ...base };
+  if (state === 'blocked') return { hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', ...base };
   return null;
 }
 
 export function statusChangeOf(ev: RexEvent): StatusChange | null {
+  if (ev.type === 'block_event' && ev.name === 'title_changed' && ev.blockId) {
+    const state = geminiStateOfTitle(ev.payload.title as string | undefined);
+    return state ? { blockId: ev.blockId, sessionId: ev.sessionId, state, agent: 'gemini' } : null;
+  }
   if (ev.type !== 'block_event' || ev.name !== 'program_status_changed' || !ev.blockId) return null;
   const record = ev.payload.record as { app?: string; state?: string; msg?: string } | undefined;
   return { blockId: ev.blockId, sessionId: ev.sessionId, state: stateOfStatus(record), msg: record?.msg };
@@ -76,7 +87,7 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
       clearTimeout(held.timer);
       pending.delete(change.blockId);
     }
-    // OpenCode reports `idle`, not `done`, when a turn ends.
+    // OpenCode and Gemini say `idle`, not `done`, when a turn ends.
     if (change.state === 'idle' && previous === 'working') change.state = 'done';
     if (change.state !== 'done' && change.state !== 'blocked') return;
     // The same state again is news only while its first report is still held.

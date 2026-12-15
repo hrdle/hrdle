@@ -1,0 +1,39 @@
+command gemini
+% command gemini
+
+ ▝▜▄     Gemini CLI v0.73.0
+   ▝▜▄
+  ▗▟▀    Authenticated with gemini-api-key /au
+
+ ▝▜▄
+   ▝▜▄
+  ▗▟▀
+ ▝▀
+
+ Gemini CLI v0.73.0
+
+ Authenticated with gemini-api-key /auth
+
+
+ℹ Skipping project agents due to untrusted
+  folder. To enable, ensure that the project
+  root is trusted.
+
+ ╭──────────────────────────────────────────╮
+ │                                          │
+ │ Do you trust the files in this folder?   │
+ │                                          │
+ │ Trusting a folder allows Gemini CLI to   │
+ │ load its local configurations, including │
+ │ custom commands, hooks, MCP servers,     │
+ │ agent skills, and settings. These        │
+ │ configurations could execute code on     │
+ │ your behalf or change the behavior of    │
+ │ the CLI.                                 │
+ │                                          │
+ │                                          │
+ │ ● 1. Trust folder (newdir)               │
+ │   2. Trust parent folder (home)          │
+ │   3. Don't trust                         │
+ │                                          │
+ ╰──────────────────────────────────────────╯

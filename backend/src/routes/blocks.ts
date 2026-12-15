@@ -13,6 +13,8 @@ import { listSlashCommands } from '../services/slash-commands';
 import { hermesSlashCommands } from '../services/hermes-commands';
 import { codexSlashCommands } from '../services/codex-commands';
 import { sakanaSlashCommands } from '../services/sakana-commands';
+import { geminiSlashCommands } from '../services/gemini-commands';
+import { parseGeminiMode, parseGeminiPanel, parseGeminiProgress } from '../services/gemini-screen';
 import { parseSakanaMode, parseSakanaPanel, parseSakanaProgress, type SakanaMode } from '../services/sakana-screen';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
@@ -20,7 +22,7 @@ import { findSessionByAddress } from '../services/session-address';
 import { captureViewport, type ControlSession } from '../services/control-session';
 import { pushSessionsNow } from './mux/sessions-push';
 import { detectPaneState, stripAnsi, type DetectedPaneState } from '../services/pane-state';
-import { executeAnswer, planAnswer, publicRead, readStructuredQuestion, SETTLE_MS, type PaneSnapshot } from '../services/pane-question';
+import { executeAnswer, planAnswer, publicRead, readStructuredQuestion, revealTicks, SETTLE_MS, type PaneSnapshot } from '../services/pane-question';
 import { explainMismatch, rememberServedQuestion } from '../services/question-mismatch';
 
 /**
@@ -384,8 +386,29 @@ blocks.post('/:id/blocks/:blockId/answer', async (c) => {
   if ('error' in got) return c.json({ error: got.error }, got.status);
   // Read again here rather than trusting what the caller saw: the questionId
   // is checked against the pane as it is now.
-  const read = await readStructuredQuestion(got.snapshot);
-  const plan = planAnswer(read, parsed.data);
+  let read = await readStructuredQuestion(got.snapshot);
+  const reread = async () => {
+    const again = await questionSnapshot(id, blockId);
+    return 'error' in again ? ({ status: 'none' } as const) : readStructuredQuestion(again.snapshot);
+  };
+  const ioOf = (cs: ControlSession) => ({
+    write: (data: string) => cs.sendInput(blockId, Buffer.from(data, 'utf-8')),
+    sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, ms)),
+    reread,
+  });
+  let plan = planAnswer(read, parsed.data);
+  if (plan.ok && read.status === 'question' && read.keys.reveal) {
+    try {
+      const asked = read;
+      read = await withControlSession(id, async (cs) => {
+        await cs.ensurePaneReachable(blockId);
+        return revealTicks(asked, ioOf(cs));
+      });
+    } catch (_error) {
+      return c.json({ error: 'Failed to send answer' }, 500);
+    }
+    plan = planAnswer(read, parsed.data);
+  }
   if (!plan.ok) {
     if (read.status === 'question' && read.question.questionId !== parsed.data.questionId) {
       console.warn(explainMismatch(`${id}:${blockId}`, parsed.data.questionId, read.question).join('\n'));
@@ -395,18 +418,11 @@ blocks.post('/:id/blocks/:blockId/answer', async (c) => {
     return c.json({ error: plan.error, current: publicRead(read) }, plan.status);
   }
 
-  const reread = async () => {
-    const again = await questionSnapshot(id, blockId);
-    return 'error' in again ? ({ status: 'none' } as const) : readStructuredQuestion(again.snapshot);
-  };
+  const { steps } = plan;
   try {
     const result = await withControlSession(id, async (cs) => {
       await cs.ensurePaneReachable(blockId);
-      return executeAnswer(plan.steps, {
-        write: (data) => cs.sendInput(blockId, Buffer.from(data, 'utf-8')),
-        sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-        reread,
-      });
+      return executeAnswer(steps, ioOf(cs));
     });
     if (!result.ok) return c.json({ error: result.error }, 409);
   } catch (_error) {
@@ -518,6 +534,9 @@ const PaneModeSchema = z.object({
 // never returns to it.
 const SakanaModeSchema = z.object({ mode: z.enum(['readOnly', 'workspaceWrite']) });
 
+// YOLO is left out, as Claude's bypass is.
+const GeminiModeSchema = z.object({ mode: z.enum(['manual', 'acceptEdits', 'plan']) });
+
 // GET /sessions/:id/blocks/:blockId/mode - Claude Code's permission mode, read off its footer
 blocks.get('/:id/blocks/:blockId/mode', async (c) => {
   const id = c.req.param('id');
@@ -529,6 +548,7 @@ blocks.get('/:id/blocks/:blockId/mode', async (c) => {
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ mode: null });
+  if (agent === 'gemini') return c.json({ mode: parseGeminiMode(screen) });
   return c.json({ mode: agent === 'sakana' ? parseSakanaMode(screen) : parseClaudeMode(screen) });
 });
 
@@ -559,6 +579,7 @@ blocks.get('/:id/blocks/:blockId/progress', async (c) => {
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ progress: null });
   if (agent === 'sakana') return c.json({ progress: parseSakanaProgress(screen) });
+  if (agent === 'gemini') return c.json({ progress: parseGeminiProgress(screen) });
   return c.json({ progress: agent === 'codex' ? parseCodexProgress(screen) : parseClaudeProgress(screen) });
 });
 
@@ -576,6 +597,7 @@ blocks.get('/:id/blocks/:blockId/panel', async (c) => {
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ panel: null });
   if (agent === 'sakana') return c.json({ panel: parseSakanaPanel(screen) });
+  if (agent === 'gemini') return c.json({ panel: parseGeminiPanel(screen) });
   return c.json({ panel: agent === 'codex' ? parseCodexPanel(screen) : parseClaudePanel(screen) });
 });
 
@@ -594,14 +616,16 @@ blocks.put('/:id/blocks/:blockId/mode', async (c) => {
     pressShiftTab: () => backend.sendKeys(target, ['shift+tab']),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
-  const sakana = (await paneAgentOf(target)) === 'sakana';
-  const parsed = (sakana ? SakanaModeSchema : PaneModeSchema).safeParse(body);
+  const agent = await paneAgentOf(target);
+  const sakana = agent === 'sakana';
+  const schema = sakana ? SakanaModeSchema : agent === 'gemini' ? GeminiModeSchema : PaneModeSchema;
+  const parsed = schema.safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
   }
   const result = sakana
     ? await cycleToMode(parsed.data.mode as SakanaMode, io, parseSakanaMode)
-    : await cycleToMode(parsed.data.mode as ClaudeMode, io);
+    : await cycleToMode(parsed.data.mode as ClaudeMode, io, agent === 'gemini' ? parseGeminiMode : parseClaudeMode);
   if (!result.ok) return c.json({ error: result.error, mode: result.mode }, 409);
   return c.json({ mode: result.mode });
 });
@@ -633,6 +657,7 @@ blocks.get('/:id/blocks/:blockId/commands', async (c) => {
   if (agent === 'hermes') return c.json({ agent, commands: await hermesSlashCommands(cwd) });
   if (agent === 'codex') return c.json({ agent, commands: await codexSlashCommands(cwd) });
   if (agent === 'sakana') return c.json({ agent, commands: await sakanaSlashCommands(cwd) });
+  if (agent === 'gemini') return c.json({ agent, commands: await geminiSlashCommands(cwd) });
   if (agent && agent !== 'claude') return c.json({ agent, commands: [] });
   return c.json({ agent: agent ?? 'claude', commands: await listSlashCommands(cwd) });
 });

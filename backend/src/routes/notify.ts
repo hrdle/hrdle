@@ -11,6 +11,7 @@ import { sendPush, type PushResult } from '../services/push';
 import { IDENTITY } from '../../../shared/identity';
 import { readCodexTurnEnd } from '../services/codex';
 import { readSakanaTurnEnd } from '../services/sakana';
+import { readGeminiTurnEnd } from '../services/gemini';
 
 /** `/home/you/repos/thing` -> `~/repos/thing`, which is what the browser
  *  notification has always used as its title. */
@@ -67,7 +68,7 @@ export async function isAllowedTranscriptPath(path: string): Promise<boolean> {
  * written there yet. An agent with no transcript file (Hermes keeps SQLite) is
  * described by the in-process watcher that saw the turn end.
  */
-export const turnMessageDeps = { readCodexTurnEnd, readSakanaTurnEnd, now: () => Date.now() };
+export const turnMessageDeps = { readCodexTurnEnd, readSakanaTurnEnd, readGeminiTurnEnd, now: () => Date.now() };
 
 /** A turn's end older than this is not the one being announced. */
 const TURN_END_FRESH_MS = 2 * 60 * 1000;
@@ -95,6 +96,11 @@ export async function turnMessage(body: Record<string, unknown>): Promise<string
   // the error the turn failed with.
   if (body.agent === 'sakana' && body.hook_event_name === 'Stop' && typeof body.session_id === 'string') {
     const end = turnMessageDeps.readSakanaTurnEnd(body.session_id);
+    const at = end?.at ? Date.parse(end.at) : Number.NaN;
+    if (end && turnMessageDeps.now() - at < TURN_END_FRESH_MS) return firstAnswerLine(end.text);
+  }
+  if (body.agent === 'gemini' && body.hook_event_name === 'Stop' && typeof body.session_id === 'string') {
+    const end = turnMessageDeps.readGeminiTurnEnd(body.session_id);
     const at = end?.at ? Date.parse(end.at) : Number.NaN;
     if (end && turnMessageDeps.now() - at < TURN_END_FRESH_MS) return firstAnswerLine(end.text);
   }

@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Gemini CLI can be used as an agent. Start it from the new-session dialog,
+  read and write to it in the chat, attach images, and find its past
+  conversations in the history to resume them. The session list shows its
+  state, latest answer, model and context use, and a turn that finishes or
+  waits on you is notified.
+- In a Gemini CLI chat: the `/` palette with its commands, your own commands
+  and skills, the approval mode, the progress line, and the screens `/model`
+  and `/settings` open. Its approvals, its questions, a plan to approve and the
+  folder trust question are answered from the chat.
+- The dashboard has a Gemini CLI tab with its token use over 24 hours and
+  seven days.
+
+### Changed
+- The Rex integration has a new rule that brings Gemini CLI conversations back
+  after the Rex server restarts, and Gemini CLI gets an extension that tells
+  which conversation it is in. The dashboard shows the integration as missing
+  until its install button is pressed once (or `hrdle setup` is run).
+
 ## [0.4.15] - 2026-12-15
 
 ### Added

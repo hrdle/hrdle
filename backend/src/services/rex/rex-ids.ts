@@ -49,10 +49,19 @@ const PROGRAM_TO_AGENT: Record<string, AgentProvider> = {
   pi: 'pi',
   hermes: 'hermes',
   sakana: 'sakana',
+  gemini: 'gemini',
 };
 
 export function agentOfProgram(program: string | undefined): AgentProvider | undefined {
   return program ? PROGRAM_TO_AGENT[path.basename(program)] : undefined;
+}
+
+/**
+ * Gemini CLI names itself in no report, and its process is `node`: what tells
+ * it is the script that runs, which is the command's own path.
+ */
+export function isGeminiProcess(process: { name?: string; script?: string } | undefined): boolean {
+  return !!process && [process.name, process.script].some((p) => p && path.basename(p) === 'gemini');
 }
 
 /**
@@ -69,7 +78,7 @@ const SESSION_FLAGS = new Set(['--resume', '-r', '--session', '-s', 'resume']);
 /**
  * The agent's own session id in the command a resume record would run:
  * `claude --resume <id>`, `codex resume <id>`, `grok --resume <id>`,
- * `sakana resume <id> -C <dir>`, `pi --session <dir>/<time>_<id>.jsonl`. Null when the command names none.
+ * `gemini --resume <id>`, `sakana resume <id> -C <dir>`, `pi --session <dir>/<time>_<id>.jsonl`. Null when the command names none.
  */
 export function sessionIdInCommand(command: string[]): string | null {
   // Codex's -s is --sandbox, and its value would read as a session id.

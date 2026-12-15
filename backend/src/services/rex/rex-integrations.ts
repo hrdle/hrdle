@@ -19,6 +19,9 @@ import { rexClient } from './rex-client';
  * - Grok: a SessionStart hook runs the script below.
  * - OpenCode: a TUI plugin. Its server can be shared by every pane, so only the
  *   TUI knows its own terminal.
+ * - Gemini CLI: an extension of its own, whose hooks run the script below. The
+ *   hooks in `settings.json` run in trusted folders only, and an extension
+ *   leaves that file alone.
  * - Rex: trust rules, so a restart runs the reported command by itself.
  *
  * Claude Code (Rex's own hook), pi and Sakana Code report without any of this.
@@ -37,6 +40,7 @@ id=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\\([^"]*\\)".*/\\1/p')
 [ -n "$id" ] || exit 0
 case "$1" in
   grok) set -- grok --resume "$id" ;;
+  gemini) set -- gemini --resume "$id" ;;
   *) exit 0 ;;
 esac
 # A hook has no terminal of its own: the nearest ancestor with one is the agent,
@@ -118,6 +122,27 @@ export default { id: "hrdle.rex-resume", setup };
 
 const OPENCODE_DIR = 'hrdle-rex-resume';
 
+/** The extension's name, and its hooks'. */
+export const GEMINI_EXTENSION = 'hrdle-rex';
+
+function geminiExtensionDir(home: string): string {
+  return path.join(home, '.gemini', 'extensions', GEMINI_EXTENSION);
+}
+
+/**
+ * `SessionStart` runs for a new conversation, a resumed one and after
+ * `/clear`, but not when one is chosen in the TUI's own `/resume`; the prompt
+ * that follows runs `BeforeAgent`.
+ */
+export function geminiExtensionFiles(command: string): Record<string, string> {
+  const hooks = [{ hooks: [{ type: 'command', name: GEMINI_EXTENSION, command, timeout: 10_000 }] }];
+  const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+  return {
+    'gemini-extension.json': json({ name: GEMINI_EXTENSION, version: '1.0.0' }),
+    [path.join('hooks', 'hooks.json')]: json({ hooks: { SessionStart: hooks, BeforeAgent: hooks } }),
+  };
+}
+
 /**
  * hrdle starts Codex with `--no-daemon` (`agentCommand` in backend/rex.ts) and
  * Codex keeps the flag in the command it reports, which Rex's own rule for
@@ -132,11 +157,14 @@ const OPENCODE_DIR = 'hrdle-rex-resume';
  * the whole record untrusted. `-C` is kept as typed, because the restart runs
  * in the directory the first launch did; `--last` and `--fork` chose the
  * conversation the report now names.
+ *
+ * Gemini CLI has no rule of Rex's own either.
  */
 export const REX_TRUST_LUA = [
   'rex.set("resume.trust.codex.flags.--no-daemon", "keep")',
   'rex.set("resume.trust.codex.detect", true)',
   'rex.set("resume.trust.grok", { command = { "grok", "--resume", rex.match.uuid } })',
+  'rex.set("resume.trust.gemini", { command = { "gemini", "--resume", rex.match.uuid } })',
   'rex.set("resume.trust.sakana", {',
   '  command = { (os.getenv("HOME") or "") .. "/.sakana/cli/current/sakana", "resume", rex.match.name },',
   '  flags = {',
@@ -259,6 +287,7 @@ export async function removeRexIntegrations(home = homedir(), dataDir = getDataD
     path.join(home, '.grok', 'hooks', 'hrdle-rex.json'),
     path.join(dataDir, HOOK_FILE),
     path.join(config, 'opencode', OPENCODE_DIR),
+    geminiExtensionDir(home),
   ]) {
     if (!(await stat(file).catch(() => null))) continue;
     await rm(file, { recursive: true, force: true });
@@ -353,6 +382,18 @@ export function rexIntegrationTargets(
       },
     },
     { target: 'grok', agent: 'grok', plan: hookFor('grok', path.join(home, '.grok', 'hooks', 'hrdle-rex.json')) },
+    {
+      target: 'gemini',
+      agent: 'gemini',
+      plan: () =>
+        changed([
+          hook,
+          ...Object.entries(geminiExtensionFiles(`${hookPath} gemini`)).map(([file, content]) => ({
+            file: path.join(geminiExtensionDir(home), file),
+            content,
+          })),
+        ]),
+    },
     {
       target: 'opencode',
       agent: 'opencode',

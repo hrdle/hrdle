@@ -62,6 +62,12 @@ const AGENT_BADGES: Record<AgentProvider, AgentBadgeStyle> = {
 		barClassName: "bg-fuchsia-400/70",
 		labelClassName: "text-fuchsia-300",
 	},
+	gemini: {
+		label: AGENT_PROVIDERS.gemini.displayName,
+		badgeClassName: "text-blue-300 bg-blue-400/10 border-blue-400/20",
+		barClassName: "bg-blue-400/70",
+		labelClassName: "text-blue-300",
+	},
 };
 
 /** Badge style for a provider; unknown/undefined falls back to Claude. */

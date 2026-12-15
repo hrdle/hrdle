@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { authFetch } from "../../services/api";
 import { paneUrl } from "./pane-url";
 
-export type ModeAgent = "claude" | "sakana";
+export type ModeAgent = "claude" | "sakana" | "gemini";
 
 type Mode =
 	| "manual"
@@ -18,6 +18,7 @@ type Mode =
 const OFFERED: Record<ModeAgent, Mode[]> = {
 	claude: ["manual", "acceptEdits", "plan", "auto"],
 	sakana: ["readOnly", "workspaceWrite"],
+	gemini: ["manual", "acceptEdits", "plan"],
 };
 
 /** How often the mode is read again: Shift+Tab in herdr's own TUI changes it too. */
@@ -33,7 +34,7 @@ interface ModeChipProps {
 }
 
 /**
- * Claude Code's or Sakana Code's permission mode as a chip, and the menu that changes it. The
+ * Claude Code's, Sakana Code's or Gemini CLI's permission mode as a chip, and the menu that changes it. The
  * server cycles Shift+Tab and reads the footer after each press, so the chip
  * shows what the pane says rather than what was asked for.
  */

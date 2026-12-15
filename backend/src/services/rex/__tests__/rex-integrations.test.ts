@@ -87,6 +87,33 @@ describe('rexIntegrationTargets', () => {
     expect(readFileSync(hooks, 'utf8')).toContain(`${HOOK_FILE} grok`);
   });
 
+  test('Gemini CLI gets an extension, taken away again with the rest', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
+    const data = path.join(home, 'data');
+    const settings = path.join(home, '.gemini', 'settings.json');
+    mkdirSync(path.dirname(settings), { recursive: true });
+    writeFileSync(settings, '{"theme":"x"}');
+    const gemini = rexIntegrationTargets(home, data).find((t) => t.target === 'gemini');
+    const extension = path.join(home, '.gemini', 'extensions', 'hrdle-rex');
+    const plan = await gemini?.plan();
+    expect(plan?.map((f) => f.file)).toEqual([
+      path.join(data, HOOK_FILE),
+      path.join(extension, 'gemini-extension.json'),
+      path.join(extension, 'hooks', 'hooks.json'),
+    ]);
+    for (const f of plan ?? []) {
+      mkdirSync(path.dirname(f.file), { recursive: true });
+      writeFileSync(f.file, f.content);
+    }
+    expect(await gemini?.plan()).toBeUndefined();
+    const { hooks } = JSON.parse(readFileSync(path.join(extension, 'hooks', 'hooks.json'), 'utf8'));
+    expect(Object.keys(hooks)).toEqual(['SessionStart', 'BeforeAgent']);
+    expect(hooks.BeforeAgent[0].hooks[0].command).toBe(`${path.join(data, HOOK_FILE)} gemini`);
+    await removeRexIntegrations(home, data);
+    expect(existsSync(extension)).toBe(false);
+    expect(readFileSync(settings, 'utf8')).toBe('{"theme":"x"}');
+  });
+
   test('a hooks file that is not JSON is reported, not overwritten', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
     mkdirSync(path.join(home, '.grok', 'hooks'), { recursive: true });
