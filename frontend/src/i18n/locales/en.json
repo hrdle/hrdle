@@ -93,7 +93,8 @@
       "grok": "Grok",
       "opencode": "OpenCode",
       "pi": "pi",
-      "hermes": "Hermes"
+      "hermes": "Hermes",
+      "sakana": "Sakana Code"
     },
     "workingDirectory": "Working Directory",
     "newFolder": "New Folder",
@@ -239,7 +240,7 @@
     "rexRestartNeeded": "(installed {{version}}, runs after a Rex restart)",
     "rexReleaseTitle": "Rex {{version}} is out",
     "rexRestartTitle": "Rex {{version}} is installed but not running yet",
-    "rexUpdateCost": "Updating restarts the Rex server, which ends every program in every block. Claude Code, Codex, Grok, OpenCode and pi come back to their conversations; Hermes may not, and its blocks come back as shells.",
+    "rexUpdateCost": "Updating restarts the Rex server, which ends every program in every block. Claude Code, Codex, Grok, OpenCode, pi and Sakana Code come back to their conversations; Hermes may not, and its blocks come back as shells.",
     "rexUpdateApply": "Update Rex and restart it",
     "rexRestartApply": "Restart Rex",
     "rexUpdateApplying": "Updating Rex...",

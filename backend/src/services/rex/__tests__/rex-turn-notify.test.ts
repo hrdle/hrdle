@@ -4,12 +4,12 @@ import { rexClient, type RexEvent } from '../rex-client';
 import { type HookBody, startRexTurnNotify } from '../rex-turn-notify';
 
 const emit = (ev: RexEvent) => (rexClient as unknown as { emit(ev: RexEvent): void }).emit(ev);
-const status = (state: string, msg?: string): RexEvent => ({
+const status = (state: string, msg?: string, app?: string): RexEvent => ({
   type: 'block_event',
   name: 'program_status_changed',
   sessionId: 's1',
   blockId: 'b1',
-  payload: { record: { state, msg } },
+  payload: { record: { app, state, msg } },
 });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -42,6 +42,14 @@ describe('startRexTurnNotify', () => {
     emit(status('working'));
     emit(status('idle'));
     emit(status('idle'));
+    await sleep(80);
+    expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
+  });
+
+  test("Sakana's failed turn is a Stop", async () => {
+    const posted = watch('sakana');
+    emit(status('working', undefined, 'sakana-code'));
+    emit(status('error', undefined, 'sakana-code'));
     await sleep(80);
     expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
   });

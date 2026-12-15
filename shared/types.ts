@@ -124,6 +124,17 @@ export const AGENT_PROVIDERS = {
     processPatterns: [/(?:^|\/)hermes(?:\s|$)/, /\/\.hermes\/hermes-agent\b/],
     supportsConversationMetadata: false,
   },
+  sakana: {
+    id: 'sakana',
+    command: 'sakana',
+    // Finds a session of the directory it runs in, so a resume starts there.
+    resumeCommand: 'sakana resume',
+    labelKey: 'session.agentProvider.sakana',
+    install: { command: 'curl -fsSL https://dl.code.sakana.ai/cli/install.sh | sh', url: 'https://console.sakana.ai/get-started' },
+    displayName: 'Sakana Code',
+    processPatterns: [/(?:^|\/)sakana(?:\s|$)/],
+    supportsConversationMetadata: false,
+  },
 } as const;
 
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;

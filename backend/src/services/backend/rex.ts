@@ -7,6 +7,7 @@ import {
   paneRefOf,
   sessionIdInCommand,
   splitPaneRef,
+  stateOfStatus,
   uuidV7Time,
 } from '../rex/rex-ids';
 import { keyBytes } from '../rex/rex-keys';
@@ -111,7 +112,7 @@ export function currentStatus(records: StatusRecord[]): StatusRecord | undefined
 }
 
 export function agentStatusOf(record: StatusRecord | undefined): AgentStatus | undefined {
-  const s = record?.state;
+  const s = stateOfStatus(record);
   if (s === 'idle' || s === 'working' || s === 'blocked' || s === 'done') return s;
   return s ? 'unknown' : undefined;
 }

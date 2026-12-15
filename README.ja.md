@@ -4,13 +4,13 @@
 
 **コーディングエージェントを、スマホで始めて、グラスで答える。**
 
-Hrdle は Claude Code、Codex、Grok、OpenCode、pi、Hermes を手元のマシン
+Hrdle は Claude Code、Codex、Grok、OpenCode、pi、Hermes、Sakana Code を手元のマシン
 （ヘッドレスで可）で動かし、スマホ・タブレット・EVEN Realities G2 グラスから操作できる
 ようにします。他のツールは、机で始めた仕事を外から見るためのもの。Hrdle は、机に
 向かわずに仕事を始めるためのものです。
 
 検証しているのは、普段 Hrdle と使っている Claude Code だけです。Codex、Grok、OpenCode、
-pi、Hermes は各 CLI に合わせて実装していますが未検証で、粗いところがあるかもしれません。
+pi、Hermes、Sakana Code は各 CLI に合わせて実装していますが未検証で、粗いところがあるかもしれません。
 
 https://github.com/user-attachments/assets/68379be3-61b3-4aa6-94a1-8d37c8a06ebd
 
