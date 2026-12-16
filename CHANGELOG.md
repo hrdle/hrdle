@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- A button in the chat's input box that clears everything written in it. Tap
+  it again to bring the text back, until you write something else.
+
+### Fixed
+- On a phone or tablet, the on-screen keyboard no longer comes up when a
+  dictation is stopped or a message is sent with the chat's send button.
+
 ## [0.4.20] - 2026-12-16
 
 ### Changed

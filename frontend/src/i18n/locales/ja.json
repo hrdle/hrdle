@@ -455,6 +455,8 @@
     "composerRemoveImage": "画像を外す",
     "composerUploadFailed": "失敗",
     "composerMore": "添付と送信履歴",
+    "composerClear": "全部消す",
+    "composerUndoClear": "消した文を戻す",
     "composerExpand": "全画面で書く",
     "composerCollapse": "チャットに戻る",
     "composerStop": "止める（Esc）",
