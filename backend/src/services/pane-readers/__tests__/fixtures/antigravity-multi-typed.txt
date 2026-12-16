@@ -1,0 +1,70 @@
+> 1EDIT please
+● Edited 1 file (note.txt) (ctrl+o to expand)
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+────────────────────────────────────────────────────────────
+> 1LONGCMD please
+
+  I will run a command.
+
+● Ran (cd /tmp && echo "a fairly long command l...) failed (ctrl+o to expand)
+
+Command
+  ⎿  User declined the tool call
+
+────────────────────────────────────────────────────────────
+> ASK please
+
+? Which color do you want?
+> (Recommended) Red
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> MULTI1 please
+? Which toppings?
+> Cheese, Ham
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> MULTIQ please
+? Which toppings do you want on it, given that the oven is small and we only
+have about twenty minutes before everyone arrives?
+> Olives
+? Shall I start?
+> No
+
+  The tool has run. All done, with a list:
+
+────────────────────────────────────────────────────────────
+> MULTI1 please
+
+? Which toppings?
+
+Question
+────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Which toppings?
+
+  1. [ ] Cheese
+  2. [x] Olives
+  3. [ ] Ham
+  4. [ ] Corn
+> 5. Write-in...
+
+  Your answer:
+  pine
+
+
+
+  enter Submit · esc Back
+esc to cancel                                               Gemini 3.1 Pro · low

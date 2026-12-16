@@ -1,0 +1,24 @@
+
+────────────────────────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────────────────────────
+Switch Model
+
+  Search:
+          ────────────────────
+
+  Gemini 4 Hydrogen
+  Gemini 4 Argon
+  Gemini 3.8 Flash
+  Gemini 3.7 Flash
+  Gemini 3.6 Flash
+> Gemini 3.1 Pro    (current · 512K)
+
+  Effort  ◂            ◉──────────────────────○            ▸
+                      low                   high
+            Faster responses, lighter reasoning — great for simpler tasks
+  [3-8 of 8 items]
+
+Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select  esc Go Back
+
+                                                            Gemini 3.1 Pro · low

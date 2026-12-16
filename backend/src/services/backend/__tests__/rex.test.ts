@@ -425,3 +425,41 @@ describe('Sakana Code asking to trust a directory', () => {
     expect((await pane({ process: sakana(2), content: 'starting' }))?.agent).toBeUndefined();
   });
 });
+
+describe('Antigravity CLI', () => {
+  const ID = '593fca65-3fa1-49b3-8d55-9043701f6ad9';
+  const status = (pid: number) => ({ state: 'idle', app: 'antigravity', updated_at: '2026-12-16T00:00:01Z', owner: { pid } });
+  const resume = (pid: number, id = ID) => ({ program: 'agy', command: ['agy', '--conversation', id], chosen: true, owner: { pid } });
+  const agy = { foreground: { name: 'agy', cwd: '/home/me/app', pid: 5 } };
+  const rexWith = (block: FakeBlock) =>
+    fakeRex([{ session_id: 's1', label: 'app', view: oneWindow(['block:a']) }], { 'block:a': block });
+  const pane = async (block: FakeBlock) => (await new RexBackend(rexWith(block).client).listSessions())[0]?.blocks?.[0];
+
+  test('is the pane while the process that reported runs', async () => {
+    expect(await pane({ process: agy, status: [status(5)], resume: [resume(5)] })).toMatchObject({
+      agent: 'antigravity',
+      agentSessionId: ID,
+      agentStatus: 'idle',
+      path: '/home/me/app',
+    });
+    const child = { foreground: { name: 'less', pid: 9 }, ancestors: [{ pid: 5 }, { pid: 1 }] };
+    expect(await pane({ process: child, status: [status(5)] })).toMatchObject({ agent: 'antigravity' });
+  });
+
+  test('is not the pane once it has quit, though its last report stays', async () => {
+    const left = await pane({ process: { foreground: { name: 'zsh', pid: 1 } }, status: [status(5)], resume: [resume(5)] });
+    expect(left?.agent).toBeUndefined();
+    expect(left?.agentStatus).toBeUndefined();
+  });
+
+  test('the conversation an earlier run left in the pane is not its own', async () => {
+    expect((await pane({ process: agy, status: [status(5)], resume: [resume(4)] }))?.agentSessionId).toBeUndefined();
+  });
+
+  test('a rating it asks for is skipped ahead of a prompt', async () => {
+    const asked = "How's the CLI experience so far? Help us improve:\n  [1] Good  [0] Skip";
+    const rex = rexWith({ process: agy, status: [status(5)], content: asked });
+    await new RexBackend(rex.client).prompt('s1', 'block:a', 'go on');
+    expect(rex.writes()).toEqual(['0', '\x1b[200~go on\x1b[201~', '\r']);
+  });
+});

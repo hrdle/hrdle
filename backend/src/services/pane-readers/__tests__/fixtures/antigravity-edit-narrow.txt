@@ -1,0 +1,31 @@
+
+      ▄▀▀▄        Antigravity CLI 1.5.31
+     ▀▀▀▀▀▀       Gemini API key
+    ▀▀▀▀▀▀▀▀      Gemini 3.1 Pro (Low)
+   ▄▀▀    ▀▀▄     ~/proj
+  ▄▀▀      ▀▀▄
+
+───────────────────────────────────────
+> WRITE please
+
+● Edited 1 file (ctrl+o to expand)
+
+───────────────────────────────────────
+> EDIT please
+
+● Edited 1 file (ctrl+o to expand)
+
+Pending edit
+──────────────────────────────────────────
+
+/home/me/work/clients/example/2026/applica
+  1  -  line one
+  1  +  line 1
+
+  shift+tab to auto-approve file edits
+Accept this file edit?
+> 1. Yes, accept this change
+  2. No, reject this change
+
+  ↑/↓ Navigate · f full diff
+esc to cancel         Gemini 3.1 Pro · low

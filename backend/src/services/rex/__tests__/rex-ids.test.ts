@@ -21,6 +21,7 @@ describe('rex ids', () => {
   test('agents are named by the app they report', () => {
     expect(agentOfApp('claude-code')).toBe('claude');
     expect(agentOfApp('sakana-code')).toBe('sakana');
+    expect(agentOfApp('antigravity')).toBe('antigravity');
     expect(agentOfApp('kimi-code')).toBeUndefined();
     expect(agentOfApp('vim')).toBeUndefined();
   });
@@ -38,6 +39,7 @@ describe('rex ids', () => {
     expect(sessionIdInCommand(['grok'])).toBeNull();
     expect(sessionIdInCommand(['codex', '--no-daemon', '-s', 'workspace-write', 'resume', 'r3'])).toBe('r3');
     expect(sessionIdInCommand(['opencode', '-s', 'ses_1'])).toBe('ses_1');
+    expect(sessionIdInCommand(['agy', '--conversation', 'c-1'])).toBe('c-1');
   });
 
   test('Claude\'s id comes from the file it keeps per process', () => {
@@ -65,8 +67,9 @@ describe('rex backend helpers', () => {
     expect(agentStatusOf(undefined)).toBeUndefined();
   });
 
-  test("Sakana's failed turn is over, and only Sakana's", () => {
+  test('a failed turn is over for the agents that end one with an error', () => {
     expect(agentStatusOf({ app: 'sakana-code', state: 'error' })).toBe('done');
+    expect(agentStatusOf({ app: 'antigravity', state: 'error' })).toBe('done');
     expect(agentStatusOf({ app: 'codex', state: 'error' })).toBe('unknown');
   });
 

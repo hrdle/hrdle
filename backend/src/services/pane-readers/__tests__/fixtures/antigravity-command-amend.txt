@@ -1,0 +1,70 @@
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> MULTIQ please
+? Which toppings do you want on it, given that the oven is small and we only
+have about twenty minutes before everyone arrives?
+> Olives
+? Shall I start?
+> No
+
+  The tool has run. All done, with a list:
+  • one
+  • two
+────────────────────────────────────────────────────────────
+> ASK please
+
+? Which color do you want?
+> dark green
+
+  The tool has run. All done, with a list:
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> MULTI1 please
+
+? Which toppings?
+> Olives, pine
+
+  The tool has run. All done, with a list:
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> MANY please
+
+? Pick one of many
+> Choice number 11
+
+  The tool has run. All done, with a list:
+
+  • one
+────────────────────────────────────────────────────────────
+> SHELL please
+
+  I will run a command.
+
+● Ran (sleep 4 && echo hello > /etc/hrdle-lab-nope; ls) (ctrl+o to expand)
+
+Command
+────────────────────────────────────────────────────────────────────────────────
+
+Requesting permission for:
+   sleep 4 && echo hello > /etc/hrdle-lab-nope; ls
+
+Run this command?
+  1. Yes, run command
+  2. Yes, and always allow in this conversation for commands that start with
+'sleep 4 && echo hello > /etc/hrdle-lab-nope; ls'
+  3. Yes, and always allow for commands that start with 'sleep 4 && echo hello >
+/etc/hrdle-lab-nope; ls' (Persist to settings.json)
+> 4. No, and tell Antigravity CLI what to do differently
+    >
+
+  enter Submit
+esc to cancel                                               Gemini 3.1 Pro · low

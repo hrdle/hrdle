@@ -1,0 +1,17 @@
+Accessing workspace:
+
+/home/me/my-
+k/clients/example/2026/applications/appx/u
+ntrusted2/a-rather-long-directory-
+name/nested-project
+
+Do you trust the contents of this project?
+
+Antigravity CLI requires permission to
+read, edit, and execute files here.
+
+> Yes, I trust this folder
+  No, exit
+
+  ↑/↓ Navigate · enter Confirm
+                      Gemini 3.1 Pro · low

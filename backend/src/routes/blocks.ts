@@ -13,6 +13,8 @@ import { listSlashCommands } from '../services/slash-commands';
 import { hermesSlashCommands } from '../services/hermes-commands';
 import { codexSlashCommands } from '../services/codex-commands';
 import { sakanaSlashCommands } from '../services/sakana-commands';
+import { antigravitySlashCommands } from '../services/antigravity-commands';
+import { parseAntigravityMode, parseAntigravityPanel, parseAntigravityProgress } from '../services/antigravity-screen';
 import { parseSakanaMode, parseSakanaPanel, parseSakanaProgress, type SakanaMode } from '../services/sakana-screen';
 import { z } from 'zod';
 import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
@@ -529,6 +531,7 @@ blocks.get('/:id/blocks/:blockId/mode', async (c) => {
   if (!target) return c.json({ error: 'Session not found' }, 404);
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ mode: null });
+  if (agent === 'antigravity') return c.json({ mode: parseAntigravityMode(screen) });
   return c.json({ mode: agent === 'sakana' ? parseSakanaMode(screen) : parseClaudeMode(screen) });
 });
 
@@ -559,6 +562,7 @@ blocks.get('/:id/blocks/:blockId/progress', async (c) => {
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ progress: null });
   if (agent === 'sakana') return c.json({ progress: parseSakanaProgress(screen) });
+  if (agent === 'antigravity') return c.json({ progress: parseAntigravityProgress(screen) });
   return c.json({ progress: agent === 'codex' ? parseCodexProgress(screen) : parseClaudeProgress(screen) });
 });
 
@@ -576,6 +580,7 @@ blocks.get('/:id/blocks/:blockId/panel', async (c) => {
   const [screen, agent] = await Promise.all([backend.read(target, 'visible'), paneAgentOf(target)]);
   if (!screen) return c.json({ panel: null });
   if (agent === 'sakana') return c.json({ panel: parseSakanaPanel(screen) });
+  if (agent === 'antigravity') return c.json({ panel: parseAntigravityPanel(screen) });
   return c.json({ panel: agent === 'codex' ? parseCodexPanel(screen) : parseClaudePanel(screen) });
 });
 
@@ -594,14 +599,15 @@ blocks.put('/:id/blocks/:blockId/mode', async (c) => {
     pressShiftTab: () => backend.sendKeys(target, ['shift+tab']),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
   };
-  const sakana = (await paneAgentOf(target)) === 'sakana';
+  const agent = await paneAgentOf(target);
+  const sakana = agent === 'sakana';
   const parsed = (sakana ? SakanaModeSchema : PaneModeSchema).safeParse(body);
   if (!parsed.success) {
     return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid request' }, 400);
   }
   const result = sakana
     ? await cycleToMode(parsed.data.mode as SakanaMode, io, parseSakanaMode)
-    : await cycleToMode(parsed.data.mode as ClaudeMode, io);
+    : await cycleToMode(parsed.data.mode as ClaudeMode, io, agent === 'antigravity' ? parseAntigravityMode : parseClaudeMode);
   if (!result.ok) return c.json({ error: result.error, mode: result.mode }, 409);
   return c.json({ mode: result.mode });
 });
@@ -633,6 +639,7 @@ blocks.get('/:id/blocks/:blockId/commands', async (c) => {
   if (agent === 'hermes') return c.json({ agent, commands: await hermesSlashCommands(cwd) });
   if (agent === 'codex') return c.json({ agent, commands: await codexSlashCommands(cwd) });
   if (agent === 'sakana') return c.json({ agent, commands: await sakanaSlashCommands(cwd) });
+  if (agent === 'antigravity') return c.json({ agent, commands: await antigravitySlashCommands(cwd) });
   if (agent && agent !== 'claude') return c.json({ agent, commands: [] });
   return c.json({ agent: agent ?? 'claude', commands: await listSlashCommands(cwd) });
 });

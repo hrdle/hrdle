@@ -6,6 +6,15 @@ import { type PaneQuestion, readPaneQuestion } from './pane-readers';
 import { type ClaudePermission, readClaudePermission } from './pane-readers/claude-permission';
 import { type ClaudeTrust, readClaudeTrust } from './pane-readers/claude-trust';
 import { type CodexApproval, readCodexApproval } from './pane-readers/codex';
+import {
+  type AntigravityDialog,
+  isMultiSelect,
+  isWriteIn,
+  readAntigravityDialog,
+  rowKeys,
+  sendKeys,
+  walk,
+} from './pane-readers/antigravity';
 import { readSakanaTrust, SAKANA_TRUST_ANSWERS, type SakanaTrust } from './pane-readers/sakana';
 
 /**
@@ -25,7 +34,9 @@ import { readSakanaTrust, SAKANA_TRUST_ANSWERS, type SakanaTrust } from './pane-
  * and so is its folder trust prompt (`pane-readers/claude-trust.ts`), which
  * asks the same thing of a whole folder. Hermes's clarify panel is read off its CLI screen (`pane-readers/hermes.ts`):
  * it reaches no transcript either, and it is the one agent here that wraps by
- * column, so the reader re-joins a word the box broke. Every other agent's
+ * column, so the reader re-joins a word the box broke. Antigravity CLI's questions,
+ * approvals and folder trust prompt are one block with a heading and a key line
+ * (`pane-readers/antigravity.ts`). Every other agent's
  * prompts are left out: there the screen is read by its shape, and a guess
  * handed to another program is relayed to a person as fact.
  */
@@ -75,6 +86,8 @@ interface AnswerKeys {
   send?: string;
   /** The keys that open a text field in a row (`Tab to amend`); the text and an Enter follow. */
   amend?: { index: number; keys: string };
+  /** What closes a text field left open on the pane, ahead of everything else. */
+  leave?: string;
 }
 
 export type PaneQuestionRead =
@@ -254,6 +267,55 @@ function fromSakanaTrust(t: SakanaTrust): PaneQuestionRead {
   };
 }
 
+function fromAntigravity(d: AntigravityDialog): PaneQuestionRead {
+  // Someone is at the terminal, writing why they decline: that field takes every
+  // key, and Esc in it stops the whole turn.
+  if (d.typing && d.kind !== 'question') return { status: 'none' };
+  const permission = d.kind !== 'question';
+  const multiSelect = isMultiSelect(d);
+  // Below the plain refusal there can be ones that refuse from now on. The
+  // prompt for reading a file takes no words.
+  const deny =
+    d.kind === 'permission' && d.title !== 'File access' ? d.rows.findIndex((r) => /^No\b/.test(r.label)) : -1;
+  const writeIn = d.rows.findIndex((_, i) => isWriteIn(d, i));
+  const detail = d.detail.slice(0, MAX_PERMISSION_DETAIL_LINES).join('\n');
+  return {
+    status: 'question',
+    question: {
+      questionId: questionIdOf(
+        'antigravity',
+        d.question,
+        multiSelect,
+        d.rows.map((r) => r.label),
+        `${d.title ?? ''}\n${d.place ?? ''}\n${detail}`,
+      ),
+      agent: 'antigravity',
+      source: 'screen',
+      ...(permission ? { kind: 'permission' as const } : {}),
+      ...(d.title ? { title: d.title } : {}),
+      ...(detail ? { detail } : {}),
+      question: d.question,
+      multiSelect,
+      options: d.rows.map((r, index) => ({
+        index,
+        label: r.label,
+        ...(r.checked === undefined ? {} : { checked: r.checked }),
+        ...(index === writeIn ? { freeText: true } : {}),
+        ...(index === deny ? { freeText: true, textOptional: true } : {}),
+      })),
+    },
+    keys: {
+      keys: rowKeys(d),
+      // Its key opens a field, whose words are sent along with the ticks.
+      fieldRows: multiSelect && writeIn >= 0 ? [writeIn] : [],
+      actionRows: [],
+      ...(multiSelect ? { send: sendKeys(d) } : {}),
+      ...(deny >= 0 ? { amend: { index: deny, keys: `${walk(d.cursor, deny)}\t` } } : {}),
+      ...(d.typing ? { leave: '\x1b' } : {}),
+    },
+  };
+}
+
 export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQuestionRead> {
   const blocked = pane.agentStatus === 'blocked';
   if (pane.agent === 'claude') {
@@ -288,6 +350,11 @@ export async function readStructuredQuestion(pane: PaneSnapshot): Promise<PaneQu
     if (trust) return fromSakanaTrust(trust);
     return blocked ? { status: 'none' } : { status: 'not-blocked' };
   }
+  if (pane.agent === 'antigravity') {
+    const dialog = pane.text ? readAntigravityDialog(pane.text.split('\n')) : undefined;
+    if (dialog) return fromAntigravity(dialog);
+    return blocked ? { status: 'none' } : { status: 'not-blocked' };
+  }
   return { status: 'unsupported', ...(pane.agent ? { agent: pane.agent } : {}) };
 }
 
@@ -306,7 +373,8 @@ export interface AnswerRequest {
 /**
  * One thing done to the pane. `keys` is split into single keystrokes when sent;
  * `type` is written as one piece; `prompt` is a bracketed paste and an Enter,
- * which is how a free-text row that opened the input box is finished.
+ * which is how a free-text row that opened the input box is finished; `settle`
+ * lets the pane redraw.
  * `send` is the Submit walk, measured again after everything before it, because
  * walking to a field moves the pane's cursor and the walk measured before that
  * starts from the wrong row.
@@ -315,11 +383,19 @@ export type AnswerStep =
   | { kind: 'keys'; data: string }
   | { kind: 'type'; data: string }
   | { kind: 'prompt'; data: string }
+  | { kind: 'settle' }
   | { kind: 'send' };
 
 export type AnswerPlan = { ok: true; steps: AnswerStep[] } | { ok: false; status: 400 | 409; error: string };
 
 export function planAnswer(read: PaneQuestionRead, req: AnswerRequest): AnswerPlan {
+  const plan = planChoices(read, req);
+  if (!plan.ok || read.status !== 'question' || !read.keys.leave) return plan;
+  // A pause after it: an Esc with a key right behind it reads as Alt and the key.
+  return { ok: true, steps: [{ kind: 'keys', data: read.keys.leave }, { kind: 'settle' }, ...plan.steps] };
+}
+
+function planChoices(read: PaneQuestionRead, req: AnswerRequest): AnswerPlan {
   if (read.status !== 'question') {
     return { ok: false, status: 409, error: `no question to answer (${read.status})` };
   }
@@ -445,6 +521,8 @@ export async function executeAnswer(
     } else if (step.kind === 'type') {
       await io.write(step.data);
       await io.sleep(KEYSTROKE_GAP_MS);
+    } else if (step.kind === 'settle') {
+      await io.sleep(SETTLE_MS);
     } else if (step.kind === 'prompt') {
       await io.sleep(SETTLE_MS);
       await io.write(`\x1b[200~${step.data}\x1b[201~`);

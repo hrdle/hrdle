@@ -46,6 +46,7 @@ import { HtmlCard } from "./chat/HtmlCard";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { useAuthBlobUrl } from "../hooks/useAuthBlobUrl";
 import { authFetch } from "../services/api";
+import { antigravityFilePath, antigravityUrlTransform } from "../utils/antigravity-file-links";
 import {
 	codexUrlTransform,
 	rawFileUrl,
@@ -390,7 +391,7 @@ const markdownComponents = {
 };
 
 /**
- * A file Codex linked as `sandbox:/path`: an image opens in the lightbox,
+ * A file the agent linked (`sandbox:/path`, `file:///path`): an image opens in the lightbox,
  * anything else (or an image the server will not hand over) in the file
  * viewer, which says why when it cannot read it either.
  */
@@ -473,35 +474,55 @@ function SandboxThumbnail({
 	);
 }
 
-function CodexLink({ href, children }: { href?: string; children?: React.ReactNode }) {
-	const owner = useContext(ConversationPeerContext);
-	const path = codexFilePath(href, useContext(ConversationCwdContext));
-	if (!path) return <ChatLink href={href}>{children}</ChatLink>;
-	const peerId = remotePeerId(owner?.peerId);
-	if (isImageFile(path)) {
-		return <SandboxThumbnail path={path} peerId={peerId}>{children}</SandboxThumbnail>;
-	}
-	return <SandboxFileLink path={path} peerId={peerId}>{children}</SandboxFileLink>;
-}
+type FilePathOf = (
+	url: string | undefined | null,
+	cwd: string | undefined | null,
+) => string | null;
 
 const ChatImage = markdownComponents.img;
 
-/** An image Codex embedded from a file on its machine: the same thumbnail as a linked one. */
-function CodexImage({ src, alt }: { src?: string; alt?: string }) {
-	const owner = useContext(ConversationPeerContext);
-	const path = codexFilePath(src, useContext(ConversationCwdContext));
-	if (!path) return <ChatImage src={src} alt={alt} />;
-	return (
-		<SandboxThumbnail path={path} peerId={remotePeerId(owner?.peerId)}>
-			{alt || path}
-		</SandboxThumbnail>
-	);
+/** Links and images that name a file on the agent's machine, as `pathOf` reads that agent's URLs. */
+function fileLinkComponents(pathOf: FilePathOf) {
+	function FileLink({ href, children }: { href?: string; children?: React.ReactNode }) {
+		const owner = useContext(ConversationPeerContext);
+		const path = pathOf(href, useContext(ConversationCwdContext));
+		if (!path) return <ChatLink href={href}>{children}</ChatLink>;
+		const peerId = remotePeerId(owner?.peerId);
+		if (isImageFile(path)) {
+			return <SandboxThumbnail path={path} peerId={peerId}>{children}</SandboxThumbnail>;
+		}
+		return <SandboxFileLink path={path} peerId={peerId}>{children}</SandboxFileLink>;
+	}
+
+	/** An embedded image: the same thumbnail as a linked one. */
+	function FileImage({ src, alt }: { src?: string; alt?: string }) {
+		const owner = useContext(ConversationPeerContext);
+		const path = pathOf(src, useContext(ConversationCwdContext));
+		if (!path) return <ChatImage src={src} alt={alt} />;
+		return (
+			<SandboxThumbnail path={path} peerId={remotePeerId(owner?.peerId)}>
+				{alt || path}
+			</SandboxThumbnail>
+		);
+	}
+
+	return { ...markdownComponents, a: FileLink, img: FileImage };
 }
 
-const codexMarkdownComponents = {
-	...markdownComponents,
-	a: CodexLink,
-	img: CodexImage,
+interface MarkdownDialect {
+	components: Components;
+	urlTransform?: (url: string) => string;
+}
+
+const PLAIN_MARKDOWN: MarkdownDialect = { components: markdownComponents };
+
+/** The agents that link files in a way of their own. */
+const MARKDOWN_OF: Partial<Record<string, MarkdownDialect>> = {
+	codex: { components: fileLinkComponents(codexFilePath), urlTransform: codexUrlTransform },
+	antigravity: {
+		components: fileLinkComponents(antigravityFilePath),
+		urlTransform: antigravityUrlTransform,
+	},
 };
 
 const MathMarkdown = lazy(() => import("./MathMarkdown"));
@@ -511,9 +532,8 @@ export function Markdown({ content }: { content: string }) {
 		() => prepareMath(processImageReferences(content)),
 		[content],
 	);
-	const codex = useContext(ConversationAgentContext) === "codex";
-	const components: Components = codex ? codexMarkdownComponents : markdownComponents;
-	const urlTransform = codex ? codexUrlTransform : undefined;
+	const { components, urlTransform } =
+		MARKDOWN_OF[useContext(ConversationAgentContext) ?? ""] ?? PLAIN_MARKDOWN;
 
 	// Also the fallback: until the chunk is here the message reads as the agent
 	// typed it, which beats a blank where a paragraph was.

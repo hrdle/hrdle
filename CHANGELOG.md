@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- Antigravity CLI (`agy`), Google's successor to Gemini CLI, can be used as an
+  agent. Start it from the new-session dialog, read and write to it in the
+  chat, attach images, and find its past conversations in the history to resume
+  them. The session list shows its state, latest answer, model and context use,
+  and a turn that finishes, fails or waits on you is notified.
+- In an Antigravity CLI chat: the `/` palette with its commands and skills, the
+  mode (manual, accept edits, plan, auto), the progress line, and the screens
+  `/model`, `/config`, `/context` and others open. Its approvals, its questions
+  and the folder trust question are answered from the chat.
+- The dashboard has an Antigravity CLI tab with its token use over 24 hours and
+  seven days.
+
+### Changed
+- The Rex integration has a new rule that brings Antigravity CLI conversations
+  back after the Rex server restarts, and Antigravity CLI gets a plugin that
+  tells which conversation it is in. The dashboard shows the integration as
+  missing until its install button is pressed once (or `hrdle setup` is run).
+
 ## [0.4.15] - 2026-12-15
 
 ### Added

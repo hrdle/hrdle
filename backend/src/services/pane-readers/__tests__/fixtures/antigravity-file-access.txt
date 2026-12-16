@@ -1,0 +1,70 @@
+────────────────────────────────────────────────────────────
+> hello please
+▸ Thought Process
+
+  Hello from the lab.
+
+────────────────────────────────────────────────────────────
+> WRITE please
+
+● Edited 1 file (note.txt) (ctrl+o to expand)
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> EDIT please
+
+● Edited 1 file (note.txt) (ctrl+o to expand)
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> OUTSIDE please
+● Edited 1 file (outside.txt) (ctrl+o to expand)
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+────────────────────────────────────────────────────────────
+> SUBAGENT please
+
+● Spawned 1 subagent (ctrl+o to expand)
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+▸ Thought Process
+
+  Hello from the lab.
+
+> /usage
+  ⎿  Not available with a Gemini API key; see https://aistudio.google.com/usage
+     for the key's usage.
+
+> /config
+  ⎿  Exited /config command
+
+────────────────────────────────────────────────────────────
+> PARALLEL please
+
+○ Explored 2 files (note.txt, missing.txt)
+○ Exploring 1 file (README.md) (ctrl+o to expand)
+
+File access
+────────────────────────────────────────────────────────────────────────────────
+
+Read: /home/me/work/clients/example/2026/applications/appx/proj/note.txt
+
+Allow access to this file?
+> 1. Yes, allow access
+  2. No, deny access
+
+  ↑/↓ Navigate

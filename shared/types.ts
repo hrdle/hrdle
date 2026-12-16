@@ -135,6 +135,16 @@ export const AGENT_PROVIDERS = {
     processPatterns: [/(?:^|\/)sakana(?:\s|$)/],
     supportsConversationMetadata: false,
   },
+  antigravity: {
+    id: 'antigravity',
+    command: 'agy',
+    resumeCommand: 'agy --conversation',
+    labelKey: 'session.agentProvider.antigravity',
+    install: { command: 'curl -fsSL https://antigravity.google/cli/install.sh | bash', url: 'https://antigravity.google/docs/cli' },
+    displayName: 'Antigravity CLI',
+    processPatterns: [/(?:^|\/)agy(?:\s|$)/],
+    supportsConversationMetadata: false,
+  },
 } as const;
 
 export type AgentProvider = keyof typeof AGENT_PROVIDERS;
@@ -979,6 +989,7 @@ export interface DashboardResponse {
   piUsage?: AgentUsageSummary | null; // From the usage on pi's assistant messages
   hermesUsage?: AgentUsageSummary | null; // From Hermes's session_model_usage table
   sakanaUsage?: AgentUsageSummary | null; // From the token_usage records in Sakana Code's transcripts
+  antigravityUsage?: AgentUsageSummary | null; // From the model responses in Antigravity CLI's transcripts
   // Groq speech-to-text spend by the glasses. Null until this server has made
   // a transcription; there is no history to read back from Groq.
   sttUsage?: SttUsageSummary | null;

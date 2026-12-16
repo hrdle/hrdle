@@ -12,9 +12,12 @@
  * has `choices` - and reading it here would drop every choice it offered.
  */
 
-/** Whether a tool call is Hermes's `clarify`, whose input this module reads. */
+/**
+ * Whether a tool call's input is the one this module reads: Hermes's `clarify`,
+ * and Antigravity CLI's `ask_question`, which the server rewrites into its shape.
+ */
 export function isClarifyCall(name: string | undefined): boolean {
-  return name === 'clarify';
+  return name === 'clarify' || name === 'ask_question';
 }
 
 

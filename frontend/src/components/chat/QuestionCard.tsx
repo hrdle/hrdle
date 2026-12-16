@@ -51,8 +51,12 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite }: Quest
 								? "conversation.permissionWaitingCodex"
 								: question.agent === "sakana"
 									? "conversation.permissionWaitingSakana"
-									: "conversation.permissionWaiting"
-							: "conversation.questionWaiting",
+									: question.agent === "antigravity"
+										? "conversation.permissionWaitingAntigravity"
+										: "conversation.permissionWaiting"
+							: question.agent === "antigravity"
+								? "conversation.questionWaitingAntigravity"
+								: "conversation.questionWaiting",
 					)}
 				</span>
 			</div>

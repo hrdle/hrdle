@@ -2,8 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { isClarifyCall, parseClarifyInput, parseClarifyResult } from './clarify';
 
 describe('the tool name gate', () => {
-  test("only Hermes's clarify is read as one", () => {
+  test("only Hermes's clarify and Antigravity CLI's ask_question are read as one", () => {
     expect(isClarifyCall('clarify')).toBe(true);
+    expect(isClarifyCall('ask_question')).toBe(true);
     // Claude Code's AskUserQuestion carries `questions` too, but with `options`
     // rather than `choices` - read here it would lose every choice.
     expect(isClarifyCall('AskUserQuestion')).toBe(false);
