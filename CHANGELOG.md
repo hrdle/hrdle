@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.20] - 2026-12-16
+
+### Changed
+- While the chat's microphone records, your voice is drawn as light across the
+  whole input box: a white beam with fine rainbow strands crossing over it,
+  instead of a row of grey bars. It settles to a still line when you stop
+  talking, and does not travel when the device asks for reduced motion.
+
 ## [0.4.19] - 2026-12-16
 
 ### Fixed
