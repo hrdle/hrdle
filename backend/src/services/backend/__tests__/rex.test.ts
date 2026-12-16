@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RexClient, RexEvent } from '../../rex/rex-client';
-import { agentSessionIdOf, agentStatusOf, currentStatus, RexBackend, type SessionView, windowBlocks } from '../rex';
+import { agentSessionIdOf, agentStatusOf, currentStatus, panePath, RexBackend, type SessionView, windowBlocks } from '../rex';
 import { BackendError } from '../types';
 
 /**
@@ -153,6 +153,69 @@ describe('agentSessionIdOf', () => {
 
   test("a resume record for a different program is not this agent's", () => {
     expect(agentSessionIdOf('grok', undefined, [{ program: 'codex', command: ['codex', 'resume', 'x'] }])).toBeUndefined();
+  });
+});
+
+describe('panePath', () => {
+  const codex = { name: 'codex', pid: 7 };
+
+  test('the foreground process comes first', () => {
+    expect(panePath({ foreground: { ...codex, cwd: '/live' } }, [{ owner: { pid: 7 }, cwd: '/recorded' }])).toBe('/live');
+  });
+
+  test('a process with no readable directory is placed by its own resume record, before its shell', () => {
+    const proc = { foreground: codex, child: { name: 'zsh', pid: 1, cwd: '/shell' } };
+    expect(panePath(proc, [{ owner: { pid: 7 }, cwd: '/recorded', chosen: true }])).toBe('/recorded');
+  });
+
+  test("another process's record says nothing about this one", () => {
+    const proc = { foreground: codex, child: { name: 'zsh', pid: 1, cwd: '/shell' } };
+    expect(panePath(proc, [{ owner: { pid: 6 }, cwd: '/before', chosen: true }])).toBe('/shell');
+    expect(panePath({ foreground: codex }, [{ owner: { pid: 6 }, cwd: '/before', chosen: true }])).toBe('');
+  });
+
+  test('nothing known is empty', () => {
+    expect(panePath(null, [])).toBe('');
+  });
+});
+
+describe('RexBackend with a pane whose directory cannot be read', () => {
+  const codexBlock = (resume: unknown[] = []): FakeBlock => ({
+    process: { child: { name: 'codex', pid: 7 }, foreground: { name: 'codex', pid: 7 } },
+    status: [{ state: 'idle', app: 'codex', updated_at: '2026-12-06T00:00:01Z', owner: { pid: 7 } }],
+    resume,
+  });
+  const record = { program: 'codex', cwd: '/home/me/other', command: ['codex', 'resume', 'x'], chosen: true, owner: { pid: 7 } };
+  const id = 'session:1';
+
+  test('a focused Codex gives the session the directory its resume record names', async () => {
+    const rex = fakeRex([{ session_id: id, label: 'app', view: oneWindow(['block:a', 'block:b'], 'block:b') }], {
+      'block:a': claudeBlock('idle'),
+      'block:b': codexBlock([record]),
+    });
+    const backend = new RexBackend(rex.client);
+    const [s] = await backend.listSessions();
+    expect(s.currentPath).toBe('/home/me/other');
+    expect(s.blocks?.map((b) => b.path)).toEqual(['/home/me/app', '/home/me/other']);
+    expect(await backend.paneDetails(backend.paneRefIn(id, 'block:b'))).toEqual({ cwd: '/home/me/other' });
+  });
+
+  test('without a record it takes the directory of the pane beside it', async () => {
+    const rex = fakeRex([{ session_id: id, label: 'app', view: oneWindow(['block:a', 'block:b'], 'block:b') }], {
+      'block:a': claudeBlock('idle'),
+      'block:b': codexBlock(),
+    });
+    const [s] = await new RexBackend(rex.client).listSessions();
+    expect(s.currentPath).toBe('/home/me/app');
+    expect(s.blocks?.map((b) => b.path)).toEqual(['/home/me/app', '/home/me/app']);
+  });
+
+  test('alone and without a record, the session has no directory rather than an empty one', async () => {
+    const rex = fakeRex([{ session_id: id, label: 'app', view: oneWindow(['block:b']) }], { 'block:b': codexBlock() });
+    const backend = new RexBackend(rex.client);
+    const [s] = await backend.listSessions();
+    expect(s.currentPath).toBeUndefined();
+    expect(await backend.paneDetails(backend.paneRefIn(id, 'block:b'))).toEqual({ cwd: undefined });
   });
 });
 
