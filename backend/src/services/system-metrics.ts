@@ -2,7 +2,27 @@ import { cpus, freemem, totalmem, loadavg } from 'node:os';
 import { readFileSync } from 'node:fs';
 import type { SystemMetrics, SystemMetricsSnapshot } from '../../../shared/types';
 
+/** `sysctl -n vm.swapusage` on macOS: `total = 5120.00M  used = 3457.44M  free = ...`. */
+export function parseDarwinSwapUsage(out: string): { usedMB: number; totalMB: number } | null {
+  const toMB = (v: string, unit: string) => {
+    const n = Number(v);
+    return unit === 'G' ? n * 1024 : unit === 'K' ? n / 1024 : n;
+  };
+  const total = /total\s*=\s*([\d.]+)([KMG])/.exec(out);
+  const used = /used\s*=\s*([\d.]+)([KMG])/.exec(out);
+  if (!total || !used) return null;
+  return { usedMB: Math.round(toMB(used[1], used[2])), totalMB: Math.round(toMB(total[1], total[2])) };
+}
+
 function getSwapInfo(): { usedMB: number; totalMB: number } {
+  if (process.platform === 'darwin') {
+    try {
+      const result = Bun.spawnSync(['sysctl', '-n', 'vm.swapusage'], { stdout: 'pipe', stderr: 'ignore' });
+      const swap = parseDarwinSwapUsage(result.stdout.toString());
+      if (swap) return swap;
+    } catch { /* sysctl unavailable */ }
+    return { usedMB: 0, totalMB: 0 };
+  }
   try {
     const meminfo = readFileSync('/proc/meminfo', 'utf-8');
     const swapTotal = meminfo.match(/SwapTotal:\s+(\d+)/)?.[1];
@@ -12,8 +32,66 @@ function getSwapInfo(): { usedMB: number; totalMB: number } {
       const usedMB = totalMB - Math.round(Number(swapFree) / 1024);
       return { usedMB, totalMB };
     }
-  } catch { /* /proc/meminfo not available (non-Linux) */ }
+  } catch { /* /proc/meminfo not available */ }
   return { usedMB: 0, totalMB: 0 };
+}
+
+export interface DiskUsage {
+  total: number;
+  used: number;
+  available: number;
+  mountpoint: string;
+}
+
+/** GNU `df -B1 --output=size,used,avail,target`: bytes already. */
+export function parseGnuDf(out: string): DiskUsage | null {
+  const lines = out.trim().split('\n');
+  if (lines.length < 2) return null;
+  const parts = lines[1].trim().split(/\s+/);
+  if (parts.length < 4) return null;
+  return {
+    total: parseInt(parts[0], 10),
+    used: parseInt(parts[1], 10),
+    available: parseInt(parts[2], 10),
+    mountpoint: parts.slice(3).join(' '),
+  };
+}
+
+/**
+ * BSD `df -k <path>` (macOS): Filesystem 1024-blocks Used Available Capacity
+ * iused ifree %iused Mounted-on. The GNU flags are not accepted there.
+ */
+export function parseBsdDf(out: string): DiskUsage | null {
+  const lines = out.trim().split('\n');
+  if (lines.length < 2) return null;
+  const parts = lines[1].trim().split(/\s+/);
+  if (parts.length < 9) return null;
+  const kb = (v: string) => parseInt(v, 10) * 1024;
+  return {
+    total: kb(parts[1]),
+    used: kb(parts[2]),
+    available: kb(parts[3]),
+    mountpoint: parts.slice(8).join(' '),
+  };
+}
+
+/**
+ * On macOS `/` is the sealed, read-only system volume (a few GB); what fills
+ * up is the Data volume beside it in the same APFS container.
+ */
+const DARWIN_DATA_VOLUME = '/System/Volumes/Data';
+
+export function getDiskUsage(): DiskUsage | null {
+  try {
+    if (process.platform === 'darwin') {
+      const result = Bun.spawnSync(['df', '-k', DARWIN_DATA_VOLUME], { stdout: 'pipe', stderr: 'ignore' });
+      return parseBsdDf(result.stdout.toString());
+    }
+    const result = Bun.spawnSync(['df', '-B1', '--output=size,used,avail,target', '/'], { stdout: 'pipe', stderr: 'ignore' });
+    return parseGnuDf(result.stdout.toString());
+  } catch {
+    return null;
+  }
 }
 
 const MAX_HISTORY = 60;
