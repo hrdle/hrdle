@@ -54,6 +54,30 @@ describe('Antigravity CLI panels', () => {
     expect(parseAntigravityPanel(screen('', context.join('\n')))?.lines).toEqual(context.slice(0, 2));
   });
 
+  // Off a phone, 48 columns wide.
+  const footer = `${' '.repeat(17)}auto · Gemini 4 Hydrogen · high`;
+
+  test('that scroll are read where a narrow pane breaks the keys before esc', () => {
+    const usage = [
+      '└ Models & Quota',
+      '',
+      'GEMINI MODELS',
+      '  Weekly Limit Remaining',
+      '',
+      '  ↑/↓ Scroll · pgup/pgdown Page',
+      '  ctrl+end Bottom · ctrl+home Top · esc Close',
+    ];
+    expect(parseAntigravityPanel(screen('', [...usage, footer].join('\n')))?.lines).toEqual(usage);
+    expect(parseAntigravityPanel(screen('', [...usage.slice(0, -1), footer].join('\n')))).toBeNull();
+  });
+
+  test('to choose in are read whether the pane breaks esc off the keys or cuts it', () => {
+    const model = ['Switch Model', '', '> Gemini 4 Hydrogen', '', 'Keyboard: ↑/↓ Navigate  ←/→ Effort  enter Select', '  esc Go Back'];
+    expect(parseAntigravityPanel(screen('', [...model, '', footer].join('\n')))?.lines).toEqual(model);
+    const config = ['Settings', '', '> Agent Mode                   auto', '', 'Keyboard: ↑/↓ Navigate  ←/→ Change  enter Select'];
+    expect(parseAntigravityPanel(screen('', [...config, '', footer].join('\n')))?.lines).toEqual(config);
+  });
+
   test('the footer alone is no panel', () => {
     expect(parseAntigravityPanel(screen('', '? for shortcuts                       Gemini 3.1 Pro · low'))).toBeNull();
   });

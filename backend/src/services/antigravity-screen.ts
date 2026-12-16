@@ -20,7 +20,8 @@ import type { ClaudeProgress } from './claude-progress';
  */
 const PROGRESS = /^([⠀-⣿])\s+(\S.*?\.\.\.)(?:\s+(\S.*))?$/;
 const FOOTER = /^(?:\? for shortcuts|esc to cancel)(?: {2,}(\S.*))?$/;
-const PANEL_KEYS = /^(?:Keyboard: |\s+\S.* Scroll · .*\besc\b)/;
+const PANEL_KEYS = /^(?:Keyboard: |(\s+)\S.* Scroll(?: ·|$))/;
+
 
 function screenLines(screen: string): string[] {
   return screen.split('\n').map((l) => l.trimEnd());
@@ -74,10 +75,15 @@ export function parseAntigravityPanel(screen: string): ClaudePanel | null {
   const below = lines.slice(box.bottom + 1);
   const keys = below.findIndex((l) => PANEL_KEYS.test(l));
   if (keys < 0) return null;
-  // The keys may go on in a second row, from its first column. The footer is
-  // set to the right, or starts with words of its own.
-  const after = below.findIndex((l, i) => i > keys && (!l || l.startsWith(' ') || FOOTER.test(l)));
+  // On a narrow pane the keys go on in further rows. `Keyboard:` ends at a blank
+  // one; the keys of a panel that scrolls have the footer right below, set in
+  // further than they are. Only the latter always name esc: `/config` drops what
+  // does not fit.
+  const indent = PANEL_KEYS.exec(below[keys]!)![1];
+  const after = below.findIndex((l, i) => i > keys
+    && (!l || FOOTER.test(l) || (indent !== undefined && l.length - l.trimStart().length !== indent.length)));
   const body = below.slice(0, after < 0 ? undefined : after);
+  if (indent !== undefined && !/\besc\b/.test(body.slice(keys).join(' '))) return null;
   while (body[0] === '') body.shift();
   return { lines: body };
 }
