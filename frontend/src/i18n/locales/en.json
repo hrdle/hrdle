@@ -139,6 +139,10 @@
       "idle": "Idle"
     },
     "closeThisBlock": "Close this block",
+    "closeWindowConfirm": "Close the whole window? Every block in it ends.",
+    "closeWindowBlocks_one": "Close {{count}} block",
+    "closeWindowBlocks_other": "Close {{count}} blocks",
+    "closeWindowFailed": "Could not close the window. Try again.",
     "closeWholeWindow_one": "Close the whole window ({{count}} block)",
     "closeWholeWindow_other": "Close the whole window ({{count}} blocks)"
   },

@@ -216,6 +216,37 @@ test.describe('session cards', () => {
     await expect(listed(page)).toBeVisible();
   });
 
+  test('closing a window with several panes names them and asks first', async ({ page }) => {
+    await openList(page);
+    const closed: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE') closed.push(decodeURIComponent(r.url()));
+    });
+    await toggle(page, '年賀メガデモの仕上げ').click();
+    const menu = page.getByRole('dialog');
+    await body(page, /^シェル/).click({ button: 'right' });
+    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' }).click();
+    await expect(menu.getByRole('listitem')).toHaveText([/Claude.*作業中/, /Codex.*入力待ち/, /シェル/]);
+    await menu.getByRole('button', { name: 'キャンセル' }).click();
+    await expect(menu).toHaveCount(0);
+    expect(closed).toEqual([]);
+
+    await body(page, /^シェル/).click({ button: 'right' });
+    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' }).click();
+    await menu.getByRole('button', { name: '3画面を閉じる' }).click();
+    await expect(menu).toHaveCount(0);
+    expect(closed).toEqual([expect.stringContaining(`/windows/${win(1)}`)]);
+  });
+
+  test('a window with one pane closes without asking again', async ({ page }) => {
+    await openList(page);
+    await toggle(page, '年賀メガデモの仕上げ').click();
+    const closed = page.waitForRequest((r) => r.method() === 'DELETE');
+    await body(page, /^Codex.*codex-crane/).click({ button: 'right' });
+    await page.getByRole('button', { name: 'ウィンドウごと閉じる（1画面）' }).click();
+    expect(decodeURIComponent((await closed).url())).toContain(`/windows/${win(2)}`);
+  });
+
   test('the only pane of a session cannot be closed from its row', async ({ page }) => {
     await openList(page);
     await toggle(page, 'glass-news').click();

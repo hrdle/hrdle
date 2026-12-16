@@ -138,6 +138,9 @@
       "idle": "待機中"
     },
     "closeThisBlock": "この画面を閉じる",
+    "closeWindowConfirm": "ウィンドウごと閉じますか？ 次の画面がすべて終わります。",
+    "closeWindowBlocks_other": "{{count}}画面を閉じる",
+    "closeWindowFailed": "ウィンドウを閉じられませんでした。もう一度お試しください。",
     "closeWholeWindow_other": "ウィンドウごと閉じる（{{count}}画面）"
   },
   "history": {

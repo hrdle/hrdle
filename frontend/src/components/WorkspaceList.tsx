@@ -13,6 +13,7 @@ import {
 	Settings,
 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { type AgentProvider, type BlockInfo, DEFAULT_AGENT_PROVIDER, type ExtendedSessionResponse, LOCAL_PEER_ID, PLAIN_SHELL, type SessionLaunch, type SessionTheme, threadAgentOf } from "../../../shared/types";
 import { usePeers, useServerReachable } from "../hooks/usePeers";
@@ -29,19 +30,29 @@ import {
 	SortableSessionItem,
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
+import { paneName } from "./workspace-list/PaneRows";
 import { PaneMenuDialog } from "./workspace-list/PaneMenuDialog";
 import { DeleteSessionDialog, SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
 import { fullPaneId } from "../utils/pane-ids";
-import { saysInCard, windowName } from "../utils/session-card";
+import { isPrimaryPane, paneStateKey, saysInCard, windowName } from "../utils/session-card";
 import { refusesPlainShell } from "../utils/plain-shell";
 
-function windowOf(session: ExtendedSessionResponse, pane: BlockInfo) {
+function windowOf(session: ExtendedSessionResponse, pane: BlockInfo, t: TFunction) {
 	if (!pane.windowId) return undefined;
-	const inIt = (session.blocks ?? []).filter((p) => p.windowId === pane.windowId);
+	const panes = session.blocks ?? [];
 	return {
 		id: pane.windowId,
 		name: windowName(session.windows, pane.windowId),
-		blockCount: inIt.length,
+		panes: panes
+			.filter((p) => p.windowId === pane.windowId)
+			.map((p) => ({
+				id: p.blockId,
+				name: paneName(p, t),
+				state:
+					p.agent || p.program
+						? t(paneStateKey(session, p, isPrimaryPane(session, p, panes)))
+						: undefined,
+			})),
 		only: (session.windows?.length ?? 0) < 2,
 	};
 }
@@ -430,7 +441,7 @@ export function WorkspaceList({
 		session: menuSession,
 		blockId: menuPane.blockId,
 		name: paneMenuFor.name,
-		window: windowOf(menuSession, menuPane),
+		window: windowOf(menuSession, menuPane, t),
 	};
 	// Deleting one that is running again would close it.
 	const lostToDelete = sessions.find(
@@ -859,8 +870,9 @@ export function WorkspaceList({
 					onClosePane={handleClosePane}
 					onCloseWindow={async () => {
 						if (!paneMenu.window) return;
-						await handleTabAction(paneMenu.session, "close", paneMenu.window.id);
-						closePaneMenu();
+						const closed = await handleTabAction(paneMenu.session, "close", paneMenu.window.id);
+						if (closed) closePaneMenu();
+						else setClosePaneError(t("session.closeWindowFailed"));
 					}}
 					onCancel={closePaneMenu}
 				/>
