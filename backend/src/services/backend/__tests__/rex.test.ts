@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RexClient, RexEvent } from '../../rex/rex-client';
-import { agentSessionIdOf, agentStatusOf, currentStatus, panePath, RexBackend, type SessionView, windowBlocks } from '../rex';
+import { agentSessionIdOf, agentStatusOf, askingOf, currentStatus, panePath, RexBackend, type SessionView, windowAreas, windowBlocks } from '../rex';
 import { BackendError } from '../types';
 
 /**
@@ -113,6 +113,59 @@ describe('windowBlocks', () => {
         layers: [{ layout: { block_id: 'a' } }, { kind: 'floating', blocks: [{ block_id: 'f' }] }],
       }),
     ).toEqual(['a', 'f']);
+  });
+});
+
+describe('windowAreas', () => {
+  test('a split tree becomes each block\'s place in the window', () => {
+    const areas = windowAreas({
+      window_id: 'w',
+      layers: [
+        {
+          kind: 'tiled',
+          layout: {
+            split: {
+              direction: 'horizontal',
+              ratio: 0.6,
+              before: { block_id: 'a' },
+              after: { split: { direction: 'vertical', before: { block_id: 'b' }, after: { block_id: 'c' } } },
+            },
+          },
+        },
+      ],
+    });
+    expect(Object.fromEntries(areas)).toEqual({
+      a: { x: 0, y: 0, w: 0.6, h: 1 },
+      b: { x: 0.6, y: 0, w: 0.4, h: 0.5 },
+      c: { x: 0.6, y: 0.5, w: 0.4, h: 0.5 },
+    });
+  });
+
+  test('a window with one tiled block is not split, whatever floats over it', () => {
+    expect(
+      windowAreas({
+        window_id: 'w',
+        layers: [
+          { kind: 'tiled', layout: { block_id: 'a' } },
+          { kind: 'floating', layout: { block_id: 'f' }, blocks: [{ block_id: 'f' }] },
+        ],
+      }).size,
+    ).toBe(0);
+  });
+});
+
+describe('askingOf', () => {
+  test('only a blocked report says what is asked', () => {
+    expect(askingOf('codex', { state: 'blocked', msg: 'Run **this**?' })).toBe('Run this?');
+    expect(askingOf('codex', { state: 'done', msg: 'Finished' })).toBeUndefined();
+    expect(askingOf('codex', { state: 'blocked' })).toBeUndefined();
+    expect(askingOf(undefined, { state: 'blocked', msg: 'Continue?' })).toBeUndefined();
+  });
+
+  test('what Claude Code opens its line with is left to the state, for Claude alone', () => {
+    expect(askingOf('claude', { state: 'blocked', msg: 'answer: Which color? (red · blue)' })).toBe('Which color? (red · blue)');
+    expect(askingOf('claude', { state: 'blocked', msg: 'approve Bash: touch a.txt' })).toBe('Bash: touch a.txt');
+    expect(askingOf('codex', { state: 'blocked', msg: 'approve Bash: touch a.txt' })).toBe('approve Bash: touch a.txt');
   });
 });
 

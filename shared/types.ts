@@ -327,6 +327,12 @@ export interface BlockInfo {
    *  this against the session's `activeWindowId`. */
   windowId?: string;
   /**
+   * Where this pane sits in its window, as fractions of the window. Present
+   * only when the window is split, so its presence says that another pane is on
+   * screen beside this one.
+   */
+  area?: BlockArea;
+  /**
    * Name the user gave this pane with `herdr pane rename`.
    *
    * Absent until they set one, so anything showing it needs a fallback — the
@@ -384,6 +390,22 @@ export interface BlockInfo {
    *  `metrics` — the header recap is hidden and each Claude pane shows its own. */
   recap?: string;
   recapAt?: string;
+  /**
+   * The last thing Claude said here, as plain text. `recap` is written only
+   * once the person has been away; another agent's `recap` is already its last
+   * message, so this is absent for it.
+   */
+  reply?: { text: string; at?: string };
+  /** What a blocked agent says it is waiting for, in its own one line. */
+  asking?: string;
+}
+
+/** A rectangle inside a window; each value is 0 to 1. */
+export interface BlockArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export interface SessionMetrics {

@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { claudeProjectDirName } from '../utils/claude-project-path';
 import { locateSessionFile } from '../utils/locate-session-file';
 import { readLastLines } from '../utils/read-last-lines';
+import { lastReplyIn, type MainReply } from './main-reply';
 import { type RecapEntry, scanLastRecap } from '../utils/recap-scanner';
 
 interface ClaudeCodeSession {
@@ -19,6 +20,8 @@ interface ClaudeCodeSession {
   waitingToolName?: string;
   firstMessageId?: string;  // For session matching with history
   lastRecap?: RecapEntry;
+  /** The last thing Claude said, as plain text. */
+  lastReply?: MainReply;
   /**
    * The transcript this was read from, and the project directory holding it.
    * Both are carried rather than re-derived from `projectPath`: the directory
@@ -410,12 +413,13 @@ export class ClaudeCodeService {
         return cached.data;
       }
 
-      const [firstPrompt, lastUserMessage, waitingToolName, firstMessageId, lastRecap] = await Promise.all([
+      const [firstPrompt, lastUserMessage, waitingToolName, firstMessageId, lastRecap, lastReply] = await Promise.all([
         this.readFirstPromptFromFile(filePath),
         this.readLastUserMessage(filePath),
         this.checkWaitingState(filePath),
         this.readFirstMessageId(filePath),
         scanLastRecap(filePath),
+        lastReplyIn(filePath),
       ]);
 
       const data: ClaudeCodeSession = {
@@ -430,6 +434,7 @@ export class ClaudeCodeService {
         waitingToolName: waitingToolName || undefined,
         firstMessageId: firstMessageId || undefined,
         lastRecap: lastRecap || undefined,
+        lastReply,
       };
 
       ClaudeCodeService.evictAndCap(this.sessionDataCache, ClaudeCodeService.SESSION_DATA_CACHE_TTL);

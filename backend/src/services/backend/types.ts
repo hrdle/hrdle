@@ -1,4 +1,4 @@
-import type { AgentProvider, AgentSessionMissing, WindowInfo } from '../../../../shared/types';
+import type { AgentProvider, AgentSessionMissing, BlockArea, WindowInfo } from '../../../../shared/types';
 import type { ProgramStatus } from '../rex/program-status';
 
 /**
@@ -72,6 +72,10 @@ export interface SessionPane {
   isActive: boolean;
   /** Tab the pane belongs to. `panes` spans every tab of the workspace. */
   windowId?: string;
+  /** Where it sits in a split window; absent when it has the window to itself. */
+  area?: BlockArea;
+  /** The agent's own line about what it is blocked on. */
+  asking?: string;
   /** A name the user gave the pane, absent until they set one. */
   label?: string;
   pid?: number;

@@ -12,17 +12,14 @@ import {
 	X,
 	Settings,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentProvider, type ConversationMessage, DEFAULT_AGENT_PROVIDER, type ExtendedSessionResponse, LOCAL_PEER_ID, PLAIN_SHELL, type SessionLaunch, type SessionResponse, type SessionTheme, threadAgentOf } from "../../../shared/types";
+import { type AgentProvider, type BlockInfo, DEFAULT_AGENT_PROVIDER, type ExtendedSessionResponse, LOCAL_PEER_ID, PLAIN_SHELL, type SessionLaunch, type SessionTheme, threadAgentOf } from "../../../shared/types";
 import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { ServerUnreachableBanner, ServerUnreachableNotice } from "./ServerUnreachable";
 import { applyLocalSessionReorder, useWorkspaces } from "../hooks/useWorkspaces";
 import { sessionFetch } from "../services/peer-fetch";
 
-import { useSessionHistory } from "../hooks/useSessionHistory";
-import { authFetch } from "../services/api";
-import { ConversationViewer } from "./ConversationViewer";
 import { SessionHistoryV2 } from "./history/SessionHistoryV2";
 import { storageKey } from "../utils/app-storage";
 import { WorkspaceBoard } from "./WorkspaceBoard";
@@ -32,12 +29,22 @@ import {
 	SortableSessionItem,
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
-import { SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
-import { IdRow } from "./workspace-list/IdRow";
+import { PaneMenuDialog } from "./workspace-list/PaneMenuDialog";
+import { DeleteSessionDialog, SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
 import { fullPaneId } from "../utils/pane-ids";
+import { windowName } from "../utils/session-card";
 import { refusesPlainShell } from "../utils/plain-shell";
 
-const API_BASE = import.meta.env.VITE_API_URL || "";
+function windowOf(session: ExtendedSessionResponse, pane: BlockInfo) {
+	if (!pane.windowId) return undefined;
+	const inIt = (session.blocks ?? []).filter((p) => p.windowId === pane.windowId);
+	return {
+		id: pane.windowId,
+		name: windowName(session.windows, pane.windowId),
+		blockCount: inIt.length,
+		only: (session.windows?.length ?? 0) < 2,
+	};
+}
 
 interface SessionListProps {
 	onSelectSession: (session: ExtendedSessionResponse) => void;
@@ -55,6 +62,8 @@ interface SessionListProps {
 	// at the bottom edge loses its last row. Inside the desktop picker the
 	// list ends at the modal's edge, which nothing overlaps.
 	fullScreen?: boolean;
+	/** Whether the screen a pane opens on shows one at a time (a phone's). */
+	onePaneAtATime?: boolean;
 }
 
 export function WorkspaceList({
@@ -69,6 +78,7 @@ export function WorkspaceList({
 	onOpenSettings,
 	settingsOpen = false,
 	fullScreen = false,
+	onePaneAtATime = false,
 }: SessionListProps) {
 	const { t } = useTranslation();
 	const {
@@ -81,24 +91,19 @@ export function WorkspaceList({
 	} = useWorkspaces();
 	const { peers, refresh: refreshPeers } = usePeers();
 	const serverReachable = useServerReachable();
-	const { fetchConversation } = useSessionHistory();
 
 	const [sessionForMenu, setSessionForMenu] = useState<ExtendedSessionResponse | null>(
 		null,
 	);
 	const [paneMenu, setPaneMenu] = useState<{
-		sessionId: string;
+		session: ExtendedSessionResponse;
 		blockId: string;
 		paneRef: string;
 		name: string;
+		window?: { id: string; name?: string; blockCount: number; only: boolean };
 	} | null>(null);
 	const [closePaneError, setClosePaneError] = useState<string | null>(null);
-	const [tabMenu, setTabMenu] = useState<{
-		sessionId: string;
-		windowId: string;
-		label: string;
-		canClose: boolean;
-	} | null>(null);
+	const [lostToDelete, setLostToDelete] = useState<ExtendedSessionResponse | null>(null);
 	const [showCreateModal, setShowCreateModal] = useState(false);
 	const [activeTab, setActiveTab] = useState<"sessions" | "history">(
 		"sessions",
@@ -119,32 +124,20 @@ export function WorkspaceList({
 	const [showSearch, setShowSearch] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
 
-	// Conversation viewer state
-	const [viewingConversation, setViewingConversation] = useState<{
-		sessionId: string;
-		title: string;
-		subtitle: string;
-		isActive: boolean;
-		peerId?: string;
-	} | null>(null);
-	const [conversation, setConversation] = useState<ConversationMessage[]>([]);
-	const [loadingConversation, setLoadingConversation] = useState(false);
-
 	// Resume an agent session, preserving the original agent (claude / codex / ...)
 	const handleResume = useCallback(
-		async (sessionId: string, ccSessionId?: string) => {
+		async (session: ExtendedSessionResponse) => {
 			try {
-				const session = sessions.find((s) => s.id === sessionId);
-				const isLost = session?.state === "lost";
+				const isLost = session.state === "lost";
 				// Per-agent conversation id: Claude → ccSessionId, thread agents
 				// (codex / grok / ...) → agentSessionId. Pick the one matching the
 				// session's agent so we don't accidentally hand a Codex thread id to
 				// `claude -r` (or vice versa).
-				const conversationId = threadAgentOf(session?.agent)
-					? session?.agentSessionId
-					: (ccSessionId ?? session?.ccSessionId);
+				const conversationId = threadAgentOf(session.agent)
+					? session.agentSessionId
+					: session.ccSessionId;
 
-				if (isLost && session?.currentPath) {
+				if (isLost && session.currentPath) {
 					if (conversationId) {
 						// Lost session with a known conversation id: resume via history API.
 						// Route to the owning peer so a remote peer's lost session is resumed
@@ -199,17 +192,17 @@ export function WorkspaceList({
 					const response = await sessionFetch(
 						session,
 						peers,
-						`/api/sessions/${encodeURIComponent(sessionId)}/resume`,
+						`/api/sessions/${encodeURIComponent(session.id)}/resume`,
 						{
 							method: "POST",
 							headers: { "Content-Type": "application/json" },
 							body: JSON.stringify({
 								ccSessionId: conversationId,
-								agent: session?.agent,
+								agent: session.agent,
 							}),
 						},
 					);
-					if (response.ok && session) {
+					if (response.ok) {
 						onSelectSession(session);
 					}
 				}
@@ -217,102 +210,19 @@ export function WorkspaceList({
 				console.error("Failed to resume session:", err);
 			}
 		},
-		[sessions, onSelectSession, createSession, peers],
+		[onSelectSession, createSession, peers],
 	);
 
-	// Show conversation for an active session
-	const handleShowConversation = useCallback(
-		async (
-			ccSessionId: string,
-			title: string,
-			subtitle: string,
-			isActive: boolean,
-			peerId?: string,
-		) => {
-			setViewingConversation({
-				sessionId: ccSessionId,
-				title,
-				subtitle,
-				isActive,
-				peerId,
-			});
-			setLoadingConversation(true);
-			setConversation([]);
-			try {
-				const messages = await fetchConversation(ccSessionId, undefined, undefined, peerId);
-				setConversation(messages);
-			} finally {
-				setLoadingConversation(false);
-			}
-		},
-		[fetchConversation],
-	);
-
-	// Refresh conversation (for auto-refresh)
-	const handleRefreshConversation = useCallback(async () => {
-		if (!viewingConversation) return;
-		try {
-			const messages = await fetchConversation(
-				viewingConversation.sessionId,
-				undefined,
-				undefined,
-				viewingConversation.peerId,
-			);
-			setConversation(messages);
-		} catch (err) {
-			console.error("Failed to refresh conversation:", err);
-		}
-	}, [viewingConversation, fetchConversation]);
-
-	// Pane operations
-	const handlePaneAction = useCallback(
-		async (
-			sessionId: string,
-			action: "focus" | "close" | "split",
-			blockId: string,
-			direction?: "h" | "v",
-		) => {
-			try {
-				// Peer sessions are merged into the same list (flattenPeerSessions),
-				// so the action could target a remote peer's session. Route through
-				// sessionFetch so the request reaches the owning Hub/peer with the
-				// right token, not always the local Hub origin.
-				const session = sessions.find((s) => s.id === sessionId);
-				const path = `/api/sessions/${encodeURIComponent(sessionId)}/blocks/${encodeURIComponent(blockId)}`;
-				const request: RequestInit =
-					action === "split"
-						? { method: "POST", body: JSON.stringify({ direction }) }
-						: action === "focus"
-							? { method: "PATCH", body: JSON.stringify({ focused: true }) }
-							: { method: "DELETE" };
-				const response = await sessionFetch(
-					session,
-					peers,
-					action === "split" ? `${path}/split` : path,
-					{ ...request, headers: { "Content-Type": "application/json" } },
-				);
-				if (!response.ok) {
-					console.error(`Pane ${action} failed: ${response.status}`);
-				}
-			} catch (err) {
-				console.error(`Pane ${action} failed:`, err);
-			}
-		},
-		[sessions, peers],
-	);
-
-	// Tab operations mirror handlePaneAction: route over sessionFetch so they
-	// reach the owning Hub/peer, and rely on the resulting sessions push (via the
+	// Routed over sessionFetch so they reach the owning Hub/peer; they rely on the resulting sessions push (via the
 	// backend's notifySessionChange) to reflect the new tab set.
 	const handleTabAction = useCallback(
 		async (
-			sessionId: string,
+			session: ExtendedSessionResponse,
 			action: "select" | "create" | "close",
 			windowId?: string,
 		) => {
 			try {
-				const session = sessions.find((s) => s.id === sessionId);
-				const windows = `/api/sessions/${encodeURIComponent(sessionId)}/windows`;
+				const windows = `/api/sessions/${encodeURIComponent(session.id)}/windows`;
 				const one = `${windows}/${encodeURIComponent(windowId ?? "")}`;
 				const [path, request]: [string, RequestInit] =
 					action === "create"
@@ -331,7 +241,7 @@ export function WorkspaceList({
 				console.error(`Tab ${action} failed:`, err);
 			}
 		},
-		[sessions, peers],
+		[peers],
 	);
 
 	// Drag-to-reorder handler. The order lives in herdr (workspace order) and
@@ -512,6 +422,41 @@ export function WorkspaceList({
 		}
 	};
 
+	const closePaneMenu = () => {
+		setPaneMenu(null);
+		setClosePaneError(null);
+	};
+
+	const handleClosePane = async () => {
+		if (!paneMenu) return;
+		// Route to the owning Hub/peer instead of always the local Hub, where
+		// closing a pane on a remote peer's session silently fails.
+		const { session } = paneMenu;
+		let failure: string | null = null;
+		try {
+			const res = await sessionFetch(
+				session,
+				peers,
+				`/api/sessions/${encodeURIComponent(session.id)}/blocks/${encodeURIComponent(paneMenu.blockId)}`,
+				{ method: "DELETE" },
+			);
+			if (!res.ok) {
+				const body = (await res.json().catch(() => ({}))) as { error?: string };
+				failure = body.error?.includes("last pane")
+					? t("session.closePaneLast")
+					: t("session.closePaneFailed", { reason: body.error || res.status });
+			}
+		} catch (err) {
+			failure = t("session.closePaneFailed", {
+				reason: err instanceof Error ? err.message : String(err),
+			});
+		}
+		// A refusal has to be seen: closing the dialog on it looks exactly like
+		// the tap not registering.
+		if (failure) setClosePaneError(failure);
+		else closePaneMenu();
+	};
+
 	const handleMenuClose = () => {
 		setSessionForMenu(null);
 	};
@@ -557,7 +502,13 @@ export function WorkspaceList({
 					(s.currentPath || "").toLowerCase().includes(q) ||
 					(s.ccFirstPrompt || "").toLowerCase().includes(q) ||
 					(s.ccSummary || "").toLowerCase().includes(q) ||
-					(s.ccRecap || "").toLowerCase().includes(q)
+					(s.ccRecap || "").toLowerCase().includes(q) ||
+					// What each pane says is on the card, so it is found by it.
+					!!s.blocks?.some((p) =>
+						[p.recap, p.reply?.text, p.asking].some((said) =>
+							said?.toLowerCase().includes(q),
+						),
+					)
 				);
 			})
 		: listed;
@@ -824,32 +775,22 @@ export function WorkspaceList({
 															onSelectPane={onSelectPane}
 															onShowMenu={handleShowMenu}
 															onResume={handleResume}
-															onDelete={(id, peerId) =>
-																deleteSession(id, peerId ?? LOCAL_PEER_ID)
-															}
-															onShowConversation={handleShowConversation}
+															onDelete={setLostToDelete}
+															onePaneAtATime={onePaneAtATime}
 															mainTally={session.main ? tally : undefined}
-															onPaneAction={handlePaneAction}
 															onPaneMenu={(s, pane, name) =>
 																setPaneMenu({
-																	sessionId: s.id,
+																	session: s,
 																	blockId: pane.blockId,
 																	paneRef: fullPaneId(s.id, pane.blockId),
 																	name,
+																	window: windowOf(s, pane),
 																})
 															}
 															onSelectTab={(s, windowId) =>
-																handleTabAction(s.id, "select", windowId)
+																handleTabAction(s, "select", windowId)
 															}
-															onCreateTab={(s) => handleTabAction(s.id, "create")}
-															onTabMenu={(s, tab, canClose) =>
-																setTabMenu({
-																	sessionId: s.id,
-																	windowId: tab.id,
-																	label: tab.label,
-																	canClose,
-																})
-															}
+															onCreateTab={(s) => handleTabAction(s, "create")}
 														/>
 													))}
 												</div>
@@ -889,145 +830,32 @@ export function WorkspaceList({
 				</div>
 			</div>
 
-			{/* Pane close confirmation dialog */}
 			{paneMenu && (
-				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] animate-backdrop-in"
-					onClick={() => {
-						setPaneMenu(null);
-						setClosePaneError(null);
+				<PaneMenuDialog
+					name={paneMenu.name}
+					sessionName={[sessionTitle(paneMenu.session, t), paneMenu.window?.name].filter(Boolean).join(" · ")}
+					paneRef={paneMenu.paneRef}
+					window={paneMenu.window}
+					error={closePaneError}
+					onClosePane={handleClosePane}
+					onCloseWindow={async () => {
+						if (!paneMenu.window) return;
+						await handleTabAction(paneMenu.session, "close", paneMenu.window.id);
+						closePaneMenu();
 					}}
-				>
-					<div
-						className="bg-th-surface rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl animate-modal-in"
-						onClick={(e) => e.stopPropagation()}
-					>
-						<h3 className="text-lg font-bold text-th-text mb-3 truncate">
-							{paneMenu.name}
-						</h3>
-						<div className="mb-4">
-							<IdRow label={t("session.blockId")} id={paneMenu.paneRef} />
-						</div>
-						{closePaneError && (
-							<p
-								role="alert"
-								className="mb-4 rounded-md bg-red-500/15 px-3 py-2 text-[13px] text-red-400 light:text-red-700"
-							>
-								{closePaneError}
-							</p>
-						)}
-						<div className="flex gap-3 justify-end">
-							<button
-								type="button"
-								onClick={() => {
-									setPaneMenu(null);
-									setClosePaneError(null);
-								}}
-								className="px-4 py-2 bg-th-surface-active hover:bg-th-surface-hover rounded font-medium transition-colors text-th-text"
-							>
-								{t("common.cancel")}
-							</button>
-							<button
-								type="button"
-								onClick={async () => {
-									// Route to the owning Hub/peer instead of always the
-									// local Hub — otherwise closing a pane on a remote
-									// peer's session silently fails (or, on id collision,
-									// closes the wrong pane).
-									const session = sessions.find(
-										(s) => s.id === paneMenu.sessionId,
-									);
-									let failure: string | null = null;
-									try {
-										const res = await sessionFetch(
-											session,
-											peers,
-											`/api/sessions/${encodeURIComponent(paneMenu.sessionId)}/blocks/${encodeURIComponent(paneMenu.blockId)}`,
-											{ method: "DELETE" },
-										);
-										if (!res.ok) {
-											const body = (await res.json().catch(() => ({}))) as {
-												error?: string;
-											};
-											failure = body.error?.includes("last pane")
-												? t("session.closePaneLast")
-												: t("session.closePaneFailed", {
-														reason: body.error || res.status,
-													});
-										}
-									} catch (err) {
-										failure = t("session.closePaneFailed", {
-											reason: err instanceof Error ? err.message : String(err),
-										});
-									}
-									// A refusal has to be seen: closing the dialog on it
-									// looks exactly like the tap not registering.
-									if (failure) {
-										setClosePaneError(failure);
-										return;
-									}
-									setClosePaneError(null);
-									setPaneMenu(null);
-								}}
-								className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors text-white"
-							>
-								{t("action.closePane")}
-							</button>
-						</div>
-					</div>
-				</div>
+					onCancel={closePaneMenu}
+				/>
 			)}
 
-			{/* Close-tab confirmation (destructive: closes every pane in the tab) */}
-			{tabMenu && (
-				<div
-					className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] animate-backdrop-in"
-					onClick={() => setTabMenu(null)}
-				>
-					<div
-						className="bg-th-surface rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl animate-modal-in"
-						onClick={(e) => e.stopPropagation()}
-					>
-						<h3 className="text-lg font-bold text-th-text mb-3 truncate">
-							{/^\d+$/.test(tabMenu.label)
-								? `${t("session.tab")} ${tabMenu.label}`
-								: tabMenu.label}
-						</h3>
-						<div className="mb-4">
-							<IdRow label={t("session.windowId")} id={tabMenu.windowId} />
-						</div>
-						{tabMenu.canClose && (
-							<p className="text-[13px] text-th-text-muted mb-4">
-								{t("session.closeTabNote")}
-							</p>
-						)}
-						<div className="flex gap-3 justify-end">
-							<button
-								type="button"
-								onClick={() => setTabMenu(null)}
-								className="px-4 py-2 bg-th-surface-active hover:bg-th-surface-hover rounded font-medium transition-colors text-th-text"
-							>
-								{t("common.cancel")}
-							</button>
-							{tabMenu.canClose && (
-								<button
-									type="button"
-									onClick={async () => {
-										await handleTabAction(
-											tabMenu.sessionId,
-											"close",
-											tabMenu.windowId,
-										);
-										setTabMenu(null);
-									}}
-									className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors text-white"
-								>
-									{t("session.closeTabTitle")}
-								</button>
-							)}
-						</div>
-					</div>
-				</div>
+			{lostToDelete && (
+				<DeleteSessionDialog
+					name={sessionTitle(lostToDelete, t)}
+					onDelete={async () => {
+						await deleteSession(lostToDelete.id, lostToDelete.peerId ?? LOCAL_PEER_ID);
+						setLostToDelete(null);
+					}}
+					onCancel={() => setLostToDelete(null)}
+				/>
 			)}
 
 			{/* Session menu dialog */}
@@ -1038,7 +866,7 @@ export function WorkspaceList({
 					onChangeTitle={handleMenuChangeTitle}
 					onChangeSttPrompt={handleMenuChangeSttPrompt}
 					onCreateTab={() => {
-						handleTabAction(sessionForMenu.id, "create");
+						handleTabAction(sessionForMenu, "create");
 						handleMenuClose();
 					}}
 					onDelete={handleMenuDelete}
@@ -1072,19 +900,6 @@ export function WorkspaceList({
 						setAgentFailure(null);
 						onSelectSession(agentFailure.session);
 					}}
-				/>
-			)}
-
-			{/* Conversation viewer modal */}
-			{viewingConversation && (
-				<ConversationViewer
-					title={viewingConversation.title}
-					subtitle={viewingConversation.subtitle}
-					messages={conversation}
-					isLoading={loadingConversation}
-					onClose={() => setViewingConversation(null)}
-					isActive={viewingConversation.isActive}
-					onRefresh={handleRefreshConversation}
 				/>
 			)}
 

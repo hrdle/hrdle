@@ -1,11 +1,22 @@
-/** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import type { TFunction } from "i18next";
-import { ChevronRight, ExternalLink, X } from "lucide-react";
-import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { type ExtendedSessionResponse, type IndicatorState, isAgentProvider, type BlockInfo, type SessionMetrics, type WindowInfo } from "../../../../shared/types";
+import { boardGroupOfPane } from "../../../../shared/board-groups";
+import {
+	AGENT_PROVIDERS,
+	type BlockInfo,
+	type ExtendedSessionResponse,
+	type SessionMetrics,
+} from "../../../../shared/types";
+import { LONG_PRESS_STYLE, useLongPress } from "../../hooks/useLongPress";
+import { BOARD_TONE } from "../../utils/board-tone";
 import { openClaudeAppSession } from "../../utils/claude-app";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
+import {
+	isNearlyFull,
+	type PaneStatement,
+	paneStateKey,
+	paneStatement,
+} from "../../utils/session-card";
 
 function formatBytes(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;
@@ -21,160 +32,112 @@ function formatTokenCount(n: number): string {
 	return `${(n / 1_000_000).toFixed(1)}M`;
 }
 
-const AGENT_NAME_COLORS: Record<string, string> = {
-	red: "text-red-300 light:text-red-700",
-	orange: "text-orange-300 light:text-orange-700",
-	amber: "text-amber-300 light:text-amber-700",
-	green: "text-green-300 light:text-green-700",
-	teal: "text-teal-300 light:text-teal-700",
-	blue: "text-blue-300 light:text-blue-700",
-	cyan: "text-cyan-300 light:text-cyan-700",
-	indigo: "text-indigo-300 light:text-indigo-700",
-	purple: "text-purple-300 light:text-purple-700",
-	pink: "text-pink-300 light:text-pink-700",
+/** The colors a team gives its agents, as a swatch beside the name. */
+const AGENT_SWATCH: Record<string, string> = {
+	red: "bg-red-400",
+	orange: "bg-orange-400",
+	amber: "bg-amber-400",
+	green: "bg-green-400",
+	teal: "bg-teal-400",
+	blue: "bg-blue-400",
+	cyan: "bg-cyan-400",
+	indigo: "bg-indigo-400",
+	purple: "bg-purple-400",
+	pink: "bg-pink-400",
 };
 
-/**
- * Long-press (600ms) handlers shared by the tab / pane rows, which open the
- * row's menu; a right click does the same on a desktop. The timer lives in a
- * ref because the session list re-renders on every 5s server push: a render
- * mid-press would hand the DOM fresh handlers whose local timer is null, so the
- * pending menu would never be cancelled on release.
- */
-function useRowLongPress(onLongPress: (() => void) | undefined) {
-	const timerRef = useRef<number | null>(null);
-	const firedRef = useRef(false);
+function agentLabel(pane: BlockInfo, t: TFunction): string | undefined {
+	return pane.agent ? t(AGENT_PROVIDERS[pane.agent]?.labelKey ?? pane.agent) : pane.program;
+}
 
-	const cancel = () => {
-		if (timerRef.current) {
-			clearTimeout(timerRef.current);
-			timerRef.current = null;
-		}
-	};
+/** A name the person typed outranks one we derived. */
+export function paneName(pane: BlockInfo, t: TFunction): string {
+	return pane.label || pane.agentName || agentLabel(pane, t) || t("session.shell");
+}
 
-	return {
-		/** True when the press already fired as a long press — the click is a no-op. */
-		consumeLongPress: () => {
-			if (!firedRef.current) return false;
-			firedRef.current = false;
-			return true;
-		},
-		handlers: {
-			onTouchStart: () => {
-				firedRef.current = false;
-				if (!onLongPress) return;
-				timerRef.current = window.setTimeout(() => {
-					timerRef.current = null;
-					firedRef.current = true;
-					onLongPress();
-				}, 600);
-			},
-			onTouchEnd: cancel,
-			onTouchMove: cancel,
-			onContextMenu: (e: React.MouseEvent) => {
-				e.preventDefault();
-				// A touch long press fires contextmenu too; the timer owns that one.
-				if (timerRef.current || firedRef.current) return;
-				onLongPress?.();
-			},
-		},
-	};
+/** What runs in the pane, beside its name: the model, or a shell's command. */
+function paneDetail(pane: BlockInfo, name: string, t: TFunction): string[] {
+	const agent = agentLabel(pane, t);
+	const runs = agent ?? pane.currentCommand;
+	return [
+		runs !== name ? runs : undefined,
+		pane.metrics?.model && formatModelName(pane.metrics.model),
+	].filter((part): part is string => !!part);
 }
 
 /**
- * A name the user typed outranks one we derived: `herdr pane rename` is them
- * saying what the pane is for, where `claude` only says what is running.
+ * Context-window gauge. `quiet` is for a card, where color is kept for what
+ * needs a person: the bar is neutral until the context is nearly full. `bar` is
+ * dropped where there is no width for it.
  */
-function paneDisplayName(pane: BlockInfo): string {
-	return (
-		pane.label ||
-		pane.agentName ||
-		pane.program ||
-		pane.currentCommand ||
-		"shell"
-	);
-}
-
-function paneNameColorClass(pane: BlockInfo): string {
-	if (pane.agentColor && AGENT_NAME_COLORS[pane.agentColor]) {
-		return AGENT_NAME_COLORS[pane.agentColor];
-	}
-	const isAgentPane =
-		isAgentProvider(pane.currentCommand ?? "") || !!pane.agentName;
-	return isAgentPane ? "text-green-300 light:text-green-700" : "text-th-text-soft";
-}
-
-function paneDotClass(state: IndicatorState | undefined): string {
-	return state === "processing"
-		? "bg-blue-400"
-		: state === "waiting_input"
-			? "bg-yellow-400 animate-pulse"
-			: "bg-th-text-faint";
-}
-
-/**
- * herdr labels a tab with its number until it is renamed. "Tab 3" reads better
- * than a bare "3", but a renamed tab ("Recipes") wants no prefix.
- */
-function tabDisplayLabel(label: string, t: TFunction): string {
-	return /^\d+$/.test(label) ? `${t("session.tab")} ${label}` : label;
-}
-
-/**
- * The pane a collapsed card speaks for. Priority is what the user would have to
- * act on: a pane waiting on them, then one still working, then whichever spoke
- * most recently.
- */
-export function pickLeadPane(blocks: BlockInfo[]): BlockInfo | undefined {
-	const rank = (p: BlockInfo) =>
-		p.indicatorState === "waiting_input"
-			? 0
-			: p.indicatorState === "processing"
-				? 1
-				: 2;
-	const spokeAt = (p: BlockInfo) => (p.recapAt ? Date.parse(p.recapAt) : 0);
-	// sort() is stable, so panes that tie on every key keep herdr's order.
-	return [...blocks].sort(
-		(a, b) =>
-			rank(a) - rank(b) ||
-			spokeAt(b) - spokeAt(a) ||
-			Number(b.isActive) - Number(a.isActive),
-	)[0];
-}
-
-/**
- * Context-window gauge. The card header, the pane rows and the collapsed
- * summary all draw the same one — the color thresholds are what make it
- * readable at a glance, so they live in a single place.
- */
-export function ContextMeter({ metrics }: { metrics: SessionMetrics }) {
+export function ContextMeter({
+	metrics,
+	quiet = false,
+	bar = true,
+}: {
+	metrics: SessionMetrics;
+	quiet?: boolean;
+	bar?: boolean;
+}) {
 	if (typeof metrics.contextPercent !== "number") return null;
 	const percent = metrics.contextPercent;
-	return (
-		<div
-			className="inline-flex items-center gap-1.5"
-			title={`${formatTokenCount(metrics.contextTokens ?? 0)} / ${formatTokenCount(metrics.contextMaxTokens ?? 0)}`}
+	const full = isNearlyFull(percent);
+	const fill = full
+		? "bg-red-500"
+		: quiet
+			? "bg-th-text-muted"
+			: percent >= 60
+				? "bg-amber-500"
+				: "bg-emerald-500";
+	const gauge = bar && (
+		<span
+			className={`w-14 h-1 bg-th-tint/10 rounded-full overflow-hidden ${
+				// In a row, the link beside the figures needs the width first.
+				quiet ? "hidden @min-[20rem]:block" : "block"
+			}`}
 		>
+			<span
+				className={`block h-full transition-all ${fill}`}
+				style={{ width: `${Math.min(100, Math.max(2, percent))}%` }}
+			/>
+		</span>
+	);
+	const title = `${formatTokenCount(metrics.contextTokens ?? 0)} / ${formatTokenCount(metrics.contextMaxTokens ?? 0)}`;
+	if (quiet) {
+		return (
+			<span className="inline-flex items-center gap-2.5 whitespace-nowrap" title={title}>
+				{gauge}
+				<ContextPercent percent={percent} />
+			</span>
+		);
+	}
+	return (
+		<span className="inline-flex items-center gap-1.5" title={title}>
 			<span className="text-th-text-faint">ctx</span>
-			<div className="w-14 h-1 bg-th-tint/10 rounded-full overflow-hidden">
-				<div
-					className={`h-full transition-all ${
-						percent >= 80
-							? "bg-red-500"
-							: percent >= 60
-								? "bg-amber-500"
-								: "bg-emerald-500"
-					}`}
-					style={{ width: `${Math.max(2, percent)}%` }}
-				/>
-			</div>
+			{gauge}
 			<span className="font-mono tabular-nums">{percent.toFixed(1)}%</span>
-		</div>
+		</span>
 	);
 }
 
-export function MemoryLabel({ bytes }: { bytes?: number }) {
+/** Rounded down, so a number is not shown at 80 before it is drawn as full. */
+export function ContextPercent({ percent }: { percent: number }) {
+	return (
+		<span
+			className={`whitespace-nowrap tabular-nums ${
+				isNearlyFull(percent) ? `font-semibold ${BOARD_TONE.needsYou.text}` : ""
+			}`}
+		>
+			ctx {Math.floor(percent)}%
+		</span>
+	);
+}
+
+export function MemoryLabel({ bytes, quiet = false }: { bytes?: number; quiet?: boolean }) {
 	if (typeof bytes !== "number" || bytes <= 0) return null;
+	if (quiet) {
+		return <span className="whitespace-nowrap tabular-nums">{formatBytes(bytes)}</span>;
+	}
 	return (
 		<span className="font-mono tabular-nums" title={`${bytes} bytes`}>
 			<span className="text-th-text-faint">mem</span> {formatBytes(bytes)}
@@ -182,269 +145,193 @@ export function MemoryLabel({ bytes }: { bytes?: number }) {
 	);
 }
 
-/**
- * What a multi-pane / multi-tab workspace says while collapsed.
- *
- * Model, ctx and recap live on the pane rows because one card-level number
- * cannot say which pane it describes — but that left the busiest workspaces as
- * the least informative rows in the list: a title, a "3 panes" badge, nothing
- * else. So the pane that most wants attention speaks for the card, and the
- * others shrink to a chip carrying only their state and context use.
- */
-export function CollapsedWorkspaceSummary({
-	lead,
-	blocks,
-	windows,
+/** The words of a card or a row; the person's own prompt is told by its tone. */
+export function StatementText({
+	statement,
+	lines,
+	showTime = false,
 }: {
-	lead: BlockInfo;
-	blocks: BlockInfo[];
-	windows?: WindowInfo[];
+	statement: PaneStatement;
+	lines: 1 | 2;
+	showTime?: boolean;
 }) {
 	const { t, i18n } = useTranslation();
-	const rest = blocks.filter((p) => p.blockId !== lead.blockId);
-	const leadTab =
-		windows && windows.length > 1
-			? windows.find((tab) => tab.id === lead.windowId)
-			: undefined;
-
 	return (
-		<div className="mt-1.5">
-			<div className="flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px] text-th-text-muted">
-				<span className="inline-flex items-center gap-1.5 min-w-0">
-					<span
-						className={`w-1.5 h-1.5 rounded-full shrink-0 ${paneDotClass(lead.indicatorState)}`}
-					/>
-					<span
-						className={`text-[12px] font-medium truncate ${paneNameColorClass(lead)}`}
-					>
-						{paneDisplayName(lead)}
-					</span>
+		<span className="mt-0.5 flex items-end gap-2 leading-[22.5px]">
+			<span
+				className={`min-w-0 text-[14.5px] [overflow-wrap:anywhere] ${lines === 2 ? "line-clamp-2" : "line-clamp-1"} ${
+					statement.fromPrompt ? "text-th-text-muted" : "text-th-text-soft"
+				}`}
+			>
+				{statement.text}
+			</span>
+			{/* Beside the clamped words, not among them: a long statement would cut
+			    it off with its own end. */}
+			{showTime && statement.at && (
+				<span className="shrink-0 text-[13px] text-th-text-muted whitespace-nowrap">
+					{formatRelativeTime(statement.at, t, i18n.language)}
 				</span>
-				{leadTab && (
-					<span className="text-th-text-faint shrink-0">
-						{tabDisplayLabel(leadTab.label, t)}
-					</span>
-				)}
-				{lead.metrics?.model && (
-					<span title={lead.metrics.model}>
-						{formatModelName(lead.metrics.model)}
-					</span>
-				)}
-				{lead.metrics && <ContextMeter metrics={lead.metrics} />}
-				<MemoryLabel bytes={lead.metrics?.memoryRssBytes} />
-			</div>
-			{lead.recap && (
-				<p className="mt-1 text-[12px] text-amber-200 light:text-amber-800 leading-relaxed line-clamp-2">
-					{lead.recap}
-					{lead.recapAt && (
-						<span className="ml-2 text-[10px] text-th-text-muted">
-							{formatRelativeTime(lead.recapAt, t, i18n.language)}
-						</span>
-					)}
-				</p>
 			)}
-			{rest.length > 0 && (
-				<div className="mt-1 flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px]">
-					{rest.map((pane) => (
-						<span
-							key={pane.blockId}
-							className="inline-flex items-center gap-1.5 min-w-0"
-						>
-							<span
-								className={`w-1.5 h-1.5 rounded-full shrink-0 ${paneDotClass(pane.indicatorState)}`}
-							/>
-							<span className="truncate max-w-[9rem] text-th-text-secondary">
-								{paneDisplayName(pane)}
-							</span>
-							{typeof pane.metrics?.contextPercent === "number" && (
-								<span className="font-mono tabular-nums text-th-text-faint shrink-0">
-									{pane.metrics.contextPercent.toFixed(1)}%
-								</span>
-							)}
-						</span>
-					))}
-				</div>
-			)}
-		</div>
+		</span>
 	);
 }
 
-/** One pane of a tab: status dot, agent name, then its metrics and recap. */
+/** A pane's state as a dot, with the words for a reader that has no color. */
+export function StateDot({ pane, label }: { pane: BlockInfo; label?: string }) {
+	const tone =
+		pane.agent || pane.program
+			? BOARD_TONE[boardGroupOfPane(pane)].dot
+			: BOARD_TONE.idle.dot;
+	return (
+		<>
+			<span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${tone}`} />
+			{label && <span className="sr-only">{label}</span>}
+		</>
+	);
+}
+
+const MAP_WIDTH = 34;
+const MAP_HEIGHT = 24;
+const MAP_GAP = 1.5;
+const WHOLE_WINDOW = { x: 0, y: 0, w: 1, h: 1 };
+
+/** Where a pane sits among those on screen with it. */
+function SplitMap({ pane, panes }: { pane: BlockInfo; panes: BlockInfo[] }) {
+	const alone = panes.length === 1;
+	// A floating pane is over the split, not in it; its row keeps the column.
+	if (!alone && !pane.area) return <span className="shrink-0 w-[34px]" />;
+	const placed = panes.flatMap((p) => {
+		const area = p.area ?? (alone ? WHOLE_WINDOW : undefined);
+		return area ? [{ id: p.blockId, area }] : [];
+	});
+	return (
+		<svg
+			aria-hidden="true"
+			width={MAP_WIDTH}
+			height={MAP_HEIGHT}
+			viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
+			className="shrink-0 mt-[3px]"
+		>
+			{placed.map(({ id, area }) => (
+				<rect
+					key={id}
+					className={id === pane.blockId ? "fill-th-text-secondary" : "fill-th-border"}
+					x={area.x * MAP_WIDTH + MAP_GAP / 2}
+					y={area.y * MAP_HEIGHT + MAP_GAP / 2}
+					width={Math.max(1, area.w * MAP_WIDTH - MAP_GAP)}
+					height={Math.max(1, area.h * MAP_HEIGHT - MAP_GAP)}
+					rx={2}
+				/>
+			))}
+		</svg>
+	);
+}
+
+/** One pane of an open card. The whole row opens it; its link does not. */
 export function PaneRow({
 	session,
 	pane,
-	onSelect,
-	onSelectPane,
-	onPaneMenu,
-	activateTab,
+	panes,
+	primary,
+	windowName,
+	mapOf,
+	onePaneAtATime,
+	divided,
+	onOpen,
+	onMenu,
 }: {
 	session: ExtendedSessionResponse;
 	pane: BlockInfo;
-	onSelect: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
-	/** Long press: the pane's menu (its herdr id, close). */
-	onPaneMenu?: (session: ExtendedSessionResponse, pane: BlockInfo, name: string) => void;
-	/**
-	 * Set only when this pane sits in a tab the workspace is not rendering.
-	 * Awaited before opening the pane so the terminal is already on the right
-	 * tab by the time it subscribes.
-	 */
-	activateTab?: () => void | Promise<void>;
+	/** Every pane of the session. */
+	panes: BlockInfo[];
+	primary: boolean;
+	windowName?: string;
+	/** The panes of the row's window, when the card draws where each one sits. */
+	mapOf?: BlockInfo[];
+	onePaneAtATime: boolean;
+	/** Whether a line separates this row from what is above it. */
+	divided: boolean;
+	onOpen: (pane: BlockInfo) => void;
+	onMenu?: (pane: BlockInfo, name: string) => void;
 }) {
-	const { t, i18n } = useTranslation();
-	const displayName = paneDisplayName(pane);
-	const nameColor = paneNameColorClass(pane);
-	const paneIndicator = pane.indicatorState;
-	const dotClass = paneDotClass(paneIndicator);
-
-	const { consumeLongPress, handlers } = useRowLongPress(
-		onPaneMenu ? () => onPaneMenu(session, pane, displayName) : undefined,
+	const { t } = useTranslation();
+	const name = paneName(pane, t);
+	const detail = [...paneDetail(pane, name, t), windowName].filter(Boolean).join(" · ");
+	const reports = !!(pane.agent || pane.program);
+	const statement = reports ? paneStatement(session, pane, panes) : undefined;
+	const { consumeLongPress, handlers } = useLongPress(
+		onMenu && pane.blockId ? () => onMenu(pane, name) : undefined,
 	);
+	const { bridgeSessionId, metrics } = pane;
+	const hasUsage =
+		typeof metrics?.contextPercent === "number" || (metrics?.memoryRssBytes ?? 0) > 0;
 
 	return (
-		<div>
-			<button
-				type="button"
-				onClick={async () => {
-					if (consumeLongPress()) return;
-					// A pane in another tab is only readable from here; the terminal
-					// shows one tab at a time. Switch before opening it, or the tap
-					// lands on some other tab's pane.
-					if (activateTab) await activateTab();
-					if (onSelectPane) {
-						onSelectPane(session, pane.blockId);
-					} else {
-						onSelect(session);
-					}
-				}}
-				{...handlers}
-				className="w-full min-h-11 flex items-center gap-2 px-3 py-1.5 rounded-md text-left transition-colors hover:bg-th-tint/[0.04]"
-			>
-				<span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotClass}`} />
-				<span className={`text-[13px] font-medium truncate ${nameColor}`}>
-					{displayName}
-				</span>
-				{!pane.agentName && <span className="flex-1" />}
-				{paneIndicator === "processing" && (
-					<span className="text-[10px] text-blue-400 light:text-blue-700 bg-blue-500/15 px-1.5 py-0.5 rounded-full shrink-0">
-						{t("session.processing")}
-					</span>
-				)}
-				{pane.isActive && (
-					<span className="text-[10px] text-cyan-400 light:text-cyan-700 bg-cyan-500/15 px-1.5 py-0.5 rounded-full shrink-0">
-						{t("session.paneFocused")}
-					</span>
-				)}
-				<ChevronRight className="w-3.5 h-3.5 text-th-text-muted shrink-0" />
-			</button>
-			{pane.metrics && (
-				<div className="ml-6 flex items-center gap-3 flex-wrap text-[11px] text-th-text-muted">
-					{pane.metrics.model && (
-						<span className="text-th-text-muted" title={pane.metrics.model}>
-							{formatModelName(pane.metrics.model)}
-						</span>
-					)}
-					<ContextMeter metrics={pane.metrics} />
-					<MemoryLabel bytes={pane.metrics.memoryRssBytes} />
-				</div>
-			)}
-			{pane.recap && (
-				<p className="ml-6 mt-0.5 mb-1 text-[12px] text-th-text-secondary leading-relaxed line-clamp-2">
-					{pane.recap}
-					{pane.recapAt && (
-						<span className="ml-2 text-[10px] text-th-text-faint">
-							{formatRelativeTime(pane.recapAt, t, i18n.language)}
-						</span>
-					)}
-				</p>
-			)}
-			{pane.bridgeSessionId && (
+		<div
+			className={`relative flex gap-3 px-3 py-[11px] border-l-[3px] transition-colors hover:bg-th-surface ${
+				pane.isActive ? "border-l-blue-500" : "border-l-transparent"
+			} ${divided ? "border-t border-t-th-border" : ""}`}
+		>
+			{mapOf && <SplitMap pane={pane} panes={mapOf} />}
+			<div className="@container min-w-0 flex-1">
+				{/* Stretched over the row, so the link below stays a button of its own
+				    rather than one nested in this. */}
 				<button
 					type="button"
-					onClick={() => {
-						const bridgeId = pane.bridgeSessionId;
-						if (!bridgeId) return;
-						openClaudeAppSession(bridgeId);
+					aria-current={pane.isActive || undefined}
+					onClick={(e) => {
+						if (!consumeLongPress(e)) onOpen(pane);
 					}}
-					className="ml-6 mt-1 mb-1 inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-[12px] text-violet-200 light:text-violet-800 bg-violet-500/15 hover:bg-violet-500/25 transition-colors"
+					{...handlers}
+					style={LONG_PRESS_STYLE}
+					className="block w-full text-left select-none after:absolute after:inset-0 focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-blue-500"
 				>
-					<ExternalLink className="w-3.5 h-3.5" />
-					{t("session.openInClaudeApp")}
+					<span className="flex items-baseline gap-2.5 min-w-0">
+						<span className="text-[15px] font-semibold text-th-text truncate max-w-[60%] shrink-0">
+							{name}
+						</span>
+						{pane.agentColor && AGENT_SWATCH[pane.agentColor] && (
+							<span
+								aria-hidden="true"
+								className={`w-2 h-2 rounded-[2px] shrink-0 -ml-1 ${AGENT_SWATCH[pane.agentColor]}`}
+							/>
+						)}
+						<span className="text-[13px] text-th-text-muted truncate min-w-0">{detail}</span>
+						{reports && (
+							<span
+								className={`ml-auto shrink-0 text-[13px] whitespace-nowrap ${stateTextClass(pane)}`}
+							>
+								{t(paneStateKey(session, pane, primary))}
+							</span>
+						)}
+					</span>
+					{statement && <StatementText statement={statement} lines={2} showTime />}
 				</button>
-			)}
+				{(hasUsage || bridgeSessionId) && (
+					<div
+						className={`flex flex-wrap items-center gap-x-2.5 text-[13px] text-th-text-muted ${
+							bridgeSessionId ? "min-h-[44px] -mb-[11px]" : "mt-1"
+						}`}
+					>
+						{metrics && <ContextMeter metrics={metrics} quiet bar={!onePaneAtATime} />}
+						<MemoryLabel bytes={metrics?.memoryRssBytes} quiet />
+						{bridgeSessionId && (
+							<button
+								type="button"
+								onClick={() => openClaudeAppSession(bridgeSessionId)}
+								className="relative z-10 ml-auto -mr-3 min-h-[44px] px-3 rounded-md whitespace-nowrap hover:text-th-text focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+							>
+								{t("session.openInClaudeApp")} <span aria-hidden="true">↗</span>
+							</button>
+						)}
+					</div>
+				)}
+			</div>
 		</div>
 	);
 }
 
-/**
- * The heading a tab's panes sit under. Every tab lists its panes, so there is
- * nothing here to open or expand — tapping a pane is what switches the
- * workspace to the tab that owns it. The highlight marks the tab the terminal
- * is currently rendering; the row itself only opens its menu (long press or
- * right click, or the ✕ on hover for desktop).
- */
-export function TabRow({
-	session,
-	tab,
-	isActive,
-	canClose,
-	onTabMenu,
-}: {
-	session: ExtendedSessionResponse;
-	tab: WindowInfo;
-	isActive: boolean;
-	canClose: boolean;
-	/** The tab's menu: its herdr id, and close when `canClose`. */
-	onTabMenu?: (
-		session: ExtendedSessionResponse,
-		tab: WindowInfo,
-		canClose: boolean,
-	) => void;
-}) {
-	const { t } = useTranslation();
-	const label = tabDisplayLabel(tab.label, t);
-
-	const openMenu = onTabMenu
-		? () => onTabMenu(session, tab, canClose)
-		: undefined;
-	const closeTab = canClose ? openMenu : undefined;
-	const { handlers } = useRowLongPress(openMenu);
-
-	return (
-		<div className="group/tab flex items-center gap-1">
-			<div
-				{...handlers}
-				className={`flex-1 min-w-0 flex items-center gap-2 px-2 py-1.5 rounded-md ${
-					isActive ? "bg-cyan-500/10" : ""
-				}`}
-			>
-				<span
-					className={`text-[13px] font-medium truncate ${
-						isActive ? "text-cyan-200 light:text-cyan-800" : "text-th-text-secondary"
-					}`}
-				>
-					{label}
-				</span>
-				<span className="flex-1" />
-				<span className="text-[11px] text-th-text-faint shrink-0">
-					{t("session.blocks", { count: tab.blockCount })}
-				</span>
-			</div>
-			{/* Desktop only. opacity-0 still takes hit tests, so on a phone — where
-			    the hover that reveals it never happens — this left an invisible
-			    26px "close tab" target at the row's edge. Touch closes by long
-			    press instead. */}
-			{closeTab && (
-				<button
-					type="button"
-					onClick={closeTab}
-					title={t("session.closeTabTitle")}
-					aria-label={t("session.closeTabTitle")}
-					className="hidden [@media(hover:hover)]:flex shrink-0 min-h-11 px-2.5 items-center justify-center rounded-md text-th-text-faint opacity-0 transition-opacity hover:text-red-400 light:hover:text-red-700 hover:bg-red-500/10 group-hover/tab:opacity-100 focus-visible:opacity-100"
-				>
-					<X className="w-3.5 h-3.5" />
-				</button>
-			)}
-		</div>
-	);
+export function stateTextClass(pane: BlockInfo): string {
+	const group = boardGroupOfPane(pane);
+	return `${BOARD_TONE[group].text} ${group === "idle" ? "" : "font-semibold"}`;
 }

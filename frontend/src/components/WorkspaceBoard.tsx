@@ -12,29 +12,15 @@ import {
 	boardPaneOf,
 	groupSessionsForBoard,
 } from "../../../shared/board-groups";
+import { BOARD_TONE } from "../utils/board-tone";
 import { formatRelativeTime } from "../utils/format";
 import { sessionTitle } from "../utils/main-session";
 
-const GROUP_STYLE: Record<
-	BoardGroup,
-	{ text: string; dot: string; labelKey: string }
-> = {
-	needsYou: {
-		text: "text-red-400 light:text-red-700",
-		dot: "bg-red-400 animate-pulse",
-		labelKey: "board.needsYou",
-	},
-	unseen: {
-		text: "text-emerald-400 light:text-emerald-700",
-		dot: "bg-emerald-400",
-		labelKey: "board.unseen",
-	},
-	working: {
-		text: "text-blue-400 light:text-blue-700",
-		dot: "bg-blue-400",
-		labelKey: "board.working",
-	},
-	idle: { text: "text-th-text-muted", dot: "bg-th-text-faint", labelKey: "board.idle" },
+const LABEL_KEY: Record<BoardGroup, string> = {
+	needsYou: "board.needsYou",
+	unseen: "board.unseen",
+	working: "board.working",
+	idle: "board.idle",
 };
 
 interface WorkspaceBoardProps {
@@ -94,14 +80,14 @@ export function WorkspaceBoard({
 						<span
 							className={`text-[15px] font-semibold tabular-nums ${
 								sections[group].length > 0
-									? GROUP_STYLE[group].text
+									? BOARD_TONE[group].text
 									: "text-th-text-faint"
 							}`}
 						>
 							{sections[group].length}
 						</span>
 						<span className="text-[12px] text-th-text-muted">
-							{t(GROUP_STYLE[group].labelKey)}
+							{t(LABEL_KEY[group])}
 						</span>
 					</div>
 				))}
@@ -110,14 +96,14 @@ export function WorkspaceBoard({
 			{BOARD_GROUPS.map((group) => {
 				const rows = sections[group];
 				if (rows.length === 0) return null;
-				const style = GROUP_STYLE[group];
+				const style = BOARD_TONE[group];
 				return (
 					<section key={group} className="mb-5">
 						<div className="flex items-center gap-2 mb-1">
 							<h3
 								className={`text-[11px] font-medium uppercase tracking-wider ${style.text}`}
 							>
-								{t(style.labelKey)} {rows.length}
+								{t(LABEL_KEY[group])} {rows.length}
 							</h3>
 							<div className="flex-1 h-px bg-th-tint/[0.06]" />
 						</div>

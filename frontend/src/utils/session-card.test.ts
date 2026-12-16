@@ -1,0 +1,188 @@
+import { describe, expect, test } from "bun:test";
+import type { BlockInfo, ExtendedSessionResponse } from "../../../shared/types";
+import {
+	cardPanes,
+	namedPanes,
+	nearlyFullContext,
+	paneGroups,
+	paneStatement,
+	paneStateKey,
+	pickLeadPane,
+	windowName,
+} from "./session-card";
+
+const pane = (blockId: string, over: Partial<BlockInfo> = {}): BlockInfo => ({
+	blockId,
+	agent: "claude",
+	isActive: false,
+	indicatorState: "completed",
+	...over,
+});
+
+const session = (over: Partial<ExtendedSessionResponse> = {}): ExtendedSessionResponse => ({
+	id: "s",
+	name: "s",
+	createdAt: "",
+	lastAccessedAt: "",
+	state: "idle",
+	...over,
+});
+
+const win = (id: string, label: string, active = false) => ({ id, label, blockCount: 1, active });
+
+describe("cardPanes", () => {
+	test("a lone pane carries what the server put on the session", () => {
+		const [only] = cardPanes(
+			session({
+				blocks: [pane("a")],
+				ccRecap: "done",
+				ccRecapAt: "2026-12-16T00:00:00Z",
+				metrics: { contextPercent: 86 },
+				bridgeSessionId: "bridge",
+			}),
+		);
+		expect(only.recap).toBe("done");
+		expect(only.metrics?.contextPercent).toBe(86);
+		expect(only.bridgeSessionId).toBe("bridge");
+	});
+
+	test("with several panes the session's summary belongs to none of them", () => {
+		const panes = cardPanes(session({ blocks: [pane("a"), pane("b")], ccRecap: "whose?" }));
+		expect(panes.map((p) => p.recap)).toEqual([undefined, undefined]);
+	});
+
+	test("a session listed without panes is read as one", () => {
+		expect(cardPanes(session({ agent: "codex", indicatorState: "processing" }))).toMatchObject([
+			{ blockId: "", agent: "codex", indicatorState: "processing" },
+		]);
+	});
+});
+
+describe("pickLeadPane", () => {
+	test("waiting, then working, then finished unseen, then the latest to speak", () => {
+		const idle = pane("idle", { recap: "x", recapAt: "2026-12-16T05:00:00Z" });
+		const older = pane("older", { recap: "x", recapAt: "2026-12-16T01:00:00Z" });
+		const unseen = pane("unseen", { unseen: true });
+		const working = pane("working", { indicatorState: "processing" });
+		const waiting = pane("waiting", { indicatorState: "waiting_input" });
+		expect(pickLeadPane([older, idle, unseen, working, waiting])?.blockId).toBe("waiting");
+		expect(pickLeadPane([older, idle, unseen, working])?.blockId).toBe("working");
+		expect(pickLeadPane([older, idle, unseen])?.blockId).toBe("unseen");
+		expect(pickLeadPane([older, idle])?.blockId).toBe("idle");
+	});
+
+	test("a focused shell does not speak over an agent", () => {
+		const shell = pane("shell", { agent: undefined, currentCommand: "zsh", isActive: true });
+		expect(pickLeadPane([shell, pane("agent")])?.blockId).toBe("agent");
+		expect(pickLeadPane([shell])?.blockId).toBe("shell");
+	});
+});
+
+describe("paneStatement", () => {
+	const say = (p: BlockInfo, s = session()) => paneStatement(s, p, [p]);
+
+	test("the newer of the recap and the last reply, without its Markdown", () => {
+		const recap = { recap: "**recap**", recapAt: "2026-12-16T02:00:00Z" };
+		expect(say(pane("a", { ...recap, reply: { text: "later", at: "2026-12-16T03:00:00Z" } }))?.text).toBe("later");
+		expect(say(pane("a", { ...recap, reply: { text: "earlier", at: "2026-12-16T01:00:00Z" } }))?.text).toBe("recap");
+	});
+
+	test("a reply, plain already, is not read as Markdown again", () => {
+		expect(say(pane("a", { reply: { text: "fixed __init__" } }))?.text).toBe("fixed __init__");
+	});
+
+	test("a question outranks what was said before it, only while it waits", () => {
+		const asked = { asking: "Deploy?", reply: { text: "Built it" } };
+		expect(say(pane("a", { ...asked, indicatorState: "waiting_input" }))?.text).toBe("Deploy?");
+		expect(say(pane("a", asked))?.text).toBe("Built it");
+	});
+
+	test("the person's own prompt stands in, marked, and only for the pane it was sent to", () => {
+		const s = session({ ccSessionId: "one", ccFirstPrompt: "please" });
+		expect(say(pane("a"), s)).toEqual({ text: "please", fromPrompt: true });
+		const other = pane("b", { agentSessionId: "two" });
+		expect(paneStatement(s, other, [pane("a", { agentSessionId: "one" }), other])).toBeUndefined();
+	});
+});
+
+describe("windows", () => {
+	test("only a name somebody gave is a name", () => {
+		const windows = [win("w1", "1"), win("w2", "codex-crane")];
+		expect(windowName(windows, "w1")).toBeUndefined();
+		expect(windowName(windows, "w2")).toBe("codex-crane");
+		expect(windowName(undefined, "w1")).toBeUndefined();
+	});
+
+	const area = (x: number) => ({ x, y: 0, w: 0.5, h: 1 });
+
+	test("panes group by window, split where two have a place on screen", () => {
+		const groups = paneGroups(session({ windows: [win("w1", "1", true), win("w2", "2")] }), [
+			pane("a", { windowId: "w1" }),
+			pane("b", { windowId: "w2", area: area(0) }),
+			pane("c", { windowId: "w2", area: area(0.5) }),
+			// Floating over w1's only tiled pane.
+			pane("over", { windowId: "w1" }),
+		]);
+		expect(groups.map((g) => [g.panes.map((p) => p.blockId), g.split])).toEqual([
+			[["a", "over"], false],
+			[["b", "c"], true],
+		]);
+	});
+
+	test("a pane whose window is unknown is listed all the same", () => {
+		const groups = paneGroups(session({ windows: [win("w1", "1", true), win("w2", "2")] }), [
+			pane("gone", { windowId: "w9" }),
+			pane("a", { windowId: "w1" }),
+			pane("old"),
+		]);
+		expect(groups.map((g) => g.panes.map((p) => p.blockId))).toEqual([["a", "old"], ["gone"]]);
+	});
+});
+
+describe("namedPanes", () => {
+	test("leaves out the least urgent and keeps the order of the rest", () => {
+		const panes = [
+			pane("a"),
+			pane("b", { unseen: true }),
+			pane("shell", { agent: undefined }),
+			pane("c"),
+			pane("d", { indicatorState: "waiting_input" }),
+		];
+		const { shown, hidden } = namedPanes(panes, 2);
+		expect(shown.map((p) => p.blockId)).toEqual(["b", "d"]);
+		expect(hidden).toBe(3);
+		expect(namedPanes(panes, 4).shown.map((p) => p.blockId)).toEqual(["a", "b", "c", "d"]);
+		expect(namedPanes(panes, 5).hidden).toBe(0);
+	});
+
+	test("the pane the card speaks for is always named", () => {
+		const panes = [pane("a"), pane("b"), pane("c"), pane("lead")];
+		expect(namedPanes(panes, 3, panes[3]).shown.map((p) => p.blockId)).toEqual(["a", "b", "lead"]);
+	});
+});
+
+describe("paneStateKey", () => {
+	const waiting = pane("a", { indicatorState: "waiting_input" });
+
+	test("names what the session's own agent waits for", () => {
+		const key = (waitingToolName?: string) => paneStateKey({ waitingToolName }, waiting, true);
+		expect(key("AskUserQuestion")).toBe("session.waitingQuestion");
+		expect(key("ExitPlanMode")).toBe("session.waitingPlan");
+		expect(key("Bash")).toBe("session.waitingPermission");
+		expect(key("UserInput")).toBe("session.waitingInput");
+		expect(key()).toBe("session.waitingInput");
+	});
+
+	test("does not lend that name to another pane, nor to one not waiting", () => {
+		expect(paneStateKey({ waitingToolName: "Bash" }, waiting, false)).toBe("session.waitingInput");
+		expect(paneStateKey({ waitingToolName: "Bash" }, pane("b", { unseen: true }), true)).toBe("session.state.unseen");
+	});
+});
+
+describe("nearlyFullContext", () => {
+	test("the fullest pane, from 80 percent", () => {
+		const at = (contextPercent: number) => pane("a", { metrics: { contextPercent } });
+		expect(nearlyFullContext([at(79.9), pane("b")])).toBeUndefined();
+		expect(nearlyFullContext([at(81), at(92)])).toBe(92);
+	});
+});

@@ -21,7 +21,15 @@ function groupOf(
 	return unseen ? "unseen" : "idle";
 }
 
-const RANK: Record<BoardGroup, number> = {
+/** The group a pane of its own would put a workspace in. */
+export function boardGroupOfPane(
+	pane: Pick<BlockInfo, "indicatorState" | "unseen">,
+): BoardGroup {
+	return groupOf(pane.indicatorState, pane.unseen);
+}
+
+/** How soon each group needs a person, the soonest first. */
+export const BOARD_RANK: Record<BoardGroup, number> = {
 	needsYou: 0,
 	working: 1,
 	unseen: 2,
@@ -29,7 +37,7 @@ const RANK: Record<BoardGroup, number> = {
 };
 
 /** The panes with a state of their own: an agent's, or a program that reports one. */
-function reportingPanes(session: ExtendedSessionResponse): BlockInfo[] {
+export function reportingPanes(session: Pick<ExtendedSessionResponse, "blocks">): BlockInfo[] {
 	return (session.blocks ?? []).filter((p) => p.agent || p.program);
 }
 
@@ -49,8 +57,8 @@ export function boardGroupOf(session: ExtendedSessionResponse): BoardGroup {
 	}
 	let best: BoardGroup = "idle";
 	for (const p of panes) {
-		const g = groupOf(p.indicatorState, p.unseen);
-		if (RANK[g] < RANK[best]) best = g;
+		const g = boardGroupOfPane(p);
+		if (BOARD_RANK[g] < BOARD_RANK[best]) best = g;
 	}
 	return best;
 }
@@ -65,7 +73,7 @@ export function boardPaneOf(
 	const panes = reportingPanes(session);
 	const group = boardGroupOf(session);
 	return (
-		panes.find((p) => groupOf(p.indicatorState, p.unseen) === group) ??
+		panes.find((p) => boardGroupOfPane(p) === group) ??
 		panes[0] ??
 		session.blocks?.[0]
 	);

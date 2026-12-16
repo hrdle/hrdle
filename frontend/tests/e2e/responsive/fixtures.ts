@@ -80,6 +80,12 @@ export interface BootOptions {
    *  after the spec's own `routeWebSocket` - so without this the refusal below
    *  would shadow a socket the spec had deliberately set up. */
   ownsWebSocket?: boolean;
+  /** The sessions list whole, in place of `demo` and `notes`. The list screen
+   *  hears its sessions from a socket per server and nowhere else, so this
+   *  answers those sockets with it. */
+  sessions?: object[];
+  /** The same for a second server, `mac-mini`. */
+  peerSessions?: object[];
 }
 
 const AGENT_PANE = {
@@ -132,10 +138,20 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   const firstPane = picksSecond ? { ...AGENT_PANE, isActive: false } : AGENT_PANE;
   const panes = options.withSecondAgentPane ? [firstPane, second] : [AGENT_PANE];
   const sessions =
-    options.withAgentPane || options.withSecondAgentPane
+    options.sessions ??
+    (options.withAgentPane || options.withSecondAgentPane
       ? [{ ...first, agentSessionId: 'sess-1', blocks: panes }, ...SESSIONS.slice(1)]
-      : [first, ...SESSIONS.slice(1)];
+      : [first, ...SESSIONS.slice(1)]);
+  const peers = options.sessions
+    ? [
+        { id: 'local', nickname: 'here', url: '', status: 'online' },
+        ...(options.peerSessions
+          ? [{ id: 'mac', nickname: 'mac-mini', url: 'https://mac-mini.example.ts.net:5924', color: '#a855f7', status: 'online' }]
+          : []),
+      ]
+    : [];
   const sessionRoutes: Array<[RegExp, unknown]> = [
+    [/\/api\/peers$/, { peers }],
     [/\/api\/workspaces$/, { sessions }],
     [/\/api\/sessions$/, { sessions }],
   ];
@@ -144,7 +160,14 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   // place. Closing rather than hanging: the client treats a closed socket as a
   // server that is not there, which is the state these specs are written for.
   if (!options.ownsWebSocket) {
-    await page.routeWebSocket('**/ws/**', (ws) => ws.close());
+    await page.routeWebSocket('**/ws/**', (ws) => {
+      if (!options.sessions) {
+        ws.close();
+        return;
+      }
+      const own = ws.url().includes('mac-mini') ? options.peerSessions : options.sessions;
+      ws.send(JSON.stringify({ type: 'sessions-updated', sessions: own ?? [] }));
+    });
   }
 
   await page.route('**/api/**', async (route) => {
