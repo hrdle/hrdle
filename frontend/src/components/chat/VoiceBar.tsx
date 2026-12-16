@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { VOICE_MAX_MS, type VoiceInput, type VoiceStatus } from "../../utils/voice-input";
+import { VoiceWave } from "./VoiceWave";
 
-const BARS = 24;
 const TICK_MS = 100;
 /** How close to the limit the time left is shown instead of the time gone. */
 const COUNTDOWN_MS = 15_000;
-
-/** Speech sits around 0.02 to 0.2 RMS; the square root spreads it over the bar. */
-function barHeight(level: number): number {
-	return Math.max(12, Math.min(100, Math.round(Math.sqrt(level) * 220)));
-}
 
 function clock(ms: number): string {
 	const seconds = Math.floor(ms / 1000);
@@ -24,21 +19,17 @@ const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceStatus }) {
 	const { t } = useTranslation();
 	const recording = status === "recording";
-	const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0));
 	const [elapsed, setElapsed] = useState(0);
 
 	useEffect(() => {
 		if (!recording) return;
-		const timer = setInterval(() => {
-			setLevels((prev) => [...prev.slice(1), voice.level()]);
-			setElapsed(voice.elapsedMs());
-		}, TICK_MS);
+		const timer = setInterval(() => setElapsed(voice.elapsedMs()), TICK_MS);
 		return () => clearInterval(timer);
 	}, [recording, voice]);
 
 	const left = VOICE_MAX_MS - elapsed;
 	return (
-		<div className="flex items-center gap-2" data-testid="voice-bar">
+		<div className="flex min-h-16 items-center gap-2" data-testid="voice-bar">
 			<button
 				type="button"
 				onMouseDown={keepFocus}
@@ -69,23 +60,7 @@ export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceSt
 			</span>
 			{recording ? (
 				<>
-					<span
-						className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-red-500"
-						aria-hidden="true"
-					/>
-					<span
-						className="flex h-6 min-w-0 flex-1 items-center gap-[3px] overflow-hidden"
-						aria-hidden="true"
-					>
-						{levels.map((level, i) => (
-							<span
-								// biome-ignore lint/suspicious/noArrayIndexKey: a bar is its position
-								key={i}
-								className="w-[3px] shrink-0 rounded-full bg-cv-text-secondary"
-								style={{ height: `${barHeight(level)}%` }}
-							/>
-						))}
-					</span>
+					<VoiceWave level={voice.level} />
 					<span className="shrink-0 text-cv-text-secondary text-sm tabular-nums">
 						{left <= COUNTDOWN_MS
 							? t("conversation.voiceTimeLeft", {
