@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
 	type AgentLaunchReport,
-	type AgentProvider,
 	DEFAULT_AGENT_PROVIDER,
 	type ExtendedSessionResponse,
 	type IndicatorState,
 	type PeerSession,
 	samePeerId,
+	type SessionLaunch,
 	type SessionTheme,
 } from "../../../shared/types";
 import { isTransientNetworkError } from "../services/api";
@@ -78,7 +78,7 @@ interface UseWorkspacesReturn {
 	createSession: (
 		name?: string,
 		workingDir?: string,
-		agent?: AgentProvider,
+		agent?: SessionLaunch,
 		// Multi-server: creates the session on the given peer (a remote hrdle).
 		// Omitted, or 'local', creates it on the hub.
 		peerId?: string,
@@ -164,7 +164,7 @@ export function useWorkspaces(): UseWorkspacesReturn {
 		async (
 			name?: string,
 			workingDir?: string,
-			agent: AgentProvider = DEFAULT_AGENT_PROVIDER,
+			agent: SessionLaunch = DEFAULT_AGENT_PROVIDER,
 			peerId?: string,
 			wait?: boolean,
 		): Promise<CreatedSession | null> => {

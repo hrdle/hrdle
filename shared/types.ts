@@ -152,6 +152,16 @@ export const AGENT_PROVIDER_IDS = Object.keys(AGENT_PROVIDERS) as [AgentProvider
 export const DEFAULT_AGENT_PROVIDER: AgentProvider = 'claude';
 
 /**
+ * What a create request names instead of an agent to open a shell and start
+ * nothing in it. Kept out of `AGENT_PROVIDERS`, whose every entry is taken to
+ * have a command, a conversation and a usage store. A value of `agent` rather
+ * than a field of its own, because a server that predates it refuses the value
+ * and would drop the field and start the default agent.
+ */
+export const PLAIN_SHELL = 'shell';
+export type SessionLaunch = AgentProvider | typeof PLAIN_SHELL;
+
+/**
  * Which agents a server can start: their command found on the PATH of the
  * shell herdr opens a pane with. An agent absent from the map is unknown
  * (the check failed, or the server predates it), not missing.
@@ -409,7 +419,11 @@ export const CreateSessionSchema = z.object({
   initialPrompt: z.string().min(1).optional(),
   /** Answer only once the agent accepts input (and the initial prompt, if any, is sent). */
   wait: z.boolean().optional(),
-  agent: z.enum(AGENT_PROVIDER_IDS).optional().default(DEFAULT_AGENT_PROVIDER),
+  agent: z.enum([...AGENT_PROVIDER_IDS, PLAIN_SHELL]).optional().default(DEFAULT_AGENT_PROVIDER),
+}).refine((b) => b.agent !== PLAIN_SHELL || b.initialPrompt === undefined, {
+  // Typed into a shell, a prompt runs as a command.
+  message: 'a plain shell takes no initial prompt',
+  path: ['initialPrompt'],
 });
 
 /**
