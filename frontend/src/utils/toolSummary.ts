@@ -16,6 +16,10 @@
 
 const MAX = 60;
 
+/** A description is prose written for the reader, so it is cut by the row's
+ *  own line limit; this only bounds what reaches the page. */
+const DESCRIPTION_MAX = 300;
+
 /** Field names never worth showing: identifiers, flags, formatting knobs. */
 const SKIP = new Set([
 	"id",
@@ -32,9 +36,9 @@ const SKIP = new Set([
 	"subagent_type",
 ]);
 
-function oneLine(text: string): string {
+function oneLine(text: string, max = MAX): string {
 	const line = text.trim().split("\n")[0].trim();
-	return line.length > MAX ? `${line.slice(0, MAX)}…` : line;
+	return line.length > max ? `${line.slice(0, max)}…` : line;
 }
 
 function str(value: unknown): string | null {
@@ -45,7 +49,7 @@ export function getToolSummary(input: Record<string, unknown>): string {
 	// An explicit description (Bash, and agents that copy it) beats everything:
 	// it was written to be read.
 	const description = str(input.description);
-	if (description) return oneLine(description);
+	if (description) return oneLine(description, DESCRIPTION_MAX);
 
 	// Grep/Glob, then search tools (WebSearch, ToolSearch, most MCP lookups).
 	// Ahead of the file block deliberately: a scoped Grep carries a `path` as

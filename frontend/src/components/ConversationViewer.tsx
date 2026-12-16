@@ -896,6 +896,9 @@ function ClarifyAnswers({ result }: { result: ClarifyOutcome }) {
 	);
 }
 
+/** As tall as the first line of text, which centers the glyph on it. */
+const FIRST_LINE_ICON = "h-[1lh] shrink-0";
+
 /**
  * A tool call and its result as one card.
  *
@@ -933,6 +936,9 @@ function ToolCard({
 				call.input.path ??
 				call.input.notebook_path) as string | undefined)
 		: undefined;
+	// Open, the header is the only place a description is shown whole, since the
+	// body leaves out what it repeats. A clarify card's body holds the question.
+	const summaryClamp = open ? (clarify ? "truncate" : "") : "line-clamp-3";
 	const Icon = isError ? TriangleAlert : toolIcon(name);
 	const done = todos ? todos.filter((i) => i.status === "done").length : 0;
 	// The picture a file read returned stays on the folded card, so the result
@@ -945,25 +951,33 @@ function ToolCard({
 			<button
 				type="button"
 				onClick={() => setOpen(!open)}
-				className="flex w-full items-center gap-2 bg-cv-surface px-3 py-2 text-left text-[length:var(--cv-fs-meta,12px)] transition-colors hover:bg-cv-surface-hover"
+				className="flex w-full items-start gap-2 bg-cv-surface px-3 py-2 text-left text-[length:var(--cv-fs-meta,12px)] transition-colors hover:bg-cv-surface-hover"
+				data-testid="tool-row"
 			>
 				<ChevronRight
-					className={`h-3 w-3 shrink-0 text-cv-text-muted transition-transform ${open ? "rotate-90" : ""}`}
+					className={`${FIRST_LINE_ICON} w-3 text-cv-text-muted transition-transform ${open ? "rotate-90" : ""}`}
 				/>
 				<Icon
-					className={`h-3.5 w-3.5 shrink-0 ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-muted"}`}
+					className={`${FIRST_LINE_ICON} w-3.5 ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-muted"}`}
 				/>
-				<span
-					className={`shrink-0 font-medium ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"}`}
-				>
-					{name}
-					{todos ? ` (${done}/${todos.length})` : ""}
-				</span>
-				{summary && (
-					<span className="truncate font-mono text-cv-text-muted">
-						{summary}
+				<span className="flex min-w-0 flex-1 flex-wrap gap-x-2">
+					<span
+						className={`max-w-full [overflow-wrap:anywhere] font-medium ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"}`}
+					>
+						{name}
+						{todos ? ` (${done}/${todos.length})` : ""}
 					</span>
-				)}
+					{summary && (
+						// The basis is the least width worth wrapping in: beside a long
+						// MCP tool name there is less, and the summary takes its own line.
+						<span
+							className={`min-w-0 max-w-max grow basis-[12ch] [overflow-wrap:anywhere] font-mono text-cv-text-muted ${summaryClamp}`}
+							data-testid="tool-summary"
+						>
+							{summary}
+						</span>
+					)}
+				</span>
 			</button>
 			{open && (
 				<div className="space-y-3 border-t border-cv-border px-3 py-2.5">
@@ -1031,10 +1045,10 @@ function SummaryCard({ text }: { text: string }) {
 			<button
 				type="button"
 				onClick={() => setOpen(!open)}
-				className="flex w-full items-center gap-2 bg-cv-surface px-3 py-2 text-left text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted transition-colors hover:bg-cv-surface-hover"
+				className="flex w-full items-start gap-2 bg-cv-surface px-3 py-2 text-left text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted transition-colors hover:bg-cv-surface-hover"
 			>
 				<ChevronRight
-					className={`h-3 w-3 shrink-0 transition-transform ${open ? "rotate-90" : ""}`}
+					className={`${FIRST_LINE_ICON} w-3 transition-transform ${open ? "rotate-90" : ""}`}
 				/>
 				<span>{t("conversation.systemSummary")}</span>
 			</button>
@@ -1797,6 +1811,7 @@ export function ConversationViewer({
 			<div
 				ref={parentRef}
 				className="relative flex-1 select-text overflow-y-auto overscroll-contain"
+				data-testid="conversation-scroll"
 				style={{
 					WebkitUserSelect: "text",
 					userSelect: "text",

@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { ConversationMessage } from '../../../../shared/types';
 import { NOTICES } from '../../../src/utils/notices';
 
 /**
@@ -159,4 +160,24 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   await page.goto('/');
   // The bundle is large; wait for React to have painted something real.
   await page.locator('#root > *').first().waitFor({ state: 'attached' });
+}
+
+/**
+ * Put a transcript in the open chat, as the socket these specs refuse would
+ * have: needs `withAgentPane`, and the chat already on screen to hear it.
+ */
+export async function showConversation(
+  page: Page,
+  messages: ConversationMessage[],
+  type: 'initial-conversation' | 'conversation-update' = 'initial-conversation',
+): Promise<void> {
+  await page.evaluate(
+    ({ messages, type }) => {
+      const send = (detail: object) =>
+        window.dispatchEvent(new CustomEvent('hrdle-conversation', { detail: { sessionId: 'demo', ...detail } }));
+      send({ type: 'conversation-subscribed', ccSessionId: 'sess-1' });
+      send({ type, messages });
+    },
+    { messages, type },
+  );
 }
