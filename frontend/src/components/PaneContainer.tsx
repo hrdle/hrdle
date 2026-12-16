@@ -119,7 +119,7 @@ export interface ControlModeContext {
 	setKeyboardVisible?: (visible: boolean) => void;
 	onShowSessions?: () => void;
 	onShowDashboard?: () => void;
-	onOpenFileViewer?: (dir: string, peerId?: string) => void;
+	onOpenFileViewer?: (session: ExtendedSession | null) => void;
 	/** A pane owns whether it is showing its transcript, because that survives
 	 *  the pane being remounted and the layout is not the thing being switched.
 	 *  These two let the layout read that state and ask for it: the phone's file
@@ -344,10 +344,7 @@ function TerminalPane({
 
 	// Open file viewer (hide keyboard while open)
 	const openFileViewer = useCallback(() => {
-		controlModeContext.onOpenFileViewer?.(
-			session?.currentPath || "/",
-			session?.peerId,
-		);
+		controlModeContext.onOpenFileViewer?.(session);
 		controlModeContext.setKeyboardVisible?.(false);
 	}, [controlModeContext, session]);
 	const handleOpenFileViewer = useCallback(
