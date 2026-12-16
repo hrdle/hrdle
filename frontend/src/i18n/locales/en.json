@@ -458,6 +458,8 @@
     "composerRemoveImage": "Remove image",
     "composerUploadFailed": "Failed",
     "composerMore": "Attach or reuse",
+    "composerClear": "Clear all",
+    "composerUndoClear": "Undo clear",
     "composerExpand": "Write full screen",
     "composerCollapse": "Back to the chat",
     "composerStop": "Stop (Esc)",

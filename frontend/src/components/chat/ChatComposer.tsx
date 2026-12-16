@@ -22,6 +22,7 @@ import {
 import { usePaneQuestion } from "./usePaneQuestion";
 import { insertSpoken } from "../../utils/voice-audio";
 import type { VoiceNotice } from "../../utils/voice-input";
+import { isTouchDevice } from "../../utils/touch-device";
 import { VoiceBar } from "./VoiceBar";
 import { useVoiceInput } from "./useVoiceInput";
 
@@ -138,6 +139,11 @@ export function ChatComposer({
 	const [showHistory, setShowHistory] = useState(false);
 	const [attachments, setAttachments] = useState<Attachment[]>([]);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	// What the clear button took out, kept until something else is written.
+	const [cleared, setCleared] = useState<string | null>(null);
+	useEffect(() => {
+		if (text) setCleared(null);
+	}, [text]);
 
 	// Added to the draft rather than replacing it: several files are attached
 	// one at a time, and a half-written prompt is not to be thrown away. The
@@ -181,6 +187,16 @@ export function ChatComposer({
 	const { status: voiceStatus, notice: voiceNotice, canRetry: voiceCanRetry, voice } =
 		useVoiceInput(sessionId, blockId, peerId, addSpoken);
 	const speaking = voiceStatus !== "idle";
+	const clearOrRestore = () => {
+		// A conversion under way is ended first: it would write itself back.
+		if (composingRef.current) textareaRef.current?.blur();
+		heldSpeechRef.current = null;
+		const next = text ? "" : (cleared ?? "");
+		setCleared(text || null);
+		setText(next);
+		caretRef.current = next.length;
+		placeCaretRef.current = next.length;
+	};
 	// biome-ignore lint/correctness/useExhaustiveDependencies: text is the cue that the value has been written.
 	useLayoutEffect(() => {
 		const ta = textareaRef.current;
@@ -447,7 +463,9 @@ export function ChatComposer({
 			);
 		} finally {
 			setSending(false);
-			textareaRef.current?.focus();
+			// Back to the box for the next prompt, except where that would raise a
+			// keyboard nobody asked for. Sent with Enter, the box never lost focus.
+			if (!isTouchDevice()) textareaRef.current?.focus();
 		}
 	};
 
@@ -713,36 +731,71 @@ export function ChatComposer({
 						className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-cv-text leading-relaxed placeholder:text-cv-text-muted focus:outline-none"
 						style={{ fontSize: "16px" }}
 					/>
-					{(tall || expanded) && (
-						<button
-							type="button"
-							onClick={() => {
-								setExpanded((prev) => !prev);
-								textareaRef.current?.focus();
-							}}
-							aria-label={t(
-								expanded ? "conversation.composerCollapse" : "conversation.composerExpand",
+					{(text || cleared || tall || expanded) && (
+						<div className="-my-[9px] -mr-1.5 flex shrink-0 flex-col items-center">
+							{(text || cleared) && (
+								<button
+									type="button"
+									// Keeps the keyboard up for whoever is typing.
+									onMouseDown={(e) => e.preventDefault()}
+									onClick={clearOrRestore}
+									disabled={sending}
+									aria-label={t(
+										text ? "conversation.composerClear" : "conversation.composerUndoClear",
+									)}
+									className="flex h-[44px] w-[44px] items-center justify-center rounded-full text-cv-text-muted hover:text-cv-text disabled:opacity-40"
+									data-testid="chat-clear"
+								>
+									<svg
+										className="h-5 w-5"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth={2}
+										strokeLinecap="round"
+										strokeLinejoin="round"
+										aria-hidden="true"
+									>
+										{text ? (
+											<path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9 9l6 6M15 9l-6 6" />
+										) : (
+											<path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+										)}
+									</svg>
+								</button>
 							)}
-							aria-pressed={expanded}
-							className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-cv-text-muted hover:bg-cv-surface-hover"
-						>
-							<svg
-								className="h-4 w-4"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth={2}
-								strokeLinecap="round"
-								strokeLinejoin="round"
-								aria-hidden="true"
-							>
-								{expanded ? (
-									<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
-								) : (
-									<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-								)}
-							</svg>
-						</button>
+							{(tall || expanded) && (
+								<button
+									type="button"
+									onClick={() => {
+										setExpanded((prev) => !prev);
+										textareaRef.current?.focus();
+									}}
+									aria-label={t(
+										expanded ? "conversation.composerCollapse" : "conversation.composerExpand",
+									)}
+									aria-pressed={expanded}
+									className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-cv-text-muted hover:bg-cv-surface-hover"
+								>
+									<svg
+										className="h-4 w-4"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth={2}
+										strokeLinecap="round"
+										strokeLinejoin="round"
+										aria-hidden="true"
+									>
+										{expanded ? (
+											<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />
+										) : (
+											<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+										)}
+									</svg>
+								</button>
+							)}
+						</div>
 					)}
 				</div>
 				{speaking ? (
@@ -844,11 +897,15 @@ export function ChatComposer({
 					<span className="flex-1" />
 					<button
 						type="button"
-						// Keeps the caret, and a phone's keyboard, where they were.
+						// Keeps the caret where it was.
 						onMouseDown={(e) => e.preventDefault()}
 						onClick={() => {
 							setError(null);
 							setMenuOpen(false);
+							// Android raises the keyboard again for a box that is still
+							// focused when the words are written into it, even one whose
+							// keyboard the person had closed. `caretRef` remembers the place.
+							if (isTouchDevice()) textareaRef.current?.blur();
 							void voice.start();
 						}}
 						disabled={sending}
