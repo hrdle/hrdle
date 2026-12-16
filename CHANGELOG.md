@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.23] - 2026-12-17
 
 ### Fixed
 - A session you opened and read no longer stays under "done, unseen". It moves
