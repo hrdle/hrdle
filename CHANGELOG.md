@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.18] - 2026-12-16
+
+### Added
+- A microphone button in the chat's input box. Tap it, speak, and tap again:
+  the words are written where the caret is, and nothing is sent until you send
+  it. It uses the same transcription as the glasses, so it needs a Groq key, a
+  custom server or Haas. A recording stops by itself after two minutes.
+- Speech can be written out on the machine Hrdle runs on, with Haas, a speech
+  model for Japanese only. Install it from "Voice input" in the settings (a
+  359 MB download, about 600 MB of memory while in use), then choose it there.
+  While it is chosen, speech is not sent anywhere else: an utterance it cannot
+  handle fails. Nothing changes until you install and choose it. Linux on
+  x86-64 only for now.
+- "Voice input" in the settings also switches between Groq and a custom server
+  where both are set up, and says where speech is sent.
+- A word in a session's speech vocabulary can carry how it is said:
+  `hrdle stt-prompt "Hrdle=ハードル"`. Haas needs this to write a name in Latin
+  letters.
+
 ## [0.4.17] - 2026-12-16
 
 ### Added
