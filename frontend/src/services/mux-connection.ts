@@ -1,6 +1,7 @@
 import type { PaneViewport, TmuxLayoutNode } from "../../../shared/types";
 import { storageKey } from "../utils/app-storage";
 import { getDeviceId } from "../utils/device-id";
+import { ViewingReporter } from "../utils/viewing";
 import { reportWsLatency } from "./latency-store";
 import { appendWsToken } from "./peer-ws";
 
@@ -122,6 +123,44 @@ export function sendSessionMessage(msg: Record<string, unknown>) {
 	if (activeCallbacks) {
 		sendRaw({ ...msg, sessionId: activeCallbacks.sessionId });
 	}
+}
+
+let viewing: ViewingReporter | null = null;
+
+/** The panes this page shows, for what counts as seen. Null in a browser being
+ *  driven rather than watched: an agent taking a screenshot has read nothing. */
+function viewingReporter(): ViewingReporter | null {
+	if (viewing || navigator.webdriver === true) return viewing;
+	const reporter = new ViewingReporter(
+		(blockIds) => {
+			if (!wsReady || sharedWs?.readyState !== WebSocket.OPEN) return false;
+			sendRaw({ type: "viewing", blockIds });
+			return true;
+		},
+		{
+			setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+			clearTimeout: (id) => window.clearTimeout(id),
+		},
+	);
+	viewing = reporter;
+	const touched = () => reporter.touched();
+	for (const type of ["pointerdown", "keydown", "wheel"]) {
+		window.addEventListener(type, touched, { capture: true, passive: true });
+	}
+	document.addEventListener("visibilitychange", () =>
+		reporter.setHidden(document.hidden),
+	);
+	if (document.hidden) reporter.setHidden(true);
+	return reporter;
+}
+
+export function showPanes(blockIds: string[]) {
+	viewingReporter()?.show(blockIds);
+}
+
+/** Says something is drawn over the panes; the returned function takes it back. */
+export function coverPanes(): () => void {
+	return viewingReporter()?.cover() ?? (() => {});
 }
 
 // Last declared device type, replayed whenever the page is shown or hidden so
@@ -313,6 +352,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 					pendingConversationSubs.add(sid);
 				}
 				flushConversationPending();
+				viewing?.connected();
 				break;
 			}
 			case "subscribed": {

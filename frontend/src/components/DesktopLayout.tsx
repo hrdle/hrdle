@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { LOCAL_PEER_ID, samePeerId, type SessionState, type TmuxLayoutNode } from "../../../shared/types";
 import type { LayoutVariant } from "../actions/sessionActions";
 import { useMultiplexedTerminal } from "../hooks/useMultiplexedTerminal";
+import { showPanes } from "../services/mux-connection";
 import { usePeerConnection } from "../hooks/usePeerConnection";
 import { SessionActionBar } from "./SessionActionBar";
 import { nukeClientCache } from "../utils/nuke-cache";
@@ -436,6 +437,13 @@ export function DesktopLayout({
 	const [controlLayout, setControlLayout] = useState<TmuxLayoutNode | null>(
 		null,
 	);
+	// The panes of the last layout and the session it was of. Unlike
+	// `controlLayout` it outlives picking the open session again, which clears
+	// that and brings no new layout.
+	const [layoutPanes, setLayoutPanes] = useState<{
+		sessionKey: string | null;
+		blockIds: string[];
+	} | null>(null);
 
 	// Multi-server: when the active session lives on a remote peer, switch to that WS
 	const { peers } = usePeers();
@@ -497,6 +505,10 @@ export function DesktopLayout({
 		onPaneViewport: (blockId, viewport) => viewports.receive(blockId, viewport),
 		onLayoutChange: (layout, serverZoomedPaneId) => {
 			setControlLayout(layout);
+			setLayoutPanes({
+				sessionKey: controlSessionKey,
+				blockIds: [...extractPaneSizes(layout).keys()],
+			});
 			setZoomedPaneId(serverZoomedPaneId);
 			viewports.dropFrames();
 			// "Last-write-wins": if the session's total size (from the layout root) differs
@@ -594,6 +606,7 @@ export function DesktopLayout({
 		onDisconnect: () => {},
 		onSessionExit: () => {
 			setControlLayout(null);
+			setLayoutPanes(null);
 			setZoomedPaneId(null);
 			viewports.clear();
 			lastSentSizeRef.current = null;
@@ -1370,6 +1383,23 @@ export function DesktopLayout({
 	const chatPaneOnScreen = chatOpenPanes.has(desktopState.activePane)
 		? desktopState.activePane
 		: null;
+
+	// The tree keeps the last session's panes until this one's layout arrives,
+	// so only what the layout names is on screen.
+	const panesCovered =
+		fileViewerVisible ||
+		(isMobile ? sessionListOpen || showDashboard : showSessionModal);
+	const panesOnScreen =
+		layoutPanes?.sessionKey === controlSessionKey &&
+		!panesCovered &&
+		controlTerminal.connectedSessionId === controlSessionId
+			? getAllPaneIds(displayRoot).filter((id) => layoutPanes.blockIds.includes(id))
+			: [];
+	const panesOnScreenKey = panesOnScreen.join();
+	useEffect(() => {
+		showPanes(panesOnScreenKey ? panesOnScreenKey.split(",") : []);
+	}, [panesOnScreenKey]);
+	useEffect(() => () => showPanes([]), []);
 	useEffect(() => {
 		if (!isMobile) return;
 		const handlePopState = () => {

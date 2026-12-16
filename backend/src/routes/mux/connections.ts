@@ -41,6 +41,9 @@ export interface MuxData {
   visible?: boolean;
   /** `navigator.webdriver`: a browser being driven rather than watched. */
   automated?: boolean;
+  /** The blocks this page says a person can see on it now; absent on a client
+   *  that never said, which counts as seeing nothing. */
+  viewing?: string[];
   /** Session this client last opened, and when. */
   focusSessionId?: string;
   focusAt?: number;
@@ -48,6 +51,8 @@ export interface MuxData {
    *  the election's own output, so none of the fields above are a claim on it.
    *  Only `glasses-focus` is. */
   isGlasses?: boolean;
+  /** The glasses themselves rather than the simulator. */
+  onGlasses?: boolean;
   /** The session the wearer last picked with the ring, and when. Separate from
    *  `focusSessionId`/`focusAt` on purpose: those move with every subscription
    *  the app makes, including the ones it makes because the election told it

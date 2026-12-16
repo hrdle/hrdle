@@ -320,6 +320,11 @@ describe('RexBackend.listSessions', () => {
       expect(s.currentCommand).toBe('kimi');
     });
 
+    test('a finish is dated by its report, for an agent and a program alike', async () => {
+      const s = await listed({ 'block:a': kimi('done'), 'block:b': claudeBlock('done'), 'block:c': claudeBlock('working') });
+      expect(s.blocks?.map((p) => p.finishedAt)).toEqual([Date.parse('2026-12-06T00:00:01Z'), expect.any(Number), undefined]);
+    });
+
     test('the session is known by the one that most needs a person', async () => {
       const s = await listed({ 'block:a': kimi('done'), 'block:b': kimi('blocked') });
       expect(s.programStatus?.status).toBe('blocked');

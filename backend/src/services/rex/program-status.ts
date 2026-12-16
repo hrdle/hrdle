@@ -1,5 +1,5 @@
 import { SHELL_NAMES } from '../../utils/shell';
-import { agentOfApp } from './rex-ids';
+import { agentOfApp, finishedAtOf } from './rex-ids';
 
 /**
  * What a program hrdle has no agent entry for says about itself through
@@ -11,6 +11,8 @@ export interface ProgramStatus {
   /** The name the program gave itself, else its process's. */
   app: string;
   status: 'idle' | 'working' | 'blocked' | 'done';
+  /** Epoch ms of the finish; only beside `done`. */
+  finishedAt?: number;
 }
 
 interface ProgramRecord {
@@ -63,10 +65,10 @@ export function programStatusOf(records: ProgramRecord[], proc: ProgramProcesses
     case 'idle':
     case 'working':
     case 'blocked':
-    case 'done':
       return { app, status: record.state };
+    case 'done':
     case 'error':
-      return { app, status: 'done' };
+      return { app, status: 'done', finishedAt: finishedAtOf('done', record) };
     default:
       return undefined;
   }

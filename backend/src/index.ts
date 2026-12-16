@@ -13,6 +13,7 @@ import { notify } from './routes/notify';
 import { peers, setLocalApi } from './routes/peers';
 import { shortTailscaleIp, startDiscoveryServer } from './services/discovery';
 import { startPaneStatusClock } from './services/pane-status-since';
+import { startSeenState } from './services/seen-state';
 import { ensureMain } from './services/main-workspace';
 import { mainAvailable } from './services/main-settings';
 import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
@@ -347,6 +348,7 @@ import('./services/rex/unit-herdr-cleanup')
 
 // Needs Rex, so it runs here rather than at import time.
 startPaneStatusClock();
+startSeenState();
 {
   const { startRexTurnNotify } = await import('./services/rex/rex-turn-notify');
   const { notify } = await import('./routes/notify');

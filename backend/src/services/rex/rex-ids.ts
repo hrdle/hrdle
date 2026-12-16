@@ -68,6 +68,13 @@ export function stateOfStatus(record: { app?: string; state?: string } | undefin
   return record?.state === 'error' && ENDS_WITH_ERROR.has(agentOfApp(record.app)) ? 'done' : record?.state;
 }
 
+/** When a record standing for `done` was reported, in epoch ms. */
+export function finishedAtOf(status: string | undefined, record: { updated_at?: string } | undefined): number | undefined {
+  if (status !== 'done') return undefined;
+  const at = Date.parse(record?.updated_at ?? '');
+  return Number.isNaN(at) ? undefined : at;
+}
+
 const SESSION_FLAGS = new Set(['--resume', '-r', '--session', '-s', 'resume', '--conversation']);
 
 /**

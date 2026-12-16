@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- A session you opened and read no longer stays under "done, unseen". It moves
+  to idle on every device and on the glasses, and comes back when the next
+  piece of work finishes. Only the pane that was on screen counts, and it
+  stays read when Hrdle restarts. A page that is hidden, covered by the list,
+  or untouched for five minutes does not count as reading.
+
 ## [0.4.22] - 2026-12-17
 
 ### Changed
