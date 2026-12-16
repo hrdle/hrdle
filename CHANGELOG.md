@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.17] - 2026-12-16
+
+### Added
+- A session can be opened with a plain shell and no agent: choose "No agent
+  (shell only)" in the new-session dialog. The chat is not available in it.
+- A program that is not one of Hrdle's agents but reports its state to the
+  terminal (OSC 7501), such as Kimi Code, now shows as working, waiting for
+  input or done in the session list, on the board and on the glasses. A finish,
+  a failure or a wait for input is notified under the program's own name. The
+  state goes away when the program exits.
+
+### Fixed
+- The file viewer no longer opens at `/` with "Access denied" after a Codex pane
+  was focused. It opens the session's directory, or the home directory when none
+  is known.
+- The name of an open session follows a rename.
+
 ## [0.4.16] - 2026-12-16
 
 ### Added
