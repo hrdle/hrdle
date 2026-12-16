@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.16] - 2026-12-16
 
 ### Added
 - Antigravity CLI (`agy`), Google's successor to Gemini CLI, can be used as an
