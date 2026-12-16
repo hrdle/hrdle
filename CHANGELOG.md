@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased]
+## [0.4.21] - 2026-12-16
 
 ### Added
 - A button in the chat's input box that clears everything written in it. Tap
