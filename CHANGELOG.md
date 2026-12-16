@@ -5,8 +5,9 @@ All notable changes to this project will be documented in this file.
 ## [0.4.17] - 2026-12-16
 
 ### Added
-- A session can be opened with a plain shell and no agent: choose "No agent
-  (shell only)" in the new-session dialog. The chat is not available in it.
+- A session can be opened with a plain shell and no agent: choose "None
+  (shell only)" as the agent in the new-session dialog. The chat is not
+  available in it.
 - A program that is not one of Hrdle's agents but reports its state to the
   terminal (OSC 7501), such as Kimi Code, now shows as working, waiting for
   input or done in the session list, on the board and on the glasses. A finish,
