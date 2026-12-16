@@ -24,6 +24,9 @@ export async function fetchWithTimeout(
 ): Promise<Response> {
 	const controller = new AbortController();
 	const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+	const abort = () => controller.abort();
+	if (options.signal?.aborted) abort();
+	options.signal?.addEventListener("abort", abort);
 
 	try {
 		return await fetch(url, {
@@ -32,6 +35,7 @@ export async function fetchWithTimeout(
 		});
 	} finally {
 		clearTimeout(timeoutId);
+		options.signal?.removeEventListener("abort", abort);
 	}
 }
 

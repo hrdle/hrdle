@@ -132,7 +132,7 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   const panes = options.withSecondAgentPane ? [firstPane, second] : [AGENT_PANE];
   const sessions =
     options.withAgentPane || options.withSecondAgentPane
-      ? [{ ...first, agentSessionId: 'sess-1', panes }, ...SESSIONS.slice(1)]
+      ? [{ ...first, agentSessionId: 'sess-1', blocks: panes }, ...SESSIONS.slice(1)]
       : [first, ...SESSIONS.slice(1)];
   const sessionRoutes: Array<[RegExp, unknown]> = [
     [/\/api\/workspaces$/, { sessions }],
