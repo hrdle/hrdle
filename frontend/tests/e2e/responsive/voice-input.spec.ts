@@ -61,6 +61,9 @@ const micStates = (page: Page) =>
     (window as unknown as { __micTracks: MediaStreamTrack[] }).__micTracks.map((t) => t.readyState),
   );
 
+const isTouch = (page: Page) =>
+  page.evaluate(() => navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
+
 async function record(page: Page, ms = 1500) {
   await page.getByTestId('chat-mic').click();
   await expect(page.getByTestId('voice-bar').getByRole('button')).toHaveCount(2);
@@ -81,7 +84,10 @@ test.describe('voice input', () => {
     await finish(page).click();
 
     await expect(draft(page)).toHaveValue('まず。リリースして次に確認');
-    expect(await draft(page).evaluate((ta: HTMLTextAreaElement) => ta.selectionStart)).toBe(9);
+    // With a finger the box is let go of, so there is no caret to look at.
+    if (!(await isTouch(page))) {
+      expect(await draft(page).evaluate((ta: HTMLTextAreaElement) => ta.selectionStart)).toBe(9);
+    }
     expect(await micStates(page)).toEqual(['ended']);
     expect(prompts).toEqual([]);
 
@@ -156,6 +162,50 @@ test.describe('voice input', () => {
     await expect(notice).toContainText('HTTPS');
     expect(denied).not.toContain('HTTPS');
     expect(calls).toHaveLength(0);
+  });
+
+  // Focus is what raises a phone's keyboard, so it stands in for one here.
+  test('speaking and sending raise no keyboard on a touch device', async ({ page }) => {
+    const { prompts } = await openChat(page);
+    const touch = await isTouch(page);
+    await draft(page).focus();
+
+    await record(page);
+    await finish(page).click();
+    await expect(draft(page)).toHaveValue('リリースして');
+    if (touch) await expect(draft(page)).not.toBeFocused();
+    else await expect(draft(page)).toBeFocused();
+
+    await page.getByTestId('chat-composer').getByRole('button', { name: /^(送信|Send)/ }).click();
+    await expect(draft(page)).toHaveValue('');
+    expect(prompts).toHaveLength(1);
+    await page.waitForTimeout(200);
+    if (touch) await expect(draft(page)).not.toBeFocused();
+    else await expect(draft(page)).toBeFocused();
+  });
+
+  test('one tap empties the draft, and one more brings it back', async ({ page }) => {
+    await openChat(page);
+    const clear = page.getByTestId('chat-clear');
+    await expect(clear).toBeHidden();
+    await draft(page).fill('言い間違えた長い文');
+    const box = await clear.boundingBox();
+    expect(Math.min(box?.width ?? 0, box?.height ?? 0)).toBeGreaterThanOrEqual(44);
+
+    await clear.click();
+    await expect(draft(page)).toHaveValue('');
+    await clear.click();
+    await expect(draft(page)).toHaveValue('言い間違えた長い文');
+
+    await clear.click();
+    await record(page);
+    await finish(page).click();
+    await expect(draft(page)).toHaveValue('リリースして');
+
+    // Once sent, what was cleared before it is not offered again.
+    await page.getByTestId('chat-composer').getByRole('button', { name: /^(送信|Send)/ }).click();
+    await expect(draft(page)).toHaveValue('');
+    await expect(clear).toBeHidden();
   });
 
   test('every control is big enough for a thumb', async ({ page }) => {
