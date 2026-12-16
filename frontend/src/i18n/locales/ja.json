@@ -95,6 +95,9 @@
       "sakana": "Sakana Code",
       "antigravity": "Antigravity CLI"
     },
+    "plainShell": "なし（シェルだけ）",
+    "plainShellHint": "何も起動せずシェルを開きます。どの CLI も手で起動できます。チャット表示が使えるのは、この一覧のエージェントだけです。",
+    "shellNeedsUpdate": "接続先の Hrdle はまだシェルだけの起動に対応していません。更新してからもう一度お試しください。",
     "workingDirectory": "作業ディレクトリ",
     "newFolder": "新規フォルダ",
     "folderName": "フォルダ名",

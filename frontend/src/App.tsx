@@ -7,6 +7,7 @@ import {
 	type ExtendedSessionResponse,
 	type IndicatorState,
 	type BlockInfo,
+	PLAIN_SHELL,
 	type SessionState,
 	type SessionTheme,
 	threadAgentOf,
@@ -567,7 +568,7 @@ export function App() {
 						const newSession = await createSession(
 							session.name,
 							session.currentPath,
-							session.agent,
+							session.agent ?? PLAIN_SHELL,
 						);
 						if (!newSession) return;
 						newSessionId = newSession.id;

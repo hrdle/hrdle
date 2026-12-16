@@ -8,7 +8,7 @@ import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
-import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
+import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PLAIN_SHELL, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
 import { findSessionByAddress } from '../services/session-address';
 import { setSessionTheme, setSessionSttPrompt, setSessionSttGlossary, addSessionSttTerms, removeLastKnownSession } from '../services/session-metadata';
 import { STT_PROMPT_MAX_CHARS, seedWorkspaceVocabulary, sessionPromptTerms } from '../services/stt-prompt';
@@ -77,7 +77,8 @@ sessions.post('/', async (c) => {
   if (!parsed.success) {
     return c.json({ error: 'Invalid request', details: parsed.error.issues }, 400);
   }
-  const { agent, workingDir, initialPrompt, wait } = parsed.data;
+  const { workingDir, initialPrompt, wait } = parsed.data;
+  const agent = parsed.data.agent === PLAIN_SHELL ? undefined : parsed.data.agent;
 
   const listed = await backend.listSessions();
   // The label is free text and need not be unique: a session is addressed by
@@ -91,7 +92,7 @@ sessions.post('/', async (c) => {
 
   let created: { sessionId: string; rootPaneId?: string };
   try {
-    created = await backend.createSession(name, cwd, cwd ? backend.agentCommand(agent) : undefined);
+    created = await backend.createSession(name, cwd, cwd && agent ? backend.agentCommand(agent) : undefined);
   } catch (_error) {
     return c.json({ error: 'Failed to create session' }, 500);
   }
@@ -108,7 +109,9 @@ sessions.post('/', async (c) => {
   // either way and needs its id.
   const launch: AgentLaunchReport = {};
 
-  if (cwd && created.rootPaneId) {
+  // A plain shell never reports a state, so there is nothing for `wait` to
+  // wait for: it is answered at once, with no `agentReady`.
+  if (cwd && agent && created.rootPaneId) {
     const blockId = created.rootPaneId;
     const readyThenPrompt = async () => {
       const result = await rexBackend.waitForAgent(instanceId, blockId);

@@ -2,7 +2,7 @@
 import { Check, Copy, ExternalLink, Folder, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDER_IDS, AGENT_PROVIDERS, type AgentAvailabilityResponse, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView } from "../../../../shared/types";
+import { AGENT_PROVIDER_IDS, AGENT_PROVIDERS, type AgentAvailabilityResponse, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView, PLAIN_SHELL, type SessionLaunch } from "../../../../shared/types";
 import { toHomeShortPath } from "../../utils/path";
 import { authFetch } from "../../services/api";
 import { copyText } from "../../utils/clipboard";
@@ -123,7 +123,7 @@ export function CreateSessionModal({
 	onConfirm: (
 		name: string,
 		workingDir?: string,
-		agent?: AgentProvider,
+		agent?: SessionLaunch,
 		peerId?: string,
 	) => Promise<void>;
 	onCancel: () => void;
@@ -136,7 +136,7 @@ export function CreateSessionModal({
 }) {
 	const { t } = useTranslation();
 	const [name, setName] = useState("");
-	const [agent, setAgent] = useState<AgentProvider>(DEFAULT_AGENT_PROVIDER);
+	const [agent, setAgent] = useState<SessionLaunch>(DEFAULT_AGENT_PROVIDER);
 	const [selectedPeerId, setSelectedPeerId] = useState<string>(LOCAL_PEER_ID);
 	const [nameManuallyEdited, setNameManuallyEdited] = useState(false);
 	const [currentPath, setCurrentPath] = useState<string>("");
@@ -168,7 +168,7 @@ export function CreateSessionModal({
 	const availableOnPeer =
 		availability?.peerId === selectedPeerId ? availability.agents : {};
 	const isMissing = (id: AgentProvider) => availableOnPeer[id]?.installed === false;
-	const agentMissing = isMissing(agent);
+	const missingAgent = agent !== PLAIN_SHELL && isMissing(agent) ? agent : null;
 
 	const nameManuallyEditedRef = useRef(nameManuallyEdited);
 	nameManuallyEditedRef.current = nameManuallyEdited;
@@ -235,7 +235,7 @@ export function CreateSessionModal({
 	};
 
 	const handleSubmit = async () => {
-		if (agentMissing) return;
+		if (missingAgent) return;
 		setCreating(true);
 		try {
 			await onConfirm(name, currentPath, agent, isRemote ? selectedPeerId : undefined);
@@ -302,7 +302,7 @@ export function CreateSessionModal({
 					</span>
 					<select
 						value={agent}
-						onChange={(e) => setAgent(e.target.value as AgentProvider)}
+						onChange={(e) => setAgent(e.target.value as SessionLaunch)}
 						className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text focus:outline-none focus:border-blue-500 text-sm"
 					>
 						{AGENT_PROVIDER_IDS.map((option) => (
@@ -314,8 +314,17 @@ export function CreateSessionModal({
 									: t(AGENT_PROVIDERS[option].labelKey)}
 							</option>
 						))}
+						<option value={PLAIN_SHELL}>{t("session.plainShell")}</option>
 					</select>
-					{agentMissing && <InstallHint agent={agent} />}
+					{missingAgent && <InstallHint agent={missingAgent} />}
+					{agent === PLAIN_SHELL && (
+						<p
+							className="mt-1.5 text-xs text-th-text-muted"
+							data-testid="plain-shell-hint"
+						>
+							{t("session.plainShellHint")}
+						</p>
+					)}
 				</label>
 
 				{/* Server (peer) selector - hidden when there is only one */}
@@ -499,10 +508,12 @@ export function CreateSessionModal({
 						<button
 							type="button"
 							onClick={handleSubmit}
-							disabled={creating || agentMissing}
+							disabled={creating || !!missingAgent}
 							className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:hover:bg-blue-600 rounded font-medium transition-colors text-sm"
 						>
-							{creating ? t("session.startingAgent") : t("common.create")}
+							{creating && agent !== PLAIN_SHELL
+								? t("session.startingAgent")
+								: t("common.create")}
 						</button>
 					)}
 				</div>
