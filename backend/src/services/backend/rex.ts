@@ -5,6 +5,7 @@ import {
   agentOfApp,
   agentOfProgram,
   claudeSessionIdOfPid,
+  finishedAtOf,
   paneRefOf,
   sessionIdInCommand,
   splitPaneRef,
@@ -369,17 +370,20 @@ export class RexBackend implements TerminalBackend {
         agent,
         agentSessionId: agentSessionIdOf(agent, record, own),
         agentStatus: agentStatusOf(record),
+        finishedAt: finishedAtOf(agentStatusOf(record), record),
         asking: askingOf(agent, record),
       };
     }
+    const program = agent ? undefined : programStatusOf(status?.records ?? [], proc);
     return {
       ...base,
       command: agent ?? fg?.name ?? '',
       agent,
       agentSessionId: agentSessionIdOf(agent, record, resume?.records ?? []),
       agentStatus: agent ? agentStatusOf(record) : undefined,
+      finishedAt: agent ? finishedAtOf(agentStatusOf(record), record) : program?.finishedAt,
       asking: askingOf(agent, record),
-      ...(agent ? {} : { programStatus: programStatusOf(status?.records ?? [], proc) }),
+      ...(agent ? {} : { programStatus: program }),
     };
   }
 

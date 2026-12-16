@@ -579,3 +579,49 @@ describe("declaring the device", () => {
 		});
 	});
 });
+
+describe("the panes on screen", () => {
+	const viewing = (ws: FakeSocket) =>
+		ws.sent.filter((m) => m.type === "viewing").map((m) => m.blockIds);
+
+	test("are told to the server, and again to the next socket", () => {
+		const ws = connected();
+		mux.showPanes(["a"]);
+		advance(1000);
+		expect(viewing(ws)).toEqual([["a"]]);
+
+		ws.closed();
+		advance(2000);
+		const next = socket();
+		expect(next).not.toBe(ws);
+		next.open();
+		expect(viewing(next)).toEqual([]);
+		next.receive({ type: "ready" });
+		expect(viewing(next)).toEqual([["a"]]);
+	});
+
+	test("are none while something covers them or the page is hidden", () => {
+		const ws = connected();
+		mux.showPanes(["a"]);
+		advance(1000);
+		const uncover = mux.coverPanes();
+		uncover();
+		advance(1000);
+		fakeDocument.hidden = true;
+		for (const fn of documentListeners.get("visibilitychange") ?? []) fn();
+		expect(viewing(ws)).toEqual([["a"], [], ["a"], []]);
+	});
+
+	test("are never told by a browser that is being driven", () => {
+		Object.defineProperty(navigator, "webdriver", { value: true, configurable: true });
+		try {
+			const ws = connected();
+			mux.showPanes(["a"]);
+			mux.coverPanes()();
+			advance(5000);
+			expect(viewing(ws)).toEqual([]);
+		} finally {
+			Reflect.deleteProperty(navigator, "webdriver");
+		}
+	});
+});

@@ -342,11 +342,10 @@ export interface BlockInfo {
   label?: string;
   indicatorState?: IndicatorState;
   /**
-   * The agent here finished a turn that nobody has looked at yet.
-   *
-   * herdr's own distinction, relayed: it reports `done` for a pane that went
-   * quiet while unfocused and `idle` once the pane has been focused, and
-   * `indicatorState` folds both into `completed`.
+   * The agent here finished a turn that nobody has looked at yet, on any
+   * device. The agent's `done` says it finished; whether it was seen since is
+   * the server's to know (`services/seen-state.ts`). `indicatorState` is
+   * `completed` either way.
    */
   unseen?: boolean;
   /**
@@ -1850,6 +1849,10 @@ export type MuxClientMessage =
   // guessing, and a ring selection then outbids a tablet left visible on a
   // desk - which until now it never did.
   | { type: 'glasses-focus'; sessionId: string }
+  // The blocks a person can see on this page now, sent whenever that changes
+  // and as an empty list when the page is hidden, covered or left alone. What
+  // they finished counts as seen (`BlockInfo.unseen`).
+  | { type: 'viewing'; blockIds: string[] }
   // Screen mirroring for demos. The device publishes; browsers subscribe.
   // Only a connection with a real Even Hub bridge publishes, so the simulator
   // never echoes its own frames back at itself.
@@ -1942,6 +1945,7 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('unsubscribe-glasses-relay') }),
   z.object({ type: z.literal('glasses-focus'), sessionId: z.string().min(1) }),
+  z.object({ type: z.literal('viewing'), blockIds: z.array(PaneIdSchema).max(64) }),
   z.object({
     type: z.literal('glasses-screen'),
     screen: z.object({

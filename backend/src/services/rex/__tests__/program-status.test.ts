@@ -16,9 +16,11 @@ const record = (state: string, extra: Record<string, unknown> = {}) => ({
 
 describe('programStatusOf', () => {
   test('an unknown program is described by its own report', () => {
-    for (const state of ['idle', 'working', 'blocked', 'done'] as const) {
+    for (const state of ['idle', 'working', 'blocked'] as const) {
       expect(programStatusOf([record(state)], running)).toEqual({ app: 'kimi-code', status: state });
     }
+    const finishedAt = Date.parse('2026-12-16T00:00:01Z');
+    expect(programStatusOf([record('done')], running)).toEqual({ app: 'kimi-code', status: 'done', finishedAt });
   });
 
   test('work that ended in an error is over, and a state outside the specification is nothing', () => {

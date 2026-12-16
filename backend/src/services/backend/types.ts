@@ -67,6 +67,8 @@ export interface SessionPane {
   agentSessionId?: string;
   agentSessionMissing?: AgentSessionMissing;
   agentStatus?: AgentStatus;
+  /** Epoch ms of the finish `done` reports; absent in every other state. */
+  finishedAt?: number;
   /** What a program that is not one of our agents reports; never beside `agent`. */
   programStatus?: ProgramStatus;
   isActive: boolean;

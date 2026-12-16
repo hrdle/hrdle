@@ -57,7 +57,7 @@ export function applySubscribeFocus(
  * from the election only - the connection is still theirs to use, and the next
  * ping puts them straight back in.
  */
-const FOCUS_HEARTBEAT_MS = 25_000;
+export const FOCUS_HEARTBEAT_MS = 25_000;
 
 /**
  * The same budget, counted in the glasses' own beats.

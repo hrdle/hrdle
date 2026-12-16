@@ -23,6 +23,7 @@ import {
   startSessionsPush,
   stopSessionsPush,
 } from './mux/sessions-push';
+import { seenOnGlasses, setViewing } from './mux/viewing';
 import { emitInitialViewports, pushViewport, schedulePush } from './mux/viewport-push';
 
 
@@ -74,6 +75,11 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
     return;
   }
 
+  if (msg.type === 'viewing') {
+    void setViewing(ws.data, msg.blockIds);
+    return;
+  }
+
   if (msg.type === 'subscribe-conversation') {
     await handleSubscribeConversation(ws, msg.sessionId, msg.agentSessionId);
     return;
@@ -91,6 +97,7 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
     // Marks this connection as a follower, excluding it from the focus
     // election. The simulator follows too, so this is not the device flag.
     ws.data.isGlasses = true;
+    ws.data.onGlasses = msg.onDevice !== false;
     // Anything a subscribe wrote before this arrived is not a claim either. The
     // app subscribes to the relay first, so today there is nothing to discard;
     // this keeps the invariant a property of the flag rather than of the order
@@ -129,6 +136,7 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
     ws.data.glassesFocusAt = Date.now();
     console.log(`[focus] glasses claim ${msg.sessionId}: ring selection`);
     maybePushFocus();
+    if (ws.data.onGlasses) void seenOnGlasses(msg.sessionId);
     return;
   }
 
@@ -198,6 +206,7 @@ export function muxClose(ws: ServerWebSocket<MuxData>, code: number, reason: str
     console.log(`[focus] gone ${ws.data.deviceType} (${ws.data.deviceId ?? 'no device id'})`);
   }
   activeMuxConnections.delete(ws);
+  void setViewing(ws.data, []);
   // A glasses run ending, recorded from the one place that does not depend on
   // the run being able to speak. The app announces its own exit when the host
   // gives it the chance, but five of nineteen runs on 2026-07-31 were killed

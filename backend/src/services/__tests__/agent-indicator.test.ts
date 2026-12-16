@@ -45,18 +45,19 @@ describe('sessionStateOf', () => {
 });
 
 describe('isUnseen', () => {
-  it('is what separates the two states the indicator folds together', () => {
-    // Measured on herdr 0.9.5: a pane reported idle while unfocused reads
-    // `done`, and `pane.focus` turns it to `idle`.
-    expect(isUnseen('done')).toBe(true);
-    expect(isUnseen('idle')).toBeUndefined();
+  const pane = (agentStatus?: string) => ({ blockId: 'block:a', agentStatus, finishedAt: 1 });
+  const nobody = { isSeen: () => false };
+  const somebody = { isSeen: () => true };
+
+  it('is a finish nobody has looked at', () => {
+    expect(isUnseen(pane('done'), nobody)).toBe(true);
+    expect(isUnseen(pane('done'), somebody)).toBeUndefined();
   });
 
   it('says nothing about a pane that has not finished', () => {
-    expect(isUnseen('working')).toBeUndefined();
-    expect(isUnseen('blocked')).toBeUndefined();
-    expect(isUnseen('unknown')).toBeUndefined();
-    expect(isUnseen(undefined)).toBeUndefined();
+    for (const status of ['idle', 'working', 'blocked', 'unknown', undefined]) {
+      expect(isUnseen(pane(status), nobody)).toBeUndefined();
+    }
   });
 });
 

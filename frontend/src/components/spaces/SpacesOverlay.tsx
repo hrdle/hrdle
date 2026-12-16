@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 import type { MainSettingsResponse, SpaceSummary, SpacesResponse } from "../../../../shared/types";
 import { refreshMainSettings, useMainSettings } from "../../hooks/useMainSettings";
 import { API_BASE, authFetch } from "../../services/api";
+import { coverPanes } from "../../services/mux-connection";
 import { formatRelativeTime } from "../../utils/format";
 import { createLayerHistory, type LayerHistory } from "../../utils/layer-history";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
@@ -674,6 +675,9 @@ export function SpacesOverlay() {
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
 	}, [drawer, current]);
+
+	const onTop = !!drawer || !!current;
+	useEffect(() => (onTop ? coverPanes() : undefined), [onTop]);
 
 	if (!drawer && !current) return null;
 

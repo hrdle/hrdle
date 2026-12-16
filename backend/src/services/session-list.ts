@@ -1,9 +1,10 @@
 import { ClaudeBackgroundReader } from './claude-footer';
 import { backend } from './backend';
-import type { SessionInfo } from './backend/types';
+import type { SessionInfo, SessionPane } from './backend/types';
 import { readPaneQuestion } from './pane-readers';
 import { readClaudePermission } from './pane-readers/claude-permission';
 import { paneStatusClock } from './pane-status-since';
+import { seenState } from './seen-state';
 import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, type IndicatorState, type BlockInfo, type ExtendedSessionResponse, type SessionState } from '../../../shared/types';
 import { ClaudeCodeService } from './claude-code';
 import { CodexService } from './codex';
@@ -149,9 +150,20 @@ export function statusWithScreen(status: string | undefined, asking: boolean): s
   return asking && (status === 'idle' || status === 'done') ? 'blocked' : status;
 }
 
-/** `true` or absent, so a seen pane adds nothing to the payload. */
-export function isUnseen(status?: string): true | undefined {
-  return status === 'done' ? true : undefined;
+/**
+ * Finished, and nobody has looked since. `true` or absent, so a seen pane adds
+ * nothing to the payload.
+ */
+export function isUnseen(
+  pane: Pick<SessionPane, 'blockId' | 'agentStatus' | 'programStatus' | 'finishedAt'>,
+  seen: Pick<typeof seenState, 'isSeen'> = seenState,
+): true | undefined {
+  return (pane.agentStatus ?? pane.programStatus?.status) === 'done' && !seen.isSeen(pane) ? true : undefined;
+}
+
+/** A session is unseen while any of its panes is. */
+export function isSessionUnseen(session: Pick<SessionInfo, 'blocks'>): true | undefined {
+  return session.blocks?.some((p) => isUnseen(p)) || undefined;
 }
 
 /**
@@ -192,6 +204,8 @@ export function refreshClaudeBackground(paneRef: string): Promise<void> {
 /** The full sessions list, shared by the HTTP handler and the WS push. */
 export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
   const listed = await backend.listSessions();
+  // Before anything reads it, so a finish in front of someone is never shown as unseen.
+  seenState.settle(listed);
   const sessionMetadata = await getAllSessionMetadata();
   const mainId = await mainWorkspaceIdIn(listed);
 
@@ -330,7 +344,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         ? (ccSession?.lastRecap ? 'summary' : undefined)
         : (agentThread?.recap ? 'last-message' : undefined)) as 'summary' | 'last-message' | undefined,
       indicatorState: sessionIndicatorState,
-      unseen: s.blocks ? s.blocks.some((p) => isUnseen(p.agentStatus ?? p.programStatus?.status)) || undefined : isUnseen(s.agentStatus),
+      unseen: isSessionUnseen(s),
       // Only while it is working, and only for Claude: this is a tail read of
       // its transcript, and a pane that has stopped has nothing to report.
       activity:
@@ -407,7 +421,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           area: p.area,
           label: p.label,
           indicatorState: paneIndicator,
-          unseen: isUnseen(p.agentStatus ?? p.programStatus?.status),
+          unseen: isUnseen(p),
           statusSince,
           background: background.length > 0 ? background : undefined,
           // What THIS pane is doing, not what the workspace is doing.
