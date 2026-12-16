@@ -35,10 +35,10 @@ afterEach(async () => {
 
 describe('where a transcription goes', () => {
   test('nothing configured means Groq, with no fallback to speak of', async () => {
-    const { primary, fallback, source, provider } = await sttTargets('whisper-large-v3-turbo');
+    const { primary, fallbacks, source, provider } = await sttTargets('whisper-large-v3-turbo');
     expect(primary.label).toBe('Groq');
     expect(primary.billed).toBe(true);
-    expect(fallback).toBeNull();
+    expect(fallbacks).toEqual([]);
     expect(source).toBe('none');
     expect(provider).toBe('groq');
   });
@@ -49,15 +49,15 @@ describe('where a transcription goes', () => {
       sttEndpointModel: 'whisper-1',
     });
 
-    const { primary, fallback, source, provider } = await sttTargets('whisper-large-v3-turbo');
+    const { primary, fallbacks, source, provider } = await sttTargets('whisper-large-v3-turbo');
     expect(source).toBe('setting');
     expect(provider).toBe('custom');
     expect(primary.url).toContain('stt-host');
     expect(primary.model).toBe('whisper-1');
     expect(primary.billed).toBe(false);
     // The escape speaks the *chosen* model, not the endpoint's own.
-    expect(fallback?.label).toBe('Groq');
-    expect(fallback?.model).toBe('whisper-large-v3-turbo');
+    expect(fallbacks[0]?.label).toBe('Groq');
+    expect(fallbacks[0]?.model).toBe('whisper-large-v3-turbo');
   });
 
   test('an endpoint with no model of its own uses the chosen default', async () => {
@@ -73,8 +73,8 @@ describe('where a transcription goes', () => {
       sttEndpointUrl: 'https://stt-host.example/v1/audio/transcriptions',
       sttFallback: 'off',
     });
-    const { fallback } = await sttTargets('whisper-large-v3-turbo');
-    expect(fallback).toBeNull();
+    const { fallbacks } = await sttTargets('whisper-large-v3-turbo');
+    expect(fallbacks).toEqual([]);
   });
 
   test('choosing Groq first keeps the custom endpoint as the escape', async () => {
@@ -83,13 +83,13 @@ describe('where a transcription goes', () => {
       sttEndpointModel: 'whisper-1',
       sttProvider: 'groq',
     });
-    const { primary, fallback, provider } = await sttTargets('whisper-large-v3-turbo');
+    const { primary, fallbacks, provider } = await sttTargets('whisper-large-v3-turbo');
     expect(provider).toBe('groq');
     expect(primary.label).toBe('Groq');
     expect(primary.billed).toBe(true);
     // The escape runs the other way - and carries its own model with it.
-    expect(fallback?.label).toBe('stt-host');
-    expect(fallback?.model).toBe('whisper-1');
+    expect(fallbacks[0]?.label).toBe('stt-host');
+    expect(fallbacks[0]?.model).toBe('whisper-1');
   });
 
   test('choosing the custom server with no URL set resolves to Groq entire', async () => {

@@ -79,7 +79,9 @@ ${t('cli.usage')}
                             set; words are added to the list, --replace swaps
                             it and --clear removes it. A workspace that speaks
                             none of this product's words takes --no-glossary
-                            and gets the whole budget for its own.
+                            and gets the whole budget for its own. A word may
+                            carry how it is said, "Hrdle=ハードル", which the
+                            engine installed on this machine needs
                             [--session <id>] [--replace] [--glossary|--no-glossary]
   ${IDENTITY.binaryName} debug <sub>         Toggle Bun inspector mode on the running service
                             sub: enable | disable | profile | status

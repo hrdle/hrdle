@@ -11,6 +11,8 @@ import { z } from 'zod';
 import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PLAIN_SHELL, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
 import { findSessionByAddress } from '../services/session-address';
 import { setSessionTheme, setSessionSttPrompt, setSessionSttGlossary, addSessionSttTerms, removeLastKnownSession } from '../services/session-metadata';
+import { localStt } from '../services/local-stt';
+import { termsWithoutReading } from '../services/local-stt/keywords';
 import { STT_PROMPT_MAX_CHARS, seedWorkspaceVocabulary, sessionPromptTerms } from '../services/stt-prompt';
 import { getIndicatorOverride } from './notify';
 import { pushSessionsNow } from './mux/sessions-push';
@@ -329,7 +331,14 @@ sessions.put('/:id/stt-prompt', async (c) => {
           400,
         );
       }
-      return c.json({ success: true, sttPrompt: result.stored, added: result.added, duplicate: result.duplicate });
+      const needsReading = (await localStt.install.installed()) ? termsWithoutReading(result.added) : [];
+      return c.json({
+        success: true,
+        sttPrompt: result.stored,
+        added: result.added,
+        duplicate: result.duplicate,
+        needsReading,
+      });
     }
     return c.json({ success: true, sttPrompt: parsed.data.sttPrompt });
   } catch (_error) {

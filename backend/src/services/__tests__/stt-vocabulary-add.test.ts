@@ -39,6 +39,23 @@ describe('addSessionSttTerms', () => {
     }
   });
 
+  test('a reading is added to the term it belongs to, not beside it', async () => {
+    const { addSessionSttTerms, setSessionSttPrompt } = await import('../session-metadata');
+    await setSessionSttPrompt('w1', 'Hrdle、だし');
+
+    const result = await addSessionSttTerms('w1', ['Hrdle=ハードル', 'だし'], 190);
+
+    expect(result).toEqual({
+      ok: true,
+      added: ['Hrdle=ハードル'],
+      duplicate: ['だし'],
+      stored: 'Hrdle=ハードル、だし',
+    });
+    // And the bare word does not take the reading away again.
+    const again = await addSessionSttTerms('w1', ['hrdle'], 190);
+    expect(again).toMatchObject({ added: [], duplicate: ['hrdle'], stored: 'Hrdle=ハードル、だし' });
+  });
+
   test('a term already there is named rather than added twice', async () => {
     const { addSessionSttTerms, setSessionSttPrompt } = await import('../session-metadata');
     await setSessionSttPrompt('w1', '味噌');

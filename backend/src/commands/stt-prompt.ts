@@ -2,6 +2,8 @@
  * hrdle stt-prompt - the words this session's speech is made of.
  *
  *   hrdle stt-prompt "音声認識、Groq、ハルシネーション"   # add to what is there
+ *   hrdle stt-prompt "Hrdle=ハードル"                     # with how it is said, for
+ *                                                         # this machine's own engine
  *   hrdle stt-prompt --replace "音声認識、Groq"           # replace the list
  *   hrdle stt-prompt                                      # show what is set,
  *                                                         # and what is sent
@@ -80,7 +82,7 @@ async function addSttTerms(
   sessionId: string,
   add: string,
 ): Promise<
-  | { ok: true; added: string[]; duplicate: string[]; stored: string }
+  | { ok: true; added: string[]; duplicate: string[]; needsReading: string[]; stored: string }
   | { ok: false; error: string }
 > {
   try {
@@ -98,6 +100,7 @@ async function addSttTerms(
         ok: true,
         added: (body.added as string[]) ?? [],
         duplicate: (body.duplicate as string[]) ?? [],
+        needsReading: (body.needsReading as string[]) ?? [],
         stored: (body.sttPrompt as string) ?? '',
       };
     }
@@ -265,6 +268,11 @@ export async function runSttPrompt(options: SttPromptCliOptions): Promise<void> 
     if (result.duplicate.length > 0) {
       console.log(`already there: ${result.duplicate.join('、')}`);
     }
+  }
+  if (result.needsReading.length > 0) {
+    console.log(
+      `no reading: ${result.needsReading.join('、')} - the engine on this machine writes such a word only when told how it is said, as in "Hrdle=ハードル" (add it again with one)`,
+    );
   }
   console.log(`now: ${result.stored}`);
 }

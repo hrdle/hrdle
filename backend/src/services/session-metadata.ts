@@ -188,32 +188,40 @@ export async function addSessionSttTerms(
       .split(/[、,\n]/)
       .map((t) => t.trim())
       .filter(Boolean);
-    const seen = new Set(existing.map((t) => t.toLowerCase()));
+    // By the written form: `Hrdle=ハードル` is `Hrdle` with its reading, not
+    // another word.
+    const keyOf = (term: string) => term.split(/[=＝]/)[0].trim().toLowerCase();
+    const at = new Map(existing.map((t, i) => [keyOf(t), i]));
+    const next = [...existing];
 
     const added: string[] = [];
     const duplicate: string[] = [];
     for (const raw of terms) {
       const term = raw.trim();
       if (!term) continue;
-      if (seen.has(term.toLowerCase())) {
+      const known = at.get(keyOf(term));
+      if (known === undefined) {
+        at.set(keyOf(term), next.push(term) - 1);
+        added.push(term);
+      } else if (/[=＝]/.test(term) && next[known] !== term) {
+        next[known] = term;
+        added.push(term);
+      } else {
         duplicate.push(term);
-        continue;
       }
-      seen.add(term.toLowerCase());
-      added.push(term);
     }
 
-    const next = [...existing, ...added].join('、');
-    if (next.length > maxChars) {
-      return { ok: false, reason: 'too-long', wouldBe: next.length, stored: existing.join('、') };
+    const stored = next.join('、');
+    if (stored.length > maxChars) {
+      return { ok: false, reason: 'too-long', wouldBe: stored.length, stored: existing.join('、') };
     }
 
     if (added.length > 0) {
       if (!data.sessions[sessionId]) data.sessions[sessionId] = {};
-      data.sessions[sessionId].sttPrompt = next;
+      data.sessions[sessionId].sttPrompt = stored;
       await save(data);
     }
-    return { ok: true, added, duplicate, stored: next };
+    return { ok: true, added, duplicate, stored };
   });
 }
 

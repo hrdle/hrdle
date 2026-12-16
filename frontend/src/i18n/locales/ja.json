@@ -746,6 +746,39 @@
     "chatLabel": "Even AI",
     "chatWaiting": "回答中…"
   },
+  "speech": {
+    "section": "音声入力",
+    "destination": "文字起こし",
+    "provider": {
+      "groq": "Groq",
+      "custom": "カスタムサーバー",
+      "local": "Haas"
+    },
+    "hint": {
+      "local": "音声はこのマシンの外に出ません。文字にできるのは日本語だけです。",
+      "sent": "音声を {{to}} に送って文字にします。",
+      "sentTwo": "音声を {{to}} に送って文字にします。失敗したときは {{next}} に送ります。",
+      "unset": "Groq のキーが未設定です。グラスアプリの設定画面で登録してください。"
+    },
+    "localTitle": "Haas",
+    "localHint": "日本語専用の音声認識モデルです。このマシンの中で動き、Groq などの利用枠は使いません。",
+    "cost": "ダウンロード {{download}}、使用中のメモリは約 {{memory}}。",
+    "installed": "インストール済み（{{disk}}）。使用中のメモリは約 {{memory}}。",
+    "install": "インストール",
+    "installConfirm": "{{download}} をこのマシンにダウンロードします。Haas を選ぶまで、文字起こしは今のままです。",
+    "download": "ダウンロード",
+    "installing": "音声認識モデルをダウンロード中",
+    "progress": "{{received}} / {{total}}",
+    "remove": "削除",
+    "removeConfirm": "Haas をこのマシンから削除します。Haas を選んでいる場合は、元の送り先に戻ります。",
+    "error": {
+      "download": "ダウンロードが終わりませんでした。もう一度お試しください。",
+      "corrupt": "届いたファイルが想定と違ったため、破棄しました。",
+      "no-space": "サーバーのディスクの空きが足りません。",
+      "cannot-run": "このサーバーでは音声認識エンジンが動きません。",
+      "failed": "うまくいきませんでした。もう一度お試しください。"
+    }
+  },
   "lightbox": {
     "fill": "画面いっぱいに拡大",
     "fit": "画面に合わせる"

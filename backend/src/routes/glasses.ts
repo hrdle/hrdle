@@ -10,6 +10,7 @@ import {
   notePrimaryUp,
   resolveSttDelivery,
   resolveSttEndpoint,
+  type SttAttempt,
   type SttTarget,
   sttTargets,
 } from '../services/stt-provider';
@@ -20,6 +21,8 @@ import {
   resolveGroqApiKey,
   updateGlassesSettings,
 } from '../services/glasses-settings';
+import { STT_PROVIDERS } from '../../../shared/types';
+import { localStt } from '../services/local-stt';
 import { applySttCorrections } from '../services/stt-corrections';
 import {
   sttUsageService,
@@ -99,15 +102,23 @@ glasses.post('/stt', async (c) => {
   // Content and destination are decided in one call (stt-provider.ts), and the
   // preview reads the same call - so "what was reported" and "what is sent"
   // cannot structurally disagree.
-  const { attempts, preview: stt } = await resolveSttDelivery({
+  const { attempts, request: stt, provider } = await resolveSttDelivery({
     sessionId: c.req.query('session'),
     lang: c.req.query('lang'),
     keys: { groq: !!apiKey, endpoint: !!endpointKey },
   });
 
-  // Nothing left to try: every configured target wants a key that is not set.
+  // Nothing left to try: every configured target wants a key that is not set,
+  // or does not know the language.
   if (attempts.length === 0) {
-    return c.json({ error: 'No Groq API key: set one in the glasses settings or GROQ_API_KEY' }, 503);
+    return c.json(
+      {
+        error: provider === 'local'
+          ? `The engine on this machine does not know this language (${stt.language})`
+          : 'No Groq API key: set one in the glasses settings or GROQ_API_KEY',
+      },
+      503,
+    );
   }
 
   const raw = new Uint8Array(await c.req.arrayBuffer());
@@ -166,7 +177,7 @@ glasses.post('/stt', async (c) => {
     recordSttRequest({
       model: target.model,
       language: stt.language,
-      prompt: stt.prompt,
+      prompt: target.kind === 'local' ? stt.keywords.join('、') || null : stt.prompt,
       promptSource: stt.promptSource,
       sessionId: stt.sessionId,
       audioSeconds,
@@ -178,10 +189,31 @@ glasses.post('/stt', async (c) => {
     });
   };
 
+  /** The transcript as the caller gets it, once a target has answered. */
+  const delivered = ({ target, isPrimary }: SttAttempt, raw: string) => {
+    if (isPrimary) {
+      notePrimaryUp();
+    } else {
+      noteFallbackUsed();
+      console.warn(`[glasses/stt] using ${target.label} (primary unavailable)`);
+    }
+    // Spelling the prompt cannot reach, and the sign-off Whisper writes into
+    // silence. An emptied hallucination is reported as nothing said, not as an
+    // error: the request happened and its quota was spent either way.
+    const text = applySttCorrections(raw);
+    recordAttempt(target, { ok: true, text, raw });
+    return c.json({ text });
+  };
+
   let lastError = '';
-  for (const [index, { target, isPrimary }] of attempts.entries()) {
+  for (const [index, attempt] of attempts.entries()) {
+    const { target, isPrimary } = attempt;
     const isLast = index === attempts.length - 1;
     try {
+      if (target.kind === 'local') {
+        return delivered(attempt, await localStt.transcribe(wavBytes, stt.keywords));
+      }
+
       // Each target gets its own key and no other. A URL somebody typed must
       // not receive the Groq key, and a plain `http://` one must not receive it
       // in cleartext.
@@ -219,16 +251,9 @@ glasses.post('/stt', async (c) => {
       }
 
       if (res.ok) {
-        if (isPrimary) {
-          notePrimaryUp();
-        } else {
-          noteFallbackUsed();
-          console.warn(`[glasses/stt] using ${target.label} (primary unavailable)`);
-        }
-        // Parsing sits outside the send's try: inside it, one broken JSON
-        // body would count the same request as both "succeeded" and "never
-        // arrived", and roll the fallback judgement back with it. The send
-        // itself has already been decided.
+        // A broken JSON body is handled here rather than thrown: the catch
+        // below would count the same request as both "succeeded" and "never
+        // arrived". The send itself has already been decided.
         const data = await res
           .json()
           .then((j) => j as { text?: string })
@@ -236,15 +261,12 @@ glasses.post('/stt', async (c) => {
         if (!data) {
           lastError = `${target.label} unreadable response`;
           console.error(`[glasses/stt] ${lastError}`);
+          if (isPrimary) notePrimaryUp();
+          else noteFallbackUsed();
           recordAttempt(target, { ok: false });
           return c.json({ error: 'transcription failed' }, 502);
         }
-        // Spelling the prompt cannot reach, and the sign-off Whisper writes into
-        // silence. An emptied hallucination is reported as nothing said, not as an
-        // error: the request happened and its quota was spent either way.
-        const text = applySttCorrections(data.text || '');
-        recordAttempt(target, { ok: true, text, raw: data.text || '' });
-        return c.json({ text });
+        return delivered(attempt, data.text || '');
       }
 
       const detail = await res.text().catch(() => '');
@@ -265,7 +287,10 @@ glasses.post('/stt', async (c) => {
     } catch (err) {
       // A failure worth counting, but no audio: nothing left the host, so
       // recording the seconds would put speech nobody sent into "Audio today".
-      void sttUsageService.record({ audioSeconds: 0, billedSeconds: 0, ok: false });
+      // The local engine spends no quota, so it is not in that tally at all.
+      if (target.kind !== 'local') {
+        void sttUsageService.record({ audioSeconds: 0, billedSeconds: 0, ok: false });
+      }
       if (isPrimary) notePrimaryDown(target.url);
       lastError = `${target.label} unreachable`;
       console.error(`[glasses/stt] ${lastError}:`, err);
@@ -313,6 +338,26 @@ glasses.get('/stt-preview', async (c) => {
   return c.json(preview);
 });
 
+/** The engine this server can run itself: what it would cost, how far an install is, whether it is there. */
+glasses.get('/local-stt', async (c) => c.json(await localStt.install.status()));
+
+/** Starts the download and answers at once; progress and failure are read from the GET. */
+glasses.post('/local-stt/install', async (c) => {
+  const { supported } = await localStt.install.status();
+  if (!supported) return c.json({ error: 'the local engine does not run on this machine' }, 409);
+  await localStt.install.start();
+  return c.json(await localStt.install.status(), 202);
+});
+
+/** Removes the files, or stops an install under way. Speech goes back to where it went unchosen. */
+glasses.delete('/local-stt', async (c) => {
+  if ((await loadGlassesSettings()).sttProvider === 'local') {
+    await updateGlassesSettings({ sttProvider: null });
+  }
+  await localStt.remove();
+  return c.json(await localStt.install.status());
+});
+
 /**
  * The settings the glasses app's own web screens edit.
  *
@@ -348,6 +393,7 @@ async function settingsWithEndpoint() {
       // Groq under someone who had just moved it - a save that worked, denied
       // by the screen. Same reasoning as `fallback` below.
       provider: stored.sttProvider ?? targets.provider,
+      providers: targets.providers,
       providerSource: targets.providerSource,
       // Where speech goes right now, which is the resolution rather than the
       // intent and is why both are here.
@@ -355,6 +401,11 @@ async function settingsWithEndpoint() {
       // The stored intent, not whether a target exists today: the checkbox
       // must not appear to flip itself off just because no custom URL is set.
       fallback: targets.fallbackOn,
+      // Who hears an utterance, in order, as it stands: empty when what is
+      // chosen needs a key that is not set.
+      route: [targets.primary, ...targets.fallbacks]
+        .filter((target) => !target.needsKey || view.hasApiKey)
+        .map((target) => target.label),
       source: endpoint.source,
     },
   };
@@ -409,9 +460,9 @@ const GlassesSettingsPatchSchema = z.object({
   // The endpoint's own key, kept apart from the Groq one so neither is sent to
   // the other's destination. Absent means keyless, which a local Whisper is.
   sttEndpointKey: z.string().max(500).nullable().optional(),
-  // Which transcriber speech goes to first, and whether the other one is the
+  // Which transcriber speech goes to first, and whether another one is the
   // escape when it fails.
-  sttProvider: z.enum(['groq', 'custom']).nullable().optional(),
+  sttProvider: z.enum(STT_PROVIDERS).nullable().optional(),
   sttFallback: z.enum(['on', 'off']).nullable().optional(),
 });
 

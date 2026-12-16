@@ -18,6 +18,7 @@ import {
   type GlassesSettingsView,
   type SttRequestPreview,
 } from './api.ts'
+import type { SttProvider } from '../../shared/types.ts'
 import { t } from './i18n.ts'
 
 /** Languages offered. `auto` sends none and lets Whisper detect it. */
@@ -84,6 +85,7 @@ export function settingsPanelHtml(): string {
       <select id="stt-provider" style="${S.input}">
         <option value="groq">${t('settings.providerGroq')}</option>
         <option value="custom">${t('settings.providerCustom')}</option>
+        <option value="local" hidden disabled>${t('settings.providerLocal')}</option>
       </select>
       <label style="${S.toggle}">
         <input type="checkbox" id="stt-fallback" />
@@ -257,8 +259,15 @@ export async function wireSettingsPanel(): Promise<void> {
             : t('settings.screenOffNever')
     }
 
+    // Offered only by a server that has its own engine installed.
+    const local = provider.querySelector<HTMLOptionElement>('option[value="local"]')
+    if (local) {
+      local.hidden = local.disabled = !v.sttEndpoint.providers?.includes('local')
+    }
     provider.value = v.sttEndpoint.provider
     fallback.checked = v.sttEndpoint.fallback
+    // Speech kept on the server has nowhere else to go.
+    fallback.disabled = v.sttEndpoint.provider === 'local'
     if (destination) {
       destination.textContent = t('settings.destinationLine', {
         destination: v.sttEndpoint.destination,
@@ -386,7 +395,7 @@ export async function wireSettingsPanel(): Promise<void> {
 
   provider.addEventListener('change', async () => {
     try {
-      render(await putGlassesSettings({ sttProvider: provider.value as 'groq' | 'custom' }))
+      render(await putGlassesSettings({ sttProvider: provider.value as SttProvider }))
       await renderPreview()
     } catch (err) {
       fail(destination, err)

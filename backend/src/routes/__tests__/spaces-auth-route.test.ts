@@ -1,15 +1,18 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDENTITY, PASSWORD_ENV } from '../../../../shared/identity';
+import { MAIN_ENV } from '../../services/main-settings';
 
-// The main is stored off, so a request that gets past the login is answered
-// "no such space" (404) rather than by a real space process: 401 against 404
-// is the whole of what these tests read.
-const dataDir = mkdtempSync(join(tmpdir(), 'spaces-auth-'));
-process.env[IDENTITY.dataDirEnv] = dataDir;
-writeFileSync(join(dataDir, 'main.json'), '{"enabled":false,"folder":"~/main"}');
+// The main is off, so a request that gets past the login is answered "no such
+// space" (404) rather than by a real space process: 401 against 404 is the
+// whole of what these tests read. Off by the environment and not by a stored
+// setting: that is cached for the process, and a read another file left in
+// flight can put its own answer back, which opens the real ~/main.
+process.env[IDENTITY.dataDirEnv] = mkdtempSync(join(tmpdir(), 'spaces-auth-'));
+const previousMain = process.env[MAIN_ENV];
+process.env[MAIN_ENV] = '0';
 const previousPassword = process.env[PASSWORD_ENV];
 process.env[PASSWORD_ENV] = 'pw';
 
@@ -19,6 +22,8 @@ const { spaces, spacesOnAppPort } = await import('../spaces');
 const { issueTicket, setSpaceOrigin, SPACE_COOKIE } = await import('../../services/spaces/space-auth');
 
 afterAll(() => {
+  if (previousMain === undefined) delete process.env[MAIN_ENV];
+  else process.env[MAIN_ENV] = previousMain;
   if (previousPassword === undefined) delete process.env[PASSWORD_ENV];
   else process.env[PASSWORD_ENV] = previousPassword;
 });

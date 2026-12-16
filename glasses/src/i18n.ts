@@ -107,6 +107,7 @@ const EN: Table = {
   'settings.provider': 'Transcription provider',
   'settings.providerGroq': 'Groq',
   'settings.providerCustom': 'Custom server',
+  'settings.providerLocal': 'Haas',
   'settings.fallbackToggle': 'Switch to the other one when it fails',
   'settings.endpoint': 'Custom transcription server',
   'settings.endpointHint':
@@ -237,6 +238,7 @@ const JA: Table = {
   'settings.provider': '文字起こしの送り先',
   'settings.providerGroq': 'Groq',
   'settings.providerCustom': 'カスタムサーバー',
+  'settings.providerLocal': 'Haas',
   'settings.fallbackToggle': '選んだ先がダメな時はもう一方に切り替える',
   'settings.endpoint': 'カスタム文字起こしサーバー',
   'settings.endpointHint':

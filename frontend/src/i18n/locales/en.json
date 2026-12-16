@@ -749,6 +749,39 @@
     "chatLabel": "Even AI",
     "chatWaiting": "Answering..."
   },
+  "speech": {
+    "section": "Voice input",
+    "destination": "Transcription",
+    "provider": {
+      "groq": "Groq",
+      "custom": "Custom server",
+      "local": "Haas"
+    },
+    "hint": {
+      "local": "Speech stays on this machine. Only Japanese can be written out.",
+      "sent": "Speech is sent to {{to}} to be written out.",
+      "sentTwo": "Speech is sent to {{to}} to be written out, and to {{next}} when that fails.",
+      "unset": "No Groq key is set. Add one in the glasses app's settings."
+    },
+    "localTitle": "Haas",
+    "localHint": "A speech model for Japanese only. It runs on this machine and uses no Groq or other quota.",
+    "cost": "Download: {{download}}. Memory while in use: about {{memory}}.",
+    "installed": "Installed, {{disk}}. Memory while in use: about {{memory}}.",
+    "install": "Install",
+    "installConfirm": "Downloads {{download}} to this machine. Transcription stays as it is until you choose Haas.",
+    "download": "Download",
+    "installing": "Downloading the speech model",
+    "progress": "{{received}} / {{total}}",
+    "remove": "Delete",
+    "removeConfirm": "Deletes Haas from this machine. If it is chosen, transcription goes back to where it went before.",
+    "error": {
+      "download": "The download did not finish. Try again.",
+      "corrupt": "The downloaded file was not the expected one, so it was discarded.",
+      "no-space": "There is not enough free disk space on the server.",
+      "cannot-run": "The speech engine does not run on this server.",
+      "failed": "That did not work. Try again."
+    }
+  },
   "lightbox": {
     "fill": "Fill the screen",
     "fit": "Fit to screen"
