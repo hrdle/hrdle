@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.19] - 2026-12-16
+
+### Fixed
+- A Mac's card on the dashboard shows swap and disk usage, as a Linux
+  machine's does. Disk is the Data volume, the one that fills up.
+- A tool call's summary in the chat wraps to up to three lines instead of
+  being cut at one, so a phone with enlarged chat text shows what the call is
+  doing. Opening the card shows it whole.
+
 ## [0.4.18] - 2026-12-16
 
 ### Added
