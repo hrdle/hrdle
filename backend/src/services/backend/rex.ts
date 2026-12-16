@@ -14,6 +14,7 @@ import { keyBytes } from '../rex/rex-keys';
 import { readSakanaTrust } from '../pane-readers/sakana';
 import { sakanaProjectOf } from '../sakana';
 import { promptWithImages } from '../sakana-images';
+import { asksForRating } from '../antigravity-screen';
 import {
   BackendError,
   type AgentPane,
@@ -37,6 +38,7 @@ const KEY_GAP_MS = 40;
 // right behind the text is read as a newline in it.
 const SUBMIT_GAP_MS = 150;
 const IMAGE_PASTE_SETTLE_MS = 400;
+const RATING_SETTLE_MS = 500;
 
 interface ViewBlock {
   block_id: string;
@@ -85,6 +87,8 @@ interface ResumeRecord {
 export interface ProcessInfo {
   foreground?: { name?: string; cwd?: string; pid?: number };
   child?: { name?: string; cwd?: string; pid?: number };
+  /** What the foreground process was started from, up to the block's own. */
+  ancestors?: Array<{ pid?: number }>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -275,6 +279,21 @@ export class RexBackend implements TerminalBackend {
       }
     }
     const agent = agentOfApp(record?.effective_app ?? record?.app);
+    if (agent === 'antigravity') {
+      // Antigravity leaves its last report behind when it exits, and so does its
+      // resume record: both count only while the process that made them runs.
+      const pid = record?.owner?.pid;
+      const running = [proc?.foreground, proc?.child, ...(proc?.ancestors ?? [])].some((p) => p?.pid === pid);
+      if (!running) return { ...base, command: fg?.name ?? '' };
+      const own = (resume?.records ?? []).filter((r) => r.owner?.pid === pid);
+      return {
+        ...base,
+        command: agent,
+        agent,
+        agentSessionId: agentSessionIdOf(agent, record, own),
+        agentStatus: agentStatusOf(record),
+      };
+    }
     return {
       ...base,
       command: agent ?? fg?.name ?? '',
@@ -412,6 +431,10 @@ export class RexBackend implements TerminalBackend {
       const project = (pane.agentSessionId && (await sakanaProjectOf(pane.agentSessionId))) || pane.path;
       text = promptWithImages(project, text, images);
       images = [];
+    }
+    if (pane.agent === 'antigravity' && asksForRating((await this.read(paneRefOf(p.sessionId, p.blockId), 'visible')) ?? '')) {
+      await write('0');
+      await sleep(RATING_SETTLE_MS);
     }
     for (const image of images) {
       await write(`\x1b[200~${image}\x1b[201~`);

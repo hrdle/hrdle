@@ -32,6 +32,7 @@ describe("readImagePreview", () => {
 		expect(readImagePreview("Read", images)).toBe(images);
 		expect(readImagePreview("read", images)).toBe(images);
 		expect(readImagePreview("view_image", images)).toBe(images);
+		expect(readImagePreview("read_file", images)).toBe(images);
 	});
 
 	it("leaves another tool's images in its result", () => {

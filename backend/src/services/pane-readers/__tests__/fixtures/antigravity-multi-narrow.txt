@@ -1,0 +1,70 @@
+> LONGCMD please
+  I will run a command.
+
+● Ran (cd /tmp &...) (ctrl+o to expand)
+───────────────────────────────────────
+> WRITE please
+
+● Edited 1 file (ctrl+o to expand)
+
+  The tool has run. All done, with a
+  list:
+  • one
+  • two
+───────────────────────────────────────
+> EDIT please
+
+● Edited 1 file (ctrl+o to expand)
+
+  The tool has run. All done, with a
+  list:
+
+  • one
+  • two
+
+───────────────────────────────────────
+> READ please
+
+● Explored 1 file (ctrl+o to expand)
+
+  The tool has run. All done, with a
+  • two
+
+───────────────────────────────────────
+> ASK please
+
+? Which color do you want?
+(skipped)
+
+  The tool has run. All done, with a
+  list:
+
+  • one
+  • two
+
+───────────────────────────────────────
+> MULTIQ please
+
+? Which toppings do you want on it, given
+that the oven is small and we only have
+about twenty minutes before everyone
+arrives?
+? Shall I start?
+
+Question
+──────────────────────────────────────────
+
+Question 1/2: Which toppings do you want
+on it, given that the oven is small and we
+only have about twenty minutes before
+everyone arrives?
+
+> 1. [ ] Cheese, the mozzarella that has
+been in the fridge since Monday and
+needs to be used
+  2. [ ] Olives
+  3. [ ] Ham
+  4. Write-in...
+
+  ↑/↓ Navigate · → Next · space Toggle · e
+esc to cancel         Gemini 3.1 Pro · low

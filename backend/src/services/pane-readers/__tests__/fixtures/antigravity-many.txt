@@ -1,0 +1,70 @@
+  I will run a command.
+
+● Ran (cd /tmp && echo "a fairly long command l...) failed (ctrl+o to expand)
+
+Command
+  ⎿  User declined the tool call
+
+────────────────────────────────────────────────────────────
+> ASK please
+
+? Which color do you want?
+> (Recommended) Red
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> MULTI1 please
+? Which toppings?
+> Cheese, Ham
+
+  The tool has run. All done, with a list:
+
+  • one
+  • two
+
+────────────────────────────────────────────────────────────
+> MULTIQ please
+? Which toppings do you want on it, given that the oven is small and we only
+have about twenty minutes before everyone arrives?
+> Olives
+? Shall I start?
+> No
+
+  The tool has run. All done, with a list:
+  • one
+  • two
+────────────────────────────────────────────────────────────
+> ASK please
+
+? Which color do you want?
+> dark green
+
+  The tool has run. All done, with a list:
+
+? Pick one of many
+
+Question
+────────────────────────────────────────────────────────────────────────────────
+
+Question 1/1: Pick one of many
+
+> 1. Choice number 1
+  2. Choice number 2
+  3. Choice number 3
+  4. Choice number 4
+  5. Choice number 5
+  6. Choice number 6
+  7. Choice number 7
+  8. Choice number 8
+  9. Choice number 9
+  10. Choice number 10
+  11. Choice number 11
+  12. Choice number 12
+  13. Write-in...
+
+  ↑/↓ Navigate · enter Select · esc Skip
+esc to cancel                                               Gemini 3.1 Pro · low

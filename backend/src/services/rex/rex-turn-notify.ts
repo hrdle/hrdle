@@ -1,6 +1,6 @@
 import type { AgentProvider } from '../../../../shared/types';
 import { rexBackend } from '../backend/rex';
-import { stateOfStatus } from './rex-ids';
+import { agentOfApp, stateOfStatus } from './rex-ids';
 import { rexClient, type RexEvent } from './rex-client';
 
 /**
@@ -18,6 +18,7 @@ export interface StatusChange {
   sessionId?: string;
   state?: string;
   msg?: string;
+  agent?: AgentProvider;
 }
 
 export type HookBody = Record<string, unknown>;
@@ -45,7 +46,7 @@ export function hookBodyFor(
 export function statusChangeOf(ev: RexEvent): StatusChange | null {
   if (ev.type !== 'block_event' || ev.name !== 'program_status_changed' || !ev.blockId) return null;
   const record = ev.payload.record as { app?: string; state?: string; msg?: string } | undefined;
-  return { blockId: ev.blockId, sessionId: ev.sessionId, state: stateOfStatus(record), msg: record?.msg };
+  return { blockId: ev.blockId, sessionId: ev.sessionId, state: stateOfStatus(record), msg: record?.msg, agent: agentOfApp(record?.app) };
 }
 
 // An agent reports the state first and its one-line summary a moment later
@@ -76,8 +77,9 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
       clearTimeout(held.timer);
       pending.delete(change.blockId);
     }
-    // OpenCode reports `idle`, not `done`, when a turn ends.
-    if (change.state === 'idle' && previous === 'working') change.state = 'done';
+    // OpenCode reports `idle`, not `done`, when a turn ends. Antigravity
+    // reports it only for one the person stopped.
+    if (change.state === 'idle' && previous === 'working' && change.agent !== 'antigravity') change.state = 'done';
     if (change.state !== 'done' && change.state !== 'blocked') return;
     // The same state again is news only while its first report is still held.
     if (change.state === previous && !pending.has(change.blockId)) return;

@@ -34,6 +34,7 @@ const APP_TO_AGENT: Record<string, AgentProvider> = {
   pi: 'pi',
   hermes: 'hermes',
   'sakana-code': 'sakana',
+  antigravity: 'antigravity',
 };
 
 export function agentOfApp(app: string | undefined): AgentProvider | undefined {
@@ -49,27 +50,30 @@ const PROGRAM_TO_AGENT: Record<string, AgentProvider> = {
   pi: 'pi',
   hermes: 'hermes',
   sakana: 'sakana',
+  agy: 'antigravity',
 };
 
 export function agentOfProgram(program: string | undefined): AgentProvider | undefined {
   return program ? PROGRAM_TO_AGENT[path.basename(program)] : undefined;
 }
 
+/** The agents that end a turn that failed with `error`, and keep it until the next prompt. */
+const ENDS_WITH_ERROR = new Set<AgentProvider | undefined>(['sakana', 'antigravity']);
+
 /**
- * The state a program status record stands for. Sakana Code ends a turn that
- * failed with `error` and keeps it until the next prompt; that turn is as over
- * as a finished one, and as much waiting to be looked at.
+ * The state a program status record stands for. A turn that ended with an error
+ * is as over as a finished one, and as much waiting to be looked at.
  */
 export function stateOfStatus(record: { app?: string; state?: string } | undefined): string | undefined {
-  return record?.state === 'error' && agentOfApp(record.app) === 'sakana' ? 'done' : record?.state;
+  return record?.state === 'error' && ENDS_WITH_ERROR.has(agentOfApp(record.app)) ? 'done' : record?.state;
 }
 
-const SESSION_FLAGS = new Set(['--resume', '-r', '--session', '-s', 'resume']);
+const SESSION_FLAGS = new Set(['--resume', '-r', '--session', '-s', 'resume', '--conversation']);
 
 /**
  * The agent's own session id in the command a resume record would run:
  * `claude --resume <id>`, `codex resume <id>`, `grok --resume <id>`,
- * `sakana resume <id> -C <dir>`, `pi --session <dir>/<time>_<id>.jsonl`. Null when the command names none.
+ * `agy --conversation <id>`, `sakana resume <id> -C <dir>`, `pi --session <dir>/<time>_<id>.jsonl`. Null when the command names none.
  */
 export function sessionIdInCommand(command: string[]): string | null {
   // Codex's -s is --sandbox, and its value would read as a session id.

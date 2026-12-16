@@ -54,6 +54,18 @@ describe('startRexTurnNotify', () => {
     expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
   });
 
+  test("Antigravity's idle after working is a turn the person stopped, its error one that failed", async () => {
+    const posted = watch('antigravity');
+    emit(status('working', undefined, 'antigravity'));
+    emit(status('idle', undefined, 'antigravity'));
+    await sleep(80);
+    expect(posted).toEqual([]);
+    emit(status('working', undefined, 'antigravity'));
+    emit(status('error', 'Error 400', 'antigravity'));
+    await sleep(80);
+    expect(posted.map((b) => [b.hook_event_name, b.turn_summary])).toEqual([['Stop', 'Error 400']]);
+  });
+
   test('the summary that follows the state rides on the same notification', async () => {
     const posted = watch('claude');
     emit(status('working'));

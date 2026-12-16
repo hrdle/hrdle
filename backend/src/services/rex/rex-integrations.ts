@@ -19,6 +19,7 @@ import { rexClient } from './rex-client';
  * - Grok: a SessionStart hook runs the script below.
  * - OpenCode: a TUI plugin. Its server can be shared by every pane, so only the
  *   TUI knows its own terminal.
+ * - Antigravity CLI: a plugin of its own, whose hooks run the script below.
  * - Rex: trust rules, so a restart runs the reported command by itself.
  *
  * Claude Code (Rex's own hook), pi and Sakana Code report without any of this.
@@ -30,13 +31,26 @@ export const HOOK_FILE = 'rex-resume-hook.sh';
 export const HOOK_SCRIPT = `#!/bin/sh
 # Reports the agent's resume command to Rex (OSC 7577).
 # usage: ${HOOK_FILE} <agent>   (hook JSON on stdin)
+[ "$1" != antigravity ] || echo '{}'
 [ -n "\${OSC7577_TOKEN:-}" ] || exit 0
 input=$(cat)
 id=$(printf '%s' "$input" | sed -n 's/.*"session_id" *: *"\\([^"]*\\)".*/\\1/p')
 [ -n "$id" ] || id=$(printf '%s' "$input" | sed -n 's/.*"sessionId" *: *"\\([^"]*\\)".*/\\1/p')
+dir=$PWD
+if [ "$1" = antigravity ]; then
+  line=$(printf '%s' "$input" | tr -d '\\n')
+  # A subagent's hook names its own conversation beside the one it belongs to.
+  id=$(printf '%s' "$line" | sed -n 's/.*"rootConversationId" *: *"\\([0-9a-f-]*\\)".*/\\1/p')
+  # Antigravity runs a plugin's hooks in the plugin's own directory. A path with
+  # an escape in it is asked of the process instead.
+  at=$(printf '%s' "$line" | sed -n 's/.*"cwd" *: *"\\([^"\\\\]*\\)".*/\\1/p')
+  [ -n "$at" ] || at=$(readlink "/proc/$PPID/cwd" 2>/dev/null)
+  dir=\${at:-$PWD}
+fi
 [ -n "$id" ] || exit 0
 case "$1" in
   grok) set -- grok --resume "$id" ;;
+  antigravity) set -- agy --conversation "$id" ;;
   *) exit 0 ;;
 esac
 # A hook has no terminal of its own: the nearest ancestor with one is the agent,
@@ -49,9 +63,11 @@ done
 [ -n "$tty" ] || exit 0
 pid=$(ps -o tpgid= -p "$p" 2>/dev/null | tr -d ' ')
 [ -n "$pid" ] && [ "$pid" -gt 0 ] 2>/dev/null || exit 0
+# An agy that another agent runs is not what the pane holds.
+[ "$1" != agy ] || [ "$(ps -o pgid= -p "$PPID" 2>/dev/null | tr -d ' ')" = "$pid" ] || exit 0
 b64() { printf '%s' "$1" | base64 | tr -d '\\n'; }
 argv=""; for a in "$@"; do argv="\${argv:+$argv,}$(b64 "$a")"; done
-body="pid=$pid:time=$(date +%s):argv=$argv:cwd=$(b64 "$PWD")"
+body="pid=$pid:time=$(date +%s):argv=$argv:cwd=$(b64 "$dir")"
 if command -v sha256sum >/dev/null 2>&1; then mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | sha256sum | cut -c1-64)
 else mac=$(printf '%s:%s' "$body" "$OSC7577_TOKEN" | shasum -a 256 | cut -c1-64); fi
 printf '\\033]7577;%s:mac=%s\\033\\\\' "$body" "$mac" > "$tty" 2>/dev/null
@@ -118,6 +134,31 @@ export default { id: "hrdle.rex-resume", setup };
 
 const OPENCODE_DIR = 'hrdle-rex-resume';
 
+/** The plugin's name, and its hooks'. */
+export const ANTIGRAVITY_PLUGIN = 'hrdle-rex';
+
+function antigravityPluginDir(home: string): string {
+  return path.join(home, '.gemini', 'config', 'plugins', ANTIGRAVITY_PLUGIN);
+}
+
+/**
+ * A plugin leaves the person's own hooks file alone. `SessionStart` runs only
+ * at the first prompt of a new conversation; one resumed, forked or switched to
+ * runs `PreInvocation`, which comes before every request to the model.
+ */
+export function antigravityPluginFiles(command: string): Record<string, string> {
+  const hooks = [{ type: 'command', command }];
+  const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+  return {
+    'plugin.json': json({
+      name: ANTIGRAVITY_PLUGIN,
+      version: '1.0.0',
+      description: `Tells Rex, and so ${IDENTITY.productName}, which conversation a pane holds`,
+    }),
+    'hooks.json': json({ [ANTIGRAVITY_PLUGIN]: { SessionStart: hooks, PreInvocation: hooks } }),
+  };
+}
+
 /**
  * hrdle starts Codex with `--no-daemon` (`agentCommand` in backend/rex.ts) and
  * Codex keeps the flag in the command it reports, which Rex's own rule for
@@ -132,11 +173,15 @@ const OPENCODE_DIR = 'hrdle-rex-resume';
  * the whole record untrusted. `-C` is kept as typed, because the restart runs
  * in the directory the first launch did; `--last` and `--fork` chose the
  * conversation the report now names.
+ *
+ * Antigravity CLI has no rule either. Its hooks run only once it is spoken to,
+ * so a resumed one is read off its command line until then, as Codex is.
  */
 export const REX_TRUST_LUA = [
   'rex.set("resume.trust.codex.flags.--no-daemon", "keep")',
   'rex.set("resume.trust.codex.detect", true)',
   'rex.set("resume.trust.grok", { command = { "grok", "--resume", rex.match.uuid } })',
+  'rex.set("resume.trust.antigravity", { command = { "agy", "--conversation", rex.match.uuid }, detect = true })',
   'rex.set("resume.trust.sakana", {',
   '  command = { (os.getenv("HOME") or "") .. "/.sakana/cli/current/sakana", "resume", rex.match.name },',
   '  flags = {',
@@ -259,6 +304,7 @@ export async function removeRexIntegrations(home = homedir(), dataDir = getDataD
     path.join(home, '.grok', 'hooks', 'hrdle-rex.json'),
     path.join(dataDir, HOOK_FILE),
     path.join(config, 'opencode', OPENCODE_DIR),
+    antigravityPluginDir(home),
   ]) {
     if (!(await stat(file).catch(() => null))) continue;
     await rm(file, { recursive: true, force: true });
@@ -353,6 +399,18 @@ export function rexIntegrationTargets(
       },
     },
     { target: 'grok', agent: 'grok', plan: hookFor('grok', path.join(home, '.grok', 'hooks', 'hrdle-rex.json')) },
+    {
+      target: 'antigravity',
+      agent: 'antigravity',
+      plan: () =>
+        changed([
+          hook,
+          ...Object.entries(antigravityPluginFiles(`${hookPath} antigravity`)).map(([file, content]) => ({
+            file: path.join(antigravityPluginDir(home), file),
+            content,
+          })),
+        ]),
+    },
     {
       target: 'opencode',
       agent: 'opencode',

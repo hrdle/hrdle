@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
+  ANTIGRAVITY_PLUGIN,
   HOOK_FILE,
   HOOK_SCRIPT,
   mergeInitLua,
@@ -87,6 +88,24 @@ describe('rexIntegrationTargets', () => {
     expect(readFileSync(hooks, 'utf8')).toContain(`${HOOK_FILE} grok`);
   });
 
+  test('Antigravity gets a plugin of its own, then nothing once written', async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
+    const data = path.join(home, 'data');
+    const target = rexIntegrationTargets(home, data).find((t) => t.target === 'antigravity');
+    const dir = path.join(home, '.gemini', 'config', 'plugins', ANTIGRAVITY_PLUGIN);
+    const plan = await target?.plan();
+    expect(plan?.map((f) => f.file)).toEqual([path.join(data, HOOK_FILE), path.join(dir, 'plugin.json'), path.join(dir, 'hooks.json')]);
+    for (const f of plan ?? []) {
+      mkdirSync(path.dirname(f.file), { recursive: true });
+      writeFileSync(f.file, f.content);
+    }
+    expect(await target?.plan()).toBeUndefined();
+    const hook = [{ type: 'command', command: `${path.join(data, HOOK_FILE)} antigravity` }];
+    expect(JSON.parse(readFileSync(path.join(dir, 'hooks.json'), 'utf8'))).toEqual({
+      [ANTIGRAVITY_PLUGIN]: { SessionStart: hook, PreInvocation: hook },
+    });
+  });
+
   test('a hooks file that is not JSON is reported, not overwritten', async () => {
     const home = mkdtempSync(path.join(tmpdir(), 'rex-int-'));
     mkdirSync(path.join(home, '.grok', 'hooks'), { recursive: true });
@@ -128,7 +147,7 @@ describe('the codex target', () => {
 
 describe('HOOK_SCRIPT', () => {
   // The script's end writes to the agent's terminal; cut there, it says what it would report.
-  const script = HOOK_SCRIPT.replace(/# A hook has no terminal[\s\S]*$/, 'echo "$@"\n');
+  const script = HOOK_SCRIPT.replace(/# A hook has no terminal[\s\S]*$/, 'echo "$@"; echo "in $dir"\n');
   const run = (agent: string, payload: object, env: Record<string, string> = {}) => {
     const r = Bun.spawnSync(['sh', '-c', script, 'hook', agent], {
       stdin: new TextEncoder().encode(JSON.stringify(payload)),
@@ -138,7 +157,15 @@ describe('HOOK_SCRIPT', () => {
   };
 
   test('reports a Grok conversation', () => {
-    expect(run('grok', { sessionId: 'a', cwd: '/home/u/project' })).toBe('grok --resume a');
+    expect(run('grok', { sessionId: 'a', cwd: '/home/u/project' })).toBe(`grok --resume a\nin ${process.cwd()}`);
+  });
+
+  test('reports the conversation Antigravity is in, a subagent as its parent, and answers with JSON', () => {
+    const id = '593fca65-3fa1-49b3-8d55-9043701f6ad9';
+    const payload = { conversationId: '1e1d3a3c-7c17-44df-bb4f-b2360a687fcf', cwd: '/w/アプリ 1', lastUserInput: '"cwd":"/x"', rootConversationId: id };
+    // Its hooks run in the plugin's directory, not in the conversation's.
+    expect(run('antigravity', payload)).toBe(`{}\nagy --conversation ${id}\nin /w/アプリ 1`);
+    expect(run('antigravity', payload, { OSC7577_TOKEN: '' })).toBe('{}');
   });
 
   test('reports nothing for Codex, which reports itself', () => {
@@ -182,6 +209,8 @@ describe('taking it back', () => {
       writeFileSync(path.join(home, '.codex', 'hooks.json'), mergeSessionStartHook(null, `${data}/${HOOK_FILE} codex`));
       writeFileSync(path.join(home, '.grok', 'hooks', 'hrdle-rex.json'), '{}');
       writeFileSync(path.join(home, '.grok', 'hooks', 'other.json'), '{}');
+      const plugins = path.join(home, '.gemini', 'config', 'plugins');
+      for (const name of [ANTIGRAVITY_PLUGIN, 'other']) mkdirSync(path.join(plugins, name), { recursive: true });
       writeFileSync(path.join(home, '.config', 'rex', 'init.lua'), mergeInitLua('-- mine\n'));
       writeFileSync(path.join(home, '.config', 'opencode', 'cli.json'), mergePluginList('{}', 'plugins', './hrdle-rex-resume'));
       writeFileSync(path.join(data, HOOK_FILE), HOOK_SCRIPT);
@@ -190,6 +219,8 @@ describe('taking it back', () => {
       expect(existsSync(path.join(home, '.grok', 'hooks', 'hrdle-rex.json'))).toBe(false);
       expect(existsSync(path.join(home, '.grok', 'hooks', 'other.json'))).toBe(true);
       expect(existsSync(path.join(data, HOOK_FILE))).toBe(false);
+      expect(existsSync(path.join(plugins, ANTIGRAVITY_PLUGIN))).toBe(false);
+      expect(existsSync(path.join(plugins, 'other'))).toBe(true);
       expect(existsSync(path.join(home, '.config', 'opencode', 'hrdle-rex-resume'))).toBe(false);
       expect(readFileSync(path.join(home, '.config', 'rex', 'init.lua'), 'utf8')).toBe('-- mine\n');
       expect(JSON.parse(readFileSync(path.join(home, '.config', 'opencode', 'cli.json'), 'utf8'))).toEqual({ plugins: [] });
