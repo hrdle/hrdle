@@ -8,6 +8,12 @@ describe("getToolSummary", () => {
 		).toBe("Run the tests");
 	});
 
+	test("a description is kept past the length a command is cut at", () => {
+		const text = "Merge both PRs in order, then cut the release ".repeat(3).trim();
+		expect(getToolSummary({ description: text, command: "x" })).toBe(text);
+		expect(getToolSummary({ command: text })).toBe(`${text.slice(0, 60)}…`);
+	});
+
 	test("file tools show the basename, not the path that pushes it off screen", () => {
 		expect(getToolSummary({ file_path: "/home/m0a/repos/app/src/index.ts" })).toBe(
 			"index.ts",
