@@ -28,6 +28,11 @@ const RANK: Record<BoardGroup, number> = {
 	idle: 3,
 };
 
+/** The panes with a state of their own: an agent's, or a program that reports one. */
+function reportingPanes(session: ExtendedSessionResponse): BlockInfo[] {
+	return (session.blocks ?? []).filter((p) => p.agent || p.program);
+}
+
 /**
  * One workspace goes in one group, decided by the pane that most needs a
  * person. A workspace with one pane waiting and one finished is waiting; one
@@ -38,12 +43,12 @@ const RANK: Record<BoardGroup, number> = {
  * but a board is for finding the pane that is not on screen.
  */
 export function boardGroupOf(session: ExtendedSessionResponse): BoardGroup {
-	const agentPanes = (session.blocks ?? []).filter((p) => p.agent);
-	if (agentPanes.length === 0) {
+	const panes = reportingPanes(session);
+	if (panes.length === 0) {
 		return groupOf(session.indicatorState, session.unseen);
 	}
 	let best: BoardGroup = "idle";
-	for (const p of agentPanes) {
+	for (const p of panes) {
 		const g = groupOf(p.indicatorState, p.unseen);
 		if (RANK[g] < RANK[best]) best = g;
 	}
@@ -57,11 +62,11 @@ export function boardGroupOf(session: ExtendedSessionResponse): BoardGroup {
 export function boardPaneOf(
 	session: ExtendedSessionResponse,
 ): BlockInfo | undefined {
-	const agentPanes = (session.blocks ?? []).filter((p) => p.agent);
+	const panes = reportingPanes(session);
 	const group = boardGroupOf(session);
 	return (
-		agentPanes.find((p) => groupOf(p.indicatorState, p.unseen) === group) ??
-		agentPanes[0] ??
+		panes.find((p) => groupOf(p.indicatorState, p.unseen) === group) ??
+		panes[0] ??
 		session.blocks?.[0]
 	);
 }

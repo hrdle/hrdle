@@ -24,6 +24,26 @@ describe('PaneStatusClock', () => {
     expect(clock.observe('b', 'working', 3000)).toBeNull();
   });
 
+  it('dates each run of a program, which reports nothing in between', () => {
+    const clock = new PaneStatusClock();
+    const pane = (status?: 'working' | 'done') => ({ programStatus: status && { app: 'kimi-code', status } });
+    expect(clock.observePane('a', pane(), 1000)).toBeNull();
+    expect(clock.observePane('a', pane('working'), 2000)).toBe(2000);
+    expect(clock.observePane('a', pane(), 3000)).toBeNull();
+    expect(clock.observePane('a', pane('working'), 4000)).toBe(4000);
+    clock.retain(new Set(['a']));
+    expect(clock.observePane('a', pane('working'), 5000)).toBe(4000);
+    clock.retain(new Set());
+    expect(clock.observePane('a', pane('working'), 6000)).toBeNull();
+  });
+
+  it("an agent's first status has no time, whatever the pane ran before it", () => {
+    const clock = new PaneStatusClock();
+    clock.observePane('a', {}, 1000);
+    expect(clock.observePane('a', { agent: 'claude', agentStatus: 'idle' }, 2000)).toBeNull();
+    expect(clock.observePane('a', { agent: 'claude', agentStatus: 'working' }, 3000)).toBe(3000);
+  });
+
   it('says nothing for a pane with no status', () => {
     const clock = new PaneStatusClock();
     expect(clock.observe('a', undefined, 1000)).toBeNull();

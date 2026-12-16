@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { blocks, promptBlock } from './blocks';
 import { backend } from '../services/backend';
 import { rexBackend } from '../services/backend/rex';
-import { buildSessionsList, isUnseen, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
+import { buildSessionsList, isUnseen, programIndicatorOf, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
 import { mainWorkspaceIdIn } from '../services/main-workspace';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
@@ -158,7 +158,7 @@ sessions.get('/:id', async (c) => {
   }
 
   const agentSessionId = session.agentSessionId;
-  const indicatorState = sessionIndicatorOf(
+  const indicatorState = programIndicatorOf(session) ?? sessionIndicatorOf(
     session.agent ?? session.currentCommand,
     session.agentStatus,
     agentSessionId ? (getIndicatorOverride(agentSessionId)?.state ?? null) : null,
@@ -171,7 +171,7 @@ sessions.get('/:id', async (c) => {
     lastAccessedAt: session.createdAt,
     state: sessionStateOf(indicatorState),
     indicatorState,
-    unseen: isUnseen(session.agentStatus),
+    unseen: isUnseen(session.agentStatus ?? session.programStatus?.status),
     currentCommand: session.currentCommand,
     agent: session.agent,
     currentPath: session.currentPath,

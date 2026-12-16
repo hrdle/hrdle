@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { agentStatusToIndicator, isUnseen, paneIndicatorState, sessionStateOf } from '../session-list';
+import { agentStatusToIndicator, isUnseen, paneIndicatorState, programIndicatorOf, sessionStateOf } from '../session-list';
 
 /**
  * herdr's own agent detection drives the indicator, so the
@@ -170,5 +170,20 @@ describe('paneIndicatorState', () => {
         hookState: 'processing',
       }),
     ).toBe('idle');
+  });
+});
+
+describe('programIndicatorOf', () => {
+  const programStatus = (status: 'idle' | 'working' | 'blocked' | 'done') => ({ app: 'kimi-code', status });
+
+  it('reads what the program reports', () => {
+    expect(programIndicatorOf({ programStatus: programStatus('working') })).toBe('processing');
+    expect(programIndicatorOf({ programStatus: programStatus('blocked') })).toBe('waiting_input');
+    expect(programIndicatorOf({ programStatus: programStatus('done') })).toBe('completed');
+  });
+
+  it('is nothing for a plain shell, and never speaks for an agent', () => {
+    expect(programIndicatorOf({})).toBeUndefined();
+    expect(programIndicatorOf({ agent: 'claude', programStatus: programStatus('blocked') })).toBeUndefined();
   });
 });

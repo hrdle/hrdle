@@ -185,6 +185,36 @@ describe('RexBackend.listSessions', () => {
     expect(s.agentStatus).toBe('blocked');
   });
 
+  describe('a program that is not one of our agents', () => {
+    const kimi = (state: string): FakeBlock => ({
+      process: { foreground: { name: 'kimi', cwd: '/home/me/app', pid: 20 }, child: { name: 'zsh', pid: 10 }, ancestors: [{ pid: 10 }] },
+      status: [{ state, app: 'kimi-code', effective_app: 'kimi-code', updated_at: '2026-12-06T00:00:01Z', owner: { pid: 20 } }],
+    });
+    const listed = async (blocks: Record<string, FakeBlock>) => {
+      const rex = fakeRex([{ session_id: 's1', label: 'app', view: oneWindow(Object.keys(blocks)) }], blocks);
+      return (await new RexBackend(rex.client).listSessions())[0];
+    };
+
+    test('has a status of its own, and neither an agent nor an agent status', async () => {
+      const s = await listed({ 'block:a': kimi('working') });
+      expect(s.programStatus).toEqual({ app: 'kimi-code', status: 'working' });
+      expect(s.blocks?.[0].programStatus).toEqual({ app: 'kimi-code', status: 'working' });
+      expect([s.agent, s.agentStatus, s.blocks?.[0].agent, s.blocks?.[0].agentStatus]).toEqual([undefined, undefined, undefined, undefined]);
+      expect(s.currentCommand).toBe('kimi');
+    });
+
+    test('the session is known by the one that most needs a person', async () => {
+      const s = await listed({ 'block:a': kimi('done'), 'block:b': kimi('blocked') });
+      expect(s.programStatus?.status).toBe('blocked');
+    });
+
+    test("does not speak for a session that has an agent, nor touch the agent's status", async () => {
+      const s = await listed({ 'block:a': kimi('blocked'), 'block:b': claudeBlock('working') });
+      expect([s.agent, s.agentStatus, s.programStatus]).toEqual(['claude', 'working', undefined]);
+      expect(s.blocks?.[1].programStatus).toBeUndefined();
+    });
+  });
+
   test('tabs are listed only past one, numbered when Rex named them itself', async () => {
     const rex = fakeRex(
       [

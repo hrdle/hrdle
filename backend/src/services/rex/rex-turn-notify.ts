@@ -1,5 +1,7 @@
 import type { AgentProvider } from '../../../../shared/types';
 import { rexBackend } from '../backend/rex';
+import type { SessionPane } from '../backend/types';
+import { programNameOf } from './program-status';
 import { agentOfApp, stateOfStatus } from './rex-ids';
 import { rexClient, type RexEvent } from './rex-client';
 
@@ -19,6 +21,12 @@ export interface StatusChange {
   state?: string;
   msg?: string;
   agent?: AgentProvider;
+  /** The reporting program, when it is not one of our agents. */
+  program?: string;
+  /** The program ended its work with `error`. */
+  failed?: boolean;
+  /** The reporting process, which tells one run of a program from the next. */
+  pid?: number;
 }
 
 export type HookBody = Record<string, unknown>;
@@ -43,9 +51,59 @@ export function hookBodyFor(
   return null;
 }
 
+const PROGRAM_MESSAGE_MAX = 200;
+
+/**
+ * The same for a program that is not one of our agents. Its name leads the
+ * text, since nothing else in the notification says what finished, and the
+ * words are its own: untrusted, so one line of them and no more.
+ *
+ * A finish is announced even when the program is already gone - reporting
+ * `done` is the last thing a build does - but a question only while it stands.
+ */
+export function programHookBodyFor(
+  change: StatusChange,
+  pane: Pick<SessionPane, 'agent' | 'path' | 'programStatus'> | undefined,
+): HookBody | null {
+  if (!pane || pane.agent || !change.program) return null;
+  const said = change.msg?.trim().split('\n')[0].slice(0, PROGRAM_MESSAGE_MAX);
+  const base = { workspace_id: change.sessionId, block_id: change.blockId, cwd: pane.path };
+  if (change.state === 'done') {
+    const outcome = change.failed ? `failed${said ? ` - ${said}` : ''}` : said || 'finished';
+    return { hook_event_name: 'Stop', ...base, turn_summary: `${change.program}: ${outcome}` };
+  }
+  if (change.state === 'blocked' && pane.programStatus?.status === 'blocked') {
+    return {
+      hook_event_name: 'PostToolUse',
+      tool_name: 'AskUserQuestion',
+      ...base,
+      turn_summary: `${change.program}: ${said || 'waiting for your input'}`,
+    };
+  }
+  return null;
+}
+
 export function statusChangeOf(ev: RexEvent): StatusChange | null {
   if (ev.type !== 'block_event' || ev.name !== 'program_status_changed' || !ev.blockId) return null;
-  const record = ev.payload.record as { app?: string; state?: string; msg?: string } | undefined;
+  const record = ev.payload.record as
+    | { id?: string; app?: string; effective_app?: string; state?: string; msg?: string; owner?: { pid?: number; name?: string } }
+    | undefined;
+  const program = programNameOf(record);
+  if (program) {
+    // Its subtasks have records of their own, and its own record is what sums
+    // them up: one thing finishing is one notification.
+    if (record?.id) return null;
+    const failed = record?.state === 'error';
+    return {
+      blockId: ev.blockId,
+      sessionId: ev.sessionId,
+      state: failed ? 'done' : record?.state,
+      msg: record?.msg,
+      program,
+      failed,
+      pid: record?.owner?.pid,
+    };
+  }
   return { blockId: ev.blockId, sessionId: ev.sessionId, state: stateOfStatus(record), msg: record?.msg, agent: agentOfApp(record?.app) };
 }
 
@@ -63,14 +121,14 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
     rexBackend.invalidate();
     const sessions = await rexBackend.listSessions();
     const pane = sessions.find((s) => s.id === change.sessionId)?.blocks?.find((p) => p.blockId === change.blockId);
-    const body = hookBodyFor(change, pane);
+    const body = change.program ? programHookBodyFor(change, pane) : hookBodyFor(change, pane);
     if (body) await post(body);
   };
   return rexClient.onEvent((ev) => {
     const change = statusChangeOf(ev);
     if (!change) return;
     const previous = last.get(change.blockId);
-    const raw = change.state;
+    const raw = change.program ? `${change.state}@${change.pid}` : change.state;
     last.set(change.blockId, raw);
     const held = pending.get(change.blockId);
     if (held && held.raw !== raw) {
@@ -78,11 +136,12 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
       pending.delete(change.blockId);
     }
     // OpenCode reports `idle`, not `done`, when a turn ends. Antigravity
-    // reports it only for one the person stopped.
-    if (change.state === 'idle' && previous === 'working' && change.agent !== 'antigravity') change.state = 'done';
+    // reports it only for one the person stopped, and so does any program that
+    // follows the specification.
+    if (!change.program && change.state === 'idle' && previous === 'working' && change.agent !== 'antigravity') change.state = 'done';
     if (change.state !== 'done' && change.state !== 'blocked') return;
     // The same state again is news only while its first report is still held.
-    if (change.state === previous && !pending.has(change.blockId)) return;
+    if (raw === previous && !pending.has(change.blockId)) return;
     const merged = { ...change, msg: change.msg ?? pending.get(change.blockId)?.change.msg };
     if (pending.has(change.blockId)) clearTimeout(pending.get(change.blockId)?.timer);
     const timer = setTimeout(() => {

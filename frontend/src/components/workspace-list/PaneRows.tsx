@@ -86,7 +86,13 @@ function useRowLongPress(onLongPress: (() => void) | undefined) {
  * saying what the pane is for, where `claude` only says what is running.
  */
 function paneDisplayName(pane: BlockInfo): string {
-	return pane.label || pane.agentName || pane.currentCommand || "shell";
+	return (
+		pane.label ||
+		pane.agentName ||
+		pane.program ||
+		pane.currentCommand ||
+		"shell"
+	);
 }
 
 function paneNameColorClass(pane: BlockInfo): string {

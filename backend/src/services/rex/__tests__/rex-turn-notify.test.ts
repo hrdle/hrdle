@@ -76,3 +76,97 @@ describe('startRexTurnNotify', () => {
     expect(posted[0].turn_summary).toBe('Fixed the test');
   });
 });
+
+describe('a program that is not one of our agents', () => {
+  const report = (state: string, extra: Record<string, unknown> = {}): RexEvent => ({
+    type: 'block_event',
+    name: 'program_status_changed',
+    sessionId: 's1',
+    blockId: 'b1',
+    payload: { record: { state, app: 'kimi-code', effective_app: 'kimi-code', owner: { pid: 20, name: 'kimi' }, ...extra } },
+  });
+  function watchProgram(programStatus?: { app: string; status: string }, agent?: string) {
+    const posted: HookBody[] = [];
+    const list = spyOn(rexBackend, 'listSessions').mockResolvedValue([
+      { id: 's1', name: 's1', blocks: [{ blockId: 'b1', path: '/w', programStatus, agent }] },
+    ] as never);
+    stops.push(() => list.mockRestore());
+    stops.push(startRexTurnNotify(async (b) => void posted.push(b), 30));
+    return posted;
+  }
+  const texts = (posted: HookBody[]) => posted.map((b) => [b.hook_event_name, b.turn_summary]);
+
+  test('finishing is a Stop under its name, addressed to its pane and to no agent', async () => {
+    const posted = watchProgram({ app: 'kimi-code', status: 'done' });
+    emit(report('working'));
+    emit(report('done', { msg: 'Fix the test\nsecond line' }));
+    await sleep(80);
+    expect(posted).toEqual([
+      { hook_event_name: 'Stop', workspace_id: 's1', block_id: 'b1', cwd: '/w', turn_summary: 'kimi-code: Fix the test' },
+    ]);
+  });
+
+  test('finishing is announced though the program has already exited', async () => {
+    const posted = watchProgram();
+    emit(report('done'));
+    await sleep(80);
+    expect(texts(posted)).toEqual([['Stop', 'kimi-code: finished']]);
+  });
+
+  test('an error is a Stop that says so', async () => {
+    const posted = watchProgram();
+    emit(report('error', { msg: 'rate limited' }));
+    await sleep(80);
+    expect(texts(posted)).toEqual([['Stop', 'kimi-code: failed - rate limited']]);
+  });
+
+  test('a question is announced while it stands, and not once it is gone', async () => {
+    const standing = watchProgram({ app: 'kimi-code', status: 'blocked' });
+    emit(report('blocked', { msg: 'Run this?' }));
+    await sleep(80);
+    expect(standing.map((b) => [b.hook_event_name, b.tool_name, b.turn_summary])).toEqual([
+      ['PostToolUse', 'AskUserQuestion', 'kimi-code: Run this?'],
+    ]);
+    for (const s of stops.splice(0)) s();
+
+    const gone = watchProgram();
+    emit(report('blocked'));
+    await sleep(80);
+    expect(gone).toEqual([]);
+  });
+
+  test('idle after working is work the person stopped', async () => {
+    const posted = watchProgram({ app: 'kimi-code', status: 'idle' });
+    emit(report('working'));
+    emit(report('idle'));
+    await sleep(80);
+    expect(posted).toEqual([]);
+  });
+
+  test("a subtask's record neither notifies nor hides the program's own", async () => {
+    const posted = watchProgram({ app: 'kimi-code', status: 'done' });
+    emit(report('working'));
+    emit(report('done', { id: 'a1', app: undefined }));
+    await sleep(80);
+    expect(posted).toEqual([]);
+    emit(report('done'));
+    await sleep(80);
+    expect(posted).toHaveLength(1);
+  });
+
+  test('each run that reports only its end is announced', async () => {
+    const posted = watchProgram();
+    emit(report('done'));
+    await sleep(80);
+    emit(report('done', { owner: { pid: 21, name: 'kimi' } }));
+    await sleep(80);
+    expect(posted).toHaveLength(2);
+  });
+
+  test('a program reporting from inside an agent\'s pane says nothing for the agent', async () => {
+    const posted = watchProgram(undefined, 'claude');
+    emit(report('done'));
+    await sleep(80);
+    expect(posted).toEqual([]);
+  });
+});

@@ -1,5 +1,6 @@
 import { ClaudeBackgroundReader } from './claude-footer';
 import { backend } from './backend';
+import type { SessionInfo } from './backend/types';
 import { readPaneQuestion } from './pane-readers';
 import { readClaudePermission } from './pane-readers/claude-permission';
 import { paneStatusClock } from './pane-status-since';
@@ -100,6 +101,14 @@ export function sessionIndicatorOf(
   if (agentSupportsConversationMetadata(agent)) return statusState ?? hookState ?? 'completed';
   if (threadAgentOf(agent)) return statusState ?? hookState ?? undefined;
   return undefined;
+}
+
+/**
+ * The indicator of a session with no agent: what its program reports, or
+ * nothing. Neither the hooks nor the screen have a say, both being an agent's.
+ */
+export function programIndicatorOf(session: Pick<SessionInfo, 'agent' | 'programStatus'>): IndicatorState | undefined {
+  return session.agent ? undefined : (agentStatusToIndicator(session.programStatus?.status) ?? undefined);
 }
 
 /**
@@ -273,7 +282,8 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
 
     // Same order for every agent: the pane's status is watched, a hook only
     // reports the moment it fired.
-    const sessionIndicatorState = sessionIndicatorOf(s.agent ?? s.currentCommand, sessionAgentStatus, hookState);
+    const sessionIndicatorState =
+      programIndicatorOf(s) ?? sessionIndicatorOf(s.agent ?? s.currentCommand, sessionAgentStatus, hookState);
 
     const panePids: (number | undefined)[] = s.blocks ? s.blocks.map((p: { pid?: number }) => p.pid) : [];
     const metrics = await computeSessionMetrics({
@@ -320,7 +330,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
         ? (ccSession?.lastRecap ? 'summary' : undefined)
         : (agentThread?.recap ? 'last-message' : undefined)) as 'summary' | 'last-message' | undefined,
       indicatorState: sessionIndicatorState,
-      unseen: s.blocks ? s.blocks.some((p) => isUnseen(p.agentStatus)) || undefined : isUnseen(s.agentStatus),
+      unseen: s.blocks ? s.blocks.some((p) => isUnseen(p.agentStatus ?? p.programStatus?.status)) || undefined : isUnseen(s.agentStatus),
       // Only while it is working, and only for Claude: this is a tail read of
       // its transcript, and a pane that has stopped has nothing to report.
       activity:
@@ -344,7 +354,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       metrics: sessionMetrics,
       blocks: s.blocks ? await Promise.all(s.blocks.map(async (p) => {
         const isSessionAgentOnPane = !!p.agent;
-        const paneIndicator = paneIndicatorState({
+        const paneIndicator = programIndicatorOf(p) ?? paneIndicatorState({
           paneAgent: p.agent,
           paneAgentStatus: paneStatus.get(p.blockId),
           sessionIndicator: indicatorState,
@@ -371,7 +381,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
             : null;
         const paneRef = backend.paneRefIn(s.id, p.blockId);
         livePaneKeys.add(paneRef);
-        const witnessed = p.agent ? paneStatusClock.observe(paneRef, p.agentStatus, now) : null;
+        const witnessed = paneStatusClock.observePane(paneRef, p, now);
         // Finished before this server was watching: the transcript's last
         // write is when it stopped. No such stand-in exists for a pane still
         // working, whose transcript is being written right now.
@@ -391,11 +401,12 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           agent: p.agent,
           agentSessionId: p.agentSessionId,
           agentSessionMissing: p.agentSessionMissing,
+          program: p.agent ? undefined : p.programStatus?.app,
           isActive: p.isActive,
           windowId: p.windowId,
           label: p.label,
           indicatorState: paneIndicator,
-          unseen: isUnseen(p.agentStatus),
+          unseen: isUnseen(p.agentStatus ?? p.programStatus?.status),
           statusSince,
           background: background.length > 0 ? background : undefined,
           // What THIS pane is doing, not what the workspace is doing.
