@@ -20,6 +20,10 @@ import {
 	usePaneCommands,
 } from "./SlashPalette";
 import { usePaneQuestion } from "./usePaneQuestion";
+import { insertSpoken } from "../../utils/voice-audio";
+import type { VoiceNotice } from "../../utils/voice-input";
+import { VoiceBar } from "./VoiceBar";
+import { useVoiceInput } from "./useVoiceInput";
 
 /** An image picked for the next prompt: shown at once, sent once uploaded. */
 interface Attachment {
@@ -84,6 +88,18 @@ interface ChatComposerProps {
 	onInsertApplied?: (id: number) => void;
 }
 
+const VOICE_NOTICE_KEYS: Record<VoiceNotice, string> = {
+	insecure: "conversation.voiceInsecure",
+	unsupported: "conversation.voiceUnsupported",
+	denied: "conversation.voiceDenied",
+	"no-device": "conversation.voiceNoDevice",
+	busy: "conversation.voiceBusy",
+	failed: "conversation.voiceFailed",
+	silent: "conversation.voiceSilent",
+	"not-configured": "conversation.voiceNotConfigured",
+	"transcribe-failed": "conversation.voiceTranscribeFailed",
+};
+
 /** How long a stop stays pending when the status does not come back to say it worked. */
 const STOP_PENDING_MS = 4000;
 
@@ -143,6 +159,37 @@ export function ChatComposer({
 			ta.setSelectionRange(ta.value.length, ta.value.length);
 		});
 	}, [insert, onInsertApplied]);
+
+	// Where the next spoken words go. Kept apart from the textarea's own
+	// selection, which a value set from here moves to the end.
+	const caretRef = useRef<number | null>(null);
+	const placeCaretRef = useRef<number | null>(null);
+	const composingRef = useRef(false);
+	const heldSpeechRef = useRef<string | null>(null);
+	const addSpoken = (spoken: string) => {
+		// Writing the value mid-conversion breaks the IME's composition.
+		if (composingRef.current) {
+			heldSpeechRef.current = (heldSpeechRef.current ?? "") + spoken;
+			return;
+		}
+		const draft = textareaRef.current?.value ?? text;
+		const next = insertSpoken(draft, caretRef.current ?? draft.length, spoken);
+		caretRef.current = next.caret;
+		placeCaretRef.current = next.caret;
+		setText(next.text);
+	};
+	const { status: voiceStatus, notice: voiceNotice, canRetry: voiceCanRetry, voice } =
+		useVoiceInput(sessionId, blockId, peerId, addSpoken);
+	const speaking = voiceStatus !== "idle";
+	// biome-ignore lint/correctness/useExhaustiveDependencies: text is the cue that the value has been written.
+	useLayoutEffect(() => {
+		const ta = textareaRef.current;
+		const caret = placeCaretRef.current;
+		placeCaretRef.current = null;
+		// Only where the person is already writing: Safari focuses a field whose
+		// selection is set, which would bring up the phone's keyboard.
+		if (ta && caret !== null && document.activeElement === ta) ta.setSelectionRange(caret, caret);
+	}, [text]);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [expanded, setExpanded] = useState(false);
@@ -305,7 +352,7 @@ export function ChatComposer({
 	const uploading = attachments.some((a) => !a.path && !a.error);
 	const images = attachments.flatMap((a) => (a.path ? [a.path] : []));
 	const canSend =
-		!sending && !uploading && (text.trim().length > 0 || images.length > 0);
+		!sending && !uploading && !speaking && (text.trim().length > 0 || images.length > 0);
 	// Something written while the agent works is sent, and Claude Code queues
 	// it; only an empty composer turns send into stop.
 	const showStop = working && text.length === 0 && attachments.length === 0;
@@ -405,6 +452,11 @@ export function ChatComposer({
 	};
 
 	const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+		if (e.key === "Escape" && speaking && !e.nativeEvent.isComposing) {
+			e.preventDefault();
+			voice.cancel();
+			return;
+		}
 		if (paletteOpen && !e.nativeEvent.isComposing) {
 			const n = paletteEntries.length;
 			if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -624,6 +676,19 @@ export function ChatComposer({
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={onKeyDown}
+						onSelect={(e) => {
+							caretRef.current = e.currentTarget.selectionEnd;
+						}}
+						onCompositionStart={() => {
+							composingRef.current = true;
+						}}
+						onCompositionEnd={(e) => {
+							composingRef.current = false;
+							const held = heldSpeechRef.current;
+							heldSpeechRef.current = null;
+							caretRef.current = e.currentTarget.selectionEnd;
+							if (held) addSpoken(held);
+						}}
 						onPaste={(e) => {
 							const files = Array.from(e.clipboardData.files).filter((f) =>
 								f.type.startsWith("image/"),
@@ -680,6 +745,9 @@ export function ChatComposer({
 						</button>
 					)}
 				</div>
+				{speaking ? (
+					<VoiceBar voice={voice} status={voiceStatus} />
+				) : (
 				<div className="flex items-center gap-2">
 					<div ref={menuRef} className="relative">
 					<button
@@ -774,6 +842,34 @@ export function ChatComposer({
 						/>
 					)}
 					<span className="flex-1" />
+					<button
+						type="button"
+						// Keeps the caret, and a phone's keyboard, where they were.
+						onMouseDown={(e) => e.preventDefault()}
+						onClick={() => {
+							setError(null);
+							setMenuOpen(false);
+							void voice.start();
+						}}
+						disabled={sending}
+						aria-label={t("conversation.voiceStart")}
+						className="-my-[6px] -mr-1 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full text-cv-text-secondary hover:bg-cv-surface-hover disabled:opacity-40"
+						data-testid="chat-mic"
+					>
+						<svg
+							className="h-5 w-5"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth={2}
+							strokeLinecap="round"
+							strokeLinejoin="round"
+							aria-hidden="true"
+						>
+							<rect x="9" y="3" width="6" height="11" rx="3" />
+							<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+						</svg>
+					</button>
 					{showStop ? (
 						<button
 							type="button"
@@ -807,7 +903,48 @@ export function ChatComposer({
 						</button>
 					)}
 				</div>
+				)}
 			</div>
+			{voiceNotice && (
+				<div
+					className={`mx-auto mt-1.5 flex max-w-3xl items-center gap-2 text-xs ${
+						voiceNotice === "silent"
+							? "text-cv-text-secondary"
+							: "text-red-400 light:text-red-700"
+					}`}
+					role="alert"
+					data-testid="voice-notice"
+				>
+					<span className="min-w-0 flex-1">{t(VOICE_NOTICE_KEYS[voiceNotice])}</span>
+					{voiceCanRetry && (
+						<button
+							type="button"
+							onClick={() => void voice.retry()}
+							className="min-h-[44px] shrink-0 rounded-full border border-cv-border px-4 text-cv-text hover:bg-cv-surface-hover"
+						>
+							{t("conversation.voiceRetry")}
+						</button>
+					)}
+					<button
+						type="button"
+						onClick={voice.cancel}
+						aria-label={t("conversation.voiceDismiss")}
+						className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full text-cv-text-muted hover:bg-cv-surface-hover"
+					>
+						<svg
+							className="h-4 w-4"
+							viewBox="0 0 24 24"
+							fill="none"
+							stroke="currentColor"
+							strokeWidth={2}
+							strokeLinecap="round"
+							aria-hidden="true"
+						>
+							<path d="M6 6l12 12M18 6L6 18" />
+						</svg>
+					</button>
+				</div>
+			)}
 			{error && (
 				<div className="mx-auto mt-1.5 max-w-3xl text-xs text-red-400 light:text-red-700" role="alert">
 					{error}

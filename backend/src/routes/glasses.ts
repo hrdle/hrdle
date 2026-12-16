@@ -70,7 +70,8 @@ function pcmToWav(pcm: Uint8Array, sampleRate: number, channels = 1, bitsPerSamp
  *   - Default: little-endian 16-bit mono PCM at `?sampleRate=` (default 16000);
  *     the server wraps it into a WAV before forwarding to Groq.
  *   - `?format=wav`: body is already a complete WAV/other audio file — forwarded as-is.
- * Query: `?sampleRate=<n>` (PCM only), `?lang=<code>`, `?session=<workspace id>`.
+ * Query: `?sampleRate=<n>` (PCM only), `?lang=<code>`, `?session=<workspace id>`,
+ * `?source=chat` (the web chat's microphone, whose words are never recorded).
  * Response: `{ text }`.
  *
  * **This handler decides nothing about what is sent.** The model, the language
@@ -91,6 +92,7 @@ glasses.post('/stt', async (c) => {
   const endpointKey = (await loadGlassesSettings()).sttEndpointKey;
 
   const format = c.req.query('format') || 'pcm';
+  const fromChat = c.req.query('source') === 'chat';
   const sampleRate = Number(c.req.query('sampleRate')) || 16000;
   // `?session=` names the workspace being spoken to, so its own vocabulary
   // leads the prompt.
@@ -158,6 +160,9 @@ glasses.post('/stt', async (c) => {
     target: SttTarget,
     result: { ok: boolean; text?: string; raw?: string },
   ) => {
+    // The recording is of the glasses, switched on by their wearer. Speech
+    // from the chat has no frame beside it and was not agreed to there.
+    if (fromChat) return;
     recordSttRequest({
       model: target.model,
       language: stt.language,
