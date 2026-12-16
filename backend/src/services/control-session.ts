@@ -15,6 +15,7 @@ import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
 import { exportedLayoutToNode, PaneLayoutTree } from './pane-layout';
+import { SHELL_NAMES } from '../utils/shell';
 
 const GRACE_PERIOD_MS = 30_000;
 const RESIZE_DEBOUNCE_MS = 50;
@@ -81,8 +82,6 @@ export interface PaneRuntimeState {
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI escapes by design.
 const CUP_RE = /\x1b\[(\d*)(?:;(\d*))?[Hf]/g;
-
-const SHELL_NAMES = new Set(['zsh', 'bash', 'fish', 'sh', 'dash', 'ksh', 'nu', 'pwsh']);
 
 /**
  * Best-effort initial alt-screen guess for a pane that was already running

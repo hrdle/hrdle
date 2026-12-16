@@ -314,6 +314,13 @@ export interface BlockInfo {
   agentSessionMissing?: AgentSessionMissing;
   agentName?: string;      // Team agent name from --agent-name process arg
   agentColor?: string;     // Team agent color from --agent-color process arg
+  /**
+   * The program on this pane that reports its state (OSC 7501) without being an
+   * agent hrdle knows, by the name it gives itself. Its state is in
+   * `indicatorState` and `unseen`; `agent` stays absent, because there is no
+   * transcript, prompt or question to read. Absent once the program exits.
+   */
+  program?: string;
   isActive: boolean;
   /** Tab this pane belongs to. `panes` spans every tab of the workspace, so a
    *  consumer describing the terminal — which renders one tab — filters on

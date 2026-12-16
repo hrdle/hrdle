@@ -9,7 +9,7 @@
  */
 
 import { splitLines } from '../../../glasses/src/metrics';
-import { groupSessionsForBoard } from '../../../shared/board-groups';
+import { boardPaneOf, groupSessionsForBoard } from '../../../shared/board-groups';
 import type { ExtendedSessionResponse } from '../../../shared/types';
 import { t } from '../i18n';
 import type { UsageLimits } from './anthropic-usage';
@@ -177,6 +177,8 @@ export function displayName(session: ExtendedSessionResponse): string {
 }
 
 function waitKind(session: ExtendedSessionResponse, label: Label): string {
+  // A program says only that it waits, not for which kind of answer.
+  if (boardPaneOf(session)?.program) return label('widget.input');
   return session.waitingToolName === 'AskUserQuestion' ? label('widget.question') : label('widget.permission');
 }
 

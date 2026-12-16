@@ -39,6 +39,12 @@ describe('composeGlassesWidget', () => {
     expect(data.usage).toBe('widget.usage(42,18)');
   });
 
+  test('a program that is not an agent waits for input, of no kind it names', () => {
+    const blocks = [{ blockId: 'b', isActive: true, program: 'kimi-code', indicatorState: 'waiting_input' as const }];
+    const data = composeGlassesWidget([ws('w', 'build', { indicatorState: 'waiting_input', blocks })], null, label);
+    expect(data.needs.split('\n')).toEqual(['widget.needsYou(1)', '・build widget.input']);
+  });
+
   test('a long name is cut before the kind of answer is', () => {
     const lines = composeGlassesWidget(
       [ws('w', 'とても長いワークスペースの名前がここにある', { indicatorState: 'waiting_input', waitingToolName: 'AskUserQuestion' })],

@@ -136,7 +136,7 @@ export function WorkspaceBoard({
 							const agentLabel =
 								agent && isAgentProvider(agent)
 									? t(AGENT_PROVIDERS[agent].labelKey)
-									: undefined;
+									: pane?.program;
 							const remote =
 								session.peerId && session.peerId !== LOCAL_PEER_ID
 									? session.peerNickname

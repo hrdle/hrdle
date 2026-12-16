@@ -10,6 +10,7 @@ import {
   stateOfStatus,
   uuidV7Time,
 } from '../rex/rex-ids';
+import { programStatusOf, type ProgramStatus } from '../rex/program-status';
 import { keyBytes } from '../rex/rex-keys';
 import { readSakanaTrust } from '../pane-readers/sakana';
 import { sakanaProjectOf } from '../sakana';
@@ -157,6 +158,14 @@ export function panePath(proc: ProcessInfo | null, resume: ResumeRecord[]): stri
   if (fg?.cwd) return fg.cwd;
   const own = fg?.pid ? resume.filter((r) => r.owner?.pid === fg.pid && r.cwd) : [];
   return (own.find((r) => r.chosen) ?? own[own.length - 1])?.cwd || proc?.child?.cwd || '';
+}
+
+const PROGRAM_STATUS_ORDER: Array<ProgramStatus['status']> = ['blocked', 'working', 'done', 'idle'];
+
+/** The program status a session with no agent is known by. */
+function leadProgramStatus(panes: SessionPane[]): ProgramStatus | undefined {
+  const statuses = panes.flatMap((p) => (p.programStatus ? [p.programStatus] : []));
+  return statuses.sort((a, b) => PROGRAM_STATUS_ORDER.indexOf(a.status) - PROGRAM_STATUS_ORDER.indexOf(b.status))[0];
 }
 
 export class RexBackend implements TerminalBackend {
@@ -318,6 +327,7 @@ export class RexBackend implements TerminalBackend {
       agent,
       agentSessionId: agentSessionIdOf(agent, record, resume?.records ?? []),
       agentStatus: agent ? agentStatusOf(record) : undefined,
+      ...(agent ? {} : { programStatus: programStatusOf(status?.records ?? [], proc) }),
     };
   }
 
@@ -365,6 +375,7 @@ export class RexBackend implements TerminalBackend {
           blocks,
           agentSessionId: agentPane?.agentSessionId,
           agentStatus: shown.some((p) => p.agentStatus === 'blocked') ? 'blocked' : agentPane?.agentStatus,
+          programStatus: agentPane ? undefined : leadProgramStatus(shown),
           windows: windowList.length > 1 ? windowList : undefined,
           activeWindowId: activeWindow ? activeWindow.window_id : undefined,
         };

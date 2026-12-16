@@ -1,4 +1,7 @@
 import { backend } from './backend';
+import type { SessionPane } from './backend/types';
+
+const PROGRAM_KEY = '#program';
 
 /**
  * When each pane entered the status it is in.
@@ -22,13 +25,26 @@ export class PaneStatusClock {
   }
 
   /**
+   * The same for a pane as the backend lists it. A program that is not an agent
+   * is remembered beside the agent's entry and also while it reports nothing:
+   * it comes and goes with its process, so its next state is a change this
+   * clock did see, and not a continuation of the last run's.
+   */
+  observePane(ref: string, pane: Pick<SessionPane, 'agent' | 'agentStatus' | 'programStatus'>, now: number): number | null {
+    if (pane.agent) return this.observe(ref, pane.agentStatus, now);
+    const since = this.observe(`${ref}${PROGRAM_KEY}`, pane.programStatus?.status ?? 'none', now);
+    return pane.programStatus ? since : null;
+  }
+
+  /**
    * Forget panes that are gone. herdr hands a closed workspace's id to the next
    * one it creates, so a remembered entry would otherwise date a new pane from
    * an old pane's last change.
    */
   retain(liveKeys: Set<string>): void {
     for (const key of this.seen.keys()) {
-      if (!liveKeys.has(key)) this.seen.delete(key);
+      const ref = key.endsWith(PROGRAM_KEY) ? key.slice(0, -PROGRAM_KEY.length) : key;
+      if (!liveKeys.has(ref)) this.seen.delete(key);
     }
   }
 }
@@ -37,9 +53,12 @@ export const paneStatusClock = new PaneStatusClock();
 
 async function stamp(): Promise<void> {
   try {
-    const panes = await backend.agentPanes();
+    const sessions = await backend.listSessions();
     const now = Date.now();
-    for (const p of panes) paneStatusClock.observe(p.ref, p.status, now);
+    for (const s of sessions) {
+      if (!s.instanceId) continue;
+      for (const p of s.blocks ?? []) paneStatusClock.observePane(backend.paneRefIn(s.instanceId, p.blockId), p, now);
+    }
   } catch {
     // herdr away: the next change, or the next list build, catches up
   }

@@ -229,7 +229,7 @@ function SessionItem({
 	const agentLabel =
 		agent && isAgentProvider(agent)
 			? t(AGENT_PROVIDERS[agent].labelKey)
-			: undefined;
+			: extSession.blocks?.[0]?.program;
 	// Multi-pane / multi-tab workspace: a single card-header summary of
 	// model/ctx/mem would be ambiguous, so those move to the per-pane rows.
 	const isMultiWorkspace =
@@ -250,8 +250,14 @@ function SessionItem({
 	const isWaiting = cardIndicator === "waiting_input";
 	const hasWaitingTool =
 		!!extSession.waitingToolName && extSession.waitingToolName !== "UserInput";
-	const waitingLabel =
-		extSession.waitingToolName === "AskUserQuestion"
+	// A program that is not an agent says that it waits and not on what, so
+	// there is no tool to name.
+	const programWaits = !!extSession.blocks?.some(
+		(p) => p.program && p.indicatorState === "waiting_input",
+	);
+	const waitingLabel = programWaits && !hasWaitingTool
+		? t("session.waitingInput")
+		: extSession.waitingToolName === "AskUserQuestion"
 			? t("session.waitingQuestion")
 			: extSession.waitingToolName === "EnterPlanMode"
 				? t("session.waitingPlan")
@@ -487,7 +493,7 @@ function SessionItem({
 					)}
 
 					{/* Status badge - pill style */}
-					{isWaiting && hasWaitingTool ? (
+					{isWaiting && (hasWaitingTool || programWaits) ? (
 						<span className="inline-flex items-center gap-1 shrink-0 whitespace-nowrap px-2 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/15 text-amber-400 light:text-amber-700">
 							<span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
 							{waitingLabel}

@@ -1,4 +1,5 @@
 import type { AgentProvider, AgentSessionMissing, WindowInfo } from '../../../../shared/types';
+import type { ProgramStatus } from '../rex/program-status';
 
 /**
  * The vocabulary the rest of the server uses for the terminal backend, kept
@@ -66,6 +67,8 @@ export interface SessionPane {
   agentSessionId?: string;
   agentSessionMissing?: AgentSessionMissing;
   agentStatus?: AgentStatus;
+  /** What a program that is not one of our agents reports; never beside `agent`. */
+  programStatus?: ProgramStatus;
   isActive: boolean;
   /** Tab the pane belongs to. `panes` spans every tab of the workspace. */
   windowId?: string;
@@ -96,6 +99,9 @@ export interface SessionInfo {
    *  one, `unknown` when no agent is on the pane. Drives the indicator, so
    *  hooks no longer have to report every state transition. */
   agentStatus?: AgentStatus;
+  /** The pane that most needs a person, among the active window's programs that
+   *  are not our agents. Absent when the session has an agent. */
+  programStatus?: ProgramStatus;
   /** Tabs of this workspace, present only when it has more than one tab. */
   windows?: WindowInfo[];
   activeWindowId?: string;

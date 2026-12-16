@@ -86,6 +86,19 @@ describe("boardGroupOf", () => {
 	});
 });
 
+describe("a program that is not an agent", () => {
+	const program = (indicatorState: IndicatorState, extra: Partial<BlockInfo> = {}) =>
+		pane("%9", indicatorState, { agent: undefined, program: "kimi-code", ...extra });
+
+	test("is grouped by its own state, beside an agent too", () => {
+		expect(boardGroupOf(session("a", { blocks: [program("processing")] }))).toBe("working");
+		expect(boardGroupOf(session("b", { blocks: [program("completed", { unseen: true })] }))).toBe("unseen");
+		const mixed = session("c", { blocks: [pane("%1", "completed"), program("waiting_input")] });
+		expect(boardGroupOf(mixed)).toBe("needsYou");
+		expect(boardPaneOf(mixed)?.blockId).toBe("%9");
+	});
+});
+
 describe("boardPaneOf", () => {
 	test("is the pane that put the workspace in its group", () => {
 		const s = session("a", {
