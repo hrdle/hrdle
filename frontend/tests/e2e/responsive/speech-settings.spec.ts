@@ -10,11 +10,15 @@ import { bootApp } from './fixtures';
 const SIZES = { downloadBytes: 359_000_000, installedBytes: 363_000_000, memoryBytes: 600_000_000 };
 
 /** A server whose download takes two polls. */
-async function stubSpeech(page: Page, options: { supported?: boolean } = {}) {
+async function stubSpeech(
+  page: Page,
+  options: { supported?: boolean; installed?: boolean; url?: string; groqKey?: boolean } = {},
+) {
   const calls: string[] = [];
   let polls = -1;
-  let installed = false;
-  let provider = 'groq';
+  let installed = options.installed ?? false;
+  const external = options.url ? 'custom' : 'groq';
+  let provider: string = external;
 
   await page.route('**/api/glasses/local-stt**', async (route) => {
     const method = route.request().method();
@@ -22,7 +26,7 @@ async function stubSpeech(page: Page, options: { supported?: boolean } = {}) {
     if (method === 'POST') polls = 2;
     if (method === 'DELETE') {
       installed = false;
-      provider = 'groq';
+      provider = external;
     }
     if (method === 'GET' && polls >= 0 && polls-- === 0) installed = true;
     await route.fulfill({
@@ -36,12 +40,21 @@ async function stubSpeech(page: Page, options: { supported?: boolean } = {}) {
   });
   await page.route('**/api/glasses/settings', async (route) => {
     if (route.request().method() === 'PUT') {
-      provider = route.request().postDataJSON().sttProvider;
-      calls.push(`choose ${provider}`);
+      const chosen = route.request().postDataJSON().sttProvider;
+      provider = chosen ?? external;
+      calls.push(`choose ${chosen}`);
     }
+    const names = [...(options.groqKey === false ? [] : ['Groq']), ...(options.url ? ['mybox'] : [])];
+    if (provider === 'custom') names.reverse();
     await route.fulfill({
       json: {
-        sttEndpoint: { provider, url: null, providers: ['groq', 'custom', ...(installed ? ['local'] : [])] },
+        hasApiKey: options.groqKey ?? true,
+        sttEndpoint: {
+          provider,
+          url: options.url ?? null,
+          providers: ['groq', 'custom', ...(installed ? ['local'] : [])],
+          route: provider === 'local' ? ['Haas'] : names,
+        },
       },
     });
   });
@@ -68,7 +81,7 @@ test('install, choose, and delete', async ({ page }) => {
   const speech = section(page);
 
   await speech.getByRole('button', { name: 'インストール' }).click();
-  await expect(speech.getByText('359 MB をこのサーバーにダウンロード')).toBeVisible();
+  await expect(speech.getByText('359 MB をこのマシンにダウンロード')).toBeVisible();
   await speech.getByRole('button', { name: 'キャンセル' }).click();
   expect(calls).toEqual([]);
 
@@ -78,14 +91,47 @@ test('install, choose, and delete', async ({ page }) => {
   await expect(speech.getByRole('button', { name: '削除' })).toBeVisible();
   // Installed is not chosen.
   await expect(speech.getByRole('button', { name: 'Groq' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(speech.getByText('音声を Groq に送って文字にします。')).toBeVisible();
 
-  await speech.getByRole('button', { name: 'このマシン' }).click();
-  await expect(speech.getByRole('button', { name: 'このマシン' })).toHaveAttribute('aria-pressed', 'true');
+  await speech.getByRole('button', { name: 'Haas', exact: true }).click();
+  await expect(speech.getByRole('button', { name: 'Haas', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(speech.getByText('音声はこのマシンの外に出ません。')).toBeVisible();
 
   await speech.getByRole('button', { name: '削除' }).click();
   await speech.getByRole('button', { name: '削除' }).click();
   await expect(speech.getByRole('button', { name: 'インストール' })).toBeVisible();
   expect(calls).toEqual(['POST', 'choose local', 'DELETE']);
+});
+
+test('a custom server stands beside Groq and Haas, each under its own name', async ({ page }) => {
+  await bootApp(page);
+  const calls = await stubSpeech(page, { installed: true, url: 'https://mybox.example/v1' });
+  await openSettings(page);
+  const speech = section(page);
+
+  await expect(speech.getByText('音声を mybox に送って文字にします。失敗したときは Groq に送ります。')).toBeVisible();
+  await speech.getByRole('button', { name: 'Groq' }).click();
+  await expect(speech.getByText('音声を Groq に送って文字にします。失敗したときは mybox に送ります。')).toBeVisible();
+  await speech.getByRole('button', { name: 'Haas', exact: true }).click();
+  await expect(speech.getByText('音声はこのマシンの外に出ません。')).toBeVisible();
+  await speech.getByRole('button', { name: 'カスタムサーバー' }).click();
+  expect(calls).toEqual(['choose groq', 'choose local', 'choose custom']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('Groq without a key is left out beside a custom server', async ({ page }) => {
+  await bootApp(page);
+  await stubSpeech(page, { installed: true, url: 'https://mybox.example/v1', groqKey: false });
+  await openSettings(page);
+  await expect(section(page).getByRole('button', { name: 'カスタムサーバー' })).toBeVisible();
+  await expect(section(page).getByRole('button', { name: 'Groq' })).toHaveCount(0);
+});
+
+test('nothing set up says so', async ({ page }) => {
+  await bootApp(page);
+  await stubSpeech(page, { installed: true, groqKey: false });
+  await openSettings(page);
+  await expect(section(page).getByText('Groq のキーが未設定です')).toBeVisible();
 });
 
 test('nothing is offered where the engine does not run', async ({ page }) => {

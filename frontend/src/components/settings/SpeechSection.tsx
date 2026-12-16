@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LocalSttStatus, SttProvider } from "../../../../shared/types";
+import { type LocalSttStatus, STT_PROVIDERS, type SttProvider } from "../../../../shared/types";
 import { API_BASE, authFetch } from "../../services/api";
 import { Group, Row, Segmented } from "./parts";
 
 interface SttEndpoint {
 	provider: SttProvider;
-	/** Absent from a server older than this page. */
-	providers?: SttProvider[];
+	providers: SttProvider[];
 	url: string | null;
+	/** Who hears an utterance, in order. Empty when nothing is set up. */
+	route: string[];
 }
 
 const LOCAL_STT = `${API_BASE}/api/glasses/local-stt`;
@@ -38,16 +39,18 @@ export function SpeechSection() {
 	const { t } = useTranslation();
 	const [local, setLocal] = useState<LocalSttStatus | null>(null);
 	const [endpoint, setEndpoint] = useState<SttEndpoint | null>(null);
+	const [hasGroqKey, setHasGroqKey] = useState(false);
 	const [confirming, setConfirming] = useState<"install" | "remove" | null>(null);
 	const [failed, setFailed] = useState(false);
 
 	const load = useCallback(async () => {
 		const [status, settings] = await Promise.all([
 			request<LocalSttStatus>(LOCAL_STT),
-			request<{ sttEndpoint: SttEndpoint }>(SETTINGS),
+			request<{ sttEndpoint: SttEndpoint; hasApiKey: boolean }>(SETTINGS),
 		]);
 		setLocal(status);
 		setEndpoint(settings.sttEndpoint);
+		setHasGroqKey(settings.hasApiKey);
 	}, []);
 
 	useEffect(() => {
@@ -85,25 +88,40 @@ export function SpeechSection() {
 			}),
 		);
 
-	const choices = (endpoint.providers ?? []).filter(
-		(provider) => provider !== "custom" || endpoint.url || endpoint.provider === "custom",
+	// What is set up here. The one in force is always among them, or there is no
+	// way to see it, and Groq is where an install with nothing set up points.
+	const ready: Record<SttProvider, boolean> = {
+		groq: hasGroqKey || !endpoint.url,
+		custom: !!endpoint.url,
+		local: endpoint.providers.includes("local"),
+	};
+	const choices = STT_PROVIDERS.filter(
+		(provider) => ready[provider] || provider === endpoint.provider,
 	);
 	if (choices.length < 2 && !local.supported) return null;
+
+	const [to, next] = endpoint.route;
+	const hint = endpoint.provider === "local" ? "local" : !to ? "unset" : next ? "sentTwo" : "sent";
 
 	return (
 		<Group title={t("speech.section")}>
 			{choices.length > 1 && (
-				<Row label={t("speech.destination")}>
-					<Segmented
-						label={t("speech.destination")}
-						value={endpoint.provider}
-						options={choices.map((provider) => ({
-							value: provider,
-							label: t(`speech.provider.${provider}`),
-						}))}
-						onChange={choose}
-					/>
-				</Row>
+				<div className="pb-2.5">
+					<Row label={t("speech.destination")}>
+						<Segmented
+							label={t("speech.destination")}
+							value={endpoint.provider}
+							options={choices.map((provider) => ({
+								value: provider,
+								label: t(`speech.provider.${provider}`),
+							}))}
+							onChange={choose}
+						/>
+					</Row>
+					<p className="px-4 text-xs leading-relaxed text-th-text-muted">
+						{t(`speech.hint.${hint}`, { to, next })}
+					</p>
+				</div>
 			)}
 			{local.supported && (
 				<div className="space-y-2 px-4 py-3">

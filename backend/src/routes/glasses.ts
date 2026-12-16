@@ -100,7 +100,7 @@ glasses.post('/stt', async (c) => {
   // Content and destination are decided in one call (stt-provider.ts), and the
   // preview reads the same call - so "what was reported" and "what is sent"
   // cannot structurally disagree.
-  const { attempts, request: stt } = await resolveSttDelivery({
+  const { attempts, request: stt, provider } = await resolveSttDelivery({
     sessionId: c.req.query('session'),
     lang: c.req.query('lang'),
     keys: { groq: !!apiKey, endpoint: !!endpointKey },
@@ -109,7 +109,14 @@ glasses.post('/stt', async (c) => {
   // Nothing left to try: every configured target wants a key that is not set,
   // or does not know the language.
   if (attempts.length === 0) {
-    return c.json({ error: 'No Groq API key: set one in the glasses settings or GROQ_API_KEY' }, 503);
+    return c.json(
+      {
+        error: provider === 'local'
+          ? `The engine on this machine does not know this language (${stt.language})`
+          : 'No Groq API key: set one in the glasses settings or GROQ_API_KEY',
+      },
+      503,
+    );
   }
 
   const raw = new Uint8Array(await c.req.arrayBuffer());
@@ -389,6 +396,11 @@ async function settingsWithEndpoint() {
       // The stored intent, not whether a target exists today: the checkbox
       // must not appear to flip itself off just because no custom URL is set.
       fallback: targets.fallbackOn,
+      // Who hears an utterance, in order, as it stands: empty when what is
+      // chosen needs a key that is not set.
+      route: [targets.primary, ...targets.fallbacks]
+        .filter((target) => !target.needsKey || view.hasApiKey)
+        .map((target) => target.label),
       source: endpoint.source,
     },
   };

@@ -806,7 +806,7 @@ export interface LocalSttStatus {
   supported: boolean;
   installed: boolean;
   label?: string;
-  /** Language codes it recognizes; speech in another goes to the fallback. */
+  /** Language codes it recognizes; speech in another is refused. */
   languages?: string[];
   downloadBytes?: number;
   installedBytes?: number;

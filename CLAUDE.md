@@ -381,7 +381,7 @@ The three that take `dir` answer only for a live session's directory or one belo
 
 **Other**:
 - **NoticePrompt.tsx** - An announcement shipped with a release, shown at the top like the update prompt and held back while that prompt is up. A notice is an entry in `NOTICES` (`utils/notices.ts`: an id and the last day it shows) plus `notices.<id>.title` / `.body` in both locales; a test fails when either locale is missing. A dismissal is remembered per browser. `onlyIf` shows a notice only where the server says its condition holds (unknown counts as not). `until` keeps an install made after the event from being told it is coming; delete the entry in a later release
-- **settings/SpeechSection.tsx** - Where speech is written out, and installing or deleting the local engine. Installing asks first, with the size, and never changes the destination
+- **settings/SpeechSection.tsx** - Which of the transcribers set up here speech goes to, each by its own name, and installing or deleting the local engine. Installing asks first, with the size, and never changes the destination
 - **LoginForm.tsx** - Password authentication form
 - **Onboarding.tsx** - Spotlight-style walkthrough for new users
 
@@ -688,7 +688,7 @@ stored by `services/glasses-settings.ts` in `<dataDir>/glasses-settings.json`
 |---|---|---|
 | Groq key | setting, then `GROQ_API_KEY` | Write-only through the API - `GET /api/glasses/settings` reports only whether one is set and where it came from. **Sent to Groq and to nothing else**: a custom endpoint has its own `sttEndpointKey`, because a key belongs to one destination and a URL somebody typed must not receive this one |
 | Language | `?lang=` on the request, then the setting, then `ja` | `auto` sends no language at all and lets Whisper detect it. The glossary is Japanese, so a prompt of its own is what makes another language work properly |
-| Destination | setting (`sttProvider`), then the custom endpoint where one is set, then Groq | `local` can be chosen once the engine is installed. Any other usable target is the fallback, the custom endpoint first, then Groq, then the local engine; one that does not know the request's language is passed over |
+| Destination | setting (`sttProvider`), then the custom endpoint where one is set, then Groq | `local` can be chosen once the engine is installed. Groq and the custom endpoint stand in for each other; **nothing falls back between them and the local engine**, in either direction, so speech kept on this machine fails here rather than leaving it - when the engine dies, when its files are gone, and in a language it does not know |
 | Model | setting, then `whisper-large-v3-turbo` | A closed set (`STT_MODELS` in `shared/types.ts`) - an unknown model is a 400 on every utterance and the wearer sees only "STT provider error" |
 | Vocabulary bias | `HRDLE_STT_PROMPT=off` or the `sttBias` switch turns it off; `HRDLE_STT_PROMPT` set to anything else replaces the line; otherwise composed | The env var replaces and the switch disables, and nothing a screen saves does either: a field reachable from the device must not be able to silently disable everything else. The env var can switch the bias off but the screen cannot switch *that* back on, and says so |
 

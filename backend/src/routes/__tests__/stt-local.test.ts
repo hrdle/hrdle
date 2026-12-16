@@ -6,7 +6,7 @@ import { IDENTITY } from '../../../../shared/identity';
 import type { LocalSttStatus } from '../../../../shared/types';
 import { FAKE_ENGINE } from '../../services/local-stt/__tests__/fake-engine';
 
-/** Speech through the engine installed on this machine, and away from it when it fails. */
+/** Speech through the engine installed on this machine, which never leaves it. */
 const dataDir = mkdtempSync(join(tmpdir(), 'stt-local-'));
 const previousDataDir = process.env[IDENTITY.dataDirEnv];
 const previousKey = process.env.GROQ_API_KEY;
@@ -79,57 +79,56 @@ describe('POST /stt with the local engine chosen', () => {
     expect(sent).toEqual([]);
   });
 
-  test('goes to the fallback when the engine dies, with the prompt instead of readings', async () => {
+  test('fails rather than leaves this machine when the engine dies', async () => {
     await putEngine('#!/bin/sh\nexit 1\n');
-    await setSessionSttPrompt('s1', 'Hrdle=ハードル');
-
-    expect(await textOf(await speak('?session=s1'))).toBe('from groq');
-    expect(String(sent[0].form.get('prompt'))).toStartWith('Hrdle、');
-    expect(String(sent[0].form.get('prompt'))).not.toContain('ハードル');
-  });
-
-  test('fails when it dies and there is no fallback', async () => {
-    await putEngine('#!/bin/sh\nexit 1\n');
-    await updateGlassesSettings({ sttFallback: 'off' });
+    expect((await speak()).status).toBe(500);
     expect((await speak()).status).toBe(500);
     expect(sent).toEqual([]);
   });
 
-  test('sends speech in a language it does not know to one that does', async () => {
-    expect(await textOf(await speak('?lang=en'))).toBe('from groq');
+  test('fails rather than leaves this machine when the engine is gone', async () => {
+    rmSync(join(dataDir, 'local-stt'), { recursive: true });
+    expect((await speak()).status).toBe(500);
+    expect(sent).toEqual([]);
+  });
+
+  test('refuses a language it does not know', async () => {
+    const res = await speak('?lang=en');
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { error: string }).error).toContain('language (en)');
+    expect(sent).toEqual([]);
   });
 });
 
-describe('the local engine beside the others', () => {
-  test('does not lead unless chosen', async () => {
+describe('the local engine while an external one is chosen', () => {
+  test('is not used, whether or not the external one answers', async () => {
     await updateGlassesSettings({ sttProvider: null });
     expect(await textOf(await speak())).toBe('from groq');
-  });
 
-  test('stands in for Groq when its quota is gone', async () => {
-    await updateGlassesSettings({ sttProvider: null });
     globalThis.fetch = (async () => new Response('quota', { status: 429 })) as unknown as typeof fetch;
-    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect((await speak()).status).toBe(502);
   });
 
-  test('is used where there is no Groq key', async () => {
-    delete process.env.GROQ_API_KEY;
-    await updateGlassesSettings({ sttProvider: null });
-    expect(await textOf(await speak())).toStartWith('heard 1600');
+  test('the prompt carries the words without their readings', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    await setSessionSttPrompt('s1', 'Hrdle=ハードル');
+    await speak('?session=s1');
+    expect(String(sent[0].form.get('prompt'))).toStartWith('Hrdle、');
+    expect(String(sent[0].form.get('prompt'))).not.toContain('ハードル');
   });
 });
 
 test('the preview shows what the local engine is given', async () => {
   await setSessionSttPrompt('s1', 'Hrdle=ハードル');
   const preview = (await (await glasses.request('/stt-preview?session=s1')).json()) as Record<string, unknown>;
-  expect(preview).toMatchObject({ destination: 'Fake', model: 'fake-ja', fallback: 'Groq' });
+  expect(preview).toMatchObject({ destination: 'Fake', model: 'fake-ja', fallback: null });
   expect(preview.prompt).toStartWith('Hrdle=ハードル、');
 });
 
 describe('its settings', () => {
   const settings = async () =>
     ((await (await glasses.request('/settings')).json()) as {
-      sttEndpoint: { provider: string; providers: string[]; destination: string };
+      sttEndpoint: { provider: string; providers: string[]; destination: string; route: string[] };
     }).sttEndpoint;
 
   test('it is offered as a choice only while it is installed', async () => {
@@ -137,6 +136,7 @@ describe('its settings', () => {
       provider: 'local',
       providers: ['groq', 'custom', 'local'],
       destination: 'Fake',
+      route: ['Fake'],
     });
 
     const res = await glasses.request('/local-stt', { method: 'DELETE' });
@@ -147,5 +147,19 @@ describe('its settings', () => {
       providers: ['groq', 'custom'],
       destination: 'Groq',
     });
+  });
+
+  test('the route names who hears an utterance, in order', async () => {
+    const custom = { sttEndpointUrl: 'http://mybox.example/v1', sttEndpointModel: 'w' };
+    await updateGlassesSettings({ ...custom, sttProvider: null });
+    expect((await settings()).route).toEqual(['mybox', 'Groq']);
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    expect((await settings()).route).toEqual(['Groq', 'mybox']);
+    await updateGlassesSettings({ sttProvider: 'local' });
+    expect((await settings()).route).toEqual(['Fake']);
+
+    delete process.env.GROQ_API_KEY;
+    await updateGlassesSettings({ sttEndpointUrl: null, sttEndpointModel: null, sttProvider: null });
+    expect((await settings()).route).toEqual([]);
   });
 });

@@ -733,23 +733,29 @@
   },
   "speech": {
     "section": "Voice input",
-    "destination": "Transcribed by",
+    "destination": "Transcription",
     "provider": {
       "groq": "Groq",
       "custom": "Custom server",
-      "local": "This machine"
+      "local": "Haas"
     },
-    "localTitle": "Transcribe on this machine",
-    "localHint": "Haas, a Japanese speech model, run by this server. Speech stays on the machine and spends no quota. Japanese only: speech in another language goes to the fallback, where there is one.",
+    "hint": {
+      "local": "Speech stays on this machine. Only Japanese can be written out.",
+      "sent": "Speech is sent to {{to}} to be written out.",
+      "sentTwo": "Speech is sent to {{to}} to be written out, and to {{next}} when that fails.",
+      "unset": "No Groq key is set. Add one in the glasses app's settings."
+    },
+    "localTitle": "Haas",
+    "localHint": "A speech model for Japanese only. It runs on this machine and uses no Groq or other quota.",
     "cost": "Download: {{download}}. Memory while in use: about {{memory}}.",
     "installed": "Installed, {{disk}}. Memory while in use: about {{memory}}.",
     "install": "Install",
-    "installConfirm": "Download {{download}} to this server? Where speech goes does not change until you choose it.",
+    "installConfirm": "Downloads {{download}} to this machine. Transcription stays as it is until you choose Haas.",
     "download": "Download",
     "installing": "Downloading the speech model",
     "progress": "{{received}} / {{total}}",
     "remove": "Delete",
-    "removeConfirm": "Delete the model from this server? Voice input goes back to where it went before.",
+    "removeConfirm": "Deletes Haas from this machine. If it is chosen, transcription goes back to where it went before.",
     "error": {
       "download": "The download did not finish. Try again.",
       "corrupt": "The downloaded file was not the expected one, so it was discarded.",

@@ -19,11 +19,13 @@
  * Which transcriber speech goes to first is `sttProvider` in the glasses
  * settings. Unset, it derives from what exists - the custom endpoint when one
  * is configured, Groq otherwise - so an untouched install behaves exactly as
- * before this module existed; the local engine leads only when chosen. The
- * fallback (`sttFallback`, default on) is **another one**, in any direction: a
- * custom endpoint that stops answering falls back to Groq, and someone keeping
- * Groq first still gets speech that survives a Groq outage if a custom server
- * or the local engine is standing there.
+ * before this module existed; the local engine is used only when chosen. The
+ * fallback (`sttFallback`, default on) is **the other external one**: a custom
+ * endpoint that stops answering falls back to Groq, and the other way round.
+ *
+ * Nothing falls back across this machine's edge. Choosing the local engine is
+ * choosing that speech stays here, and a crash or a removed engine must not
+ * quietly undo that: the utterance fails instead.
  */
 
 import type { SttProvider } from '../../../shared/types';
@@ -118,7 +120,7 @@ export async function resolveSttEndpoint(): Promise<SttEndpointResolution> {
  */
 export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
   primary: SttTarget;
-  /** Every other target that exists, in the order they stand in. Empty when the fallback is off. */
+  /** What stands in for an external primary, in order. Empty for the local engine, and when the fallback is off. */
   fallbacks: SttTarget[];
   source: SttEndpointResolution['source'];
   provider: SttProvider;
@@ -150,16 +152,21 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
     : null;
   const groq: SttTarget = { ...GROQ, model: defaultModel };
   const installed = await localStt.install.installed();
-  const local: SttTarget | null = installed && {
-    kind: 'local',
-    url: 'local:',
-    model: installed.name,
-    needsKey: false,
-    keySource: 'endpoint',
-    billed: false,
-    label: installed.label,
-    languages: installed.languages,
-  };
+  // Chosen but gone (its files deleted by hand) is still the destination, and
+  // fails there: resolving it to Groq would send out speech meant to stay.
+  const local: SttTarget | null =
+    installed || stored.sttProvider === 'local'
+      ? {
+          kind: 'local',
+          url: 'local:',
+          model: installed?.name ?? 'local',
+          needsKey: false,
+          keySource: 'endpoint',
+          billed: false,
+          label: installed?.label ?? 'local',
+          languages: installed?.languages,
+        }
+      : null;
 
   const fallbackOn = stored.sttFallback !== 'off';
   const targets = [custom, groq, local].filter((target) => target !== null);
@@ -168,10 +175,13 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
 
   return {
     primary,
-    fallbacks: fallbackOn ? targets.filter((target) => target !== primary) : [],
+    fallbacks:
+      fallbackOn && primary !== local
+        ? targets.filter((target) => target !== primary && target !== local)
+        : [],
     source: endpoint.source,
     provider,
-    providers: ['groq', 'custom', ...(local ? (['local'] as const) : [])],
+    providers: ['groq', 'custom', ...(installed ? (['local'] as const) : [])],
     // `setting` only when the stored choice is the one in force. Choosing
     // `custom` before typing a URL resolves to Groq, and reporting that as
     // chosen tells the screen "Groq, by you" about a decision nobody made.
@@ -279,6 +289,7 @@ export interface SttDeliveryPreview
 
 export interface SttDelivery {
   attempts: SttAttempt[];
+  provider: SttProvider;
   /** What every attempt is built from. */
   request: SttRequest;
   preview: SttDeliveryPreview;
@@ -329,6 +340,7 @@ export async function resolveSttDelivery(options: {
   const { keywords, ...shown } = request;
   return {
     attempts,
+    provider: targets.provider,
     request,
     preview: {
       ...shown,
