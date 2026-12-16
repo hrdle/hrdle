@@ -8,11 +8,13 @@ const PREVIEW_MAX_CHARS = 280;
 const PREVIEW_SOURCE_MAX = 4000;
 
 const RULE_LINE = /^\s{0,3}([-*_])(\s*\1){2,}\s*$/;
-const TABLE_RULE_LINE = /^\s*(\|?\s*:?-{3,}:?\s*)+\|?\s*$/;
+// One character class rather than a cell repeated: with the bars optional, a
+// long run of hyphens could be cut into cells in exponentially many ways.
+const TABLE_RULE_LINE = /^[\s|:-]*$/;
 
 /** A horizontal rule, or the line under a table's heading. */
 export function isRuleLine(line: string): boolean {
-  return RULE_LINE.test(line) || TABLE_RULE_LINE.test(line);
+  return RULE_LINE.test(line) || (line.includes('---') && TABLE_RULE_LINE.test(line));
 }
 
 /**
@@ -25,11 +27,13 @@ export function markdownPreview(markdown: string, maxChars: number = PREVIEW_MAX
     .split('\n')
     .filter((line) => !isRuleLine(line))
     .map((line) => line.replace(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d+\.\s+)/, ''));
-  const plain = inlinePlain(lines.join('\n'))
-    .replace(/\|/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return plain.length > maxChars ? `${plain.slice(0, maxChars - 1)}…` : plain;
+  return oneLine(inlinePlain(lines.join('\n')).replace(/\|/g, ' '), maxChars);
+}
+
+/** Text kept as written but for its line breaks and its length: a command. */
+export function oneLine(text: string, maxChars: number = PREVIEW_MAX_CHARS): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > maxChars ? `${line.slice(0, maxChars - 1)}…` : line;
 }
 
 /**

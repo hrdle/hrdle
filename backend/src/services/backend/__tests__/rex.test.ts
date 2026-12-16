@@ -165,6 +165,7 @@ describe('askingOf', () => {
   test('what Claude Code opens its line with is left to the state, for Claude alone', () => {
     expect(askingOf('claude', { state: 'blocked', msg: 'answer: Which color? (red · blue)' })).toBe('Which color? (red · blue)');
     expect(askingOf('claude', { state: 'blocked', msg: 'approve Bash: touch a.txt' })).toBe('Bash: touch a.txt');
+    expect(askingOf('claude', { state: 'blocked', msg: 'approve Bash: ls *.ts *.tsx || exit 1' })).toBe('Bash: ls *.ts *.tsx || exit 1');
     expect(askingOf('codex', { state: 'blocked', msg: 'approve Bash: touch a.txt' })).toBe('approve Bash: touch a.txt');
   });
 });

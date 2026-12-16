@@ -1294,7 +1294,12 @@ export function DesktopLayout({
 		if (!findPaneById(desktopState.root, pendingPaneFocus)) return;
 		setPendingPaneFocus(null);
 		handleFocusPaneRef.current(pendingPaneFocus);
-	}, [pendingPaneFocus, desktopState.root, paneFocusReady]);
+		// With another pane zoomed the one asked for would take the keys unseen.
+		const zoomed = zoomedPaneIdRef.current;
+		if (!isMobile && zoomed && zoomed !== pendingPaneFocus) {
+			controlTerminalRef.current.zoomPane(pendingPaneFocus, true);
+		}
+	}, [pendingPaneFocus, desktopState.root, paneFocusReady, isMobile]);
 
 	// A reload restores whatever the server had zoomed. Follow it once so the
 	// tab bar marks the pane that is actually on screen; after that the bar owns

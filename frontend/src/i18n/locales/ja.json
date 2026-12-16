@@ -56,6 +56,7 @@
     "newSession": "新規セッション",
     "newTab": "新規ウィンドウ",
     "closePaneLast": "セッションに残る最後のブロックです。閉じるにはセッションごと閉じてください。",
+    "openPaneFailed": "ウィンドウを切り替えられませんでした。もう一度お試しください。",
     "closePaneFailed": "ブロックを閉じられませんでした（{{reason}}）",
     "activeSessions": "アクティブ",
     "noSessions": "セッションがありません",
@@ -430,7 +431,7 @@
     "noMessages": "メッセージがありません",
     "jumpToLatest": "新着メッセージ",
     "showAll": "すべて表示",
-    "collapse": "{{name}} の詳細をたたむ",
+    "collapse": "折りたたむ",
     "backToTerminal": "ターミナルに戻る",
     "showHistory": "会話履歴を表示",
     "reasonMissingAgentTitle": "このブロックにはエージェントがいません",
@@ -551,7 +552,7 @@
     "title": "キーボード",
     "japaneseInput": "日本語入力 - Enterで送信",
     "minimize": "最小化",
-    "expand": "{{name}} の詳細を開く"
+    "expand": "展開"
   },
   "terminal": {
     "connecting": "接続中...",

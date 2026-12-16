@@ -8,6 +8,7 @@ import {
 	paneStatement,
 	paneStateKey,
 	pickLeadPane,
+	saysInCard,
 	windowName,
 } from "./session-card";
 
@@ -69,6 +70,17 @@ describe("pickLeadPane", () => {
 		expect(pickLeadPane([older, idle, unseen, working])?.blockId).toBe("working");
 		expect(pickLeadPane([older, idle, unseen])?.blockId).toBe("unseen");
 		expect(pickLeadPane([older, idle])?.blockId).toBe("idle");
+	});
+
+	test("of two that wait, the one that asked last, whatever it said before", () => {
+		const earlier = pane("earlier", {
+			indicatorState: "waiting_input", asking: "A?", statusSince: "2026-12-16T01:00:00Z",
+			reply: { text: "x", at: "2026-12-16T00:59:00Z" },
+		});
+		const later = pane("later", {
+			indicatorState: "waiting_input", asking: "B?", statusSince: "2026-12-16T03:00:00Z",
+		});
+		expect(pickLeadPane([earlier, later])?.blockId).toBe("later");
 	});
 
 	test("a focused shell does not speak over an agent", () => {
@@ -176,6 +188,15 @@ describe("paneStateKey", () => {
 	test("does not lend that name to another pane, nor to one not waiting", () => {
 		expect(paneStateKey({ waitingToolName: "Bash" }, waiting, false)).toBe("session.waitingInput");
 		expect(paneStateKey({ waitingToolName: "Bash" }, pane("b", { unseen: true }), true)).toBe("session.state.unseen");
+	});
+});
+
+describe("saysInCard", () => {
+	test("finds words across the marks the card takes out, and the source as written", () => {
+		const s = session({ blocks: [pane("a", { recap: "the [live page](https://example.com/x) **now** changes" })] });
+		expect(saysInCard(s, "Live page now")).toBe(true);
+		expect(saysInCard(s, "example.com")).toBe(true);
+		expect(saysInCard(s, "tomorrow")).toBe(false);
 	});
 });
 

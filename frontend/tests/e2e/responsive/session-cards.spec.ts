@@ -208,6 +208,31 @@ test.describe('session cards', () => {
     await expect(listed(page)).toBeHidden();
   });
 
+  test('a window that cannot be switched to leaves the list up and says so', async ({ page }) => {
+    await openList(page);
+    await page.route('**/windows/**', (route) => route.fulfill({ status: 500, body: '{}' }));
+    await body(page, /^低画質の鳥居の場面を本番展開/).click();
+    await expect(page.getByRole('alert')).toContainText('切り替えられませんでした');
+    await expect(listed(page)).toBeVisible();
+  });
+
+  test('the only pane of a session cannot be closed from its row', async ({ page }) => {
+    await openList(page);
+    await toggle(page, 'glass-news').click();
+    await body(page, /^Claude Opus 5\.5/).click({ button: 'right' });
+    const menu = page.getByRole('dialog');
+    await expect(menu).toContainText('セッションに残る最後のブロックです');
+    await expect(menu.getByRole('button', { name: 'この画面を閉じる' })).toHaveCount(0);
+  });
+
+  test('a search finds the words as the card shows them', async ({ page }) => {
+    await openList(page);
+    if (isPhone()) await page.getByRole('button', { name: '検索' }).click();
+    await page.getByPlaceholder('セッション...').filter({ visible: true }).fill('公開中のページがすぐに');
+    await expect(body(page, /^年賀メガデモの仕上げ ./)).toBeVisible();
+    await expect(body(page, /^glass-news/)).toHaveCount(0);
+  });
+
   test('a card left open is open on the way back from its pane', async ({ page }) => {
     await openList(page);
     await toggle(page, '低画質の鳥居の場面を本番展開').click();

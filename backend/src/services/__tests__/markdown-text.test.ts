@@ -38,4 +38,10 @@ describe('markdownPreview', () => {
   test('is shortened to the length asked for', () => {
     expect(markdownPreview('あ'.repeat(20), 10)).toBe(`${'あ'.repeat(9)}…`);
   });
+
+  test('a run of hyphens before words is judged at once', () => {
+    const started = performance.now();
+    expect(markdownPreview(`${'-'.repeat(3000)} Test output`, 4000)).toEndWith('Test output');
+    expect(performance.now() - started).toBeLessThan(200);
+  });
 });

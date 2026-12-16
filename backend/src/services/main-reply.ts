@@ -70,11 +70,18 @@ export async function claudeLastReply(
 }
 
 /** The newest assistant text in a transcript already located. */
-export async function lastReplyIn(
+async function lastReplyIn(
   path: string,
-  format: (markdown: string) => string = markdownPreview,
+  format: (markdown: string) => string,
 ): Promise<MainReply | undefined> {
-  const lines = (await readLastLines(path, TAIL_LINES)).split('\n');
+  return replyFromLines((await readLastLines(path, TAIL_LINES)).split('\n'), format);
+}
+
+/** The same out of lines already read. */
+export function replyFromLines(
+  lines: string[],
+  format: (markdown: string) => string = markdownPreview,
+): MainReply | undefined {
   for (let i = lines.length - 1; i >= 0; i--) {
     const trimmed = lines[i]?.trim();
     if (!trimmed) continue;

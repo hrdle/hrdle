@@ -11,6 +11,7 @@ export function PaneMenuDialog({
 	name,
 	sessionName,
 	paneRef,
+	last,
 	window,
 	error,
 	onClosePane,
@@ -20,6 +21,8 @@ export function PaneMenuDialog({
 	name: string;
 	sessionName: string;
 	paneRef: string;
+	/** The session's only pane, which is closed by closing the session. */
+	last: boolean;
 	/** `only`: the session has no other window, so this one cannot be closed. */
 	window?: { id: string; blockCount: number; only: boolean };
 	error: string | null;
@@ -62,9 +65,13 @@ export function PaneMenuDialog({
 					</p>
 				)}
 				<div className="flex flex-col gap-2">
-					<button type="button" disabled={busy} onClick={once(onClosePane)} className={DESTRUCTIVE}>
-						{t("session.closeThisBlock")}
-					</button>
+					{last ? (
+						<p className="mb-2 text-[13px] text-th-text-muted">{t("session.closePaneLast")}</p>
+					) : (
+						<button type="button" disabled={busy} onClick={once(onClosePane)} className={DESTRUCTIVE}>
+							{t("session.closeThisBlock")}
+						</button>
+					)}
 					{window && !window.only && (
 						<button type="button" disabled={busy} onClick={once(onCloseWindow)} className={DESTRUCTIVE}>
 							{t("session.closeWholeWindow", { count: window.blockCount })}

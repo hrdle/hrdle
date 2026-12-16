@@ -1,5 +1,5 @@
 import { AGENT_PROVIDERS, agentResumeCommand, type AgentProvider, type BlockArea, type WindowInfo } from '../../../../shared/types';
-import { markdownPreview } from '../../../../shared/markdown-text';
+import { markdownPreview, oneLine } from '../../../../shared/markdown-text';
 import { RexCallError, rexClient, type RexClient } from '../rex/rex-client';
 import {
   agentOfApp,
@@ -160,11 +160,14 @@ export function currentStatus(records: StatusRecord[]): StatusRecord | undefined
  * What a blocked agent says it waits for, when its report carries a line.
  * Claude Code opens its own with what the person is to do (`answer: Which?`,
  * `approve Bash: ls`), which a waiting state shown beside it already says.
+ * What it wants approved is a command, so it is not read as Markdown: that
+ * would drop the `||` and the `*` the person is deciding about.
  */
 export function askingOf(agent: AgentProvider | undefined, record: StatusRecord | undefined): string | undefined {
   if (!agent || agentStatusOf(record) !== 'blocked') return undefined;
   const msg = record?.msg ?? '';
-  return markdownPreview(agent === 'claude' ? msg.replace(/^(?:answer: |approve )/, '') : msg) || undefined;
+  if (agent === 'claude' && msg.startsWith('approve ')) return oneLine(msg.slice('approve '.length)) || undefined;
+  return markdownPreview(agent === 'claude' ? msg.replace(/^answer: /, '') : msg) || undefined;
 }
 
 export function agentStatusOf(record: StatusRecord | undefined): AgentStatus | undefined {

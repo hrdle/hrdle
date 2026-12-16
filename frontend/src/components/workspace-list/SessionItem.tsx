@@ -116,11 +116,11 @@ interface SessionItemProps {
 	onResume?: (session: ExtendedSessionResponse) => void;
 	onDelete?: (session: ExtendedSessionResponse) => void;
 	onPaneMenu?: (session: ExtendedSessionResponse, pane: BlockInfo, name: string) => void;
-	/** Switch the workspace to a tab. Awaited before opening a pane it owns. */
+	/** Switch the session to a window; false when it did not, and then nothing opens. */
 	onSelectTab?: (
 		session: ExtendedSessionResponse,
 		windowId: string,
-	) => void | Promise<void>;
+	) => Promise<boolean>;
 	onCreateTab?: (session: ExtendedSessionResponse) => void;
 }
 
@@ -270,7 +270,7 @@ function SessionCard({
 		const activeWindowId =
 			session.activeWindowId ?? session.windows?.find((w) => w.active)?.id;
 		if (pane.windowId && activeWindowId && pane.windowId !== activeWindowId) {
-			await onSelectTab?.(session, pane.windowId);
+			if (!(await onSelectTab?.(session, pane.windowId))) return;
 		}
 		onSelectPane(session, pane.blockId);
 	};

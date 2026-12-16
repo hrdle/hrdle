@@ -53,6 +53,12 @@ export function isPrimaryPane(
 	return !!id && pane.agentSessionId === id;
 }
 
+/** What a waiting pane asks. It outranks whatever the pane said before. */
+function question(pane: BlockInfo): { text: string; at?: string } | undefined {
+	if (pane.indicatorState !== "waiting_input" || !pane.asking) return undefined;
+	return { text: pane.asking, at: pane.statusSince };
+}
+
 function newestStatement(pane: BlockInfo): { text: string; at?: string } | undefined {
 	const recap = pane.recap ? { text: pane.recap, at: pane.recapAt } : undefined;
 	const { reply } = pane;
@@ -71,7 +77,7 @@ function timeOf(at: string | undefined): number {
 export function pickLeadPane(panes: BlockInfo[]): BlockInfo | undefined {
 	const reporting = reportingPanes({ blocks: panes });
 	const rank = (p: BlockInfo) => BOARD_RANK[boardGroupOfPane(p)];
-	const spokeAt = (p: BlockInfo) => timeOf(newestStatement(p)?.at);
+	const spokeAt = (p: BlockInfo) => timeOf((question(p) ?? newestStatement(p))?.at);
 	// sort() is stable, so panes that tie on every key keep Rex's order.
 	return [...(reporting.length > 0 ? reporting : panes)].sort(
 		(a, b) =>
@@ -94,9 +100,8 @@ export function paneStatement(
 	pane: BlockInfo,
 	panes: BlockInfo[],
 ): PaneStatement | undefined {
-	if (pane.indicatorState === "waiting_input" && pane.asking) {
-		return { text: pane.asking, at: pane.statusSince };
-	}
+	const asked = question(pane);
+	if (asked) return asked;
 	const said = newestStatement(pane);
 	// The server has already made a reply plain; a second pass would take what
 	// is left for markup (`__init__` would come out as `init`).
@@ -178,6 +183,22 @@ export function nearlyFullContext(panes: BlockInfo[]): number | undefined {
 
 export function isNearlyFull(contextPercent: number): boolean {
 	return contextPercent >= 80;
+}
+
+/** Whether a card's words hold a search, as written or as the card shows them. */
+export function saysInCard(session: ExtendedSessionResponse, query: string): boolean {
+	const q = query.toLowerCase();
+	const said = [
+		session.ccFirstPrompt,
+		session.ccSummary,
+		session.ccRecap,
+		...(session.blocks ?? []).flatMap((p) => [p.recap, p.reply?.text, p.asking]),
+	];
+	return said.some(
+		(text) =>
+			!!text &&
+			(text.toLowerCase().includes(q) || markdownPreview(text).toLowerCase().includes(q)),
+	);
 }
 
 /** The i18n key for a pane's state; what it waits for, where that is known. */

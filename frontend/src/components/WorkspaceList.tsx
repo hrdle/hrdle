@@ -32,7 +32,7 @@ import {
 import { PaneMenuDialog } from "./workspace-list/PaneMenuDialog";
 import { DeleteSessionDialog, SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
 import { fullPaneId } from "../utils/pane-ids";
-import { windowName } from "../utils/session-card";
+import { saysInCard, windowName } from "../utils/session-card";
 import { refusesPlainShell } from "../utils/plain-shell";
 
 function windowOf(session: ExtendedSessionResponse, pane: BlockInfo) {
@@ -95,15 +95,16 @@ export function WorkspaceList({
 	const [sessionForMenu, setSessionForMenu] = useState<ExtendedSessionResponse | null>(
 		null,
 	);
-	const [paneMenu, setPaneMenu] = useState<{
-		session: ExtendedSessionResponse;
+	// Held by name and looked up in the list as it is now: while a dialog is
+	// open the window can gain a pane and a lost session can come back.
+	const [paneMenuFor, setPaneMenuFor] = useState<{
+		sessionKey: string;
 		blockId: string;
-		paneRef: string;
 		name: string;
-		window?: { id: string; name?: string; blockCount: number; only: boolean };
 	} | null>(null);
+	const [lostToDeleteKey, setLostToDeleteKey] = useState<string | null>(null);
+	const [openPaneFailed, setOpenPaneFailed] = useState(false);
 	const [closePaneError, setClosePaneError] = useState<string | null>(null);
-	const [lostToDelete, setLostToDelete] = useState<ExtendedSessionResponse | null>(null);
 	const [showCreateModal, setShowCreateModal] = useState(false);
 	const [activeTab, setActiveTab] = useState<"sessions" | "history">(
 		"sessions",
@@ -234,12 +235,12 @@ export function WorkspaceList({
 					...request,
 					headers: { "Content-Type": "application/json" },
 				});
-				if (!response.ok) {
-					console.error(`Tab ${action} failed: ${response.status}`);
-				}
+				if (response.ok) return true;
+				console.error(`Tab ${action} failed: ${response.status}`);
 			} catch (err) {
 				console.error(`Tab ${action} failed:`, err);
 			}
+			return false;
 		},
 		[peers],
 	);
@@ -422,8 +423,22 @@ export function WorkspaceList({
 		}
 	};
 
+	const menuSession =
+		paneMenuFor && sessions.find((s) => sessionCompositeKey(s) === paneMenuFor.sessionKey);
+	const menuPane = menuSession?.blocks?.find((p) => p.blockId === paneMenuFor?.blockId);
+	const paneMenu = paneMenuFor && menuSession && menuPane && {
+		session: menuSession,
+		blockId: menuPane.blockId,
+		name: paneMenuFor.name,
+		window: windowOf(menuSession, menuPane),
+	};
+	// Deleting one that is running again would close it.
+	const lostToDelete = sessions.find(
+		(s) => s.state === "lost" && sessionCompositeKey(s) === lostToDeleteKey,
+	);
+
 	const closePaneMenu = () => {
-		setPaneMenu(null);
+		setPaneMenuFor(null);
 		setClosePaneError(null);
 	};
 
@@ -500,15 +515,7 @@ export function WorkspaceList({
 					s.name.toLowerCase().includes(q) ||
 					sessionTitle(s, t).toLowerCase().includes(q) ||
 					(s.currentPath || "").toLowerCase().includes(q) ||
-					(s.ccFirstPrompt || "").toLowerCase().includes(q) ||
-					(s.ccSummary || "").toLowerCase().includes(q) ||
-					(s.ccRecap || "").toLowerCase().includes(q) ||
-					// What each pane says is on the card, so it is found by it.
-					!!s.blocks?.some((p) =>
-						[p.recap, p.reply?.text, p.asking].some((said) =>
-							said?.toLowerCase().includes(q),
-						),
-					)
+					saysInCard(s, q)
 				);
 			})
 		: listed;
@@ -734,6 +741,14 @@ export function WorkspaceList({
 								{/* The list below is whatever last arrived. The server is not
 								    answering now, so say so before any of it is acted on. */}
 								{serverReachable === false && <ServerUnreachableBanner />}
+								{openPaneFailed && (
+									<p
+										role="alert"
+										className="mb-3 rounded-md bg-red-500/15 px-3 py-2 text-[13px] text-red-400 light:text-red-700"
+									>
+										{t("session.openPaneFailed")}
+									</p>
+								)}
 
 
 								{filteredSessions.length === 0 && listed.length === 0 ? (
@@ -764,35 +779,38 @@ export function WorkspaceList({
 												strategy={verticalListSortingStrategy}
 												disabled={!isDraggable}
 											>
-												<div className="grid grid-cols-1 sm:grid-cols-2 [&>*]:border-b [&>*]:border-th-border-dim sm:[&>*:nth-child(odd)]:border-r">
-													{filteredSessions.map((session, index) => (
-														<SortableSessionItem
-															key={sessionCompositeKey(session)}
-															session={session}
-															index={index}
-															isDraggable={isDraggable}
-															onSelect={onSelectSession}
-															onSelectPane={onSelectPane}
-															onShowMenu={handleShowMenu}
-															onResume={handleResume}
-															onDelete={setLostToDelete}
-															onePaneAtATime={onePaneAtATime}
-															mainTally={session.main ? tally : undefined}
-															onPaneMenu={(s, pane, name) =>
-																setPaneMenu({
-																	session: s,
-																	blockId: pane.blockId,
-																	paneRef: fullPaneId(s.id, pane.blockId),
-																	name,
-																	window: windowOf(s, pane),
-																})
-															}
-															onSelectTab={(s, windowId) =>
-																handleTabAction(s, "select", windowId)
-															}
-															onCreateTab={(s) => handleTabAction(s, "create")}
-														/>
-													))}
+												{/* By the list's own width: a side panel can leave it half the screen. */}
+												<div className="@container">
+													<div className="grid grid-cols-1 @min-[600px]:grid-cols-2 [&>*]:border-b [&>*]:border-th-border-dim @min-[600px]:[&>*:nth-child(odd)]:border-r">
+														{filteredSessions.map((session, index) => (
+															<SortableSessionItem
+																key={sessionCompositeKey(session)}
+																session={session}
+																index={index}
+																isDraggable={isDraggable}
+																onSelect={onSelectSession}
+																onSelectPane={onSelectPane}
+																onShowMenu={handleShowMenu}
+																onResume={handleResume}
+																onDelete={(s) => setLostToDeleteKey(sessionCompositeKey(s))}
+																onePaneAtATime={onePaneAtATime}
+																mainTally={session.main ? tally : undefined}
+																onPaneMenu={(s, pane, name) =>
+																	setPaneMenuFor({
+																		sessionKey: sessionCompositeKey(s),
+																		blockId: pane.blockId,
+																		name,
+																	})
+																}
+																onSelectTab={async (s, windowId) => {
+																	const switched = await handleTabAction(s, "select", windowId);
+																	setOpenPaneFailed(!switched);
+																	return switched;
+																}}
+																onCreateTab={(s) => handleTabAction(s, "create")}
+															/>
+														))}
+													</div>
 												</div>
 											</SortableContext>
 										</DndContext>
@@ -834,7 +852,8 @@ export function WorkspaceList({
 				<PaneMenuDialog
 					name={paneMenu.name}
 					sessionName={[sessionTitle(paneMenu.session, t), paneMenu.window?.name].filter(Boolean).join(" · ")}
-					paneRef={paneMenu.paneRef}
+					paneRef={fullPaneId(paneMenu.session.id, paneMenu.blockId)}
+					last={paneMenu.session.blocks?.length === 1}
 					window={paneMenu.window}
 					error={closePaneError}
 					onClosePane={handleClosePane}
@@ -852,9 +871,9 @@ export function WorkspaceList({
 					name={sessionTitle(lostToDelete, t)}
 					onDelete={async () => {
 						await deleteSession(lostToDelete.id, lostToDelete.peerId ?? LOCAL_PEER_ID);
-						setLostToDelete(null);
+						setLostToDeleteKey(null);
 					}}
-					onCancel={() => setLostToDelete(null)}
+					onCancel={() => setLostToDeleteKey(null)}
 				/>
 			)}
 

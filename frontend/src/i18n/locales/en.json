@@ -56,6 +56,7 @@
     "newSession": "New Session",
     "newTab": "New window",
     "closePaneLast": "This is the session's only block. Close the session instead.",
+    "openPaneFailed": "Could not switch to its window. Try again.",
     "closePaneFailed": "Could not close the block ({{reason}})",
     "activeSessions": "Active",
     "noSessions": "No sessions",
@@ -433,7 +434,7 @@
     "noMessages": "No messages",
     "jumpToLatest": "New messages",
     "showAll": "Show all",
-    "collapse": "Hide details of {{name}}",
+    "collapse": "Collapse",
     "backToTerminal": "Back to terminal",
     "showHistory": "Show conversation history",
     "reasonMissingAgentTitle": "No agent in this block",
@@ -554,7 +555,7 @@
     "title": "Keyboard",
     "japaneseInput": "Japanese input - Press Enter to send",
     "minimize": "Minimize",
-    "expand": "Show details of {{name}}"
+    "expand": "Expand"
   },
   "terminal": {
     "connecting": "Connecting...",

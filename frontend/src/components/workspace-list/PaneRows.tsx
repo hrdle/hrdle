@@ -273,7 +273,7 @@ export function PaneRow({
 			} ${divided ? "border-t border-t-th-border" : ""}`}
 		>
 			{mapOf && <SplitMap pane={pane} panes={mapOf} />}
-			<div className="@container min-w-0 flex-1">
+			<div className="min-w-0 flex-1">
 				{/* Stretched over the row, so the link below stays a button of its own
 				    rather than one nested in this. */}
 				<button
@@ -309,7 +309,7 @@ export function PaneRow({
 				</button>
 				{(hasUsage || bridgeSessionId) && (
 					<div
-						className={`flex flex-wrap items-center gap-x-2.5 text-[13px] text-th-text-muted ${
+						className={`@container flex flex-wrap items-center gap-x-2.5 text-[13px] text-th-text-muted ${
 							bridgeSessionId ? "min-h-[44px] -mb-[11px]" : "mt-1"
 						}`}
 					>
