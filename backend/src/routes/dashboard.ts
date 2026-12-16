@@ -11,7 +11,7 @@ import { HermesUsageService } from '../services/hermes-usage';
 import { sttUsageService } from '../services/stt-usage';
 import { glassesDeviceService } from '../services/glasses-device';
 import { UsageHistoryService } from '../services/usage-history';
-import { SystemMetricsService } from '../services/system-metrics';
+import { SystemMetricsService, getDiskUsage } from '../services/system-metrics';
 import { hrdleUpdateService } from '../services/hrdle-update';
 import { rexVersionService } from '../services/rex/rex-version';
 import { getIntegrationIssues } from '../services/agent-integrations';
@@ -30,24 +30,6 @@ const sakanaUsageService = new SakanaUsageService();
 const antigravityUsageService = new AntigravityUsageService();
 const usageHistoryService = new UsageHistoryService();
 const systemMetricsService = new SystemMetricsService();
-
-async function getDiskUsage(): Promise<{ total: number; used: number; available: number; mountpoint: string } | null> {
-  try {
-    const result = Bun.spawnSync(['df', '-B1', '--output=size,used,avail,target', '/']);
-    const lines = result.stdout.toString().trim().split('\n');
-    if (lines.length < 2) return null;
-    const parts = lines[1].trim().split(/\s+/);
-    if (parts.length < 4) return null;
-    return {
-      total: parseInt(parts[0], 10),
-      used: parseInt(parts[1], 10),
-      available: parseInt(parts[2], 10),
-      mountpoint: parts[3],
-    };
-  } catch {
-    return null;
-  }
-}
 
 /**
  * One leg of the dashboard build, isolated from the others.
