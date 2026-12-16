@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
 	type AgentLaunchReport,
 	type ExtendedSessionResponse,
+	PLAIN_SHELL,
 	type SessionState,
 	threadAgentOf,
 } from "../../shared/types";
@@ -488,7 +489,7 @@ export function App() {
 						const newSession = await createSession(
 							session.name,
 							session.currentPath,
-							session.agent,
+							session.agent ?? PLAIN_SHELL,
 						);
 						if (!newSession) return;
 						newSessionId = newSession.id;

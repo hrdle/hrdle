@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type AgentProvider, type ConversationMessage, DEFAULT_AGENT_PROVIDER, type ExtendedSessionResponse, LOCAL_PEER_ID, type SessionResponse, type SessionTheme, threadAgentOf } from "../../../shared/types";
+import { type AgentProvider, type ConversationMessage, DEFAULT_AGENT_PROVIDER, type ExtendedSessionResponse, LOCAL_PEER_ID, PLAIN_SHELL, type SessionLaunch, type SessionResponse, type SessionTheme, threadAgentOf } from "../../../shared/types";
 import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { ServerUnreachableBanner, ServerUnreachableNotice } from "./ServerUnreachable";
 import { applyLocalSessionReorder, useWorkspaces } from "../hooks/useWorkspaces";
@@ -35,6 +35,7 @@ import {
 import { SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
 import { IdRow } from "./workspace-list/IdRow";
 import { fullPaneId } from "../utils/pane-ids";
+import { refusesPlainShell } from "../utils/plain-shell";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -181,12 +182,13 @@ export function WorkspaceList({
 						}
 					} else {
 						// Lost session without a conversation id: create a fresh session in the same
-						// directory using the original agent so a Codex session doesn't come back as Claude.
+						// directory using the original agent so a Codex session doesn't come back as Claude,
+						// and one no agent was ever seen in comes back as the shell it was.
 						// Pass through the peerId so a remote lost session re-creates on the same peer.
 						const newSession = await createSession(
 							session.name,
 							session.currentPath,
-							session.agent,
+							session.agent ?? PLAIN_SHELL,
 							session.peerId,
 						);
 						if (newSession) onSelectSession(newSession);
@@ -407,7 +409,7 @@ export function WorkspaceList({
 	const handleCreateSession = async (
 		name: string,
 		workingDir?: string,
-		agent?: AgentProvider,
+		agent: SessionLaunch = DEFAULT_AGENT_PROVIDER,
 		peerId?: string,
 	) => {
 		const attempt = ++createAttemptRef.current;
@@ -424,10 +426,10 @@ export function WorkspaceList({
 			if (attempt !== createAttemptRef.current) return;
 			if (created) {
 				const { agentName, agentReady, agentError, promptSent, ...session } = created;
-				if (agentError) {
+				if (agentError && agent !== PLAIN_SHELL) {
 					setAgentFailure({
 						session,
-						agent: agent ?? DEFAULT_AGENT_PROVIDER,
+						agent,
 						// herdr's own wording is the useful part of a refused start;
 						// the rest are hrdle's codes and read better translated.
 						message: AGENT_FAILURE_KEYS.has(agentError.code)
@@ -441,7 +443,11 @@ export function WorkspaceList({
 			}
 		} catch (err) {
 			if (attempt !== createAttemptRef.current) return;
-			setCreateError((err as Error).message || t("common.error"));
+			setCreateError(
+				agent === PLAIN_SHELL && refusesPlainShell(err)
+					? t("session.shellNeedsUpdate")
+					: (err as Error).message || t("common.error"),
+			);
 		}
 	};
 

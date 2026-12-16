@@ -97,6 +97,9 @@
       "sakana": "Sakana Code",
       "antigravity": "Antigravity CLI"
     },
+    "plainShell": "None (shell only)",
+    "plainShellHint": "Opens a shell and starts nothing. Any CLI can be run from it; the chat view works only for the agents in this list.",
+    "shellNeedsUpdate": "The Hrdle on that server cannot open a plain shell yet. Update it and try again.",
     "workingDirectory": "Working Directory",
     "newFolder": "New Folder",
     "folderName": "Folder name",
