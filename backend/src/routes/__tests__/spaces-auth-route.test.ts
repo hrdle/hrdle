@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +16,12 @@ process.env[PASSWORD_ENV] = 'pw';
 const { initJwtSecret } = await import('../../middleware/auth');
 await initJwtSecret();
 const { spaces, spacesOnAppPort } = await import('../spaces');
+const { resetMainSettingsCache } = await import('../../services/main-settings');
 const { issueTicket, setSpaceOrigin, SPACE_COOKIE } = await import('../../services/spaces/space-auth');
+
+// An earlier file may have read the setting from another data directory, and
+// without one the main is on: these requests would then open the real ~/main.
+beforeEach(resetMainSettingsCache);
 
 afterAll(() => {
   if (previousPassword === undefined) delete process.env[PASSWORD_ENV];

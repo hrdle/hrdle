@@ -12,19 +12,29 @@
  * OpenAI-compatible service. Pointed at a machine of one's own, audio never
  * leaves the tailnet.
  *
- * Which of the two transcribers speech goes to first is `sttProvider` in the
- * glasses settings. Unset, it derives from what exists - the custom endpoint
- * when one is configured, Groq otherwise - so an untouched install behaves
- * exactly as before this module existed. The fallback (`sttFallback`, default
- * on) is **the other one**, in either direction: a custom endpoint that stops
- * answering falls back to Groq, and someone keeping Groq first still gets
- * speech that survives a Groq outage if a custom server is standing there.
+ * The third target is this machine's own engine (`local-stt/`), where it has
+ * been installed. It is a child process rather than a URL, so the route hands
+ * it the audio directly.
+ *
+ * Which transcriber speech goes to first is `sttProvider` in the glasses
+ * settings. Unset, it derives from what exists - the custom endpoint when one
+ * is configured, Groq otherwise - so an untouched install behaves exactly as
+ * before this module existed; the local engine leads only when chosen. The
+ * fallback (`sttFallback`, default on) is **another one**, in any direction: a
+ * custom endpoint that stops answering falls back to Groq, and someone keeping
+ * Groq first still gets speech that survives a Groq outage if a custom server
+ * or the local engine is standing there.
  */
 
+import type { SttProvider } from '../../../shared/types';
+
 import { loadGlassesSettings } from './glasses-settings';
+import { localStt } from './local-stt';
 import { type SttRequest, resolveSttRequest } from './stt-request';
 
 export interface SttTarget {
+  kind: SttProvider;
+  /** Where the request is posted. For the local engine it only identifies the target. */
   url: string;
   model: string;
   /** Whether the target requires an API key. A keyless target must not turn
@@ -42,12 +52,15 @@ export interface SttTarget {
   billed: boolean;
   /** Short name for logs and the dashboard's narrow column. */
   label: string;
+  /** Language codes it recognizes; absent means any. */
+  languages?: string[];
 }
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const GROQ_MODEL = 'whisper-large-v3-turbo';
 
 const GROQ: SttTarget = {
+  kind: 'groq',
   url: GROQ_URL,
   model: GROQ_MODEL,
   needsKey: true,
@@ -105,9 +118,12 @@ export async function resolveSttEndpoint(): Promise<SttEndpointResolution> {
  */
 export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
   primary: SttTarget;
-  fallback: SttTarget | null;
+  /** Every other target that exists, in the order they stand in. Empty when the fallback is off. */
+  fallbacks: SttTarget[];
   source: SttEndpointResolution['source'];
-  provider: 'groq' | 'custom';
+  provider: SttProvider;
+  /** What can be chosen here. The local engine is in it once installed. */
+  providers: SttProvider[];
   providerSource: 'setting' | 'default';
   /** The stored intent, apart from whether a fallback target exists to use. */
   fallbackOn: boolean;
@@ -117,6 +133,7 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
 
   const custom: SttTarget | null = endpoint.url
     ? {
+        kind: 'custom',
         url: endpoint.url,
         // The model rides with its URL: a custom server names its own models,
         // and pairing Groq's names with someone else's URL 400s every
@@ -132,19 +149,29 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
       }
     : null;
   const groq: SttTarget = { ...GROQ, model: defaultModel };
+  const installed = await localStt.install.installed();
+  const local: SttTarget | null = installed && {
+    kind: 'local',
+    url: 'local:',
+    model: installed.name,
+    needsKey: false,
+    keySource: 'endpoint',
+    billed: false,
+    label: installed.label,
+    languages: installed.languages,
+  };
 
   const fallbackOn = stored.sttFallback !== 'off';
-  const provider =
-    (stored.sttProvider ?? (custom ? 'custom' : 'groq')) === 'custom' && custom
-      ? 'custom'
-      : 'groq';
+  const targets = [custom, groq, local].filter((target) => target !== null);
+  const primary = targets.find((target) => target.kind === stored.sttProvider) ?? custom ?? groq;
+  const provider = primary.kind;
 
   return {
-    primary: provider === 'custom' && custom ? custom : groq,
-    fallback:
-      provider === 'custom' ? (fallbackOn ? groq : null) : fallbackOn && custom ? custom : null,
+    primary,
+    fallbacks: fallbackOn ? targets.filter((target) => target !== primary) : [],
     source: endpoint.source,
     provider,
+    providers: ['groq', 'custom', ...(local ? (['local'] as const) : [])],
     // `setting` only when the stored choice is the one in force. Choosing
     // `custom` before typing a URL resolves to Groq, and reporting that as
     // chosen tells the screen "Groq, by you" about a decision nobody made.
@@ -239,7 +266,8 @@ export interface SttAttempt {
  * from the settings' chosen model only when a custom endpoint names its own,
  * and then `modelSource` says `endpoint`.
  */
-export interface SttDeliveryPreview extends Omit<SttRequest, 'model' | 'modelSource'> {
+export interface SttDeliveryPreview
+  extends Omit<SttRequest, 'model' | 'modelSource' | 'keywords'> {
   /** Wider than the Groq model union: a custom endpoint names its own. */
   model: string;
   modelSource: SttRequest['modelSource'] | 'endpoint';
@@ -251,6 +279,8 @@ export interface SttDeliveryPreview extends Omit<SttRequest, 'model' | 'modelSou
 
 export interface SttDelivery {
   attempts: SttAttempt[];
+  /** What every attempt is built from. */
+  request: SttRequest;
   preview: SttDeliveryPreview;
 }
 
@@ -279,10 +309,13 @@ export async function resolveSttDelivery(options: {
   // primary as well as the fallback: with Groq chosen, no Groq key and a
   // keyless endpoint configured, refusing the request answers 503 while a
   // working transcriber stands there unused.
-  const usable = (t: SttTarget | null): t is SttTarget =>
-    t !== null && (!t.needsKey || options.keys[t.keySource]);
+  // One that does not know the language would write it as the one it knows.
+  const language = request.language?.split('-')[0];
+  const usable = (t: SttTarget) =>
+    (!t.needsKey || options.keys[t.keySource]) &&
+    (!t.languages || !language || t.languages.includes(language));
   const primary = usable(targets.primary) ? targets.primary : null;
-  const fallback = usable(targets.fallback) ? targets.fallback : null;
+  const fallback = targets.fallbacks.find(usable) ?? null;
   const attempts: SttAttempt[] = [];
   // While the primary is known to be down, start at the fallback - a sleeping
   // machine answers never, and waiting out the timeout on every utterance is
@@ -293,10 +326,17 @@ export async function resolveSttDelivery(options: {
   if (fallback) attempts.push({ target: fallback, isPrimary: false });
 
   const sending = attempts[0]?.target ?? targets.primary;
+  const { keywords, ...shown } = request;
   return {
     attempts,
+    request,
     preview: {
-      ...request,
+      ...shown,
+      // The local engine is sent keywords in place of the prompt, so for it
+      // they are the answer to "what is sent".
+      ...(sending.kind === 'local'
+        ? { prompt: keywords.join('、') || null, promptComposition: null }
+        : {}),
       model: sending.model,
       modelSource: sending.model === request.model ? request.modelSource : 'endpoint',
       destination: sending.label,

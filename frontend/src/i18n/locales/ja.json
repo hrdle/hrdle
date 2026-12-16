@@ -728,6 +728,33 @@
     "chatLabel": "Even AI",
     "chatWaiting": "回答中…"
   },
+  "speech": {
+    "section": "音声入力",
+    "destination": "文字起こしの送り先",
+    "provider": {
+      "groq": "Groq",
+      "custom": "カスタム",
+      "local": "このマシン"
+    },
+    "localTitle": "このマシンで文字起こしする",
+    "localHint": "日本語の音声認識モデル Haas を、このサーバーの中で動かします。音声はマシンの外に出ず、利用枠も使いません。日本語専用です（ほかの言語は、予備の送り先があればそちらに送ります）。",
+    "cost": "ダウンロード {{download}}、使用中のメモリは約 {{memory}}。",
+    "installed": "インストール済み（{{disk}}）。使用中のメモリは約 {{memory}}。",
+    "install": "インストール",
+    "installConfirm": "{{download}} をこのサーバーにダウンロードします。送り先は、選び直すまで今のままです。",
+    "download": "ダウンロード",
+    "installing": "音声認識モデルをダウンロード中",
+    "progress": "{{received}} / {{total}}",
+    "remove": "削除",
+    "removeConfirm": "モデルをこのサーバーから削除します。音声入力は元の送り先に戻ります。",
+    "error": {
+      "download": "ダウンロードが終わりませんでした。もう一度お試しください。",
+      "corrupt": "届いたファイルが想定と違ったため、破棄しました。",
+      "no-space": "サーバーのディスクの空きが足りません。",
+      "cannot-run": "このサーバーでは音声認識エンジンが動きません。",
+      "failed": "うまくいきませんでした。もう一度お試しください。"
+    }
+  },
   "lightbox": {
     "fill": "画面いっぱいに拡大",
     "fit": "画面に合わせる"

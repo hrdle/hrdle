@@ -731,6 +731,33 @@
     "chatLabel": "Even AI",
     "chatWaiting": "Answering..."
   },
+  "speech": {
+    "section": "Voice input",
+    "destination": "Transcribed by",
+    "provider": {
+      "groq": "Groq",
+      "custom": "Custom server",
+      "local": "This machine"
+    },
+    "localTitle": "Transcribe on this machine",
+    "localHint": "Haas, a Japanese speech model, run by this server. Speech stays on the machine and spends no quota. Japanese only: speech in another language goes to the fallback, where there is one.",
+    "cost": "Download: {{download}}. Memory while in use: about {{memory}}.",
+    "installed": "Installed, {{disk}}. Memory while in use: about {{memory}}.",
+    "install": "Install",
+    "installConfirm": "Download {{download}} to this server? Where speech goes does not change until you choose it.",
+    "download": "Download",
+    "installing": "Downloading the speech model",
+    "progress": "{{received}} / {{total}}",
+    "remove": "Delete",
+    "removeConfirm": "Delete the model from this server? Voice input goes back to where it went before.",
+    "error": {
+      "download": "The download did not finish. Try again.",
+      "corrupt": "The downloaded file was not the expected one, so it was discarded.",
+      "no-space": "There is not enough free disk space on the server.",
+      "cannot-run": "The speech engine does not run on this server.",
+      "failed": "That did not work. Try again."
+    }
+  },
   "lightbox": {
     "fill": "Fill the screen",
     "fit": "Fit to screen"

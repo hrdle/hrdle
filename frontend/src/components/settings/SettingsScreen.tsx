@@ -8,50 +8,13 @@ import { storageKey } from "../../utils/app-storage";
 import { nukeClientCache } from "../../utils/nuke-cache";
 import { EvenAgentSection } from "./EvenAgentSection";
 import { MainSection } from "./MainSection";
-import { Group, Row } from "./parts";
+import { Group, Row, Segmented } from "./parts";
+import { SpeechSection } from "./SpeechSection";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
 const ONBOARDING_KEY = storageKey("onboarding-completed");
 const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed");
-
-function Segmented<T extends string | number>({
-	label,
-	value,
-	options,
-	onChange,
-}: {
-	label: string;
-	value: T;
-	options: { value: T; label: string }[];
-	onChange: (value: T) => void;
-}) {
-	return (
-		<fieldset
-			className="inline-flex items-center rounded-lg border-0 bg-th-tint/[0.05] p-0.5"
-			aria-label={label}
-		>
-			{options.map((opt) => {
-				const active = opt.value === value;
-				return (
-					<button
-						key={String(opt.value)}
-						type="button"
-						onClick={() => onChange(opt.value)}
-						aria-pressed={active}
-						className={`min-h-8 rounded-md px-3 text-[13px] transition-colors ${
-							active
-								? "bg-th-surface-active font-medium text-th-text light:bg-th-bg light:shadow-sm"
-								: "text-th-text-muted hover:text-th-text-soft"
-						}`}
-					>
-						{opt.label}
-					</button>
-				);
-			})}
-		</fieldset>
-	);
-}
 
 /**
  * The server's version, from `/health` rather than the dashboard: the dashboard
@@ -114,6 +77,7 @@ function SettingsContent() {
 		<div className="mx-auto max-w-lg space-y-6 px-4 py-5">
 			<MainSection />
 			<EvenAgentSection />
+			<SpeechSection />
 
 			<Group title={t("settings.appearance")}>
 				<Row label={t("settings.theme")}>

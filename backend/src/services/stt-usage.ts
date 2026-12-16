@@ -284,8 +284,8 @@ export class SttUsageService {
     // The model in force now, not a constant: it is a setting, and the card
     // that names it would otherwise keep naming the one it used to be.
     const { model } = await resolveSttModel();
-    const { primary, fallback } = await sttTargets(model);
-    return buildSummary(days, this.rateLimit, now, model, { primary, fallback });
+    const { primary, fallbacks } = await sttTargets(model);
+    return buildSummary(days, this.rateLimit, now, model, { primary, fallback: fallbacks[0] ?? null });
   }
 }
 

@@ -796,6 +796,26 @@ export interface GroqSttRateLimit {
 export const STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'] as const;
 export type SttModel = (typeof STT_MODELS)[number];
 
+/** Where speech can be sent: Groq, an endpoint of the person's own, or the engine installed on this machine. */
+export const STT_PROVIDERS = ['groq', 'custom', 'local'] as const;
+export type SttProvider = (typeof STT_PROVIDERS)[number];
+
+/** `GET /api/glasses/local-stt`: the engine this server can run itself. */
+export interface LocalSttStatus {
+  /** False where the engine has no build for this machine; nothing else is set then. */
+  supported: boolean;
+  installed: boolean;
+  label?: string;
+  /** Language codes it recognizes; speech in another goes to the fallback. */
+  languages?: string[];
+  downloadBytes?: number;
+  installedBytes?: number;
+  memoryBytes?: number;
+  installing?: { receivedBytes: number; totalBytes: number };
+  /** Why the last install did not finish. */
+  error?: 'download' | 'corrupt' | 'no-space' | 'cannot-run' | 'failed';
+}
+
 export interface SttUsageWindow {
   requests: number;
   /** Requests that failed. Counted within `requests`, not on top of it. */

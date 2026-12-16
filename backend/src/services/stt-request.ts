@@ -28,7 +28,13 @@ import {
   resolveSttLang,
   resolveSttModel,
 } from './glasses-settings';
-import { type SttPromptComposition, composeSttPrompt, sessionSttVocabulary } from './stt-prompt';
+import { localSttKeywords } from './local-stt/keywords';
+import {
+  type SttPromptComposition,
+  composeSttPrompt,
+  parseVocabularyEntry,
+  sessionSttVocabulary,
+} from './stt-prompt';
 
 /** Where the prompt came from, when there is one. */
 export type SttPromptSource = 'composed' | 'env' | 'off';
@@ -55,6 +61,12 @@ export interface SttRequest {
    * because then there is nothing to explain.
    */
   promptComposition: SttPromptComposition | null;
+  /**
+   * The same vocabulary as the local engine takes it, each term with its
+   * readings. Empty when the bias is off. The prompt goes to every other
+   * engine and these to that one, never both.
+   */
+  keywords: string[];
   /** The session whose words were used, when one was named. */
   sessionId: string | null;
 }
@@ -95,14 +107,17 @@ export async function resolveSttRequest(
   let prompt: string | null = null;
   let promptSource: SttPromptSource = 'off';
   let promptComposition: SttPromptComposition | null = null;
+  let keywords: string[] = [];
 
   if (biasEnabled) {
+    const vocabulary = await sessionSttVocabulary(sessionId ?? undefined);
+    const entries = vocabulary.terms.map(parseVocabularyEntry).filter((entry) => entry.written);
+    keywords = localSttKeywords(entries);
     if (fromEnv) {
       prompt = fromEnv;
       promptSource = 'env';
     } else {
-      const vocabulary = await sessionSttVocabulary(sessionId ?? undefined);
-      promptComposition = composeSttPrompt(vocabulary.terms, {
+      promptComposition = composeSttPrompt(entries.map((entry) => entry.written), {
         glossaryEnabled: vocabulary.glossaryEnabled,
       });
       // An empty composition still reads as `composed`: nothing was withheld,
@@ -121,6 +136,7 @@ export async function resolveSttRequest(
     prompt,
     promptSource,
     promptComposition,
+    keywords,
     sessionId,
   };
 }

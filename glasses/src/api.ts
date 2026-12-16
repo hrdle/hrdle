@@ -6,6 +6,7 @@ import type {
   RecordedGlassesLine,
   RecordingDaySummary,
 } from './types.ts'
+import type { SttProvider } from '../../shared/types.ts'
 import { threadAgentOf } from './types.ts'
 import { fromOldServer, isOldServer, withOldKeys } from './old-server.ts'
 
@@ -205,7 +206,9 @@ export interface GlassesSettingsView {
     url: string | null
     model: string | null
     /** Which transcriber speech goes to first. */
-    provider: 'groq' | 'custom'
+    provider: SttProvider
+    /** What can be chosen. Absent from a server older than the local engine. */
+    providers?: SttProvider[]
     providerSource: 'setting' | 'default'
     /** Whether the other transcriber is the escape when the chosen one fails. */
     fallback: boolean
@@ -267,7 +270,7 @@ export async function putGlassesSettings(patch: {
   screenOffSeconds?: number | null
   sttEndpointUrl?: string | null
   sttEndpointModel?: string | null
-  sttProvider?: 'groq' | 'custom' | null
+  sttProvider?: SttProvider | null
   sttFallback?: 'on' | 'off' | null
 }): Promise<GlassesSettingsView> {
   const res = await fetch(`${baseUrl}/api/glasses/settings`, {

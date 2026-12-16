@@ -17,7 +17,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicWriteFile, createMutationLock, ensureDataDir, getDataDir } from '../utils/storage';
 import { envVar } from '../../../shared/identity';
-import { STT_MODELS, type SttModel } from '../../../shared/types';
+import { STT_MODELS, STT_PROVIDERS, type SttModel, type SttProvider } from '../../../shared/types';
 
 /** `auto` sends no language at all and lets Whisper detect it. */
 export type SttLang = 'auto' | string;
@@ -69,11 +69,12 @@ export interface GlassesSettings {
   sttEndpointUrl?: string;
   sttEndpointModel?: string;
   /**
-   * Which of the two transcribers speech goes to first. Absent derives from
-   * what is configured: a custom endpoint that exists is used, otherwise Groq.
+   * Which transcriber speech goes to first. Absent derives from what is
+   * configured: a custom endpoint that exists is used, otherwise Groq. The
+   * local engine is used only when chosen.
    */
-  sttProvider?: 'groq' | 'custom';
-  /** Whether to switch to the other transcriber when the chosen one fails.
+  sttProvider?: SttProvider;
+  /** Whether to switch to another transcriber when the chosen one fails.
    *  Absent means yes - the safe default is speech that keeps working. */
   sttFallback?: 'on' | 'off';
 }
@@ -204,10 +205,7 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
       sttEndpointUrl: asEndpointUrl(parsed.sttEndpointUrl),
       sttEndpointModel:
         typeof parsed.sttEndpointModel === 'string' ? parsed.sttEndpointModel : undefined,
-      sttProvider:
-        parsed.sttProvider === 'groq' || parsed.sttProvider === 'custom'
-          ? parsed.sttProvider
-          : undefined,
+      sttProvider: STT_PROVIDERS.find((provider) => provider === parsed.sttProvider),
       sttFallback:
         parsed.sttFallback === 'on' || parsed.sttFallback === 'off'
           ? parsed.sttFallback
@@ -250,7 +248,7 @@ export async function updateGlassesSettings(patch: {
   screenOffSeconds?: number | null;
   sttEndpointUrl?: string | null;
   sttEndpointModel?: string | null;
-  sttProvider?: 'groq' | 'custom' | null;
+  sttProvider?: SttProvider | null;
   sttFallback?: 'on' | 'off' | null;
 }): Promise<GlassesSettings> {
   return withLock(async () => {

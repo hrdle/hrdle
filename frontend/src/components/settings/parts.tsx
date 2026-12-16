@@ -20,3 +20,41 @@ export function Row({ label, children }: { label: string; children: ReactNode })
 		</div>
 	);
 }
+
+export function Segmented<T extends string | number>({
+	label,
+	value,
+	options,
+	onChange,
+}: {
+	label: string;
+	value: T;
+	options: { value: T; label: string }[];
+	onChange: (value: T) => void;
+}) {
+	return (
+		<fieldset
+			className="inline-flex items-center rounded-lg border-0 bg-th-tint/[0.05] p-0.5"
+			aria-label={label}
+		>
+			{options.map((opt) => {
+				const active = opt.value === value;
+				return (
+					<button
+						key={String(opt.value)}
+						type="button"
+						onClick={() => onChange(opt.value)}
+						aria-pressed={active}
+						className={`min-h-8 rounded-md px-3 text-[13px] transition-colors ${
+							active
+								? "bg-th-surface-active font-medium text-th-text light:bg-th-bg light:shadow-sm"
+								: "text-th-text-muted hover:text-th-text-soft"
+						}`}
+					>
+						{opt.label}
+					</button>
+				);
+			})}
+		</fieldset>
+	);
+}
