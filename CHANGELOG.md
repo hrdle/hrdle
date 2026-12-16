@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.22] - 2026-12-17
+
+### Changed
+- The session list shows at a glance what is waiting for you. A closed card
+  is three lines: the name and the state, the latest words of the agent that
+  most needs you, and every agent as a dot and a name. Color now says state
+  and nothing else: red waits for you, green is finished and unread, blue is
+  working. The colors you gave your sessions stay, as a band on the left.
+- Tapping a card opens the agent that most needs you. The arrow on the right
+  opens the card instead, to one row per agent; on a tablet a split window is
+  drawn as it is split. Closing a pane or a window, which had buttons on the
+  card, is now behind a long press (or right click) on its row.
+- A card shows what Claude last said and, while an agent that reports it
+  waits, the question or the command it wants approved. Markdown marks are
+  taken out.
+- Closing a window with several panes lists what would end and asks first.
+  So does deleting a session that was lost.
+- Search in the session list also finds what each agent last said.
+
+### Fixed
+- On a tablet, opening a pane from the list while another one is zoomed shows
+  the pane you opened.
+- Opening a pane whose window cannot be switched to says so and stays on the
+  list, instead of opening the wrong one.
+
 ## [0.4.21] - 2026-12-16
 
 ### Added
