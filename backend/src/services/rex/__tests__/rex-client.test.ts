@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ServerWebSocket } from 'bun';
 import { RexCallError, RexClient, type RexEvent, unwrapEvent } from '../rex-client';
+import { randomCases, randomSource } from './random';
 
 /**
  * A stand-in for the Rex server's control endpoint on a Unix socket: it
@@ -204,6 +205,40 @@ describe('RexClient', () => {
     server.state.welcome = false;
     expect(await client.call('server.version').catch((e: unknown) => e)).toBeInstanceOf(RexCallError);
   });
+
+  test('whatever went wrong before, once the server is well events arrive with no call made, and calls work', async () => {
+    const { below, pick } = randomSource();
+    const steps = Array.from({ length: randomCases(40) }, () => [
+      ...(below(4) ? [] : ['refuse' as const]),
+      'call' as const,
+      ...Array.from({ length: below(4) }, () => pick(['refuse', 'accept', 'drop', 'call'] as const)),
+    ]);
+    const recovers = async (plan: (typeof steps)[number]): Promise<string[]> => {
+      let well = true;
+      const { server, client } = setup(() => (well ? { payload: {} } : { error: { message: 'down' } }), 500);
+      let heard = false;
+      client.onEvent((ev) => {
+        if (ev.type === 'window_created') heard = true;
+      });
+      for (const step of plan) {
+        if (step === 'call') await client.call('x').catch(() => {});
+        else if (step === 'drop') {
+          server.dropAll();
+          await new Promise((r) => setTimeout(r, 15));
+        } else well = step === 'accept';
+      }
+      well = true;
+      // Retries back off 1s, 2s, 4s: a plan this short leaves the next one within that.
+      const arrived = await until(() => {
+        server.event({ type: 'window_created' });
+        return heard;
+      }, 9000).then(() => true, () => false);
+      const answered = await client.call('x').then(() => true, () => false);
+      return [...(arrived ? [] : [`no event after ${plan.join(' -> ')}`]), ...(answered ? [] : [`no answer after ${plan.join(' -> ')}`])];
+    };
+    const broken = (await Promise.all(steps.map(recovers))).flat();
+    expect(broken.sort((a, b) => a.length - b.length).slice(0, 5)).toEqual([]);
+  }, 20_000);
 
   test('attach joins a session once, and again after a reconnect', async () => {
     const { server, client } = setup();
