@@ -404,6 +404,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           program: p.agent ? undefined : p.programStatus?.app,
           isActive: p.isActive,
           windowId: p.windowId,
+          area: p.area,
           label: p.label,
           indicatorState: paneIndicator,
           unseen: isUnseen(p.agentStatus ?? p.programStatus?.status),
@@ -428,6 +429,10 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           metrics: paneMetrics,
           recap: paneClaude?.lastRecap?.content ?? paneThread?.recap,
           recapAt: paneClaude?.lastRecap?.timestamp ?? paneThread?.recapAt,
+          reply: p.agent === 'claude' ? (isMultiWorkspace ? paneClaude : ccSession)?.lastReply : undefined,
+          // The screen can show a question before the status says so, and the
+          // line then belongs to the state the agent has already left.
+          asking: paneIndicator === 'waiting_input' ? p.asking : undefined,
         };
         return pane;
       })) : undefined,

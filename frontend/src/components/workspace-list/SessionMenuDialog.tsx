@@ -22,6 +22,52 @@ const THEME_OPTIONS: (SessionTheme | null)[] = [
 ];
 
 
+export function DeleteSessionDialog({
+	name,
+	warning,
+	onDelete,
+	onCancel,
+}: {
+	name: string;
+	/** What deleting does, where that is more than taking it off the list. */
+	warning?: string;
+	onDelete: () => void;
+	onCancel: () => void;
+}) {
+	const { t } = useTranslation();
+	return (
+		<div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] animate-backdrop-in">
+			<div className="bg-th-surface rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl animate-modal-in">
+				<h3 className="text-lg font-bold text-th-text mb-2">
+					{t("session.deleteSession")}
+				</h3>
+				<p className="text-th-text-secondary mb-4">
+					{t("session.deleteConfirm", { name })}
+				</p>
+				{warning && (
+					<p className="text-sm text-th-text-secondary mb-6">{warning}</p>
+				)}
+				<div className="flex gap-3 justify-end">
+					<button
+						type="button"
+						onClick={onCancel}
+						className="px-4 py-2 bg-th-surface-active hover:bg-th-surface-active rounded font-medium transition-colors"
+					>
+						{t("common.cancel")}
+					</button>
+					<button
+						type="button"
+						onClick={onDelete}
+						className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors"
+					>
+						{t("common.delete")}
+					</button>
+				</div>
+			</div>
+		</div>
+	);
+}
+
 // Session menu dialog (color change + title edit + delete)
 export function SessionMenuDialog({
 	session,
@@ -50,35 +96,12 @@ export function SessionMenuDialog({
 
 	if (showDeleteConfirm) {
 		return (
-			<div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--color-overlay)] animate-backdrop-in">
-				<div className="bg-th-surface rounded-lg p-6 max-w-sm w-full mx-4 shadow-xl animate-modal-in">
-					<h3 className="text-lg font-bold text-th-text mb-2">
-						{t("session.deleteSession")}
-					</h3>
-					<p className="text-th-text-secondary mb-4">
-						{t("session.deleteConfirm", { name: session.name })}
-					</p>
-					<p className="text-sm text-th-text-secondary mb-6">
-						{t("session.deleteWarning")}
-					</p>
-					<div className="flex gap-3 justify-end">
-						<button
-							type="button"
-							onClick={() => setShowDeleteConfirm(false)}
-							className="px-4 py-2 bg-th-surface-active hover:bg-th-surface-active rounded font-medium transition-colors"
-						>
-							{t("common.cancel")}
-						</button>
-						<button
-							type="button"
-							onClick={onDelete}
-							className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors"
-						>
-							{t("common.delete")}
-						</button>
-					</div>
-				</div>
-			</div>
+			<DeleteSessionDialog
+				name={session.name}
+				warning={t("session.deleteWarning")}
+				onDelete={onDelete}
+				onCancel={() => setShowDeleteConfirm(false)}
+			/>
 		);
 	}
 

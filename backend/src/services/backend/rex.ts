@@ -1,4 +1,5 @@
-import { AGENT_PROVIDERS, agentResumeCommand, type AgentProvider, type WindowInfo } from '../../../../shared/types';
+import { AGENT_PROVIDERS, agentResumeCommand, type AgentProvider, type BlockArea, type WindowInfo } from '../../../../shared/types';
+import { markdownPreview, oneLine } from '../../../../shared/markdown-text';
 import { RexCallError, rexClient, type RexClient } from '../rex/rex-client';
 import {
   agentOfApp,
@@ -113,11 +114,60 @@ export function windowBlocks(w: ViewWindow): string[] {
   return out;
 }
 
+/** Where each block of a split window sits; empty when the window is not split. */
+export function windowAreas(w: ViewWindow): Map<string, BlockArea> {
+  const out = new Map<string, BlockArea>();
+  const walk = (n: ViewLayout | undefined, area: BlockArea) => {
+    if (!n) return;
+    if (n.block_id) out.set(n.block_id, area);
+    const s = n.split;
+    if (!s) return;
+    if (!s.before || !s.after) {
+      walk(s.before ?? s.after, area);
+      return;
+    }
+    const ratio = Math.min(1, Math.max(0, s.ratio ?? 0.5));
+    if (s.direction === 'vertical') {
+      const h = area.h * ratio;
+      walk(s.before, { ...area, h });
+      walk(s.after, { ...area, y: area.y + h, h: area.h - h });
+    } else {
+      const width = area.w * ratio;
+      walk(s.before, { ...area, w: width });
+      walk(s.after, { ...area, x: area.x + width, w: area.w - width });
+    }
+  };
+  for (const layer of w.layers ?? []) {
+    // A floating block covers the split rather than taking a place in it, and
+    // Rex asks for a kind a client does not know to be drawn as floating.
+    if (layer.kind && layer.kind !== 'tiled') continue;
+    walk(layer.layout, { x: 0, y: 0, w: 1, h: 1 });
+  }
+  if (out.size < 2) return new Map();
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  for (const [id, a] of out) out.set(id, { x: round(a.x), y: round(a.y), w: round(a.w), h: round(a.h) });
+  return out;
+}
+
 /** The record that describes the pane now: the most recently updated one. */
 export function currentStatus(records: StatusRecord[]): StatusRecord | undefined {
   return records
     .slice()
     .sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))[0];
+}
+
+/**
+ * What a blocked agent says it waits for, when its report carries a line.
+ * Claude Code opens its own with what the person is to do (`answer: Which?`,
+ * `approve Bash: ls`), which a waiting state shown beside it already says.
+ * What it wants approved is a command, so it is not read as Markdown: that
+ * would drop the `||` and the `*` the person is deciding about.
+ */
+export function askingOf(agent: AgentProvider | undefined, record: StatusRecord | undefined): string | undefined {
+  if (!agent || agentStatusOf(record) !== 'blocked') return undefined;
+  const msg = record?.msg ?? '';
+  if (agent === 'claude' && msg.startsWith('approve ')) return oneLine(msg.slice('approve '.length)) || undefined;
+  return markdownPreview(agent === 'claude' ? msg.replace(/^answer: /, '') : msg) || undefined;
 }
 
 export function agentStatusOf(record: StatusRecord | undefined): AgentStatus | undefined {
@@ -319,6 +369,7 @@ export class RexBackend implements TerminalBackend {
         agent,
         agentSessionId: agentSessionIdOf(agent, record, own),
         agentStatus: agentStatusOf(record),
+        asking: askingOf(agent, record),
       };
     }
     return {
@@ -327,6 +378,7 @@ export class RexBackend implements TerminalBackend {
       agent,
       agentSessionId: agentSessionIdOf(agent, record, resume?.records ?? []),
       agentStatus: agent ? agentStatusOf(record) : undefined,
+      asking: askingOf(agent, record),
       ...(agent ? {} : { programStatus: programStatusOf(status?.records ?? [], proc) }),
     };
   }
@@ -343,13 +395,15 @@ export class RexBackend implements TerminalBackend {
         const activeWindow = windows.find((w) => w.window_id === view.active_window_id) ?? windows[0];
         const blocks = (
           await Promise.all(
-            windows.map((w) =>
-              Promise.all(
-                windowBlocks(w).map((b) =>
-                  this.describePane(s.session_id, b, w === activeWindow && w.focused_block_id === b, w.window_id),
-                ),
-              ),
-            ),
+            windows.map((w) => {
+              const areas = windowAreas(w);
+              return Promise.all(
+                windowBlocks(w).map(async (b) => ({
+                  ...(await this.describePane(s.session_id, b, w === activeWindow && w.focused_block_id === b, w.window_id)),
+                  area: areas.get(b),
+                })),
+              );
+            }),
           )
         ).flat();
         const shown = activeWindow ? blocks.filter((p) => p.windowId === activeWindow.window_id) : blocks;

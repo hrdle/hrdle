@@ -343,9 +343,16 @@ export function applyHookIndicatorUpdate(
 			if (session.ccSessionId !== ccSessionId) return session;
 			if (!session.blocks) return session;
 			peerChanged = true;
+			// Another pane in the session has a state of its own. Where no pane
+			// carries the id, any agent that has none may be the one meant.
+			const own = session.blocks.some((p) => p.agentSessionId === ccSessionId);
 			return {
 				...session,
-				blocks: session.blocks.map((pane) => ({ ...pane, indicatorState })),
+				blocks: session.blocks.map((pane) =>
+					(own ? pane.agentSessionId === ccSessionId : pane.agent && !pane.agentSessionId)
+						? { ...pane, indicatorState }
+						: pane,
+				),
 			};
 		});
 		if (peerChanged) {

@@ -2,25 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { claudeLastReply, replyPlainText, replyPreview } from '../main-reply';
-
-describe('replyPreview', () => {
-  test('reads markdown as a sentence', () => {
-    expect(replyPreview('## Done\n\n- **[水分記録](/spaces/water/)** を直しました。\n- `bun test` は通っています')).toBe(
-      'Done 水分記録 を直しました。 bun test は通っています',
-    );
-  });
-
-  test('inline backticks around a fence marker are code, not a fence', () => {
-    expect(replyPreview('チャットに ```` ```card ```` のブロックを書けば出せます。\n\n```card\n<style>.x{}</style>\n```')).toBe(
-      'チャットに ```card のブロックを書けば出せます。',
-    );
-  });
-
-  test('drops a card and code listings whole', () => {
-    expect(replyPreview('8 件待っています。\n\n```card\n<div>x</div>\n```\n\n以上です。')).toBe('8 件待っています。 以上です。');
-  });
-});
+import { claudeLastReply, replyPlainText } from '../main-reply';
 
 describe('replyPlainText', () => {
   test('keeps each line, and the numbers of a numbered list', () => {
