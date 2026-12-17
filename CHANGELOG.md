@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.26] - 2026-12-17
+
+### Added
+- Files that Claude Code sends you now appear in the chat. Videos and sound
+  have a play button, full screen included, and are not downloaded until you
+  press it. Pictures are shown in place and open larger with a tap, and any
+  other file opens in the file viewer. This works for sessions on your other
+  machines too.
+- A video keeps playing while new messages arrive, and the chat does not
+  scroll away from it while it is on screen.
+- A file that has been deleted or cannot be read says so, and a file that
+  failed to send is marked as not sent.
+
 ## [0.4.25] - 2026-12-17
 
 ### Added
