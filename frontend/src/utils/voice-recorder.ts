@@ -71,9 +71,14 @@ function reasonOf(err: unknown): VoiceFailure {
  * server takes WAV.
  *
  * `onInterrupted` fires when the device or the system takes the microphone
- * back: a headset unplugged, a phone call on iOS.
+ * back: a headset unplugged, a phone call on iOS. `onLevel` gets every piece
+ * of the recording as it comes in, by the audio's own clock: a timer reading
+ * `level()` would miss pieces whenever the page is busy.
  */
-export async function openVoiceRecorder(onInterrupted: () => void): Promise<VoiceRecorder> {
+export async function openVoiceRecorder(
+	onInterrupted: () => void,
+	onLevel?: (level: number, ms: number) => void,
+): Promise<VoiceRecorder> {
 	if (!window.isSecureContext) throw new VoiceRecorderError("insecure");
 	if (
 		!navigator.mediaDevices?.getUserMedia ||
@@ -125,6 +130,7 @@ export async function openVoiceRecorder(onInterrupted: () => void): Promise<Voic
 			if (stopped) return;
 			chunks.push(event.data);
 			level = rms(event.data);
+			onLevel?.(level, (event.data.length / context.sampleRate) * 1000);
 		};
 		context.createMediaStreamSource(stream).connect(capture);
 		// A node runs only while something downstream pulls on it. Its output is

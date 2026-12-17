@@ -38,12 +38,15 @@ async function transcribe(
 	return ((await res.json()) as { text?: string }).text ?? "";
 }
 
-/** Dictation into one pane's composer. `onText` gets the words once, to place in the draft. */
+/**
+ * Dictation into one pane's composer. `onText` gets the words once, to place
+ * in the draft, and whether they came without a hand laid on anything.
+ */
 export function useVoiceInput(
 	sessionId: string,
 	blockId: string,
 	peerId: string | undefined,
-	onText: (text: string) => void,
+	onText: (text: string, handsFree: boolean) => void,
 ) {
 	const latest = useRef({ sessionId, peerId, onText });
 	latest.current = { sessionId, peerId, onText };
@@ -53,7 +56,7 @@ export function useVoiceInput(
 				openRecorder: openVoiceRecorder,
 				transcribe: (wav, signal) =>
 					transcribe(wav, signal, latest.current.sessionId, latest.current.peerId),
-				onText: (text) => latest.current.onText(text),
+				onText: (text, handsFree) => latest.current.onText(text, handsFree),
 				isHidden: () => document.visibilityState === "hidden",
 			}),
 	);

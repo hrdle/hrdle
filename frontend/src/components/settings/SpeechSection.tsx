@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LocalSttStatus, STT_PROVIDERS, type SttProvider } from "../../../../shared/types";
+import { VOICE_SILENCE_OPTIONS, setVoiceAutoSend, useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
 import { API_BASE, authFetch } from "../../services/api";
 import { Group, Row, Segmented } from "./parts";
 
@@ -27,6 +28,43 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 const quietButton =
 	"min-h-[44px] rounded-md px-3 text-[13px] text-th-text-muted hover:text-th-text-soft";
 const actionButton = "min-h-[44px] rounded-md px-4 text-[13px] font-medium";
+
+/** Whether a dictation in the chat ends and sends itself. Kept per device, as the text size is. */
+function AutoSendRows() {
+	const { t } = useTranslation();
+	const setting = useVoiceAutoSend();
+	return (
+		<div className="pb-2.5">
+			<Row label={t("speech.autoSend")}>
+				<Segmented
+					label={t("speech.autoSend")}
+					value={setting.enabled ? "on" : "off"}
+					options={[
+						{ value: "off", label: t("speech.autoSendOff") },
+						{ value: "on", label: t("speech.autoSendOn") },
+					]}
+					onChange={(next) => setVoiceAutoSend({ ...setting, enabled: next === "on" })}
+				/>
+			</Row>
+			{setting.enabled && (
+				<Row label={t("speech.silence")}>
+					<Segmented
+						label={t("speech.silence")}
+						value={setting.silenceMs}
+						options={VOICE_SILENCE_OPTIONS.map((ms) => ({
+							value: ms,
+							label: t("speech.silenceSeconds", { seconds: ms / 1000 }),
+						}))}
+						onChange={(silenceMs) => setVoiceAutoSend({ ...setting, silenceMs })}
+					/>
+				</Row>
+			)}
+			<p className="px-4 text-xs leading-relaxed text-th-text-muted">
+				{t(setting.enabled ? "speech.autoSendHintOn" : "speech.autoSendHintOff")}
+			</p>
+		</div>
+	);
+}
 
 /**
  * Where speech is written out, and the engine this server can run for it.
@@ -65,7 +103,13 @@ export function SpeechSection() {
 		return () => clearInterval(timer);
 	}, [busy, load]);
 
-	if (!local || !endpoint) return null;
+	if (!local || !endpoint) {
+		return (
+			<Group title={t("speech.section")}>
+				<AutoSendRows />
+			</Group>
+		);
+	}
 
 	const act = async (work: () => Promise<unknown>) => {
 		setConfirming(null);
@@ -98,13 +142,12 @@ export function SpeechSection() {
 	const choices = STT_PROVIDERS.filter(
 		(provider) => ready[provider] || provider === endpoint.provider,
 	);
-	if (choices.length < 2 && !local.supported) return null;
-
 	const [to, next] = endpoint.route;
 	const hint = endpoint.provider === "local" ? "local" : !to ? "unset" : next ? "sentTwo" : "sent";
 
 	return (
 		<Group title={t("speech.section")}>
+			<AutoSendRows />
 			{choices.length > 1 && (
 				<div className="pb-2.5">
 					<Row label={t("speech.destination")}>

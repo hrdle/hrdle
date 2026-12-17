@@ -1,8 +1,12 @@
 import { VOICE_SAMPLE_RATE, encodeWav, isSilent, resample } from "./voice-audio";
-import { type VoiceFailure, type VoiceRecorder, VoiceRecorderError } from "./voice-recorder";
+import { SPEECH_NOT_STARTED, type SpeechEndState, type SpeechPhase, hasEnded, hear } from "./speech-end";
+import { type Recording, type VoiceFailure, type VoiceRecorder, VoiceRecorderError } from "./voice-recorder";
 
 /** How long one recording may run before it is transcribed as it stands. */
 export const VOICE_MAX_MS = 120_000;
+
+/** How long a recording that ends by itself waits for the first word. */
+export const VOICE_NO_SPEECH_MS = 15_000;
 
 export type VoiceStatus = "idle" | "starting" | "recording" | "transcribing";
 
@@ -23,14 +27,31 @@ export class TranscribeError extends Error {
 }
 
 export interface VoiceInputDeps {
-	openRecorder: (onInterrupted: () => void) => Promise<VoiceRecorder>;
+	openRecorder: (
+		onInterrupted: () => void,
+		onLevel: (level: number, ms: number) => void,
+	) => Promise<VoiceRecorder>;
 	transcribe: (wav: Uint8Array<ArrayBuffer>, signal: AbortSignal) => Promise<string>;
-	onText: (text: string) => void;
+	/** `handsFree` when the person stopped talking and has touched nothing since. */
+	onText: (text: string, handsFree: boolean) => void;
 	/** The page is not on screen, so a microphone must not be left open. */
 	isHidden: () => boolean;
 }
 
+/** What a recording that ends by itself is waiting for. */
+export interface VoiceEnding {
+	phase: SpeechPhase;
+	quietMs: number;
+	silenceMs: number;
+}
+
 const IDLE: VoiceState = { status: "idle", notice: null, canRetry: false };
+
+const wavOf = (recording: Recording) =>
+	encodeWav(
+		resample(recording.samples, recording.sampleRate, VOICE_SAMPLE_RATE),
+		VOICE_SAMPLE_RATE,
+	);
 
 /**
  * One dictation at a time: open the microphone, record, transcribe, hand over
@@ -48,6 +69,9 @@ export class VoiceInput {
 	private run = new AbortController();
 	/** Kept only while a failed transcription can be sent again. */
 	private held: Uint8Array<ArrayBuffer> | null = null;
+	/** The silence that ends this recording; null while the person ends it. */
+	private silenceMs: number | null = null;
+	private heard: SpeechEndState = SPEECH_NOT_STARTED;
 
 	constructor(private deps: VoiceInputDeps) {}
 
@@ -62,15 +86,28 @@ export class VoiceInput {
 
 	elapsedMs = (): number => (this.recorder ? Date.now() - this.startedAt : 0);
 
-	start = async (): Promise<void> => {
+	ending = (): VoiceEnding | null =>
+		this.recorder && this.silenceMs !== null
+			? { phase: this.heard.phase, quietMs: this.heard.quietMs, silenceMs: this.silenceMs }
+			: null;
+
+	/** Record until `finish`, or with `silenceMs` until that long after the last word. */
+	start = async (silenceMs: number | null = null): Promise<void> => {
 		if (this.state.status !== "idle") return;
 		const run = this.begin();
 		this.held = null;
+		this.silenceMs = silenceMs;
+		this.heard = SPEECH_NOT_STARTED;
 		this.set({ status: "starting", notice: null, canRetry: false });
 		try {
-			const recorder = await this.deps.openRecorder(() => {
-				if (!run.signal.aborted) void this.finish();
-			});
+			const recorder = await this.deps.openRecorder(
+				() => {
+					if (!run.signal.aborted) void this.finish();
+				},
+				(level, ms) => {
+					if (!run.signal.aborted) this.listen(level, ms);
+				},
+			);
 			// The permission prompt can be answered long after the person gave up.
 			if (run.signal.aborted || this.deps.isHidden()) {
 				recorder.stop();
@@ -91,21 +128,48 @@ export class VoiceInput {
 		}
 	};
 
+	/** The person is doing something themselves, so nothing more happens on its own. */
+	takeOver = (): void => {
+		this.silenceMs = null;
+	};
+
 	/** Stop recording and transcribe what was said. */
-	finish = async (): Promise<void> => {
+	finish = (): Promise<void> => {
+		this.takeOver();
+		return this.stopAndSend();
+	};
+
+	private listen(level: number, ms: number): void {
+		if (this.state.status !== "recording" || this.silenceMs === null) return;
+		this.heard = hear(this.heard, level, ms);
+		if (hasEnded(this.heard, this.silenceMs)) void this.stopAndSend();
+		else if (this.heard.phase === "waiting" && this.heard.waitedMs >= VOICE_NO_SPEECH_MS) {
+			this.giveUp();
+		}
+	}
+
+	/**
+	 * Nobody was heard. Not transcribed, because an engine given a silent room
+	 * writes a sentence of its own; kept to be sent on request, because a voice
+	 * too quiet for this to notice may still be in it.
+	 */
+	private giveUp(): void {
+		this.takeOver();
+		const recording = this.releaseRecorder();
+		const empty = !recording || isSilent(recording.samples, recording.sampleRate);
+		this.held = empty ? null : wavOf(recording);
+		this.set({ status: "idle", notice: "silent", canRetry: !empty });
+	}
+
+	private async stopAndSend(): Promise<void> {
 		if (this.state.status !== "recording") return;
 		const recording = this.releaseRecorder();
 		if (!recording || isSilent(recording.samples, recording.sampleRate)) {
 			this.set({ status: "idle", notice: "silent", canRetry: false });
 			return;
 		}
-		await this.send(
-			encodeWav(
-				resample(recording.samples, recording.sampleRate, VOICE_SAMPLE_RATE),
-				VOICE_SAMPLE_RATE,
-			),
-		);
-	};
+		await this.send(wavOf(recording));
+	}
 
 	/** Send the recording whose transcription failed once more. */
 	retry = async (): Promise<void> => {
@@ -123,7 +187,7 @@ export class VoiceInput {
 
 	/**
 	 * The page went out of sight. The microphone goes, and what was said so far
-	 * is transcribed rather than lost: it only ever lands in the draft.
+	 * is transcribed rather than lost: from here it only ever lands in the draft.
 	 */
 	leave = (): void => {
 		void this.finish();
@@ -144,9 +208,13 @@ export class VoiceInput {
 			if (run.signal.aborted) return;
 			this.held = null;
 			this.set({ status: "idle", notice: text ? null : "silent", canRetry: false });
-			if (text) this.deps.onText(text);
+			const handsFree = this.silenceMs !== null;
+			this.takeOver();
+			if (text) this.deps.onText(text, handsFree);
 		} catch (err) {
 			if (run.signal.aborted) return;
+			// Sent again by a tap, it is the person's to send.
+			this.takeOver();
 			this.set({
 				status: "idle",
 				notice: err instanceof TranscribeError ? err.notice : "transcribe-failed",
