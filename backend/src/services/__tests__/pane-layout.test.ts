@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
 import type { ExportedLayoutNode } from '../backend/transport-types';
-import { exportedLayoutToNode, PaneLayoutTree } from '../pane-layout';
+import { exportedLayoutToNode, type LayoutNode, PaneLayoutTree } from '../pane-layout';
 
 /** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
 function paneIdOf(ref: string): string | null {
@@ -313,5 +313,67 @@ describe('PaneLayoutTree zoom', () => {
     t.setZoom('%2');
     t.remove('%2');
     expect(t.zoomed).toBeNull();
+  });
+});
+
+describe('PaneLayoutTree.adopt', () => {
+  const leaf = (blockId: string): LayoutNode => ({ type: 'leaf', blockId });
+  const node = (splitId: string, dir: 'h' | 'v', ratio: number, a: LayoutNode, b: LayoutNode): LayoutNode => ({
+    type: 'split',
+    dir,
+    ratio,
+    a,
+    b,
+    splitId,
+    backendRatio: ratio,
+  });
+  const treeOf = (root: LayoutNode): PaneLayoutTree => {
+    const tree = new PaneLayoutTree();
+    tree.setInitialTree(root);
+    return tree;
+  };
+
+  test('two panes that traded places in Rex trade places here', () => {
+    const tree = treeOf(node('s1', 'h', 0.5, leaf('a'), leaf('b')));
+    expect(tree.adopt(node('s1', 'h', 0.5, leaf('b'), leaf('a')))).toBe(true);
+    expect(tree.blockIds()).toEqual(['b', 'a']);
+  });
+
+  test('a divider dragged here stays when only Rex is read again', () => {
+    const tree = treeOf(node('s1', 'h', 0.5, leaf('a'), leaf('b')));
+    tree.setSplitRatio('a', 'b', 'h', 0.7);
+    const dragged = tree.ratioAround('a');
+    expect(tree.adopt(node('s1', 'h', 0.5, leaf('a'), leaf('b')))).toBe(false);
+    expect(tree.ratioAround('a')).toBe(dragged);
+  });
+
+  test('a divider dragged in Rex is taken', () => {
+    const tree = treeOf(node('s1', 'h', 0.5, leaf('a'), leaf('b')));
+    expect(tree.adopt(node('s1', 'h', 0.25, leaf('a'), leaf('b')))).toBe(true);
+    expect(tree.ratioAround('a')).toBe(0.25);
+  });
+
+  test('splits that stayed keep their ratio when a pane moves within them', () => {
+    const tree = treeOf(node('s1', 'h', 0.5, leaf('a'), node('s2', 'v', 0.5, leaf('b'), leaf('c'))));
+    tree.setSplitRatio('a', 'b', 'h', 0.7);
+    const outer = tree.ratioAround('a');
+    tree.adopt(node('s3', 'v', 0.4, node('s1', 'h', 0.5, leaf('a'), leaf('b')), leaf('c')));
+    expect(tree.ratioAround('a')).toBe(outer);
+    expect(tree.ratioAround('c')).toBe(0.4);
+  });
+
+  test('a split made here and read back for the first time keeps its ratio', () => {
+    const tree = treeOf({ type: 'split', dir: 'h', ratio: 0.7, a: leaf('a'), b: leaf('b') });
+    expect(tree.adopt(node('s1', 'h', 0.5, leaf('a'), leaf('b')))).toBe(false);
+    expect(tree.ratioAround('b')).toBe(0.7);
+  });
+
+  test('zoom outlives a rearrangement, and ends with its pane', () => {
+    const tree = treeOf(node('s1', 'h', 0.5, leaf('a'), leaf('b')));
+    tree.setZoom('a');
+    tree.adopt(node('s1', 'h', 0.5, leaf('b'), leaf('a')));
+    expect(tree.zoomed).toBe('a');
+    tree.adopt(leaf('b'));
+    expect(tree.zoomed).toBeNull();
   });
 });

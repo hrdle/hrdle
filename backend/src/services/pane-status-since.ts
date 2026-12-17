@@ -36,6 +36,16 @@ export class PaneStatusClock {
     return pane.programStatus ? since : null;
   }
 
+  /** Carry a pane's time along when the pane goes to another session. */
+  move(fromRef: string, toRef: string): void {
+    for (const suffix of ['', PROGRAM_KEY]) {
+      const entry = this.seen.get(fromRef + suffix);
+      if (!entry) continue;
+      this.seen.delete(fromRef + suffix);
+      this.seen.set(toRef + suffix, entry);
+    }
+  }
+
   /**
    * Forget panes that are gone. herdr hands a closed workspace's id to the next
    * one it creates, so a remembered entry would otherwise date a new pane from

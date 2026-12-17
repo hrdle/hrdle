@@ -53,6 +53,8 @@ export type ExportedLayoutNode =
   | { type: 'pane'; pane_id: string }
   | {
       type: 'split';
+      /** The backend's own id for the split: it outlives a swap, and a split made anew has another. */
+      split_id?: string;
       direction: 'right' | 'down';
       ratio: number;
       first: ExportedLayoutNode;

@@ -17,7 +17,8 @@ import { antigravitySlashCommands } from '../services/antigravity-commands';
 import { parseAntigravityMode, parseAntigravityPanel, parseAntigravityProgress } from '../services/antigravity-screen';
 import { parseSakanaMode, parseSakanaPanel, parseSakanaProgress, type SakanaMode } from '../services/sakana-screen';
 import { z } from 'zod';
-import { PaneIdSchema, TabIdSchema } from '../../../shared/types';
+import { BlockMoveTargetSchema, type MoveErrorCode, PaneIdSchema, TabIdSchema, WindowMoveTargetSchema } from '../../../shared/types';
+import { blockMoves, MoveError } from '../services/block-moves';
 import { findSessionByAddress } from '../services/session-address';
 import { captureViewport, type ControlSession } from '../services/control-session';
 import { pushSessionsNow } from './mux/sessions-push';
@@ -162,6 +163,50 @@ blocks.post('/:id/blocks/:blockId/split', async (c) => {
     return c.json({ error: 'Failed to split block' }, 500);
   }
 });
+
+const MOVE_STATUS: Record<MoveErrorCode, 404 | 409 | 410 | 500> = {
+  main: 409,
+  same_place: 409,
+  block_gone: 404,
+  destination_gone: 404,
+  expired: 410,
+  superseded: 409,
+  failed: 500,
+};
+
+async function answerMove(c: Context, move: () => Promise<unknown>): Promise<Response> {
+  try {
+    return c.json((await move()) as Record<string, unknown>);
+  } catch (error) {
+    if (!(error instanceof MoveError)) throw error;
+    return c.json({ error: error.message, code: error.code }, MOVE_STATUS[error.code]);
+  }
+}
+
+// POST /sessions/:id/blocks/:blockId/move - Move a block, its program still
+// running ({ to: BlockMoveTarget })
+blocks.post('/:id/blocks/:blockId/move', async (c) => {
+  const { id, blockId } = c.req.param();
+  const parsed = z.object({ to: BlockMoveTargetSchema }).safeParse(await c.req.json().catch(() => ({})));
+  if (!PaneIdSchema.safeParse(blockId).success || !parsed.success) {
+    return c.json({ error: parsed.error?.issues[0]?.message ?? 'Invalid request' }, 400);
+  }
+  return answerMove(c, () => blockMoves.moveBlock(id, blockId, parsed.data.to));
+});
+
+// POST /sessions/:id/windows/:windowId/move - Move a window and its blocks
+// ({ to: WindowMoveTarget })
+blocks.post('/:id/windows/:windowId/move', async (c) => {
+  const { id, windowId } = c.req.param();
+  const parsed = z.object({ to: WindowMoveTargetSchema }).safeParse(await c.req.json().catch(() => ({})));
+  if (!TabIdSchema.safeParse(windowId).success || !parsed.success) {
+    return c.json({ error: parsed.error?.issues[0]?.message ?? 'Invalid request' }, 400);
+  }
+  return answerMove(c, () => blockMoves.moveWindow(id, windowId, parsed.data.to));
+});
+
+// POST /sessions/:id/moves/:moveId/undo - Take a move back
+blocks.post('/:id/moves/:moveId/undo', (c) => answerMove(c, () => blockMoves.undo(c.req.param('moveId'))));
 
 // POST /sessions/:id/windows - Create a window and switch to it
 blocks.post('/:id/windows', async (c) => {

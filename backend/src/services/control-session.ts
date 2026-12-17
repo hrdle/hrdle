@@ -14,6 +14,7 @@ import type { ControlTransport, PaneStream, TransportPane, TransportScreen } fro
 import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
+import { readSettled } from './layout-gate';
 import { exportedLayoutToNode, PaneLayoutTree } from './pane-layout';
 import { SHELL_NAMES } from '../utils/shell';
 
@@ -269,7 +270,7 @@ export class ControlSession {
     this.workspaceId = ws.workspace_id;
     this.activeWindowId = ws.active_tab_id ?? null;
 
-    const allPanes = await transport.listPanes(ws.workspace_id);
+    const allPanes = await readSettled(() => transport.listPanes(ws.workspace_id));
     const panes = this.filterActiveTab(allPanes);
     const tmuxIds = panes
       .map((p) => transport.paneIdOf(p.pane_id))
@@ -500,10 +501,14 @@ export class ControlSession {
   }
 
   private async reconcileOnce(): Promise<void> {
-    if (this.destroyed || !this.workspaceId) return;
+    const workspaceId = this.workspaceId;
+    if (this.destroyed || !workspaceId) return;
     let allPanes: Awaited<ReturnType<typeof transport.listPanes>>;
+    let ws: Awaited<ReturnType<typeof transport.getWorkspace>>;
     try {
-      allPanes = await transport.listPanes(this.workspaceId);
+      [allPanes, ws] = await readSettled(() =>
+        Promise.all([transport.listPanes(workspaceId), transport.getWorkspace(workspaceId).catch(() => null)]),
+      );
     } catch {
       // Distinguish "workspace is gone" (terminal) from a transient RPC
       // failure. Swallowing the former leaves this session in the registry
@@ -526,7 +531,6 @@ export class ControlSession {
     // authoritatively (it updates the instant a tab is focused), so a tab.*
     // event that brought us here re-points the session at the new tab's
     // geometry rather than merging tabs into one flat tree.
-    const ws = await transport.getWorkspace(this.workspaceId).catch(() => null);
     const activeTab = ws?.active_tab_id ?? this.activeWindowId;
     if (activeTab && activeTab !== this.activeWindowId && allPanes.some((p) => p.tab_id === activeTab)) {
       await this.switchActiveTab(activeTab, allPanes);
@@ -585,9 +589,34 @@ export class ControlSession {
       await this.switchActiveTab(allPanes[0].tab_id, allPanes);
       return;
     }
+    if (await this.followArrangement(panes[0].pane_id)) changed = true;
     if (changed) {
       await this.applyLayout();
     }
+  }
+
+  /**
+   * Arrange the panes as Rex has them. Adding and removing leaves above only
+   * keeps the set right: a pane swapped or moved within the window is the same
+   * set in another arrangement, made here by a move or in Rex by someone there.
+   */
+  private async followArrangement(anchor: string): Promise<boolean> {
+    const exported = await readSettled(() => transport.exportLayout(anchor));
+    if (this.destroyed) return false;
+    const root = exported ? exportedLayoutToNode(exported.root, (id) => transport.paneIdOf(id)) : null;
+    if (!root) return false;
+    const next = new PaneLayoutTree();
+    next.setInitialTree(root);
+    const ids = next.blockIds();
+    // Read at another moment than the pane list: the event behind the
+    // difference brings a reconcile of its own.
+    if (ids.length !== this.tree.blockIds().length || !ids.every((id) => this.tree.has(id))) return false;
+    return this.tree.adopt(root);
+  }
+
+  /** The share a pane's split gives its first side on this session's screens. */
+  splitRatioAround(blockId: string): number | undefined {
+    return this.tree.ratioAround(blockId);
   }
 
   /**

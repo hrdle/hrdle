@@ -2,9 +2,11 @@
  * "Which session am I?" - session resolution for CLI commands an agent runs
  * from inside its own pane (`hrdle glasses`, `hrdle stt-prompt`).
  *
- * A unique cwd match first; when that is ambiguous, the /proc ppid ancestry is
- * matched against each pane's foreground pid (this is what makes worktrees
- * work); failing both, the caller has to pass `--session`.
+ * The block first: the id Rex gave the shell, else the /proc ppid ancestry
+ * matched against each block's foreground pid. Both stay true when the block
+ * is moved to another session, where a directory does not - the session it
+ * left often has another block in the same one. The cwd is for a command run
+ * outside any block; failing all of it, the caller has to pass `--session`.
  */
 
 import { readFileSync } from 'node:fs';
@@ -88,14 +90,27 @@ export function resolveSessionTarget(
   sessions: SessionEntry[],
   cwd: string,
   ancestors: Set<number>,
+  ownBlock?: string,
 ): { target: ResolvedTarget } | { error: string } {
-  // 1. cwd exact match
+  // 1. The block we run in, by its id
+  const home = ownBlock ? sessions.find((s) => s.blocks?.some((p) => p.blockId === ownBlock)) : undefined;
+  if (home) return { target: { sessionId: home.id, blockId: ownBlock } };
+
+  // 2. The block whose foreground process is our ancestor
+  const byPid = sessions
+    .map((s) => ({ s, pane: s.blocks?.find((p) => p.pid !== undefined && ancestors.has(p.pid)) }))
+    .filter((m): m is { s: SessionEntry; pane: SessionPane } => !!m.pane);
+  if (byPid.length === 1) {
+    return { target: { sessionId: byPid[0].s.id, blockId: byPid[0].pane.blockId } };
+  }
+
+  // 3. cwd exact match
   const exact = sessions.filter((s) => s.currentPath && cwd === s.currentPath);
   if (exact.length === 1) {
     return { target: { sessionId: exact[0].id, blockId: pickActivePane(exact[0])?.blockId } };
   }
 
-  // 2. cwd prefix match (the Bash tool cd'ed into a subdirectory)
+  // 4. cwd prefix match (the Bash tool cd'ed into a subdirectory)
   if (exact.length === 0) {
     const prefix = sessions.filter((s) => s.currentPath && cwd.startsWith(`${s.currentPath}/`));
     if (prefix.length === 1) {
@@ -108,15 +123,6 @@ export function resolveSessionTarget(
         return { target: { sessionId: prefix[0].id, blockId: pickActivePane(prefix[0])?.blockId } };
       }
     }
-  }
-
-  // 3. /proc ancestor ↔ pane foreground pid (worktree: several sessions share
-  //    one cwd, but only one of their agents is our ancestor)
-  const byPid = sessions
-    .map((s) => ({ s, pane: s.blocks?.find((p) => p.pid !== undefined && ancestors.has(p.pid)) }))
-    .filter((m): m is { s: SessionEntry; pane: SessionPane } => !!m.pane);
-  if (byPid.length === 1) {
-    return { target: { sessionId: byPid[0].s.id, blockId: byPid[0].pane.blockId } };
   }
 
   return {
@@ -156,7 +162,7 @@ export async function resolveOwnSession(
         : 'Cannot fetch the session list (is the server running?). Pass `--session <id>`',
     };
   }
-  const resolved = resolveSessionTarget(sessions, process.cwd(), ancestorPids());
+  const resolved = resolveSessionTarget(sessions, process.cwd(), ancestorPids(), process.env.REX_BLOCK);
   if ('error' in resolved) return resolved;
   return { target: resolved.target, sessions, port };
 }

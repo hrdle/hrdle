@@ -3,9 +3,9 @@ import { resolveSessionTarget } from '../session-target';
 
 /**
  * Session resolution for the CLI commands an agent runs from inside its own
- * pane - `hrdle glasses` and `hrdle stt-prompt`: cwd unique match
- * → /proc ancestor ↔ pane foreground pid (worktree defense) → --session
- * required.
+ * pane - `hrdle glasses` and `hrdle stt-prompt`: the block it
+ * runs in (its id, then /proc ancestor ↔ pane foreground pid) → cwd unique
+ * match → --session required.
  */
 
 interface Pane {
@@ -76,5 +76,25 @@ describe('resolveSessionTarget', () => {
     ];
     const r = resolveSessionTarget(sessions, '/elsewhere', new Set([100, 200]));
     expect('error' in r).toBe(true);
+  });
+
+  test('a block moved to another session is followed, not its directory', () => {
+    const sessions = [
+      session('left', '/home/u/proj', [{ blockId: 'block:other', pid: 100 }]),
+      session('now', '/home/u/elsewhere', [{ blockId: 'block:me', pid: 200 }]),
+    ];
+    expect(resolveSessionTarget(sessions, '/home/u/proj', new Set(), 'block:me')).toEqual({
+      target: { sessionId: 'now', blockId: 'block:me' },
+    });
+    expect(resolveSessionTarget(sessions, '/home/u/proj', new Set([200]))).toEqual({
+      target: { sessionId: 'now', blockId: 'block:me' },
+    });
+  });
+
+  test('a block id this server does not list falls back to the directory', () => {
+    const sessions = [session('a', '/home/u/proj', [{ blockId: 'block:other', pid: 100 }])];
+    expect(resolveSessionTarget(sessions, '/home/u/proj', new Set(), 'block:gone')).toEqual({
+      target: { sessionId: 'a', blockId: 'block:other' },
+    });
   });
 });

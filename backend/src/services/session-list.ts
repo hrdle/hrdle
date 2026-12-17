@@ -20,6 +20,7 @@ import { computeSessionMetrics } from './session-metrics';
 import { claudeActivity } from './agent-activity';
 import { mainWorkspaceIdIn } from './main-workspace';
 import { claudeLastReply } from './main-reply';
+import { blockMoves } from './block-moves';
 import { getIndicatorOverride } from '../routes/notify';
 
 
@@ -203,7 +204,9 @@ export function refreshClaudeBackground(paneRef: string): Promise<void> {
 
 /** The full sessions list, shared by the HTTP handler and the WS push. */
 export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
-  const listed = await backend.listSessions();
+  const running = await backend.listSessions();
+  // A session whose last block was moved out is kept only for the undo.
+  const listed = running.filter((s) => (s.blocks?.length ?? 0) > 0 || !blockMoves.isEmptied(s.id));
   // Before anything reads it, so a finish in front of someone is never shown as unseen.
   seenState.settle(listed);
   const sessionMetadata = await getAllSessionMetadata();
@@ -461,7 +464,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
   // Add lost sessions (existed before reboot but not in herdr now)
   const lastKnown = await getLastKnownSessions();
   const lostSessions: LastKnownSession[] = [];
-  const stillHere = liveSessionMatcher(listed);
+  const stillHere = liveSessionMatcher(running);
   for (const lost of lastKnown) {
     if (stillHere(lost)) continue;
     lostSessions.push(lost);
