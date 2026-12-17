@@ -466,7 +466,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
   const lostSessions: LastKnownSession[] = [];
   const stillHere = liveSessionMatcher(running);
   for (const lost of lastKnown) {
-    if (stillHere(lost)) continue;
+    if (stillHere(lost) || blockMoves.wasClosed(lost.id)) continue;
     lostSessions.push(lost);
     results.push({
       id: lost.id,

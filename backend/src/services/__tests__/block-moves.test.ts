@@ -294,6 +294,17 @@ describe('BlockMoves between sessions', () => {
     await moves.undo(moved.moveId);
     expect(rex.sessions.map((s) => s.session_id)).toEqual(['one', 'two', 'three']);
     expect(closed).toEqual([moved.sessionId]);
+    expect(moves.wasClosed(moved.sessionId)).toBe(true);
+    expect(moves.wasClosed('one')).toBe(false);
+  });
+
+  test('an undo leaves the session it takes the block from on the window it shows', async () => {
+    const shown = rex.sessions[0].active_window_id;
+    const moved = await moves.moveBlock('two', 'x', { sessionId: 'one' });
+    expect(rex.sessions[0].active_window_id).toBe(shown);
+    await moves.undo(moved.moveId);
+    expect(rex.sessions[0].active_window_id).toBe(shown);
+    expect(rex.draw('two')).toEqual(['x']);
   });
 
   test('moves a window and puts it back in its order', async () => {

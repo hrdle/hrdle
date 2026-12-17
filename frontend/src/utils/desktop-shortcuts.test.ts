@@ -37,6 +37,12 @@ describe("matchDesktopShortcut", () => {
 		[chord("+", { ctrl: true, shift: true }), { kind: "equalize-blocks" }],
 		[chord("F5", { ctrl: true, shift: true }), { kind: "reload" }],
 		[chord("3", { ctrl: true }), { kind: "switch-session", index: 2 }],
+		[chord("ArrowUp", { alt: true, shift: true }), { kind: "move-block", side: "top" }],
+		[chord("ArrowRight", { alt: true, shift: true }), { kind: "move-block", side: "right" }],
+		[chord("M", { alt: true, shift: true }), { kind: "move-sheet" }],
+		[chord("Z", { alt: true, shift: true }), { kind: "undo-move" }],
+		// Option writes another character on a Mac, so the key is told by its code.
+		[{ ...chord("Â", { alt: true, shift: true }), code: "KeyM" }, { kind: "move-sheet" }],
 	])("%o", (e, expected) => {
 		expect(matchDesktopShortcut(e)).toEqual(expected as never);
 	});
@@ -66,6 +72,7 @@ test("every shortcut except copy and paste gets past xterm", () => {
 		{ ctrl: true, shift: true },
 		{ meta: true, shift: true },
 		{ alt: true },
+		{ alt: true, shift: true },
 	];
 	for (const k of keys) {
 		for (const mods of modifierSets) {

@@ -198,6 +198,7 @@ export class BlockMoves {
   private queue: Promise<unknown> = Promise.resolve();
   private readonly records: MoveRecord[] = [];
   private readonly emptied = new Set<string>();
+  private readonly closed = new Set<string>();
   private readonly trail = new Map<string, { to: string; at: number }>();
   private inflight: Traded[] = [];
   private nextId = 1;
@@ -247,6 +248,15 @@ export class BlockMoves {
   /** Whether a session is only waiting to be closed, and so not to be listed. */
   isEmptied(sessionId: string): boolean {
     return this.emptied.has(sessionId);
+  }
+
+  /**
+   * Whether a session was closed here for being empty. A list being built at
+   * that moment writes the sessions it remembers afterwards, this one included,
+   * and it would stay in the list as one to resume.
+   */
+  wasClosed(sessionId: string): boolean {
+    return this.closed.has(sessionId);
   }
 
   /** Where the blocks of a session that just lost its last one went. */
@@ -724,6 +734,7 @@ export class BlockMoves {
   private async closeIfEmpty(sessionId: string): Promise<void> {
     const view = await this.view(sessionId).catch(() => null);
     if (!view || (view.windows?.length ?? 0) > 0) return;
+    this.closed.add(sessionId);
     await this.call('session.destroy', { session_id: sessionId }).catch(warn('close an emptied session'));
     await this.deps.onSessionClosed(sessionId).catch(warn('forget a closed session'));
   }
