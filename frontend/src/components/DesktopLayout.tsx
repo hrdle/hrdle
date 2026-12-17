@@ -1779,14 +1779,6 @@ export function DesktopLayout({
 										active: showDashboard,
 										onSelect: () => setShowDashboard((prev) => !prev),
 									},
-									"split-h": {
-										hidden: !!activeSession?.main,
-										onSelect: () => handleSplit("horizontal"),
-									},
-									"split-v": {
-										hidden: !!activeSession?.main,
-										onSelect: () => handleSplit("vertical"),
-									},
 									reload: { onSelect: handleGlobalReload },
 									keyboard: {
 										active: showKeyboard,

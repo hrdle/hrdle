@@ -626,6 +626,7 @@ function TerminalPane({
 						<button
 							type="button"
 							data-testid={actionTestId("move")}
+							data-onboarding="move-block"
 							onPointerDown={(e) => controlModeContext.onGripPress?.(e, activeTmuxPane.blockId)}
 							// The pane takes the focus on a mouse press, which a drag is not.
 							onMouseDown={(e) => e.stopPropagation()}
