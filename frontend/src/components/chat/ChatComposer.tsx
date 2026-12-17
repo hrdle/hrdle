@@ -26,6 +26,7 @@ import type { VoiceNotice } from "../../utils/voice-input";
 import { isTouchDevice } from "../../utils/touch-device";
 import { useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
 import { AutoSendBar } from "./AutoSendBar";
+import { ConversationStrip } from "./ConversationStrip";
 import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { useVoiceInput } from "./useVoiceInput";
@@ -56,6 +57,8 @@ interface ChatComposerProps {
 	sessionId: string;
 	blockId: string;
 	peerId?: string;
+	/** False while another pane beside this one is the one in use. */
+	active?: boolean;
 	/** The pane's agent is mid-turn. */
 	working?: boolean;
 	/** The pane's agent is waiting on the person. */
@@ -101,9 +104,28 @@ const VOICE_NOTICE_KEYS: Record<VoiceNotice, string> = {
 	busy: "conversation.voiceBusy",
 	failed: "conversation.voiceFailed",
 	silent: "conversation.voiceSilent",
+	"not-voice": "conversation.voiceNotVoice",
+	"not-sent": "conversation.voiceNotSent",
+	"ended-touch": "conversation.endedTouch",
+	"ended-hidden": "conversation.endedHidden",
+	"ended-pane": "conversation.endedPane",
+	"ended-mic": "conversation.endedMic",
+	"ended-limit": "conversation.endedLimit",
 	"not-configured": "conversation.voiceNotConfigured",
 	"transcribe-failed": "conversation.voiceTranscribeFailed",
 };
+
+/** Nothing went wrong: these say what did not happen, and why. */
+const QUIET_NOTICES: ReadonlySet<VoiceNotice> = new Set([
+	"silent",
+	"not-voice",
+	"not-sent",
+	"ended-touch",
+	"ended-hidden",
+	"ended-pane",
+	"ended-mic",
+	"ended-limit",
+]);
 
 /** How long a stop stays pending when the status does not come back to say it worked. */
 const STOP_PENDING_MS = 4000;
@@ -122,6 +144,7 @@ export function ChatComposer({
 	sessionId,
 	blockId,
 	peerId,
+	active = true,
 	working = false,
 	waiting = false,
 	mayAsk = false,
@@ -180,6 +203,7 @@ export function ChatComposer({
 		// Writing the value mid-conversion breaks the IME's composition.
 		if (composingRef.current) {
 			heldSpeechRef.current = (heldSpeechRef.current ?? "") + spoken;
+			voice.takeOver();
 			return;
 		}
 		const draft = textareaRef.current?.value ?? text;
@@ -188,16 +212,31 @@ export function ChatComposer({
 		placeCaretRef.current = next.caret;
 		setText(next.text);
 		if (!handsFree) return;
-		if (mayBeAsking) setAutoSendRefused(true);
+		if (mayBeAsking) refuseAutoSend();
 		else autoSend.start({ target, text: next.text });
 	};
-	const { status: voiceStatus, notice: voiceNotice, canRetry: voiceCanRetry, voice } =
-		useVoiceInput(sessionId, blockId, peerId, addSpoken);
-	const speaking = voiceStatus !== "idle";
+	const {
+		status: voiceStatus,
+		notice: voiceNotice,
+		canRetry: voiceCanRetry,
+		continuous = false,
+		voice,
+	} = useVoiceInput(sessionId, blockId, peerId, addSpoken);
+	// Once the words are in the draft they are the draft's, microphone or not.
+	const speaking = voiceStatus !== "idle" && voiceStatus !== "holding";
+	useEffect(() => {
+		if (!active && continuous) voice.takeOver("ended-pane");
+	}, [active, continuous, voice]);
 
 	const autoSetting = useVoiceAutoSend();
 	const target = `${peerId ?? ""} ${sessionId} ${blockId}`;
-	const [autoSendRefused, setAutoSendRefused] = useState(false);
+	const [autoSendRefused, setAutoSendRefused] = useState<false | "draft" | "conversation">(false);
+	// What comes after a question is for the person to start: words kept back
+	// from it must not go out by themselves once it is answered.
+	const refuseAutoSend = () => {
+		setAutoSendRefused(voice.getState().continuous ? "conversation" : "draft");
+		voice.takeOver(null);
+	};
 	// Read at the moment of sending, seconds after the render that started it.
 	const latest = useRef({
 		draft: () => null as string | null,
@@ -215,7 +254,8 @@ export function ChatComposer({
 				},
 				takesPrompt: () => latest.current.takesPrompt(),
 				send: ({ text }) => latest.current.send(text),
-				onRefused: () => setAutoSendRefused(true),
+				onStopped: voice.takeOver,
+				onRefused: refuseAutoSend,
 			}),
 	);
 	const autoSendStatus = useSyncExternalStore(autoSend.subscribe, autoSend.getStatus);
@@ -494,9 +534,10 @@ export function ChatComposer({
 		}
 	};
 
-	const send = async (raw: string) => {
+	/** Answers whether it went. */
+	const send = async (raw: string): Promise<boolean> => {
 		const prompt = raw.replace(/\n+$/, "");
-		if (!canSend) return;
+		if (!canSend) return false;
 		if (freeTextOption && prompt.trim() && images.length === 0) {
 			setSending(true);
 			const ok = await answer([freeTextOption.index], prompt);
@@ -506,7 +547,7 @@ export function ChatComposer({
 				setText("");
 				setExpanded(false);
 			}
-			return;
+			return ok;
 		}
 		setSending(true);
 		setError(null);
@@ -537,12 +578,15 @@ export function ChatComposer({
 			setAttachments([]);
 			setShowHistory(false);
 			setExpanded(false);
+			if (!voiceCanRetry) voice.dismiss();
+			return true;
 		} catch (err) {
 			setError(
 				t("conversation.composerSendFailed", {
 					reason: err instanceof Error ? err.message : String(err),
 				}),
 			);
+			return false;
 		} finally {
 			setSending(false);
 			// Back to the box for the next prompt, except where that would raise a
@@ -555,7 +599,8 @@ export function ChatComposer({
 		canSend && !composingRef.current && document.visibilityState !== "hidden" ? text : null;
 	latest.current.takesPrompt = async () =>
 		!mayBeAsking && (await takesPrompt(sessionId, blockId, peerId, panelAgent !== undefined));
-	latest.current.send = (draft) => void send(draft);
+	latest.current.send = (draft) =>
+		void send(draft).then((sent) => (sent ? voice.resume() : voice.takeOver(null)));
 
 	const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 		if (e.key === "Escape" && speaking && !e.nativeEvent.isComposing) {
@@ -889,10 +934,23 @@ export function ChatComposer({
 						</div>
 					)}
 				</div>
-				{speaking ? (
-					<VoiceBar voice={voice} status={voiceStatus} />
-				) : autoSending ? (
+				{continuous && voiceStatus !== "starting" && (
+					<ConversationStrip
+						voice={voice}
+						status={voiceStatus}
+						sending={autoSending || sending}
+						onCovered={() => void voice.finish("ended-hidden")}
+					/>
+				)}
+				{autoSending ? (
 					<AutoSendBar status={autoSendStatus} onStop={autoSend.stop} />
+				) : voiceStatus !== "idle" ? (
+					<VoiceBar
+						voice={voice}
+						status={voiceStatus}
+						continuous={continuous}
+						sendsItself={voice.sendsItself()}
+					/>
 				) : (
 				<div className="flex items-center gap-2">
 					<div ref={menuRef} className="relative">
@@ -1000,7 +1058,10 @@ export function ChatComposer({
 							// keyboard the person had closed. `caretRef` remembers the place.
 							if (isTouchDevice()) textareaRef.current?.blur();
 							setAutoSendRefused(false);
-							void voice.start(autoSetting.enabled ? autoSetting.silenceMs : null);
+							void voice.start(
+								autoSetting.enabled ? autoSetting.silenceMs : null,
+								autoSetting.continuous,
+							);
 						}}
 						disabled={sending}
 						aria-label={t("conversation.voiceStart")}
@@ -1059,7 +1120,7 @@ export function ChatComposer({
 			{voiceNotice && (
 				<div
 					className={`mx-auto mt-1.5 flex max-w-3xl items-center gap-2 text-xs ${
-						voiceNotice === "silent"
+						QUIET_NOTICES.has(voiceNotice)
 							? "text-cv-text-secondary"
 							: "text-red-400 light:text-red-700"
 					}`}
@@ -1082,7 +1143,7 @@ export function ChatComposer({
 					)}
 					<button
 						type="button"
-						onClick={voice.cancel}
+						onClick={voice.dismiss}
 						aria-label={t("conversation.voiceDismiss")}
 						className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full text-cv-text-muted hover:bg-cv-surface-hover"
 					>
@@ -1106,7 +1167,11 @@ export function ChatComposer({
 					role="status"
 					data-testid="auto-send-refused"
 				>
-					{t("conversation.autoSendRefused")}
+					{t(
+						autoSendRefused === "conversation"
+							? "conversation.endedAsking"
+							: "conversation.autoSendRefused",
+					)}
 				</div>
 			)}
 			{error && (

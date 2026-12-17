@@ -9,9 +9,11 @@ export const VOICE_SILENCE_OPTIONS = [1500, 2000, 3000, 5000] as const;
 export interface VoiceAutoSend {
 	enabled: boolean;
 	silenceMs: number;
+	/** Listen for the next words as soon as the last have gone, until stopped. */
+	continuous: boolean;
 }
 
-const DEFAULT: VoiceAutoSend = { enabled: false, silenceMs: 2000 };
+const DEFAULT: VoiceAutoSend = { enabled: false, silenceMs: 2000, continuous: false };
 
 /** Off for anything this does not recognize: what it turns on is sending without a tap. */
 export function parseVoiceAutoSend(saved: string | null): VoiceAutoSend {
@@ -20,6 +22,7 @@ export function parseVoiceAutoSend(saved: string | null): VoiceAutoSend {
 		return {
 			enabled: value?.enabled === true,
 			silenceMs: VOICE_SILENCE_OPTIONS.find((ms) => ms === value?.silenceMs) ?? DEFAULT.silenceMs,
+			continuous: value?.continuous === true,
 		};
 	} catch {
 		return DEFAULT;

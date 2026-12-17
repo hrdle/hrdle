@@ -11,7 +11,8 @@
 const BLOCK_MS = 50;
 
 /** How far back the room is looked for. Speech this long has gaps in it. */
-const ROOM_BLOCKS = 4000 / BLOCK_MS;
+export const ROOM_MS = 4000;
+const ROOM_BLOCKS = ROOM_MS / BLOCK_MS;
 
 /**
  * A muted microphone and a strong noise suppressor both hand over zeros, and
@@ -61,7 +62,7 @@ export interface SpeechEndState {
 	/** The piece being filled. */
 	energy: number;
 	filledMs: number;
-	/** Every finished piece, in dB. Two minutes is 2400 of them. */
+	/** The finished pieces, in dB: the recent ones while waiting, then the whole utterance. */
 	blocks: readonly number[];
 	/** How long sound has lasted, running down as fast as it ran up. */
 	burstMs: number;
@@ -157,7 +158,8 @@ function judge(state: SpeechEndState, db: number): SpeechEndState {
 		if (db < clearly && longestOver(blocks.slice(-ROOM_BLOCKS), clearly) >= START_MS) {
 			return { ...next, phase: "quiet", quietMs: BLOCK_MS };
 		}
-		return { ...next, waitedMs: state.waitedMs + BLOCK_MS };
+		// Hours can go by here, and nothing looks further back than this.
+		return { ...next, blocks: blocks.slice(-ROOM_BLOCKS), waitedMs: state.waitedMs + BLOCK_MS };
 	}
 	if (loud && next.burstMs >= RESUME_MS) return { ...next, phase: "speaking", quietMs: 0 };
 

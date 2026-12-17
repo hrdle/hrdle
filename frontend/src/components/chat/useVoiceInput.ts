@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { LOCAL_PEER_ID } from "../../../../shared/types";
 import { API_BASE, authFetch } from "../../services/api";
 import { TranscribeError, VoiceInput } from "../../utils/voice-input";
@@ -64,8 +64,9 @@ export function useVoiceInput(
 
 	// The composer stays mounted across a switch of pane, so words spoken to
 	// one agent would otherwise land in front of another.
+	// A layout effect, so this is said before the composer stops its own count.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the target is the cue; nothing here reads it.
-	useEffect(() => () => voice.cancel(), [voice, sessionId, blockId, peerId]);
+	useLayoutEffect(() => () => voice.leavePane(), [voice, sessionId, blockId, peerId]);
 
 	useEffect(() => {
 		const onVisibility = () => {
@@ -80,8 +81,9 @@ export function useVoiceInput(
 		};
 	}, [voice]);
 
-	// A phone left to dim would lock mid-sentence and take the microphone with it.
-	const recording = state.status === "recording";
+	// A phone left to dim would lock mid-sentence and take the microphone with
+	// it. A conversation keeps one lock throughout, so it cannot lock between two.
+	const recording = state.status === "recording" || !!state.continuous;
 	useEffect(() => {
 		if (!recording || !navigator.wakeLock) return;
 		let released = false;

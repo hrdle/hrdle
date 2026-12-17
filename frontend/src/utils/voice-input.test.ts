@@ -2,7 +2,12 @@ import { describe, expect, jest, test } from "bun:test";
 import { TranscribeError, VOICE_MAX_MS, VOICE_NO_SPEECH_MS, VoiceInput, type VoiceInputDeps } from "./voice-input";
 import { VoiceRecorderError } from "./voice-recorder";
 
-const loud = Float32Array.from({ length: 16000 }, (_, i) => 0.3 * Math.sin(i / 5));
+/** At the pitch of a voice, with the overtones that make it one, and then silence. */
+const loud = Float32Array.from({ length: 24000 }, (_, i) =>
+	i > 8000
+		? 0
+		: [1, 2, 3, 4].reduce((sum, n) => sum + (0.2 / n) * Math.sin((2 * Math.PI * 150 * n * i) / 16000), 0),
+);
 
 function setup(overrides: Partial<VoiceInputDeps> = {}, samples = loud) {
 	const seen = { stops: 0, texts: [] as string[], sent: 0, handsFree: [] as boolean[], interrupt: () => {}, hear: (_level: number, _ms: number) => {} };
@@ -14,6 +19,8 @@ function setup(overrides: Partial<VoiceInputDeps> = {}, samples = loud) {
 			};
 			return {
 				level: () => 0.1,
+				heard: () => ({ samples, sampleRate: 16000 }),
+				keep: () => {},
 				stop: () => {
 					seen.stops++;
 					return { samples, sampleRate: 16000 };
@@ -72,6 +79,8 @@ describe("VoiceInput", () => {
 					grant = () =>
 						resolve({
 							level: () => 0,
+							heard: () => ({ samples: loud, sampleRate: 16000 }),
+							keep: () => {},
 							stop: () => {
 								stops++;
 								return { samples: loud, sampleRate: 16000 };

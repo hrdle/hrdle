@@ -22,6 +22,8 @@ export interface AutoSendDeps {
 	/** Whether the agent would take words as a prompt, and not as an answer to something. */
 	takesPrompt: () => Promise<boolean>;
 	send: (draft: Draft) => void;
+	/** Not sent, because something else was done first. */
+	onStopped?: () => void;
 	/** Not sent, because the agent may be waiting on an answer. */
 	onRefused: () => void;
 }
@@ -56,6 +58,7 @@ export class AutoSend {
 		if (this.status !== "counting" && this.status !== "checking") return;
 		this.enter("stopped");
 		this.timer = setTimeout(() => this.enter("idle"), AUTO_SEND_STOPPED_MS);
+		this.deps.onStopped?.();
 	};
 
 	/** The agent began to ask something, so there is more to say than "stopped". */
