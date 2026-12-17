@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.24] - 2026-12-17
+
+### Added
+- The chat's microphone can send by itself when you finish speaking. Turn it
+  on under "Voice input" in the settings; it is off until you do, and set for
+  that device only. Once you have spoken and then fallen silent (2 seconds
+  unless you choose 1.5, 3 or 5), the recording ends, the words appear in the
+  box, and 1.5 seconds later they are sent. Touching the screen before then
+  keeps them in the box.
+- It sends nothing when you stop the recording yourself, when nothing was
+  heard, when you leave the page or switch panes, or when the agent may be
+  waiting for an answer.
+
 ## [0.4.23] - 2026-12-17
 
 ### Fixed
