@@ -2,6 +2,9 @@ export type ArrowKey = "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown";
 
 export type DesktopShortcut =
 	| { kind: "focus-pane"; key: ArrowKey }
+	| { kind: "move-block"; side: "left" | "right" | "top" | "bottom" }
+	| { kind: "move-sheet" }
+	| { kind: "undo-move" }
 	| { kind: "split"; direction: "horizontal" | "vertical" }
 	| { kind: "close-block" }
 	| { kind: "copy" }
@@ -21,6 +24,8 @@ interface KeyChord {
 	metaKey: boolean;
 	shiftKey: boolean;
 	altKey: boolean;
+	/** The physical key: with Option held, a Mac's `key` is another character. */
+	code?: string;
 }
 
 const ARROW_DIRECTION: Record<ArrowKey, "L" | "R" | "U" | "D"> = {
@@ -29,6 +34,13 @@ const ARROW_DIRECTION: Record<ArrowKey, "L" | "R" | "U" | "D"> = {
 	ArrowUp: "U",
 	ArrowDown: "D",
 };
+
+const ARROW_SIDE = {
+	ArrowLeft: "left",
+	ArrowRight: "right",
+	ArrowUp: "top",
+	ArrowDown: "bottom",
+} as const;
 
 function isArrow(key: string): key is ArrowKey {
 	return key in ARROW_DIRECTION;
@@ -44,8 +56,15 @@ export const DEFAULT_FONT_SIZE = 14;
  */
 export function matchDesktopShortcut(e: KeyChord): DesktopShortcut | null {
 	// Alt+Arrow carries no Ctrl: Ctrl+Arrow is word motion in every shell.
-	if (e.altKey && !e.ctrlKey && !e.metaKey && isArrow(e.key)) {
-		return { kind: "focus-pane", key: e.key };
+	if (e.altKey && !e.ctrlKey && !e.metaKey) {
+		if (isArrow(e.key)) {
+			return e.shiftKey
+				? { kind: "move-block", side: ARROW_SIDE[e.key] }
+				: { kind: "focus-pane", key: e.key };
+		}
+		if (e.shiftKey && (e.code === "KeyM" || e.key.toLowerCase() === "m")) return { kind: "move-sheet" };
+		if (e.shiftKey && (e.code === "KeyZ" || e.key.toLowerCase() === "z")) return { kind: "undo-move" };
+		return null;
 	}
 
 	// Ctrl and Cmd are interchangeable, for Mac keyboards on Linux and back.

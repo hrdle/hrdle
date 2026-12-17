@@ -5,6 +5,7 @@ import type {
 	IndicatorState,
 	SessionState,
 	SessionTheme,
+	WindowInfo,
 } from "../../../shared/types";
 
 /** What the app keeps of a session it has open. */
@@ -23,6 +24,9 @@ export interface OpenSession {
 	currentCommand?: string;
 	theme?: SessionTheme;
 	blocks?: BlockInfo[];
+	windows?: WindowInfo[];
+	activeWindowId?: string;
+	customTitle?: string;
 	indicatorState?: IndicatorState;
 	/** The tool call the agent is on, while it is on one. */
 	activity?: { tool: string; target?: string };
@@ -45,6 +49,9 @@ export function apiToOpenSession(s: ExtendedSessionResponse): OpenSession {
 		currentCommand: s.currentCommand,
 		theme: s.theme,
 		blocks: s.blocks,
+		windows: s.windows,
+		activeWindowId: s.activeWindowId,
+		customTitle: s.customTitle,
 		indicatorState: s.indicatorState,
 		activity: s.activity,
 		peerId: s.peerId,

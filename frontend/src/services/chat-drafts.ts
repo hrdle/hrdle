@@ -1,0 +1,48 @@
+/**
+ * What is written in each block's composer and not sent yet, for as long as
+ * the page lives.
+ *
+ * Keyed by the block and not by the session it is in: a draft belongs to the
+ * conversation it was written for, which keeps its block when the block is
+ * moved. Outside React because the composer is unmounted whenever the chat is
+ * not on screen, and an upload that ends then still has to find its draft.
+ */
+
+/** An image picked for the next prompt: shown at once, sent once uploaded. */
+export interface Attachment {
+	key: string;
+	previewUrl: string;
+	mediaType: string;
+	/** Where the upload landed, on the machine the pane is on. */
+	path?: string;
+	/** The upload's name under `/api/images` on that machine. */
+	filename?: string;
+	error?: string;
+}
+
+export interface ChatDraft {
+	text: string;
+	attachments: Attachment[];
+}
+
+const EMPTY: ChatDraft = { text: "", attachments: [] };
+const drafts = new Map<string, ChatDraft>();
+const listeners = new Set<() => void>();
+
+export const draftKey = (blockId: string, peerId: string | undefined) => `${peerId ?? "local"} ${blockId}`;
+
+export const getDraft = (key: string): ChatDraft => drafts.get(key) ?? EMPTY;
+
+export function updateDraft(key: string, change: (draft: ChatDraft) => Partial<ChatDraft>): void {
+	const was = getDraft(key);
+	const next = { ...was, ...change(was) };
+	if (next.text === was.text && next.attachments === was.attachments) return;
+	if (next.text || next.attachments.length > 0) drafts.set(key, next);
+	else drafts.delete(key);
+	for (const listener of listeners) listener();
+}
+
+export function subscribeDrafts(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}

@@ -102,7 +102,8 @@ export type MuxCallbacks = {
 	) => void;
 	onConnect?: () => void;
 	onDisconnect?: () => void;
-	onSessionExit?: (reason: string) => void;
+	/** `movedTo` is the session the last of its blocks went to. */
+	onSessionExit?: (reason: string, movedTo?: string) => void;
 	onError?: (error: string, blockId?: string) => void;
 	setIsConnected?: (v: boolean) => void;
 	sessionId: string;
@@ -371,7 +372,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 					subscribedSessionInstance = null;
 				}
 				cb?.setIsConnected?.(false);
-				cb?.onSessionExit?.(msg.reason as string);
+				cb?.onSessionExit?.(msg.reason as string, msg.movedTo as string | undefined);
 				break;
 			}
 			case "sessions-updated":

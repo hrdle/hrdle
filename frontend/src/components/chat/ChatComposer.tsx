@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolResultImage } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
@@ -27,21 +27,10 @@ import { isTouchDevice } from "../../utils/touch-device";
 import { useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
 import { AutoSendBar } from "./AutoSendBar";
 import { ConversationStrip } from "./ConversationStrip";
+import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment } from "../../services/chat-drafts";
 import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { useVoiceInput } from "./useVoiceInput";
-
-/** An image picked for the next prompt: shown at once, sent once uploaded. */
-interface Attachment {
-	key: string;
-	previewUrl: string;
-	mediaType: string;
-	/** Where the upload landed, on the machine the pane is on. */
-	path?: string;
-	/** The upload's name under `/api/images` on that machine. */
-	filename?: string;
-	error?: string;
-}
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
 
@@ -159,18 +148,30 @@ export function ChatComposer({
 }: ChatComposerProps) {
 	const { t } = useTranslation();
 	const claude = modeAgent === "claude";
-	const [text, setText] = useState("");
+	const draftOf = draftKey(blockId, peerId);
+	const { text, attachments } = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf));
+	const setText = useCallback(
+		(next: string | ((was: string) => string)) =>
+			updateDraft(draftOf, (d) => ({ text: typeof next === "function" ? next(d.text) : next })),
+		[draftOf],
+	);
+	const setAttachments = useCallback(
+		(next: Attachment[] | ((was: Attachment[]) => Attachment[])) =>
+			updateDraft(draftOf, (d) => ({ attachments: typeof next === "function" ? next(d.attachments) : next })),
+		[draftOf],
+	);
 	const [sending, setSending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [history, setHistory] = useState<string[]>(loadInputHistory);
 	const [showHistory, setShowHistory] = useState(false);
-	const [attachments, setAttachments] = useState<Attachment[]>([]);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	// What the clear button took out, kept until something else is written.
 	const [cleared, setCleared] = useState<string | null>(null);
 	useEffect(() => {
 		if (text) setCleared(null);
 	}, [text]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the key is the cue; nothing here reads it.
+	useEffect(() => setCleared(null), [draftOf]);
 
 	// Added to the draft rather than replacing it: several files are attached
 	// one at a time, and a half-written prompt is not to be thrown away. The
@@ -191,7 +192,7 @@ export function ChatComposer({
 			ta.focus();
 			ta.setSelectionRange(ta.value.length, ta.value.length);
 		});
-	}, [insert, onInsertApplied]);
+	}, [insert, onInsertApplied, setText]);
 
 	// Where the next spoken words go. Kept apart from the textarea's own
 	// selection, which a value set from here moves to the end.
@@ -367,16 +368,6 @@ export function ChatComposer({
 		// `tall` is a dependency because the expand control it brings in narrows
 		// the text, which wraps it onto more lines than were just measured.
 	}, [text, expanded, viewHeight, tall]);
-
-	// Object URLs hold the image in memory until revoked.
-	const attachmentsRef = useRef(attachments);
-	attachmentsRef.current = attachments;
-	useEffect(
-		() => () => {
-			for (const a of attachmentsRef.current) URL.revokeObjectURL(a.previewUrl);
-		},
-		[],
-	);
 
 	const attach = (files: Iterable<File>) => {
 		for (const file of files) {

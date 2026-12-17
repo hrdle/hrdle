@@ -57,11 +57,15 @@ export function isAppShortcut(e: {
 	metaKey: boolean;
 	shiftKey: boolean;
 	altKey?: boolean;
+	code?: string;
 }): boolean {
-	// Alt+Arrow — move the focus between panes. Alone among the app's chords it
-	// carries no Ctrl, so it is checked before the modifier gate below.
+	// Alt+Arrow moves the focus between panes, and with Shift the pane itself;
+	// Alt+Shift+M and Z are the move sheet and its undo. Alone among the app's
+	// chords they carry no Ctrl, so they are checked before the modifier gate
+	// below. A Mac's Option changes `key`, so the letters go by `code` too.
 	if (e.altKey && !e.ctrlKey && !e.metaKey) {
-		return ARROW_KEYS.has(e.key);
+		if (ARROW_KEYS.has(e.key)) return true;
+		return e.shiftKey && (/^Key[MZ]$/.test(e.code ?? "") || /^[mz]$/i.test(e.key));
 	}
 
 	if (!(e.ctrlKey || e.metaKey) || e.altKey) return false;

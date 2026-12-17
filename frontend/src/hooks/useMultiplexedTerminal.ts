@@ -40,7 +40,7 @@ interface UseMultiplexedTerminalOptions {
 	) => void;
 	onConnect?: () => void;
 	onDisconnect?: () => void;
-	onSessionExit?: (reason: string) => void;
+	onSessionExit?: (reason: string, movedTo?: string) => void;
 	onError?: (error: string, blockId?: string) => void;
 }
 
@@ -130,7 +130,7 @@ export function useMultiplexedTerminal(
 				onHookEventRef.current?.(e, c, s, d, m, g),
 			onConnect: () => onConnectRef.current?.(),
 			onDisconnect: () => onDisconnectRef.current?.(),
-			onSessionExit: (reason) => onSessionExitRef.current?.(reason),
+			onSessionExit: (reason, movedTo) => onSessionExitRef.current?.(reason, movedTo),
 			onError: (e, p) => onErrorRef.current?.(e, p),
 			setIsConnected: (v) => {
 				setIsConnected(v);

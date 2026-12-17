@@ -2,8 +2,10 @@ import {
 	BarChart3,
 	ExternalLink,
 	FileText,
+	GripVertical,
 	Keyboard,
 	MessageSquare,
+	MoreVertical,
 	RefreshCw,
 	SplitSquareHorizontal,
 	SplitSquareVertical,
@@ -144,6 +146,18 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		labelKeyActive: "action.hideKeyboard",
 		surface: { mobile: null, tablet: "bar" },
 		onboarding: "keyboard",
+	},
+	{
+		id: "move",
+		icon: GripVertical,
+		labelKey: "action.move",
+		surface: { mobile: null, tablet: "pane" },
+	},
+	{
+		id: "block-menu",
+		icon: MoreVertical,
+		labelKey: "action.blockMenu",
+		surface: { mobile: "bar", tablet: null },
 	},
 ] as const;
 

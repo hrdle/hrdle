@@ -38,9 +38,10 @@ test.describe('session action parity', () => {
 
     const variant = VARIANT[test.info().project.name];
     // These need something of the session before they appear at all: an agent to
-    // chat with or open in the Claude app, and a second pane to zoom or close.
+    // chat with or open in the Claude app, a second pane to zoom or close, and a
+    // block to move.
     // The stub boots neither, so they are checked by their absence below.
-    const CONDITIONAL = ['chat', 'claude-app', 'zoom', 'close-block'];
+    const CONDITIONAL = ['chat', 'claude-app', 'zoom', 'close-block', 'move', 'block-menu'];
     const expected = [
       ...actionsFor(variant, 'bar'),
       ...actionsFor(variant, 'pane'),

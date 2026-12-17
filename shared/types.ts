@@ -334,6 +334,8 @@ export interface BlockMoveResult {
   sessionId: string;
   windowId: string;
   blockIds: string[];
+  /** Whether that window is the one its session shows. */
+  shown: boolean;
   /** The session it left has nothing in it, and closes when the undo ends. */
   emptied: boolean;
 }

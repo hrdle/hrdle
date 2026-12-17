@@ -37,7 +37,9 @@
     "closePane": "Close block",
     "reload": "Reload",
     "showKeyboard": "Show keyboard",
-    "hideKeyboard": "Hide keyboard"
+    "hideKeyboard": "Hide keyboard",
+    "move": "Move",
+    "blockMenu": "Block actions"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -840,5 +842,106 @@
   "lightbox": {
     "fill": "Fill the screen",
     "fit": "Fit to screen"
+  },
+  "move": {
+    "action": "Move",
+    "menu": "Block actions",
+    "undo": "Undo",
+    "undoLast": "Undo the last move",
+    "go": "Go there",
+    "title": "Move “{{name}}”",
+    "from": "Now in {{session}}, window “{{window}}”",
+    "session": "Session",
+    "window": "Window",
+    "position": "Position (pick the block to go beside)",
+    "here": "Here now",
+    "newSession": "New session",
+    "makeNew": "Make a new one",
+    "newWindow": "New window",
+    "windows_one": "{{count}} window",
+    "windows_other": "{{count}} windows",
+    "otherServer": "{{name}} (another server)",
+    "anotherServer": "Another server",
+    "side": {
+      "left": "Left",
+      "right": "Right",
+      "top": "Above",
+      "bottom": "Below",
+      "swap": "Swap"
+    },
+    "preview": {
+      "left": "Goes left",
+      "right": "Goes right",
+      "top": "Goes above",
+      "bottom": "Goes below",
+      "swap": "Swap",
+      "here": "Here",
+      "edge": {
+        "left": "Whole left edge",
+        "right": "Whole right edge",
+        "top": "Whole top edge",
+        "bottom": "Whole bottom edge"
+      }
+    },
+    "to": {
+      "beside": {
+        "left": "Put left of “{{name}}”",
+        "right": "Put right of “{{name}}”",
+        "top": "Put above “{{name}}”",
+        "bottom": "Put below “{{name}}”"
+      },
+      "edge": {
+        "left": "Put along the whole left edge",
+        "right": "Put along the whole right edge",
+        "top": "Put along the whole top edge",
+        "bottom": "Put along the whole bottom edge"
+      },
+      "swap": "Swap with “{{name}}”",
+      "window": "Put in window “{{window}}”",
+      "newWindow": "Make it a window of its own",
+      "order": "Change the order of the windows",
+      "session": "Move the whole window",
+      "newSession": "Make it a session of its own",
+      "inSession": "To {{session}}: {{place}}"
+    },
+    "note": {
+      "closes": "“{{session}}” is left empty and closes"
+    },
+    "drag": {
+      "hint": "Drag to where it should go",
+      "own": "Where it was. Let go to cancel",
+      "windowHere": "The window you are looking at"
+    },
+    "refuse": {
+      "peer": "Cannot move to another server",
+      "intoMain": "Nothing can be put in Main",
+      "outOfMain": "Blocks of Main cannot be moved",
+      "samePlace": "It is there already",
+      "alreadyAlone": "It is alone in its session already",
+      "windowIntoWindow": "A window can be reordered or moved to another session",
+      "edge": "It cannot go any further",
+      "button": "Cannot move here"
+    },
+    "done": {
+      "moved": "Moved “{{name}}”",
+      "toSession": "Moved “{{name}}” to {{session}}",
+      "toNewSession": "Made “{{name}}” a session of its own",
+      "swapped": "Swapped “{{name}}” and “{{other}}”",
+      "closed": "“{{session}}” is empty and closes",
+      "undone": "Moved back"
+    },
+    "error": {
+      "main": "Nothing moves out of Main or into it.",
+      "same_place": "It is there already.",
+      "block_gone": "The block is not there any more.",
+      "destination_gone": "The place to move to is not there any more.",
+      "nothing": "There is no move to undo.",
+      "expired": "Too late to undo this move.",
+      "superseded": "It was moved again since, so this move cannot be undone.",
+      "failed": "Could not move it. It is back where it was.",
+      "undoFailed": "Could not undo the move.",
+      "unsupported": "This server cannot move blocks yet. Update it first.",
+      "network": "Could not reach the server."
+    }
   }
 }

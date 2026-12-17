@@ -636,8 +636,8 @@ export class BlockMoves {
     if (label && windowId !== origin.windowId && !/^Window [0-9a-f]{8}$/.test(label)) {
       await this.call('session.set_window_label', { session_id: home.session_id, window_id: windowId, label }).catch(warn('name a window'));
     }
+    await this.settleFocus(now, home, blockId, windowId);
     if (origin.wasActive) await this.focusBlock(home.session_id, blockId);
-    else await this.settleFocus(now, home, blockId, windowId);
   }
 
   /**
@@ -699,7 +699,8 @@ export class BlockMoves {
       this.emptied.add(fromSessionId);
       await this.saveJournal();
     }
-    return { moveId: record.id, undoMs, sessionId: toSessionId, windowId, blockIds, emptied };
+    const shown = (await this.view(toSessionId).catch(() => null))?.active_window_id === windowId;
+    return { moveId: record.id, undoMs, sessionId: toSessionId, windowId, blockIds, shown, emptied };
   }
 
   private expire(record: MoveRecord): Promise<void> {
