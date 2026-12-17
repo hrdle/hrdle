@@ -3,6 +3,7 @@
 import {
 	ChevronDown,
 	ExternalLink,
+	GripVertical,
 	Menu,
 	MessageSquare,
 	Terminal as TerminalIcon,
@@ -41,10 +42,12 @@ import { sessionTitle } from "../utils/main-session";
 /** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
 const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
 
-function readConversationMode(key: string | null, isMain: boolean): boolean {
+function readConversationMode(key: string | null, isMain: boolean, legacyKey?: string): boolean {
 	if (!key) return false;
 	try {
-		const stored = localStorage.getItem(key);
+		// Migration: the key used to name the session too. Delete `legacyKey` on
+		// 2026-12-27.
+		const stored = localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
 		return stored === null ? isMain : stored === "1";
 	} catch {
 		return false;
@@ -131,6 +134,10 @@ export interface ControlModeContext {
 	/** The composer took the text; it is not to be added a second time. */
 	onChatInsertApplied?: (id: number) => void;
 	onChatOpenChange?: (blockId: string, open: boolean) => void;
+	/** A press on a block's grip, which may become a drag. */
+	onGripPress?: (e: React.PointerEvent, blockId: string) => void;
+	/** The same grip tapped, or the phone's menu button. */
+	onBlockMenu?: (blockId: string) => void;
 }
 
 interface PaneContainerProps {
@@ -283,20 +290,23 @@ function TerminalPane({
 		session?.blocks?.find((p) => p.blockId === controlledPaneId) ??
 		session?.blocks?.find((p) => p.isActive) ??
 		soleVisiblePane(session);
-	// Persist chat-mode state per herdr pane so it survives remounts and session
-	// switches. Keyed by the pane herdr names (`%3`, fixed within a workspace),
-	// not by this tree node's id: until the server's layout arrives the node
-	// carries an id made up on the spot, which a phone makes again on every
+	// Persist chat-mode state per block so it survives remounts, session switches
+	// and the block being moved to another session. Keyed by the block the server
+	// names, not by this tree node's id: until the server's layout arrives the
+	// node carries an id made up on the spot, which a phone makes again on every
 	// switch, so a mode saved under it was never found again.
 	const conversationModeKey =
-		sessionKey && activeTmuxPane
-			? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.blockId}`)
+		sessionTarget && activeTmuxPane
+			? storageKey(`pane-conv-mode:${sessionTarget.peerId}:${activeTmuxPane.blockId}`)
 			: null;
+	const legacyModeKey = activeTmuxPane
+		? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.blockId}`)
+		: undefined;
 	// The main opens on its chat until someone chooses the terminal there, so
 	// a choice is stored either way rather than only when it is "chat".
 	const isMain = !!session?.main;
 	const [showConversation, setShowConversationState] = useState<boolean>(() =>
-		readConversationMode(conversationModeKey, isMain),
+		readConversationMode(conversationModeKey, isMain, legacyModeKey),
 	);
 	const setShowConversation = useCallback<
 		React.Dispatch<React.SetStateAction<boolean>>
@@ -390,8 +400,8 @@ function TerminalPane({
 	// picks a different session in this pane. Initial mount already hydrated
 	// from localStorage via useState, so this is a no-op then.
 	useEffect(() => {
-		setShowConversationState(readConversationMode(conversationModeKey, isMain));
-	}, [conversationModeKey, isMain]);
+		setShowConversationState(readConversationMode(conversationModeKey, isMain, legacyModeKey));
+	}, [conversationModeKey, isMain, legacyModeKey]);
 
 	// Fall back to terminal view only if pane data has loaded AND no agent is
 	// running on the active pane. Without the loaded check, the very first
@@ -410,9 +420,9 @@ function TerminalPane({
 	useEffect(() => {
 		if (!panesLoaded || !conversationModeKey) return;
 		setShowConversationState(
-			conversationAvailable && readConversationMode(conversationModeKey, isMain),
+			conversationAvailable && readConversationMode(conversationModeKey, isMain, legacyModeKey),
 		);
-	}, [conversationAvailable, panesLoaded, conversationModeKey, isMain]);
+	}, [conversationAvailable, panesLoaded, conversationModeKey, isMain, legacyModeKey]);
 
 	const handleToggleConversation = useCallback(() => {
 		setShowConversation((prev) => !prev);
@@ -517,6 +527,10 @@ function TerminalPane({
 						onSelect: () => controlModeContext.onShowDashboard?.(),
 					},
 					reload: { onSelect: reloadTerminal },
+					"block-menu": {
+						hidden: isMain || !activeTmuxPane || !controlModeContext.onBlockMenu,
+						onSelect: () => activeTmuxPane && controlModeContext.onBlockMenu?.(activeTmuxPane.blockId),
+					},
 				}}
 			/>
 		</div>
@@ -597,6 +611,7 @@ function TerminalPane({
 	return (
 		<div
 			ref={containerRef}
+			data-block-id={blockId}
 			className={`h-full flex flex-col bg-th-bg relative select-none ${isActive && !isMobile ? "ring-2 ring-blue-500" : ""}`}
 			onMouseDown={onFocus}
 		>
@@ -607,6 +622,25 @@ function TerminalPane({
 				className="flex items-center px-2 py-1 text-base select-none absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
 			>
 				<div className={`flex items-center gap-0`}>
+					{onPane("move") && session && !isMain && activeTmuxPane && controlModeContext.onGripPress && (
+						<button
+							type="button"
+							data-testid={actionTestId("move")}
+							onPointerDown={(e) => controlModeContext.onGripPress?.(e, activeTmuxPane.blockId)}
+							// The pane takes the focus on a mouse press, which a drag is not.
+							onMouseDown={(e) => e.stopPropagation()}
+							onClick={(e) => {
+								e.stopPropagation();
+								controlModeContext.onBlockMenu?.(activeTmuxPane.blockId);
+							}}
+							style={{ touchAction: "none", WebkitTouchCallout: "none" }}
+							className={`${TABLET_TAP_TARGET} cursor-grab rounded text-th-text/60 transition-colors hover:bg-th-tint/[0.06] hover:text-th-text`}
+							title={t("action.move")}
+							aria-label={t("action.move")}
+						>
+							<GripVertical className="h-4 w-4" />
+						</button>
+					)}
 					{/* Terminal / Chat single-icon toggle — shows the destination mode */}
 					{onPane("chat") && (
 							<button

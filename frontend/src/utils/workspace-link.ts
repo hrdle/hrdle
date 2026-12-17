@@ -15,11 +15,13 @@ export interface OpenWorkspaceDetail {
 	workspaceId: string;
 	/** The peer the link was written on; unset is this server. */
 	peerId?: string;
+	/** The block to bring to the front in it. */
+	blockId?: string;
 }
 
-export function requestOpenWorkspace(workspaceId: string, peerId?: string): void {
+export function requestOpenWorkspace(workspaceId: string, peerId?: string, blockId?: string): void {
 	window.dispatchEvent(
-		new CustomEvent<OpenWorkspaceDetail>(OPEN_WORKSPACE_EVENT, { detail: { workspaceId, peerId } }),
+		new CustomEvent<OpenWorkspaceDetail>(OPEN_WORKSPACE_EVENT, { detail: { workspaceId, peerId, blockId } }),
 	);
 }
 

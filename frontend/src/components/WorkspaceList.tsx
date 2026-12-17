@@ -31,6 +31,8 @@ import {
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
 import { paneName } from "./workspace-list/PaneRows";
+import { openMoveSheet } from "../services/block-moves";
+import { sessionKeyOf } from "../utils/sessionKey";
 import { PaneMenuDialog } from "./workspace-list/PaneMenuDialog";
 import { DeleteSessionDialog, SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
 import { fullPaneId } from "../utils/pane-ids";
@@ -867,6 +869,14 @@ export function WorkspaceList({
 					last={paneMenu.session.blocks?.length === 1}
 					window={paneMenu.window}
 					error={closePaneError}
+					onMove={
+						paneMenu.session.main || paneMenu.session.state === "lost"
+							? undefined
+							: () => {
+									closePaneMenu();
+									openMoveSheet({ sessionKey: sessionKeyOf(paneMenu.session), blockId: paneMenu.blockId });
+								}
+					}
 					onClosePane={handleClosePane}
 					onCloseWindow={async () => {
 						if (!paneMenu.window) return;

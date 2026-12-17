@@ -15,6 +15,7 @@ import {
 import { programStatusOf, type ProgramStatus } from '../rex/program-status';
 import { keyBytes } from '../rex/rex-keys';
 import { readSakanaTrust } from '../pane-readers/sakana';
+import { readSettled } from '../layout-gate';
 import { sakanaProjectOf } from '../sakana';
 import { promptWithImages } from '../sakana-images';
 import { asksForRating } from '../antigravity-screen';
@@ -320,7 +321,7 @@ export class RexBackend implements TerminalBackend {
     // A build begun before a change describes the world before it: it still
     // answers its own callers, but neither caches nor serves anyone after.
     const generation = this.generation;
-    const build: Promise<SessionInfo[]> = this.buildList()
+    const build: Promise<SessionInfo[]> = readSettled(() => this.buildList())
       .then((data) => {
         if (generation === this.generation) this.cache = { at: Date.now(), data };
         return data;

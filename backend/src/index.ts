@@ -348,6 +348,9 @@ import('./services/rex/unit-herdr-cleanup')
   .catch((err: unknown) => console.warn('warning: could not take herdr out of the service unit:', err));
 
 // Needs Rex, so it runs here rather than at import time.
+import('./services/block-moves')
+  .then(({ blockMoves }) => blockMoves.recover())
+  .catch((err: unknown) => console.warn('warning: could not finish an interrupted move:', err));
 startPaneStatusClock();
 startSeenState();
 {

@@ -280,6 +280,11 @@ export const LoginSchema = z.object({
 export const PANE_ID_PATTERN = /^(%[0-9A-Za-z]+|block:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 export const PaneIdSchema = z.string().regex(PANE_ID_PATTERN, 'Invalid pane ID');
 
+/** A Rex session's id, the only address a move takes: a label can name two. */
+export const RexSessionIdSchema = z.string().regex(/^session:[0-9a-f-]{36}$/, 'Invalid session id');
+
+const NewSessionSchema = z.object({ name: z.string().trim().min(1).max(100) });
+
 // herdr tab id validation (e.g. "w1:t2", "w1W:t3"). Server-provided and echoed
 // back by the client to select/close a tab; bounded to the herdr id shape.
 // The part after `t` is base-36 like a pane's, not a decimal count: herdr hands
@@ -291,6 +296,59 @@ export const TabIdSchema = z
 // Agent session id validation. Claude/Codex session ids are UUID-like; this
 // also bounds them to shell-safe characters because the id is typed into an
 // interactive shell via `claude -r <id>` / `codex resume <id>`.
+/**
+ * Where a block goes. `blockId` with a side is beside that block, or trades
+ * places with it (`swap`); `windowId` is along an edge of everything in that
+ * window; neither is a window of its own, before `beforeWindowId` or last. No
+ * `sessionId` means the session it is in.
+ */
+export const BlockMoveTargetSchema = z
+  .object({
+    sessionId: RexSessionIdSchema.optional(),
+    newSession: NewSessionSchema.optional(),
+    windowId: TabIdSchema.optional(),
+    blockId: PaneIdSchema.optional(),
+    side: z.enum(['left', 'right', 'top', 'bottom', 'swap']).optional(),
+    beforeWindowId: TabIdSchema.nullable().optional(),
+  })
+  .refine((t) => !t.newSession || !(t.sessionId || t.windowId || t.blockId || t.beforeWindowId), 'a new session has nothing to be placed beside')
+  .refine((t) => !(t.windowId && t.blockId), 'name a window or a block, not both')
+  .refine((t) => t.side !== 'swap' || t.blockId, 'a swap needs a block');
+export type BlockMoveTarget = z.infer<typeof BlockMoveTargetSchema>;
+
+/** Where a whole window goes: another place in its session, or another session. */
+export const WindowMoveTargetSchema = z
+  .object({
+    sessionId: RexSessionIdSchema.optional(),
+    newSession: NewSessionSchema.optional(),
+    beforeWindowId: TabIdSchema.nullable().optional(),
+  })
+  .refine((t) => !t.newSession || !(t.sessionId || t.beforeWindowId), 'a new session has nothing to be placed beside');
+export type WindowMoveTarget = z.infer<typeof WindowMoveTargetSchema>;
+
+export interface BlockMoveResult {
+  /** Names the move for `.../moves/:moveId/undo`, for `undoMs`. */
+  moveId: string;
+  undoMs: number;
+  /** Where it is now. */
+  sessionId: string;
+  windowId: string;
+  blockIds: string[];
+  /** Whether that window is the one its session shows. */
+  shown: boolean;
+  /** The session it left has nothing in it, and closes when the undo ends. */
+  emptied: boolean;
+}
+
+export type MoveErrorCode =
+  | 'main'
+  | 'same_place'
+  | 'block_gone'
+  | 'destination_gone'
+  | 'expired'
+  | 'superseded'
+  | 'failed';
+
 export const SessionIdSchema = z.string().regex(/^[A-Za-z0-9._-]+$/, 'Invalid session id');
 
 /**
@@ -1475,7 +1533,9 @@ export type ControlServerMessage =
   | { type: 'viewport'; viewport: PaneViewport }
   | { type: 'ready' }
   | { type: 'pong'; timestamp: number }
-  | { type: 'session-exited'; reason: string }
+  // `movedTo`: the session its last block was moved to, which is where a screen
+  // that was showing it goes.
+  | { type: 'session-exited'; reason: string; movedTo?: string }
   | { type: 'error'; message: string; blockId?: string }
   // `deliveredToGlasses`: a relay item for this event was created. Informational
   // — nothing suppresses a notification on it any more.

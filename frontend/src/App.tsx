@@ -10,6 +10,7 @@ import {
 } from "../../shared/types";
 import { MobileDashboard } from "./components/dashboard/MobileDashboard";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
+import { MoveUi } from "./components/move/MoveUi";
 import { SpacesOverlay } from "./components/spaces/SpacesOverlay";
 import { DesktopLayout } from "./components/DesktopLayout";
 import { LoginForm } from "./components/LoginForm";
@@ -729,6 +730,12 @@ export function App() {
 			sessionKey: key,
 			requestId: ++notificationRequestIdRef.current,
 		});
+		if (pendingWorkspace.blockId) {
+			setPaneFocusRequest({
+				blockId: pendingWorkspace.blockId,
+				requestId: ++paneFocusRequestIdRef.current,
+			});
+		}
 		setShowSessionList(false);
 		setPendingWorkspace(null);
 	}, [apiSessions, pendingWorkspace]);
@@ -829,6 +836,8 @@ export function App() {
 			<LinkMenu />
 
 			<SpacesOverlay />
+
+			<MoveUi phone={deviceType === "mobile"} />
 
 			{terminalTour && !sessionModalOpen && (
 				<Onboarding

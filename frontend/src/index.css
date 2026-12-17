@@ -292,6 +292,21 @@ body {
 	}
 }
 
+/* How long is left until the place a dragged block is held over opens. Kept
+   under reduced motion: it is the information, not an ornament. */
+@keyframes move-dwell {
+	from {
+		transform: scaleX(0);
+	}
+	to {
+		transform: scaleX(1);
+	}
+}
+
+.move-dwell {
+	animation: move-dwell linear both;
+}
+
 /* Status glow for waiting state */
 /* The time left to stop a dictated prompt. Kept under reduced motion: it is the
    information, not an ornament. */

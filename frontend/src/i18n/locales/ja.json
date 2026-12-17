@@ -37,7 +37,9 @@
     "closePane": "ブロックを閉じる",
     "reload": "再読み込み",
     "showKeyboard": "キーボードを表示",
-    "hideKeyboard": "キーボードを隠す"
+    "hideKeyboard": "キーボードを隠す",
+    "move": "移動",
+    "blockMenu": "このブロックの操作"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -836,5 +838,105 @@
   "lightbox": {
     "fill": "画面いっぱいに拡大",
     "fit": "画面に合わせる"
+  },
+  "move": {
+    "action": "移動",
+    "menu": "このブロックの操作",
+    "undo": "元に戻す",
+    "undoLast": "直前の移動を元に戻す",
+    "go": "見に行く",
+    "title": "「{{name}}」を移す",
+    "from": "今は {{session}} のウィンドウ「{{window}}」",
+    "session": "セッション",
+    "window": "ウィンドウ",
+    "position": "位置（となりにするブロックを選ぶ）",
+    "here": "今ここ",
+    "newSession": "新しいセッション",
+    "makeNew": "新しく作る",
+    "newWindow": "新しいウィンドウ",
+    "windows": "{{count}}ウィンドウ",
+    "otherServer": "{{name}}（別のサーバー）",
+    "anotherServer": "別のサーバー",
+    "side": {
+      "left": "左",
+      "right": "右",
+      "top": "上",
+      "bottom": "下",
+      "swap": "入れ替え"
+    },
+    "preview": {
+      "left": "左に入る",
+      "right": "右に入る",
+      "top": "上に入る",
+      "bottom": "下に入る",
+      "swap": "入れ替える",
+      "here": "ここ",
+      "edge": {
+        "left": "全体の左端",
+        "right": "全体の右端",
+        "top": "全体の上端",
+        "bottom": "全体の下端"
+      }
+    },
+    "to": {
+      "beside": {
+        "left": "「{{name}}」の左に入れる",
+        "right": "「{{name}}」の右に入れる",
+        "top": "「{{name}}」の上に入れる",
+        "bottom": "「{{name}}」の下に入れる"
+      },
+      "edge": {
+        "left": "全体の左端に入れる",
+        "right": "全体の右端に入れる",
+        "top": "全体の上端に入れる",
+        "bottom": "全体の下端に入れる"
+      },
+      "swap": "「{{name}}」と入れ替える",
+      "window": "ウィンドウ「{{window}}」に入れる",
+      "newWindow": "新しいウィンドウにする",
+      "order": "ウィンドウの順番を変える",
+      "session": "ウィンドウごと移す",
+      "newSession": "新しいセッションにする",
+      "inSession": "{{session}} へ: {{place}}"
+    },
+    "note": {
+      "closes": "空になる「{{session}}」は閉じます"
+    },
+    "drag": {
+      "hint": "落とす場所へ動かしてください",
+      "own": "元の場所です。離すとやめます",
+      "windowHere": "いま見ているウィンドウです"
+    },
+    "refuse": {
+      "peer": "別のサーバーへは移せません",
+      "intoMain": "Main には入れられません",
+      "outOfMain": "Main のブロックは動かせません",
+      "samePlace": "今と同じ場所です",
+      "alreadyAlone": "すでにこのセッションに 1 つだけです",
+      "windowIntoWindow": "ウィンドウは、並べ替えるか別のセッションへ移せます",
+      "edge": "これより先には動かせません",
+      "button": "ここへは移せません"
+    },
+    "done": {
+      "moved": "「{{name}}」を移しました",
+      "toSession": "「{{name}}」を {{session}} へ移しました",
+      "toNewSession": "「{{name}}」を新しいセッションにしました",
+      "swapped": "「{{name}}」と「{{other}}」を入れ替えました",
+      "closed": "空になった「{{session}}」は閉じます",
+      "undone": "元に戻しました"
+    },
+    "error": {
+      "main": "Main のブロックは動かせません。Main に入れることもできません。",
+      "same_place": "今と同じ場所です。",
+      "block_gone": "動かすブロックが、もうありません。",
+      "destination_gone": "移す先が、もうありません。",
+      "nothing": "元に戻せる移動がありません。",
+      "expired": "時間が過ぎたため、元に戻せません。",
+      "superseded": "その後でまた動かしたため、元に戻せません。",
+      "failed": "移せませんでした。元の場所に戻してあります。",
+      "undoFailed": "元に戻せませんでした。",
+      "unsupported": "このサーバーはまだ移動に対応していません。サーバーを更新してください。",
+      "network": "サーバーに届きませんでした。"
+    }
   }
 }

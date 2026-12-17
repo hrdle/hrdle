@@ -71,7 +71,14 @@ function toExportedLayout(sessionId: string, n: ViewLayout | undefined): Exporte
   const first = toExportedLayout(sessionId, s?.before);
   const second = toExportedLayout(sessionId, s?.after);
   if (!first || !second) return first ?? second;
-  return { type: 'split', direction: s?.direction === 'vertical' ? 'down' : 'right', ratio: s?.ratio ?? 0.5, first, second };
+  return {
+    type: 'split',
+    split_id: s?.split_id,
+    direction: s?.direction === 'vertical' ? 'down' : 'right',
+    ratio: s?.ratio ?? 0.5,
+    first,
+    second,
+  };
 }
 
 /**

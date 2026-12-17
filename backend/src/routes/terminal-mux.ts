@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import { backend } from '../services/backend';
+import { blockMoves } from '../services/block-moves';
 import { getOrCreateControlSession, type ControlSession } from '../services/control-session';
 import { subscribeGlassesRelay, unsubscribeGlassesRelay } from '../services/glasses-relay';
 import { recordGlassesInput } from '../services/glasses-screen-recorder';
@@ -284,6 +285,11 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     console.warn(`[mux] could not look up ${sessionId}:`, err);
     return false;
   });
+  const movedTo = blockMoves.movedTo(sessionId);
+  if (movedTo && (!exists || blockMoves.isEmptied(sessionId))) {
+    ws.send(JSON.stringify({ type: 'session-exited', reason: 'moved', sessionId, movedTo }));
+    return;
+  }
   if (!exists) {
     ws.send(JSON.stringify({ type: 'error', message: 'Session not found', sessionId }));
     return;
@@ -334,7 +340,7 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     cleanupFns.push(
       controlSession.onExit((reason) => {
         try {
-          ws.send(JSON.stringify({ type: 'session-exited', reason, sessionId }));
+          ws.send(JSON.stringify({ type: 'session-exited', reason, sessionId, movedTo: blockMoves.movedTo(sessionId) }));
         } catch { /* disconnected */ }
         handleUnsubscribe(ws, sessionId);
       })

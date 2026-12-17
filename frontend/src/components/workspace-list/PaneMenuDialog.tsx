@@ -17,6 +17,7 @@ export function PaneMenuDialog({
 	last,
 	window,
 	error,
+	onMove,
 	onClosePane,
 	onCloseWindow,
 	onCancel,
@@ -29,6 +30,8 @@ export function PaneMenuDialog({
 	/** `only`: the session has no other window, so this one cannot be closed. */
 	window?: { id: string; panes: { id: string; name: string; state?: string }[]; only: boolean };
 	error: string | null;
+	/** Absent where the block cannot be moved. */
+	onMove?: () => void;
 	onClosePane: () => Promise<void>;
 	onCloseWindow: () => Promise<void>;
 	onCancel: () => void;
@@ -101,6 +104,11 @@ export function PaneMenuDialog({
 				)}
 				{confirmation ?? (
 					<div className="flex flex-col gap-2">
+						{onMove && (
+							<button type="button" onClick={onMove} className={NEUTRAL} data-testid="menu-move">
+								{t("move.action")}
+							</button>
+						)}
 						{last ? (
 							<p className="mb-2 text-[13px] text-th-text-muted">{t("session.closePaneLast")}</p>
 						) : (

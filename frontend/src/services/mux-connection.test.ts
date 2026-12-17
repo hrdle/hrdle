@@ -167,7 +167,7 @@ function callbacks(over: Partial<MuxCallbacks> = {}): MuxCallbacks {
 		setIsConnected: (v) => events.push(`connected:${v}`),
 		onConnect: () => events.push("onConnect"),
 		onDisconnect: () => events.push("onDisconnect"),
-		onSessionExit: (r) => events.push(`exit:${r}`),
+		onSessionExit: (r, to) => events.push(`exit:${r}${to ? `>${to}` : ""}`),
 		onError: (e, p) => events.push(`error:${e}${p ? `@${p}` : ""}`),
 		onPaneViewport: (p) => events.push(`viewport:${p}`),
 		onLayoutChange: (_l, z) => events.push(`layout:${z}`),
@@ -368,6 +368,13 @@ describe("routing what the server sends", () => {
 		expect(events).toEqual(["connected:false", "exit:closed"]);
 		mux.subscribeWhenReady("w1");
 		expect(types(ws)).toEqual(["subscribe", "subscribe"]);
+	});
+
+	test("a session emptied by a move says where its blocks went", () => {
+		const ws = connected();
+		events = [];
+		ws.receive({ type: "session-exited", sessionId: "w1", reason: "moved", movedTo: "w2" });
+		expect(events).toEqual(["connected:false", "exit:moved>w2"]);
 	});
 
 	test("anything that is not JSON text is ignored", () => {

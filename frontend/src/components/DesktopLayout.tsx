@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { LOCAL_PEER_ID, samePeerId, type SessionState, type TmuxLayoutNode } from "../../../shared/types";
 import type { LayoutVariant } from "../actions/sessionActions";
@@ -10,7 +10,7 @@ import { usePeerConnection } from "../hooks/usePeerConnection";
 import { SessionActionBar } from "./SessionActionBar";
 import { nukeClientCache } from "../utils/nuke-cache";
 import { shouldFollowSessionDir } from "../utils/file-viewer-follow";
-import { makeSessionKey, parseSessionKey } from "../utils/sessionKey";
+import { makeSessionKey, parseSessionKey, sessionKeyOf } from "../utils/sessionKey";
 import { usePeers } from "../hooks/usePeers";
 import { updateCachedSessionsByHookEvent, useWorkspaces } from "../hooks/useWorkspaces";
 import { fireHookNotification } from "../utils/hookNotification";
@@ -31,6 +31,22 @@ import {
 } from "./PaneContainer";
 import { SessionModal } from "./SessionModal";
 import type { ControlModeConfig, TerminalRef } from "./Terminal";
+import { MoveStage } from "./move/MoveStage";
+import { WindowTabs } from "./move/WindowTabs";
+import {
+	commitMove,
+	onMoved,
+	openBlockMenu,
+	openMoveSheet,
+	setDisplayedSession,
+	showMoveNotice,
+	undoMove,
+} from "../services/block-moves";
+import { type DragEnv, MoveDrag, paneRects } from "../services/move-drag";
+import { sessionFetch } from "../services/peer-fetch";
+import { areasOf, judge, type MoveGoal, neighbour, type Side } from "../utils/block-move";
+import { LONG_PRESS_STYLE, useLongPress } from "../hooks/useLongPress";
+import { OPEN_WORKSPACE_EVENT, requestOpenWorkspace } from "../utils/workspace-link";
 import { storageKey } from "../utils/app-storage";
 import { authFetch } from "../services/api";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } from "../utils/open-session";
@@ -97,7 +113,54 @@ function createInitialState(sessionKey: string | null): DesktopState {
 	};
 }
 
+/** How long a session may be missing from the list before the screen leaves it. */
+const GONE_MS = 5000;
+
 const KEYBOARD_VISIBLE_KEY = storageKey("floating-keyboard-visible");
+
+/** The session a pane tree is connected to: the first pane's that has one. */
+function controlSessionKeyOf(root: PaneNode): string | null {
+	for (const id of getAllPaneIds(root)) {
+		const pane = findPaneById(root, id);
+		if (pane?.type === "terminal" && pane.sessionKey) return pane.sessionKey;
+	}
+	return null;
+}
+
+const moveEnvSessionKey = (env: DragEnv) => (env.session ? sessionKeyOf(env.session) : null);
+
+/** Whether the keys are going to a text with something in it, terminals aside. */
+function isWriting(target: EventTarget | null): boolean {
+	const field = target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement;
+	return field && target.value !== "" && !target.classList.contains("xterm-helper-textarea");
+}
+
+function MobilePaneTab({
+	onClick,
+	onHold,
+	className,
+	children,
+}: {
+	onClick: () => void;
+	onHold?: () => void;
+	className: string;
+	children: React.ReactNode;
+}) {
+	const { handlers, consumeLongPress } = useLongPress(onHold);
+	return (
+		<button
+			type="button"
+			{...handlers}
+			onClick={(e) => {
+				if (!consumeLongPress(e)) onClick();
+			}}
+			style={{ ...LONG_PRESS_STYLE, touchAction: "pan-x" }}
+			className={className}
+		>
+			{children}
+		</button>
+	);
+}
 
 // Agent colour to a Tailwind text class. The names are the server's; the class
 // strings have to be written out because Tailwind scans source text.
@@ -229,11 +292,16 @@ export function DesktopLayout({
 		return () => window.removeEventListener(OPEN_FILE_EVENT, onOpenFile);
 	}, [openFileViewer, onCloseSessionList]);
 	// Turning the main on from the settings panel inside the session modal
-	// opens the main, which the modal would otherwise keep covering.
+	// opens the main, which the modal would otherwise keep covering, and so
+	// does going to a block that was moved from its list.
 	useEffect(() => {
 		const close = () => setShowSessionModal(false);
 		window.addEventListener(OPEN_MAIN_EVENT, close);
-		return () => window.removeEventListener(OPEN_MAIN_EVENT, close);
+		window.addEventListener(OPEN_WORKSPACE_EVENT, close);
+		return () => {
+			window.removeEventListener(OPEN_MAIN_EVENT, close);
+			window.removeEventListener(OPEN_WORKSPACE_EVENT, close);
+		};
 	}, []);
 	useEffect(() => {
 		if (sessionModalRequest > 0) setShowSessionModal(true);
@@ -372,9 +440,11 @@ export function DesktopLayout({
 	}, [desktopState.activePane]);
 
 	// Update initial session if state was fresh
+	const leftSessionKeyRef = useRef<string | null>(null);
 	useEffect(() => {
 		if (
 			activeSessionKey &&
+			activeSessionKey !== leftSessionKeyRef.current &&
 			desktopState.root.type === "terminal" &&
 			!desktopState.root.sessionKey
 		) {
@@ -409,20 +479,9 @@ export function DesktopLayout({
 
 	// Find the session that should be connected via control mode.
 	// For now, use the first terminal pane's session as the control target.
-	const getControlSessionKey = (): string | null => {
-		const allPanes = getAllPaneIds(desktopState.root);
-		for (const pid of allPanes) {
-			const pane = findPaneById(desktopState.root, pid);
-			if (pane?.type === "terminal" && pane.sessionKey) {
-				return pane.sessionKey;
-			}
-		}
-		return null;
-	};
-
 	// The pane tree stores composite keys, so the owning peer comes straight
 	// out of the key — no intent / merged-list resolution.
-	const controlSessionKey = getControlSessionKey();
+	const controlSessionKey = controlSessionKeyOf(desktopState.root);
 	const controlTarget = controlSessionKey
 		? parseSessionKey(controlSessionKey)
 		: null;
@@ -604,7 +663,7 @@ export function DesktopLayout({
 			updateCachedSessionsByHookEvent(event, sessionId);
 		},
 		onDisconnect: () => {},
-		onSessionExit: () => {
+		onSessionExit: (_reason, movedTo) => {
 			setControlLayout(null);
 			setLayoutPanes(null);
 			setZoomedPaneId(null);
@@ -613,6 +672,7 @@ export function DesktopLayout({
 			// Dispose every xterm surface immediately so a deleted terminal cannot
 			// remain visible while the sessions list catches up.
 			setTerminalGeneration((generation) => generation + 1);
+			if (movedTo) requestOpenWorkspace(movedTo, controlPeerId, activePaneRef.current);
 		},
 		onError: (err) => {
 			console.error("[control-mode] Error:", err);
@@ -753,12 +813,18 @@ export function DesktopLayout({
 
 	const applyControlTree = useCallback((tree: PaneNode) => {
 		const allPanes = getAllPaneIds(tree);
-		setDesktopState((prev) => ({
-			root: tree,
-			activePane: allPanes.includes(prev.activePane)
-				? prev.activePane
-				: allPanes[0] || prev.activePane,
-		}));
+		setDesktopState((prev) =>
+			// A layout can arrive in the same moment another session is opened - an
+			// undo does both at once - and must not bring the one being left back.
+			controlSessionKeyOf(prev.root) !== controlSessionKeyOf(tree)
+				? prev
+				: {
+						root: tree,
+						activePane: allPanes.includes(prev.activePane)
+							? prev.activePane
+							: allPanes[0] || prev.activePane,
+					},
+		);
 	}, []);
 
 	// Update desktopState when control pane tree changes
@@ -919,6 +985,93 @@ export function DesktopLayout({
 		onChatOpenChange: handleChatOpenChange,
 	};
 
+	// Moving blocks. The drag reads its surroundings through a ref because it is
+	// made once and lives across every render of this.
+	const controlApiSession = apiSessions.find((s) => sessionKeyOf(s) === controlSessionKey) ?? null;
+	const rootRef = useRef<HTMLDivElement>(null);
+	const moveEnvRef = useRef<DragEnv>(null as unknown as DragEnv);
+	moveEnvRef.current = {
+		root: rootRef.current,
+		stage: paneContainerRef.current,
+		session: controlApiSession,
+		sessions: apiSessions,
+		zoomed: zoomedPaneId !== null,
+		t,
+	};
+	const [moveDrag] = useState(() => new MoveDrag(() => moveEnvRef.current));
+	useEffect(() => () => moveDrag.dispose(), [moveDrag]);
+	const moving = useSyncExternalStore(moveDrag.subscribe, () => moveDrag.get() !== null);
+	useEffect(() => setDisplayedSession(controlSessionKey), [controlSessionKey]);
+	// A zoomed block hides where the moved one went. The phone always zooms.
+	useEffect(
+		() =>
+			onMoved((sessionKey) => {
+				const zoomed = zoomedPaneIdRef.current;
+				if (isMobileRef.current || !zoomed || sessionKey !== moveEnvSessionKey(moveEnvRef.current)) return;
+				controlTerminalRef.current.zoomPane(zoomed, false);
+			}),
+		[],
+	);
+	const moveByKey = useCallback((side: Side) => {
+		const { session, stage, zoomed, t } = moveEnvRef.current;
+		const blockId = activePaneRef.current;
+		const windowId = session?.blocks?.find((b) => b.blockId === blockId)?.windowId;
+		if (!session || !windowId || !stage) return;
+		const other = neighbour(zoomed ? areasOf(session, windowId) : paneRects(stage), blockId, side);
+		const goal: MoveGoal = other
+			? { kind: "swap", session, blockId: other }
+			: { kind: "edge", session, windowId, side };
+		const subject = { kind: "block", session, blockId } as const;
+		if (judge(subject, goal, t).ok) void commitMove(subject, goal);
+		else showMoveNotice(t(session.main ? "move.refuse.outOfMain" : "move.refuse.edge"), true);
+	}, []);
+	const openMenuFor = useCallback((blockId: string) => {
+		const key = moveEnvSessionKey(moveEnvRef.current);
+		if (!key || moveEnvRef.current.session?.main) return;
+		(isMobileRef.current ? openBlockMenu : openMoveSheet)({ sessionKey: key, blockId });
+	}, []);
+	controlModeContext.onBlockMenu = openMenuFor;
+	controlModeContext.onGripPress = (e, blockId) => {
+		const { session } = moveEnvRef.current;
+		if (session && !session.main) moveDrag.press(e, { kind: "block", session, blockId });
+	};
+	const windowRequest = useCallback((windowId: string | null) => {
+		const { session } = moveEnvRef.current;
+		if (!session) return;
+		const base = `/api/sessions/${encodeURIComponent(session.id)}/windows`;
+		const [path, init]: [string, RequestInit] = windowId
+			? [`${base}/${encodeURIComponent(windowId)}`, { method: "PATCH", body: JSON.stringify({ active: true }) }]
+			: [base, { method: "POST" }];
+		sessionFetch(session, peersRef.current, path, {
+			...init,
+			headers: { "Content-Type": "application/json" },
+		})
+			.then((res) => {
+				if (!res.ok) throw new Error(`status ${res.status}`);
+			})
+			.catch((err) => console.error("Window request failed:", err));
+	}, []);
+
+	// A session that is gone for good would leave "Connecting..." on screen for
+	// ever. Missing from a list that does hold its server's other sessions is
+	// the evidence; a server that is away has no list at all.
+	const controlGone =
+		!!controlSessionKey &&
+		!controlApiSession &&
+		apiSessions.some((s) => samePeerId(s.peerId, controlPeerId));
+	useEffect(() => {
+		if (!controlGone || !controlSessionKey) return;
+		const timer = window.setTimeout(() => {
+			if (isMobile) {
+				onShowSessionList?.();
+				return;
+			}
+			leftSessionKeyRef.current = controlSessionKey;
+			setDesktopState(createInitialState(null));
+		}, GONE_MS);
+		return () => window.clearTimeout(timer);
+	}, [controlGone, controlSessionKey, isMobile]);
+
 	const activeIsMainRef = useRef(false);
 	const handleSplit = useCallback((direction: "horizontal" | "vertical") => {
 		// The shortcut reaches here with the buttons hidden on the main.
@@ -1020,6 +1173,8 @@ export function DesktopLayout({
 		const handleKeyDown = (e: KeyboardEvent) => {
 			const shortcut = matchDesktopShortcut(e);
 			if (!shortcut) return;
+			// On a Mac this chord selects by the word in a text being written.
+			if (shortcut.kind === "move-block" && isWriting(e.target)) return;
 			e.preventDefault();
 			const activeTerminal = () =>
 				terminalRefs.current?.get(activePaneRef.current);
@@ -1027,6 +1182,15 @@ export function DesktopLayout({
 			switch (shortcut.kind) {
 				case "focus-pane":
 					handleFocusNavigation(shortcut.key);
+					return;
+				case "move-block":
+					moveByKey(shortcut.side);
+					return;
+				case "move-sheet":
+					openMenuFor(activePaneRef.current);
+					return;
+				case "undo-move":
+					void undoMove();
 					return;
 				case "split":
 					handleSplit(shortcut.direction);
@@ -1161,7 +1325,7 @@ export function DesktopLayout({
 			if (!sessionKey) return;
 
 			// All panes belong to one workspace (session).
-			// Update ALL panes' sessionKey so getControlSessionKey() returns the new
+			// Update ALL panes' sessionKey so controlSessionKeyOf() returns the new
 			// session, triggering control WebSocket reconnection to the new session.
 			setDesktopState((prev) => ({
 				...prev,
@@ -1297,6 +1461,12 @@ export function DesktopLayout({
 		appliedPaneFocusRef.current = paneFocusRequest.requestId;
 		setPendingPaneFocus(paneFocusRequest.blockId);
 	}, [paneFocusRequest]);
+	// One that never turns up must not take the focus when it is opened later.
+	useEffect(() => {
+		if (!pendingPaneFocus) return;
+		const timer = window.setTimeout(() => setPendingPaneFocus(null), 15_000);
+		return () => window.clearTimeout(timer);
+	}, [pendingPaneFocus]);
 	// Pane ids repeat across workspaces (`%1` is in most of them), so finding
 	// the pane in the tree is not evidence the tree is the right session's: a
 	// request made while opening a session matched the one being left, and the
@@ -1529,10 +1699,10 @@ export function DesktopLayout({
 					const colorCls =
 						apiPane.agentColor && AGENT_TEXT_COLOR[apiPane.agentColor];
 					return (
-						<button
-							type="button"
+						<MobilePaneTab
 							key={blockId}
 							onClick={() => handleFocusPane(blockId)}
+							onHold={activeSession?.main ? undefined : () => openMenuFor(blockId)}
 							className={`px-3 min-h-10 text-xs font-mono whitespace-nowrap transition-colors ${
 								isActive
 									? `${colorCls || "text-th-text"} bg-th-surface-hover border-t-2 border-blue-400`
@@ -1540,7 +1710,7 @@ export function DesktopLayout({
 							}`}
 						>
 							{label}
-						</button>
+						</MobilePaneTab>
 					);
 				})}
 			</div>
@@ -1550,7 +1720,7 @@ export function DesktopLayout({
 	// e2e matrix asserts on it so a viewport can't silently fall through to the
 	// wrong one.
 	return (
-		<div className="h-full flex bg-th-bg" data-layout={variant}>
+		<div ref={rootRef} className="h-full flex bg-th-bg" data-layout={variant}>
 			{/* Main content */}
 			<div className="flex-1 flex flex-col min-w-0">
 				{/* Header on a tablet. The phone has none: its bar is at the bottom,
@@ -1585,7 +1755,17 @@ export function DesktopLayout({
 								<ChevronDown className="w-3 h-3 text-th-text-muted" />
 							</button>
 
-							<div className="flex-1" />
+							{controlApiSession ? (
+								<WindowTabs
+									session={controlApiSession}
+									sessions={apiSessions}
+									drag={moveDrag}
+									onSelect={windowRequest}
+									onCreate={() => windowRequest(null)}
+								/>
+							) : (
+								<div className="flex-1" />
+							)}
 
 							{/* Right: Action icons, from the shared definition */}
 							<SessionActionBar
@@ -1619,10 +1799,11 @@ export function DesktopLayout({
 				)}
 
 				{/* Pane container */}
-				<div
-					className="flex-1 min-h-0 select-none"
-					data-onboarding="terminal"
-					ref={paneContainerRef}
+				<MoveStage
+					drag={moveDrag}
+					sessions={apiSessions}
+					peerName={(peerId) => peers.find((p) => samePeerId(p.id, peerId))?.nickname}
+					stageRef={paneContainerRef}
 				>
 					<PaneContainer
 						node={displayRoot}
@@ -1641,7 +1822,7 @@ export function DesktopLayout({
 						paneTabs={mobilePaneTabs}
 						controlModeContext={controlModeContext}
 					/>
-				</div>
+				</MoveStage>
 
 			</div>
 
@@ -1717,7 +1898,9 @@ export function DesktopLayout({
 
 			{/* Floating Keyboard (tablet only) */}
 			{isTablet && (
-				<>
+				// Hidden rather than closed while a block is dragged over where it
+				// is: closing it would lose what is written in it.
+				<div className={`contents ${moving ? "invisible" : ""}`}>
 					{/* Hidden file input for image upload */}
 					<input
 						type="file"
@@ -1738,7 +1921,7 @@ export function DesktopLayout({
 						isUploading={isUploading}
 						elevated={keyboardElevated}
 					/>
-				</>
+				</div>
 			)}
 
 		</div>

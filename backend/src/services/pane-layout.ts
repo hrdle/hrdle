@@ -35,6 +35,10 @@ export interface SplitNode {
   // 'h' = children side-by-side (tmux 'horizontal'), 'v' = stacked
   dir: 'h' | 'v';
   ratio: number; // share of the first child, 0.1..0.9
+  /** The backend's id for this split and the ratio it last had there. Absent
+   *  on a split made here that the backend's arrangement was not read for yet. */
+  splitId?: string;
+  backendRatio?: number;
   a: LayoutNode;
   b: LayoutNode;
 }
@@ -73,7 +77,25 @@ export function exportedLayoutToNode(
   if (!a || !b) return null;
   const rawRatio = Number.isFinite(node.ratio) ? node.ratio : 0.5;
   const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, rawRatio));
-  return { type: 'split', dir: node.direction === 'right' ? 'h' : 'v', ratio, a, b };
+  return {
+    type: 'split',
+    dir: node.direction === 'right' ? 'h' : 'v',
+    ratio,
+    a,
+    b,
+    ...(node.split_id ? { splitId: node.split_id, backendRatio: node.ratio } : {}),
+  };
+}
+
+function leavesOf(n: LayoutNode | null): string[] {
+  if (!n) return [];
+  return n.type === 'leaf' ? [n.blockId] : [...leavesOf(n.a), ...leavesOf(n.b)];
+}
+
+/** What of a tree reaches the screen. */
+function shapeOf(n: LayoutNode | null): unknown {
+  if (n?.type !== 'split') return n?.blockId;
+  return [n.dir, n.ratio, shapeOf(n.a), shapeOf(n.b)];
 }
 
 export class PaneLayoutTree {
@@ -99,19 +121,64 @@ export class PaneLayoutTree {
     }
   }
 
-  blockIds(): string[] {
-    const out: string[] = [];
-    const walk = (n: LayoutNode | null): void => {
-      if (!n) return;
-      if (n.type === 'leaf') {
-        out.push(n.blockId);
-      } else {
-        walk(n.a);
-        walk(n.b);
-      }
+  /**
+   * Take the arrangement the backend has, and say whether that changed the
+   * screen.
+   *
+   * The sizes stay this tree's own: a client's screen is not the backend's
+   * window, and a divider dragged here is never written there. So a split that
+   * is still the same one keeps its ratio, unless the backend's ratio for it
+   * moved since it was last read, which is somebody dragging that divider in
+   * Rex. A split that is new here starts at the backend's ratio.
+   */
+  adopt(next: LayoutNode): boolean {
+    const before = JSON.stringify(shapeOf(this.root));
+    const old: SplitNode[] = [];
+    const collect = (n: LayoutNode | null): void => {
+      if (n?.type !== 'split') return;
+      old.push(n);
+      collect(n.a);
+      collect(n.b);
     };
-    walk(this.root);
-    return out;
+    collect(this.root);
+
+    const present = new Set(leavesOf(next));
+    const known = new Set(this.blockIds());
+    const common = (n: LayoutNode) =>
+      leavesOf(n)
+        .filter((id) => present.has(id) && known.has(id))
+        .sort()
+        .join(' ');
+    const sameSplit = (n: SplitNode): SplitNode | undefined => {
+      const byId = n.splitId ? old.find((o) => o.splitId === n.splitId) : undefined;
+      if (byId) return byId;
+      const [a, b] = [common(n.a), common(n.b)];
+      if (!a || !b) return undefined;
+      return old.find((o) => !o.splitId && o.dir === n.dir && common(o.a) === a && common(o.b) === b);
+    };
+    const carry = (n: LayoutNode): LayoutNode => {
+      if (n.type === 'leaf') return n;
+      const was = sameSplit(n);
+      const draggedThere = was?.backendRatio !== undefined && was.backendRatio !== n.backendRatio;
+      return { ...n, ratio: was && !draggedThere ? was.ratio : n.ratio, a: carry(n.a), b: carry(n.b) };
+    };
+    this.root = carry(next);
+    if (this.zoomedPane && !present.has(this.zoomedPane)) this.zoomedPane = null;
+    return JSON.stringify(shapeOf(this.root)) !== before;
+  }
+
+  /** The share the first side has of the split a pane sits directly in. */
+  ratioAround(blockId: string): number | undefined {
+    const find = (n: LayoutNode | null): number | undefined => {
+      if (n?.type !== 'split') return undefined;
+      const here = [n.a, n.b].some((c) => c.type === 'leaf' && c.blockId === blockId);
+      return here ? n.ratio : (find(n.a) ?? find(n.b));
+    };
+    return find(this.root);
+  }
+
+  blockIds(): string[] {
+    return leavesOf(this.root);
   }
 
   has(blockId: string): boolean {
