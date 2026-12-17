@@ -30,7 +30,7 @@ The Even G2 widget, Even AI giving the main session its orders, a 3D racing game
 - **Start from anywhere** — pick a folder, an agent and a machine on your phone; the agent comes up ready for its first prompt.
 - **A chat for every agent** — questions and permission prompts become cards you tap. Send text, images and slash commands; stop it mid-turn. Codex is the exception: its prompts stay in the terminal, without cards.
 - **Know who needs you** — sessions grouped into waiting on you, done, working and idle. Notifications reach the phone, or the glasses.
-- **Hands-free on the G2** — read the conversation, answer by voice or ring, get one-line notes from the agent itself. Speech is transcribed on your own server.
+- **Hands-free on the G2** — read the conversation, answer by voice or ring, get one-line notes from the agent itself. Speech is transcribed through Groq with your own key, through a server you choose, or on your own machine with Haas (Japanese only, Linux only).
 - **On the G2's dashboard, and in Even AI** — a widget shows who is waiting on you and the main's latest reply, without opening the app (Even App 2.5 or later). And Even AI's custom agent can be your main, the Claude Code session Hrdle keeps first in the list: ask Even AI, and it answers from your own machine. The URL and token to enter are in Settings and at the end of the glasses setup guide.
 - **Several machines, one list** — servers on your tailnet are discovered and merged: sessions, history and usage together.
 - **Files, history, usage** — fix a file the agent touched, search and resume past sessions, and see your usage against its limits.
@@ -54,18 +54,19 @@ Where Hrdle is different:
   widget on the G2's dashboard, across several machines.
 - **Even AI as a way in.** Even AI's custom agent is answered by your main workspace.
 - **Inside your tailnet.** The phone and the glasses reach your server over Tailscale, with
-  no public tunnel, and speech is transcribed through your server with your own Groq key.
+  no public tunnel. Speech goes to your server, which sends it on to Groq with your own
+  key or, with Haas (Japanese only, Linux only), transcribes it there.
 
 Where Even Terminal is simpler: it is one install from the people who make the glasses,
-needs neither Rex nor Tailscale, and runs agents Hrdle does not (Cursor, OpenClaw,
-Antigravity). Hrdle needs both, and its
-glasses app reaches you through EVEN Hub's store review, so a fix there can take days.
+needs neither Rex nor Tailscale, and runs agents Hrdle has no support for (Cursor,
+OpenClaw). Hrdle needs both, and its glasses app reaches you through EVEN Hub's store
+review, so a fix there can take days.
 
 ## Install
 
 Needs [Tailscale](https://tailscale.com/) (run `sudo tailscale set --operator=$USER` once),
-Rex with its server installed (`rex server install`), and at
-least one agent. Then:
+[Rex](https://www.superlogical.com/rex/), and at least one agent. On Linux the installer
+adds Rex if it is missing; on a Mac, install the Rex app first. Then:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/hrdle/hrdle/main/install.sh | bash
