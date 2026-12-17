@@ -2,6 +2,35 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.27] - 2026-12-18
+
+### Added
+- Move an agent or a shell to another place on the screen, to another window,
+  to another session or to a new one, while it keeps running. "Undo" is
+  offered for 12 seconds and puts everything back as it was. The text you were
+  writing in the chat goes with it.
+- On a tablet or a PC, drag the six dots at the top right of a pane, or press
+  them to choose the place from a dialog. A line at the top says what letting
+  go will do.
+- On a phone, choose "Move" from the menu button in the bottom bar, by holding
+  a pane's tab, or from the pane's menu in the session list.
+- On a tablet or a PC, the windows of a session are always shown as tabs at
+  the top. Drag a tab to reorder it or to take it to another session; with a
+  finger, hold it for a moment first.
+- Shortcuts: Alt+Shift+Arrow moves the current pane, Alt+Shift+M opens the
+  dialog, and Alt+Shift+Z undoes the last move.
+
+### Changed
+- A session whose last pane is moved out closes once the move can no longer
+  be undone. Nothing can be moved out of the main or into it, and sessions on
+  different machines cannot exchange panes.
+- `hrdle stt-prompt` and `hrdle glasses` find their session by the pane they
+  run in, so they still reach the right one after a move.
+
+### Fixed
+- An arrangement changed in Rex or on another device now shows on every
+  screen.
+
 ## [0.4.26] - 2026-12-17
 
 ### Added
