@@ -134,10 +134,29 @@ test('nothing set up says so', async ({ page }) => {
   await expect(section(page).getByText('Groq のキーが未設定です')).toBeVisible();
 });
 
-test('nothing is offered where the engine does not run', async ({ page }) => {
+test('no engine is offered where it does not run', async ({ page }) => {
   await bootApp(page);
   await stubSpeech(page, { supported: false });
   await openSettings(page);
-  await expect(page.getByRole('heading', { name: '表示' })).toBeVisible();
-  await expect(section(page)).toHaveCount(0);
+  await expect(section(page).getByRole('group', { name: '話し終えたら自動で送信' })).toBeVisible();
+  await expect(section(page).getByText('Haas')).toHaveCount(0);
+});
+
+test('sending by itself is off until chosen, and is remembered', async ({ page }) => {
+  await bootApp(page);
+  await stubSpeech(page);
+  await openSettings(page);
+  const speech = section(page);
+  const silence = speech.getByRole('group', { name: '話し終わりとみなす無音' });
+
+  await expect(speech.getByRole('button', { name: 'オフ' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(silence).toHaveCount(0);
+  await speech.getByRole('button', { name: 'オン', exact: true }).click();
+  await expect(silence.getByRole('button', { name: '2 秒' })).toHaveAttribute('aria-pressed', 'true');
+  await silence.getByRole('button', { name: '3 秒' }).click();
+
+  expect(await page.evaluate(() => localStorage.getItem('hrdle-voice-auto-send'))).toBe(
+    '{"enabled":true,"silenceMs":3000}',
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

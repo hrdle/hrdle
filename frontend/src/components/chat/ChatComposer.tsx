@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolResultImage } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
@@ -20,9 +20,13 @@ import {
 	usePaneCommands,
 } from "./SlashPalette";
 import { usePaneQuestion } from "./usePaneQuestion";
+import { AutoSend } from "../../utils/auto-send";
 import { insertSpoken } from "../../utils/voice-audio";
 import type { VoiceNotice } from "../../utils/voice-input";
 import { isTouchDevice } from "../../utils/touch-device";
+import { useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
+import { AutoSendBar } from "./AutoSendBar";
+import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { useVoiceInput } from "./useVoiceInput";
 
@@ -172,7 +176,7 @@ export function ChatComposer({
 	const placeCaretRef = useRef<number | null>(null);
 	const composingRef = useRef(false);
 	const heldSpeechRef = useRef<string | null>(null);
-	const addSpoken = (spoken: string) => {
+	const addSpoken = (spoken: string, handsFree: boolean) => {
 		// Writing the value mid-conversion breaks the IME's composition.
 		if (composingRef.current) {
 			heldSpeechRef.current = (heldSpeechRef.current ?? "") + spoken;
@@ -183,10 +187,82 @@ export function ChatComposer({
 		caretRef.current = next.caret;
 		placeCaretRef.current = next.caret;
 		setText(next.text);
+		if (!handsFree) return;
+		if (mayBeAsking) setAutoSendRefused(true);
+		else autoSend.start({ target, text: next.text });
 	};
 	const { status: voiceStatus, notice: voiceNotice, canRetry: voiceCanRetry, voice } =
 		useVoiceInput(sessionId, blockId, peerId, addSpoken);
 	const speaking = voiceStatus !== "idle";
+
+	const autoSetting = useVoiceAutoSend();
+	const target = `${peerId ?? ""} ${sessionId} ${blockId}`;
+	const [autoSendRefused, setAutoSendRefused] = useState(false);
+	// Read at the moment of sending, seconds after the render that started it.
+	const latest = useRef({
+		draft: () => null as string | null,
+		takesPrompt: () => Promise.resolve(false),
+		send: (_: string) => {},
+		target,
+	});
+	latest.current.target = target;
+	const [autoSend] = useState(
+		() =>
+			new AutoSend({
+				current: () => {
+					const text = latest.current.draft();
+					return text === null ? null : { target: latest.current.target, text };
+				},
+				takesPrompt: () => latest.current.takesPrompt(),
+				send: ({ text }) => latest.current.send(text),
+				onRefused: () => setAutoSendRefused(true),
+			}),
+	);
+	const autoSendStatus = useSyncExternalStore(autoSend.subscribe, autoSend.getStatus);
+	const autoSending = autoSendStatus !== "idle";
+
+	// A layout effect: the timer must not get in between the pane changing on
+	// screen and the count for the one before it being stopped.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the target is the cue; nothing here reads it.
+	useLayoutEffect(
+		() => () => {
+			autoSend.stop();
+			setAutoSendRefused(false);
+		},
+		[autoSend, target],
+	);
+
+	// From the end of the recording, not of the transcription: a tap on the stop
+	// button can land just after it stopped by itself.
+	const untouched =
+		voiceStatus === "transcribing" ||
+		autoSendStatus === "counting" ||
+		autoSendStatus === "checking";
+	useEffect(() => {
+		if (!untouched) return;
+		const stop = () => {
+			voice.takeOver();
+			autoSend.stop();
+		};
+		const onVisibility = () => {
+			if (document.visibilityState === "hidden") stop();
+		};
+		// Capture, so nothing under the finger can keep it from being heard.
+		const touches = ["pointerdown", "keydown", "beforeinput", "wheel"] as const;
+		for (const type of touches) window.addEventListener(type, stop, { capture: true, passive: true });
+		window.addEventListener("pagehide", stop);
+		document.addEventListener("visibilitychange", onVisibility);
+		return () => {
+			for (const type of touches) window.removeEventListener(type, stop, { capture: true });
+			window.removeEventListener("pagehide", stop);
+			document.removeEventListener("visibilitychange", onVisibility);
+		};
+	}, [voice, autoSend, untouched]);
+
+	// While speaking only the draft counts: the chat above is there to be read.
+	const takeOver = (e: React.SyntheticEvent) => {
+		if (speaking && e.target === textareaRef.current) voice.takeOver();
+	};
 	const clearOrRestore = () => {
 		// A conversion under way is ended first: it would write itself back.
 		if (composingRef.current) textareaRef.current?.blur();
@@ -350,6 +426,11 @@ export function ChatComposer({
 		textareaRef.current?.focus();
 	};
 
+	const mayBeAsking = waiting || mayAsk || question !== null || panel.lines !== null;
+	useEffect(() => {
+		if (mayBeAsking) autoSend.refuse();
+	}, [autoSend, mayBeAsking]);
+
 	const query = slashQuery(text);
 	const allCommands = usePaneCommands(sessionId, blockId, peerId, query !== null, claude);
 	const [paletteDismissed, setPaletteDismissed] = useState<string | null>(null);
@@ -429,6 +510,7 @@ export function ChatComposer({
 		}
 		setSending(true);
 		setError(null);
+		setAutoSendRefused(false);
 		clearSuggestion();
 		try {
 			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
@@ -468,6 +550,12 @@ export function ChatComposer({
 			if (!isTouchDevice()) textareaRef.current?.focus();
 		}
 	};
+
+	latest.current.draft = () =>
+		canSend && !composingRef.current && document.visibilityState !== "hidden" ? text : null;
+	latest.current.takesPrompt = async () =>
+		!mayBeAsking && (await takesPrompt(sessionId, blockId, peerId, panelAgent !== undefined));
+	latest.current.send = (draft) => void send(draft);
 
 	const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 		if (e.key === "Escape" && speaking && !e.nativeEvent.isComposing) {
@@ -520,6 +608,9 @@ export function ChatComposer({
 					? "absolute inset-0 z-40 flex flex-col bg-cv-bg px-3 pt-3 pb-3"
 					: "shrink-0 border-t border-cv-border bg-cv-bg px-3 pt-2 pb-3"
 			}
+			onPointerDownCapture={takeOver}
+			onKeyDownCapture={takeOver}
+			onInputCapture={takeOver}
 			data-testid="chat-composer"
 		>
 			{progress && !question && !expanded && (
@@ -705,7 +796,7 @@ export function ChatComposer({
 							const held = heldSpeechRef.current;
 							heldSpeechRef.current = null;
 							caretRef.current = e.currentTarget.selectionEnd;
-							if (held) addSpoken(held);
+							if (held) addSpoken(held, false);
 						}}
 						onPaste={(e) => {
 							const files = Array.from(e.clipboardData.files).filter((f) =>
@@ -800,6 +891,8 @@ export function ChatComposer({
 				</div>
 				{speaking ? (
 					<VoiceBar voice={voice} status={voiceStatus} />
+				) : autoSending ? (
+					<AutoSendBar status={autoSendStatus} onStop={autoSend.stop} />
 				) : (
 				<div className="flex items-center gap-2">
 					<div ref={menuRef} className="relative">
@@ -906,7 +999,8 @@ export function ChatComposer({
 							// focused when the words are written into it, even one whose
 							// keyboard the person had closed. `caretRef` remembers the place.
 							if (isTouchDevice()) textareaRef.current?.blur();
-							void voice.start();
+							setAutoSendRefused(false);
+							void voice.start(autoSetting.enabled ? autoSetting.silenceMs : null);
 						}}
 						disabled={sending}
 						aria-label={t("conversation.voiceStart")}
@@ -979,7 +1073,11 @@ export function ChatComposer({
 							onClick={() => void voice.retry()}
 							className="min-h-[44px] shrink-0 rounded-full border border-cv-border px-4 text-cv-text hover:bg-cv-surface-hover"
 						>
-							{t("conversation.voiceRetry")}
+							{t(
+								voiceNotice === "silent"
+									? "conversation.voiceWriteAnyway"
+									: "conversation.voiceRetry",
+							)}
 						</button>
 					)}
 					<button
@@ -1000,6 +1098,15 @@ export function ChatComposer({
 							<path d="M6 6l12 12M18 6L6 18" />
 						</svg>
 					</button>
+				</div>
+			)}
+			{autoSendRefused && text && (
+				<div
+					className="mx-auto mt-1.5 max-w-3xl text-cv-text-secondary text-xs"
+					role="status"
+					data-testid="auto-send-refused"
+				>
+					{t("conversation.autoSendRefused")}
 				</div>
 			)}
 			{error && (
