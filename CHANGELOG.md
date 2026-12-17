@@ -2,6 +2,27 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.25] - 2026-12-17
+
+### Added
+- Keep the conversation going by voice. Turn it on under "Voice input" in the
+  settings, below "Send when I finish speaking"; it is off until you do, and
+  set for that device only. Tap the microphone once, and after each message is
+  sent it waits for your next words, for as long as you like, until you press
+  stop. The microphone stays open and the screen stays on, so voices nearby
+  and the television may be sent too.
+- The chat shows whether it is waiting, listening, writing down or about to
+  send. The conversation ends, and says why, when you leave the chat, touch
+  the screen before a message goes, or the agent may be waiting for an answer.
+
+### Changed
+- When a dictation is not sent by itself because you touched the screen or
+  pressed stop, the chat now says so.
+
+### Fixed
+- A notification chime, a door or a cough is no longer turned into words and
+  sent by itself.
+
 ## [0.4.24] - 2026-12-17
 
 ### Added
