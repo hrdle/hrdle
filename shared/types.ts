@@ -1307,6 +1307,11 @@ export interface ConversationMessage {
    * only.
    */
   images?: ToolResultImage[];
+  /**
+   * The directory the agent was in, on a turn that sends the person a file by
+   * a relative path (Claude Code's `SendUserFile`).
+   */
+  cwd?: string;
 }
 
 export interface ConversationResponse {

@@ -55,7 +55,7 @@ export function isVideoFile(path: string): boolean {
 	return ext ? VIDEO_EXTENSIONS.has(ext) : false;
 }
 
-function isAudioFile(path: string): boolean {
+export function isAudioFile(path: string): boolean {
 	const ext = extOf(path);
 	return ext ? AUDIO_EXTENSIONS.has(ext) : false;
 }

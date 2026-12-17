@@ -81,3 +81,12 @@ export function formatDuration(
 		? t("time.hoursMinutes", { hours, minutes: mins })
 		: t("time.hours", { count: hours });
 }
+
+/** A file's size as a person reads it, or nothing when it is not known. */
+export function formatFileSize(bytes: number | null | undefined): string {
+	if (bytes === null || bytes === undefined) return "";
+	if (bytes < 1024) return `${bytes} B`;
+	if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+	if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+	return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+}

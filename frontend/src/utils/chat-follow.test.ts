@@ -4,6 +4,8 @@ import {
 	afterReaderResize,
 	afterScroll,
 	bottomThreshold,
+	watchingVideo,
+	withKept,
 } from "./chat-follow";
 
 const SPACE = 128;
@@ -54,5 +56,35 @@ describe("afterScroll", () => {
 		// Within the threshold, but short of the empty space below the last message.
 		expect(afterScroll(away, at(3000, SPACE + 30), false, SPACE).atBottom).toBe(false);
 		expect(afterScroll(away, at(3000, SPACE), false, SPACE)).toEqual(following);
+	});
+});
+
+describe("what a started video keeps", () => {
+	const list = (videos: { paused?: boolean; ended?: boolean; top: number; bottom: number }[]) =>
+		({
+			getBoundingClientRect: () => ({ top: 100, bottom: 500 }),
+			querySelectorAll: () =>
+				videos.map((v) => ({
+					paused: v.paused ?? false,
+					ended: v.ended ?? false,
+					getBoundingClientRect: () => ({ top: v.top, bottom: v.bottom }),
+				})),
+		}) as unknown as Element;
+
+	it("the list does not follow while one plays in view", () => {
+		expect(watchingVideo(list([{ top: 200, bottom: 400 }]))).toBe(true);
+		expect(watchingVideo(list([{ top: 450, bottom: 700 }]))).toBe(true);
+	});
+
+	it("it follows past one that is paused, over, or out of view", () => {
+		expect(watchingVideo(list([]))).toBe(false);
+		expect(watchingVideo(list([{ top: 200, bottom: 400, paused: true }]))).toBe(false);
+		expect(watchingVideo(list([{ top: 200, bottom: 400, ended: true }]))).toBe(false);
+		expect(watchingVideo(list([{ top: -300, bottom: 90 }]))).toBe(false);
+	});
+
+	it("its row stays in the rendered set, in order and once", () => {
+		expect(withKept([10, 11, 12], [])).toEqual([10, 11, 12]);
+		expect(withKept([10, 11, 12], [2, 11, 30])).toEqual([2, 10, 11, 12, 30]);
 	});
 });
