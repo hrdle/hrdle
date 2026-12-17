@@ -123,6 +123,14 @@ function localCommandOutput(content: string): string | null {
   return output.length > COMMAND_OUTPUT_MAX ? `${output.slice(0, COMMAND_OUTPUT_MAX)}\n...(truncated)` : output;
 }
 
+function sendsRelativePath(call: { name: string; input: Record<string, unknown> }): boolean {
+  return (
+    call.name === 'SendUserFile' &&
+    Array.isArray(call.input.files) &&
+    call.input.files.some((file) => typeof file === 'string' && !file.startsWith('/'))
+  );
+}
+
 /**
  * One transcript line as a conversation message, or null for a line that is
  * not one. Stateful: a tool result names its tool from the call seen on an
@@ -302,6 +310,7 @@ export function createConversationLineParser(): (line: string) => ConversationMe
         toolUse: toolUse.length > 0 ? toolUse : undefined,
         toolResult: toolResult.length > 0 ? toolResult : undefined,
         ...(images.length > 0 ? { images } : {}),
+        ...(typeof entry.cwd === 'string' && toolUse.some(sendsRelativePath) ? { cwd: entry.cwd } : {}),
       };
     } catch {
       return null;

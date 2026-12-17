@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { FileConflictError, FileService } from '../services/file-service';
 import { FileChangeTracker } from '../services/file-change-tracker';
 import { backend } from '../services/backend';
+import { issueMediaTicket } from '../services/media-ticket';
 import type { FileListResponse, FileReadResponse, FileChangesResponse, FileInfo, GitChangesResponse, GitDiffResponse, GitFileChange, GitChangeStatus } from '../../../shared/types';
 import { TMP_PATHS } from '../../../shared/identity';
 
@@ -588,6 +589,17 @@ files.get('/raw', async (c) => {
     console.error('Raw file error:', error);
     return c.json({ error: 'Failed to serve file' }, 500);
   }
+});
+
+/**
+ * POST /files/ticket - A ticket for a media element's URL (`services/media-ticket.ts`)
+ * Body: { url: string } - the raw URL it will fetch, this server's or a peer's
+ */
+files.post('/ticket', async (c) => {
+  const body = await c.req.json<{ url?: unknown }>().catch(() => null);
+  const ticket = typeof body?.url === 'string' ? issueMediaTicket(body.url) : null;
+  if (!ticket) return c.json({ error: 'Not a file URL' }, 400);
+  return c.json({ ticket });
 });
 
 /**

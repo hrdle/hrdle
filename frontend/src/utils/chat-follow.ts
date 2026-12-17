@@ -78,3 +78,23 @@ export function afterReaderResize(
 		state.leftEdge || fromEnd(g) > bottomThreshold(bottomSpace);
 	return settle(leftEdge, g, bottomSpace);
 }
+
+/**
+ * Whether a video is playing in view. The reader is at the end of the list and
+ * still must not be carried past what they are watching.
+ */
+export function watchingVideo(list: Element): boolean {
+	const view = list.getBoundingClientRect();
+	for (const video of list.querySelectorAll("video")) {
+		if (video.paused || video.ended) continue;
+		const box = video.getBoundingClientRect();
+		if (box.bottom > view.top && box.top < view.bottom) return true;
+	}
+	return false;
+}
+
+/** The rows to render with the ones that must stay rendered, in order. */
+export function withKept(inRange: number[], kept: number[]): number[] {
+	if (kept.length === 0) return inRange;
+	return [...new Set([...inRange, ...kept])].sort((a, b) => a - b);
+}

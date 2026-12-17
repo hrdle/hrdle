@@ -4,7 +4,7 @@ import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
 import { ImageLightbox } from "./ImageLightbox";
 import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import {
 	ArrowDown,
 	Bell,
@@ -20,6 +20,7 @@ import {
 	Glasses,
 	Globe,
 	ListTodo,
+	Paperclip,
 	Pencil,
 	Search,
 	Terminal,
@@ -29,6 +30,7 @@ import {
 import {
 	type CSSProperties,
 	createContext,
+	Fragment,
 	lazy,
 	memo,
 	Suspense,
@@ -43,6 +45,9 @@ import { useTranslation } from "react-i18next";
 import { copyText } from "../utils/clipboard";
 import { CARD_LANGUAGE } from "../utils/html-card";
 import { HtmlCard } from "./chat/HtmlCard";
+import { KeepMountedContext, SentFiles } from "./chat/SentFiles";
+import { isSendFileCall, sentCaption, sentFiles, sentSummary } from "../utils/sent-files";
+import { openLightbox, zoomHandlers } from "../utils/zoom-handlers";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { useAuthBlobUrl } from "../hooks/useAuthBlobUrl";
 import { authFetch } from "../services/api";
@@ -83,6 +88,8 @@ import {
 	type EdgeState,
 	afterReaderResize,
 	afterScroll,
+	watchingVideo,
+	withKept,
 } from "../utils/chat-follow";
 import { ansiSegments } from "../utils/ansi-segments";
 import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
@@ -175,45 +182,6 @@ function isSystemSummary(content: string): boolean {
 		.includes(
 			"This session is being continued from a previous conversation that ran out of context",
 		);
-}
-
-function openLightbox(src: string) {
-	window.dispatchEvent(
-		new CustomEvent("hrdle-image-zoom", { detail: { src } }),
-	);
-}
-
-// Module-level rather than per image: the chat re-renders on every push, and a
-// handler closure made before the finger landed would not see where it landed.
-let zoomTouchStart: { x: number; y: number } | null = null;
-
-/**
- * Tap to zoom. A touch that moved is a scroll that began on the image, and
- * opening the lightbox for it took over the screen mid-swipe.
- */
-function zoomHandlers(src: string | undefined) {
-	return {
-		onClick: (e: React.MouseEvent) => {
-			if (!src) return;
-			e.preventDefault();
-			e.stopPropagation();
-			openLightbox(src);
-		},
-		onTouchStart: (e: React.TouchEvent) => {
-			const touch = e.touches[0];
-			zoomTouchStart = touch ? { x: touch.clientX, y: touch.clientY } : null;
-		},
-		onTouchEnd: (e: React.TouchEvent) => {
-			if (!src) return;
-			const touch = e.changedTouches[0];
-			const start = zoomTouchStart;
-			zoomTouchStart = null;
-			if (start && touch && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) return;
-			e.preventDefault();
-			e.stopPropagation();
-			openLightbox(src);
-		},
-	};
 }
 
 // =============================================================================
@@ -910,24 +878,37 @@ const FIRST_LINE_ICON = "h-[1lh] shrink-0";
 function ToolCard({
 	call,
 	result,
+	cwd,
 }: {
 	call?: ToolUseInfo;
 	result?: ToolResultInfo;
+	/** Where the agent was when it made the call, when the turn says. */
+	cwd?: string;
 }) {
 	const { t } = useTranslation();
+	const peerId = remotePeerId(useContext(ConversationPeerContext)?.peerId);
+	const conversationCwd = useContext(ConversationCwdContext);
 	const todos = call ? parseTodoInput(call.name, call.input) : null;
 	const clarify = call && isClarifyCall(call.name) ? parseClarifyInput(call.input) : null;
 	const clarifyResult = result ? parseClarifyResult(result.output) : null;
 	// A card whose questions all have an answer is a record, so its choices are
 	// left out; one still waiting keeps them, which is what was on offer.
 	const clarifyAnswered = !!clarifyResult && clarifyResult.responses.every((r) => r.answer !== null);
-	const isError = !!result?.isError;
-	const [open, setOpen] = useState(!!todos || !!clarify || isError);
+	const sending = !!call && isSendFileCall(call.name);
+	const sent = sending ? sentFiles(call.input, result, cwd ?? conversationCwd) : [];
+	// An upload that failed is not flagged as an error by the tool.
+	const undelivered = sent.some((f) => !f.delivered);
+	const isError = !!result?.isError || undelivered;
+	const [open, setOpen] = useState(!!todos || !!clarify || (isError && !undelivered));
 
 	const name = call?.name ?? result?.toolName ?? t("conversation.toolResult");
 	// A clarify call's own words are the question: the generic summary finds
 	// nothing in a `questions` array and would leave the row blank.
-	const summary = call ? (clarify?.[0]?.question ?? getToolSummary(call.input)) : "";
+	const summary = !call
+		? ""
+		: sending
+			? sentSummary(call.input)
+			: (clarify?.[0]?.question ?? getToolSummary(call.input));
 	// Read/Write/Edit name a file; its extension is what tells the output what
 	// language it is looking at.
 	const calledPath = call
@@ -939,7 +920,7 @@ function ToolCard({
 	// Open, the header is the only place a description is shown whole, since the
 	// body leaves out what it repeats. A clarify card's body holds the question.
 	const summaryClamp = open ? (clarify ? "truncate" : "") : "line-clamp-3";
-	const Icon = isError ? TriangleAlert : toolIcon(name);
+	const Icon = isError ? TriangleAlert : sending ? Paperclip : toolIcon(name);
 	const done = todos ? todos.filter((i) => i.status === "done").length : 0;
 	// The picture a file read returned stays on the folded card, so the result
 	// below it leaves its images out rather than drawing them twice.
@@ -996,6 +977,14 @@ function ToolCard({
 						</div>
 					)}
 				</div>
+			)}
+			{call && sent.length > 0 && (
+				<SentFiles
+					files={sent}
+					caption={sentCaption(call.input) && <Markdown content={sentCaption(call.input)} />}
+					callId={call.id}
+					peerId={peerId}
+				/>
 			)}
 			{preview && (
 				<div className="border-t border-cv-border px-3 py-2.5">
@@ -1367,7 +1356,7 @@ const MessageRow = memo(function MessageRow({
 				<SpacePreviewCard key={name} name={name} peerId={owner?.peerId} />
 			))}
 			{calls.map((call, idx) => (
-				<ToolCard key={call.id} call={call} result={results[idx]} />
+				<ToolCard key={call.id} call={call} result={results[idx]} cwd={msg.cwd} />
 			))}
 			{orphans}
 		</div>
@@ -1625,12 +1614,29 @@ export function ConversationViewer({
 				return;
 			}
 			followPendingRef.current = false;
-			if (atBottomRef.current) followEndRef.current();
+			if (atBottomRef.current && !(parentRef.current && watchingVideo(parentRef.current))) followEndRef.current();
 		}, FLING_MS);
 	};
 	useEffect(() => () => window.clearTimeout(settleTimerRef.current), []);
 
+	// Calls whose video or sound has been started: their rows stay rendered
+	// wherever the reader scrolls and however many messages arrive, because a
+	// player that is taken out of the page stops and starts over.
+	const [keptCalls, setKeptCalls] = useState<ReadonlySet<string>>(new Set());
+	const keepMounted = useCallback((callId: string) => {
+		setKeptCalls((prev) => (prev.has(callId) ? prev : new Set(prev).add(callId)));
+	}, []);
+	const keptRows = useMemo(() => {
+		if (keptCalls.size === 0) return [];
+		return rows.flatMap((row, i) => (row.msg.toolUse?.some((c) => keptCalls.has(c.id)) ? [i] : []));
+	}, [rows, keptCalls]);
+	const rangeExtractor = useCallback(
+		(range: Range) => withKept(defaultRangeExtractor(range), keptRows),
+		[keptRows],
+	);
+
 	const virtualizer = useVirtualizer({
+		rangeExtractor,
 		count: rows.length,
 		// Measured heights belong to a message, not to a position: a row that
 		// moves (a pending prompt replaced by its transcript copy, tool results
@@ -1644,7 +1650,7 @@ export function ConversationViewer({
 			const row = rows[index];
 			if (!row) return 120;
 			const len = row.msg.content?.length || 0;
-			const tools = (row.msg.toolUse?.length || 0) * 40;
+			const tools = (row.msg.toolUse ?? []).reduce((h, c) => h + (isSendFileCall(c.name) ? 320 : 40), 0);
 			if (len < 100) return 72 + tools;
 			if (len < 500) return 160 + tools;
 			if (len < 2000) return 320 + tools;
@@ -1662,7 +1668,9 @@ export function ConversationViewer({
 	useEffect(() => {
 		if (scrollToBottom && rows.length > 0 && !isLoading) {
 			if (rows.length > prevRowCount) {
-				if (atBottomRef.current) {
+				if (atBottomRef.current && parentRef.current && watchingVideo(parentRef.current)) {
+					setUnseen(true);
+				} else if (atBottomRef.current) {
 					if (userScrolling()) {
 						followPendingRef.current = true;
 						settleRef.current();
@@ -1736,6 +1744,7 @@ export function ConversationViewer({
 		<ConversationPeerContext.Provider value={peerOwner}>
 		<ConversationAgentContext.Provider value={agent}>
 		<ConversationCwdContext.Provider value={workingDir}>
+		<KeepMountedContext.Provider value={keepMounted}>
 		<div className={containerClass}>
 			{/* Floating font-size controls (bottom-left) — only visible when the
           user is actively changing the size (via pinch / button) or hovering
@@ -1850,9 +1859,13 @@ export function ConversationViewer({
 									transform: `translateY(${virtualizer.getVirtualItems()[0]?.start ?? 0}px)`,
 								}}
 							>
-								{virtualizer.getVirtualItems().map((virtualRow) => (
+								{virtualizer.getVirtualItems().map((virtualRow, i, items) => (
+									<Fragment key={virtualRow.key}>
+									{/* Rows left out between a kept one and the ones in view. */}
+									{i > 0 && virtualRow.index > items[i - 1].index + 1 && (
+										<div style={{ height: virtualRow.start - items[i - 1].end }} />
+									)}
 									<div
-										key={virtualRow.key}
 										data-index={virtualRow.index}
 										ref={virtualizer.measureElement}
 									>
@@ -1866,6 +1879,7 @@ export function ConversationViewer({
 											<MessageRow row={rows[virtualRow.index]} agent={agent} />
 										</div>
 									</div>
+									</Fragment>
 								))}
 							</div>
 						</div>
@@ -1941,6 +1955,7 @@ export function ConversationViewer({
 				<ImageLightbox src={lightboxSrc} onClose={closeLightbox} />
 			)}
 		</div>
+		</KeepMountedContext.Provider>
 		</ConversationCwdContext.Provider>
 		</ConversationAgentContext.Provider>
 		</ConversationPeerContext.Provider>

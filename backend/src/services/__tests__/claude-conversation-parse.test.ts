@@ -385,3 +385,18 @@ describe('thinking the terminal shows as text', () => {
     expect(createConversationLineParser()(line('updates', ''))).toBeNull();
   });
 });
+
+describe('files sent to the person', () => {
+  const send = (uuid: string, files: string[]) => ({
+    type: 'assistant',
+    uuid,
+    cwd: '/home/u/p',
+    message: { content: [{ type: 'tool_use', id: `t-${uuid}`, name: 'SendUserFile', input: { files } }] },
+  });
+
+  it('carries the directory a relative path is relative to, and only then', async () => {
+    const [relative, absolute] = await parse(await write([send('a1', ['docs/a.pdf']), send('a2', ['/tmp/a.pdf'])]));
+    expect(relative.cwd).toBe('/home/u/p');
+    expect(absolute.cwd).toBeUndefined();
+  });
+});
