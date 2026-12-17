@@ -569,6 +569,7 @@ function TerminalPane({
 				<div className="flex-1 min-h-0">
 					<ChatView
 						sessionId={sessionTarget.id}
+						active={isActive}
 						title={session ? sessionTitle(session, t) : undefined}
 						subtitle={
 							session?.currentPath
@@ -804,6 +805,7 @@ function TerminalPane({
 					)}
 					<ChatView
 						sessionId={sessionTarget.id}
+						active={isActive}
 						title={t("conversation.history")}
 						subtitle={session ? sessionTitle(session, t) : undefined}
 						agent={activeTmuxPane?.agent}

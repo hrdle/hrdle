@@ -59,6 +59,24 @@ function AutoSendRows() {
 					/>
 				</Row>
 			)}
+			{setting.enabled && (
+				<Row label={t("speech.continuous")}>
+					<Segmented
+						label={t("speech.continuous")}
+						value={setting.continuous ? "on" : "off"}
+						options={[
+							{ value: "off", label: t("speech.autoSendOff") },
+							{ value: "on", label: t("speech.autoSendOn") },
+						]}
+						onChange={(next) => setVoiceAutoSend({ ...setting, continuous: next === "on" })}
+					/>
+				</Row>
+			)}
+			{setting.enabled && setting.continuous && (
+				<p className="px-4 pb-2 text-xs leading-relaxed text-th-text-muted">
+					{t("speech.continuousHint")}
+				</p>
+			)}
 			<p className="px-4 text-xs leading-relaxed text-th-text-muted">
 				{t(setting.enabled ? "speech.autoSendHintOn" : "speech.autoSendHintOff")}
 			</p>

@@ -156,7 +156,13 @@ test('sending by itself is off until chosen, and is remembered', async ({ page }
   await silence.getByRole('button', { name: '3 秒' }).click();
 
   expect(await page.evaluate(() => localStorage.getItem('hrdle-voice-auto-send'))).toBe(
-    '{"enabled":true,"silenceMs":3000}',
+    '{"enabled":true,"silenceMs":3000,"continuous":false}',
   );
+
+  const keepGoing = speech.getByRole('group', { name: '続けて話す（連続会話）' });
+  await expect(speech.getByText('停止ボタンを押すまで')).toHaveCount(0);
+  await keepGoing.getByRole('button', { name: 'オン' }).click();
+  await expect(speech.getByText('停止ボタンを押すまで')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('hrdle-voice-auto-send'))).toContain('"continuous":true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });

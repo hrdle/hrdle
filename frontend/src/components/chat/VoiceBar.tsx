@@ -1,14 +1,12 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	VOICE_MAX_MS,
-	type VoiceEnding,
 	type VoiceInput,
 	type VoiceStatus,
 } from "../../utils/voice-input";
+import { VOICE_TICK_MS, useVoiceClock } from "./useVoiceClock";
 import { VoiceWave } from "./VoiceWave";
 
-const TICK_MS = 100;
 /** How close to the limit the time left is shown instead of the time gone. */
 const COUNTDOWN_MS = 15_000;
 /** Shorter than this is the gap between two words, and a count there only flickers. */
@@ -26,25 +24,26 @@ function clock(ms: number): string {
 const keepFocus = (e: React.MouseEvent) => e.preventDefault();
 
 /** The composer's bottom row while a dictation is under way. */
-export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceStatus }) {
+export function VoiceBar({
+	voice,
+	status,
+	continuous,
+	sendsItself,
+}: {
+	voice: VoiceInput;
+	status: VoiceStatus;
+	/** The strip above says what is going on, so this says only what to do about it. */
+	continuous: boolean;
+	/** Left alone, what is being written down will go out. */
+	sendsItself: boolean;
+}) {
 	const { t } = useTranslation();
 	const recording = status === "recording";
-	const [elapsed, setElapsed] = useState(0);
-	const [ending, setEnding] = useState<VoiceEnding | null>(null);
-
-	useEffect(() => {
-		if (!recording) return;
-		const read = () => {
-			setElapsed(voice.elapsedMs());
-			setEnding(voice.ending());
-		};
-		read();
-		const timer = setInterval(read, TICK_MS);
-		return () => clearInterval(timer);
-	}, [recording, voice]);
+	const { elapsed, ending } = useVoiceClock(voice, recording);
 
 	const left = VOICE_MAX_MS - elapsed;
 	const quiet = ending?.phase === "quiet" && ending.quietMs >= SHOW_QUIET_MS;
+	const waiting = ending?.phase === "waiting";
 	return (
 		<div className="flex min-h-16 items-center gap-2" data-testid="voice-bar">
 			<button
@@ -66,24 +65,29 @@ export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceSt
 					<path d="M6 6l12 12M18 6L6 18" />
 				</svg>
 			</button>
-			<span className="sr-only" role="status">
-				{t(
-					recording
-						? "conversation.voiceRecording"
-						: status === "starting"
-							? "conversation.voiceStarting"
-							: "conversation.voiceTranscribing",
-				)}
-			</span>
+			{!continuous && (
+				<span className="sr-only" role="status">
+					{t(
+						recording
+							? "conversation.voiceRecording"
+							: status === "starting"
+								? "conversation.voiceStarting"
+								: "conversation.voiceTranscribing",
+					)}
+				</span>
+			)}
 			{recording ? (
 				<>
 					<span className="relative flex min-w-0 flex-1">
-						<VoiceWave level={voice.level} />
-						{ending && ending.phase !== "speaking" && (quiet || ending.phase === "waiting") && (
+						{/* Hours can be spent waiting, and the wave is drawn sixty times a second. */}
+						{!(continuous && waiting) && <VoiceWave level={voice.level} />}
+						{ending && ending.phase !== "speaking" && (quiet || waiting) && (
 							// Over the wave rather than beside it, which would move the
 							// controls each time the person draws breath.
 							<span
-								className="pointer-events-none absolute inset-x-0 bottom-0 truncate text-center text-cv-text-secondary text-xs tabular-nums"
+								className={`pointer-events-none truncate text-center text-cv-text-secondary tabular-nums ${
+									continuous && waiting ? "w-full text-sm" : "absolute inset-x-0 bottom-0 text-xs"
+								}`}
 								aria-hidden="true"
 								data-testid="voice-ending"
 								data-phase={ending.phase}
@@ -92,11 +96,17 @@ export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceSt
 									? t("conversation.voiceEndsIn", {
 											seconds: Math.max(1, Math.ceil((ending.silenceMs - ending.quietMs) / 1000)),
 										})
-									: t("conversation.voiceHandsFree")}
+									: t(
+											continuous
+												? "conversation.voiceSpeakAnytime"
+												: "conversation.voiceHandsFree",
+										)}
 							</span>
 						)}
 					</span>
-					<span className="shrink-0 text-cv-text-secondary text-sm tabular-nums">
+					<span
+						className={`shrink-0 text-cv-text-secondary text-sm tabular-nums ${continuous && waiting ? "invisible" : ""}`}
+					>
 						{left <= COUNTDOWN_MS
 							? t("conversation.voiceTimeLeft", {
 									seconds: Math.max(0, Math.ceil(left / 1000)),
@@ -107,7 +117,9 @@ export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceSt
 						type="button"
 						onMouseDown={keepFocus}
 						onClick={() => void voice.finish()}
-						aria-label={t("conversation.voiceFinish")}
+						aria-label={t(
+							continuous ? "conversation.voiceEndConversation" : "conversation.voiceFinish",
+						)}
 						className="relative -my-[6px] -mr-1 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full"
 					>
 						{quiet && (
@@ -128,7 +140,7 @@ export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceSt
 									strokeDashoffset={
 										RING_LENGTH * Math.min(1, ending.quietMs / ending.silenceMs)
 									}
-									style={{ transition: `stroke-dashoffset ${TICK_MS}ms linear` }}
+									style={{ transition: `stroke-dashoffset ${VOICE_TICK_MS}ms linear` }}
 								/>
 							</svg>
 						)}
@@ -147,9 +159,14 @@ export function VoiceBar({ voice, status }: { voice: VoiceInput; status: VoiceSt
 						{t(
 							status === "starting"
 								? "conversation.voiceStarting"
-								: "conversation.voiceTranscribing",
+								: status === "holding"
+									? "conversation.autoSendGoing"
+									: "conversation.voiceTranscribing",
 						)}
 					</span>
+					{status === "transcribing" && sendsItself && (
+						<span className="ml-auto shrink-0 pr-1 text-xs">{t("conversation.autoSendHint")}</span>
+					)}
 				</span>
 			)}
 		</div>

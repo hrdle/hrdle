@@ -26,6 +26,8 @@ interface ChatViewProps {
 	peerId?: string;
 	/** The pane the conversation belongs to; the composer writes to its agent. */
 	blockId?: string;
+	/** False while another pane beside this one is the one in use. */
+	active?: boolean;
 	/** The pane's agent is mid-turn: the composer offers to stop it. */
 	working?: boolean;
 	/** The pane's agent is waiting on the person: a question may be up. */
@@ -160,6 +162,7 @@ export function ChatView({
 	agentSessionMissing,
 	peerId,
 	blockId,
+	active,
 	working = false,
 	waiting = false,
 	mayAsk = false,
@@ -259,6 +262,7 @@ export function ChatView({
 			{canPrompt && blockId && (
 				<ChatComposer
 					sessionId={sessionId}
+					active={active}
 					blockId={blockId}
 					peerId={peerId}
 					working={working}

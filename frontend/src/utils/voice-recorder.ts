@@ -22,6 +22,10 @@ export interface Recording {
 export interface VoiceRecorder {
 	/** How loud the last moment was, 0 to 1. */
 	level(): number;
+	/** What has been heard and kept so far, still recording. */
+	heard(): Recording;
+	/** Forget everything but the last `ms`. */
+	keep(ms: number): void;
 	/** Let go of the microphone and hand over what was heard. */
 	stop(): Recording;
 }
@@ -62,6 +66,12 @@ function reasonOf(err: unknown): VoiceFailure {
 	if (name === "NotReadableError" || name === "AbortError") return "busy";
 	return "failed";
 }
+
+/**
+ * How long a muted microphone counts as taken. A phone call mutes it rather
+ * than ending it, and so, for an instant, does a change of headset.
+ */
+const MUTED_MS = 2000;
 
 /**
  * Open the microphone and start recording.
@@ -118,6 +128,8 @@ export async function openVoiceRecorder(
 		await context.resume();
 
 		const chunks: Float32Array[] = [];
+		let kept = 0;
+		let muted: ReturnType<typeof setTimeout> | undefined;
 		let level = 0;
 		let stopped = false;
 		const capture = new AudioWorkletNode(context, "voice-capture", {
@@ -129,6 +141,7 @@ export async function openVoiceRecorder(
 		capture.port.onmessage = (event: MessageEvent<Float32Array>) => {
 			if (stopped) return;
 			chunks.push(event.data);
+			kept += event.data.length;
 			level = rms(event.data);
 			onLevel?.(level, (event.data.length / context.sampleRate) * 1000);
 		};
@@ -137,15 +150,33 @@ export async function openVoiceRecorder(
 		// never written, so this plays silence.
 		capture.connect(context.destination);
 
-		for (const track of stream.getTracks()) track.addEventListener("ended", onInterrupted);
+		for (const track of stream.getTracks()) {
+			track.addEventListener("ended", onInterrupted);
+			track.addEventListener("mute", () => {
+				clearTimeout(muted);
+				muted = setTimeout(() => {
+					if (!stopped) onInterrupted();
+				}, MUTED_MS);
+			});
+			track.addEventListener("unmute", () => clearTimeout(muted));
+		}
 		context.addEventListener("statechange", () => {
 			if (!stopped && context.state !== "running") onInterrupted();
 		});
 
 		return {
 			level: () => level,
+			heard: () => ({ samples: joinChunks(chunks), sampleRate: context.sampleRate }),
+			keep: (ms) => {
+				const wanted = (ms / 1000) * context.sampleRate;
+				while (chunks.length > 0 && kept - chunks[0].length >= wanted) {
+					kept -= chunks[0].length;
+					chunks.shift();
+				}
+			},
 			stop: () => {
 				stopped = true;
+				clearTimeout(muted);
 				capture.port.onmessage = null;
 				const sampleRate = context.sampleRate;
 				release();
