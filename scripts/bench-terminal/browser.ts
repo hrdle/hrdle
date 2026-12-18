@@ -7,7 +7,7 @@
 //   bun scripts/bench-terminal/browser.ts --only claude --panes 1,4 --modes xterm,cells
 //
 // Modes: base-xterm (the --base checkout), xterm, cells (WebGPU, deflate),
-// cells-nodeflate, cells-2d (WebGPU hidden from the page). Both checkouts
+// cells-webgl, cells-nodeflate, cells-2d (WebGPU hidden from the page). Both checkouts
 // need `vite build` run in their frontend first: the backend serves dist/.
 // Writes scripts/bench-terminal/results/browser-<label>.json and a
 // screenshot of each case's last screen beside it.
@@ -39,13 +39,14 @@ const profile = args.includes('--profile');
 /** Writes a CPU profile of the backend for each case beside the results. */
 const backendProfile = args.includes('--backend-profile');
 
-interface Mode { checkout: string; renderer: 'xterm' | 'cells'; deflate: boolean; gpu: boolean }
+interface Mode { checkout: string; renderer: 'xterm' | 'cells'; deflate: boolean; gpu: boolean; engine?: 'webgpu' | 'webgl' | 'canvas2d' }
 const MODES: Record<string, Mode> = {
   'base-xterm': { checkout: base, renderer: 'xterm', deflate: true, gpu: true },
   xterm: { checkout: branch, renderer: 'xterm', deflate: true, gpu: true },
-  cells: { checkout: branch, renderer: 'cells', deflate: true, gpu: true },
+  cells: { checkout: branch, renderer: 'cells', deflate: true, gpu: true, engine: 'webgpu' },
+  'cells-webgl': { checkout: branch, renderer: 'cells', deflate: true, gpu: true, engine: 'webgl' },
   'cells-nodeflate': { checkout: branch, renderer: 'cells', deflate: false, gpu: true },
-  'cells-2d': { checkout: branch, renderer: 'cells', deflate: true, gpu: false },
+  'cells-2d': { checkout: branch, renderer: 'cells', deflate: true, gpu: false, engine: 'canvas2d' },
 };
 
 /** How long each scenario plays, in ms. */
@@ -295,7 +296,8 @@ async function runCase(name: string, mode: Mode, scenario: string, panes: number
     page.on('console', (m) => {
       if (m.text().startsWith('[cellwire] renderer: ')) renderer = m.text().slice('[cellwire] renderer: '.length);
     });
-    await page.goto(`https://127.0.0.1:${proxyPort}/?workspace=${encodeURIComponent(sessionId)}`);
+    const engine = mode.engine ? `&cellgl=${mode.engine}` : '';
+    await page.goto(`https://127.0.0.1:${proxyPort}/?workspace=${encodeURIComponent(sessionId)}${engine}`);
     await page.waitForTimeout(4000);
 
     const input = (b: string, data: string) =>

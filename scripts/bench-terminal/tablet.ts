@@ -159,7 +159,7 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
     const setup = `(() => {
       localStorage.setItem('${prefix}onboarding-completed', 'true');
       localStorage.setItem('${prefix}onboarding-sessionlist-completed', 'true');
-      localStorage.setItem('${prefix}terminal-renderer', '${mode}');
+      localStorage.setItem('${prefix}terminal-renderer', '${mode.startsWith('cells') ? 'cells' : 'xterm'}');
       localStorage.setItem('${prefix}terminal-font-size-${sessionId}', '${FONT[panes]}');
     })();`;
     const scripts: string[] = [];
@@ -168,10 +168,13 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
       scripts.push(r.identifier);
     }
     cdp.console.length = 0;
-    await cdp.send('Page.navigate', { url: `${origin}/?workspace=${encodeURIComponent(sessionId)}` });
+    // cells-webgl, cells-webgpu: that engine only. cells: the page's own choice.
+    const engine = mode.startsWith('cells-') ? `&cellgl=${mode.slice('cells-'.length)}` : '';
+    await cdp.send('Page.navigate', { url: `${origin}/?workspace=${encodeURIComponent(sessionId)}${engine}` });
     await Bun.sleep(6000);
     const said = cdp.console.find((l) => l.startsWith('[cellwire] renderer: '));
-    const renderer = mode === 'cells' ? (said?.slice('[cellwire] renderer: '.length) ?? 'unknown') : 'xterm';
+    const renderer = mode.startsWith('cells') ? (said?.slice('[cellwire] renderer: '.length) ?? 'unknown') : 'xterm';
+    if (engine && renderer !== mode.slice('cells-'.length)) throw new Error(`asked for ${mode}, the page drew with ${renderer}`);
 
     const input = (b: string, data: string) =>
       api(`/api/sessions/${sessionId}/blocks/${b}/input`, { method: 'POST', body: JSON.stringify({ data }) });
@@ -246,6 +249,15 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
 const { cdp, id } = await openTab();
 await cdp.send('Page.enable');
 await cdp.send('Runtime.enable');
+// The app's service worker answers with the bundle it cached on an earlier
+// visit, which would measure that build instead of the one being served.
+// Removed rather than bypassed: bypassing needs the Network domain, which
+// would send every WebSocket frame to this script while measuring.
+await cdp.send('Page.navigate', { url: `${origin}/health` });
+await Bun.sleep(2000);
+await cdp.eval(
+  '(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); return true; })()',
+);
 await cdp.send('Performance.enable');
 const results: Array<Record<string, unknown>> = [];
 const out = path.join(here, 'results', `tablet-${label}.json`);
