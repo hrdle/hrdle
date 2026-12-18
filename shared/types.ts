@@ -2092,8 +2092,12 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
     batteryLevel: z.number().min(0).max(100).optional(),
     charging: z.boolean().optional(),
   }),
-  // Control frames carry a sessionId in the mux protocol (ping may send "").
-  ...controlClientMessageOptions.map((o) => o.extend({ sessionId: z.string() })),
+  // Control frames carry a sessionId in the mux protocol. A ping belongs to the
+  // connection, not a session: one that names none is still a keepalive, and
+  // rejecting it lets the zombie sweep close a healthy socket every 90s.
+  ...controlClientMessageOptions.map((o) =>
+    o.extend({ sessionId: o.shape.type.value === 'ping' ? z.string().optional() : z.string() }),
+  ),
 ]);
 
 // Server → Client messages for /ws/mux
