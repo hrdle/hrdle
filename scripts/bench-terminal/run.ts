@@ -95,6 +95,8 @@ async function startRex(dir: string): Promise<Rex> {
   const config = path.join(dir, 'init.lua');
   writeFileSync(config, '-- bench\n');
   const socket = path.join(dir, 'rex.sock');
+  // sun_path holds 108 bytes; past that Rex fails to bind and says only "invalid argument".
+  if (Buffer.byteLength(socket) > 107) throw new Error(`socket path too long (${socket}): use a shorter --label`);
   const env = cleanEnv({ XDG_RUNTIME_DIR: dir });
   const proc: Subprocess = spawn(
     ['rex', '--autostart=false', 'server', 'run', '--listen', `unix://${socket}`, '--state-dir', path.join(dir, 'state'), '--config', config],
@@ -316,8 +318,10 @@ async function runCase(scenario: string, boxes: number, rep: number) {
       const asked = performance.now();
       const got = new Promise<void>((r) => waiters.push((v) => v.blockId === first.blockId && v.offset !== 0 && (r(), true)));
       send({ type: 'request-viewport', sessionId: first.sessionId, blockId: first.blockId, offset });
-      await Promise.race([got, Bun.sleep(5000)]);
-      scrollMs.push(performance.now() - asked);
+      // A screen with no history (an alternate screen) is answered at offset
+      // 0, which this does not wait for: such a case has no scroll time.
+      const answered = await Promise.race([got.then(() => true), Bun.sleep(5000).then(() => false)]);
+      if (answered) scrollMs.push(performance.now() - asked);
     }
 
     ws.close();
@@ -332,7 +336,7 @@ async function runCase(scenario: string, boxes: number, rep: number) {
       latencyP50: median(tickLatency),
       latencyP95: quantile(tickLatency, 0.95),
       ticks: tickLatency.length,
-      scrollMs: median(scrollMs),
+      scrollMs: scrollMs.length > 0 ? median(scrollMs) : null,
       match: `${match}/${boxes}`,
     };
   } finally {

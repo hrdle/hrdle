@@ -3,7 +3,7 @@
 //   bun scripts/bench-terminal/compare.ts results/main.json results/branch.json > results/COMPARE.md
 import { readFileSync } from 'node:fs';
 
-type Run = Record<string, number | string>;
+type Run = Record<string, number | string | null>;
 interface Result { label: string; commit: string; at: string; results: Array<{ scenario: string; boxes: number; runs: Run[] }> }
 
 const [a, b] = process.argv.slice(2).map((f) => JSON.parse(readFileSync(f, 'utf8')) as Result);
@@ -39,10 +39,14 @@ for (const c of a.results) {
   const other = pick(b, c.scenario, c.boxes);
   if (!other) continue;
   for (const [key, label, digits] of METRICS) {
-    const x = median(c.runs.map((r) => Number(r[key])));
-    const y = median(other.runs.map((r) => Number(r[key])));
-    const change = x === 0 ? (y === 0 ? '0%' : 'new') : `${y >= x ? '+' : ''}${Math.round(((y - x) / x) * 100)}%`;
-    out.push(`| ${c.scenario} | ${c.boxes} | ${label} | ${x.toFixed(digits)} | ${y.toFixed(digits)} | ${change} |`);
+    // A run records null where the case has nothing to measure (no history to scroll).
+    const values = (runs: Run[]) => runs.map((r) => r[key]).filter((v) => v !== null && v !== undefined).map(Number);
+    const x = median(values(c.runs));
+    const y = median(values(other.runs));
+    const show = (v: number) => (Number.isNaN(v) ? 'n/a' : v.toFixed(digits));
+    const change =
+      Number.isNaN(x) || Number.isNaN(y) ? '' : x === 0 ? (y === 0 ? '0%' : 'new') : `${y >= x ? '+' : ''}${Math.round(((y - x) / x) * 100)}%`;
+    out.push(`| ${c.scenario} | ${c.boxes} | ${label} | ${show(x)} | ${show(y)} | ${change} |`);
   }
   const matches = (r: Run[]) => r.map((x) => x.match).join(' ');
   out.push(`| ${c.scenario} | ${c.boxes} | screens match | ${matches(c.runs)} | ${matches(other.runs)} | |`);
