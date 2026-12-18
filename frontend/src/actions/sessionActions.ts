@@ -7,8 +7,6 @@ import {
 	MessageSquare,
 	MoreVertical,
 	RefreshCw,
-	SplitSquareHorizontal,
-	SplitSquareVertical,
 	Maximize2,
 	Terminal as TerminalIcon,
 	X,
@@ -51,8 +49,6 @@ export interface SessionAction {
 	onboarding?: string;
 	/** Not every control is neutral: the Claude app link carries its own colour. */
 	tone?: "violet";
-	/** Keeps the rule that separates the pane operations from the rest. */
-	separatorBefore?: boolean;
 }
 
 /** Shorthands for the surface maps below, so the table stays readable. */
@@ -104,20 +100,6 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		icon: BarChart3,
 		labelKey: "action.dashboard",
 		surface: BAR_EVERYWHERE,
-	},
-	{
-		id: "split-h",
-		icon: SplitSquareHorizontal,
-		labelKey: "action.splitVertically",
-		surface: { mobile: null, tablet: "bar" },
-		onboarding: "split-pane",
-		separatorBefore: true,
-	},
-	{
-		id: "split-v",
-		icon: SplitSquareVertical,
-		labelKey: "action.splitHorizontally",
-		surface: { mobile: null, tablet: "bar" },
 	},
 	{
 		id: "zoom",

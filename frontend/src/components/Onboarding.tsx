@@ -70,9 +70,9 @@ const mainSteps: SpotlightStep[] = [
 		position: "bottom",
 	},
 	{
-		target: '[data-onboarding="split-pane"]',
-		titleKey: "onboarding.splitPaneTitle",
-		descriptionKey: "onboarding.splitPaneDescription",
+		target: '[data-onboarding="move-block"]',
+		titleKey: "onboarding.moveBlockTitle",
+		descriptionKey: "onboarding.moveBlockDescription",
 		position: "bottom",
 	},
 ];

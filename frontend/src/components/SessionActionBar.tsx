@@ -89,9 +89,6 @@ export function SessionActionBar({
 
 				return (
 					<div key={action.id} className="flex items-center">
-						{action.separatorBefore && (
-							<div className="w-px h-4 bg-th-tint/[0.06] mx-0.5" />
-						)}
 						<button
 							type="button"
 							onClick={handler.onSelect}
