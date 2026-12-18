@@ -313,6 +313,9 @@ export const rexTransport: ControlTransport = {
     const sessionId = await sessionOfWindow(windowId);
     if (sessionId) await rexClient.call('session.close_window', { session_id: sessionId, window_id: windowId });
   },
+  cellScreen(ref) {
+    return readyMirror(ref)?.cells() ?? null;
+  },
   async read(ref, source, lines) {
     const mirror = source === 'recent_unwrapped' ? null : readyMirror(ref);
     if (!mirror) return rexBackend.read(ref, source, { ansi: true, lines });

@@ -4,6 +4,8 @@ import { getDeviceId } from "../utils/device-id";
 import { ViewingReporter } from "../utils/viewing";
 import { reportWsLatency } from "./latency-store";
 import { appendWsToken } from "./peer-ws";
+import { onCellFrame, onCellsSlot, resetCells, setCellSink } from "../cellwire/registry";
+import { setServerCells, wantsCells } from "../cellwire/setting";
 
 /**
  * The one `/ws/mux` socket a page holds, shared by every
@@ -114,6 +116,13 @@ export type MuxCallbacks = {
 
 let activeCallbacks: MuxCallbacks | null = null;
 
+setCellSink({
+	sendAcks: (acks) => sendRaw({ type: "cells-ack", acks }),
+	viewport: (sessionId, blockId, viewport) => {
+		if (activeCallbacks?.sessionId === sessionId) activeCallbacks.onPaneViewport?.(blockId, viewport);
+	},
+});
+
 function sendRaw(msg: Record<string, unknown>) {
 	if (sharedWs?.readyState === WebSocket.OPEN) {
 		sharedWs.send(JSON.stringify(msg));
@@ -216,7 +225,13 @@ function subscribeToSession(
 	activeCallbacks?.setIsConnected?.(false);
 	// `force` is set only by the reconnect replay in the `ready` handler, so it
 	// is exactly "the socket asked, not the user".
-	sendRaw({ type: "subscribe", sessionId, resumed: force });
+	sendRaw({ type: "subscribe", sessionId, resumed: force, ...(wantsCells() ? { cells: true } : {}) });
+}
+
+/** Subscribes again, so a renderer chosen in the settings takes effect without a reload. */
+export function resubscribeForRenderer(): void {
+	setServerCells(null);
+	if (subscribedSession && wsReady) subscribeToSession(subscribedSession, subscribedSessionInstance ?? undefined, true);
 }
 
 export function ensureConnection(token?: string | null, wsBase?: string | null) {
@@ -271,6 +286,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 	const wsUrl = `${baseWsUrl}${sep}deviceId=${encodeURIComponent(getDeviceId())}`;
 
 	const ws = new WebSocket(wsUrl);
+	ws.binaryType = "arraybuffer";
 	sharedWs = ws;
 	wsReady = false;
 	sharedWsConnectStart = Date.now();
@@ -323,14 +339,15 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 		wsBytesThisSec = 0;
 	}, 1000);
 
-	// Plain JSON transport only — no binary frames in the state-sync protocol.
 	ws.onmessage = (event) => {
 		wsMsgCount++;
-		if (typeof event.data === "string") {
-			wsBytesThisSec += event.data.length;
+		if (event.data instanceof ArrayBuffer) {
+			wsBytesThisSec += event.data.byteLength;
+			onCellFrame(event.data);
+			return;
 		}
-
 		if (typeof event.data !== "string") return;
+		wsBytesThisSec += event.data.length;
 
 		let msg: Record<string, unknown>;
 		try {
@@ -357,6 +374,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 				break;
 			}
 			case "subscribed": {
+				if (wantsCells()) setServerCells(msg.cells === true);
 				if (msgSessionId === currentSession) {
 					cb?.setIsConnected?.(true);
 					cb?.onConnect?.();
@@ -364,6 +382,9 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 				break;
 			}
 			case "unsubscribed":
+				break;
+			case "cells-slot":
+				onCellsSlot(msg.slot as number, msg.sessionId as string, msg.blockId as string);
 				break;
 			case "session-exited": {
 				if (msgSessionId !== currentSession) return;
@@ -442,6 +463,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 		sharedWs = null;
 		wsReady = false;
 		subscribedSession = null;
+		resetCells();
 		if (sharedPingInterval) {
 			clearInterval(sharedPingInterval);
 			sharedPingInterval = null;

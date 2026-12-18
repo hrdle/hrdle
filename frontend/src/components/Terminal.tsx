@@ -14,6 +14,8 @@ import {
 	useState,
 } from "react";
 import "@xterm/xterm/css/xterm.css";
+import { CellTerm } from "../cellwire/cell-term";
+import { useCellRenderer } from "../cellwire/setting";
 import { CTRL_ENTER_INPUT, type PaneViewport, type SessionTheme } from "../../../shared/types";
 import { useSelectionMode } from "../hooks/useSelectionMode";
 import { bench } from "../utils/bench";
@@ -151,6 +153,9 @@ export const TerminalComponent = memo(
 		const containerRef = useRef<HTMLDivElement>(null);
 		const overlayRef = useRef<HTMLDivElement>(null);
 		const terminalRef = useRef<Terminal | null>(null);
+		// Cells from the server drawn by the page, or xterm.js; CellTerm takes
+		// xterm's place behind the same calls.
+		const cells = useCellRenderer();
 		const fitAddonRef = useRef<FitAddon | null>(null);
 		const sendRef = useRef<(data: string) => void>(() => {});
 		const resizeRef = useRef<(cols: number, rows: number) => void>(() => {});
@@ -370,7 +375,7 @@ export const TerminalComponent = memo(
 			// Captured in the effect closure so the cleanup can clear the WebGL
 			// context-loss reload timer if the effect tears down before it fires.
 			let webglReloadTimer: number | null = null;
-			const term = new Terminal({
+			const options = {
 				fontSize: initialFontSize,
 				fontFamily:
 					'"JetBrains Mono", "M PLUS 1 Code", "Noto Sans Symbols 2", Menlo, Monaco, monospace',
@@ -403,16 +408,24 @@ export const TerminalComponent = memo(
 						: "rgba(59, 130, 246, 0.5)",
 					...(isLightMode() ? LIGHT_ANSI_COLORS : {}),
 				},
-			});
+			};
+			const term = cells
+				? (new CellTerm(options) as unknown as Terminal)
+				: new Terminal(options as ConstructorParameters<typeof Terminal>[0]);
 
 			const fitAddon = new FitAddon();
 			term.loadAddon(fitAddon);
 
-			const unicode11Addon = new Unicode11Addon();
-			term.loadAddon(unicode11Addon);
-			term.unicode.activeVersion = "11";
+			if (!cells) {
+				const unicode11Addon = new Unicode11Addon();
+				term.loadAddon(unicode11Addon);
+				term.unicode.activeVersion = "11";
+			}
 
 			term.open(container);
+			if (cells && controlModeRef.current) {
+				(term as unknown as CellTerm).attach(controlModeRef.current.blockId);
+			}
 
 			// Hide xterm.js native scrollbar
 			const xtermViewport = container.querySelector(
@@ -447,7 +460,7 @@ export const TerminalComponent = memo(
 			}
 
 			// Load WebGL addon
-			try {
+			if (!cells) try {
 				const webglAddon = new WebglAddon();
 				webglAddon.onContextLoss(() => {
 					console.warn(
@@ -608,6 +621,7 @@ export const TerminalComponent = memo(
 				}, 50);
 			};
 
+			if (cells) (term as unknown as CellTerm).onMetricsChange = doResize;
 			const resizeObserver = new ResizeObserver(doResize);
 			resizeObserver.observe(container);
 
@@ -1199,7 +1213,7 @@ export const TerminalComponent = memo(
 				fitAddonRef.current = null;
 			};
 			// eslint-disable-next-line react-hooks/exhaustive-deps
-		}, [sessionId, connect, sessionTheme]);
+		}, [sessionId, connect, sessionTheme, cells]);
 
 		// Register control mode output listener
 		const prevControlPaneIdRef = useRef<string | null>(null);
@@ -1225,6 +1239,7 @@ export const TerminalComponent = memo(
 			prevControlPaneIdRef.current = cm.blockId;
 
 			const term = terminalRef.current;
+			if (cells) (term as unknown as CellTerm).attach(cm.blockId);
 			if (term) {
 				// Disable any mouse tracking modes the previous tenant of this xterm
 				// may have left enabled; mouse events stay in the browser.
@@ -1303,7 +1318,7 @@ export const TerminalComponent = memo(
 				setUrlsOpen(false);
 			};
 			// eslint-disable-next-line react-hooks/exhaustive-deps
-		}, [!!controlMode, controlMode?.blockId]);
+		}, [!!controlMode, controlMode?.blockId, cells]);
 
 		// Track visual viewport for soft keyboard offset
 		useEffect(() => {

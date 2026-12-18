@@ -45,7 +45,7 @@ function hslToRgb([h, s, l]: [number, number, number]): Rgb {
 }
 
 /** xterm's 256-color table above the 16 the theme owns. */
-function xterm256(n: number): Rgb {
+export function xterm256(n: number): Rgb {
 	if (n >= 232) {
 		const v = 8 + (n - 232) * 10;
 		return [v, v, v];

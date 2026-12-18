@@ -661,7 +661,10 @@
     "chatFontSize": "チャットの文字",
     "chatFontSmaller": "チャットの文字を小さく",
     "chatFontLarger": "チャットの文字を大きく",
-    "chatFontReset": "チャットの文字サイズを既定に戻す"
+    "chatFontReset": "チャットの文字サイズを既定に戻す",
+    "terminalRenderer": "ターミナルの描画",
+    "terminalRendererXterm": "標準",
+    "terminalRendererCells": "高速（試験中）"
   },
   "theme": {
     "red": "赤",

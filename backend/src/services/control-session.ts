@@ -8,6 +8,7 @@
  * ControlTransport.
  */
 
+import type { CellScreen } from './terminal-mirror/cells';
 import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
 import type { ControlTransport, PaneStream, TransportPane, TransportScreen } from './backend/transport-types';
@@ -1273,6 +1274,16 @@ export async function getOrCreateControlSession(sessionId: string): Promise<Cont
  * At the live edge the cursor and the screen in use are the terminal's own
  * (transport.readScreen). Scrolled back there is no cursor to show.
  */
+/** The block's screen as cells, when a copy of its stream is kept. */
+export function cellScreenOf(cs: ControlSession, blockId: string): CellScreen | null {
+  assertPaneId(blockId);
+  try {
+    return transport.cellScreen?.(cs.toRef(blockId)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function captureViewport(
   cs: ControlSession,
   blockId: string,

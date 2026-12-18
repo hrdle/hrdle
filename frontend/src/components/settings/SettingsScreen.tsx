@@ -1,11 +1,13 @@
 import { Settings as SettingsIcon, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { setTerminalRenderer, useTerminalRendererSetting } from "../../cellwire/setting";
 import { useTranslation } from "react-i18next";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
 import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { storageKey } from "../../utils/app-storage";
 import { nukeClientCache } from "../../utils/nuke-cache";
+import { resubscribeForRenderer } from "../../services/mux-connection";
 import { EvenAgentSection } from "./EvenAgentSection";
 import { MainSection } from "./MainSection";
 import { Group, Row, Segmented } from "./parts";
@@ -41,6 +43,7 @@ function SettingsContent() {
 	const { t, i18n } = useTranslation();
 	const { theme, toggleTheme } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
+	const renderer = useTerminalRendererSetting();
 	const {
 		fontSize: chatFontSize,
 		changeFontSize: changeChatFontSize,
@@ -113,6 +116,20 @@ function SettingsContent() {
 							label: `${Math.round(opt * 100)}%`,
 						}))}
 						onChange={setScale}
+					/>
+				</Row>
+				<Row label={t("appearance.terminalRenderer")}>
+					<Segmented
+						label={t("appearance.terminalRenderer")}
+						value={renderer}
+						options={[
+							{ value: "xterm", label: t("appearance.terminalRendererXterm") },
+							{ value: "cells", label: t("appearance.terminalRendererCells") },
+						]}
+						onChange={(next) => {
+							setTerminalRenderer(next);
+							resubscribeForRenderer();
+						}}
 					/>
 				</Row>
 				{/* Separate from the UI scale on purpose: that is how big this device

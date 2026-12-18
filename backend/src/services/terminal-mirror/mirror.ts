@@ -1,4 +1,5 @@
 import { SnapshotReader } from './snapshot-reader';
+import { CellScreen } from './cells';
 import type { VtModule, VtScreen, VtTerminal } from './vt';
 
 /**
@@ -37,6 +38,7 @@ export class TerminalMirror {
   private token: string | null = null;
   private carry: Buffer | null = null;
   private failed = false;
+  private cellScreen: CellScreen | null = null;
 
   constructor(private readonly vt: VtModule) {}
 
@@ -85,6 +87,7 @@ export class TerminalMirror {
     console.warn(`[terminal-mirror] off for this block: ${why}`);
     this.term?.free();
     this.term = null;
+    this.cellScreen = null;
   }
 
   private write(bytes: Buffer): void {
@@ -134,6 +137,13 @@ export class TerminalMirror {
     return this.term?.screen() ?? null;
   }
 
+  /** The screen as cells, shared by every client drawing this block. */
+  cells(): CellScreen | null {
+    if (!this.term) return null;
+    this.cellScreen ??= new CellScreen(this.term);
+    return this.cellScreen;
+  }
+
   /** History then screen, one row a line, as VT. */
   recent(): string | null {
     return this.term?.recent() ?? null;
@@ -146,6 +156,7 @@ export class TerminalMirror {
   dispose(): void {
     this.term?.free();
     this.term = null;
+    this.cellScreen = null;
     this.reader = null;
     this.carry = null;
   }

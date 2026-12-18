@@ -543,6 +543,8 @@ const serverOptions = {
           visitorId: crypto.randomUUID(),
           deviceId,
           subscriptions: new Map(),
+          cellSlots: new Map(),
+          nextCellSlot: 0,
           conversationWatchers: new Map(),
           lastPingAt: Date.now(),
         },

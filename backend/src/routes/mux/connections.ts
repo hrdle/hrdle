@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import type { ControlSession } from '../../services/control-session';
 import type { ConversationWatcher } from '../../services/conversation-watcher';
+import type { CellView } from './cell-push';
 
 /** Per-session subscription state for a mux client */
 export interface MuxSubscription {
@@ -22,6 +23,10 @@ export interface MuxSubscription {
   // Pane IDs the subscription has ever touched (request-viewport, push).
   // Used by resize to re-push known panes after the layout reflows.
   knownPanes: Set<string>;
+  /** The client draws this session from cell frames rather than viewports. */
+  cells: boolean;
+  /** Per block, what this client was sent of it as cells. */
+  cellViews: Map<string, CellView>;
 }
 
 export interface MuxData {
@@ -31,6 +36,9 @@ export interface MuxData {
    *  Used to count unique devices, falling back to visitorId if absent. */
   deviceId?: string;
   subscriptions: Map<string, MuxSubscription>;
+  /** Cell views by the slot their frames are sent under, for acks. */
+  cellSlots: Map<number, CellView>;
+  nextCellSlot: number;
   conversationWatchers: Map<string, ConversationWatcher>;
   lastPingAt: number;
   // ── Glasses focus follow ──
