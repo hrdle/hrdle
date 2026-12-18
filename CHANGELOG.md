@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.28] - 2026-12-18
+
+### Changed
+- The split buttons are gone from the top of the screen on a tablet or a PC.
+  To put two panes side by side, make a window with + at the top and drag its
+  pane beside the other. Ctrl+Shift+E and Ctrl+Shift+D still split from a
+  keyboard. The tour now ends by showing how to move and arrange panes.
+
 ## [0.4.27] - 2026-12-18
 
 ### Added
