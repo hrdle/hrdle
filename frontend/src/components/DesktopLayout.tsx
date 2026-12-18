@@ -573,11 +573,15 @@ export function DesktopLayout({
 			// "Last-write-wins": if the session's total size (from the layout root) differs
 			// significantly from what we last sent, another client changed it.
 			// Clear lastSentSizeRef so the next user interaction re-sends our size.
+			// A size larger than ours by any amount is also someone else's: its
+			// last column or row would be cut off here.
 			const last = lastSentSizeRef.current;
 			if (
 				last &&
 				(Math.abs(last.cols - layout.width) > 3 ||
-					Math.abs(last.rows - layout.height) > 3)
+					Math.abs(last.rows - layout.height) > 3 ||
+					layout.width > last.cols ||
+					layout.height > last.rows)
 			) {
 				lastSentSizeRef.current = null;
 			}
@@ -765,14 +769,18 @@ export function DesktopLayout({
 			const totalSize = computeTotalSizeFromTree(root, terminalRefs, true);
 			if (totalSize && totalSize.cols > 0 && totalSize.rows > 0) {
 				const last = lastSentSizeRef.current;
-				// Tolerate ±3 difference to prevent resize oscillation.
-				// proposeDimensions() and the server layout can disagree by 2-3 col/row
-				// due to integer rounding of pane border allocation (the wire layout's
-				// tmux-convention cell rects) and CSS layout differences.
+				// Tolerate up to 3 spare cols/rows to prevent resize oscillation:
+				// proposeDimensions() and the server layout can disagree by 2-3
+				// due to integer rounding of pane border allocation (the wire
+				// layout's tmux-convention cell rects) and CSS layout differences.
+				// Never tolerate fewer than were sent: the screen would then be cut
+				// off at the pane's edge.
 				if (
 					last &&
-					Math.abs(last.cols - totalSize.cols) <= 3 &&
-					Math.abs(last.rows - totalSize.rows) <= 3
+					totalSize.cols >= last.cols &&
+					totalSize.rows >= last.rows &&
+					totalSize.cols - last.cols <= 3 &&
+					totalSize.rows - last.rows <= 3
 				) {
 					return; // Within tolerance, skip
 				}

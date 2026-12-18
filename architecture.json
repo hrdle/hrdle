@@ -376,6 +376,15 @@
         "deps": []
       },
       {
+        "name": "CellPush",
+        "file": "backend/src/routes/mux/cell-push.ts",
+        "summary": "For a page that asked for cells, a block's screen as binary frames of the cells that changed (shared/cellwire.ts), read from the TerminalMirror's render state, or parsed back from a captured viewport for a scrolled offset. One frame per 16ms at most and two unacknowledged per block, so a slow or hidden page gets the latest screen rather than every one; these frames alone are compressed",
+        "deps": [
+          "TerminalMirror",
+          "ControlSession"
+        ]
+      },
+      {
         "name": "ControlSession",
         "file": "backend/src/services/control-session.ts",
         "summary": "One instance per session for the terminal WebSocket. Owns the split tree, tracks focus, opens a pane's stream lazily (WS subscribe or first input; read-only REST never does), tracks the cursor and alt-screen state from the output, and gives a client a 30s grace period. Renders a single tab and follows tab switches; selectTab / createTab / closeTab drive the tab set. captureViewport composes the viewport from the block's format read",
@@ -1038,6 +1047,15 @@
         ]
       },
       {
+        "name": "CellTerm",
+        "file": "frontend/src/cellwire/cell-term.ts",
+        "summary": "The terminal drawn from cell frames, chosen per device in the settings; xterm.js otherwise. Shaped like xterm.js where the page reaches into it, drawn with WebGPU after a self-test or Canvas 2D, with xterm.js's cell size, key encoding, box drawing and light-theme contrast redone to its numbers",
+        "hooks": [],
+        "parents": [
+          "Terminal"
+        ]
+      },
+      {
         "name": "SelectionOverlay",
         "file": "frontend/src/components/SelectionOverlay.tsx",
         "summary": "The touch selection overlay: draggable start and end handles with copy and cancel",
@@ -1650,7 +1668,8 @@
         "create-window",
         "close-window",
         "ping",
-        "client-info"
+        "client-info",
+        "cells-ack"
       ]
     },
     "server_messages": {
@@ -1671,6 +1690,7 @@
       "per_session": [
         "layout",
         "viewport",
+        "cells-slot",
         "ready",
         "pong",
         "session-exited",
@@ -1678,7 +1698,7 @@
         "hook-event"
       ]
     },
-    "binary_format": "Unused (every frame is JSON text; pane output rides along in viewport.lines as ANSI-encoded strings)",
+    "binary_format": "Cell frames (shared/cellwire.ts) for a subscriber that asked for cells: a u16 slot, then a frame of styles, a scroll count and runs of changed cells. Every other frame is JSON text",
     "intervals": {
       "sessions-updated push": "5s",
       "keepalive ping (client)": "10s",

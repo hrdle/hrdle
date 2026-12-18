@@ -1,3 +1,4 @@
+import type { CellScreen } from '../terminal-mirror/cells';
 import type { AgentStatus } from './types';
 
 /**
@@ -122,6 +123,9 @@ export interface ControlTransport {
    *  move the cursor relatively and rarely say it is shown, so neither can be
    *  read off it. */
   readScreen(ref: string): Promise<TransportScreen | null>;
+  /** The screen as cells, from the copy kept of a streamed block; null when
+   *  none is kept for it (no stream open, or the copy is off for it). */
+  cellScreen?(ref: string): CellScreen | null;
   sendKeys(ref: string, keys: string[]): Promise<void>;
   /** Pane and tab lifecycle events; `onClose` when the stream ends. */
   subscribeStructure(onEvent: (workspaceId: string | null) => void, onClose: () => void): () => void;

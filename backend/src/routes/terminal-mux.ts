@@ -25,6 +25,7 @@ import {
   stopSessionsPush,
 } from './mux/sessions-push';
 import { seenOnGlasses, setViewing } from './mux/viewing';
+import { dropCells, handleCellsAck, resetCells } from './mux/cell-push';
 import { emitInitialViewports, pushViewport, schedulePush } from './mux/viewport-push';
 
 
@@ -59,11 +60,16 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
   const msg = parsed.data as MuxClientMessage;
 
   if (msg.type === 'subscribe') {
-    await handleSubscribe(ws, msg.sessionId);
+    await handleSubscribe(ws, msg.sessionId, msg.cells === true);
     const claimed = ws.data.focusAt;
     applySubscribeFocus(ws.data, msg, Date.now());
     logFocusClaim(ws, claimed, 'opened a session');
     maybePushFocus();
+    return;
+  }
+
+  if (msg.type === 'cells-ack') {
+    handleCellsAck(ws, msg.acks);
     return;
   }
 
@@ -256,7 +262,7 @@ function isCurrentSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, gen
   return subscribeGenerations.get(ws)?.get(sessionId) === generation;
 }
 
-async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) {
+async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, cells: boolean) {
   console.log(`[mux] subscribe: ${sessionId} (current subs: ${ws.data.subscriptions.size})`);
   // Already subscribed — reset state so the next resize re-emits initial viewports.
   let existing = ws.data.subscriptions.get(sessionId);
@@ -273,7 +279,10 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
     for (const t of existing.pushTimers.values()) clearTimeout(t);
     existing.pushTimers.clear();
     existing.lastPushAt.clear();
-    ws.send(JSON.stringify({ type: 'subscribed', sessionId }));
+    if (existing.cells !== cells) dropCells(ws, existing);
+    else resetCells(existing);
+    existing.cells = cells;
+    ws.send(JSON.stringify({ type: 'subscribed', sessionId, ...(cells ? { cells: true } : {}) }));
     void emitInitialViewports(ws, sessionId, existing).catch((err) => {
       console.warn(`[mux] re-subscribe viewport emit failed for ${sessionId}:`, err);
     });
@@ -314,6 +323,8 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
       pushTimers: new Map(),
       lastPushAt: new Map(),
       knownPanes: new Set(),
+      cells,
+      cellViews: new Map(),
     };
 
     // %output → schedule a push for any pane this subscription is viewing
@@ -377,7 +388,7 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string) 
       console.error(`[mux] Failed to send initial layout for ${sessionId}:`, err);
     }
 
-    ws.send(JSON.stringify({ type: 'subscribed', sessionId }));
+    ws.send(JSON.stringify({ type: 'subscribed', sessionId, ...(cells ? { cells: true } : {}) }));
 
     // Eagerly emit an initial viewport for every pane so the client has
     // content to render even before its first `resize` arrives. Mobile
@@ -429,6 +440,7 @@ function cleanupSubscription(ws: ServerWebSocket<MuxData>, _sessionId: string, s
   for (const t of sub.pushTimers.values()) clearTimeout(t);
   sub.pushTimers.clear();
   sub.lastPushAt.clear();
+  dropCells(ws, sub);
   sub.controlSession.removeClientDeviceType(ws.data.visitorId);
   sub.controlSession.removeClientDemands(ws.data.visitorId);
   sub.controlSession.removeClientSize(ws.data.visitorId);

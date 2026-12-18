@@ -1,5 +1,6 @@
 import type { ServerWebSocket } from 'bun';
 import { captureViewport, type ControlSession } from '../../services/control-session';
+import { pushCells, scheduleCells } from './cell-push';
 import type { MuxData, MuxSubscription } from './connections';
 
 // Output → push debounce. Wait this long after the last %output for a pane
@@ -21,6 +22,7 @@ export function schedulePush(
   sub: MuxSubscription,
   blockId: string,
 ) {
+  if (sub.cells) return scheduleCells(ws, sessionId, sub, blockId);
   if (sub.pushTimers.has(blockId)) return;
   const lastAt = sub.lastPushAt.get(blockId) ?? 0;
   const sinceLast = Date.now() - lastAt;
@@ -39,6 +41,7 @@ export async function pushViewport(
   blockId: string,
   offset: number,
 ) {
+  if (sub.cells) return pushCells(ws, sessionId, sub, blockId, offset);
   if (sub.controlSession.isDestroyed) return;
   let viewport: Awaited<ReturnType<typeof captureViewport>> = null;
   try {

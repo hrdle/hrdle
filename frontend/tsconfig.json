@@ -8,7 +8,7 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "lib": ["DOM", "DOM.Iterable", "ESNext"],
-    "types": ["bun"],
+    "types": ["bun", "@webgpu/types"],
     "paths": {
       "shared": ["../shared/types.ts"]
     }

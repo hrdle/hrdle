@@ -665,7 +665,10 @@
     "chatFontSize": "Chat text",
     "chatFontSmaller": "Smaller chat text",
     "chatFontLarger": "Larger chat text",
-    "chatFontReset": "Reset chat text size"
+    "chatFontReset": "Reset chat text size",
+    "terminalRenderer": "Terminal drawing",
+    "terminalRendererXterm": "Standard",
+    "terminalRendererCells": "Fast (trial)"
   },
   "theme": {
     "red": "Red",

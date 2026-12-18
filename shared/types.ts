@@ -1915,8 +1915,20 @@ export type MuxClientMessage =
    * wearer off the session they were talking to. Measured on 2026-08-08: 44
    * switches to one session in a day, all from a device nobody had touched.
    */
-  | { type: 'subscribe'; sessionId: string; resumed?: boolean }
+  | {
+      type: 'subscribe';
+      sessionId: string;
+      resumed?: boolean;
+      /** Draw this session's blocks from cell frames (shared/cellwire.ts)
+       *  instead of viewport JSON. A server that predates them answers
+       *  `subscribed` without `cells`, and sends viewports as before. */
+      cells?: boolean;
+    }
   | { type: 'unsubscribe'; sessionId: string }
+  /** Cell frames drawn, as [slot, seq] pairs. The server keeps at most a
+   *  couple of frames unacknowledged per block, so a page that draws slowly,
+   *  or not at all while hidden, is sent fewer and newer screens. */
+  | { type: 'cells-ack'; acks: Array<[number, number]> }
   // `agentSessionId` names the pane's own agent session. Without it the server
   // can only resolve a workspace, and a workspace with two agent panes has two
   // conversations — it answered with whichever pane it happened to summarise
@@ -2027,8 +2039,19 @@ const controlClientMessageOptions = [
 ] as const;
 
 export const MuxClientMessageSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('subscribe'), sessionId: z.string().min(1), resumed: z.boolean().optional() }),
+  z.object({
+    type: z.literal('subscribe'),
+    sessionId: z.string().min(1),
+    resumed: z.boolean().optional(),
+    cells: z.boolean().optional(),
+  }),
   z.object({ type: z.literal('unsubscribe'), sessionId: z.string().min(1) }),
+  z.object({
+    type: z.literal('cells-ack'),
+    acks: z
+      .array(z.tuple([z.number().int().min(0).max(0xffff), z.number().int().min(0)]))
+      .max(256),
+  }),
   z.object({
     type: z.literal('subscribe-conversation'),
     sessionId: z.string().min(1),
@@ -2102,7 +2125,9 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
 
 // Server → Client messages for /ws/mux
 export type MuxServerMessage =
-  | { type: 'subscribed'; sessionId: string }
+  | { type: 'subscribed'; sessionId: string; cells?: boolean }
+  /** Names the block a binary cell frame's slot stands for, before its first frame. */
+  | { type: 'cells-slot'; sessionId: string; blockId: string; slot: number }
   | { type: 'unsubscribed'; sessionId: string }
   // `focus` rides along so the glasses can follow the phone/tablet in hand
   //; absent when every client is hidden. Ordinary clients ignore it.

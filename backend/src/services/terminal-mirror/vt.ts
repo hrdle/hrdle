@@ -23,7 +23,54 @@ interface Manifest {
   types: Record<string, { size?: number; fields?: Record<string, Field>; values?: Record<string, number> }>;
 }
 
+interface BitField {
+  lsb: number;
+  width: number;
+}
+
+/** A field of a packed struct, by its path through nested packed structs and union arms. */
+function bitField(m: Manifest, type: string, path: string[]): BitField {
+  // biome-ignore lint/suspicious/noExplicitAny: walking the manifest
+  let node: any = m.types[type];
+  let lsb = 0;
+  for (const name of path) {
+    const f = node?.bits?.[name] ?? node?.arms?.[name];
+    if (!f) throw new Error(`libghostty manifest: ${type}.${path.join('.')} not found`);
+    lsb += f.lsb ?? 0;
+    node = f;
+  }
+  return { lsb, width: node.width };
+}
+
+/** Where `readCells` puts a screen's cells. Colors are cellwire color codes. */
+export interface CellTarget {
+  cols: number;
+  rows: number;
+  cp: Uint32Array;
+  fg: Uint32Array;
+  bg: Uint32Array;
+  attrs: Uint8Array;
+  /** WIDTH_* of shared/cellwire. */
+  wd: Uint8Array;
+  /** Grapheme clusters by cell index, for cells of more than one codepoint. */
+  clusters: Map<number, string>;
+  resize(cols: number, rows: number): void;
+  /** Row y was read again. */
+  touched(y: number): void;
+}
+
 const SUCCESS = 0;
+const NO_VALUE = -4;
+
+const ATTR_BOLD = 1;
+const ATTR_ITALIC = 2;
+const ATTR_UNDERLINE = 4;
+const ATTR_STRIKE = 8;
+const ATTR_INVERSE = 16;
+const ATTR_INVISIBLE = 32;
+const ATTR_BLINK = 64;
+const ATTR_FAINT = 128;
+const COLOR_RGB = 0x1000000;
 
 /** A compiled libghostty-vt; every terminal gets an instance of its own, freed whole by dropping it. */
 export class VtModule {
@@ -102,6 +149,11 @@ export class VtTerminal {
   private scratch = 0;
   private inPtr = 0;
   private inCap = 0;
+  private rs = 0;
+  private iter = 0;
+  private rowCells = 0;
+  private cellLayout: CellLayout | null = null;
+  private rowStyles = new Map<number, { fg: number; bg: number; attrs: number }>();
 
   constructor(
     private readonly ex: Exports,
@@ -112,8 +164,13 @@ export class VtTerminal {
     return (this.ex.memory as WebAssembly.Memory).buffer as ArrayBuffer;
   }
 
+  private dvCache: DataView | null = null;
+
+  /** A view of the module's memory, made again only when the memory has grown (which detaches the old one). */
   private dv(): DataView {
-    return new DataView(this.mem);
+    const mem = this.mem;
+    if (this.dvCache?.buffer !== mem) this.dvCache = new DataView(mem);
+    return this.dvCache;
   }
 
   private val(type: string, name: string): number {
@@ -235,18 +292,13 @@ export class VtTerminal {
   }
 
   screen(): VtScreen {
-    const rows = this.rows;
     return {
       text: this.format('ACTIVE', 0, false),
-      cursor: {
-        x: this.get('CURSOR_X').getUint16(0, true),
-        y: this.get('CURSOR_Y').getUint16(0, true),
-        visible: this.get('CURSOR_VISIBLE').getUint8(0) !== 0,
-      },
-      altScreen: this.get('ACTIVE_SCREEN').getInt32(0, true) === this.val('GhosttyTerminalScreen', 'ALTERNATE'),
-      bracketedPaste: this.mode(2004),
+      cursor: this.cursor(),
+      altScreen: this.altScreen,
+      bracketedPaste: this.bracketedPaste,
       cols: this.cols,
-      rows,
+      rows: this.rows,
       historyRows: this.historyRows,
     };
   }
@@ -292,6 +344,230 @@ export class VtTerminal {
     }
   }
 
+  get altScreen(): boolean {
+    return this.get('ACTIVE_SCREEN').getInt32(0, true) === this.val('GhosttyTerminalScreen', 'ALTERNATE');
+  }
+
+  get bracketedPaste(): boolean {
+    return this.mode(2004);
+  }
+
+  cursor(): { x: number; y: number; visible: boolean } {
+    return {
+      x: this.get('CURSOR_X').getUint16(0, true),
+      y: this.get('CURSOR_Y').getUint16(0, true),
+      visible: this.get('CURSOR_VISIBLE').getUint8(0) !== 0,
+    };
+  }
+
+  private layout(): CellLayout {
+    if (this.cellLayout) return this.cellLayout;
+    const m = this.m;
+    const flags: Record<string, BitField> = {};
+    for (const f of ['bold', 'italic', 'faint', 'blink', 'inverse', 'invisible', 'strikethrough', 'underline']) {
+      flags[f] = bitField(m, 'GhosttyStyleFlags', [f]);
+    }
+    this.cellLayout = {
+      tag: bitField(m, 'GhosttyCell', ['content_tag']),
+      cp: bitField(m, 'GhosttyCell', ['content', 'CODEPOINT', 'codepoint']),
+      style: bitField(m, 'GhosttyCell', ['style_id']),
+      wide: bitField(m, 'GhosttyCell', ['wide']),
+      bgIndex: bitField(m, 'GhosttyCell', ['content', 'BG_COLOR_PALETTE', 'index']),
+      bgR: bitField(m, 'GhosttyCell', ['content', 'BG_COLOR_RGB', 'r']),
+      flags,
+      attrBits: (
+        [
+          ['bold', ATTR_BOLD],
+          ['italic', ATTR_ITALIC],
+          ['faint', ATTR_FAINT],
+          ['blink', ATTR_BLINK],
+          ['inverse', ATTR_INVERSE],
+          ['invisible', ATTR_INVISIBLE],
+          ['strikethrough', ATTR_STRIKE],
+          ['underline', ATTR_UNDERLINE],
+        ] as const
+      ).map(([name, attr]) => [flags[name].lsb, 2 ** flags[name].width - 1, attr]),
+      rowCellsRaw: this.val('GhosttyRenderStateRowData', 'CELLS_RAW'),
+      rowCellsData: this.val('GhosttyRenderStateRowData', 'CELLS'),
+      cellStyleData: this.val('GhosttyRenderStateRowCellsData', 'STYLE'),
+      cellGraphemesData: this.val('GhosttyRenderStateRowCellsData', 'GRAPHEMES_BUF'),
+      cpBufPtr: this.field('GhosttyCodepointBuffer', 'ptr').offset,
+      cpBufCap: this.field('GhosttyCodepointBuffer', 'cap').offset,
+      cpBufLen: this.field('GhosttyCodepointBuffer', 'len').offset,
+      tagGrapheme: this.val('GhosttyCellContentTag', 'CODEPOINT_GRAPHEME'),
+      tagBgPalette: this.val('GhosttyCellContentTag', 'BG_COLOR_PALETTE'),
+      tagBgRgb: this.val('GhosttyCellContentTag', 'BG_COLOR_RGB'),
+      wideWide: this.val('GhosttyCellWide', 'WIDE'),
+      wideTail: this.val('GhosttyCellWide', 'SPACER_TAIL'),
+      wideHead: this.val('GhosttyCellWide', 'SPACER_HEAD'),
+      colorPalette: this.val('GhosttyStyleColorTag', 'PALETTE'),
+      colorRgb: this.val('GhosttyStyleColorTag', 'RGB'),
+      styleFg: this.field('GhosttyStyle', 'fg_color').offset,
+      styleBg: this.field('GhosttyStyle', 'bg_color').offset,
+      styleFlags: this.field('GhosttyStyle', 'flags').offset,
+    };
+    this.rs = this.handle((o) => this.ex.ghostty_render_state_new(0, o), 'render_state_new');
+    this.iter = this.handle((o) => this.ex.ghostty_render_state_row_iterator_new(0, o), 'row_iterator_new');
+    this.rowCells = this.handle((o) => this.ex.ghostty_render_state_row_cells_new(0, o), 'row_cells_new');
+    return this.cellLayout;
+  }
+
+  /**
+   * Reads the screen's cells into `into`: the rows that changed since the last
+   * call, or every row the first time, after a resize and when libghostty
+   * says the whole screen is to be redrawn. Colors stay unresolved (default,
+   * palette index or RGB), so the page can resolve them with its own theme.
+   */
+  readCells(into: CellTarget): void {
+    const ex = this.ex;
+    const L = this.layout();
+    this.check(ex.ghostty_render_state_update(this.rs, this.term), 'render_state_update');
+    const cols = this.cols;
+    const rows = this.rows;
+    let full = false;
+    if (cols !== into.cols || rows !== into.rows) {
+      into.resize(cols, rows);
+      full = true;
+    }
+    const s = this.scratch;
+    this.check(ex.ghostty_render_state_get(this.rs, this.val('GhosttyRenderStateData', 'DIRTY'), s), 'render_state_get DIRTY');
+    const dirty = this.dv().getInt32(s, true);
+    if (dirty === this.val('GhosttyRenderStateDirty', 'FALSE') && !full) return;
+    if (dirty === this.val('GhosttyRenderStateDirty', 'FULL')) full = true;
+
+    // The iterator handle is filled in place by the get.
+    const it = s + 64;
+    this.dv().setUint32(it, this.iter, true);
+    this.check(ex.ghostty_render_state_get(this.rs, this.val('GhosttyRenderStateData', 'ROW_ITERATOR'), it), 'render_state_get ROW_ITERATOR');
+    const yOut = s + 72;
+    if (full) {
+      let y = 0;
+      while (y < rows && ex.ghostty_render_state_row_iterator_next(this.iter)) this.readRow(into, y++, L);
+    } else {
+      while (ex.ghostty_render_state_row_iterator_next_dirty(this.iter, yOut)) {
+        const y = this.dv().getUint16(yOut, true);
+        if (y < rows) this.readRow(into, y, L);
+      }
+    }
+    ex.ghostty_render_state_clean(this.rs);
+  }
+
+  private readRow(into: CellTarget, y: number, L: CellLayout): void {
+    const ex = this.ex;
+    const s = this.scratch;
+    const view = s + 80;
+    this.check(ex.ghostty_render_state_row_get(this.iter, L.rowCellsRaw, view), 'row CELLS_RAW');
+    const dv = this.dv();
+    const ptr = dv.getUint32(view, true);
+    const cols = into.cols;
+    const len = Math.min(dv.getUint32(view + 4, true), cols);
+    const base = y * cols;
+    // Style ids belong to the page a row is on, so they are cached per row only.
+    const styles = this.rowStyles;
+    styles.clear();
+    let cellsReady = false;
+    const selectCell = (x: number) => {
+      if (!cellsReady) {
+        const p = s + 96;
+        this.dv().setUint32(p, this.rowCells, true);
+        this.check(ex.ghostty_render_state_row_get(this.iter, L.rowCellsData, p), 'row CELLS');
+        cellsReady = true;
+      }
+      this.check(ex.ghostty_render_state_row_cells_select(this.rowCells, x), 'row_cells_select');
+    };
+    let raw = new Uint32Array(this.mem, ptr, len * 2);
+    // Fields that straddle the two halves are joined with arithmetic, since
+    // JS bit operators stop at 32 bits.
+    const bits = (x: number, f: BitField) => {
+      const lo = raw[x * 2];
+      const hi = raw[x * 2 + 1];
+      if (f.lsb >= 32) return (hi >>> (f.lsb - 32)) & (2 ** f.width - 1);
+      if (f.lsb + f.width <= 32) return f.width === 32 ? lo >>> f.lsb : (lo >>> f.lsb) & (2 ** f.width - 1);
+      return (Math.floor(lo / 2 ** f.lsb) + hi * 2 ** (32 - f.lsb)) % 2 ** f.width;
+    };
+    for (let x = 0; x < len; x++) {
+      const i = base + x;
+      // A call into the module that grew its memory detaches the view.
+      if (raw.length === 0 && len > 0) raw = new Uint32Array(this.mem, ptr, len * 2);
+      const tag = bits(x, L.tag);
+      const styleId = bits(x, L.style);
+      const wide = bits(x, L.wide);
+      let cp = 0;
+      let fg = 0;
+      let bg = 0;
+      let attrs = 0;
+      if (tag === L.tagBgPalette) bg = bits(x, L.bgIndex) + 1;
+      else if (tag === L.tagBgRgb) {
+        const r = bits(x, L.bgR);
+        const g = bits(x, { lsb: L.bgR.lsb + 8, width: 8 });
+        const b = bits(x, { lsb: L.bgR.lsb + 16, width: 8 });
+        bg = COLOR_RGB + ((r << 16) | (g << 8) | b);
+      } else cp = bits(x, L.cp);
+      if (styleId !== 0) {
+        let st = styles.get(styleId);
+        if (!st) {
+          selectCell(x);
+          st = this.cellStyle(L);
+          styles.set(styleId, st);
+        }
+        fg = st.fg;
+        if (tag !== L.tagBgPalette && tag !== L.tagBgRgb) bg = st.bg;
+        attrs = st.attrs;
+      }
+      into.cp[i] = cp;
+      into.fg[i] = fg;
+      into.bg[i] = bg;
+      into.attrs[i] = attrs;
+      into.wd[i] = wide === L.wideWide ? 2 : wide === L.wideTail ? 0 : 1;
+      if (wide === L.wideHead) into.cp[i] = 0;
+      if (tag === L.tagGrapheme) {
+        selectCell(x);
+        const cps = this.cellGraphemes(L);
+        if (cps.length > 1) into.clusters.set(i, String.fromCodePoint(...cps));
+        else into.clusters.delete(i);
+      } else into.clusters.delete(i);
+    }
+    for (let x = len; x < cols; x++) {
+      const i = base + x;
+      into.cp[i] = 0;
+      into.fg[i] = 0;
+      into.bg[i] = 0;
+      into.attrs[i] = 0;
+      into.wd[i] = 1;
+      into.clusters.delete(i);
+    }
+    into.touched(y);
+  }
+
+  private cellStyle(L: CellLayout): { fg: number; bg: number; attrs: number } {
+    const out = this.scratch + 128;
+    this.check(this.ex.ghostty_render_state_row_cells_get(this.rowCells, L.cellStyleData, out), 'cell STYLE');
+    const dv = this.dv();
+    const color = (at: number) => {
+      const tag = dv.getUint8(out + at);
+      if (tag === L.colorPalette) return dv.getUint8(out + at + 1) + 1;
+      if (tag === L.colorRgb) return COLOR_RGB + ((dv.getUint8(out + at + 1) << 16) | (dv.getUint8(out + at + 2) << 8) | dv.getUint8(out + at + 3));
+      return 0;
+    };
+    const flags = dv.getUint16(out + L.styleFlags, true);
+    let attrs = 0;
+    for (const [lsb, mask, attr] of L.attrBits) if ((flags >>> lsb) & mask) attrs |= attr;
+    return { fg: color(L.styleFg), bg: color(L.styleBg), attrs };
+  }
+
+  private cellGraphemes(L: CellLayout): number[] {
+    const buf = this.scratch + 256;
+    const cps = this.scratch + 512;
+    const dv = this.dv();
+    dv.setUint32(buf + L.cpBufPtr, cps, true);
+    dv.setUint32(buf + L.cpBufCap, 32, true);
+    const r = this.ex.ghostty_render_state_row_cells_get(this.rowCells, L.cellGraphemesData, buf);
+    if (r === NO_VALUE) return [];
+    this.check(r, 'cell GRAPHEMES_BUF');
+    const len = Math.min(32, this.dv().getUint32(buf + L.cpBufLen, true));
+    return Array.from(new Uint32Array(this.mem, cps, len));
+  }
+
   /** The terminal as a libghostty snapshot, the shape a Rex data connection opens with. */
   snapshot(): Uint8Array {
     const ex = this.ex;
@@ -314,9 +590,45 @@ export class VtTerminal {
   }
 
   free(): void {
+    if (this.rowCells) this.ex.ghostty_render_state_row_cells_free(this.rowCells);
+    if (this.iter) this.ex.ghostty_render_state_row_iterator_free(this.iter);
+    if (this.rs) this.ex.ghostty_render_state_free(this.rs);
+    this.rowCells = 0;
+    this.iter = 0;
+    this.rs = 0;
     if (this.fmt) this.ex.ghostty_formatter_free(this.fmt);
     if (this.term) this.ex.ghostty_terminal_free(this.term);
     this.fmt = 0;
     this.term = 0;
   }
+}
+
+interface CellLayout {
+  tag: BitField;
+  cp: BitField;
+  style: BitField;
+  wide: BitField;
+  bgIndex: BitField;
+  bgR: BitField;
+  flags: Record<string, BitField>;
+  /** [lsb, mask, ATTR_*] for each style flag that maps to an attribute. */
+  attrBits: Array<[number, number, number]>;
+  rowCellsRaw: number;
+  rowCellsData: number;
+  cellStyleData: number;
+  cellGraphemesData: number;
+  cpBufPtr: number;
+  cpBufCap: number;
+  cpBufLen: number;
+  tagGrapheme: number;
+  tagBgPalette: number;
+  tagBgRgb: number;
+  wideWide: number;
+  wideTail: number;
+  wideHead: number;
+  colorPalette: number;
+  colorRgb: number;
+  styleFg: number;
+  styleBg: number;
+  styleFlags: number;
 }
