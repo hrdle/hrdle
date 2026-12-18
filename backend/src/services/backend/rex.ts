@@ -1,5 +1,6 @@
 import { AGENT_PROVIDERS, agentResumeCommand, type AgentProvider, type BlockArea, type WindowInfo } from '../../../../shared/types';
 import { markdownPreview, oneLine } from '../../../../shared/markdown-text';
+import { formatTail } from '../rex/format-tail';
 import { RexCallError, rexClient, type RexClient } from '../rex/rex-client';
 import {
   agentOfApp,
@@ -258,7 +259,7 @@ export class RexBackend implements TerminalBackend {
     if (!p) return null;
     try {
       const [res, size] = await Promise.all([
-        this.rex.blockCall<{ content?: string }>(p.sessionId, p.blockId, 'format', {
+        formatTail(this.rex, p.sessionId, p.blockId, {
           format: options.ansi ? 'vt' : 'text',
           trim: !options.ansi,
           unwrap: source === 'recent_unwrapped',
@@ -268,7 +269,7 @@ export class RexBackend implements TerminalBackend {
       // The content is the whole scrollback then the screen; the screen is its last rows.
       // vt keeps every row and ends without a break, so a trailing break is an
       // empty last row; text drops trailing empty rows and may end with one.
-      const normalized = (res.content ?? '').replace(/\r\n/g, '\n');
+      const normalized = res.replace(/\r\n/g, '\n');
       const lines = (options.ansi ? normalized : normalized.replace(/\n$/, '')).split('\n');
       const keep = source === 'visible' ? (size?.rows ?? lines.length) : (options.lines ?? lines.length);
       let text = lines.slice(-keep).join('\n');

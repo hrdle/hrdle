@@ -475,7 +475,7 @@ describe('RexBackend.read', () => {
     const rex = fakeRex([], { 'block:a': { content: 'x' } });
     const backend = new RexBackend(rex.client);
     await backend.read('s1|block:a', 'recent_unwrapped', { ansi: true });
-    expect(rex.calls.find((c) => c.payload.method === 'format')?.payload.args).toEqual({ format: 'vt', trim: false, unwrap: true });
+    expect(rex.calls.find((c) => c.payload.method === 'format')?.payload.args).toEqual({ format: 'vt', trim: false, unwrap: true, max_bytes: 983040 });
   });
 
   test('a bad ref reads nothing', async () => {

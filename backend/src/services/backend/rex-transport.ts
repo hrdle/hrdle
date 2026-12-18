@@ -10,6 +10,7 @@ import type {
   TransportPane,
   TransportWorkspace,
 } from './transport-types';
+import { formatTail } from '../rex/format-tail';
 import { rexClient, rexWebSocket } from '../rex/rex-client';
 import { paneRefOf, splitPaneRef } from '../rex/rex-ids';
 import { currentStatus, rexBackend, type ProcessInfo, type SessionView, type ViewLayout, windowBlocks } from './rex';
@@ -239,10 +240,12 @@ export const rexTransport: ControlTransport = {
       rexClient.blockCall<{ rows?: number }>(p.sessionId, p.blockId, 'size').catch(() => null),
       // text drops the empty rows at the foot of the screen, which would count
       // the history short by that many and leave its top out of reach.
-      rexClient.blockCall<{ content?: string }>(p.sessionId, p.blockId, 'format', { format: 'vt' }).catch(() => null),
+      formatTail(rexClient, p.sessionId, p.blockId, { format: 'vt' }).catch(() => null),
     ]);
     const rows = size?.rows ?? 0;
-    const total = (content?.content ?? '').split('\n').length;
+    // Past a megabyte of scrollback this counts the rows read, not all of
+    // them: still far more than a screen, which is all the reader compares.
+    const total = (content ?? '').split('\n').length;
     return { ...pane, scroll: { viewport_rows: rows, max_offset_from_bottom: Math.max(0, total - rows) } as TransportPane['scroll'] };
   },
   async exportLayout(ref: string): Promise<ExportedLayout | null> {
@@ -278,14 +281,14 @@ export const rexTransport: ControlTransport = {
     const p = splitPaneRef(ref);
     if (!p) return null;
     const [res, size, modes] = await Promise.all([
-      rexClient.blockCall<{ content?: string }>(p.sessionId, p.blockId, 'format', { format: 'vt', extra_cursor: true }).catch(() => null),
+      formatTail(rexClient, p.sessionId, p.blockId, { format: 'vt', extra_cursor: true }).catch(() => null),
       rexClient.blockCall<{ rows?: number }>(p.sessionId, p.blockId, 'size').catch(() => null),
       rexClient
         .blockCall<{ screen?: string; modes?: Array<{ number: number; set: boolean; ansi?: boolean }> | null }>(p.sessionId, p.blockId, 'modes')
         .catch(() => null),
     ]);
-    if (!res) return null;
-    return parseScreen(res.content ?? '', size?.rows ?? 0, modes);
+    if (res === null) return null;
+    return parseScreen(res, size?.rows ?? 0, modes);
   },
   sendKeys: (ref, keys) => rexBackend.sendKeys(ref, keys),
   subscribeStructure(onEvent: (workspaceId: string | null) => void, onClose: () => void): () => void {
