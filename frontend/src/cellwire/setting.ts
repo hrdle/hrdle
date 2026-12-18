@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { storageKey } from "../utils/app-storage";
+import { sharedGl } from "./gl";
 
 export type TerminalRenderer = "xterm" | "cells";
 
@@ -44,9 +45,9 @@ export function setTerminalRenderer(next: TerminalRenderer): void {
 	notify();
 }
 
-/** Whether a subscribe should ask for cells. */
+/** Whether a subscribe should ask for cells: chosen, and a page that can draw them. */
 export function wantsCells(): boolean {
-	return terminalRenderer() === "cells";
+	return terminalRenderer() === "cells" && sharedGl() !== null;
 }
 
 export function setServerCells(v: boolean | null): void {

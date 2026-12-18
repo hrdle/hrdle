@@ -3,7 +3,6 @@ import { ATLAS_SIZE, type AtlasSink, type CellMetrics, GlyphAtlas } from "./atla
 import { CellInstances, type ViewState, sameUniforms, viewUniforms } from "./instances";
 import { ColorResolver } from "./theme";
 
-// The same two passes as the WGSL in gpu.ts, in GLSL ES 3.00.
 const VERT = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
@@ -126,12 +125,25 @@ class WebGlAtlasSink implements AtlasSink {
 
 const UNIFORMS = ["uCell", "uView", "uCursor", "uMisc", "uSel", "uSelColor", "uFg", "uAtlas"] as const;
 
+let shared: CellwireGl | null | undefined;
+
+/**
+ * The page's context, made on first use and again after one is lost. Null
+ * where WebGL2 cannot draw text in hardware, and such a page shows xterm.js.
+ */
+export function sharedGl(): CellwireGl | null {
+	if (shared === undefined || shared?.lost) {
+		shared = CellwireGl.create();
+		console.log(`[cellwire] renderer: ${shared ? "webgl" : "none"}`);
+	}
+	return shared;
+}
+
 /**
  * Every terminal on the page drawn by one WebGL2 context, on a canvas that is
- * not on the page: a page may hold only 16 contexts, and a phone's WebGPU
- * present costs its GPU process more than WebGL's does. A view is drawn into
- * the corner of the shared canvas and copied to its own 2D canvas in the same
- * task.
+ * not on the page, because a page may hold only 16 contexts. A view is drawn
+ * into the corner of the shared canvas and copied to its own 2D canvas in the
+ * same task.
  */
 export class CellwireGl {
 	readonly canvas: HTMLCanvasElement;
@@ -338,6 +350,11 @@ export class GlView {
 
 	set invalid(v: boolean) {
 		this.cells.invalid = v;
+	}
+
+	/** Its context is gone; the owner mounts a view on the next one. */
+	get lost(): boolean {
+		return this.owner.lost;
 	}
 
 	destroy(): void {

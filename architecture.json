@@ -1049,7 +1049,7 @@
       {
         "name": "CellTerm",
         "file": "frontend/src/cellwire/cell-term.ts",
-        "summary": "The terminal drawn from cell frames, chosen per device in the settings; xterm.js otherwise. Shaped like xterm.js where the page reaches into it, drawn with WebGPU after a self-test, else one shared WebGL2 context, else Canvas 2D, with xterm.js's cell size, key encoding, box drawing and light-theme contrast redone to its numbers",
+        "summary": "The terminal drawn from cell frames, chosen per device in the settings; xterm.js otherwise. Shaped like xterm.js where the page reaches into it, drawn by one WebGL2 context for the page after a self-test (xterm.js where that fails), with xterm.js's cell size, key encoding, box drawing and light-theme contrast redone to its numbers",
         "hooks": [],
         "parents": [
           "Terminal"

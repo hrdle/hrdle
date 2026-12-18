@@ -159,7 +159,7 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
     const setup = `(() => {
       localStorage.setItem('${prefix}onboarding-completed', 'true');
       localStorage.setItem('${prefix}onboarding-sessionlist-completed', 'true');
-      localStorage.setItem('${prefix}terminal-renderer', '${mode.startsWith('cells') ? 'cells' : 'xterm'}');
+      localStorage.setItem('${prefix}terminal-renderer', '${mode}');
       localStorage.setItem('${prefix}terminal-font-size-${sessionId}', '${FONT[panes]}');
     })();`;
     const scripts: string[] = [];
@@ -168,13 +168,11 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
       scripts.push(r.identifier);
     }
     cdp.console.length = 0;
-    // cells-webgl, cells-webgpu: that engine only. cells: the page's own choice.
-    const engine = mode.startsWith('cells-') ? `&cellgl=${mode.slice('cells-'.length)}` : '';
-    await cdp.send('Page.navigate', { url: `${origin}/?workspace=${encodeURIComponent(sessionId)}${engine}` });
+    await cdp.send('Page.navigate', { url: `${origin}/?workspace=${encodeURIComponent(sessionId)}` });
     await Bun.sleep(6000);
     const said = cdp.console.find((l) => l.startsWith('[cellwire] renderer: '));
-    const renderer = mode.startsWith('cells') ? (said?.slice('[cellwire] renderer: '.length) ?? 'unknown') : 'xterm';
-    if (engine && renderer !== mode.slice('cells-'.length)) throw new Error(`asked for ${mode}, the page drew with ${renderer}`);
+    const renderer = mode === 'cells' ? (said?.slice('[cellwire] renderer: '.length) ?? 'unknown') : 'xterm';
+    if (mode === 'cells' && renderer !== 'webgl') throw new Error(`asked for cells, the page drew with ${renderer}`);
 
     const input = (b: string, data: string) =>
       api(`/api/sessions/${sessionId}/blocks/${b}/input`, { method: 'POST', body: JSON.stringify({ data }) });

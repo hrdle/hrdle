@@ -31,8 +31,7 @@ export interface ViewState {
 
 /**
  * One instance per cell, four words each: atlas slot with flags, foreground,
- * background, position. Shared by the WebGPU and the WebGL2 views, which
- * upload the same words and differ only in how they draw them.
+ * background, position.
  */
 export class CellInstances {
 	data = new Uint32Array(0);
@@ -150,9 +149,9 @@ export class CellInstances {
 }
 
 /**
- * The per-draw values both shaders read, in the WebGPU uniform block's layout:
- * cell, view, atlas, cursor (vec2 each), misc (slotsPerRow, cursor mode, cols,
- * unused), selection (start, end, unused, unused), selection color.
+ * The per-draw values the shaders read: cell, view, atlas, cursor (vec2 each),
+ * misc (slotsPerRow, cursor mode, cols, unused), selection (start, end, unused,
+ * unused), selection color.
  */
 export function viewUniforms(s: ViewState, metrics: CellMetrics, atlas: GlyphAtlas): Float32Array {
 	const grid = s.grid;

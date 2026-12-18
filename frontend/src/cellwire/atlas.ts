@@ -21,31 +21,11 @@ export const VARIANT_ITALIC = 2;
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
 export const ATLAS_SIZE = 2048;
 
-/** Where the atlas's pixels go: a WebGPU or a WebGL texture of ATLAS_SIZE square. */
+/** Where the atlas's pixels go: a texture of ATLAS_SIZE square. */
 export interface AtlasSink {
 	/** Premultiplied RGBA, `w * h * 4` bytes, at (x, y). */
 	write(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): void;
 	destroy(): void;
-}
-
-export class WebGpuAtlasSink implements AtlasSink {
-	readonly texture: GPUTexture;
-
-	constructor(private readonly device: GPUDevice) {
-		this.texture = device.createTexture({
-			size: [ATLAS_SIZE, ATLAS_SIZE],
-			format: "rgba8unorm",
-			usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-		});
-	}
-
-	write(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): void {
-		this.device.queue.writeTexture({ texture: this.texture, origin: { x, y } }, px, { bytesPerRow: w * 4 }, { width: w, height: h });
-	}
-
-	destroy(): void {
-		this.texture.destroy();
-	}
 }
 
 export function fontString(m: CellMetrics, variant: number): string {

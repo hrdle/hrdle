@@ -1,8 +1,6 @@
 import type { CellGrid } from "../../../shared/cell-grid";
 import type { CellMetrics } from "./atlas";
-import { Canvas2DView } from "./canvas2d";
-import { CellwireGl, GlView } from "./gl";
-import { CellwireGpu, GpuView } from "./gpu";
+import { GlView, sharedGl } from "./gl";
 import type { CursorMode, Selection, ViewState } from "./instances";
 import { encodeKey } from "./keys";
 import { gridFor, watchGrid } from "./registry";
@@ -19,51 +17,6 @@ export interface CellTermOptions {
 }
 
 let measureCtx: OffscreenCanvasRenderingContext2D | null = null;
-type Engine = { kind: "webgpu"; gpu: CellwireGpu } | { kind: "webgl"; gl: CellwireGl } | { kind: "canvas2d" };
-type EngineKind = Engine["kind"];
-
-let engineProbe: Promise<Engine> | null = null;
-let engine: Engine | undefined;
-
-/** Which engines to try, in order. `?cellgl=` names one for measuring. */
-function engineOrder(): EngineKind[] {
-	const forced = new URLSearchParams(window.location.search).get("cellgl");
-	if (forced === "webgpu" || forced === "webgl" || forced === "canvas2d") return [forced];
-	return ["webgpu", "webgl"];
-}
-
-/** One probe for the page: a device per terminal would run the self-test once per pane. */
-function probeEngine(): Promise<Engine> {
-	engineProbe ??= (async (): Promise<Engine> => {
-		for (const kind of engineOrder()) {
-			if (kind === "webgpu") {
-				const gpu = await CellwireGpu.create();
-				if (gpu) return { kind, gpu };
-			} else if (kind === "webgl") {
-				const gl = CellwireGl.create();
-				if (gl) return { kind, gl };
-			}
-		}
-		return { kind: "canvas2d" };
-	})().then((e) => {
-		engine = e;
-		console.log(`[cellwire] renderer: ${e.kind}`);
-		return e;
-	});
-	return engineProbe;
-}
-
-function live(e: Engine | undefined): Engine {
-	if (e?.kind === "webgpu" && !e.gpu.lost) return e;
-	if (e?.kind === "webgl" && !e.gl.lost) return e;
-	return { kind: "canvas2d" };
-}
-
-/** Which renderer cell terminals draw with on this page, once known. */
-export function cellRendererKind(): EngineKind | null {
-	return engine === undefined ? null : live(engine).kind;
-}
-
 const ANSI_KEYS = [
 	"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
 	"brightBlack", "brightRed", "brightGreen", "brightYellow", "brightBlue", "brightMagenta", "brightCyan", "brightWhite",
@@ -102,7 +55,7 @@ export class CellTerm {
 	private blockId: string | null = null;
 	private screen: HTMLDivElement | null = null;
 	private canvas: HTMLCanvasElement | null = null;
-	private view: GpuView | GlView | Canvas2DView | null = null;
+	private view: GlView | null = null;
 	private metrics: CellMetrics | null = null;
 	private colors: ColorResolver;
 	private selectionColor: [number, number, number, number];
@@ -115,7 +68,6 @@ export class CellTerm {
 	private cleanups: Array<() => void> = [];
 	private disposed = false;
 	private composing = false;
-	private renderScheduled = false;
 	private readonly isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
 	constructor(options: CellTermOptions) {
@@ -194,15 +146,12 @@ export class CellTerm {
 		// glyphs drawn while their piece was missing need drawing again.
 		const pieceLoaded = () => {
 			this.remeasure();
-			const e = live(engine);
-			if (this.view instanceof GpuView && e.kind === "webgpu") e.gpu.redrawProvisional();
-			else if (this.view instanceof GlView && e.kind === "webgl") e.gl.redrawProvisional();
-			else this.invalidate();
+			sharedGl()?.redrawProvisional();
 		};
 		document.fonts?.addEventListener?.("loadingdone", pieceLoaded);
 		this.cleanups.push(() => document.fonts?.removeEventListener?.("loadingdone", pieceLoaded));
 		this.watchDpr();
-		void probeEngine().then(() => this.mountView());
+		this.mountView();
 	}
 
 	/** Draws the cells of this block from now on. */
@@ -279,20 +228,15 @@ export class CellTerm {
 	}
 
 	private mountView(): void {
-		if (this.disposed || !this.screen || !this.metrics || engine === undefined) return;
+		const gl = sharedGl();
+		if (this.disposed || !this.screen || !this.metrics || !gl) return;
 		this.view?.destroy();
 		this.canvas?.remove();
 		const canvas = document.createElement("canvas");
 		canvas.style.cssText = "position:absolute;left:0;top:0;display:block;";
 		this.screen.prepend(canvas);
 		this.canvas = canvas;
-		const e = live(engine);
-		this.view =
-			e.kind === "webgpu"
-				? new GpuView(e.gpu, canvas, this.metrics, this.state)
-				: e.kind === "webgl"
-					? new GlView(e.gl, canvas, this.metrics, this.state)
-					: new Canvas2DView(canvas, this.metrics, this.state);
+		this.view = new GlView(gl, canvas, this.metrics, this.state);
 		this.layoutScreen();
 		this.invalidate();
 	}
@@ -304,24 +248,12 @@ export class CellTerm {
 
 	private requestRender(): void {
 		if (!this.view || !this.blockId) return;
-		if (this.view instanceof GpuView || this.view instanceof GlView) {
-			const e = live(engine);
-			if (e.kind === "canvas2d") {
-				this.mountView();
-				return;
-			}
-			if (e.kind === "webgpu") e.gpu.requestRender();
-			else e.gl.requestRender();
-			this.afterFrame();
+		if (this.view.lost) {
+			this.mountView();
 			return;
 		}
-		if (this.renderScheduled) return;
-		this.renderScheduled = true;
-		requestAnimationFrame(() => {
-			this.renderScheduled = false;
-			(this.view as Canvas2DView | null)?.render();
-			this.afterFrame();
-		});
+		sharedGl()?.requestRender();
+		this.afterFrame();
 	}
 
 	/** The canvas's CSS size follows the grid it was drawn from. */
@@ -517,9 +449,7 @@ export class CellTerm {
 	}
 
 	clearTextureAtlas(): void {
-		const e = live(engine);
-		if (e.kind === "webgpu") e.gpu.clearAtlases();
-		else if (e.kind === "webgl") e.gl.clearAtlases();
+		sharedGl()?.clearAtlases();
 		this.invalidate();
 	}
 

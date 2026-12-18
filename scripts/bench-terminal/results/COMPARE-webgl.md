@@ -67,7 +67,7 @@ asks for would trade it back where battery matters more.
 
 ## Choice of engine
 
-The page tries WebGPU, then WebGL2, then Canvas 2D. WebGL2 replaces Canvas 2D
-as what a browser without WebGPU gets, which with many panes was worse than
-xterm.js (stage 2's `COMPARE-cells.md`).
+WebGL2 alone: WebGPU won nowhere here and works in fewer browsers, and Canvas
+2D, the fallback before, was worse than xterm.js with many panes (stage 2's
+`COMPARE-cells.md`). A page without WebGL2 in hardware shows xterm.js.
 
