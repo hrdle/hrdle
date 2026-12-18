@@ -29,6 +29,7 @@ import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { SelectionOverlay } from "./SelectionOverlay";
+import { fitInParent } from "../utils/terminal-fit";
 import {
 	DEFAULT_FONT_SIZE,
 	terminalColors,
@@ -415,6 +416,7 @@ export const TerminalComponent = memo(
 
 			const fitAddon = new FitAddon();
 			term.loadAddon(fitAddon);
+			fitAddon.proposeDimensions = () => fitInParent(term);
 
 			if (!cells) {
 				const unicode11Addon = new Unicode11Addon();
@@ -1507,7 +1509,7 @@ export const TerminalComponent = memo(
 				>
 					<div
 						ref={containerRef}
-						className={`absolute inset-0 p-1${hideTerminalArea ? " invisible pointer-events-none" : ""}`}
+						className={`absolute inset-0 px-1.5 py-1${hideTerminalArea ? " invisible pointer-events-none" : ""}`}
 						style={{
 							...(isTouchDevice
 								? { WebkitTouchCallout: "none", WebkitUserSelect: "none" }
