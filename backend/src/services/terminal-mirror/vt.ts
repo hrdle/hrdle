@@ -153,6 +153,7 @@ export class VtTerminal {
   private iter = 0;
   private rowCells = 0;
   private cellLayout: CellLayout | null = null;
+  private rowStyles = new Map<number, { fg: number; bg: number; attrs: number }>();
 
   constructor(
     private readonly ex: Exports,
@@ -163,8 +164,13 @@ export class VtTerminal {
     return (this.ex.memory as WebAssembly.Memory).buffer as ArrayBuffer;
   }
 
+  private dvCache: DataView | null = null;
+
+  /** A view of the module's memory, made again only when the memory has grown (which detaches the old one). */
   private dv(): DataView {
-    return new DataView(this.mem);
+    const mem = this.mem;
+    if (this.dvCache?.buffer !== mem) this.dvCache = new DataView(mem);
+    return this.dvCache;
   }
 
   private val(type: string, name: string): number {
@@ -369,6 +375,25 @@ export class VtTerminal {
       bgIndex: bitField(m, 'GhosttyCell', ['content', 'BG_COLOR_PALETTE', 'index']),
       bgR: bitField(m, 'GhosttyCell', ['content', 'BG_COLOR_RGB', 'r']),
       flags,
+      attrBits: (
+        [
+          ['bold', ATTR_BOLD],
+          ['italic', ATTR_ITALIC],
+          ['faint', ATTR_FAINT],
+          ['blink', ATTR_BLINK],
+          ['inverse', ATTR_INVERSE],
+          ['invisible', ATTR_INVISIBLE],
+          ['strikethrough', ATTR_STRIKE],
+          ['underline', ATTR_UNDERLINE],
+        ] as const
+      ).map(([name, attr]) => [flags[name].lsb, 2 ** flags[name].width - 1, attr]),
+      rowCellsRaw: this.val('GhosttyRenderStateRowData', 'CELLS_RAW'),
+      rowCellsData: this.val('GhosttyRenderStateRowData', 'CELLS'),
+      cellStyleData: this.val('GhosttyRenderStateRowCellsData', 'STYLE'),
+      cellGraphemesData: this.val('GhosttyRenderStateRowCellsData', 'GRAPHEMES_BUF'),
+      cpBufPtr: this.field('GhosttyCodepointBuffer', 'ptr').offset,
+      cpBufCap: this.field('GhosttyCodepointBuffer', 'cap').offset,
+      cpBufLen: this.field('GhosttyCodepointBuffer', 'len').offset,
       tagGrapheme: this.val('GhosttyCellContentTag', 'CODEPOINT_GRAPHEME'),
       tagBgPalette: this.val('GhosttyCellContentTag', 'BG_COLOR_PALETTE'),
       tagBgRgb: this.val('GhosttyCellContentTag', 'BG_COLOR_RGB'),
@@ -431,34 +456,39 @@ export class VtTerminal {
     const ex = this.ex;
     const s = this.scratch;
     const view = s + 80;
-    this.check(ex.ghostty_render_state_row_get(this.iter, this.val('GhosttyRenderStateRowData', 'CELLS_RAW'), view), 'row CELLS_RAW');
-    let dv = this.dv();
+    this.check(ex.ghostty_render_state_row_get(this.iter, L.rowCellsRaw, view), 'row CELLS_RAW');
+    const dv = this.dv();
     const ptr = dv.getUint32(view, true);
     const cols = into.cols;
     const len = Math.min(dv.getUint32(view + 4, true), cols);
     const base = y * cols;
-    const styles = new Map<number, { fg: number; bg: number; attrs: number }>();
+    // Style ids belong to the page a row is on, so they are cached per row only.
+    const styles = this.rowStyles;
+    styles.clear();
     let cellsReady = false;
     const selectCell = (x: number) => {
       if (!cellsReady) {
         const p = s + 96;
         this.dv().setUint32(p, this.rowCells, true);
-        this.check(ex.ghostty_render_state_row_get(this.iter, this.val('GhosttyRenderStateRowData', 'CELLS'), p), 'row CELLS');
+        this.check(ex.ghostty_render_state_row_get(this.iter, L.rowCellsData, p), 'row CELLS');
         cellsReady = true;
       }
       this.check(ex.ghostty_render_state_row_cells_select(this.rowCells, x), 'row_cells_select');
     };
-    const raw = new Uint32Array(this.mem, ptr, len * 2);
+    let raw = new Uint32Array(this.mem, ptr, len * 2);
     // Fields that straddle the two halves are joined with arithmetic, since
     // JS bit operators stop at 32 bits.
     const bits = (x: number, f: BitField) => {
       const lo = raw[x * 2];
       const hi = raw[x * 2 + 1];
-      if (f.lsb >= 32) return Math.floor(hi / 2 ** (f.lsb - 32)) % 2 ** f.width;
+      if (f.lsb >= 32) return (hi >>> (f.lsb - 32)) & (2 ** f.width - 1);
+      if (f.lsb + f.width <= 32) return f.width === 32 ? lo >>> f.lsb : (lo >>> f.lsb) & (2 ** f.width - 1);
       return (Math.floor(lo / 2 ** f.lsb) + hi * 2 ** (32 - f.lsb)) % 2 ** f.width;
     };
     for (let x = 0; x < len; x++) {
       const i = base + x;
+      // A call into the module that grew its memory detaches the view.
+      if (raw.length === 0 && len > 0) raw = new Uint32Array(this.mem, ptr, len * 2);
       const tag = bits(x, L.tag);
       const styleId = bits(x, L.style);
       const wide = bits(x, L.wide);
@@ -492,11 +522,10 @@ export class VtTerminal {
       if (wide === L.wideHead) into.cp[i] = 0;
       if (tag === L.tagGrapheme) {
         selectCell(x);
-        const cps = this.cellGraphemes();
+        const cps = this.cellGraphemes(L);
         if (cps.length > 1) into.clusters.set(i, String.fromCodePoint(...cps));
         else into.clusters.delete(i);
       } else into.clusters.delete(i);
-      dv = this.dv();
     }
     for (let x = len; x < cols; x++) {
       const i = base + x;
@@ -512,7 +541,7 @@ export class VtTerminal {
 
   private cellStyle(L: CellLayout): { fg: number; bg: number; attrs: number } {
     const out = this.scratch + 128;
-    this.check(this.ex.ghostty_render_state_row_cells_get(this.rowCells, this.val('GhosttyRenderStateRowCellsData', 'STYLE'), out), 'cell STYLE');
+    this.check(this.ex.ghostty_render_state_row_cells_get(this.rowCells, L.cellStyleData, out), 'cell STYLE');
     const dv = this.dv();
     const color = (at: number) => {
       const tag = dv.getUint8(out + at);
@@ -521,29 +550,21 @@ export class VtTerminal {
       return 0;
     };
     const flags = dv.getUint16(out + L.styleFlags, true);
-    const has = (n: string) => Math.floor(flags / 2 ** L.flags[n].lsb) % 2 ** L.flags[n].width !== 0;
-    const attrs =
-      (has('bold') ? ATTR_BOLD : 0) |
-      (has('italic') ? ATTR_ITALIC : 0) |
-      (has('faint') ? ATTR_FAINT : 0) |
-      (has('blink') ? ATTR_BLINK : 0) |
-      (has('inverse') ? ATTR_INVERSE : 0) |
-      (has('invisible') ? ATTR_INVISIBLE : 0) |
-      (has('strikethrough') ? ATTR_STRIKE : 0) |
-      (has('underline') ? ATTR_UNDERLINE : 0);
+    let attrs = 0;
+    for (const [lsb, mask, attr] of L.attrBits) if ((flags >>> lsb) & mask) attrs |= attr;
     return { fg: color(L.styleFg), bg: color(L.styleBg), attrs };
   }
 
-  private cellGraphemes(): number[] {
+  private cellGraphemes(L: CellLayout): number[] {
     const buf = this.scratch + 256;
     const cps = this.scratch + 512;
     const dv = this.dv();
-    dv.setUint32(buf + this.field('GhosttyCodepointBuffer', 'ptr').offset, cps, true);
-    dv.setUint32(buf + this.field('GhosttyCodepointBuffer', 'cap').offset, 32, true);
-    const r = this.ex.ghostty_render_state_row_cells_get(this.rowCells, this.val('GhosttyRenderStateRowCellsData', 'GRAPHEMES_BUF'), buf);
+    dv.setUint32(buf + L.cpBufPtr, cps, true);
+    dv.setUint32(buf + L.cpBufCap, 32, true);
+    const r = this.ex.ghostty_render_state_row_cells_get(this.rowCells, L.cellGraphemesData, buf);
     if (r === NO_VALUE) return [];
     this.check(r, 'cell GRAPHEMES_BUF');
-    const len = Math.min(32, this.dv().getUint32(buf + this.field('GhosttyCodepointBuffer', 'len').offset, true));
+    const len = Math.min(32, this.dv().getUint32(buf + L.cpBufLen, true));
     return Array.from(new Uint32Array(this.mem, cps, len));
   }
 
@@ -590,6 +611,15 @@ interface CellLayout {
   bgIndex: BitField;
   bgR: BitField;
   flags: Record<string, BitField>;
+  /** [lsb, mask, ATTR_*] for each style flag that maps to an attribute. */
+  attrBits: Array<[number, number, number]>;
+  rowCellsRaw: number;
+  rowCellsData: number;
+  cellStyleData: number;
+  cellGraphemesData: number;
+  cpBufPtr: number;
+  cpBufCap: number;
+  cpBufLen: number;
   tagGrapheme: number;
   tagBgPalette: number;
   tagBgRgb: number;

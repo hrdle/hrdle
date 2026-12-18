@@ -23,6 +23,16 @@ const acks = new Map<number, number>();
 const touched = new Map<string, string>();
 let scheduled = false;
 
+/**
+ * The text frame is for readers that do not need every drawn frame (the link
+ * chip, the scroll badge), and building it costs a string per row; so it goes
+ * out at most this often per block, except when the scroll position moved,
+ * which the scroll code waits on.
+ */
+const TEXT_INTERVAL_MS = 200;
+const textSent = new Map<string, { at: number; offset: number }>();
+let trailing: number | null = null;
+
 export interface CellSink {
 	sendAcks(acks: Array<[number, number]>): void;
 	/** A plain-text frame for what reads rows rather than draws them: links, the scroll badge, offsets. */
@@ -93,11 +103,30 @@ function flush(): void {
 		sink.sendAcks([...acks]);
 		acks.clear();
 	}
+	const now = performance.now();
+	let wait = Number.POSITIVE_INFINITY;
 	for (const [blockId, sessionId] of touched) {
 		const g = grids.get(blockId);
-		if (g) sink.viewport(sessionId, blockId, textViewport(blockId, g));
+		if (!g) {
+			touched.delete(blockId);
+			continue;
+		}
+		const last = textSent.get(blockId);
+		const due = last ? last.at + TEXT_INTERVAL_MS - now : 0;
+		if (last && last.offset === g.offset && due > 0) {
+			wait = Math.min(wait, due);
+			continue;
+		}
+		textSent.set(blockId, { at: now, offset: g.offset });
+		touched.delete(blockId);
+		sink.viewport(sessionId, blockId, textViewport(blockId, g));
 	}
-	touched.clear();
+	if (touched.size > 0 && trailing === null) {
+		trailing = window.setTimeout(() => {
+			trailing = null;
+			flush();
+		}, wait);
+	}
 }
 
 export function textViewport(blockId: string, g: CellGrid): PaneViewport {
@@ -121,4 +150,5 @@ export function resetCells(): void {
 	slots.clear();
 	acks.clear();
 	touched.clear();
+	textSent.clear();
 }

@@ -44,6 +44,13 @@ export class GlyphAtlas {
 	private next = 0;
 	private slots = new Map<string, number>();
 	private ascii = new Int32Array(128 * 4).fill(-1);
+	/**
+	 * Glyphs drawn while a face that covers them was still downloading, so in
+	 * a fallback. A web font split by unicode-range (M PLUS 1 Code is, into
+	 * dozens of pieces) loads a piece the first time one of its characters is
+	 * drawn; redrawing just these in place keeps the rest of the atlas.
+	 */
+	private provisional = new Map<number, { text: string; variant: number; cells: number }>();
 	private colored: Uint8Array;
 	private staging: OffscreenCanvas;
 	private ctx: OffscreenCanvasRenderingContext2D;
@@ -92,6 +99,11 @@ export class GlyphAtlas {
 		this.next += need;
 		this.draw(s, text, variant, need);
 		this.slots.set(key, s);
+		const font = fontString(this.metrics, variant);
+		if (typeof document !== "undefined" && document.fonts && !document.fonts.check(font, text)) {
+			this.provisional.set(s, { text, variant, cells: need });
+			void document.fonts.load(font, text).catch(() => {});
+		}
 		if (code >= 0 && code < 128 && !wide) this.ascii[code * 4 + variant] = s;
 		return s;
 	}
@@ -142,6 +154,18 @@ export class GlyphAtlas {
 		this.device.queue.writeTexture({ texture: this.texture, origin: { x, y } }, px, { bytesPerRow: w * 4 }, { width: w, height: cellH });
 	}
 
+	/** Draws again, in their slots, the glyphs whose fonts have arrived since. Returns whether any changed. */
+	redrawProvisional(): boolean {
+		let changed = false;
+		for (const [slot, g] of this.provisional) {
+			if (!document.fonts.check(fontString(this.metrics, g.variant), g.text)) continue;
+			this.provisional.delete(slot);
+			this.draw(slot, g.text, g.variant, g.cells);
+			changed = true;
+		}
+		return changed;
+	}
+
 	get full(): boolean {
 		return this.next >= this.capacity - 2;
 	}
@@ -149,6 +173,7 @@ export class GlyphAtlas {
 	/** Empties the atlas; every view must rebuild its cells afterwards. */
 	clear(): void {
 		this.slots.clear();
+		this.provisional.clear();
 		this.ascii.fill(-1);
 		this.next = 0;
 		this.generation++;

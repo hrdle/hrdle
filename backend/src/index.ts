@@ -30,6 +30,7 @@ import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
 import { muxOpen, muxMessage, muxClose } from './routes/terminal-mux';
 import type { MuxData } from './routes/mux/connections';
+import { CELL_DEFLATE } from './routes/mux/cell-push';
 import { parseArgs, runCli, VERSION } from './cli';
 import { conditionalAuthMiddleware, isAuthRequired, getJwtSecret, initJwtSecret } from './middleware/auth';
 import { fileAuthMiddleware } from './services/media-ticket';
@@ -572,6 +573,7 @@ const serverOptions = {
     },
     idleTimeout: 60,
     sendPings: true,
+    perMessageDeflate: CELL_DEFLATE ? { compress: 'dedicated' as const, decompress: false } : false,
   },
 };
 

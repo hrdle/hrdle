@@ -323,6 +323,13 @@ export class CellwireGpu {
 		this.requestRender();
 	}
 
+	/** A font has arrived: glyphs drawn in a fallback while it loaded are drawn again. */
+	redrawProvisional(): void {
+		let changed = false;
+		for (const a of this.atlases.values()) changed = a.redrawProvisional() || changed;
+		if (changed) this.requestRender();
+	}
+
 	add(view: GpuView): void {
 		this.views.add(view);
 	}

@@ -4,6 +4,15 @@ import { CellEncoder, type CellScreen } from '../../services/terminal-mirror/cel
 import { viewportCells } from '../../services/terminal-mirror/viewport-cells';
 import { loadVt } from '../../services/terminal-mirror/vt';
 import type { MuxData, MuxSubscription } from './connections';
+import { envVar } from '../../../../shared/identity';
+
+/**
+ * Cell frames go out deflated, over a compressor kept per connection: the
+ * next frame of a screen repeats the styles and text of the last, which a
+ * window carried between messages finds and one reset each time does not.
+ * `<BINARY>_WS_DEFLATE=0` turns it off, to measure the difference.
+ */
+export const CELL_DEFLATE = process.env[envVar('WS_DEFLATE')] !== '0';
 
 /**
  * Shortest time between two frames of one block. A frame is the cells that
@@ -49,7 +58,7 @@ function send(ws: ServerWebSocket<MuxData>, view: CellView, screen: CellScreen, 
   msg[1] = view.slot >> 8;
   msg.set(frame, 2);
   try {
-    ws.send(msg);
+    ws.send(msg, CELL_DEFLATE);
   } catch {
     return;
   }

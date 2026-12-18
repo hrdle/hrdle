@@ -154,18 +154,23 @@ export class CellTerm {
 		this.remeasure();
 		// A canvas never asks for a web font, so until something does, text is
 		// drawn and measured in a fallback; once it arrives, both are redone.
-		const fontsDone = () => {
-			this.remeasure();
-			this.clearTextureAtlas();
-		};
 		const family = this.options.fontFamily;
 		void Promise.all(
 			["", "bold ", "italic ", "italic bold "].map((v) => document.fonts?.load(`${v}${this.options.fontSize}px ${family}`, "W")),
 		).then(() => {
-			if (!this.disposed) fontsDone();
+			if (this.disposed) return;
+			this.remeasure();
+			this.clearTextureAtlas();
 		}, () => {});
-		document.fonts?.addEventListener?.("loadingdone", fontsDone);
-		this.cleanups.push(() => document.fonts?.removeEventListener?.("loadingdone", fontsDone));
+		// Later loads are pieces of a font split by unicode-range: only the
+		// glyphs drawn while their piece was missing need drawing again.
+		const pieceLoaded = () => {
+			this.remeasure();
+			if (this.view instanceof GpuView) gpuShared?.redrawProvisional();
+			else this.invalidate();
+		};
+		document.fonts?.addEventListener?.("loadingdone", pieceLoaded);
+		this.cleanups.push(() => document.fonts?.removeEventListener?.("loadingdone", pieceLoaded));
 		this.watchDpr();
 		void probeGpu().then(() => this.mountView());
 	}
