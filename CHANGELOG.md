@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.31] - 2026-12-19
+
+### Added
+- A faster way to draw the terminal, as a trial you choose per device:
+  Settings > Appearance > "Terminal drawing" > "Fast (trial)". The server
+  sends only the parts of the screen that changed, compressed, and the page
+  draws them on the GPU. With many panes the screen stops dropping frames
+  (32 Claude Code panes: 17.6% of frames dropped before, none now) and the
+  browser carries about a tenth of the data. On an Android tablet the GPU
+  process works harder while a full-screen app redraws, so the standard
+  drawing stays the default.
+- The custom transcription server can be set from the web settings, with the
+  order in which stand-ins are tried shown beside it.
+
+### Fixed
+- The last column of a terminal (and sometimes the last row) no longer runs
+  past the pane's edge, and text no longer sits against the left edge.
+- The connection that keeps the session list up to date no longer drops and
+  reconnects every 90 seconds.
+
 ## [0.4.30] - 2026-12-19
 
 ### Changed
