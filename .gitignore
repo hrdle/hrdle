@@ -61,3 +61,6 @@ backend/src/static-assets.ts
 # HRDLE_DATA_DIR into the repo must never publish the user's own prompts
 # and notification text.
 glasses-screen-recording/
+
+# libghostty-vt source checkout (scripts/build-ghostty-vt.sh)
+.ghostty-src/
