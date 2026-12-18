@@ -293,6 +293,7 @@
     "glassesBatteryHistoryEmpty": "この期間の記録はありません",
     "groqStt": "音声入力",
     "sttFallbackActive": "一次の送り先に届かないため、{{provider}} に切り替えて使っています (課金されます)",
+    "sttFallbackActiveFree": "一次の送り先が使えないため、{{provider}} に切り替えて文字にしています",
     "groqSttRequests": "今日のリクエスト",
     "groqSttAudio": "今日の音声",
     "groqSttCost": "今日の推定コスト",
@@ -303,7 +304,8 @@
     "groqSttModelFailed": "モデルを切り替えられませんでした。",
     "groqSttCostUnknown": "このモデルの定価がこのサーバーにないため、金額を出していません。",
     "groqSttNoteNoCost": "直近7日: {{requests}} リクエスト、音声 {{audio}}。このモデルの定価を持っていないため金額は出していません。文字起こしのたびに記録しています — Groq 側にこのサーバーが読み戻せる履歴はありません。",
-    "groqSttFailures": "うち {{count}} 件が失敗しました。"
+    "groqSttFailures": "うち {{count}} 件が失敗しました。",
+    "groqSttFreeTier": "Groq の無料枠 ({{model}}): 1日 {{perDay}} 回・1分 {{perMinute}} 回、音声は1時間 {{audioPerHour}}・1日 {{audioPerDay}}。"
   },
   "files": {
     "title": "ファイルブラウザ",

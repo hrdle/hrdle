@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 import {
   buildSummary,
+  currentRateLimit,
   estimateCostUsd,
+  parseGroqDuration,
   parseStore,
   pcmSeconds,
   readRateLimitHeaders,
@@ -179,5 +181,111 @@ describe('buildSummary', () => {
     expect(summary.last7d.failures).toBe(1);
     expect(summary.last7d.audioSeconds).toBe(3600);
     expect(summary.last7d.costUsd).toBeCloseTo(0.04, 6);
+  });
+});
+
+describe('readRateLimitHeaders with a model', () => {
+  it('names the model the reading was taken on', () => {
+    const limit = readRateLimitHeaders(
+      new Headers({ 'x-ratelimit-limit-requests': '100' }),
+      '2026-12-18T00:00:00.000Z',
+      'whisper-large-v3',
+    );
+    expect(limit).toMatchObject({ model: 'whisper-large-v3', limitRequests: 100 });
+  });
+});
+
+describe('parseGroqDuration', () => {
+  it('reads the units Groq writes its reset intervals in', () => {
+    expect(parseGroqDuration('1m26.4s')).toBeCloseTo(86_400, 6);
+    expect(parseGroqDuration('500ms')).toBe(500);
+    expect(parseGroqDuration('2h3m')).toBe(7_380_000);
+    expect(parseGroqDuration('7.66s')).toBeCloseTo(7660, 6);
+  });
+
+  it('is undefined for anything else, so a guess never decides the quota', () => {
+    expect(parseGroqDuration(undefined)).toBeUndefined();
+    expect(parseGroqDuration('')).toBeUndefined();
+    expect(parseGroqDuration('soon')).toBeUndefined();
+    expect(parseGroqDuration('3d')).toBeUndefined();
+  });
+});
+
+describe('currentRateLimit', () => {
+  const at = Date.parse('2026-12-18T03:00:00.000Z');
+  const reading = {
+    model: 'whisper-large-v3',
+    limitRequests: 100,
+    remainingRequests: 12,
+    resetRequests: '2h0m0s',
+    observedAt: new Date(at).toISOString(),
+  };
+
+  it('shows the free tier before any response has reported a figure', () => {
+    expect(currentRateLimit(undefined, 'whisper-large-v3', at)).toMatchObject({
+      limitRequests: 100,
+      remainingRequests: undefined,
+      limitAudioSeconds: 1800,
+      remainingAudioSeconds: undefined,
+    });
+  });
+
+  it('keeps a fresh reading of the same model as it was', () => {
+    expect(currentRateLimit(reading, 'whisper-large-v3', at + 60_000)).toMatchObject({
+      limitRequests: 100,
+      remainingRequests: 12,
+      resetRequests: '2h0m0s',
+    });
+  });
+
+  it('reads a bucket as full once its reset interval has passed', () => {
+    const later = currentRateLimit(reading, 'whisper-large-v3', at + 2 * 3_600_000);
+    expect(later?.remainingRequests).toBe(100);
+    expect(later?.resetRequests).toBeUndefined();
+  });
+
+  it('bounds a reading with no reset interval by a day', () => {
+    const { resetRequests: _, ...noReset } = reading;
+    expect(currentRateLimit(noReset, 'whisper-large-v3', at + 3_600_000)?.remainingRequests).toBe(12);
+    expect(currentRateLimit(noReset, 'whisper-large-v3', at + 25 * 3_600_000)?.remainingRequests).toBe(100);
+  });
+
+  it("ignores another model's reading, and one that names no model", () => {
+    // An old reading of 2000 a day must not stand for a model allowed 100.
+    const old = { ...reading, model: 'whisper-large-v3-turbo', limitRequests: 2000, remainingRequests: 1990 };
+    expect(currentRateLimit(old, 'whisper-large-v3', at)).toMatchObject({
+      limitRequests: 100,
+      remainingRequests: undefined,
+    });
+    const { model: _, ...unnamed } = old;
+    expect(currentRateLimit(unnamed, 'whisper-large-v3-turbo', at)).toMatchObject({
+      limitRequests: 100,
+      remainingRequests: undefined,
+    });
+  });
+
+  it('lets a paid plan\'s headers replace the free tier', () => {
+    const paid = { ...reading, limitRequests: 14_400, remainingRequests: 14_000 };
+    expect(currentRateLimit(paid, 'whisper-large-v3', at)?.limitRequests).toBe(14_400);
+  });
+
+  it('is undefined for a model with neither a reading nor a free-tier entry', () => {
+    expect(currentRateLimit(undefined, 'something-new', at)).toBeUndefined();
+  });
+});
+
+describe('buildSummary limits', () => {
+  const now = new Date(2026, 11, 18, 12, 0, 0).getTime();
+
+  it('carries the free tier of the model in force', () => {
+    const summary = buildSummary(new Map([['2026-12-18', day()]]), undefined, now, 'whisper-large-v3');
+    expect(summary.freeTier).toEqual({
+      requestsPerMinute: 10,
+      requestsPerDay: 100,
+      audioSecondsPerHour: 1800,
+      audioSecondsPerDay: 7200,
+    });
+    expect(summary.rateLimit?.limitRequests).toBe(100);
+    expect(summary.providerBilled).toBe(true);
   });
 });

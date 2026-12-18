@@ -1,6 +1,12 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { GroqSttRateLimit, SttUsageDay, SttUsageSummary } from '../../../shared/types';
+import {
+  GROQ_FREE_TIER_LIMITS,
+  type GroqSttRateLimit,
+  type SttModel,
+  type SttUsageDay,
+  type SttUsageSummary,
+} from '../../../shared/types';
 import { atomicWriteFile, createMutationLock, ensureDataDir, migrateDataFileName } from '../utils/storage';
 import { DEFAULT_STT_MODEL, resolveSttModel } from './glasses-settings';
 import { type SttTarget, groqTarget, sttHealth, sttTargets } from './stt-provider';
@@ -27,14 +33,16 @@ import { localDateKey, startOfDayBefore } from '../utils/local-day';
  * Two different things are tracked because they are the two things that can run
  * out, and they run out on different clocks:
  *
- * - **Requests**, capped per day (2000 on the free tier).
- * - **Audio seconds**, capped per hour (7200 there) - and also what the API is
+ * - **Requests**, capped per day (and per minute).
+ * - **Audio seconds**, capped per hour (and per day) - and also what the API is
  *   priced on, so this is what an estimated cost is computed from.
  *
- * Both ceilings are reported by Groq in `x-ratelimit-*` response headers rather
- * than by any account API, which is why the remaining-quota snapshot is taken
- * from the last real transcription instead of polled: asking would itself cost
- * a request.
+ * The free tier's figures are `GROQ_FREE_TIER_LIMITS`, shown until a response
+ * says otherwise. Groq reports the ceilings in `x-ratelimit-*` response headers
+ * rather than by any account API, which is why the remaining-quota snapshot is
+ * taken from the last real transcription instead of polled: asking would
+ * itself cost a request. A snapshot is of one model, and its remaining counts
+ * are only true until its reset interval has passed (`currentRateLimit`).
  */
 
 const STORE_FILE = 'stt-usage.json';
@@ -129,7 +137,11 @@ export function parseStore(text: string): {
  * Groq reports its reset intervals as Go durations (`1m26.4s`, `500ms`), which
  * are for a human to read rather than a chart to plot - kept verbatim.
  */
-export function readRateLimitHeaders(headers: Headers, at: string): GroqSttRateLimit | undefined {
+export function readRateLimitHeaders(
+  headers: Headers,
+  at: string,
+  model?: string,
+): GroqSttRateLimit | undefined {
   const num = (name: string): number | undefined => {
     const raw = headers.get(name);
     if (raw === null) return undefined;
@@ -148,7 +160,74 @@ export function readRateLimitHeaders(headers: Headers, at: string): GroqSttRateL
   // A response carrying none of them says nothing; storing it would only push
   // out a reading that did.
   const hasAny = Object.entries(limit).some(([key, value]) => key !== 'observedAt' && value !== undefined);
-  return hasAny ? limit : undefined;
+  if (!hasAny) return undefined;
+  return model ? { model, ...limit } : limit;
+}
+
+/** Milliseconds in a Groq reset interval (`1m26.4s`, `500ms`, `2h3m`); undefined when unreadable. */
+export function parseGroqDuration(text: string | undefined): number | undefined {
+  if (!text) return undefined;
+  const unit: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1000, ms: 1 };
+  let total = 0;
+  let rest = text.trim();
+  while (rest) {
+    const match = /^(\d+(?:\.\d+)?)(ms|h|m|s)/.exec(rest);
+    if (!match) return undefined;
+    total += Number(match[1]) * unit[match[2]];
+    rest = rest.slice(match[0].length);
+  }
+  return total;
+}
+
+const DAY_MS = 24 * 3_600_000;
+const HOUR_MS = 3_600_000;
+
+/**
+ * The quota as it stands at `now` for `model`.
+ *
+ * The stored snapshot is the last Groq response, and the server may have been
+ * quiet for a day since: its remaining counts are then far below what Groq
+ * would allow, and a snapshot of another model has the wrong ceilings
+ * altogether. So a snapshot counts only for the model it was taken on, a
+ * remaining count whose reset interval has passed reads as full, and the
+ * ceilings fall back to the free tier's. Undefined only for a model with
+ * neither a snapshot nor a free-tier entry.
+ */
+export function currentRateLimit(
+  reading: GroqSttRateLimit | undefined,
+  model: string,
+  now: number,
+): GroqSttRateLimit | undefined {
+  const own = reading?.model === model ? reading : undefined;
+  const free = GROQ_FREE_TIER_LIMITS[model as SttModel];
+  const observed = own ? Date.parse(own.observedAt) : Number.NaN;
+  // Without a readable interval the window the bucket refills over bounds it.
+  const refilled = (reset: string | undefined, windowMs: number) => {
+    if (!Number.isFinite(observed)) return false;
+    return now >= observed + (parseGroqDuration(reset) ?? windowMs);
+  };
+  const limitRequests = own?.limitRequests ?? free?.requestsPerDay;
+  const limitAudioSeconds = own?.limitAudioSeconds ?? free?.audioSecondsPerHour;
+  if (limitRequests === undefined && limitAudioSeconds === undefined) return undefined;
+  const requestsFull = refilled(own?.resetRequests, DAY_MS);
+  const audioFull = refilled(own?.resetAudioSeconds, HOUR_MS);
+  return {
+    model,
+    limitRequests,
+    remainingRequests: requestsFull ? limitRequests : own?.remainingRequests,
+    limitAudioSeconds,
+    // Only where Groq reported the audio bucket at all: a full bar drawn from
+    // the free tier's figure would claim a measurement nobody made.
+    remainingAudioSeconds:
+      own?.remainingAudioSeconds === undefined
+        ? undefined
+        : audioFull
+          ? limitAudioSeconds
+          : own.remainingAudioSeconds,
+    resetRequests: requestsFull ? undefined : own?.resetRequests,
+    resetAudioSeconds: audioFull ? undefined : own?.resetAudioSeconds,
+    observedAt: own?.observedAt ?? new Date(now).toISOString(),
+  };
 }
 
 /** Seconds of 16-bit mono PCM in a byte count. */
@@ -346,6 +425,8 @@ export function buildSummary(
     model,
     provider: active.label,
     providerModel: active.model,
+    providerBilled: active.billed,
+    freeTier: GROQ_FREE_TIER_LIMITS[model as SttModel],
     // Only when there is somewhere to fall back to. Reported on the flag
     // alone, one Groq 5xx on an install with no custom endpoint had the card
     // announcing Groq as the escape from Groq for the next minute.
@@ -364,6 +445,6 @@ export function buildSummary(
       costUsd: estimateCostUsd(billedSeconds7d, model),
     },
     daily,
-    rateLimit,
+    rateLimit: currentRateLimit(rateLimit, model, now),
   };
 }

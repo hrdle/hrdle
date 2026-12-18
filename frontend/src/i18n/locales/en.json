@@ -296,6 +296,7 @@
     "glassesBatteryHistoryEmpty": "No readings in this period",
     "groqStt": "Voice Input",
     "sttFallbackActive": "The primary transcriber is unreachable — falling back to {{provider}} (billed)",
+    "sttFallbackActiveFree": "The primary transcriber is unavailable — falling back to {{provider}}",
     "groqSttRequests": "Requests today",
     "groqSttAudio": "Audio today",
     "groqSttCost": "Est. cost today",
@@ -306,7 +307,8 @@
     "groqSttModelFailed": "Could not switch the model.",
     "groqSttCostUnknown": "No list price for this model on this server, so no figure is shown.",
     "groqSttNoteNoCost": "Last 7 days: {{requests}} requests, {{audio}} of audio. No list price for this model here, so no cost is shown. Recorded as each transcription happens - Groq keeps no history this server can read back.",
-    "groqSttFailures": "{{count}} of them failed."
+    "groqSttFailures": "{{count}} of them failed.",
+    "groqSttFreeTier": "Groq free tier ({{model}}): {{perDay}} requests a day, {{perMinute}} a minute; {{audioPerHour}} of audio an hour, {{audioPerDay}} a day."
   },
   "files": {
     "title": "File Browser",
