@@ -121,8 +121,8 @@
   <div id="loading" class="loading">Loading architecture.json...</div>
   <script type="application/json" id="arch-data">{
   "name": "Hrdle",
-  "version": "0.4.29",
-  "generated": "2026-12-18",
+  "version": "0.4.30",
+  "generated": "2026-12-19",
   "summary": "Web-based terminal session manager for coding agents (Claude Code, Codex, Grok, OpenCode, pi, Hermes, Sakana Code, Antigravity CLI). Runs them in sessions on a Rex server and provides a web UI for remote access from tablets and phones, plus a companion app for the EVEN G2 glasses",
   "stack": {
     "backend": "Bun runtime + Hono",
@@ -484,10 +484,17 @@
       {
         "name": "RexTransport",
         "file": "backend/src/services/backend/rex-transport.ts",
-        "summary": "The control session's transport on Rex: one block's live output over a data connection (rex.data.terminal.v1), input and size over the control connection; structural events re-read the session. Types in transport-types.ts",
+        "summary": "The control session's transport on Rex: one block's live output over a data connection (rex.data.terminal.v1), input and size over the control connection; structural events re-read the session. Screen reads come from the block's TerminalMirror while it is ready, from format reads otherwise. Types in transport-types.ts",
         "deps": [
-          "RexClient"
+          "RexClient",
+          "TerminalMirror"
         ]
+      },
+      {
+        "name": "TerminalMirror",
+        "file": "backend/src/services/terminal-mirror/mirror.ts",
+        "summary": "A copy of each streamed block's terminal in Ghostty's libghostty-vt (WebAssembly, embedded in the binary), restored from the snapshot a Rex data connection opens with and fed its output, resizes included, so screen reads cost no call to Rex",
+        "deps": []
       },
       {
         "name": "ControlSession",
