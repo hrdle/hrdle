@@ -1,0 +1,5 @@
+node_modules/
+run/
+# Kept compressed; run-bench.ts expands them.
+rec/bulk.rec
+rec/fullscreen.rec

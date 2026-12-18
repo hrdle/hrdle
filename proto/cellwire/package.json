@@ -1,0 +1,24 @@
+{
+  "name": "cellwire",
+  "version": "0.1.0",
+  "description": "Send a terminal's screen as cell state and draw it in the browser with WebGPU",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server/index.ts",
+    "./webgpu": "./src/webgpu/index.ts",
+    "./canvas2d": "./src/canvas2d/index.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build:wasm": "bash scripts/build-libghostty-vt.sh"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@webgpu/types": "^0.1.60",
+    "typescript": "^5.9.0"
+  }
+}
