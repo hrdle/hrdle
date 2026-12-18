@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.29] - 2026-12-18
+
+### Fixed
+- The chat no longer shows the same message or tool call two or three times
+  after the connection comes back. Reloading the page was the only way out.
+- A pane whose history grows past about a megabyte (a long build log, a big
+  `cat`) keeps updating. Its screen used to stop where it was, and reconnecting
+  did not bring it back.
+
 ## [0.4.28] - 2026-12-18
 
 ### Changed
