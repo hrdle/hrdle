@@ -1,0 +1,585 @@
+{
+  "label": "main",
+  "commit": "eeb8014c",
+  "at": "2026-12-18T14:46:43.093Z",
+  "cols": 120,
+  "rows": 36,
+  "results": [
+    {
+      "scenario": "bulk",
+      "boxes": 1,
+      "runs": [
+        {
+          "rexCpu": 8.7,
+          "hrdleCpu": 2.6,
+          "hrdleRssMB": 105.56640625,
+          "rexControlKiBs": 129.62490234375,
+          "rexDataKiBs": 17.590234375,
+          "wireKiBs": 5.4119140625,
+          "wireMsgs": 5.3,
+          "latencyP50": 101,
+          "latencyP95": 198,
+          "ticks": 99,
+          "scrollMs": 67.37937800000145,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 8.6,
+          "hrdleCpu": 3,
+          "hrdleRssMB": 105.0234375,
+          "rexControlKiBs": 129.57001953125,
+          "rexDataKiBs": 17.61904296875,
+          "wireKiBs": 5.30966796875,
+          "wireMsgs": 5.2,
+          "latencyP50": 102,
+          "latencyP95": 198,
+          "ticks": 98,
+          "scrollMs": 67.3194599999988,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 8.200000000000001,
+          "hrdleCpu": 2.6,
+          "hrdleRssMB": 104.578125,
+          "rexControlKiBs": 129.55478515625,
+          "rexDataKiBs": 17.6193359375,
+          "wireKiBs": 5.30966796875,
+          "wireMsgs": 5.2,
+          "latencyP50": 101,
+          "latencyP95": 196,
+          "ticks": 98,
+          "scrollMs": 62.085868000009214,
+          "match": "1/1"
+        }
+      ]
+    },
+    {
+      "scenario": "fullscreen",
+      "boxes": 1,
+      "runs": [
+        {
+          "rexCpu": 13.600000000000001,
+          "hrdleCpu": 7.04,
+          "hrdleRssMB": 97.23828125,
+          "rexControlKiBs": 73.97234375,
+          "rexDataKiBs": 232.54890625,
+          "wireKiBs": 416.62984375,
+          "wireMsgs": 9.2,
+          "latencyP50": 102,
+          "latencyP95": 197,
+          "ticks": 125,
+          "scrollMs": null,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 13.200000000000001,
+          "hrdleCpu": 6.72,
+          "hrdleRssMB": 95.08203125,
+          "rexControlKiBs": 73.366171875,
+          "rexDataKiBs": 232.523671875,
+          "wireKiBs": 416.49578125,
+          "wireMsgs": 9.2,
+          "latencyP50": 102,
+          "latencyP95": 199,
+          "ticks": 125,
+          "scrollMs": null,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 13.120000000000001,
+          "hrdleCpu": 6.72,
+          "hrdleRssMB": 95.60546875,
+          "rexControlKiBs": 73.591328125,
+          "rexDataKiBs": 232.8953125,
+          "wireKiBs": 416.52875,
+          "wireMsgs": 9.12,
+          "latencyP50": 102,
+          "latencyP95": 198,
+          "ticks": 123,
+          "scrollMs": null,
+          "match": "1/1"
+        }
+      ]
+    },
+    {
+      "scenario": "htop",
+      "boxes": 1,
+      "runs": [
+        {
+          "rexCpu": 7.3939393939393945,
+          "hrdleCpu": 3.212121212121212,
+          "hrdleRssMB": 86.7109375,
+          "rexControlKiBs": 31.947857481060606,
+          "rexDataKiBs": 2.283794981060606,
+          "wireKiBs": 45.85523200757576,
+          "wireMsgs": 8.909090909090908,
+          "latencyP50": 101,
+          "latencyP95": 196,
+          "ticks": 163,
+          "scrollMs": null,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 7.2727272727272725,
+          "hrdleCpu": 3.090909090909091,
+          "hrdleRssMB": 87.07421875,
+          "rexControlKiBs": 31.918146306818183,
+          "rexDataKiBs": 2.283794981060606,
+          "wireKiBs": 45.85523200757576,
+          "wireMsgs": 8.909090909090908,
+          "latencyP50": 101,
+          "latencyP95": 196,
+          "ticks": 163,
+          "scrollMs": null,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 7.454545454545454,
+          "hrdleCpu": 3.090909090909091,
+          "hrdleRssMB": 86.73046875,
+          "rexControlKiBs": 32.083510890151516,
+          "rexDataKiBs": 2.283794981060606,
+          "wireKiBs": 45.85523200757576,
+          "wireMsgs": 8.909090909090908,
+          "latencyP50": 101,
+          "latencyP95": 195,
+          "ticks": 163,
+          "scrollMs": null,
+          "match": "1/1"
+        }
+      ]
+    },
+    {
+      "scenario": "claude",
+      "boxes": 1,
+      "runs": [
+        {
+          "rexCpu": 6.260869565217392,
+          "hrdleCpu": 2.608695652173913,
+          "hrdleRssMB": 86.36328125,
+          "rexControlKiBs": 24.84557574728261,
+          "rexDataKiBs": 2.6391389266304346,
+          "wireKiBs": 18.85347316576087,
+          "wireMsgs": 7.869565217391305,
+          "latencyP50": 102,
+          "latencyP95": 196,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 6.304347826086956,
+          "hrdleCpu": 2.4782608695652173,
+          "hrdleRssMB": 86.35546875,
+          "rexControlKiBs": 24.897800611413043,
+          "rexDataKiBs": 2.6391389266304346,
+          "wireKiBs": 18.85338824728261,
+          "wireMsgs": 7.869565217391305,
+          "latencyP50": 101,
+          "latencyP95": 197,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 6.130434782608695,
+          "hrdleCpu": 2.5652173913043477,
+          "hrdleRssMB": 85.9375,
+          "rexControlKiBs": 24.629415760869566,
+          "rexDataKiBs": 2.6393087635869565,
+          "wireKiBs": 18.853515625,
+          "wireMsgs": 7.869565217391305,
+          "latencyP50": 102,
+          "latencyP95": 196,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "1/1"
+        }
+      ]
+    },
+    {
+      "scenario": "cjk",
+      "boxes": 1,
+      "runs": [
+        {
+          "rexCpu": 5.103448275862069,
+          "hrdleCpu": 2.2758620689655173,
+          "hrdleRssMB": 86.7265625,
+          "rexControlKiBs": 19.342672413793103,
+          "rexDataKiBs": 2.2785560344827585,
+          "wireKiBs": 31.035897090517242,
+          "wireMsgs": 9.310344827586206,
+          "latencyP50": 101,
+          "latencyP95": 197,
+          "ticks": 143,
+          "scrollMs": 2.37434600002598,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 4.689655172413794,
+          "hrdleCpu": 2.1379310344827585,
+          "hrdleRssMB": 87.16015625,
+          "rexControlKiBs": 19.292766702586206,
+          "rexDataKiBs": 2.2785560344827585,
+          "wireKiBs": 30.851293103448278,
+          "wireMsgs": 9.310344827586206,
+          "latencyP50": 101,
+          "latencyP95": 197,
+          "ticks": 143,
+          "scrollMs": 2.50711600005161,
+          "match": "1/1"
+        },
+        {
+          "rexCpu": 5.241379310344827,
+          "hrdleCpu": 2.0689655172413794,
+          "hrdleRssMB": 86.47265625,
+          "rexControlKiBs": 19.72797683189655,
+          "rexDataKiBs": 2.2785560344827585,
+          "wireKiBs": 31.75276131465517,
+          "wireMsgs": 9.448275862068966,
+          "latencyP50": 101,
+          "latencyP95": 197,
+          "ticks": 143,
+          "scrollMs": 2.64441499998793,
+          "match": "1/1"
+        }
+      ]
+    },
+    {
+      "scenario": "fullscreen",
+      "boxes": 4,
+      "runs": [
+        {
+          "rexCpu": 31.919999999999998,
+          "hrdleCpu": 14.399999999999999,
+          "hrdleRssMB": 104.51953125,
+          "rexControlKiBs": 227.857265625,
+          "rexDataKiBs": 932.718359375,
+          "wireKiBs": 1627.36453125,
+          "wireMsgs": 21.2,
+          "latencyP50": 101,
+          "latencyP95": 195,
+          "ticks": 125,
+          "scrollMs": null,
+          "match": "4/4"
+        },
+        {
+          "rexCpu": 31.759999999999998,
+          "hrdleCpu": 14.16,
+          "hrdleRssMB": 108.0703125,
+          "rexControlKiBs": 229.90140625,
+          "rexDataKiBs": 930.451875,
+          "wireKiBs": 1643.58421875,
+          "wireMsgs": 21.28,
+          "latencyP50": 102,
+          "latencyP95": 197,
+          "ticks": 123,
+          "scrollMs": null,
+          "match": "4/4"
+        },
+        {
+          "rexCpu": 32.64,
+          "hrdleCpu": 14.32,
+          "hrdleRssMB": 107.25390625,
+          "rexControlKiBs": 226.933203125,
+          "rexDataKiBs": 929.916484375,
+          "wireKiBs": 1618.8925,
+          "wireMsgs": 21.04,
+          "latencyP50": 102,
+          "latencyP95": 197,
+          "ticks": 123,
+          "scrollMs": null,
+          "match": "4/4"
+        }
+      ]
+    },
+    {
+      "scenario": "claude",
+      "boxes": 4,
+      "runs": [
+        {
+          "rexCpu": 9.869565217391305,
+          "hrdleCpu": 3.4347826086956523,
+          "hrdleRssMB": 91.76953125,
+          "rexControlKiBs": 49.44297724184783,
+          "rexDataKiBs": 9.297596807065217,
+          "wireKiBs": 60.64253566576087,
+          "wireMsgs": 16.347826086956523,
+          "latencyP50": 102,
+          "latencyP95": 198,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "4/4"
+        },
+        {
+          "rexCpu": 10.08695652173913,
+          "hrdleCpu": 3.4347826086956523,
+          "hrdleRssMB": 90.84765625,
+          "rexControlKiBs": 49.95902683423913,
+          "rexDataKiBs": 9.297426970108695,
+          "wireKiBs": 61.17680027173913,
+          "wireMsgs": 16.434782608695652,
+          "latencyP50": 103,
+          "latencyP95": 196,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "4/4"
+        },
+        {
+          "rexCpu": 10.173913043478262,
+          "hrdleCpu": 3.739130434782609,
+          "hrdleRssMB": 92.13671875,
+          "rexControlKiBs": 49.47150985054348,
+          "rexDataKiBs": 9.297342051630435,
+          "wireKiBs": 60.642875339673914,
+          "wireMsgs": 16.347826086956523,
+          "latencyP50": 103,
+          "latencyP95": 198,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "4/4"
+        }
+      ]
+    },
+    {
+      "scenario": "claude",
+      "boxes": 16,
+      "runs": [
+        {
+          "rexCpu": 23.869565217391305,
+          "hrdleCpu": 6.608695652173912,
+          "hrdleRssMB": 106.46875,
+          "rexControlKiBs": 156.17488960597825,
+          "rexDataKiBs": 35.929008152173914,
+          "wireKiBs": 229.01082710597825,
+          "wireMsgs": 50.47826086956522,
+          "latencyP50": 102,
+          "latencyP95": 197,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "16/16"
+        },
+        {
+          "rexCpu": 24,
+          "hrdleCpu": 6.6521739130434785,
+          "hrdleRssMB": 107.91796875,
+          "rexControlKiBs": 156.13998811141303,
+          "rexDataKiBs": 35.926078464673914,
+          "wireKiBs": 228.6987941576087,
+          "wireMsgs": 50.47826086956522,
+          "latencyP50": 102,
+          "latencyP95": 194,
+          "ticks": 229,
+          "scrollMs": null,
+          "match": "16/16"
+        },
+        {
+          "rexCpu": 24.391304347826086,
+          "hrdleCpu": 6.6521739130434785,
+          "hrdleRssMB": 108.6328125,
+          "rexControlKiBs": 156.19047214673913,
+          "rexDataKiBs": 35.928286345108695,
+          "wireKiBs": 228.84816576086956,
+          "wireMsgs": 50.52173913043478,
+          "latencyP50": 102,
+          "latencyP95": 198,
+          "ticks": 229,
+          "scrollMs": null,
+          "match": "16/16"
+        }
+      ]
+    },
+    {
+      "scenario": "htop",
+      "boxes": 16,
+      "runs": [
+        {
+          "rexCpu": 28.78787878787879,
+          "hrdleCpu": 7.878787878787878,
+          "hrdleRssMB": 107.60546875,
+          "rexControlKiBs": 226.04137073863637,
+          "rexDataKiBs": 29.084339488636363,
+          "wireKiBs": 661.7022964015151,
+          "wireMsgs": 67.87878787878788,
+          "latencyP50": 110,
+          "latencyP95": 193,
+          "ticks": 164,
+          "scrollMs": null,
+          "match": "16/16"
+        },
+        {
+          "rexCpu": 28.909090909090907,
+          "hrdleCpu": 7.818181818181818,
+          "hrdleRssMB": 110.17578125,
+          "rexControlKiBs": 226.21614583333334,
+          "rexDataKiBs": 29.089251893939394,
+          "wireKiBs": 661.7521306818181,
+          "wireMsgs": 67.93939393939394,
+          "latencyP50": 101,
+          "latencyP95": 197,
+          "ticks": 163,
+          "scrollMs": null,
+          "match": "16/16"
+        },
+        {
+          "rexCpu": 29.15151515151515,
+          "hrdleCpu": 7.818181818181818,
+          "hrdleRssMB": 112.109375,
+          "rexControlKiBs": 226.06119791666666,
+          "rexDataKiBs": 29.084517045454547,
+          "wireKiBs": 661.8608546401515,
+          "wireMsgs": 68.12121212121212,
+          "latencyP50": 101,
+          "latencyP95": 198,
+          "ticks": 164,
+          "scrollMs": null,
+          "match": "16/16"
+        }
+      ]
+    },
+    {
+      "scenario": "fullscreen",
+      "boxes": 16,
+      "runs": [
+        {
+          "rexCpu": 84.96000000000001,
+          "hrdleCpu": 37.68,
+          "hrdleRssMB": 130.87890625,
+          "rexControlKiBs": 859.93859375,
+          "rexDataKiBs": 3799.65078125,
+          "wireKiBs": 6593.423828125,
+          "wireMsgs": 70.4,
+          "latencyP50": 102,
+          "latencyP95": 197,
+          "ticks": 124,
+          "scrollMs": null,
+          "match": "16/16"
+        },
+        {
+          "rexCpu": 85.68,
+          "hrdleCpu": 37.28,
+          "hrdleRssMB": 130.2421875,
+          "rexControlKiBs": 866.021875,
+          "rexDataKiBs": 3800.709609375,
+          "wireKiBs": 6641.72,
+          "wireMsgs": 70.8,
+          "latencyP50": 104,
+          "latencyP95": 199,
+          "ticks": 124,
+          "scrollMs": null,
+          "match": "16/16"
+        },
+        {
+          "rexCpu": 84.96000000000001,
+          "hrdleCpu": 37.44,
+          "hrdleRssMB": 139.87890625,
+          "rexControlKiBs": 855.980625,
+          "rexDataKiBs": 3792.576171875,
+          "wireKiBs": 6560.470703125,
+          "wireMsgs": 70.08,
+          "latencyP50": 104,
+          "latencyP95": 198,
+          "ticks": 124,
+          "scrollMs": null,
+          "match": "16/16"
+        }
+      ]
+    },
+    {
+      "scenario": "claude",
+      "boxes": 32,
+      "runs": [
+        {
+          "rexCpu": 42.82608695652174,
+          "hrdleCpu": 10.739130434782608,
+          "hrdleRssMB": 116.640625,
+          "rexControlKiBs": 319.1173148777174,
+          "rexDataKiBs": 71.41813858695652,
+          "wireKiBs": 454.7470703125,
+          "wireMsgs": 96.43478260869566,
+          "latencyP50": 122,
+          "latencyP95": 200,
+          "ticks": 229,
+          "scrollMs": null,
+          "match": "32/32"
+        },
+        {
+          "rexCpu": 43.04347826086957,
+          "hrdleCpu": 11,
+          "hrdleRssMB": 118.4921875,
+          "rexControlKiBs": 318.9607252038044,
+          "rexDataKiBs": 71.42837126358695,
+          "wireKiBs": 454.31942085597825,
+          "wireMsgs": 96.1304347826087,
+          "latencyP50": 121,
+          "latencyP95": 201,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "32/32"
+        },
+        {
+          "rexCpu": 43.56521739130435,
+          "hrdleCpu": 10.739130434782608,
+          "hrdleRssMB": 121.12890625,
+          "rexControlKiBs": 318.0545176630435,
+          "rexDataKiBs": 71.41898777173913,
+          "wireKiBs": 452.71942934782606,
+          "wireMsgs": 95.91304347826087,
+          "latencyP50": 117,
+          "latencyP95": 197,
+          "ticks": 228,
+          "scrollMs": null,
+          "match": "32/32"
+        }
+      ]
+    },
+    {
+      "scenario": "htop",
+      "boxes": 32,
+      "runs": [
+        {
+          "rexCpu": 47.333333333333336,
+          "hrdleCpu": 12.909090909090908,
+          "hrdleRssMB": 121.06640625,
+          "rexControlKiBs": 432.5854640151515,
+          "rexDataKiBs": 57.669625946969695,
+          "wireKiBs": 1318.3732244318182,
+          "wireMsgs": 130.06060606060606,
+          "latencyP50": 106,
+          "latencyP95": 197,
+          "ticks": 164,
+          "scrollMs": null,
+          "match": "32/32"
+        },
+        {
+          "rexCpu": 47.63636363636364,
+          "hrdleCpu": 12.666666666666668,
+          "hrdleRssMB": 122.94140625,
+          "rexControlKiBs": 433.08114346590907,
+          "rexDataKiBs": 57.66317471590909,
+          "wireKiBs": 1318.4522964015152,
+          "wireMsgs": 130.24242424242425,
+          "latencyP50": 105,
+          "latencyP95": 191,
+          "ticks": 164,
+          "scrollMs": null,
+          "match": "32/32"
+        },
+        {
+          "rexCpu": 47.333333333333336,
+          "hrdleCpu": 13.393939393939394,
+          "hrdleRssMB": 122.42578125,
+          "rexControlKiBs": 433.6995738636364,
+          "rexDataKiBs": 57.666666666666664,
+          "wireKiBs": 1318.7019412878788,
+          "wireMsgs": 130.78787878787878,
+          "latencyP50": 126,
+          "latencyP95": 198,
+          "ticks": 164,
+          "scrollMs": null,
+          "match": "32/32"
+        }
+      ]
+    }
+  ]
+}
