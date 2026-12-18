@@ -397,7 +397,7 @@ The three that take `dir` answer only for a live session's directory or one belo
 
 **Other**:
 - **NoticePrompt.tsx** - An announcement shipped with a release, shown at the top like the update prompt and held back while that prompt is up. A notice is an entry in `NOTICES` (`utils/notices.ts`: an id and the last day it shows) plus `notices.<id>.title` / `.body` in both locales; a test fails when either locale is missing. A dismissal is remembered per browser. `onlyIf` shows a notice only where the server says its condition holds (unknown counts as not). `until` keeps an install made after the event from being told it is coming; delete the entry in a later release
-- **settings/SpeechSection.tsx** - Whether a dictation in the chat sends itself and after how long a silence, which of the transcribers set up here speech goes to, each by its own name, and installing or deleting the local engine. Installing asks first, with the size, and never changes the destination
+- **settings/SpeechSection.tsx** - Whether a dictation in the chat sends itself and after how long a silence, which of the transcribers set up here speech goes to, each by its own name, whether a failed utterance goes on to a stand-in and in what order, the custom server (URL, model, write-only key; removing it moves speech off it), and installing or deleting the local engine. Installing asks first, with the size, and never changes the destination. The glasses app's own settings screen edits the same settings
 - **LoginForm.tsx** - Password authentication form
 - **Onboarding.tsx** - Spotlight-style walkthrough for new users
 
