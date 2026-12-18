@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.32] - 2026-12-19
+
+### Changed
+- The fast terminal drawing (Settings > Appearance > "Terminal drawing") now
+  works in every browser with WebGL2, which is nearly all of them, rather than
+  only those with WebGPU. It measured the same or faster on a computer and on
+  an Android tablet. A browser that cannot use it shows the standard drawing.
+
 ## [0.4.31] - 2026-12-19
 
 ### Added
