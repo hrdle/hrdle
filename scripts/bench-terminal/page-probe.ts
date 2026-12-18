@@ -21,7 +21,11 @@ export function instrument() {
     first: new Map<string, number>(),
     slots: new Map<number, string>(),
     fontLoads: 0,
+    hidden: false,
   };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') S.hidden = true;
+  });
   document.fonts?.addEventListener('loadingdone', () => S.fontLoads++);
   const timed = <T extends (...a: never[]) => unknown>(fn: T): T =>
     (typeof fn !== 'function'
@@ -91,9 +95,10 @@ export function instrument() {
       S.msgs = 0;
       S.intervals = [];
       S.perFrame = [];
+      S.hidden = document.visibilityState !== 'visible';
     },
     metrics() {
-      return { bytes: S.bytes, msgs: S.msgs, intervals: S.intervals, perFrame: S.perFrame, fontLoads: S.fontLoads };
+      return { bytes: S.bytes, msgs: S.msgs, intervals: S.intervals, perFrame: S.perFrame, fontLoads: S.fontLoads, hidden: S.hidden || document.visibilityState !== 'visible' };
     },
     /** Drops the socket as a network would; the app reconnects on its own after 2s. */
     drop() {

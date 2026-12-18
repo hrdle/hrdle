@@ -130,29 +130,33 @@ network: deflate is undone by the browser before the page sees a message.
 
 | scenario | panes | frame work p95 (ms) xterm / cells | dropped (%) xterm / cells | page main thread (%) xterm / cells | Chrome CPU (%) xterm / cells | of which GPU process xterm / cells | bytes (KiB/s) xterm / cells |
 |---|---|---|---|---|---|---|---|
-| claude | 1 | 22.2 / 23.7 | 0.6 / 0.6 | 9 / 9 | 38 / 43 | 9 / 12 | 11 / 3 |
-| fullscreen | 1 | 29.5 / 3.8 | 10.3 / 0.4 | 17 / 17 | 61 / 79 | 17 / 38 | 399 / 279 |
-| cjk | 1 | 7.2 / 3.1 | 0.8 / 0.2 | 7 / 11 | 33 / 61 | 11 / 28 | 19 / 3 |
-| bulk | 1 | 26.9 / 11.9 | 0.3 / 0.3 | 6 / 5 | 20 / 17 | 5 / 4 | 2 / 1 |
-| claude | 4 | 21.4 / 20.7 | 0.6 / 0.6 | 11 / 10 | 36 / 38 | 12 / 15 | 34 / 11 |
-| fullscreen | 4 | 26.3 / 4.4 | 8.9 / 0.3 | 22 / 19 | 56 / 94 | 21 / 49 | 508 / 355 |
-| claude | 16 | 35.5 / 21.2 | 5.3 / 1.9 | 23 / 14 | 57 / 50 | 18 / 22 | 94 / 28 |
-| fullscreen | 16 | 0.0 / 3.9 | 0.0 / 0.2 | 104 / 21 | 122 / 184 | 4 / 91 | 2154 / 950 |
+| claude | 1 | 20.6 / 21.3 | 0.6 / 0.3 | 9 / 9 | 34 / 38 | 9 / 12 | 11 / 3 |
+| fullscreen | 1 | 30.5 / 3.7 | 11.2 / 0.5 | 18 / 17 | 51 / 76 | 17 / 36 | 388 / 272 |
+| cjk | 1 | 14.6 / 3.5 | 0.7 / 0.6 | 11 / 12 | 36 / 62 | 11 / 30 | 19 / 3 |
+| bulk | 1 | 17.7 / 33.2 | 1.2 / 0.5 | 6 / 6 | 21 / 20 | 5 / 6 | 2 / 1 |
+| claude | 4 | 19.2 / 22.9 | 0.9 / 0.6 | 11 / 10 | 36 / 38 | 12 / 15 | 33 / 11 |
+| fullscreen | 4 | 27.8 / 4.5 | 10.1 / 0.3 | 19 / 20 | 56 / 92 | 20 / 48 | 490 / 342 |
+| claude | 16 | 34.1 / 23.7 | 5.1 / 1.4 | 23 / 14 | 59 / 52 | 18 / 22 | 93 / 27 |
+| fullscreen | 16 | 36.9 / 4.5 | 24.4 / 0.9 | 49 / 24 | 128 / 169 | 40 / 92 | 1312 / 911 |
 
-In the 16-pane full-screen case xterm.js never reached an animation frame in
-the window (its main thread was at 104%), so it has no frame time to report.
+bulk is one burst in the first second, so its frame time is a p95 of a handful of
+frames and moves between runs (11.9 ms for cells in an earlier run).
+
+Every case was measured with the page in front the whole time: a case in which
+it went to the background (another tab brought forward) is measured again,
+since the page then stops drawing and the other tab's work is counted.
 
 ### Where the tablet's GPU process time comes from
 
 A page holding nothing but one full-screen canvas (3047x1505 device pixels)
-cleared 30 times a second, nothing drawn on it:
+cleared 30 times a second, nothing drawn on it, three runs of 15 s each:
 
 | | renderer process | GPU process |
 |---|---|---|
-| WebGL2 | 33% | 24% |
-| WebGPU | 32% | 38% |
+| WebGL2 | 27-30% | 27-30% |
+| WebGPU | 28-29% | 43-49% |
 
-WebGPU's present costs this device's GPU process about 14 points more than
+WebGPU's present costs this device's GPU process about 17 points more than
 WebGL's at the same rate, before anything is drawn. Every pane is a canvas of
 its own, so the difference grows with the panes.
 
@@ -180,9 +184,9 @@ style ids belong to the page a row is on, so they are not cached across rows.
 | Bytes to the browser | 10-50x fewer with deflate (fullscreen x16: 5061 to 254 KiB/s; claude x32: 385 to 16) | Pro |
 | Reconnect | claude x32: 278 to 33 KiB before every pane is back | Pro |
 | Dropped frames, many panes | claude x32: 17.6% to 0%; htop x32: 21% to 0% (desktop) | Pro |
-| Page work per frame | htop x32 p95: 37.5 to 2.7 ms; tablet fullscreen: 29.5 to 3.8 ms | Pro |
+| Page work per frame | htop x32 p95: 37.5 to 2.7 ms; tablet fullscreen: 30.5 to 3.7 ms | Pro |
 | Browser CPU, desktop | claude x32: 76% to 34%; fullscreen x16: 102% to 37% | Pro |
 | Backend CPU | +1 to 5 points for agents and htop; fullscreen x16: 63% to 92% | Acceptable: the extra is 30 fps full-screen apps, the case the page gains most in |
-| Tablet GPU process | +3 to 4 points for agents; fullscreen and cjk: +17 to 87 points | A cost of WebGPU on Android, not of this code (table above). Acceptable while cells is a choice a device makes; a reason not to make it the default on Android yet |
+| Tablet GPU process | +3 to 4 points for agents; fullscreen and cjk: +19 to 52 points | A cost of WebGPU on Android, not of this code (table above). Acceptable while cells is a choice a device makes; a reason not to make it the default on Android yet |
 | Canvas 2D fallback | Worse than xterm.js with many panes (claude x16: 54 ms p95, 12.7% dropped) | Only where WebGPU fails its self-test, on a device that chose cells |
 | Without deflate | 3-11x the bytes of deflated cells, still below xterm.js | Deflate stays on |

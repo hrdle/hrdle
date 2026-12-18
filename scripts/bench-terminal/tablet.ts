@@ -199,7 +199,9 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
     const cpu1 = chromeCpuMs();
     const pct = (k: string) => ((cpu1[k] - cpu0[k]) / 1000 / secs) * 100;
     const cpu = Object.keys(cpu1).reduce((s, k) => s + cpu1[k] - cpu0[k], 0);
-    const m = await cdp.eval<{ bytes: number; msgs: number; intervals: number[]; perFrame: number[] }>('window.__bb.metrics()');
+    const m = await cdp.eval<{ bytes: number; msgs: number; intervals: number[]; perFrame: number[]; hidden: boolean }>('window.__bb.metrics()');
+    // Another tab in front means the page stopped drawing and that tab's work was counted.
+    if (m.hidden) throw new Error('the page went to the background during the case');
     const perf1 = await perf();
     const shot = await cdp.send<{ data: string }>('Page.captureScreenshot', { format: 'jpeg', quality: 70 });
     mkdirSync(path.join(here, 'results', 'shots'), { recursive: true });
@@ -253,7 +255,15 @@ try {
     for (const mode of modes) {
       process.stdout.write(`${c.scenario} x${c.panes} ${mode} ... `);
       try {
-        const r = await runCase(cdp, mode, c.scenario, c.panes);
+        let r: Awaited<ReturnType<typeof runCase>> | null = null;
+        for (let attempt = 0; attempt < 3 && !r; attempt++) {
+          r = await runCase(cdp, mode, c.scenario, c.panes).catch((err: Error) => {
+            if (!err.message.includes('background')) throw err;
+            console.log(`(${err.message}, again) `);
+            return null;
+          });
+        }
+        if (!r) throw new Error('the page kept going to the background');
         results.push({ ...c, mode, ...r });
         console.log(
           `${r.renderer}: ws ${r.wsKiBs.toFixed(0)} KiB/s, frame work p95 ${r.frameWorkP95.toFixed(1)}ms, dropped ${r.droppedPct.toFixed(1)}%, chrome CPU ${r.chromeCpuPct.toFixed(0)}% (browser ${r.browserCpuPct.toFixed(0)} / renderer ${r.rendererCpuPct.toFixed(0)} / gpu ${r.gpuCpuPct.toFixed(0)}), main thread ${r.mainThreadPct.toFixed(0)}%, reconnect ${r.reconnectMs?.toFixed(0)}ms`,
