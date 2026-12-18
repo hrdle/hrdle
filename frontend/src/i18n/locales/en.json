@@ -816,7 +816,7 @@
       "local": "Speech stays on this machine. Only Japanese can be written out.",
       "sent": "Speech is sent to {{to}} to be written out.",
       "sentTwo": "Speech is sent to {{to}} to be written out, and to {{next}} when that fails.",
-      "unset": "No Groq key is set. Add one in the glasses app's settings."
+      "unset": "No Groq key is set. Add one in the glasses app's settings, or use Haas or a custom server."
     },
     "localTitle": "Haas",
     "localHint": "A speech model for Japanese only. It runs on this machine and uses no Groq or other quota.",
@@ -835,6 +835,21 @@
       "no-space": "There is not enough free disk space on the server.",
       "cannot-run": "The speech engine does not run on this server.",
       "failed": "That did not work. Try again."
+    },
+    "fallback": "Switch to a stand-in when it fails",
+    "custom": {
+      "title": "Custom server",
+      "hint": "An OpenAI-shaped transcription server (a Whisper of your own, for example). Speech is sent to this URL. Once saved it stands in when the others fail; to send speech to it first, choose it under Transcription above.",
+      "url": "URL",
+      "model": "Model name the server expects",
+      "key": "Key (leave empty if it needs none)",
+      "keyNone": "none",
+      "keySet": "stored - type to replace",
+      "save": "Save",
+      "saved": "Saved.",
+      "removed": "Removed.",
+      "invalid": "Enter a URL starting with http:// or https://.",
+      "failed": "Could not save. Please try again."
     }
   },
   "lightbox": {
