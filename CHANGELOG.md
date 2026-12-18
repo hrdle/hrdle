@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.30] - 2026-12-19
+
+### Changed
+- Terminals update about twice as fast (about 50 ms after the output instead
+  of 100 ms) and the machine does less work for them: the server now keeps a
+  copy of each open terminal's screen instead of asking Rex for the whole
+  history every time it changes. Scrolling back answers at once. Each open
+  terminal takes about 3 MB more memory on the server.
+- When Groq cannot take speech (its daily limit, an outage, no answer), it now
+  goes to the local engine first where that is installed, then to the custom
+  server where one is set. The settings screen names each stand-in in order.
+- The dashboard's Groq card states the free tier's limits, and a remaining
+  count no longer outlives its reset or carries over to the other model.
+
 ## [0.4.29] - 2026-12-18
 
 ### Fixed
