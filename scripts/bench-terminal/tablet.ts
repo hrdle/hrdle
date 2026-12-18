@@ -172,6 +172,7 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
     await Bun.sleep(6000);
     const said = cdp.console.find((l) => l.startsWith('[cellwire] renderer: '));
     const renderer = mode === 'cells' ? (said?.slice('[cellwire] renderer: '.length) ?? 'unknown') : 'xterm';
+    if (mode === 'cells' && renderer !== 'webgl') throw new Error(`asked for cells, the page drew with ${renderer}`);
 
     const input = (b: string, data: string) =>
       api(`/api/sessions/${sessionId}/blocks/${b}/input`, { method: 'POST', body: JSON.stringify({ data }) });
@@ -246,6 +247,15 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
 const { cdp, id } = await openTab();
 await cdp.send('Page.enable');
 await cdp.send('Runtime.enable');
+// The app's service worker answers with the bundle it cached on an earlier
+// visit, which would measure that build instead of the one being served.
+// Removed rather than bypassed: bypassing needs the Network domain, which
+// would send every WebSocket frame to this script while measuring.
+await cdp.send('Page.navigate', { url: `${origin}/health` });
+await Bun.sleep(2000);
+await cdp.eval(
+  '(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); return true; })()',
+);
 await cdp.send('Performance.enable');
 const results: Array<Record<string, unknown>> = [];
 const out = path.join(here, 'results', `tablet-${label}.json`);

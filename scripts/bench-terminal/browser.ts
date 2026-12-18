@@ -6,8 +6,8 @@
 //   bun scripts/bench-terminal/browser.ts --base ../bench-base --label run1
 //   bun scripts/bench-terminal/browser.ts --only claude --panes 1,4 --modes xterm,cells
 //
-// Modes: base-xterm (the --base checkout), xterm, cells (WebGPU, deflate),
-// cells-nodeflate, cells-2d (WebGPU hidden from the page). Both checkouts
+// Modes: base-xterm (the --base checkout), xterm, cells (WebGL2, deflate),
+// cells-nodeflate. Both checkouts
 // need `vite build` run in their frontend first: the backend serves dist/.
 // Writes scripts/bench-terminal/results/browser-<label>.json and a
 // screenshot of each case's last screen beside it.
@@ -31,7 +31,7 @@ const base = path.resolve(opt('base', path.join(branch, '..', 'bench-base')));
 const label = opt('label', 'run');
 const only = opt('only', '');
 const panesFilter = opt('panes', '');
-const modes = opt('modes', 'base-xterm,xterm,cells,cells-nodeflate,cells-2d').split(',');
+const modes = opt('modes', 'base-xterm,xterm,cells,cells-nodeflate').split(',');
 const port = Number(opt('port', '7797'));
 const workDir = opt('dir', path.join(here, '.run'));
 /** Writes a CPU profile of the page for each case beside the results. */
@@ -39,13 +39,12 @@ const profile = args.includes('--profile');
 /** Writes a CPU profile of the backend for each case beside the results. */
 const backendProfile = args.includes('--backend-profile');
 
-interface Mode { checkout: string; renderer: 'xterm' | 'cells'; deflate: boolean; gpu: boolean }
+interface Mode { checkout: string; renderer: 'xterm' | 'cells'; deflate: boolean }
 const MODES: Record<string, Mode> = {
-  'base-xterm': { checkout: base, renderer: 'xterm', deflate: true, gpu: true },
-  xterm: { checkout: branch, renderer: 'xterm', deflate: true, gpu: true },
-  cells: { checkout: branch, renderer: 'cells', deflate: true, gpu: true },
-  'cells-nodeflate': { checkout: branch, renderer: 'cells', deflate: false, gpu: true },
-  'cells-2d': { checkout: branch, renderer: 'cells', deflate: true, gpu: false },
+  'base-xterm': { checkout: base, renderer: 'xterm', deflate: true },
+  xterm: { checkout: branch, renderer: 'xterm', deflate: true },
+  cells: { checkout: branch, renderer: 'cells', deflate: true },
+  'cells-nodeflate': { checkout: branch, renderer: 'cells', deflate: false },
 };
 
 /** How long each scenario plays, in ms. */
@@ -279,14 +278,13 @@ async function runCase(name: string, mode: Mode, scenario: string, panes: number
 
     const prefix = IDENTITY.storagePrefix;
     await page.addInitScript(
-      ({ prefix, renderer, font, sessionId, gpu }) => {
+      ({ prefix, renderer, font, sessionId }) => {
         localStorage.setItem(`${prefix}onboarding-completed`, 'true');
         localStorage.setItem(`${prefix}onboarding-sessionlist-completed`, 'true');
         localStorage.setItem(`${prefix}terminal-renderer`, renderer);
         localStorage.setItem(`${prefix}terminal-font-size-${sessionId}`, String(font));
-        if (!gpu) Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined });
       },
-      { prefix, renderer: mode.renderer, font: layout.font, sessionId, gpu: mode.gpu },
+      { prefix, renderer: mode.renderer, font: layout.font, sessionId },
     );
     await page.addInitScript(instrument);
     const cdp = await page.context().newCDPSession(page);
@@ -414,7 +412,7 @@ async function runCase(name: string, mode: Mode, scenario: string, panes: number
 
 const browser = await chromium.launch({
   headless: true,
-  args: ['--enable-unsafe-webgpu', '--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'],
+  args: ['--enable-features=Vulkan', '--use-angle=vulkan', '--ignore-gpu-blocklist'],
 });
 const commit = (dir: string) => execFileSync('git', ['-C', dir, 'rev-parse', '--short', 'HEAD']).toString().trim();
 const results: Array<Record<string, unknown>> = [];
