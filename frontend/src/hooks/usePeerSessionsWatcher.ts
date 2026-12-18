@@ -158,7 +158,9 @@ function openWatcher(peer: PeerClientView) {
 			// alive while the watcher's only job is to listen for pushes.
 			watcher.pingTimer = window.setInterval(() => {
 				if (ws.readyState === WebSocket.OPEN) {
-					ws.send(JSON.stringify({ type: "ping", timestamp: Date.now() }));
+					ws.send(
+						JSON.stringify({ type: "ping", timestamp: Date.now(), sessionId: "" }),
+					);
 				}
 			}, PING_INTERVAL_MS);
 		};
