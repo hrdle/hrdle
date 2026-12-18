@@ -14,6 +14,8 @@ import { formatTail } from '../rex/format-tail';
 import { rexClient, rexWebSocket } from '../rex/rex-client';
 import { paneRefOf, splitPaneRef } from '../rex/rex-ids';
 import { currentStatus, rexBackend, type ProcessInfo, type SessionView, type ViewLayout, windowBlocks } from './rex';
+import { TerminalMirror } from '../terminal-mirror/mirror';
+import { loadVt } from '../terminal-mirror/vt';
 
 /**
  * The control session's transport on Rex: a Rex session is a
@@ -83,14 +85,28 @@ function toExportedLayout(sessionId: string, n: ViewLayout | undefined): Exporte
 }
 
 /**
+ * The copy of each streamed block's terminal, by pane ref. A screen read is
+ * answered from it while it is ready, and from Rex otherwise: before the
+ * snapshot has arrived, for a block nobody streams, and for a snapshot this
+ * build cannot read.
+ */
+const mirrors = new Map<string, TerminalMirror>();
+
+function readyMirror(ref: string): TerminalMirror | null {
+  const m = mirrors.get(ref);
+  return m?.ready ? m : null;
+}
+
+/**
  * One block's output, live: a data connection (`rex.data.terminal.v1`) for
- * the bytes, and the control connection for input and size. The first message
- * after the handshake is a Ghostty screen snapshot, which nothing here reads -
- * the screen itself comes from `format` reads - so it is dropped.
+ * the bytes, and the control connection for input and size. The connection
+ * opens with a snapshot of the terminal, which with the output after it keeps
+ * the block's `TerminalMirror`.
  */
 class RexPaneStream implements PaneStream {
   private ws: WebSocket | null = null;
   private exited = false;
+  private mirror: TerminalMirror | null = null;
 
   constructor(
     readonly ref: string,
@@ -120,15 +136,25 @@ class RexPaneStream implements PaneStream {
         data_ref_id: 'terminal',
         subprotocol: 'rex.data.terminal.v1',
       });
+      const vt = await loadVt().catch((err) => {
+        console.warn('[rex] terminal mirror unavailable:', err);
+        return null;
+      });
       if (this.exited) return;
+      const mirror = vt ? new TerminalMirror(vt) : null;
+      if (mirror) {
+        this.mirror = mirror;
+        mirrors.set(this.ref, mirror);
+      }
       const ws = rexWebSocket('/api/data', ['rex.data.terminal.v1']);
       this.ws = ws;
       let seq = 0;
       ws.on('open', () => ws.send(Buffer.concat([Buffer.from([1]), Buffer.from(tk.ticket, 'base64url')])));
       ws.on('message', (data: Buffer) => {
-        const b = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
-        if (b[0] === 0x81 && seq === 0) return; // WELCOME
-        if (b.subarray(0, 8).toString('latin1') === 'GHOSTSNP') return;
+        let b: Buffer | null = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
+        if (mirror) b = mirror.push(b);
+        else if ((b[0] === 0x81 && seq === 0) || b.subarray(0, 8).toString('latin1') === 'GHOSTSNP') b = null;
+        if (!b || b.length === 0) return;
         const meta: FrameMeta = { full: false, width: 0, height: 0, seq: ++seq };
         this.handlers.onFrame(b, meta);
       });
@@ -143,7 +169,15 @@ class RexPaneStream implements PaneStream {
   private finish() {
     if (this.exited) return;
     this.exited = true;
+    this.dropMirror();
     this.handlers.onExit();
+  }
+
+  private dropMirror() {
+    if (!this.mirror) return;
+    if (mirrors.get(this.ref) === this.mirror) mirrors.delete(this.ref);
+    this.mirror.dispose();
+    this.mirror = null;
   }
 
   async input(data: Buffer): Promise<void> {
@@ -164,6 +198,7 @@ class RexPaneStream implements PaneStream {
 
   kill(): void {
     this.exited = true;
+    this.dropMirror();
     this.ws?.close();
   }
 }
@@ -236,6 +271,8 @@ export const rexTransport: ControlTransport = {
     if (!p) return null;
     const pane = (await panesOf(p.sessionId).catch(() => [])).find((x) => x.pane_id === ref);
     if (!pane) return null;
+    const mirror = readyMirror(ref)?.screen();
+    if (mirror) return { ...pane, scroll: { viewport_rows: mirror.rows, max_offset_from_bottom: mirror.historyRows } as TransportPane['scroll'] };
     const [size, content] = await Promise.all([
       rexClient.blockCall<{ rows?: number }>(p.sessionId, p.blockId, 'size').catch(() => null),
       // text drops the empty rows at the foot of the screen, which would count
@@ -276,8 +313,18 @@ export const rexTransport: ControlTransport = {
     const sessionId = await sessionOfWindow(windowId);
     if (sessionId) await rexClient.call('session.close_window', { session_id: sessionId, window_id: windowId });
   },
-  read: (ref, source, lines) => rexBackend.read(ref, source, { ansi: true, lines }),
+  async read(ref, source, lines) {
+    const mirror = source === 'recent_unwrapped' ? null : readyMirror(ref);
+    if (!mirror) return rexBackend.read(ref, source, { ansi: true, lines });
+    const all = (source === 'visible' ? mirror.screen()?.text : mirror.recent()) ?? '';
+    return lines ? all.split('\n').slice(-lines).join('\n') : all;
+  },
   async readScreen(ref: string): Promise<TransportScreen | null> {
+    const screen = readyMirror(ref)?.screen();
+    if (screen) {
+      const { text, cursor, altScreen, bracketedPaste, rows, historyRows } = screen;
+      return { text, cursor, altScreen, bracketedPaste, rows, historyRows };
+    }
     const p = splitPaneRef(ref);
     if (!p) return null;
     const [res, size, modes] = await Promise.all([
