@@ -19,7 +19,34 @@ export const VARIANT_BOLD = 1;
 export const VARIANT_ITALIC = 2;
 
 const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
-const ATLAS_SIZE = 2048;
+export const ATLAS_SIZE = 2048;
+
+/** Where the atlas's pixels go: a WebGPU or a WebGL texture of ATLAS_SIZE square. */
+export interface AtlasSink {
+	/** Premultiplied RGBA, `w * h * 4` bytes, at (x, y). */
+	write(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): void;
+	destroy(): void;
+}
+
+export class WebGpuAtlasSink implements AtlasSink {
+	readonly texture: GPUTexture;
+
+	constructor(private readonly device: GPUDevice) {
+		this.texture = device.createTexture({
+			size: [ATLAS_SIZE, ATLAS_SIZE],
+			format: "rgba8unorm",
+			usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
+		});
+	}
+
+	write(x: number, y: number, w: number, h: number, px: Uint8ClampedArray): void {
+		this.device.queue.writeTexture({ texture: this.texture, origin: { x, y } }, px, { bytesPerRow: w * 4 }, { width: w, height: h });
+	}
+
+	destroy(): void {
+		this.texture.destroy();
+	}
+}
 
 export function fontString(m: CellMetrics, variant: number): string {
 	return `${variant & VARIANT_ITALIC ? "italic " : ""}${variant & VARIANT_BOLD ? "bold " : ""}${m.fontPx}px ${m.family}`;
@@ -34,8 +61,7 @@ export function baselineOf(m: CellMetrics, ctx: CanvasRenderingContext2D | Offsc
 	return Math.round((m.cellH - (ascent + descent)) / 2 + ascent);
 }
 
-export class GlyphAtlas {
-	readonly texture: GPUTexture;
+export class GlyphAtlas<S extends AtlasSink = AtlasSink> {
 	readonly slotsPerRow: number;
 	readonly size = ATLAS_SIZE;
 	/** Bumped when the atlas is cleared, so views know their slots are gone. */
@@ -57,17 +83,12 @@ export class GlyphAtlas {
 	private baseline: number;
 
 	constructor(
-		private readonly device: GPUDevice,
+		readonly sink: S,
 		readonly metrics: CellMetrics,
 	) {
 		this.slotsPerRow = Math.floor(ATLAS_SIZE / metrics.cellW);
 		this.capacity = this.slotsPerRow * Math.floor(ATLAS_SIZE / metrics.cellH);
 		this.colored = new Uint8Array(this.capacity);
-		this.texture = device.createTexture({
-			size: [ATLAS_SIZE, ATLAS_SIZE],
-			format: "rgba8unorm",
-			usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST,
-		});
 		// One glyph at a time, read back on the CPU and written into its slot:
 		// copying from a canvas the atlas's size cost a millisecond per frame
 		// that added a glyph.
@@ -151,7 +172,7 @@ export class GlyphAtlas {
 				px[i + 2] = (px[i + 2] * a) / 255;
 			}
 		}
-		this.device.queue.writeTexture({ texture: this.texture, origin: { x, y } }, px, { bytesPerRow: w * 4 }, { width: w, height: cellH });
+		this.sink.write(x, y, w, cellH, px);
 	}
 
 	/** Draws again, in their slots, the glyphs whose fonts have arrived since. Returns whether any changed. */
@@ -180,6 +201,6 @@ export class GlyphAtlas {
 	}
 
 	destroy(): void {
-		this.texture.destroy();
+		this.sink.destroy();
 	}
 }

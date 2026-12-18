@@ -1,7 +1,9 @@
 import { CellGrid } from "../../../shared/cell-grid";
-import { ATTR_BOLD, ATTR_INVISIBLE, ATTR_ITALIC, ATTR_STRIKE, ATTR_UNDERLINE, WIDTH_SPACER, WIDTH_WIDE } from "../../../shared/cellwire";
-import { type CellMetrics, GlyphAtlas, VARIANT_BOLD, VARIANT_ITALIC } from "./atlas";
+import { type CellMetrics, GlyphAtlas, WebGpuAtlasSink } from "./atlas";
+import { CellInstances, type ViewState, sameUniforms, viewUniforms } from "./instances";
 import { ColorResolver } from "./theme";
+
+export type { CursorMode, Selection, ViewState } from "./instances";
 
 const SHADER = /* wgsl */ `
 struct U {
@@ -136,32 +138,6 @@ fn colors(inst: Inst, col: f32, row: f32) -> array<vec4f, 2> {
 }
 `;
 
-const F_GLYPH = 1;
-const F_COLORED = 2;
-const F_WIDE = 4;
-const F_UNDERLINE = 8;
-const F_STRIKE = 16;
-
-const rgba = (rgb: number): number => (((rgb >> 16) & 0xff) | (rgb & 0xff00) | ((rgb & 0xff) << 16) | (0xff << 24)) >>> 0;
-
-export interface Selection {
-	/** Cell indexes in reading order, end exclusive. */
-	start: number;
-	end: number;
-}
-
-export type CursorMode = "none" | "block" | "outline";
-
-/** What a view needs from its owner on every draw. */
-export interface ViewState {
-	grid: CellGrid;
-	colors: ColorResolver;
-	selection: Selection | null;
-	/** [r, g, b, alpha] of the selection wash, each 0..1. */
-	selectionColor: [number, number, number, number];
-	cursor: CursorMode;
-}
-
 /**
  * Shared by every terminal on the page: one GPU device, one pipeline pair and
  * one glyph atlas per font. Views are drawn together in one command buffer per
@@ -170,7 +146,7 @@ export interface ViewState {
  */
 export class CellwireGpu {
 	private views = new Set<GpuView>();
-	private atlases = new Map<string, GlyphAtlas>();
+	private atlases = new Map<string, GlyphAtlas<WebGpuAtlasSink>>();
 	readonly layout: GPUBindGroupLayout;
 	readonly bgPipeline: GPURenderPipeline;
 	readonly fgPipeline: GPURenderPipeline;
@@ -307,11 +283,11 @@ export class CellwireGpu {
 		}
 	}
 
-	atlas(metrics: CellMetrics): GlyphAtlas {
+	atlas(metrics: CellMetrics): GlyphAtlas<WebGpuAtlasSink> {
 		const key = `${metrics.family}|${metrics.fontPx}|${metrics.cellW}|${metrics.cellH}`;
 		let a = this.atlases.get(key);
 		if (!a) {
-			a = new GlyphAtlas(this.device, metrics);
+			a = new GlyphAtlas(new WebGpuAtlasSink(this.device), metrics);
 			this.atlases.set(key, a);
 		}
 		return a;
@@ -358,23 +334,13 @@ export class CellwireGpu {
 
 export class GpuView {
 	private context: GPUCanvasContext | null;
-	private atlas: GlyphAtlas;
-	private instances = new Uint32Array(0);
+	private atlas: GlyphAtlas<WebGpuAtlasSink>;
+	private cells = new CellInstances();
 	private instanceBuf: GPUBuffer | null = null;
 	private uniformBuf: GPUBuffer;
 	private bindGroup: GPUBindGroup;
-	private cols = 0;
-	private rows = 0;
-	private generation = -1;
-	private styles: unknown = null;
-	private colors: ColorResolver | null = null;
-	private resolvedFg = new Uint32Array(0);
-	private resolvedBg = new Uint32Array(0);
-	private resolvedCount = 0;
-	private lastUniform = "";
+	private lastUniform: Float32Array | null = null;
 	private destroyed = false;
-	/** Forces the next draw to rebuild every row. */
-	invalid = true;
 
 	constructor(
 		private readonly gpu: CellwireGpu,
@@ -390,11 +356,16 @@ export class GpuView {
 			layout: gpu.layout,
 			entries: [
 				{ binding: 0, resource: { buffer: this.uniformBuf } },
-				{ binding: 1, resource: this.atlas.texture.createView() },
+				{ binding: 1, resource: this.atlas.sink.texture.createView() },
 				{ binding: 2, resource: gpu.sampler },
 			],
 		});
 		if (canvas) gpu.add(this);
+	}
+
+	/** Forces the next draw to rebuild every row. */
+	set invalid(v: boolean) {
+		this.cells.invalid = v;
 	}
 
 	destroy(): void {
@@ -404,141 +375,36 @@ export class GpuView {
 		this.uniformBuf.destroy();
 	}
 
-	private ensureSize(grid: CellGrid): boolean {
-		if (grid.cols === this.cols && grid.rows === this.rows && this.instanceBuf) return false;
-		this.cols = grid.cols;
-		this.rows = grid.rows;
-		if (this.canvas) {
-			this.canvas.width = Math.max(1, grid.cols * this.metrics.cellW);
-			this.canvas.height = Math.max(1, grid.rows * this.metrics.cellH);
-		}
-		this.instances = new Uint32Array(grid.cols * grid.rows * 4);
-		this.instanceBuf?.destroy();
-		this.instanceBuf = this.gpu.device.createBuffer({
-			size: Math.max(16, this.instances.byteLength),
-			usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
-		});
-		return true;
-	}
-
-	/** Resolved colors per style id, kept until the style table or the theme changes. */
-	private resolveStyles(s: ViewState): boolean {
-		const { grid, colors } = s;
-		let reset = false;
-		if (grid.styles !== this.styles || colors !== this.colors) {
-			this.styles = grid.styles;
-			this.colors = colors;
-			this.resolvedCount = 0;
-			reset = true;
-		}
-		const n = grid.styles.length;
-		if (this.resolvedFg.length < n) {
-			const fg = new Uint32Array(Math.max(64, n * 2));
-			const bg = new Uint32Array(fg.length);
-			fg.set(this.resolvedFg.subarray(0, this.resolvedCount));
-			bg.set(this.resolvedBg.subarray(0, this.resolvedCount));
-			this.resolvedFg = fg;
-			this.resolvedBg = bg;
-		}
-		for (let i = this.resolvedCount; i < n; i++) {
-			const style = grid.styles[i];
-			if (!style) continue;
-			const [f, b] = colors.resolve(style);
-			this.resolvedFg[i] = rgba(f);
-			this.resolvedBg[i] = rgba(b);
-		}
-		this.resolvedCount = n;
-		return reset;
-	}
-
-	private buildRow(grid: CellGrid, y: number): void {
-		const { instances, atlas } = this;
-		const cols = grid.cols;
-		for (let x = 0; x < cols; x++) {
-			const i = y * cols + x;
-			const st = grid.st[i];
-			const attrs = grid.styles[st]?.attrs ?? 0;
-			let flags = 0;
-			let slot = 0;
-			const width = grid.wd[i];
-			if (width !== WIDTH_SPACER && !(attrs & ATTR_INVISIBLE)) {
-				const text = grid.cellText(i);
-				if (text !== " ") {
-					const variant = (attrs & ATTR_BOLD ? VARIANT_BOLD : 0) | (attrs & ATTR_ITALIC ? VARIANT_ITALIC : 0);
-					const wide = width === WIDTH_WIDE;
-					slot = atlas.slot(text, variant, wide);
-					if (slot < 0) slot = 0;
-					else {
-						flags |= F_GLYPH;
-						if (atlas.isColored(slot)) flags |= F_COLORED;
-						if (wide) flags |= F_WIDE;
-					}
-				}
-			}
-			if (attrs & ATTR_UNDERLINE) flags |= F_UNDERLINE;
-			if (attrs & ATTR_STRIKE) flags |= F_STRIKE;
-			const o = i * 4;
-			instances[o] = (slot | (flags << 20)) >>> 0;
-			instances[o + 1] = this.resolvedFg[st];
-			instances[o + 2] = this.resolvedBg[st];
-			instances[o + 3] = (x | (y << 16)) >>> 0;
-		}
-	}
-
 	/** Records this view's draw if anything changed. `target` replaces the canvas, for the self-test. */
 	encode(encoder: GPUCommandEncoder, target?: GPUTextureView): boolean {
 		if (this.destroyed) return false;
 		const s = this.state();
 		const grid = s.grid;
 		if (grid.cols === 0 || grid.rows === 0) return false;
-		const resized = this.ensureSize(grid);
 		if (this.atlas.full) this.atlas.clear();
-		const restyled = this.resolveStyles(s);
-		const all = resized || restyled || grid.allDirty || this.invalid || this.generation !== this.atlas.generation;
-		this.generation = this.atlas.generation;
-		this.invalid = false;
-		const buf = this.instanceBuf as GPUBuffer;
-		const rowWords = grid.cols * 4;
-		let changed = all;
-		if (all) {
-			for (let y = 0; y < grid.rows; y++) this.buildRow(grid, y);
-			this.gpu.device.queue.writeBuffer(buf, 0, this.instances);
-		} else {
-			// Contiguous dirty rows go up in one write.
-			let y = 0;
-			while (y < grid.rows) {
-				if (!grid.dirty[y]) {
-					y++;
-					continue;
-				}
-				const start = y;
-				while (y < grid.rows && grid.dirty[y]) this.buildRow(grid, y++);
-				this.gpu.device.queue.writeBuffer(buf, start * rowWords * 4, this.instances, start * rowWords, (y - start) * rowWords);
-				changed = true;
+		const cells = this.cells;
+		const { resized, ranges } = cells.update(s, this.atlas);
+		if (resized || !this.instanceBuf) {
+			if (this.canvas) {
+				this.canvas.width = Math.max(1, grid.cols * this.metrics.cellW);
+				this.canvas.height = Math.max(1, grid.rows * this.metrics.cellH);
 			}
+			this.instanceBuf?.destroy();
+			this.instanceBuf = this.gpu.device.createBuffer({
+				size: Math.max(16, cells.data.byteLength),
+				usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+			});
 		}
-		grid.clean();
-
-		const cursorMode = grid.cursor.visible ? (s.cursor === "block" ? 1 : s.cursor === "outline" ? 2 : 0) : 0;
-		const sel = s.selection;
-		const u = new Float32Array(20);
-		u[0] = this.metrics.cellW;
-		u[1] = this.metrics.cellH;
-		u[2] = grid.cols * this.metrics.cellW;
-		u[3] = grid.rows * this.metrics.cellH;
-		u[4] = this.atlas.size;
-		u[5] = this.atlas.size;
-		u[6] = grid.cursor.x;
-		u[7] = grid.cursor.y;
-		u[8] = this.atlas.slotsPerRow;
-		u[9] = cursorMode;
-		u[10] = grid.cols;
-		u[12] = sel ? sel.start : -1;
-		u[13] = sel ? sel.end : -1;
-		u.set(s.selectionColor, 16);
-		const key = u.join(",");
-		if (key !== this.lastUniform) {
-			this.lastUniform = key;
+		const buf = this.instanceBuf;
+		const rowWords = grid.cols * 4;
+		// Contiguous dirty rows go up in one write.
+		for (const [start, end] of ranges) {
+			this.gpu.device.queue.writeBuffer(buf, start * rowWords * 4, cells.data, start * rowWords, (end - start) * rowWords);
+		}
+		let changed = ranges.length > 0;
+		const u = viewUniforms(s, this.metrics, this.atlas);
+		if (!sameUniforms(this.lastUniform, u)) {
+			this.lastUniform = u;
 			this.gpu.device.queue.writeBuffer(this.uniformBuf, 0, u);
 			changed = true;
 		}

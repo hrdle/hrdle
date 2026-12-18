@@ -2,7 +2,7 @@ import type { CellGrid } from "../../../shared/cell-grid";
 import { ATTR_BOLD, ATTR_INVISIBLE, ATTR_ITALIC, ATTR_STRIKE, ATTR_UNDERLINE, WIDTH_SPACER, WIDTH_WIDE } from "../../../shared/cellwire";
 import { drawCustomGlyph, isCustomGlyph } from "./box";
 import { type CellMetrics, VARIANT_BOLD, VARIANT_ITALIC, baselineOf, fontString } from "./atlas";
-import type { ViewState } from "./gpu";
+import type { ViewState } from "./instances";
 
 const css = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
 const mixCss = (a: number, b: number, t: number): string => {
