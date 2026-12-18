@@ -246,7 +246,7 @@ glasses.post('/stt', async (c) => {
           audioSeconds,
           billedSeconds: audioSeconds,
           ok: res.ok,
-          rateLimit: readRateLimitHeaders(res.headers, new Date().toISOString()),
+          rateLimit: readRateLimitHeaders(res.headers, new Date().toISOString(), target.model),
         });
       }
 

@@ -51,7 +51,13 @@ beforeEach(async () => {
 afterEach(async () => {
   globalThis.fetch = realFetch;
   await localStt.remove();
-  await updateGlassesSettings({ sttProvider: null, sttFallback: null, sttLang: null });
+  await updateGlassesSettings({
+    sttProvider: null,
+    sttFallback: null,
+    sttLang: null,
+    sttEndpointUrl: null,
+    sttEndpointModel: null,
+  });
   resetSttHealth();
   resetGlassesSettingsCache();
   if (previousDataDir === undefined) delete process.env[IDENTITY.dataDirEnv];
@@ -100,13 +106,95 @@ describe('POST /stt with the local engine chosen', () => {
   });
 });
 
+/** Groq answering with `status` (or not at all), recording what reached it. */
+function groqAnswers(status: number | 'unreachable') {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push({ url: String(input), form: init?.body as FormData });
+    if (status === 'unreachable') throw new DOMException('timed out', 'TimeoutError');
+    return new Response('quota', { status });
+  }) as typeof fetch;
+}
+
 describe('the local engine while an external one is chosen', () => {
-  test('is not used, whether or not the external one answers', async () => {
+  test('is not used while the external one answers', async () => {
     await updateGlassesSettings({ sttProvider: null });
     expect(await textOf(await speak())).toBe('from groq');
+    expect(sent).toHaveLength(1);
+  });
 
-    globalThis.fetch = (async () => new Response('quota', { status: 429 })) as unknown as typeof fetch;
+  test('stands in when Groq is out of quota', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    groqAnswers(429);
+
+    const res = await speak('?lang=ja');
+
+    expect(res.status).toBe(200);
+    expect(await textOf(res)).toStartWith('heard 1600');
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toContain('api.groq.com');
+  });
+
+  test('stands in for a Groq that fails (5xx) or never answers', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    groqAnswers(503);
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    resetSttHealth();
+    groqAnswers('unreachable');
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+  });
+
+  test('takes the next utterance without asking Groq again for a minute', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    groqAnswers(429);
+    await speak();
+    await speak();
+    expect(sent).toHaveLength(1);
+  });
+
+  test('comes before a configured custom server', async () => {
+    await updateGlassesSettings({
+      sttProvider: 'groq',
+      sttEndpointUrl: 'http://127.0.0.1:9/v1/audio/transcriptions',
+    });
+    groqAnswers(429);
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect(sent.map((s) => s.url)).toEqual([expect.stringContaining('api.groq.com')]);
+    await updateGlassesSettings({ sttEndpointUrl: null });
+  });
+
+  test('is not used for a 4xx that would answer the same anywhere', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    groqAnswers(400);
     expect((await speak()).status).toBe(502);
+  });
+
+  test('fails as before when it is not installed', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    await localStt.remove();
+    groqAnswers(429);
+    expect((await speak()).status).toBe(502);
+  });
+
+  test('is not used when the fallback is switched off', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq', sttFallback: 'off' });
+    groqAnswers(429);
+    expect((await speak()).status).toBe(502);
+  });
+
+  test('is not used for a language it does not know', async () => {
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    groqAnswers(429);
+    expect((await speak('?lang=en')).status).toBe(502);
+  });
+
+  test('the dashboard names it, and does not call it billed', async () => {
+    const { sttUsageService } = await import('../../services/stt-usage');
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    groqAnswers(429);
+    await speak();
+    const usage = await sttUsageService.getUsageSummary();
+    expect(usage).toMatchObject({ primaryDown: true, provider: 'Fake', providerBilled: false });
+    expect(usage?.lastFallbackAt).toBeDefined();
   });
 
   test('the prompt carries the words without their readings', async () => {
@@ -152,14 +240,17 @@ describe('its settings', () => {
   test('the route names who hears an utterance, in order', async () => {
     const custom = { sttEndpointUrl: 'http://mybox.example/v1', sttEndpointModel: 'w' };
     await updateGlassesSettings({ ...custom, sttProvider: null });
-    expect((await settings()).route).toEqual(['mybox', 'Groq']);
+    expect((await settings()).route).toEqual(['mybox', 'Fake', 'Groq']);
     await updateGlassesSettings({ sttProvider: 'groq' });
-    expect((await settings()).route).toEqual(['Groq', 'mybox']);
+    expect((await settings()).route).toEqual(['Groq', 'Fake', 'mybox']);
     await updateGlassesSettings({ sttProvider: 'local' });
     expect((await settings()).route).toEqual(['Fake']);
 
+    // Groq with no key cannot be tried, so the engine here takes it all.
     delete process.env.GROQ_API_KEY;
     await updateGlassesSettings({ sttEndpointUrl: null, sttEndpointModel: null, sttProvider: null });
+    expect((await settings()).route).toEqual(['Fake']);
+    await localStt.remove();
     expect((await settings()).route).toEqual([]);
   });
 });

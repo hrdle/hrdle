@@ -855,6 +855,9 @@ export interface AgentUsageSummary {
  * endpoint, so asking would itself spend a request.
  */
 export interface GroqSttRateLimit {
+  /** The model the reading was taken against. Groq limits each model on its
+   *  own, so a reading of one says nothing about another. */
+  model?: string;
   /** Requests allowed per day, and how many of them are left. */
   limitRequests?: number;
   remainingRequests?: number;
@@ -874,6 +877,34 @@ export interface GroqSttRateLimit {
  */
 export const STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'] as const;
 export type SttModel = (typeof STT_MODELS)[number];
+
+/** Groq's limits for one model on one plan. */
+export interface GroqSttLimits {
+  requestsPerMinute: number;
+  requestsPerDay: number;
+  audioSecondsPerHour: number;
+  audioSecondsPerDay: number;
+}
+
+/**
+ * Groq's free-tier limits, from https://console.groq.com/docs/rate-limits as
+ * read on 2026-12-18. What the dashboard shows until a response's headers say
+ * otherwise; a paid plan's headers replace them.
+ */
+export const GROQ_FREE_TIER_LIMITS: Record<SttModel, GroqSttLimits> = {
+  'whisper-large-v3': {
+    requestsPerMinute: 10,
+    requestsPerDay: 100,
+    audioSecondsPerHour: 1800,
+    audioSecondsPerDay: 7200,
+  },
+  'whisper-large-v3-turbo': {
+    requestsPerMinute: 10,
+    requestsPerDay: 100,
+    audioSecondsPerHour: 1800,
+    audioSecondsPerDay: 7200,
+  },
+};
 
 /** Where speech can be sent: Groq, an endpoint of the person's own, or the engine installed on this machine. */
 export const STT_PROVIDERS = ['groq', 'custom', 'local'] as const;
@@ -939,6 +970,11 @@ export interface SttUsageSummary {
   /** Whether the primary is unreachable and the fallback is standing in. A
    *  silent switch onto the billed target otherwise surfaces on the invoice. */
   primaryDown: boolean;
+  /** Whether `provider` spends billed quota. The local engine standing in for
+   *  Groq does not, and the card must not call it billed. */
+  providerBilled: boolean;
+  /** Groq's free-tier limits for `model`; absent for a model not in the table. */
+  freeTier?: GroqSttLimits;
   /** When the fallback last carried a transcription (ISO); unset if never. */
   lastFallbackAt?: string;
   today: SttUsageWindow;

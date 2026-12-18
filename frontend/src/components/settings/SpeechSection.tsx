@@ -160,7 +160,10 @@ export function SpeechSection() {
 	const choices = STT_PROVIDERS.filter(
 		(provider) => ready[provider] || provider === endpoint.provider,
 	);
-	const [to, next] = endpoint.route;
+	const [to, ...rest] = endpoint.route;
+	// Every stand-in, in the order they are tried: Groq out of quota goes to
+	// Haas first, and a custom server after it is still where speech can go.
+	const next = rest.join(" → ");
 	const hint = endpoint.provider === "local" ? "local" : !to ? "unset" : next ? "sentTwo" : "sent";
 
 	return (

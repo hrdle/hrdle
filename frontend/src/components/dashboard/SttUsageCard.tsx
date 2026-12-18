@@ -86,7 +86,9 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 			reset: rateLimit?.resetAudioSeconds,
 			format: formatAudio,
 		},
-	].filter((q) => q.remaining !== undefined && q.limit !== undefined && q.limit > 0);
+		// A ceiling with no remaining count is the free tier's figure before any
+		// response has reported one: shown, but with nothing to fill the bar.
+	].filter((q) => q.limit !== undefined && q.limit > 0);
 
 	return (
 		<Card
@@ -139,7 +141,12 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 			    invoice - while the fallback is standing in, say so where it is seen. */}
 			{usage.primaryDown && (
 				<div className="mb-2 px-2.5 py-2 rounded-lg bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 text-[12px] text-amber-400 light:text-amber-700">
-					{t("dashboard.sttFallbackActive", { provider: usage.provider })}
+					{t(
+						usage.providerBilled
+							? "dashboard.sttFallbackActive"
+							: "dashboard.sttFallbackActiveFree",
+						{ provider: usage.provider },
+					)}
 				</div>
 			)}
 			<div className="grid grid-cols-3 gap-2">
@@ -199,21 +206,23 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 			{quotas.length > 0 && (
 				<div className="mt-3 space-y-2">
 					{quotas.map((quota) => {
-						const remaining = quota.remaining as number;
+						const remaining = quota.remaining;
 						const limit = quota.limit as number;
-						const ratio = Math.max(0, Math.min(1, remaining / limit));
+						const ratio =
+							remaining === undefined ? 0 : Math.max(0, Math.min(1, remaining / limit));
 						return (
 							<div key={quota.key}>
 								<div className="flex items-baseline justify-between gap-2 text-[11px]">
 									<span className="text-th-text-muted truncate">{quota.label}</span>
 									<span className="text-th-text-secondary tabular-nums shrink-0">
-										{quota.format(remaining)} / {quota.format(limit)}
+										{remaining === undefined ? "—" : quota.format(remaining)} /{" "}
+										{quota.format(limit)}
 									</span>
 								</div>
 								<div className="mt-1 h-1 rounded-full bg-th-tint/[0.06] overflow-hidden">
 									<div
 										className={`h-full rounded-full ${
-											ratio < 0.15 ? "bg-red-400" : "bg-sky-400/70"
+											remaining !== undefined && ratio < 0.15 ? "bg-red-400" : "bg-sky-400/70"
 										}`}
 										style={{ width: `${ratio * 100}%` }}
 									/>
@@ -222,6 +231,17 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 						);
 					})}
 				</div>
+			)}
+			{usage.freeTier && (
+				<p className="mt-2 text-[11px] leading-relaxed text-th-text-muted">
+					{t("dashboard.groqSttFreeTier", {
+						model: usage.model,
+						perDay: usage.freeTier.requestsPerDay,
+						perMinute: usage.freeTier.requestsPerMinute,
+						audioPerHour: formatAudio(usage.freeTier.audioSecondsPerHour),
+						audioPerDay: formatAudio(usage.freeTier.audioSecondsPerDay),
+					})}
+				</p>
 			)}
 		</Card>
 	);

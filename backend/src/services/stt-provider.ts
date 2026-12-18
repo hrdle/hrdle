@@ -19,13 +19,19 @@
  * Which transcriber speech goes to first is `sttProvider` in the glasses
  * settings. Unset, it derives from what exists - the custom endpoint when one
  * is configured, Groq otherwise - so an untouched install behaves exactly as
- * before this module existed; the local engine is used only when chosen. The
- * fallback (`sttFallback`, default on) is **the other external one**: a custom
- * endpoint that stops answering falls back to Groq, and the other way round.
+ * before this module existed; the local engine is first only when chosen.
  *
- * Nothing falls back across this machine's edge. Choosing the local engine is
- * choosing that speech stays here, and a crash or a removed engine must not
- * quietly undo that: the utterance fails instead.
+ * The fallback (`sttFallback`, default on) for an external primary is **the
+ * local engine first, where it is installed, then the other external one**
+ * where it is configured. Groq's free tier allows 100 requests a day on
+ * `whisper-large-v3`, which a heavy day spends by the afternoon, and the
+ * engine on this machine is the one transcriber always there to take over: a
+ * custom URL may point at a server that has since been switched off, and
+ * speech that falls back inward leaves this machine less, not more.
+ *
+ * Nothing falls back outward from the local engine. Choosing it is choosing
+ * that speech stays here, and a crash or a removed engine must not quietly
+ * undo that: the utterance fails instead.
  */
 
 import type { SttProvider } from '../../../shared/types';
@@ -120,7 +126,7 @@ export async function resolveSttEndpoint(): Promise<SttEndpointResolution> {
  */
 export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
   primary: SttTarget;
-  /** What stands in for an external primary, in order. Empty for the local engine, and when the fallback is off. */
+  /** What stands in for an external primary, in order: the local engine where installed, then the other external one. Empty for the local engine, and when the fallback is off. */
   fallbacks: SttTarget[];
   source: SttEndpointResolution['source'];
   provider: SttProvider;
@@ -172,13 +178,15 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
   const targets = [custom, groq, local].filter((target) => target !== null);
   const primary = targets.find((target) => target.kind === stored.sttProvider) ?? custom ?? groq;
   const provider = primary.kind;
+  // Only an engine that is actually there stands in. One chosen and then
+  // deleted is still a target above, so that its own utterances fail here.
+  const standIns = [installed ? local : null, custom, groq].filter(
+    (target): target is SttTarget => target !== null && target !== primary,
+  );
 
   return {
     primary,
-    fallbacks:
-      fallbackOn && primary !== local
-        ? targets.filter((target) => target !== primary && target !== local)
-        : [],
+    fallbacks: fallbackOn && primary.kind !== 'local' ? standIns : [],
     source: endpoint.source,
     provider,
     providers: ['groq', 'custom', ...(installed ? (['local'] as const) : [])],
@@ -326,15 +334,15 @@ export async function resolveSttDelivery(options: {
     (!t.needsKey || options.keys[t.keySource]) &&
     (!t.languages || !language || t.languages.includes(language));
   const primary = usable(targets.primary) ? targets.primary : null;
-  const fallback = targets.fallbacks.find(usable) ?? null;
+  const fallbacks = targets.fallbacks.filter(usable);
   const attempts: SttAttempt[] = [];
   // While the primary is known to be down, start at the fallback - a sleeping
-  // machine answers never, and waiting out the timeout on every utterance is
-  // what the down-window exists to avoid.
-  if (primary && !(fallback && shouldSkipPrimary(primary.url))) {
+  // machine answers never, and Groq out of quota answers 429 to every
+  // utterance until its day refills.
+  if (primary && !(fallbacks.length > 0 && shouldSkipPrimary(primary.url))) {
     attempts.push({ target: primary, isPrimary: true });
   }
-  if (fallback) attempts.push({ target: fallback, isPrimary: false });
+  for (const target of fallbacks) attempts.push({ target, isPrimary: false });
 
   const sending = attempts[0]?.target ?? targets.primary;
   const { keywords, ...shown } = request;
