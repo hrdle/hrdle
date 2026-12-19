@@ -656,8 +656,17 @@
     "hoursMinutes": "{{hours}}時間{{minutes}}分"
   },
   "appearance": {
-    "dark": "ダーク",
-    "light": "ライト",
+    "themes": {
+      "night": "Night",
+      "day": "Day",
+      "mono": "Mono",
+      "phosphor": "Phosphor"
+    },
+    "noise": "ノイズ",
+    "noises": {
+      "film": "フィルム",
+      "interference": "電波の乱れ"
+    },
     "uiScale": "UI拡大率",
     "chatFontSize": "チャットの文字",
     "chatFontSmaller": "チャットの文字を小さく",

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja" data-theme="dark">
+<html lang="ja" data-theme="dark" data-palette="night">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -20,13 +20,24 @@
     <!-- Only the media-control glyphs Claude Code draws in its footer (U+23F4-23FA, "⏵⏵ auto mode on"): neither terminal font has them, and on a phone or tablet nothing else on the system did either. -->
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Symbols+2&text=%E2%8F%B4%E2%8F%B5%E2%8F%B6%E2%8F%B7%E2%8F%B8%E2%8F%B9%E2%8F%BA&display=swap" rel="stylesheet" />
 
-    <!-- FOUC prevention: apply saved theme before first paint -->
+    <!-- FOUC prevention: apply saved theme before first paint. A copy of applyTheme in utils/theme.ts -->
     <script>
       (function() {
-        var t = localStorage.getItem('%STORAGE_PREFIX%' + 'theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', t);
+        var themes = { night: ['dark', '#1c1b19', ''], day: ['light', '#faf9f5', ''], mono: ['dark', '#050505', 'film'], phosphor: ['dark', '#04140a', 'interference'] };
+        var t = localStorage.getItem('%STORAGE_PREFIX%' + 'theme');
+        // Migration: the two-way switch stored "light" / "dark". Delete after 2026-12-26.
+        if (t === 'light') t = 'day';
+        if (!themes[t]) t = 'night';
+        var info = themes[t];
+        var root = document.documentElement;
+        root.setAttribute('data-theme', info[0]);
+        root.setAttribute('data-palette', t);
+        if (info[2]) {
+          var n = localStorage.getItem('%STORAGE_PREFIX%' + 'noise');
+          root.setAttribute('data-noise', n === 'film' || n === 'interference' ? n : info[2]);
+        }
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', t === 'light' ? '#faf9f5' : '#1c1b19');
+        if (meta) meta.setAttribute('content', info[1]);
       })();
     </script>
     <!-- Prevent text selection and callouts on mobile -->

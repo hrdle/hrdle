@@ -78,6 +78,45 @@
 	--conv-tok-addition: #98c379;
 	--conv-tok-deletion: #e06c75;
 
+	/* Light. The person's voice is neon; the machine is a scanner lamp. Only
+	   these glow - never text, a border or a button's edge.
+	   --lamp: the machine listening or working (an agent's sweep, REC, an error)
+	   --lamp-amber: Needs you, and nothing else
+	   --key: a lit key - Done · unseen, the primary button's face, a meter's fill
+	   --lamp-idle: sound that is not a voice, loading that is not an agent
+	   --lamp-off: an unlit segment of a lamp */
+	--lamp: rgb(255 39 24);
+	--lamp-amber: rgb(255 176 32);
+	--key: #f0efea;
+	--key-text: #1c1b19;
+	--lamp-idle: rgb(150 148 140);
+	--lamp-off: rgba(0, 0, 0, 0.55);
+	/* Light a lamp spills onto the ground, as `filter` values: `none` where the
+	   theme draws flat (Day). */
+	--lamp-glow: drop-shadow(0 0 5px rgba(255, 39, 24, 0.5));
+	--lamp-amber-glow: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6));
+	--key-glow: drop-shadow(0 0 4px rgba(240, 239, 234, 0.45));
+
+	/* The dictation wave (utils/voice-wave.ts reads these): five neon colours
+	   as "r g b", the beam through them, and how the light is laid down.
+	   Neon is the voice alone - no lamp takes these colours. */
+	--neon-1: 225 255 70;
+	--neon-2: 60 255 120;
+	--neon-3: 50 235 255;
+	--neon-4: 130 130 255;
+	--neon-5: 255 110 215;
+	--wave-beam: 255 255 255;
+	--wave-beam-alpha: 0.97;
+	--wave-glow: 1;
+	/* `lighter` adds light on a dark ground; a pale one only takes paint. */
+	--wave-blend: lighter;
+
+	/* Film grain over everything (ThemeEffects). */
+	--grain-opacity: 0.11;
+	--grain-blend: overlay;
+	/* The noise layers' strength, where a theme takes noise (data-noise). */
+	--noise-opacity: 0.8;
+
 	/* Typography */
 	font-family: "Inter", "Noto Sans JP", system-ui, -apple-system, sans-serif;
 	line-height: 1.5;
@@ -137,6 +176,175 @@
 	--conv-tok-meta: #7c7a74;
 	--conv-tok-addition: #2f6b32;
 	--conv-tok-deletion: #a03028;
+
+	/* Day: printed matter. Lamps are coloured faces, not light. */
+	--lamp: rgb(214 32 18);
+	--lamp-amber: rgb(196 118 0);
+	--key: #1f1e1d;
+	--key-text: #faf9f5;
+	--lamp-idle: rgb(138 135 127);
+	--lamp-off: rgba(31, 30, 29, 0.09);
+	--lamp-glow: none;
+	--lamp-amber-glow: none;
+	--key-glow: none;
+
+	/* Deeper, because on a pale ground only colour sets the beam off; the beam
+	   itself is ink. */
+	--neon-1: 190 215 0;
+	--neon-2: 0 205 85;
+	--neon-3: 0 185 235;
+	--neon-4: 105 85 250;
+	--neon-5: 240 60 175;
+	--wave-beam: 31 30 29;
+	--wave-beam-alpha: 0.8;
+	--wave-glow: 1.2;
+	--wave-blend: source-over;
+
+	--grain-opacity: 0.07;
+	--grain-blend: multiply;
+}
+
+/* Mono: black and white. Meaning is carried by brightness and by where a lamp
+   lights, never by hue, so every colour token is a grey. */
+[data-palette="mono"] {
+	--color-brand: #5c5c5c;
+	--color-brand-dim: #4a4a4a;
+	--color-brand-glow: rgba(255, 255, 255, 0.25);
+	--color-bg: #050505;
+	--color-surface: #121212;
+	--color-surface-hover: #1a1a1a;
+	--color-surface-active: #262626;
+	--color-overlay: rgba(0, 0, 0, 0.7);
+	--color-text: #f2f2f2;
+	--color-text-soft: #dcdcdc;
+	--color-text-secondary: #c8c8c8;
+	--color-text-muted: #a8a8a8;
+	--color-text-faint: #6b6b6b;
+	--color-tint: #ffffff;
+	--color-border: #2a2a2a;
+	--color-border-dim: #1a1a1a;
+	--color-success: #e0e0e0;
+	--color-warning: #ffffff;
+	--color-error: #bdbdbd;
+
+	--color-conv-bg: #0a0a0a;
+	--color-conv-surface: #141414;
+	--color-conv-surface-hover: #1f1f1f;
+	--color-conv-bubble: #1a1a1a;
+	--color-conv-text: #f2f2f2;
+	--color-conv-text-secondary: #c8c8c8;
+	--color-conv-text-muted: #8f8f8f;
+	--color-conv-border: #2a2a2a;
+	--color-conv-accent: #ffffff;
+
+	--color-g2-bg: #050505;
+	--color-g2-border: #2a2a2a;
+	--color-g2-text: #f2f2f2;
+	--color-g2-accent: rgba(255, 255, 255, 0.6);
+	--color-g2-rule: rgba(255, 255, 255, 0.25);
+	--color-g2-glow: none;
+
+	--conv-tok-comment: #7a7a7a;
+	--conv-tok-keyword: #ffffff;
+	--conv-tok-string: #bdbdbd;
+	--conv-tok-number: #d6d6d6;
+	--conv-tok-title: #e8e8e8;
+	--conv-tok-attr: #a8a8a8;
+	--conv-tok-meta: #8a8a8a;
+	--conv-tok-addition: #e0e0e0;
+	--conv-tok-deletion: #8f8f8f;
+
+	--lamp: rgb(255 255 255);
+	--lamp-amber: rgb(255 255 255);
+	--key: #f2f2f2;
+	--key-text: #050505;
+	--lamp-idle: rgb(107 107 107);
+	--lamp-off: rgba(255, 255, 255, 0.08);
+	--lamp-glow: drop-shadow(0 0 5px rgba(255, 255, 255, 0.45));
+	--lamp-amber-glow: drop-shadow(0 0 5px rgba(255, 255, 255, 0.55));
+	--key-glow: drop-shadow(0 0 4px rgba(255, 255, 255, 0.45));
+
+	/* White and grey threads. */
+	--neon-1: 255 255 255;
+	--neon-2: 150 150 150;
+	--neon-3: 235 235 235;
+	--neon-4: 120 120 120;
+	--neon-5: 210 210 210;
+	--wave-beam: 255 255 255;
+	--wave-beam-alpha: 1;
+	--wave-glow: 0.8;
+
+	--grain-opacity: 0.2;
+}
+
+/* Phosphor: the G2's green. */
+[data-palette="phosphor"] {
+	--color-brand: #2f8a55;
+	--color-brand-dim: #23703f;
+	--color-brand-glow: rgba(140, 255, 180, 0.3);
+	--color-bg: #04140a;
+	--color-surface: #0a2414;
+	--color-surface-hover: #0e3320;
+	--color-surface-active: #14402a;
+	--color-overlay: rgba(0, 8, 3, 0.7);
+	--color-text: #9dffbe;
+	--color-text-soft: #8aefac;
+	--color-text-secondary: #6fcf90;
+	--color-text-muted: #4fa872;
+	--color-text-faint: #2f7a4c;
+	--color-tint: #9dffbe;
+	--color-border: #14402a;
+	--color-border-dim: #0a2414;
+	--color-success: #9dffbe;
+	--color-warning: #d8ffe4;
+	--color-error: #4fa872;
+
+	--color-conv-bg: #04140a;
+	--color-conv-surface: #0a2414;
+	--color-conv-surface-hover: #0e3320;
+	--color-conv-bubble: #0e3320;
+	--color-conv-text: #9dffbe;
+	--color-conv-text-secondary: #7fe6a0;
+	--color-conv-text-muted: #4fa872;
+	--color-conv-border: #14402a;
+	--color-conv-accent: #d8ffe4;
+
+	--color-g2-bg: #04140a;
+	--color-g2-border: #14402a;
+	--color-g2-text: #5dff86;
+	--color-g2-accent: rgba(93, 255, 134, 0.6);
+	--color-g2-rule: rgba(93, 255, 134, 0.3);
+
+	--conv-tok-comment: #3f8a5c;
+	--conv-tok-keyword: #d8ffe4;
+	--conv-tok-string: #7fe6a0;
+	--conv-tok-number: #b8ffcc;
+	--conv-tok-title: #c4ffd6;
+	--conv-tok-attr: #6fcf90;
+	--conv-tok-meta: #4fa872;
+	--conv-tok-addition: #9dffbe;
+	--conv-tok-deletion: #4fa872;
+
+	--lamp: rgb(184 255 204);
+	--lamp-amber: rgb(216 255 228);
+	--key: #9dffbe;
+	--key-text: #04140a;
+	--lamp-idle: rgb(79 168 114);
+	--lamp-off: rgba(93, 255, 134, 0.08);
+	--lamp-glow: drop-shadow(0 0 5px rgba(140, 255, 180, 0.5));
+	--lamp-amber-glow: drop-shadow(0 0 5px rgba(140, 255, 180, 0.6));
+	--key-glow: drop-shadow(0 0 4px rgba(140, 255, 180, 0.45));
+
+	--neon-1: 200 255 120;
+	--neon-2: 90 255 140;
+	--neon-3: 60 220 120;
+	--neon-4: 160 255 200;
+	--neon-5: 40 200 100;
+	--wave-beam: 220 255 230;
+	--wave-beam-alpha: 0.95;
+	--wave-glow: 0.9;
+
+	--grain-opacity: 0.16;
 }
 
 /* Tailwind v4 @theme: generate th-* utility classes from CSS variables */
@@ -168,6 +376,40 @@
   --color-cv-text-muted: var(--color-conv-text-muted);
   --color-cv-border: var(--color-conv-border);
   --color-cv-accent: var(--color-conv-accent);
+
+  --color-lamp: var(--lamp);
+  --color-lamp-amber: var(--lamp-amber);
+  --color-key: var(--key);
+  --color-key-text: var(--key-text);
+  --color-lamp-idle: var(--lamp-idle);
+  --color-lamp-off: var(--lamp-off);
+  --color-neon-1: rgb(var(--neon-1));
+  --color-neon-2: rgb(var(--neon-2));
+  --color-neon-3: rgb(var(--neon-3));
+  --color-neon-4: rgb(var(--neon-4));
+  --color-neon-5: rgb(var(--neon-5));
+}
+
+/* `mono:` and `phosphor:` - for the few places a theme needs more than its
+   tokens. `light:` above is Day. */
+@custom-variant mono (&:where([data-palette="mono"], [data-palette="mono"] *));
+@custom-variant phosphor (&:where([data-palette="phosphor"], [data-palette="phosphor"] *));
+
+/* Instrument numbers (elapsed seconds, token counts, usage, clock times) keep
+   their width as they change. The body face stays Inter / Noto Sans JP. */
+@utility instrument {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Lamp glow as a utility, so a lamp only names which light it is. */
+@utility glow-lamp {
+	filter: var(--lamp-glow);
+}
+@utility glow-amber {
+	filter: var(--lamp-amber-glow);
+}
+@utility glow-key {
+	filter: var(--key-glow);
 }
 
 html,
@@ -457,4 +699,261 @@ body {
    is the one colour here worth replacing. */
 .katex-error {
 	color: var(--color-conv-accent);
+}
+
+/* Theme effects (components/ThemeEffects.tsx): film grain over every theme, and
+   in Mono and Phosphor a noise of the person's choosing. Every layer lets taps
+   through, and under reduced motion each one stops where it is. */
+/* Straight under <body>, not in a wrapper: a fixed wrapper is a stacking
+   context of its own, and the blend would then mix with nothing. */
+.fx-grain,
+.fx-noise {
+	position: fixed;
+	z-index: 2147483000;
+	pointer-events: none;
+}
+
+.fx-grain {
+	inset: -40px;
+	background: url("./assets/grain.png") repeat;
+	opacity: var(--grain-opacity);
+	mix-blend-mode: var(--grain-blend);
+	will-change: transform;
+	/* Four places twice a second: eight shifts a second. */
+	animation: fx-grain 0.5s steps(4) infinite;
+}
+
+@keyframes fx-grain {
+	25% {
+		transform: translate(-13px, 7px);
+	}
+	50% {
+		transform: translate(9px, -11px);
+	}
+	75% {
+		transform: translate(-5px, -6px);
+	}
+}
+
+.fx-noise {
+	inset: 0;
+	overflow: hidden;
+	opacity: var(--noise-opacity);
+}
+
+.fx-noise > * {
+	position: absolute;
+}
+
+/* Film: vignette, flicker, vertical scratches, dust. */
+.fx-vignette {
+	inset: 0;
+	background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.fx-flicker {
+	inset: 0;
+	background: #fff;
+	mix-blend-mode: overlay;
+	opacity: 0.02;
+	animation: fx-flicker 0.9s steps(1) infinite;
+}
+
+@keyframes fx-flicker {
+	0% {
+		opacity: 0.02;
+	}
+	18% {
+		opacity: 0.08;
+	}
+	31% {
+		opacity: 0;
+	}
+	47% {
+		opacity: 0.05;
+	}
+	62% {
+		opacity: 0.1;
+	}
+	80% {
+		opacity: 0.01;
+	}
+}
+
+.fx-scratch {
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 1px;
+	background: rgba(255, 255, 255, 0.4);
+	animation: fx-scratch 1.7s steps(1) infinite;
+}
+
+.fx-scratch.fx-b {
+	width: 2px;
+	background: rgba(0, 0, 0, 0.45);
+	animation-duration: 2.3s;
+	animation-delay: -0.7s;
+}
+
+@keyframes fx-scratch {
+	0% {
+		transform: translateX(22vw);
+		opacity: 0.7;
+	}
+	20% {
+		transform: translateX(71vw);
+		opacity: 0;
+	}
+	35% {
+		transform: translateX(38vw);
+		opacity: 0.45;
+	}
+	60% {
+		transform: translateX(84vw);
+		opacity: 0.6;
+	}
+	80% {
+		transform: translateX(12vw);
+		opacity: 0;
+	}
+}
+
+.fx-dust {
+	top: 0;
+	left: 0;
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.7);
+	animation: fx-dust 1.3s steps(1) infinite;
+}
+
+@keyframes fx-dust {
+	0% {
+		transform: translate(30vw, 20vh);
+		opacity: 1;
+	}
+	12% {
+		opacity: 0;
+	}
+	40% {
+		transform: translate(70vw, 62vh);
+		opacity: 1;
+	}
+	52% {
+		opacity: 0;
+	}
+	75% {
+		transform: translate(18vw, 78vh);
+		opacity: 0.8;
+	}
+	85% {
+		opacity: 0;
+	}
+}
+
+/* Interference: scan lines, a rolling bright band, horizontal tears, and now
+   and then a jolt of the whole screen sideways. */
+.fx-scanlines {
+	inset: 0;
+	background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 3px);
+}
+
+[data-palette="phosphor"] .fx-scanlines {
+	background: repeating-linear-gradient(180deg, rgba(157, 255, 190, 0.05) 0 1px, transparent 1px 3px);
+}
+
+.fx-roll {
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 110px;
+	background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+	animation: fx-roll 7s linear infinite;
+}
+
+@keyframes fx-roll {
+	from {
+		transform: translateY(-110px);
+	}
+	to {
+		transform: translateY(100vh);
+	}
+}
+
+.fx-tear {
+	top: 0;
+	left: -40px;
+	right: -40px;
+	height: 8px;
+	background: url("./assets/grain.png") repeat;
+	mix-blend-mode: screen;
+	opacity: 0;
+	animation: fx-tear 3.7s steps(1) infinite;
+}
+
+.fx-tear.fx-b {
+	height: 3px;
+	animation-duration: 5.3s;
+	animation-delay: -2s;
+}
+
+@keyframes fx-tear {
+	0% {
+		transform: translateY(30vh);
+		opacity: 0;
+	}
+	61% {
+		transform: translateY(30vh);
+		opacity: 0.9;
+	}
+	63% {
+		transform: translateY(58vh);
+		opacity: 0.7;
+	}
+	65% {
+		opacity: 0;
+	}
+	88% {
+		transform: translateY(12vh);
+		opacity: 0.8;
+	}
+	89% {
+		opacity: 0;
+	}
+}
+
+/* `translate`, not `transform`: #root's transform is the top escape. */
+[data-noise="interference"] #root {
+	animation: fx-jolt 4.1s steps(1) infinite;
+}
+
+@keyframes fx-jolt {
+	0% {
+		translate: none;
+	}
+	62% {
+		translate: 3px 0;
+	}
+	63% {
+		translate: -2px 0;
+	}
+	64% {
+		translate: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.fx-grain,
+	.fx-flicker,
+	.fx-roll,
+	[data-noise="interference"] #root {
+		animation: none;
+	}
+	.fx-scratch,
+	.fx-dust,
+	.fx-tear {
+		display: none;
+	}
 }
