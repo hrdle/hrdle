@@ -368,12 +368,21 @@ export function App() {
 
 	// On mount (and retry), fetch sessions and restore from localStorage
 	useEffect(() => {
+		// A later fetch (Retry pressed while an automatic one hangs) supersedes
+		// this one, which then writes nothing: answering late, it would put the
+		// error back over what the later one opened.
+		let superseded = false;
 		const fetchAndOpenSession = async () => {
 			fetchingSessionsRef.current = true;
 			try {
 				// Fetch all sessions (including external)
 				const sessionsRes = await authFetch(`${API_BASE}/api/sessions`);
+				if (superseded) return;
+				// The server answered. An automatic retry got here with the error
+				// still up; the spinner covers the restore below, which would
+				// otherwise show as an empty list until it is done.
 				setLoadError(null);
+				setIsLoading(true);
 				const allSessions: ExtendedSessionResponse[] = sessionsRes.ok
 					? (await sessionsRes.json()).sessions
 					: [];
@@ -399,6 +408,7 @@ export function App() {
 				// The first load after the main was switched on opens it, once per
 				// device; every other load restores what was open, as before.
 				const main = await fetchMainSettings();
+				if (superseded) return;
 				const mainSession =
 					main?.available && main.enabled && mainOpenPending(main.enabledAt)
 						? allSessions.find((s) => s.main)
@@ -437,6 +447,7 @@ export function App() {
 				} else {
 					if (notificationNavigationHandledRef.current) return;
 					const initialSession = await createInitialSession();
+					if (superseded) return;
 					if (initialSession) {
 						if (!notificationNavigationHandledRef.current) {
 							setOpenSessions([initialSession]);
@@ -447,18 +458,25 @@ export function App() {
 					}
 				}
 			} catch (err) {
+				if (superseded) return;
 				if (isTransientNetworkError(err)) {
 					setLoadError(tRef.current("loading.connectionFailed"));
 				} else {
+					setLoadError(null);
 					setShowSessionList(true);
 				}
 			} finally {
-				fetchingSessionsRef.current = false;
-				setIsLoading(false);
+				if (!superseded) {
+					fetchingSessionsRef.current = false;
+					setIsLoading(false);
+				}
 			}
 		};
 
 		fetchAndOpenSession();
+		return () => {
+			superseded = true;
+		};
 		// `t` (useTranslation) can change identity while i18n hydrates. If that
 		// re-runs fetchAndOpenSession it reads localStorage from before
 		// saveLastSession() and activeSessionId rewinds. So t is reached through a

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Route, test } from '@playwright/test';
 import { bootApp } from './fixtures';
 
 /**
@@ -71,3 +71,35 @@ for (const withSocket of [false, true]) {
     if (withSocket) await expect(page.getByText('demo').first()).toBeVisible();
   });
 }
+
+test('a fetch that Retry overtook does not put the error back when it fails', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  const network = { down: true };
+  await bootApp(page, { network, sessions: [DEMO] });
+  const error = page.getByText('Could not connect to server');
+  const retry = page.getByRole('button', { name: 'Retry', exact: true });
+  await expect(retry).toBeVisible();
+
+  // The next automatic fetch gets no answer, as through a VPN still
+  // connecting; everything after it goes through.
+  let hung: Route | null = null;
+  await page.route('**/api/sessions', async (route) => {
+    if (!hung) {
+      hung = route;
+      return;
+    }
+    await route.fallback();
+  });
+  await expect.poll(() => hung !== null, { timeout: 9000 }).toBe(true);
+  network.down = false;
+  if (test.info().project.use.hasTouch) await retry.tap();
+  else await retry.click();
+  await expect(page.getByText('demo').first()).toBeVisible();
+  await expect(error).toHaveCount(0);
+
+  await (hung as unknown as Route).abort('failed');
+  await page.waitForTimeout(700);
+  // Counted once: the automatic retry would clear a wrong error within 5s.
+  expect(await error.count()).toBe(0);
+  expect(await retry.count()).toBe(0);
+});
