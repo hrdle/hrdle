@@ -232,14 +232,22 @@ describe("paneCounts", () => {
 			pane("e"),
 		];
 		expect(paneCounts(panes, panes[1])).toEqual([
+			{ group: "needsYou", count: 1 },
 			{ group: "working", count: 1 },
 			{ group: "unseen", count: 2 },
 		]);
 	});
 
-	test("leaves out the pane whose lamp the card already shows, and panes that report nothing", () => {
-		const panes = [pane("a", { unseen: true }), pane("sh", { agent: undefined, unseen: true })];
-		expect(paneCounts(panes, panes[0])).toEqual([]);
+	test("counts the lead too, so three unseen panes read as three", () => {
+		const panes = [pane("a", { unseen: true }), pane("b", { unseen: true }), pane("c", { unseen: true })];
+		expect(paneCounts(panes, panes[0])).toEqual([{ group: "unseen", count: 3 }]);
+	});
+
+	test("says nothing when only the lead has a state to tell, or the rest report nothing", () => {
+		expect(paneCounts([pane("a", { unseen: true }), pane("b")], undefined)).toEqual([{ group: "unseen", count: 1 }]);
+		const lead = pane("a", { unseen: true });
+		expect(paneCounts([lead, pane("b")], lead)).toEqual([]);
+		expect(paneCounts([lead, pane("sh", { agent: undefined, unseen: true })], lead)).toEqual([]);
 	});
 
 	test("idle is never counted", () => {

@@ -89,7 +89,12 @@ export function ServerUnreachableBanner({
 	const { t, i18n } = useTranslation();
 	const hint = useHint();
 	useNow(30_000);
-	const ago = since ? formatRelativeTime(new Date(since).toISOString(), t, i18n.language) : "";
+	// Under a minute reads "now" or a count of seconds, neither of which is what
+	// "last confirmed" wants to say.
+	const ago =
+		since && Date.now() - since >= 60_000
+			? formatRelativeTime(new Date(since).toISOString(), t, i18n.language)
+			: "";
 
 	return (
 		<ErrorBanner
@@ -97,7 +102,11 @@ export function ServerUnreachableBanner({
 			className={className}
 		>
 			<span className="block">
-				{ago ? t("connection.frozen", { ago }) : t("connection.frozenUnknown")}
+				{ago
+					? t("connection.frozen", { ago })
+					: since
+						? t("connection.frozenJustNow")
+						: t("connection.frozenUnknown")}
 			</span>
 			{!name && <span className="block">{hint}</span>}
 		</ErrorBanner>

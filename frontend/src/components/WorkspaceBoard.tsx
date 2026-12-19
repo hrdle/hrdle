@@ -98,11 +98,6 @@ export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: W
 										<span className="text-[15px] font-semibold text-th-text truncate min-w-0">
 											{sessionTitle(session, t)}
 										</span>
-										{state.reason && <ReasonChip reason={state.reason} />}
-										{/* The other panes, which the one lamp does not show. */}
-										<span className="text-[12px] text-th-text-muted">
-											<StateCounts counts={paneCounts(panes, pane)} />
-										</span>
 										{where && (
 											<span className="text-[12px] text-th-text-muted truncate min-w-0 max-sm:hidden">
 												{where}
@@ -112,6 +107,11 @@ export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: W
 											{since ? formatRelativeTime(since, t, i18n.language) : ""}
 										</span>
 									</span>
+									{!statement && state.reason && (
+										<span className="mt-0.5 block">
+											<ReasonChip reason={state.reason} />
+										</span>
+									)}
 									{(statement || background) && (
 										<span className="mt-0.5 flex items-start gap-2 min-w-0">
 											{statement && (
@@ -120,6 +120,8 @@ export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: W
 														asking ? "line-clamp-2 text-th-text-soft" : "line-clamp-1 text-th-text-muted"
 													}`}
 												>
+													{/* The reason leads the question, so the title keeps the top line. */}
+													{state.reason && <ReasonChip reason={state.reason} className="mr-1.5 align-[1px]" />}
 													{statement.text}
 												</span>
 											)}
@@ -130,6 +132,11 @@ export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: W
 											)}
 										</span>
 									)}
+									{/* The one lamp is the lead's; every pane is counted here. */}
+									<StateCounts
+										counts={paneCounts(panes, pane)}
+										className="mt-0.5 text-[12px] text-th-text-muted"
+									/>
 								</button>
 							);
 						})}

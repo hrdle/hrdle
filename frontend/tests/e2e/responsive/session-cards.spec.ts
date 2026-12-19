@@ -353,11 +353,36 @@ test.describe('session cards', () => {
     await expect(page.locator('[data-lamp="working"][data-scan]').first()).toBeAttached();
     network.down = true;
     await expect(page.getByRole('alert').filter({ hasText: 'サーバーに接続できません' })).toContainText(
-      '表示は最終確認',
+      'のままです。再接続しています',
       { timeout: 20_000 },
     );
     // Still drawn, in the state last reported, but no longer sweeping.
     await expect(page.locator('[data-lamp="working"]').first()).toBeAttached();
     await expect(page.locator('[data-lamp="working"][data-scan]')).toHaveCount(0);
+  });
+
+  test('counts every pane and never runs into the time, and a board row keeps its title', async ({ page }) => {
+    await openList(page);
+    const card = body(page, /^年賀メガデモの仕上げ ./);
+    // The lead's own waiting pane is in the count, not one short.
+    await expect(card).toContainText('対応待ち 1');
+    const boxes = await card.evaluate((el) => {
+      const rect = (n: Element) => n.getBoundingClientRect();
+      const spans = Array.from(el.querySelectorAll('span'));
+      const time = spans.find((n) => /分前|今$/.test(n.textContent ?? '') && n.children.length === 0);
+      const counts = spans.filter((n) => /^(対応待ち|作業中|完了・未確認|待機) \d+$/.test(n.textContent ?? ''));
+      return { time: time && rect(time).toJSON(), counts: counts.map((n) => rect(n).toJSON()) };
+    });
+    expect(boxes.time).toBeTruthy();
+    for (const c of boxes.counts) {
+      const t = boxes.time!;
+      const overlap = c.left < t.right && t.left < c.right && c.top < t.bottom && t.top < c.bottom;
+      expect(overlap).toBe(false);
+    }
+
+    await page.getByRole('button', { name: 'ボード', exact: true }).click();
+    const title = page.locator('[data-board-row]').filter({ hasText: '年賀メガデモの仕上げ' }).locator('span.truncate').first();
+    const fits = await title.evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(fits).toBe(true);
   });
 });

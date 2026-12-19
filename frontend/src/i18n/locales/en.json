@@ -635,6 +635,7 @@
     "retryingAutomatically": "Retrying in the background",
     "unreachableAt": "Can't reach {{name}}",
     "frozen": "Showing the state last confirmed {{ago}}. Reconnecting",
+    "frozenJustNow": "Showing the state confirmed under a minute ago. Reconnecting",
     "frozenUnknown": "Showing the state as it last arrived. Reconnecting"
   },
   "auth": {

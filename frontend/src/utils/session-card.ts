@@ -280,16 +280,20 @@ export function cardLead(session: ExtendedSessionResponse): CardLead {
 }
 
 /**
- * How many of a session's other panes are in each state, the soonest first.
- * A row shows one lamp, the lead's, so this is what keeps the rest - an unseen
- * finish beside a question - from going unsaid.
+ * How many of a session's panes are in each state, the soonest first, the
+ * lead's own included so each number is the whole count. A row shows one
+ * lamp, the lead's, so this is what keeps the rest - an unseen finish beside
+ * a question - from going unsaid; with nothing but the lead to say, it is
+ * empty.
  */
 export function paneCounts(
 	panes: BlockInfo[],
 	lead: BlockInfo | undefined,
 ): { group: BoardGroup; count: number }[] {
-	const rest = reportingPanes({ blocks: panes }).filter((p) => p !== lead);
-	return countGroups(rest.map(boardGroupOfPane));
+	const reporting = reportingPanes({ blocks: panes });
+	const groups = reporting.map(boardGroupOfPane);
+	const othersSay = reporting.some((p, i) => p !== lead && groups[i] !== "idle");
+	return othersSay ? countGroups(groups) : [];
 }
 
 /** Counts by state in the order a person needs them, idle left out. */

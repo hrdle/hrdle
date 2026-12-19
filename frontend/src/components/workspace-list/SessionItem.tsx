@@ -78,7 +78,7 @@ export function SortableSessionItem({
 		<div
 			ref={setNodeRef}
 			style={style}
-			data-onboarding={session.main ? "main-card" : index <= 1 ? "session-item" : undefined}
+			data-onboarding={index <= 1 ? "session-item" : undefined}
 		>
 			<div className="flex items-stretch">
 				{isDraggable && !session.main && (
@@ -287,8 +287,16 @@ function SessionCard({
 				>
 					{open ? (
 						<>
-							<span className="block text-[16px] font-semibold text-th-text [overflow-wrap:anywhere]">
-								{title}
+							<span className="flex items-start gap-2.5">
+								<span className="min-w-0 text-[16px] font-semibold text-th-text [overflow-wrap:anywhere]">
+									{title}
+								</span>
+								<StateLabel
+									state={lead.state}
+									band={selected}
+									still={still}
+									className="ml-auto shrink-0 mt-[3px]"
+								/>
 							</span>
 							<span className="mt-0.5 flex items-center gap-x-3 text-[13px] text-th-text-muted">
 								<PeerName session={session} />
@@ -385,9 +393,12 @@ function ClosedSummary({
 	const room = onePaneAtATime ? NAMED_PANES.one : NAMED_PANES.many;
 	const { shown, hidden } = namedPanes(
 		panes,
-		Math.max(1, room - (context === undefined ? 0 : 1) - (remote ? 1 : 0) - counts.length),
+		Math.max(1, room - (context === undefined ? 0 : 1) - (remote ? 1 : 0)),
 		pane,
 	);
+	// The reason leads the question, where the width is; the top line keeps it
+	// for the title.
+	const reasonInText = !!statement && !!state.reason;
 
 	return (
 		<>
@@ -395,16 +406,26 @@ function ClosedSummary({
 				<span className="text-[16px] font-semibold text-th-text truncate min-w-0">
 					{title}
 				</span>
-				<StateLabel state={state} band={selected} still={still} className="ml-auto shrink-0" />
+				<StateLabel
+					state={state}
+					band={selected}
+					still={still}
+					showReason={!reasonInText}
+					className="ml-auto shrink-0"
+				/>
 			</span>
 			{/* The question, when there is one, gets the card's whole width. */}
 			{statement && (
-				<StatementText statement={statement} lines={state.group === "needsYou" ? 2 : 1} />
+				<StatementText
+					statement={statement}
+					reason={reasonInText ? state.reason : undefined}
+					lines={state.group === "needsYou" ? 2 : 1}
+				/>
 			)}
+			{/* One lamp speaks for the card; every pane is counted here. */}
+			<StateCounts counts={counts} className="mt-1 text-[13px] text-th-text-muted" />
 			<span className="mt-1 flex items-center gap-x-3 text-[13px] text-th-text-muted">
 				<PeerName session={session} />
-				{/* One lamp speaks for the card; the other panes are counted here. */}
-				<StateCounts counts={counts} />
 				<span className="flex min-w-0 items-center gap-x-3">
 					{shown.map((p) => (
 						// The pane the card speaks for is the last whose name is cut.

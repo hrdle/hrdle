@@ -115,10 +115,13 @@ export function MemoryLabel({ bytes }: { bytes?: number }) {
 export function StatementText({
 	statement,
 	lines,
+	reason,
 	showTime = false,
 }: {
 	statement: PaneStatement;
 	lines: 1 | 2;
+	/** What the pane waits for, leading the question it asks. */
+	reason?: PaneState["reason"];
 	showTime?: boolean;
 }) {
 	const { t, i18n } = useTranslation();
@@ -129,6 +132,7 @@ export function StatementText({
 					statement.fromPrompt ? "text-th-text-muted" : "text-th-text-soft"
 				}`}
 			>
+				{reason && <ReasonChip reason={reason} className="mr-1.5 align-[1px]" />}
 				{statement.text}
 			</span>
 			{/* Beside the clamped words, not among them: a long statement would cut
@@ -151,9 +155,12 @@ export function StateLabel({
 	state,
 	band = false,
 	still = false,
+	showReason = true,
 	className = "",
 }: {
 	state: PaneState;
+	/** Off where the reason leads the question instead, which has the width. */
+	showReason?: boolean;
 	/** The icon's eleven segments, for the one row that is selected. */
 	band?: boolean;
 	still?: boolean;
@@ -164,29 +171,49 @@ export function StateLabel({
 		<span className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] ${className}`}>
 			<Lamp variant={band ? "band" : "single"} size="sm" state={state.group} still={still} />
 			<span className={stateTextClass(state.group)}>{t(stateNameKey(state.group))}</span>
-			{state.reason && <ReasonChip reason={state.reason} />}
+			{showReason && state.reason && <ReasonChip reason={state.reason} />}
 		</span>
 	);
 }
 
 /** What a waiting pane waits for, kept under the one name all of them share. */
-export function ReasonChip({ reason }: { reason: NonNullable<PaneState["reason"]> }) {
+export function ReasonChip({
+	reason,
+	className = "",
+}: {
+	reason: NonNullable<PaneState["reason"]>;
+	className?: string;
+}) {
 	const { t } = useTranslation();
 	return (
-		<span className="rounded-chip border border-th-border px-1.5 text-caption font-semibold leading-[17px] text-th-text">
+		<span
+			className={`inline-block shrink-0 whitespace-nowrap rounded-chip border border-th-border px-1.5 text-caption font-semibold leading-[17px] text-th-text ${className}`}
+		>
 			{t(`board.reason.${reason}`)}
 		</span>
 	);
 }
 
-/** States by count, as words: the panes a single lamp does not show. */
-export function StateCounts({ counts }: { counts: { group: BoardGroup; count: number }[] }) {
+/**
+ * States by count, as words: the panes a single lamp does not show. Wraps
+ * rather than overflows, since no count may be cut.
+ */
+export function StateCounts({
+	counts,
+	className = "",
+}: {
+	counts: { group: BoardGroup; count: number }[];
+	className?: string;
+}) {
 	const { t } = useTranslation();
 	if (counts.length === 0) return null;
 	return (
-		<span className="flex shrink-0 items-center gap-x-2.5 whitespace-nowrap">
+		<span className={`flex flex-wrap items-center gap-x-2.5 ${className}`}>
 			{counts.map(({ group, count }) => (
-				<span key={group} className={group === "needsYou" ? "font-semibold text-th-text" : undefined}>
+				<span
+					key={group}
+					className={`whitespace-nowrap ${group === "needsYou" ? "font-semibold text-th-text" : ""}`}
+				>
 					{t(stateNameKey(group))} <span className="tabular-nums">{count}</span>
 				</span>
 			))}
