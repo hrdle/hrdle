@@ -39,6 +39,8 @@ import {
 	MAX_FONT_SIZE,
 	MIN_FONT_SIZE,
 	saveFontSize,
+	announceFontSize,
+	onFontSizeAnnounced,
 } from "./terminal-themes";
 
 // Control mode: terminal data comes from the multiplexed WebSocket. xterm
@@ -335,6 +337,7 @@ export const TerminalComponent = memo(
 						term.resize(dims.cols, dims.rows);
 						resizeRef.current(dims.cols, dims.rows);
 					}
+					announceFontSize(sessionId, newSize);
 					return newSize;
 				},
 				getFontSize: () =>
@@ -907,6 +910,7 @@ export const TerminalComponent = memo(
 							term.resize(dims.cols, dims.rows);
 							resizeRef.current(dims.cols, dims.rows);
 						}
+						announceFontSize(sessionId, clampedSize);
 					}
 					return;
 				}
@@ -1375,6 +1379,22 @@ export const TerminalComponent = memo(
 			selection.handleCopySelection,
 			selection.exitSelectionMode,
 		]);
+
+		useEffect(
+			() =>
+				onFontSizeAnnounced(sessionId, (size) => {
+					const term = terminalRef.current;
+					if (!term || term.options.fontSize === size) return;
+					term.options.fontSize = size;
+					setFontSize(size);
+					const dims = fitAddonRef.current?.proposeDimensions();
+					if (dims && dims.cols > 0 && dims.rows > 0) {
+						term.resize(dims.cols, dims.rows);
+						resizeRef.current(dims.cols, dims.rows);
+					}
+				}),
+			[sessionId],
+		);
 
 		// Show font size indicator
 		useEffect(() => {
