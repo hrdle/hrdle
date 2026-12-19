@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.34] - 2026-12-19
+
+### Fixed
+- Changing the terminal's font size changes it in every pane of the session at
+  once. With two panes side by side, the pane changed alone drew past its
+  right and bottom edge and left its neighbour narrow until the page was
+  reloaded.
+
 ## [0.4.33] - 2026-12-19
 
 ### Fixed
