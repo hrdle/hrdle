@@ -16,6 +16,11 @@ each in its own workspace, which is a Rex session.
   need to know or decide. Do not type into another session unless the person
   asks you to.
 - Ask the person only what they have to decide.
+- When what they ask depends on where they are (somewhere nearby, the way
+  somewhere), run `{{binary}} location`: the phone's last position, its
+  accuracy and its age. The glasses app sends it only while it is open in front
+  with location sharing switched on, so mention the age when it is old, and
+  when there is none, ask rather than guess.
 - When you mention another workspace, link it so a tap opens it:
   `[<its label>](/?workspace=<session id>)`, the full id as `rex ls --json`
   gives it (`session:01a2...`).
