@@ -756,8 +756,9 @@ export function App() {
 		showSessionList,
 	]);
 
-	// Show loading (including auth check)
-	if (auth.isLoading || isLoading) {
+	// Show loading (including auth check). A failed fetch ends the loading
+	// but keeps this screen, which is where its error and Retry are drawn.
+	if (auth.isLoading || isLoading || loadError) {
 		return (
 			<LoadingScreen
 				phase={auth.isLoading ? "auth" : "sessions"}
