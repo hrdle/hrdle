@@ -1,6 +1,6 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
 import type { ConversationMessage } from '../../../../shared/types';
-import { bootApp, showConversation } from './fixtures';
+import { bootApp, showConversation, openChatView } from './fixtures';
 
 const LONG =
   'Write the changelog, bump the version, and run every test on the two branches as they stand merged together, then report what failed and why';
@@ -22,7 +22,7 @@ async function openChat(page: Page, fontSize: number, messages: ConversationMess
     String(fontSize),
   );
   await bootApp(page, { withAgentPane: true });
-  await page.getByTestId('action-chat').click();
+  await openChatView(page);
   await expect(page.getByTestId('chat-composer')).toBeVisible();
   await showConversation(page, messages);
   await expect(page.getByTestId('tool-row').last()).toBeVisible();

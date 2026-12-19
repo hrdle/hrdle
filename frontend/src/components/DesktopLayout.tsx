@@ -17,7 +17,7 @@ import { fireHookNotification } from "../utils/hookNotification";
 import { imagePastePayload } from "../utils/terminal-paste";
 import { uploadImage } from "../utils/upload-image";
 import { displayedPaneRoot, findPaneById } from "../utils/pane-display";
-import { visiblePanes } from "../utils/panes";
+import { soleVisiblePane, visiblePanes } from "../utils/panes";
 import { PaneViewportStore } from "../utils/pane-viewport-store";
 import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
@@ -1736,9 +1736,14 @@ export function DesktopLayout({
 
 	// The selected pane's controls, once in the tablet's header rather than over
 	// every pane's corner.
+	// `selectedBlockId` is the tree's id, which the pane's own chat state and
+	// the split, zoom and close handlers go by; the block is found as the pane
+	// finds the one it shows, since the tree can run ahead of the session list.
 	const selectedBlockId = desktopState.activePane;
 	const selectedBlock = isTablet
-		? activeSession?.blocks?.find((b) => b.blockId === selectedBlockId)
+		? (activeSession?.blocks?.find((b) => b.blockId === selectedBlockId) ??
+			activeSession?.blocks?.find((b) => b.isActive) ??
+			soleVisiblePane(activeSession))
 		: undefined;
 	const selectedSize = paneSizes.get(selectedBlockId);
 	const selectedChat = chatOpenPanes.has(selectedBlockId);
@@ -1746,7 +1751,7 @@ export function DesktopLayout({
 	const paneControls: PaneControlsProps | null =
 		activeSession && selectedBlock
 			? {
-					name: blockNameIn({ blocks: activeSession.blocks } as MoveSession, selectedBlockId, t),
+					name: blockNameIn({ blocks: activeSession.blocks } as MoveSession, selectedBlock.blockId, t),
 					view:
 						selectedBlock.agent || selectedChat
 							? { chat: selectedChat, onChange: (chat) => requestPaneChat(selectedBlockId, chat) }
@@ -1768,7 +1773,7 @@ export function DesktopLayout({
 									onToggle: () => controlModeContext.zoomPane?.(selectedBlockId),
 								}
 							: undefined,
-					onMove: activeSession.main ? undefined : () => openMenuFor(selectedBlockId),
+					onMove: activeSession.main ? undefined : () => openMenuFor(selectedBlock.blockId),
 					onOpenClaudeApp: selectedBlock.bridgeSessionId
 						? () => openClaudeAppSession(selectedBlock.bridgeSessionId as string)
 						: undefined,
