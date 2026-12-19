@@ -17,6 +17,8 @@ import {
 	type Step,
 	backspace,
 	commit,
+	complete,
+	currentWord,
 	dakuten,
 	enter,
 	initialState,
@@ -29,6 +31,7 @@ import {
 } from "./composer";
 import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "./field";
 import { useKanaKanji } from "./kana-kanji";
+import type { WordCandidate, WordSource } from "./word-candidates";
 import {
 	ALPHA_LAYOUT,
 	CASE_KEY,
@@ -67,6 +70,8 @@ interface SoftKeyboardProps {
 	rowKeys?: RowKey[];
 	/** Defaults to the page's kana-kanji conversion. */
 	converter?: Converter;
+	/** Candidates for a `/` or `@` word, and text to offer with nothing typed. */
+	words?: WordSource;
 	className?: string;
 }
 
@@ -235,6 +240,9 @@ const KEY_CHAR = "bg-th-surface-active text-th-text text-[21px] font-medium";
 const KEY_FN =
 	"bg-th-surface-hover text-th-text-soft text-[14px] font-semibold";
 const KEY_DOWN = "brightness-125";
+const CHIP =
+	"shrink-0 h-9 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
+const CHIP_MONO = `${CHIP} font-mono !text-[13px]`;
 
 function Key({
 	children,
@@ -282,6 +290,7 @@ export function SoftKeyboard({
 	defaultMode = "kana",
 	rowKeys = [],
 	converter: given,
+	words,
 	className = "",
 }: SoftKeyboardProps) {
 	const { t } = useTranslation();
@@ -292,6 +301,8 @@ export function SoftKeyboard({
 	const [pop, setPop] = useState<Pop | null>(null);
 	const [toast, setToast] = useState<string | null>(null);
 	const [fieldEmpty, setFieldEmpty] = useState(true);
+	const [word, setWord] = useState("");
+	const [wordCandidates, setWordCandidates] = useState<WordCandidate[]>([]);
 
 	const update = useCallback((next: ComposerState) => {
 		stateRef.current = next;
@@ -307,7 +318,10 @@ export function SoftKeyboard({
 	useEffect(() => {
 		const el = target.current;
 		if (!el) return;
-		const sync = () => setFieldEmpty(el.value === "");
+		const sync = () => {
+			setFieldEmpty(el.value === "");
+			setWord(currentWord(beforeCaret(el)));
+		};
 		sync();
 		el.addEventListener("input", sync);
 		// A word being composed stays in the field when it loses focus, as the
@@ -319,9 +333,12 @@ export function SoftKeyboard({
 			update(commit(state, "").state);
 		};
 		el.addEventListener("blur", keep);
+		// The caret moved by a tap or an arrow key changes the word too.
+		document.addEventListener("selectionchange", sync);
 		return () => {
 			el.removeEventListener("input", sync);
 			el.removeEventListener("blur", keep);
+			document.removeEventListener("selectionchange", sync);
 			keep();
 		};
 	}, [target, update]);
@@ -330,7 +347,9 @@ export function SoftKeyboard({
 	// without an input event; the field is read again after each render.
 	useLayoutEffect(() => {
 		const el = target.current;
-		if (el) setFieldEmpty(el.value === "");
+		if (!el) return;
+		setFieldEmpty(el.value === "");
+		setWord(currentWord(beforeCaret(el)));
 	});
 
 	const toastTimer = useRef<number | null>(null);
@@ -343,6 +362,29 @@ export function SoftKeyboard({
 
 	/** The conversion asked for and not yet answered, which Enter waits on. */
 	const pending = useRef<{ reading: string; done: Promise<unknown> } | null>(null);
+
+	// The band follows the word as typed; an answer for a word since changed is dropped.
+	useEffect(() => {
+		if (state.reading || !words) {
+			setWordCandidates([]);
+			return;
+		}
+		if (state.auto === "slash" && word.startsWith("/") && words.slash) {
+			setWordCandidates(words.slash(word));
+			return;
+		}
+		if (state.auto === "at" && word.startsWith("@") && words.at) {
+			let current = true;
+			words.at(word.slice(1)).then(
+				(found) => current && setWordCandidates(found),
+				() => current && setWordCandidates([]),
+			);
+			return () => {
+				current = false;
+			};
+		}
+		setWordCandidates([]);
+	}, [state.auto, state.reading, word, words]);
 
 	const ask = useCallback(
 		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
@@ -397,7 +439,10 @@ export function SoftKeyboard({
 						break;
 				}
 			}
-			if (el) setFieldEmpty(el.value === "");
+			if (el) {
+				setFieldEmpty(el.value === "");
+				setWord(currentWord(beforeCaret(el)));
+			}
 			// Sending empties the field on the host's next render.
 			if (step.effects.some((e) => e.type === "submit")) {
 				requestAnimationFrame(() => {
@@ -543,15 +588,50 @@ export function SoftKeyboard({
 									{c}
 								</button>
 							))
-						: fieldEmpty && (
-								<button
-									type="button"
-									onPointerDown={(e) => e.preventDefault()}
-									onClick={paste}
-									className="shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap"
-								>
-									{t("softKeyboard.paste")}
-								</button>
+						: state.auto
+							? wordCandidates.map((c) => (
+									<button
+										type="button"
+										key={c.text}
+										onPointerDown={(e) => e.preventDefault()}
+										onClick={() => {
+											const keep = state.auto === "at" ? 1 : 0;
+											run(complete(stateRef.current, [...word].length - keep, c.text, c.open));
+										}}
+										className={CHIP_MONO}
+									>
+										{c.label}
+									</button>
+								))
+							: (
+								<>
+									{fieldEmpty && (
+										<button
+											type="button"
+											onPointerDown={(e) => e.preventDefault()}
+											onClick={paste}
+											className={CHIP}
+										>
+											{t("softKeyboard.paste")}
+										</button>
+									)}
+									{words?.quick?.map((q) => (
+										<button
+											type="button"
+											key={q}
+											onPointerDown={(e) => e.preventDefault()}
+											onClick={() => {
+												const el = target.current;
+												if (!el) return;
+												insertText(el, q);
+												setFieldEmpty(el.value === "");
+											}}
+											className={CHIP_MONO}
+										>
+											{q.trim() === q ? q : `␣${q.trim()}␣`}
+										</button>
+									))}
+								</>
 							)}
 				</div>
 

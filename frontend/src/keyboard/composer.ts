@@ -232,3 +232,27 @@ export function receiveCandidates(
 		selected: Math.min(selected, candidates.length - 1),
 	};
 }
+
+/** The word the caret is at the end of: what a `/` or `@` candidate is matched against. */
+export function currentWord(beforeCaret: string): string {
+	return /[^\s]*$/.exec(beforeCaret)?.[0] ?? "";
+}
+
+/**
+ * A `/` or `@` candidate chosen: the last `replace` characters of the field
+ * become `text` and a space, and the word that switched the mode is over. A
+ * folder (`open`) keeps the word going, so the next level can be picked.
+ */
+export function complete(
+	state: ComposerState,
+	replace: number,
+	text: string,
+	open = false,
+): Step {
+	const deletes = Array.from({ length: replace }, (): Effect => ({ type: "delete" }));
+	if (open) return { state, effects: [...deletes, { type: "insert", text }] };
+	return {
+		state: { ...state, mode: state.defaultMode, auto: null, upper: false },
+		effects: [...deletes, { type: "insert", text: `${text} ` }],
+	};
+}

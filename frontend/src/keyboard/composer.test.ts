@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
+	complete,
+	currentWord,
 	backspace,
 	commit,
 	dakuten,
@@ -178,5 +180,34 @@ describe("layouts", () => {
 		expect(nextDakuten("つ")).toBe("っ");
 		expect(nextDakuten("ん")).toBeNull();
 		expect(toKatakana("きょうは")).toBe("キョウハ");
+	});
+});
+
+describe("candidates for a word", () => {
+	test("takes the word the caret ends", () => {
+		expect(currentWord("hello /rev")).toBe("/rev");
+		expect(currentWord("see @src/ro")).toBe("@src/ro");
+		expect(currentWord("ends with space ")).toBe("");
+		expect(currentWord("")).toBe("");
+	});
+
+	test("replaces the word and returns to the line's mode", () => {
+		const typed = typeChar(initialState("kana"), "/", { beforeCaret: "" });
+		expect(typed.state.auto).toBe("slash");
+		const done = complete(typed.state, 3, "/review");
+		expect(done.state).toMatchObject({ mode: "kana", auto: null });
+		expect(done.effects).toEqual([
+			{ type: "delete" },
+			{ type: "delete" },
+			{ type: "delete" },
+			{ type: "insert", text: "/review " },
+		]);
+	});
+
+	test("a folder keeps the word going", () => {
+		const typed = typeChar(initialState("kana"), "@", { beforeCaret: "" });
+		const done = complete(typed.state, 0, "src/", true);
+		expect(done.state.auto).toBe("at");
+		expect(done.effects).toEqual([{ type: "insert", text: "src/" }]);
 	});
 });

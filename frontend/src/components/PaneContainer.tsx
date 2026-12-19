@@ -583,6 +583,7 @@ function TerminalPane({
 				<div className="flex-1 min-h-0">
 					<ChatView
 						sessionId={sessionTarget.id}
+						cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
 						active={isActive}
 						title={session ? sessionTitle(session, t) : undefined}
 						subtitle={
@@ -840,6 +841,7 @@ function TerminalPane({
 					)}
 					<ChatView
 						sessionId={sessionTarget.id}
+						cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
 						active={isActive}
 						title={t("conversation.history")}
 						subtitle={session ? sessionTitle(session, t) : undefined}
@@ -867,6 +869,11 @@ function TerminalPane({
 							ref={terminalRef}
 							sessionId={sessionTarget.id}
 							peerId={sessionTarget.peerId}
+							keyboardPane={{
+								blockId: activeTmuxPane?.blockId,
+								agent: activeTmuxPane?.agent,
+								cwd: activeTmuxPane?.currentPath ?? session?.currentPath,
+							}}
 							// The phone keeps its InputBar and soft keyboard; the other two
 							// type into the pane directly or through FloatingKeyboard.
 							hideKeyboard={!isMobile}
