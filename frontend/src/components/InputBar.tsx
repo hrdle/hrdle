@@ -21,6 +21,10 @@ import {
 import { bracketedPaste, imagePastePayload } from "../utils/terminal-paste";
 import { uploadImage } from "../utils/upload-image";
 import { Keyboard } from "./Keyboard";
+import { type RowKey, OwnKeyboardReturn, SoftKeyboard } from "../keyboard/SoftKeyboard";
+import { moveCaret } from "../keyboard/field";
+import { useTranslation } from "react-i18next";
+import { useSoftKeyboard } from "../keyboard/setting";
 import { loadInputHistory, pushInputHistory } from "../utils/input-history";
 
 export type InputMode = "hidden" | "shortcuts" | "input";
@@ -63,6 +67,8 @@ export const InputBar = memo(
 		const fileInputRef = useRef<HTMLInputElement>(null);
 		const [inputValue, setInputValue] = useState("");
 		const [showInputHistory, setShowInputHistory] = useState(false);
+		const softKeyboard = useSoftKeyboard(inputRef);
+		const { t } = useTranslation();
 
 		useImperativeHandle(
 			ref,
@@ -122,6 +128,42 @@ export const InputBar = memo(
 		const addToInputHistory = (text: string) => {
 			inputHistoryRef.current = pushInputHistory(inputHistoryRef.current, text);
 		};
+
+		const submit = () => {
+			const text = inputRef.current?.value ?? inputValue;
+			if (text) {
+				addToInputHistory(text);
+				sendRef.current(text.includes("\n") ? bracketedPaste(text) : text);
+			}
+			sendRef.current("\r");
+			setInputValue("");
+			setShowInputHistory(false);
+		};
+
+		// The arrows move the caret through a line being written, and reach the
+		// pane once there is none - the same split the hardware keys make.
+		const arrow = (dir: "left" | "right" | "up" | "down") => {
+			const el = inputRef.current;
+			if (el?.value && (dir === "left" || dir === "right")) {
+				moveCaret(el, dir === "left" ? -1 : 1);
+				return;
+			}
+			const seq = { up: "\x1b[A", down: "\x1b[B", right: "\x1b[C", left: "\x1b[D" }[dir];
+			sendRef.current(seq);
+		};
+
+		const rowKeys: RowKey[] = [
+			{ id: "esc", label: "Esc", onPress: () => sendRef.current("\x1b") },
+			{ id: "tab", label: "Tab", onPress: () => sendRef.current("\t") },
+			{ id: "stab", label: "⇧Tab", onPress: () => sendRef.current("\x1b[Z") },
+			{ id: "c", label: "^C", tone: "danger", onPress: () => sendRef.current("\x03") },
+			{ id: "r", label: "^R", onPress: () => sendRef.current("\x12") },
+			{ id: "o", label: "^O", onPress: () => sendRef.current("\x0f") },
+			{ id: "left", label: "←", onPress: () => arrow("left") },
+			{ id: "right", label: "→", onPress: () => arrow("right") },
+			{ id: "up", label: "↑", onPress: () => arrow("up") },
+			{ id: "down", label: "↓", onPress: () => arrow("down") },
+		];
 
 		const handleInputKeyDown = (
 			e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>,
@@ -490,7 +532,7 @@ export const InputBar = memo(
 							)}
 							<textarea
 								ref={inputRef as React.RefObject<HTMLTextAreaElement | null>}
-								inputMode="text"
+								inputMode={softKeyboard.active ? "none" : "text"}
 								lang="ja"
 								value={inputValue}
 								onChange={(e) => setInputValue(e.target.value)}
@@ -501,7 +543,7 @@ export const InputBar = memo(
 								spellCheck={false}
 								// biome-ignore lint/a11y/noAutofocus: required to show OS keyboard on mode switch
 								autoFocus
-								placeholder="Enter twice to send"
+								placeholder={softKeyboard.active ? t("softKeyboard.placeholder") : "Enter twice to send"}
 								rows={Math.min(Math.max(inputValue.split("\n").length, 1), 5)}
 								className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
 								style={{ fontSize: "16px" }}
@@ -546,55 +588,60 @@ export const InputBar = memo(
 									</button>
 								)}
 								<div className="flex-1" />
-								<button
-									type="button"
-									onClick={() => sendRef.current("\x1b[D")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
-								>
-									<ChevronLeft className="w-4 h-4" />
-								</button>
-								<button
-									type="button"
-									onClick={() => sendRef.current("\x1b[A")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
-								>
-									<ChevronUp className="w-4 h-4" />
-								</button>
-								<button
-									type="button"
-									onClick={() => sendRef.current("\x1b[B")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
-								>
-									<ChevronDown className="w-4 h-4" />
-								</button>
-								<button
-									type="button"
-									onClick={() => sendRef.current("\x1b[C")}
-									className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
-								>
-									<ChevronRight className="w-4 h-4" />
-								</button>
-								<button
-									type="button"
-									onClick={() => {
-										if (inputValue) {
-											addToInputHistory(inputValue);
-											if (inputValue.includes("\n")) {
-												sendRef.current(bracketedPaste(inputValue));
-											} else {
-												sendRef.current(inputValue);
-											}
-										}
-										sendRef.current("\r");
-										setInputValue("");
-										setShowInputHistory(false);
-									}}
-									className="h-9 w-14 flex items-center justify-center rounded-md bg-blue-600 active:bg-blue-700 text-white"
-								>
-									<CornerDownLeft className="w-4 h-4" strokeWidth={1.5} />
-								</button>
+								{!softKeyboard.active && (
+									<>
+										<button
+											type="button"
+											onClick={() => sendRef.current("\x1b[D")}
+											className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
+										>
+											<ChevronLeft className="w-4 h-4" />
+										</button>
+										<button
+											type="button"
+											onClick={() => sendRef.current("\x1b[A")}
+											className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
+										>
+											<ChevronUp className="w-4 h-4" />
+										</button>
+										<button
+											type="button"
+											onClick={() => sendRef.current("\x1b[B")}
+											className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
+										>
+											<ChevronDown className="w-4 h-4" />
+										</button>
+										<button
+											type="button"
+											onClick={() => sendRef.current("\x1b[C")}
+											className="h-9 w-10 shrink-0 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
+										>
+											<ChevronRight className="w-4 h-4" />
+										</button>
+										<button
+											type="button"
+											onClick={submit}
+											className="h-9 w-14 flex items-center justify-center rounded-md bg-blue-600 active:bg-blue-700 text-white"
+										>
+											<CornerDownLeft className="w-4 h-4" strokeWidth={1.5} />
+										</button>
+									</>
+								)}
 							</div>
 						</div>
+						{softKeyboard.active && (
+							<SoftKeyboard
+								target={inputRef}
+								onSubmit={submit}
+								onSystemKeyboard={softKeyboard.toSystem}
+								// As with the system keyboard: an empty field deletes in the pane.
+								onEmptyBackspace={() => sendRef.current("\x7f")}
+								rowKeys={rowKeys}
+							/>
+						)}
+						{softKeyboard.standingIn && (
+							<OwnKeyboardReturn onReturn={softKeyboard.toOwn} />
+						)}
 					</div>
 				)}
 			</div>

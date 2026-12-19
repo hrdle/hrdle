@@ -1,0 +1,234 @@
+import { isReading, nextDakuten, toKatakana } from "./layouts";
+
+export type KeyboardMode = "kana" | "alpha";
+
+/**
+ * Why the keyboard is in the mode it is, when it switched on its own: a `/` at
+ * the start of a line is a command, an `@` a file. Either ends with the word.
+ */
+export type AutoSwitch = "slash" | "at" | null;
+
+export interface ComposerState {
+	mode: KeyboardMode;
+	/** The mode a new line starts in: kana for an agent, letters for a shell. */
+	defaultMode: KeyboardMode;
+	auto: AutoSwitch;
+	/** The mode to return to when an automatic switch ends: whatever was chosen before it. */
+	resume: KeyboardMode;
+	/** The reading being composed. Lives here, not in the field, until committed. */
+	reading: string;
+	candidates: string[];
+	selected: number;
+	upper: boolean;
+	/** Space presses since the reading last changed: the first asks for more. */
+	spaces: number;
+}
+
+/**
+ * What a key press asks of the field and the converter. The composer never
+ * touches the DOM, so every rule about what a key does is testable here.
+ */
+export type Effect =
+	| { type: "insert"; text: string }
+	| { type: "delete" }
+	| { type: "submit" }
+	/** Convert the current reading. */
+	| { type: "convert"; reading: string }
+	/** Look for more candidates for the current reading. */
+	| { type: "more"; reading: string };
+
+export interface Step {
+	state: ComposerState;
+	effects: Effect[];
+}
+
+/** What the composer needs to know of the field: the text before the caret. */
+export interface FieldContext {
+	beforeCaret: string;
+}
+
+export function initialState(defaultMode: KeyboardMode): ComposerState {
+	return {
+		mode: defaultMode,
+		defaultMode,
+		auto: null,
+		resume: defaultMode,
+		reading: "",
+		candidates: [],
+		selected: 0,
+		upper: false,
+		spaces: 0,
+	};
+}
+
+/** The candidates a reading has before any converter answers. */
+export function plainCandidates(reading: string): string[] {
+	return unique([reading, toKatakana(reading)]);
+}
+
+function unique(list: string[]): string[] {
+	return [...new Set(list.filter(Boolean))];
+}
+
+function atLineStart(beforeCaret: string): boolean {
+	return beforeCaret === "" || beforeCaret.endsWith("\n");
+}
+
+function withReading(state: ComposerState, reading: string): Step {
+	return {
+		state: {
+			...state,
+			reading,
+			candidates: reading ? plainCandidates(reading) : [],
+			selected: 0,
+			spaces: 0,
+		},
+		effects: reading ? [{ type: "convert", reading }] : [],
+	};
+}
+
+/** Commit the reading as `text`, or as the selected candidate. */
+export function commit(state: ComposerState, text?: string): Step {
+	const out = text ?? state.candidates[state.selected] ?? state.reading;
+	return {
+		state: { ...state, reading: "", candidates: [], selected: 0, spaces: 0 },
+		effects: out ? [{ type: "insert", text: out }] : [],
+	};
+}
+
+function then(first: Step, next: (s: ComposerState) => Step): Step {
+	const second = next(first.state);
+	return {
+		state: second.state,
+		effects: [...first.effects, ...second.effects],
+	};
+}
+
+export function setMode(
+	state: ComposerState,
+	mode: KeyboardMode,
+	auto: AutoSwitch = null,
+): Step {
+	const base = state.reading ? commit(state) : { state, effects: [] };
+	// A switch made by hand is what an automatic one later returns to.
+	const resume = auto ? (state.auto ? state.resume : state.mode) : mode;
+	return {
+		state: { ...base.state, mode, auto, resume, upper: false },
+		effects: base.effects,
+	};
+}
+
+/** The word that switched the mode is over: back to the mode chosen before it. */
+function endAuto(state: ComposerState): ComposerState {
+	if (!state.auto) return state;
+	return { ...state, mode: state.resume, auto: null, upper: false };
+}
+
+export function typeChar(
+	state: ComposerState,
+	raw: string,
+	field: FieldContext,
+): Step {
+	if (state.mode === "kana" && isReading(raw)) {
+		return withReading(state, state.reading + raw);
+	}
+	const hadReading = state.reading !== "";
+	const base = hadReading ? commit(state) : { state, effects: [] as Effect[] };
+	const c = state.mode === "alpha" && state.upper ? raw.toUpperCase() : raw;
+	const lineStart = !hadReading && atLineStart(field.beforeCaret);
+	if (c === "/" && lineStart) {
+		return then(base, (s) => {
+			const switched = setMode(s, "alpha", "slash");
+			return { ...switched, effects: [{ type: "insert", text: "/" }] };
+		});
+	}
+	if (c === "@") {
+		return then(base, (s) => {
+			const switched = setMode(s, "alpha", "at");
+			return { ...switched, effects: [{ type: "insert", text: "@" }] };
+		});
+	}
+	return {
+		state: base.state,
+		effects: [...base.effects, { type: "insert", text: c }],
+	};
+}
+
+export function backspace(state: ComposerState, field: FieldContext): Step {
+	if (state.reading)
+		return withReading(state, [...state.reading].slice(0, -1).join(""));
+	const effects: Effect[] = [{ type: "delete" }];
+	// Deleting the `/` or `@` that switched to letters undoes the switch.
+	const switcher =
+		(state.auto === "slash" && /(^|\n)\/$/.test(field.beforeCaret)) ||
+		(state.auto === "at" && field.beforeCaret.endsWith("@"));
+	return { state: switcher ? endAuto(state) : state, effects };
+}
+
+export function space(state: ComposerState): Step {
+	if (state.reading) {
+		const count = state.candidates.length;
+		const next = {
+			...state,
+			selected: count > 1 ? (state.selected + 1) % count : 0,
+			spaces: state.spaces + 1,
+		};
+		return {
+			state: next,
+			effects:
+				state.spaces === 0 ? [{ type: "more", reading: state.reading }] : [],
+		};
+	}
+	return { state: endAuto(state), effects: [{ type: "insert", text: " " }] };
+}
+
+/**
+ * Enter commits a conversion and does nothing else; only a bare Enter sends.
+ * Sending keeps a mode chosen by hand: a shell's next command is letters too.
+ */
+export function enter(state: ComposerState): Step {
+	if (state.reading) return commit(state);
+	return { state: endAuto(state), effects: [{ type: "submit" }] };
+}
+
+export function newline(state: ComposerState): Step {
+	const base = state.reading
+		? commit(state)
+		: { state, effects: [] as Effect[] };
+	return {
+		state: base.state,
+		effects: [...base.effects, { type: "insert", text: "\n" }],
+	};
+}
+
+export function dakuten(state: ComposerState): Step {
+	const chars = [...state.reading];
+	const last = chars.at(-1);
+	const next = last ? nextDakuten(last) : null;
+	if (!next) return { state, effects: [] };
+	return withReading(state, chars.slice(0, -1).join("") + next);
+}
+
+export function toggleUpper(state: ComposerState): Step {
+	return { state: { ...state, upper: !state.upper }, effects: [] };
+}
+
+/**
+ * A converter's answer for `reading`. Dropped when the reading has changed
+ * since it was asked for, because a late answer would replace the candidates
+ * of a word the person has gone on typing.
+ */
+export function receiveCandidates(
+	state: ComposerState,
+	reading: string,
+	found: string[],
+	selected = 0,
+): ComposerState {
+	if (state.reading !== reading) return state;
+	const candidates = unique([...found, ...plainCandidates(reading)]);
+	return {
+		...state,
+		candidates,
+		selected: Math.min(selected, candidates.length - 1),
+	};
+}
