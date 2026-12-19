@@ -42,3 +42,23 @@ describe("ensureContrast matches xterm.js's minimumContrastRatio", () => {
 		expect(ensureContrast(0xdfdf00, 0xfaf9f5, 4.5)).toBe(0x757500);
 	});
 });
+
+describe("ColorResolver with a tone", () => {
+	const mono = new ColorResolver({
+		background: "#0a0a0a",
+		foreground: "#f2f2f2",
+		ansi: { red: "#737373" },
+		light: false,
+		tone: "mono",
+	});
+	const isGrey = (c: number) => ((c >> 16) & 0xff) === ((c >> 8) & 0xff) && ((c >> 8) & 0xff) === (c & 0xff);
+
+	test("the 16 stay the theme's, already in the tone", () => {
+		expect(mono.resolve({ fg: paletteColor(1), bg: 0, attrs: 0 })[0]).toBe(0x737373);
+	});
+
+	test("the 256-colour cube and truecolour are turned grey", () => {
+		expect(isGrey(mono.resolve({ fg: paletteColor(196), bg: 0, attrs: 0 })[0])).toBe(true);
+		expect(isGrey(mono.resolve({ fg: COLOR_RGB + 0x22aa44, bg: COLOR_RGB + 0x7a2936, attrs: 0 })[1])).toBe(true);
+	});
+});

@@ -1,9 +1,10 @@
 import { lightForeground } from "./light-truecolor";
+import { toneRgb } from "./terminal-tone";
 
 export interface AnsiSegment {
 	text: string;
-	/** CSS colors for the dark and the light theme; absent for the default. */
-	color?: { dark: string; light: string };
+	/** CSS colors for the dark and the light scheme and the two toned themes; absent for the default. */
+	color?: { dark: string; light: string; mono: string; phosphor: string };
 	bold?: boolean;
 	dim?: boolean;
 }
@@ -46,7 +47,12 @@ function xterm256(n: number): Rgb {
 }
 
 const css = ([r, g, b]: Rgb) => `rgb(${r} ${g} ${b})`;
-const colorOf = (rgb: Rgb) => ({ dark: css(rgb), light: css(lightForeground(rgb)) });
+const colorOf = (rgb: Rgb) => ({
+	dark: css(rgb),
+	light: css(lightForeground(rgb)),
+	mono: css(toneRgb(rgb, "mono")),
+	phosphor: css(toneRgb(rgb, "phosphor")),
+});
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are the input
 const ESCAPE = /\x1b\[([\d;?]*)([a-zA-Z])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;

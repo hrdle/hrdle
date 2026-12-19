@@ -27,7 +27,7 @@
         var key = '%STORAGE_PREFIX%' + 'theme';
         var t = localStorage.getItem(key);
         // Migration: the two-way switch stored "light"; "dark" reads as Night anyway. Delete after 2026-12-26.
-        if (t === 'light') { t = 'day'; localStorage.setItem(key, t); }
+        if (t === 'light') { t = 'day'; try { localStorage.setItem(key, t); } catch (e) {} }
         if (!Object.prototype.hasOwnProperty.call(themes, t)) t = 'night';
         var info = themes[t];
         var root = document.documentElement;

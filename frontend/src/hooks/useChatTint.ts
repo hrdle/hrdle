@@ -1,6 +1,7 @@
 import { type CSSProperties, useMemo } from "react";
 import type { SessionTheme } from "../../../shared/types";
 import { chatSurface, sessionAccent } from "../utils/session-colors";
+import { toneHex } from "../utils/terminal-tone";
 import { useTheme } from "./useTheme";
 
 /**
@@ -11,22 +12,26 @@ import { useTheme } from "./useTheme";
  * ancestor recolors everything under it. The bases are read from the stylesheet
  * rather than repeated here; `--color-conv-*` is where they are defined.
  *
- * Mono and Phosphor take no tint: a session's hue on them would be the one
- * colour on a screen that has none.
+ * In Mono and Phosphor the tinted surface is turned into the tone, as the
+ * terminal's is: sessions stay apart by brightness, with no hue.
  */
 export function useChatTint(theme: SessionTheme | undefined): CSSProperties | undefined {
 	const { theme: look, scheme } = useTheme();
 	return useMemo(() => {
-		if (look === "mono" || look === "phosphor") return undefined;
 		if (!sessionAccent(theme)) return undefined;
 		const root = getComputedStyle(document.documentElement);
 		const read = (name: string) => root.getPropertyValue(name).trim();
 		const bg = read("--color-conv-bg");
 		const bubble = read("--color-conv-bubble");
 		if (!/^#[0-9a-f]{6}$/i.test(bg) || !/^#[0-9a-f]{6}$/i.test(bubble)) return undefined;
+		const toned = look === "mono" || look === "phosphor" ? look : null;
+		const surface = (base: string) => {
+			const tinted = chatSurface(theme, base, scheme);
+			return toned ? toneHex(tinted, toned) : tinted;
+		};
 		return {
-			"--color-cv-bg": chatSurface(theme, bg, scheme),
-			"--color-cv-bubble": chatSurface(theme, bubble, scheme),
+			"--color-cv-bg": surface(bg),
+			"--color-cv-bubble": surface(bubble),
 		} as CSSProperties;
 	}, [theme, look, scheme]);
 }
