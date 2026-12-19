@@ -33,7 +33,11 @@ export interface LampProps {
 	/** `band`: the icon's eleven segments. `single`: one, for a row with no room. */
 	variant?: "band" | "single";
 	size?: LampSize;
-	/** Whose sweep a working lamp is: an agent's (`lamp`, red) or anything else's (`idle`, grey). */
+	/**
+	 * Whose sweep a working lamp is: an agent's (`lamp`, red) or anything else's
+	 * (`idle`, grey). A working lamp carries it as `data-scan`, so a count of
+	 * agents at work can leave loading out.
+	 */
 	scan?: "lamp" | "idle";
 	/** Names the state for a screen reader; without it the lamp is decoration. */
 	label?: string;
@@ -78,6 +82,7 @@ export function Lamp({
 				ref={ref}
 				{...a11y}
 				data-lamp={state}
+				data-scan={moving ? scan : undefined}
 				className={`relative inline-block shrink-0 ${className}`}
 				style={{ width: w, height: h }}
 			>
@@ -126,6 +131,7 @@ export function Lamp({
 			ref={ref}
 			{...a11y}
 			data-lamp={state}
+			data-scan={moving ? scan : undefined}
 			className={`relative inline-block shrink-0 ${className}`}
 			style={{ width: w, height: h }}
 		>
