@@ -162,8 +162,8 @@ export const ConversationCwdContext = createContext<string | undefined>(undefine
 
 function ChatLink({ href, children }: { href?: string; children?: React.ReactNode }) {
 	const owner = useContext(ConversationPeerContext);
-	// No window when the transcript is rendered to a string (the tests): no app to open a workspace in either.
-	const origin = owner?.origin || (typeof window === "undefined" ? undefined : window.location.origin);
+	// No location when the transcript is rendered to a string (the tests): no app to open a workspace in either.
+	const origin = owner?.origin || globalThis.location?.origin;
 	const workspaceId = href && origin ? workspaceIdFromUrl(href, origin) : null;
 	if (workspaceId) {
 		return (
