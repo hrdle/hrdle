@@ -48,8 +48,17 @@ function visible(el: HTMLElement): boolean {
 	return el.getClientRects().length > 0;
 }
 
-function isTextField(el: HTMLElement): boolean {
-	return el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type !== "button");
+const TEXT_INPUTS = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
+
+/**
+ * A field that brings up the soft keyboard when focused. The terminal's own
+ * field (inputmode="none") does not, and gets its focus back: with a
+ * hardware keyboard on a tablet, nothing else would send keys to the pane.
+ */
+export function opensSoftKeyboard(el: HTMLElement): boolean {
+	if (el.inputMode === "none") return false;
+	if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true;
+	return el instanceof HTMLInputElement && TEXT_INPUTS.has(el.type);
 }
 
 /**
@@ -96,7 +105,7 @@ function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose: () =>
 			if (!opener?.isConnected) return;
 			// On a touch screen, focusing a text field again opens the soft
 			// keyboard the person had just put away.
-			if (isTextField(opener) && window.matchMedia("(pointer: coarse)").matches) return;
+			if (opensSoftKeyboard(opener) && window.matchMedia("(pointer: coarse)").matches) return;
 			opener.focus({ preventScroll: true });
 		};
 	}, [panel]);

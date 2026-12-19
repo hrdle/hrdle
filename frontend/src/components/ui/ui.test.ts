@@ -65,6 +65,15 @@ describe("Button", () => {
 	});
 });
 
+describe("MenuItem", () => {
+	it("tells a danger row by weight where the theme gives it no hue", () => {
+		const out = html(MenuItem, { onClick: noop, danger: true }, "Delete");
+		expect(out).toContain("text-danger");
+		expect(out).toContain("mono:font-semibold");
+		expect(out).toContain("phosphor:font-semibold");
+	});
+});
+
 describe("IconButton", () => {
 	it("names itself, since an icon has no words", () => {
 		const out = html(IconButton, { label: "Close", icon: createElement("svg") });
