@@ -313,7 +313,8 @@ describe("toast store", () => {
 describe("Spinner", () => {
 	it("is the lamp's grey sweep, never the agent's red", () => {
 		const out = html(Spinner, { label: "Loading history" });
-		expect(out).toContain('role="status"');
+		// The waiting region announces; a spinner that appears with its words is not read.
+		expect(out).not.toContain("role=");
 		expect(out).toContain('data-lamp="working"');
 		expect(out).toContain("var(--lamp-idle)");
 		expect(out).not.toContain("var(--lamp)");
