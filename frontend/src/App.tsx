@@ -40,6 +40,9 @@ import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, worksp
 import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
 import { useMainChatOnScreen } from "./utils/main-chat-presence";
 import { type DeviceType, checkDeviceType } from "./utils/device-type";
+import { Button } from "./components/ui/Button";
+import { ErrorBanner } from "./components/ui/ErrorBanner";
+import { Spinner } from "./components/ui/Spinner";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -69,27 +72,24 @@ function LoadingScreen({
 			: t("loading.fetchingSessions");
 
 	return (
-		<div className="flex flex-col items-center justify-center h-full bg-th-bg gap-3">
+		<div className="flex flex-col items-center justify-center h-full bg-th-bg gap-3 px-4">
 			{error ? (
 				<>
-					<div className="text-red-400 text-sm">{error}</div>
+					<ErrorBanner title={error} className="w-full max-w-sm" />
 					{/* The error alone says the connection failed; this says what to do
 					    about it, which from a phone is almost always the VPN. */}
 					<ServerUnreachableHint />
-					<button
-						type="button"
-						onClick={onRetry}
-						className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-md text-white text-sm font-medium transition-colors"
-					>
+					<Button variant="primary" onClick={onRetry}>
 						{t("loading.retry")}
-					</button>
+					</Button>
 				</>
 			) : (
 				<>
-					<div className="w-5 h-5 border-2 border-th-surface-active border-t-blue-500 rounded-full animate-spin" />
-					<div className="text-th-text-secondary text-sm">{phaseText}</div>
+					<div role="status">
+						<Spinner label={phaseText} size="md" />
+					</div>
 					{elapsed >= 5 && (
-						<div className="text-th-text-muted text-xs">
+						<div className="text-th-text-muted text-caption">
 							{t("loading.slow", { seconds: elapsed })}
 						</div>
 					)}

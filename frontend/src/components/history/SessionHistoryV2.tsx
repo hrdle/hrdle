@@ -22,6 +22,7 @@ import {
 import { ConversationViewer } from "../ConversationViewer";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import { IconButton } from "../ui/IconButton";
+import { Spinner } from "../ui/Spinner";
 import { HistoryActiveChips } from "./HistoryActiveChips";
 import { HistoryFacetDrawer } from "./HistoryFacetDrawer";
 import { HistoryFacetSidebar } from "./HistoryFacetSidebar";
@@ -253,8 +254,8 @@ export function SessionHistoryV2({
 
 	if (isLoadingProjects) {
 		return (
-			<div className="bg-cv-bg p-6 text-center text-sm text-cv-text-muted">
-				{t("history.loadingHistory")}
+			<div aria-busy="true" className="flex justify-center bg-cv-bg p-6">
+				<Spinner label={t("history.loadingHistory")} />
 			</div>
 		);
 	}
