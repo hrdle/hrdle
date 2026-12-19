@@ -2,6 +2,7 @@ import { Settings as SettingsIcon, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { setTerminalRenderer, useTerminalRendererSetting } from "../../cellwire/setting";
 import { useTranslation } from "react-i18next";
+import { setKeyboardChoice, useKeyboardChoice } from "../../keyboard/setting";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
 import { useTheme } from "../../hooks/useTheme";
 import { NOISES, THEMES } from "../../utils/theme";
@@ -45,6 +46,7 @@ function SettingsContent() {
 	const { theme, setTheme, noise, setNoise } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
 	const renderer = useTerminalRendererSetting();
+	const keyboard = useKeyboardChoice();
 	const {
 		fontSize: chatFontSize,
 		changeFontSize: changeChatFontSize,
@@ -136,6 +138,17 @@ function SettingsContent() {
 							setTerminalRenderer(next);
 							resubscribeForRenderer();
 						}}
+					/>
+				</Row>
+				<Row label={t("softKeyboard.setting")} hint={t("softKeyboard.settingHint")}>
+					<Segmented
+						label={t("softKeyboard.setting")}
+						value={keyboard}
+						options={[
+							{ value: "own", label: t("softKeyboard.settingOwn") },
+							{ value: "system", label: t("softKeyboard.settingSystem") },
+						]}
+						onChange={setKeyboardChoice}
 					/>
 				</Row>
 				{/* Separate from the UI scale on purpose: that is how big this device

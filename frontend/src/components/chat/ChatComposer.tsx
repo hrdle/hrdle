@@ -32,6 +32,9 @@ import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
+import { moveCaret } from "../../keyboard/field";
+import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
+import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
 import { Lamp } from "../Lamp";
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
@@ -170,6 +173,10 @@ export function ChatComposer({
 	const [history, setHistory] = useState<string[]>(loadInputHistory);
 	const [showHistory, setShowHistory] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const softKeyboard = useSoftKeyboard(textareaRef);
+	// Hrdle's keyboard stands where the system's would, so it is up only while
+	// the box has the focus, as the system's is.
+	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur } = useFieldFocus(textareaRef);
 	// What the clear button took out, kept until something else is written.
 	const [cleared, setCleared] = useState<string | null>(null);
 	useEffect(() => {
@@ -610,6 +617,41 @@ export function ChatComposer({
 		});
 	};
 
+	const submitFromKeyboard = () => {
+		if (paletteOpen) {
+			const entry = paletteEntries[Math.min(activeEntry, paletteEntries.length - 1)];
+			if (entry) pickEntry(entry);
+			return;
+		}
+		void send(textareaRef.current?.value ?? text);
+	};
+
+	const keyboardRow: RowKey[] = [
+		{
+			id: "esc",
+			label: "Esc",
+			onPress: () => {
+				if (speaking) voice.cancel();
+				else if (paletteOpen) setPaletteDismissed(text);
+				else void stop();
+			},
+		},
+		{ id: "tab", label: "Tab", onPress: () => offerSuggestion && acceptSuggestion() },
+		{ id: "left", label: "←", onPress: () => textareaRef.current && moveCaret(textareaRef.current, -1) },
+		{ id: "right", label: "→", onPress: () => textareaRef.current && moveCaret(textareaRef.current, 1) },
+		{
+			id: "up",
+			label: "↑",
+			onPress: () =>
+				paletteOpen && setActiveEntry((i) => (i + paletteEntries.length - 1) % paletteEntries.length),
+		},
+		{
+			id: "down",
+			label: "↓",
+			onPress: () => paletteOpen && setActiveEntry((i) => (i + 1) % paletteEntries.length),
+		},
+	];
+
 	const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 		if (e.key === "Escape" && speaking && !e.nativeEvent.isComposing) {
 			e.preventDefault();
@@ -719,6 +761,7 @@ export function ChatComposer({
 					active={activeEntry}
 					onPick={pickEntry}
 					onHover={setActiveEntry}
+					short={fieldFocused && softKeyboard.active}
 				/>
 			)}
 			{offerSuggestion && !question && (
@@ -836,6 +879,9 @@ export function ChatComposer({
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={onKeyDown}
+						inputMode={softKeyboard.active ? "none" : undefined}
+						onFocus={onFieldFocus}
+						onBlur={onFieldBlur}
 						onSelect={(e) => {
 							caretRef.current = e.currentTarget.selectionEnd;
 						}}
@@ -868,7 +914,9 @@ export function ChatComposer({
 								? "conversation.permissionWriteDeny"
 								: freeTextOption
 									? "conversation.questionWriteAnswer"
-									: "conversation.composerPlaceholder",
+									: softKeyboard.active
+										? "softKeyboard.placeholder"
+										: "conversation.composerPlaceholder",
 						)}
 						className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-cv-text leading-relaxed placeholder:text-cv-text-muted focus:outline-none"
 						style={{ fontSize: "16px" }}
@@ -1197,6 +1245,16 @@ export function ChatComposer({
 					{error}
 				</div>
 			)}
+			{fieldFocused && softKeyboard.active && (
+				<SoftKeyboard
+					className="-mx-3 -mb-3 mt-2"
+					target={textareaRef}
+					onSubmit={submitFromKeyboard}
+					onSystemKeyboard={softKeyboard.toSystem}
+					rowKeys={keyboardRow}
+				/>
+			)}
+			{fieldFocused && softKeyboard.standingIn && <OwnKeyboardReturn onReturn={softKeyboard.toOwn} />}
 		</div>
 	);
 }
