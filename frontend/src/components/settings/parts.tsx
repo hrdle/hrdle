@@ -12,7 +12,7 @@ export function Group({ title, children }: { title: string; children: ReactNode 
 }
 
 /** A setting's name on the left, its control on the right; wraps on a phone. */
-export function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+export function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
 	return (
 		<div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2.5">
 			{hint ? (

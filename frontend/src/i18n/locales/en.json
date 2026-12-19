@@ -621,7 +621,14 @@
     "settingOwn": "Hrdle",
     "settingSystem": "System",
     "settingHint": "Hrdle's keyboard has flick input and terminal keys, in the chat and on the phone's terminal; a tablet's terminal keeps its own keyboard. Its system key brings the device's keyboard back whenever you need it, and it steps aside once a hardware keyboard is used.",
-    "placeholder": "↵ to send"
+    "placeholder": "↵ to send",
+    "conversion": "Kana-kanji conversion",
+    "engineIdle": "Not loaded yet",
+    "engineLoading": "Loading",
+    "engineBrowser": "In this browser",
+    "engineServer": "On the server",
+    "engineNone": "Unavailable: kana only",
+    "modelCredit": "Model: {{name}} by {{author}}, under {{license}}. The server fetches it from its publisher the first time it is used, and renames its pre-tokenizer so llama.cpp can load it; nothing else is changed."
   },
   "terminal": {
     "connecting": "Connecting...",
