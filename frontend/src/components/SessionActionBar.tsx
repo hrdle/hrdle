@@ -37,8 +37,11 @@ const CHROME: Record<
 		icon: "w-5 h-5",
 	},
 	tablet: {
-		// 34px drawn, 44px to a finger: the band around it is the button too.
-		button: "relative p-2 transition-colors before:absolute before:-inset-[5px] before:content-['']",
+		// Drawn small, 44px to a finger: a square that size centred on it is
+		// the button too, and the margin keeps neighbouring squares apart. In
+		// px, since the rem the padding is in scales.
+		button:
+			"relative mx-[6px] p-2 transition-colors before:absolute before:top-1/2 before:left-1/2 before:h-[44px] before:w-[44px] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']",
 		idle: "text-th-text-muted hover:text-th-text-soft active:text-th-text",
 		on: "text-blue-400 light:text-blue-700",
 		icon: "w-[18px] h-[18px]",
