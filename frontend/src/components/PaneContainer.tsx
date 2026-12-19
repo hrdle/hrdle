@@ -869,11 +869,15 @@ function TerminalPane({
 							ref={terminalRef}
 							sessionId={sessionTarget.id}
 							peerId={sessionTarget.peerId}
-							keyboardPane={{
-								blockId: activeTmuxPane?.blockId,
-								agent: activeTmuxPane?.agent,
-								cwd: activeTmuxPane?.currentPath ?? session?.currentPath,
-							}}
+							keyboardPane={
+								activeTmuxPane
+									? {
+											blockId: activeTmuxPane.blockId,
+											agent: activeTmuxPane.agent,
+											cwd: activeTmuxPane.currentPath ?? session?.currentPath,
+										}
+									: undefined
+							}
 							// The phone keeps its InputBar and soft keyboard; the other two
 							// type into the pane directly or through FloatingKeyboard.
 							hideKeyboard={!isMobile}

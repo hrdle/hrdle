@@ -81,6 +81,8 @@ export const InputBar = memo(
 			peerId,
 			agent: pane?.agent,
 			cwd: pane?.cwd,
+			// Until the session list says which pane this is, it is not taken for a shell.
+			quick: !!pane,
 		});
 
 		useImperativeHandle(
@@ -653,6 +655,7 @@ export const InputBar = memo(
 								// A shell takes commands and paths, an agent sentences.
 								defaultMode={pane && !pane.agent ? "alpha" : "kana"}
 								words={words}
+								resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}`}
 							/>
 						)}
 						{softKeyboard.standingIn && (

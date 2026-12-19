@@ -17,6 +17,7 @@ import {
 	type Step,
 	backspace,
 	commit,
+	atWord,
 	complete,
 	currentWord,
 	dakuten,
@@ -72,6 +73,8 @@ interface SoftKeyboardProps {
 	converter?: Converter;
 	/** Candidates for a `/` or `@` word, and text to offer with nothing typed. */
 	words?: WordSource;
+	/** Changes when the keyboard types into another pane: everything starts over. */
+	resetKey?: string;
 	className?: string;
 }
 
@@ -241,7 +244,7 @@ const KEY_FN =
 	"bg-th-surface-hover text-th-text-soft text-[14px] font-semibold";
 const KEY_DOWN = "brightness-125";
 const CHIP =
-	"shrink-0 h-9 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
+	"shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
 const CHIP_MONO = `${CHIP} font-mono !text-[13px]`;
 
 function Key({
@@ -291,12 +294,15 @@ export function SoftKeyboard({
 	rowKeys = [],
 	converter: given,
 	words,
+	resetKey,
 	className = "",
 }: SoftKeyboardProps) {
 	const { t } = useTranslation();
 	const pageConverter = useKanaKanji();
 	const converter = given ?? pageConverter;
 	const stateRef = useRef<ComposerState>(initialState(defaultMode));
+	const defaultModeRef = useRef(defaultMode);
+	defaultModeRef.current = defaultMode;
 	const [state, setState] = useState<ComposerState>(stateRef.current);
 	const [pop, setPop] = useState<Pop | null>(null);
 	const [toast, setToast] = useState<string | null>(null);
@@ -309,10 +315,23 @@ export function SoftKeyboard({
 		setState(next);
 	}, []);
 
-	// A different pane or field starts in its own mode, and a word being
-	// composed for the last one does not follow.
+	// A different pane starts afresh: a word composed for the last one does not follow.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
 	useEffect(() => {
-		update(initialState(defaultMode));
+		update(initialState(defaultModeRef.current));
+	}, [resetKey, update]);
+
+	// The same pane changing its first mode (an agent started or quit in it)
+	// changes the mode for the next word, and leaves the one being composed alone.
+	useEffect(() => {
+		const s = stateRef.current;
+		if (s.defaultMode === defaultMode) return;
+		const busy = s.reading !== "" || s.auto !== null;
+		update(
+			busy
+				? { ...s, defaultMode }
+				: { ...s, defaultMode, mode: defaultMode, resume: defaultMode, upper: false },
+		);
 	}, [defaultMode, update]);
 
 	useEffect(() => {
@@ -373,9 +392,10 @@ export function SoftKeyboard({
 			setWordCandidates(words.slash(word));
 			return;
 		}
-		if (state.auto === "at" && word.startsWith("@") && words.at) {
+		const mention = atWord(word);
+		if (state.auto === "at" && mention && words.at) {
 			let current = true;
-			words.at(word.slice(1)).then(
+			words.at(mention.slice(1)).then(
 				(found) => current && setWordCandidates(found),
 				() => current && setWordCandidates([]),
 			);
@@ -595,8 +615,14 @@ export function SoftKeyboard({
 										key={c.text}
 										onPointerDown={(e) => e.preventDefault()}
 										onClick={() => {
-											const keep = state.auto === "at" ? 1 : 0;
-											run(complete(stateRef.current, [...word].length - keep, c.text, c.open));
+											// An agent's `@` stays as the mention. A shell's goes once a
+											// file is picked, and stays while folders are walked through.
+											const dropAt = words?.atIsPlain && !c.open;
+											const replaced =
+												state.auto === "at"
+													? [...(atWord(word) ?? "")].length - (dropAt ? 0 : 1)
+													: [...word].length;
+											run(complete(stateRef.current, replaced, c.text, c.open));
 										}}
 										className={CHIP_MONO}
 									>

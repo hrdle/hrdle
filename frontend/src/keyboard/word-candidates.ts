@@ -23,6 +23,12 @@ export interface WordSource {
 	slash?: (word: string) => WordCandidate[];
 	/** Candidates for the text after `@`. */
 	at?: (query: string) => Promise<WordCandidate[]>;
+	/**
+	 * A shell, where `@` is not how a file is named: the file chosen replaces
+	 * the `@` too (it stays while folders are walked through, to keep the word
+	 * going). An agent keeps it, since `@path` is its mention.
+	 */
+	atIsPlain?: boolean;
 	/** Text offered while nothing is being typed: a shell's usual commands. */
 	quick?: readonly string[];
 }
@@ -37,10 +43,10 @@ export interface KeyboardPane {
 const MAX = 30;
 
 /**
- * Claude Code's built-ins that draw a screen of their own. The chat's palette
- * leaves them out because a chat cannot show that screen; a terminal can.
+ * Claude Code's built-ins the chat's palette leaves out, mostly because they
+ * draw a screen a chat cannot show. A terminal runs them all.
  */
-const CLAUDE_SCREEN_COMMANDS = [
+const CLAUDE_TERMINAL_COMMANDS = [
 	"resume",
 	"permissions",
 	"agents",
@@ -70,11 +76,25 @@ export const SHELL_QUICK = [
 	"--help",
 ] as const;
 
+const SHELL_SPECIAL = /[\s'"\\$&;|<>()*?![\]{}#`~]/;
+
+/**
+ * A path as the pane will read it. A shell gets its special characters
+ * escaped; an agent gets a path with a space in quotes, since its `@` mention
+ * otherwise ends at the space.
+ */
+function asTyped(path: string, shell: boolean): string {
+	if (shell) return path.replace(new RegExp(SHELL_SPECIAL.source, "g"), (c) => `\\${c}`);
+	return /\s/.test(path) ? `"${path}"` : path;
+}
+
 /**
  * Entries of the folder `query` names, matching the name being typed after its
  * last `/`. Hidden ones only once the name starts with a dot, as a shell does.
+ * A folder keeps the word open for the next level, unless its name has to be
+ * escaped or quoted: the word would not survive the space.
  */
-export function fileCandidates(query: string, entries: FileInfo[]): WordCandidate[] {
+export function fileCandidates(query: string, entries: FileInfo[], shell = false): WordCandidate[] {
 	const cut = query.lastIndexOf("/") + 1;
 	const dir = query.slice(0, cut);
 	const name = query.slice(cut).toLowerCase();
@@ -82,11 +102,12 @@ export function fileCandidates(query: string, entries: FileInfo[]): WordCandidat
 		.filter((f) => (name.startsWith(".") || !f.isHidden) && f.name.toLowerCase().startsWith(name))
 		.sort((a, b) => Number(b.type === "directory") - Number(a.type === "directory") || a.name.localeCompare(b.name))
 		.slice(0, MAX)
-		.map((f) =>
-			f.type === "directory"
-				? { label: `${f.name}/`, text: `${dir}${f.name}/`, open: true }
-				: { label: f.name, text: `${dir}${f.name}` },
-		);
+		.map((f) => {
+			const folder = f.type === "directory";
+			const path = `${dir}${f.name}${folder ? "/" : ""}`;
+			const text = asTyped(path, shell);
+			return { label: folder ? `${f.name}/` : f.name, text, ...(folder && text === path ? { open: true } : {}) };
+		});
 }
 
 function joinPath(base: string, rel: string): string {
@@ -124,6 +145,7 @@ export function usePaneWordSource({
 		peerId,
 		slash && !!agent && !!blockId,
 		agent === "claude",
+		agent,
 	);
 	const folders = useRef(new Map<string, Promise<FileInfo[]>>());
 	const filesBase =
@@ -154,7 +176,7 @@ export function usePaneWordSource({
 				[
 					...new Set([
 						...commands.filter((c) => !c.sigil).map((c) => `/${c.name}`),
-						...(agent === "claude" ? CLAUDE_SCREEN_COMMANDS.map((c) => `/${c}`) : []),
+						...(agent === "claude" ? CLAUDE_TERMINAL_COMMANDS.map((c) => `/${c}`) : []),
 					]),
 				]
 					.filter((name) => name.startsWith(word))
@@ -162,10 +184,12 @@ export function usePaneWordSource({
 					.map((name) => ({ label: name, text: name }));
 		}
 		if (cwd) {
+			const shell = quick && !agent;
 			source.at = async (query) => {
 				const cut = query.lastIndexOf("/") + 1;
-				return fileCandidates(query, await list(joinPath(cwd, query.slice(0, cut))));
+				return fileCandidates(query, await list(joinPath(cwd, query.slice(0, cut))), shell);
 			};
+			if (shell) source.atIsPlain = true;
 		}
 		if (quick && !agent) source.quick = SHELL_QUICK;
 		return source;

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+	atWord,
 	complete,
 	currentWord,
 	backspace,
@@ -202,6 +203,19 @@ describe("candidates for a word", () => {
 			{ type: "delete" },
 			{ type: "insert", text: "/review " },
 		]);
+	});
+
+	test("a mention starts at its @, even mid-sentence", () => {
+		expect(atWord("バグは@src/ro")).toBe("@src/ro");
+		expect(atWord("mail a@b@c")).toBe("@c");
+		expect(atWord("no mention")).toBeNull();
+		expect(atWord("@a done ")).toBeNull();
+	});
+
+	test("a candidate returns to the mode chosen by hand", () => {
+		const alpha = setMode(initialState("kana"), "alpha").state;
+		const slash = typeChar(alpha, "/", { beforeCaret: "" }).state;
+		expect(complete(slash, 1, "/status").state.mode).toBe("alpha");
 	});
 
 	test("a folder keeps the word going", () => {

@@ -233,9 +233,20 @@ export function receiveCandidates(
 	};
 }
 
-/** The word the caret is at the end of: what a `/` or `@` candidate is matched against. */
+/** The word the caret is at the end of: what a `/` candidate is matched against. */
 export function currentWord(beforeCaret: string): string {
 	return /[^\s]*$/.exec(beforeCaret)?.[0] ?? "";
+}
+
+/**
+ * The `@` mention the caret is at the end of, from its `@`. Taken from the
+ * last `@` rather than the last space: Japanese has no spaces, and
+ * `バグは@src/a` mentions `src/a`.
+ */
+export function atWord(beforeCaret: string): string | null {
+	const word = currentWord(beforeCaret);
+	const at = word.lastIndexOf("@");
+	return at < 0 ? null : word.slice(at);
 }
 
 /**
@@ -252,7 +263,7 @@ export function complete(
 	const deletes = Array.from({ length: replace }, (): Effect => ({ type: "delete" }));
 	if (open) return { state, effects: [...deletes, { type: "insert", text }] };
 	return {
-		state: { ...state, mode: state.defaultMode, auto: null, upper: false },
+		state: endAuto(state),
 		effects: [...deletes, { type: "insert", text: `${text} ` }],
 	};
 }
