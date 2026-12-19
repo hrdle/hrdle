@@ -50,3 +50,16 @@ export function moveCaret(el: Field, delta: -1 | 1): void {
 export function beforeCaret(el: Field): string {
 	return el.value.slice(0, el.selectionStart ?? el.value.length);
 }
+
+/**
+ * Text written while the field is not focused, as the system's IME leaves a
+ * word it was composing when the field loses focus. Focusing the field to use
+ * `execCommand` would pull focus back from wherever it went.
+ */
+export function placeText(el: Field, text: string): void {
+	if (document.activeElement === el) {
+		insertText(el, text);
+		return;
+	}
+	fallback(el, text, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length);
+}

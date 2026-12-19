@@ -7,6 +7,7 @@ import {
 	initialState,
 	newline,
 	receiveCandidates,
+	setMode,
 	space,
 	typeChar,
 	type ComposerState,
@@ -37,7 +38,7 @@ describe("composer", () => {
 		expect(step.state.reading).toBe("");
 	});
 
-	test("a bare Enter sends and returns to the default mode", () => {
+	test("a bare Enter sends and ends an automatic switch", () => {
 		const s = typeChar(initialState("kana"), "/", empty).state;
 		expect(s.mode).toBe("alpha");
 		const step = enter(s);
@@ -77,6 +78,27 @@ describe("composer", () => {
 		const s = typeChar(initialState("kana"), "@", midLine).state;
 		const step = space(s);
 		expect(step.effects).toEqual([{ type: "insert", text: " " }]);
+		expect(step.state).toMatchObject({ mode: "kana", auto: null });
+	});
+
+	test("a mode chosen by hand survives sending and an automatic switch", () => {
+		const alpha = setMode(initialState("kana"), "alpha").state;
+		const sent = enter(alpha);
+		expect(sent.state.mode).toBe("alpha");
+		const at = typeChar(sent.state, "@", midLine).state;
+		expect(at).toMatchObject({ mode: "alpha", auto: "at" });
+		expect(space(at).state).toMatchObject({ mode: "alpha", auto: null });
+	});
+
+	test("an automatic switch ends where the mode was chosen, not at the default", () => {
+		const kana = setMode(initialState("alpha"), "kana").state;
+		const at = typeChar(kana, "@", midLine).state;
+		expect(space(at).state.mode).toBe("kana");
+	});
+
+	test("deleting the switching at sign undoes the switch", () => {
+		const s = typeChar(initialState("kana"), "@", midLine).state;
+		const step = backspace(s, { beforeCaret: "mail@" });
 		expect(step.state).toMatchObject({ mode: "kana", auto: null });
 	});
 

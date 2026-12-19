@@ -32,7 +32,7 @@ import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { useVoiceInput } from "./useVoiceInput";
 import { moveCaret } from "../../keyboard/field";
-import { useSoftKeyboard } from "../../keyboard/setting";
+import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
@@ -171,7 +171,7 @@ export function ChatComposer({
 	const softKeyboard = useSoftKeyboard(textareaRef);
 	// Hrdle's keyboard stands where the system's would, so it is up only while
 	// the box has the focus, as the system's is.
-	const [fieldFocused, setFieldFocused] = useState(false);
+	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur } = useFieldFocus(textareaRef);
 	// What the clear button took out, kept until something else is written.
 	const [cleared, setCleared] = useState<string | null>(null);
 	useEffect(() => {
@@ -865,8 +865,8 @@ export function ChatComposer({
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={onKeyDown}
 						inputMode={softKeyboard.active ? "none" : undefined}
-						onFocus={() => setFieldFocused(true)}
-						onBlur={() => setFieldFocused(false)}
+						onFocus={onFieldFocus}
+						onBlur={onFieldBlur}
 						onSelect={(e) => {
 							caretRef.current = e.currentTarget.selectionEnd;
 						}}
@@ -899,7 +899,9 @@ export function ChatComposer({
 								? "conversation.permissionWriteDeny"
 								: freeTextOption
 									? "conversation.questionWriteAnswer"
-									: "conversation.composerPlaceholder",
+									: softKeyboard.active
+										? "softKeyboard.placeholder"
+										: "conversation.composerPlaceholder",
 						)}
 						className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-cv-text leading-relaxed placeholder:text-cv-text-muted focus:outline-none"
 						style={{ fontSize: "16px" }}

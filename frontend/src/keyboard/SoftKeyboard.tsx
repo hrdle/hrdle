@@ -4,6 +4,7 @@ import {
 	type RefObject,
 	useCallback,
 	useEffect,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -26,7 +27,7 @@ import {
 	toggleUpper,
 	typeChar,
 } from "./composer";
-import { type Field, beforeCaret, deleteBackward, insertText } from "./field";
+import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "./field";
 import {
 	ALPHA_LAYOUT,
 	CASE_KEY,
@@ -59,6 +60,8 @@ interface SoftKeyboardProps {
 	onSubmit: () => void;
 	/** The system key: the host hands the field to the system keyboard. */
 	onSystemKeyboard: () => void;
+	/** Backspace with the field empty: a terminal deletes in the pane instead. */
+	onEmptyBackspace?: () => void;
 	defaultMode?: KeyboardMode;
 	rowKeys?: RowKey[];
 	converter?: Converter;
@@ -94,9 +97,13 @@ interface Pop {
  * finger went decides which of the key's slots it meant, and the slot is
  * reported on release. Keys with one action report slot 0.
  */
+const REPEAT_AFTER_MS = 420;
+const REPEAT_EVERY_MS = 70;
+
 function usePressable(
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void,
 	pop?: { chars: readonly string[]; show: (p: Pop | null) => void },
+	repeat = false,
 ) {
 	const start = useRef<{
 		x: number;
@@ -107,6 +114,23 @@ function usePressable(
 	} | null>(null);
 	const dir = useRef<0 | 1 | 2 | 3 | 4>(0);
 	const [down, setDown] = useState(false);
+	const timer = useRef<number | null>(null);
+	const repeated = useRef(false);
+	/** When a pointer last fired: the click that follows a tap is the same press. */
+	const firedAt = useRef(0);
+	const release = useRef(onRelease);
+	release.current = onRelease;
+
+	const stopRepeat = () => {
+		if (timer.current !== null) window.clearTimeout(timer.current);
+		timer.current = null;
+	};
+	useEffect(
+		() => () => {
+			if (timer.current !== null) window.clearTimeout(timer.current);
+		},
+		[],
+	);
 
 	const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
 		// Keeps the field focused, so the caret and its selection stay put.
@@ -127,6 +151,18 @@ function usePressable(
 		dir.current = 0;
 		setDown(true);
 		vibrate();
+		repeated.current = false;
+		if (repeat) {
+			// Held down, the key goes on firing, as the system's backspace does.
+			const tick = (delay: number) => {
+				timer.current = window.setTimeout(() => {
+					repeated.current = true;
+					release.current(0);
+					tick(REPEAT_EVERY_MS);
+				}, delay);
+			};
+			tick(REPEAT_AFTER_MS);
+		}
 	};
 	const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
 		const s = start.current;
@@ -134,6 +170,7 @@ function usePressable(
 		const d = flickDirection(e.clientX - s.x, e.clientY - s.y);
 		if (d === dir.current) return;
 		dir.current = d;
+		if (d) stopRepeat();
 		if (d) vibrate(4);
 		if (pop) {
 			const shown = pop.chars[d] ? d : 0;
@@ -145,18 +182,47 @@ function usePressable(
 		if (!s || s.id !== e.pointerId) return;
 		start.current = null;
 		setDown(false);
+		stopRepeat();
 		pop?.show(null);
-		if (fire) onRelease(dir.current);
+		firedAt.current = performance.now();
+		if (fire && !repeated.current) onRelease(dir.current);
 	};
 	return {
 		down,
 		handlers: {
+			// Assistive technology that only clicks still presses the key.
+			onClick: () => {
+				if (performance.now() - firedAt.current < 1000) return;
+				onRelease(0);
+			},
 			onPointerDown,
 			onPointerMove,
 			onPointerUp: (e: React.PointerEvent<HTMLElement>) => finish(e, true),
 			onPointerCancel: (e: React.PointerEvent<HTMLElement>) => finish(e, false),
 		},
 	};
+}
+
+/**
+ * A key of the host's row. It fires on release, and a finger slid off it
+ * cancels: `^C` sits between `⇧Tab` and `^R`, and a slip must not send it.
+ */
+function RowButton({ rowKey: k }: { rowKey: RowKey }) {
+	const { down, handlers } = usePressable((dir) => {
+		if (dir === 0) k.onPress();
+	});
+	return (
+		<button
+			type="button"
+			tabIndex={-1}
+			className={`flex-1 min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono text-[12.5px] font-medium select-none touch-none ${
+				down ? KEY_DOWN : ""
+			} ${k.tone === "danger" ? "text-th-error border-th-error/40" : "text-th-text-soft border-th-border"}`}
+			{...handlers}
+		>
+			{k.label}
+		</button>
+	);
 }
 
 const KEY_BASE =
@@ -174,6 +240,7 @@ function Key({
 	className = "",
 	tall,
 	label,
+	repeat,
 }: {
 	children: ReactNode;
 	sub?: string;
@@ -182,8 +249,9 @@ function Key({
 	className?: string;
 	tall?: boolean;
 	label?: string;
+	repeat?: boolean;
 }) {
-	const { down, handlers } = usePressable(onRelease, pop);
+	const { down, handlers } = usePressable(onRelease, pop, repeat);
 	return (
 		<button
 			type="button"
@@ -206,6 +274,7 @@ export function SoftKeyboard({
 	target,
 	onSubmit,
 	onSystemKeyboard,
+	onEmptyBackspace,
 	defaultMode = "kana",
 	rowKeys = [],
 	converter,
@@ -235,8 +304,36 @@ export function SoftKeyboard({
 		const sync = () => setFieldEmpty(el.value === "");
 		sync();
 		el.addEventListener("input", sync);
-		return () => el.removeEventListener("input", sync);
-	}, [target]);
+		// A word being composed stays in the field when it loses focus, as the
+		// system's IME leaves it, rather than going with the keyboard.
+		const keep = () => {
+			const state = stateRef.current;
+			if (!state.reading) return;
+			placeText(el, state.reading);
+			update(commit(state, "").state);
+		};
+		el.addEventListener("blur", keep);
+		return () => {
+			el.removeEventListener("input", sync);
+			el.removeEventListener("blur", keep);
+			keep();
+		};
+	}, [target, update]);
+
+	// The host empties the field itself (sending, history, the clear button)
+	// without an input event; the field is read again after each render.
+	useLayoutEffect(() => {
+		const el = target.current;
+		if (el) setFieldEmpty(el.value === "");
+	});
+
+	const toastTimer = useRef<number | null>(null);
+	useEffect(
+		() => () => {
+			if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+		},
+		[],
+	);
 
 	const ask = useCallback(
 		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
@@ -285,6 +382,12 @@ export function SoftKeyboard({
 				}
 			}
 			if (el) setFieldEmpty(el.value === "");
+			// Sending empties the field on the host's next render.
+			if (step.effects.some((e) => e.type === "submit")) {
+				requestAnimationFrame(() => {
+					if (target.current) setFieldEmpty(target.current.value === "");
+				});
+			}
 		},
 		[ask, onSubmit, target, update],
 	);
@@ -295,7 +398,8 @@ export function SoftKeyboard({
 
 	const showToast = (text: string) => {
 		setToast(text);
-		window.setTimeout(() => setToast(null), 1800);
+		if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+		toastTimer.current = window.setTimeout(() => setToast(null), 1800);
 	};
 
 	const paste = async () => {
@@ -374,7 +478,7 @@ export function SoftKeyboard({
 		>
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
-				<div className="flex items-center gap-1.5 h-11 px-2 overflow-x-auto [scrollbar-width:none]">
+				<div className="flex items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
 					<span
 						className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
 							autoLabel
@@ -397,7 +501,7 @@ export function SoftKeyboard({
 									key={c}
 									onPointerDown={(e) => e.preventDefault()}
 									onClick={() => run(commit(stateRef.current, c))}
-									className={`shrink-0 h-9 px-3 rounded-[9px] border text-[15px] whitespace-nowrap ${
+									className={`shrink-0 h-11 px-3 rounded-[9px] border text-[15px] whitespace-nowrap ${
 										i === state.selected
 											? "bg-th-text text-th-bg border-th-text font-semibold"
 											: "bg-th-surface-hover text-th-text border-th-border"
@@ -411,7 +515,7 @@ export function SoftKeyboard({
 									type="button"
 									onPointerDown={(e) => e.preventDefault()}
 									onClick={paste}
-									className="shrink-0 h-9 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap"
+									className="shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap"
 								>
 									{t("softKeyboard.paste")}
 								</button>
@@ -421,22 +525,7 @@ export function SoftKeyboard({
 				{rowKeys.length > 0 && (
 					<div className="flex gap-[5px] px-1.5 pb-1.5">
 						{rowKeys.map((k) => (
-							<button
-								type="button"
-								key={k.id}
-								onPointerDown={(e) => {
-									e.preventDefault();
-									vibrate();
-									k.onPress();
-								}}
-								className={`flex-1 min-w-0 h-[34px] rounded-lg border bg-th-surface-hover font-mono text-[12.5px] font-medium ${
-									k.tone === "danger"
-										? "text-th-error border-th-error/40"
-										: "text-th-text-soft border-th-border"
-								}`}
-							>
-								{k.label}
-							</button>
+							<RowButton key={k.id} rowKey={k} />
 						))}
 					</div>
 				)}
@@ -461,7 +550,15 @@ export function SoftKeyboard({
 					<Key
 						className={KEY_FN}
 						label={t("softKeyboard.backspace")}
-						onRelease={() => run(backspace(stateRef.current, field()))}
+						repeat
+						onRelease={() => {
+							const el = target.current;
+							if (onEmptyBackspace && !stateRef.current.reading && el?.value === "") {
+								onEmptyBackspace();
+								return;
+							}
+							run(backspace(stateRef.current, field()));
+						}}
 					>
 						<Delete className="w-5 h-5" />
 					</Key>
@@ -592,7 +689,7 @@ export function OwnKeyboardReturn({ onReturn }: { onReturn: () => void }) {
 				type="button"
 				onPointerDown={(e) => e.preventDefault()}
 				onClick={onReturn}
-				className="h-8 px-3 rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft text-[12.5px]"
+				className="h-11 px-3 rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft text-[12.5px]"
 			>
 				{t("softKeyboard.backToOwn")}
 			</button>

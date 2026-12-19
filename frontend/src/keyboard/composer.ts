@@ -13,6 +13,8 @@ export interface ComposerState {
 	/** The mode a new line starts in: kana for an agent, letters for a shell. */
 	defaultMode: KeyboardMode;
 	auto: AutoSwitch;
+	/** The mode to return to when an automatic switch ends: whatever was chosen before it. */
+	resume: KeyboardMode;
 	/** The reading being composed. Lives here, not in the field, until committed. */
 	reading: string;
 	candidates: string[];
@@ -50,6 +52,7 @@ export function initialState(defaultMode: KeyboardMode): ComposerState {
 		mode: defaultMode,
 		defaultMode,
 		auto: null,
+		resume: defaultMode,
 		reading: "",
 		candidates: [],
 		selected: 0,
@@ -107,10 +110,18 @@ export function setMode(
 	auto: AutoSwitch = null,
 ): Step {
 	const base = state.reading ? commit(state) : { state, effects: [] };
+	// A switch made by hand is what an automatic one later returns to.
+	const resume = auto ? (state.auto ? state.resume : state.mode) : mode;
 	return {
-		state: { ...base.state, mode, auto, upper: false },
+		state: { ...base.state, mode, auto, resume, upper: false },
 		effects: base.effects,
 	};
+}
+
+/** The word that switched the mode is over: back to the mode chosen before it. */
+function endAuto(state: ComposerState): ComposerState {
+	if (!state.auto) return state;
+	return { ...state, mode: state.resume, auto: null, upper: false };
 }
 
 export function typeChar(
@@ -147,14 +158,11 @@ export function backspace(state: ComposerState, field: FieldContext): Step {
 	if (state.reading)
 		return withReading(state, [...state.reading].slice(0, -1).join(""));
 	const effects: Effect[] = [{ type: "delete" }];
-	// Deleting the `/` that switched to letters undoes the switch.
-	if (state.auto === "slash" && /(^|\n)\/$/.test(field.beforeCaret)) {
-		return {
-			state: { ...state, mode: state.defaultMode, auto: null, upper: false },
-			effects,
-		};
-	}
-	return { state, effects };
+	// Deleting the `/` or `@` that switched to letters undoes the switch.
+	const switcher =
+		(state.auto === "slash" && /(^|\n)\/$/.test(field.beforeCaret)) ||
+		(state.auto === "at" && field.beforeCaret.endsWith("@"));
+	return { state: switcher ? endAuto(state) : state, effects };
 }
 
 export function space(state: ComposerState): Step {
@@ -171,22 +179,16 @@ export function space(state: ComposerState): Step {
 				state.spaces === 0 ? [{ type: "more", reading: state.reading }] : [],
 		};
 	}
-	if (state.auto) {
-		return {
-			state: { ...state, mode: state.defaultMode, auto: null, upper: false },
-			effects: [{ type: "insert", text: " " }],
-		};
-	}
-	return { state, effects: [{ type: "insert", text: " " }] };
+	return { state: endAuto(state), effects: [{ type: "insert", text: " " }] };
 }
 
-/** Enter commits a conversion and does nothing else; only a bare Enter sends. */
+/**
+ * Enter commits a conversion and does nothing else; only a bare Enter sends.
+ * Sending keeps a mode chosen by hand: a shell's next command is letters too.
+ */
 export function enter(state: ComposerState): Step {
 	if (state.reading) return commit(state);
-	return {
-		state: { ...state, mode: state.defaultMode, auto: null, upper: false },
-		effects: [{ type: "submit" }],
-	};
+	return { state: endAuto(state), effects: [{ type: "submit" }] };
 }
 
 export function newline(state: ComposerState): Step {

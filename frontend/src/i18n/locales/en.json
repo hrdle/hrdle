@@ -620,7 +620,8 @@
     "setting": "Keyboard",
     "settingOwn": "Hrdle",
     "settingSystem": "System",
-    "settingHint": "Hrdle's keyboard has flick input and terminal keys. Its system key brings the device's own keyboard back whenever you need it."
+    "settingHint": "Hrdle's keyboard has flick input and terminal keys, in the chat and on the phone's terminal; a tablet's terminal keeps its own keyboard. Its system key brings the device's keyboard back whenever you need it, and it steps aside once a hardware keyboard is used.",
+    "placeholder": "↵ to send"
   },
   "terminal": {
     "connecting": "Connecting...",

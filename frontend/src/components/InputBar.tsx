@@ -23,6 +23,7 @@ import { uploadImage } from "../utils/upload-image";
 import { Keyboard } from "./Keyboard";
 import { type RowKey, OwnKeyboardReturn, SoftKeyboard } from "../keyboard/SoftKeyboard";
 import { moveCaret } from "../keyboard/field";
+import { useTranslation } from "react-i18next";
 import { useSoftKeyboard } from "../keyboard/setting";
 import { loadInputHistory, pushInputHistory } from "../utils/input-history";
 
@@ -67,6 +68,7 @@ export const InputBar = memo(
 		const [inputValue, setInputValue] = useState("");
 		const [showInputHistory, setShowInputHistory] = useState(false);
 		const softKeyboard = useSoftKeyboard(inputRef);
+		const { t } = useTranslation();
 
 		useImperativeHandle(
 			ref,
@@ -541,7 +543,7 @@ export const InputBar = memo(
 								spellCheck={false}
 								// biome-ignore lint/a11y/noAutofocus: required to show OS keyboard on mode switch
 								autoFocus
-								placeholder={softKeyboard.active ? "↵ to send" : "Enter twice to send"}
+								placeholder={softKeyboard.active ? t("softKeyboard.placeholder") : "Enter twice to send"}
 								rows={Math.min(Math.max(inputValue.split("\n").length, 1), 5)}
 								className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
 								style={{ fontSize: "16px" }}
@@ -632,6 +634,8 @@ export const InputBar = memo(
 								target={inputRef}
 								onSubmit={submit}
 								onSystemKeyboard={softKeyboard.toSystem}
+								// As with the system keyboard: an empty field deletes in the pane.
+								onEmptyBackspace={() => sendRef.current("\x7f")}
 								rowKeys={rowKeys}
 							/>
 						)}
