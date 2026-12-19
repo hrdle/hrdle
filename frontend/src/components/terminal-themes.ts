@@ -87,3 +87,28 @@ export function loadFontSize(sessionId: string): number {
 export function saveFontSize(sessionId: string, size: number): void {
 	localStorage.setItem(FONT_SIZE_KEY_PREFIX + sessionId, String(size));
 }
+
+const FONT_SIZE_EVENT = "terminal-font-size";
+
+/**
+ * Tell the session's other panes the size one of them changed to. The server
+ * lays a window out on one cell grid, summed from every pane: a pane whose
+ * cells grew alone was given the columns its neighbour's smaller cells fitted,
+ * and drew past its edge while the neighbour was left narrow. The size is
+ * stored per session, so a reload had already put every pane back in step.
+ */
+export function announceFontSize(sessionId: string, size: number): void {
+	window.dispatchEvent(new CustomEvent(FONT_SIZE_EVENT, { detail: { sessionId, size } }));
+}
+
+export function onFontSizeAnnounced(
+	sessionId: string,
+	apply: (size: number) => void,
+): () => void {
+	const listener = (e: Event) => {
+		const d = (e as CustomEvent<{ sessionId: string; size: number }>).detail;
+		if (d?.sessionId === sessionId) apply(d.size);
+	};
+	window.addEventListener(FONT_SIZE_EVENT, listener);
+	return () => window.removeEventListener(FONT_SIZE_EVENT, listener);
+}
