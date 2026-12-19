@@ -8,7 +8,7 @@ import {
 	type SessionMetrics,
 } from "../../../../shared/types";
 import { LONG_PRESS_STYLE, useLongPress } from "../../hooks/useLongPress";
-import { BOARD_TONE } from "../../utils/board-tone";
+import { Lamp } from "../Lamp";
 import { openClaudeAppSession } from "../../utils/claude-app";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
 import {
@@ -125,7 +125,7 @@ export function ContextPercent({ percent }: { percent: number }) {
 	return (
 		<span
 			className={`whitespace-nowrap tabular-nums ${
-				isNearlyFull(percent) ? `font-semibold ${BOARD_TONE.needsYou.text}` : ""
+				isNearlyFull(percent) ? "font-semibold text-red-400 light:text-red-700" : ""
 			}`}
 		>
 			ctx {Math.floor(percent)}%
@@ -176,15 +176,12 @@ export function StatementText({
 	);
 }
 
-/** A pane's state as a dot, with the words for a reader that has no color. */
-export function StateDot({ pane, label }: { pane: BlockInfo; label?: string }) {
-	const tone =
-		pane.agent || pane.program
-			? BOARD_TONE[boardGroupOfPane(pane)].dot
-			: BOARD_TONE.idle.dot;
+/** A pane's state as one lamp, with the words for a reader that has no color. */
+export function StateLamp({ pane, label }: { pane: BlockInfo; label?: string }) {
+	const state = pane.agent || pane.program ? boardGroupOfPane(pane) : "idle";
 	return (
 		<>
-			<span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${tone}`} />
+			<Lamp variant="single" size="sm" state={state} />
 			{label && <span className="sr-only">{label}</span>}
 		</>
 	);
@@ -299,8 +296,9 @@ export function PaneRow({
 						<span className="text-[13px] text-th-text-muted truncate min-w-0">{detail}</span>
 						{reports && (
 							<span
-								className={`ml-auto shrink-0 text-[13px] whitespace-nowrap ${stateTextClass(pane)}`}
+								className={`ml-auto shrink-0 flex items-center gap-1.5 self-center text-[13px] whitespace-nowrap ${stateTextClass(pane)}`}
 							>
+								<Lamp variant="single" size="sm" state={boardGroupOfPane(pane)} />
 								{t(paneStateKey(session, pane, primary))}
 							</span>
 						)}
@@ -332,6 +330,6 @@ export function PaneRow({
 }
 
 export function stateTextClass(pane: BlockInfo): string {
-	const group = boardGroupOfPane(pane);
-	return `${BOARD_TONE[group].text} ${group === "idle" ? "" : "font-semibold"}`;
+	// The words stay in the text's colour; the colour of a state is the lamp's.
+	return boardGroupOfPane(pane) === "idle" ? "text-th-text-muted" : "text-th-text font-semibold";
 }

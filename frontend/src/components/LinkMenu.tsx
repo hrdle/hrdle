@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { copyText } from "../utils/clipboard";
 import { LINK_MENU_EVENT } from "../utils/link-menu";
+import { Button } from "./ui/Button";
+import { MenuItem } from "./ui/MenuItem";
+import { Sheet } from "./ui/Sheet";
 
 export function LinkMenu() {
 	const { t } = useTranslation();
@@ -21,68 +24,38 @@ export function LinkMenu() {
 	const close = () => setUrl(null);
 	const canShare = typeof navigator.share === "function";
 
-	const button =
-		"w-full rounded-xl px-4 py-3 text-left text-base text-th-text active:bg-th-surface-hover";
-
 	return (
-		<div
-			className="fixed inset-0 z-[10005] flex items-end justify-center bg-[var(--color-overlay)]"
-			onClick={close}
-			onKeyDown={(e) => e.key === "Escape" && close()}
-			role="presentation"
-		>
-			<div
-				role="dialog"
-				aria-label={t("url.menuTitle")}
-				className="w-full max-w-md rounded-t-2xl border border-th-border bg-th-surface p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
-				onClick={(e) => e.stopPropagation()}
-				onKeyDown={(e) => e.stopPropagation()}
-			>
-				<div className="break-all px-4 pb-2 pt-3 text-xs text-th-text-secondary">
-					{url}
-				</div>
-				{canShare && (
-					<button
-						type="button"
-						className={button}
-						onClick={() => {
-							close();
-							navigator.share({ url }).catch(() => {});
-						}}
-					>
-						{t("url.share")}
-						<span className="block text-xs text-th-text-secondary">
-							{t("url.shareHint")}
-						</span>
-					</button>
-				)}
-				<button
-					type="button"
-					className={button}
-					onClick={async () => {
-						setCopied(await copyText(url));
-					}}
-				>
-					{copied ? t("url.copied") : t("url.copy")}
-				</button>
-				<button
-					type="button"
-					className={button}
+		<Sheet label={t("url.menuTitle")} onClose={close} width="sm" aboveKeyboard>
+			<div className="break-all px-3 pb-2 text-caption text-th-text-secondary">{url}</div>
+			{canShare && (
+				<MenuItem
+					hint={t("url.shareHint")}
 					onClick={() => {
 						close();
-						window.open(url, "_blank", "noopener,noreferrer");
+						navigator.share({ url }).catch(() => {});
 					}}
 				>
-					{t("url.openHere")}
-				</button>
-				<button
-					type="button"
-					className={`${button} text-center text-th-text-secondary`}
-					onClick={close}
-				>
-					{t("common.cancel")}
-				</button>
-			</div>
-		</div>
+					{t("url.share")}
+				</MenuItem>
+			)}
+			<MenuItem
+				onClick={async () => {
+					setCopied(await copyText(url));
+				}}
+			>
+				{copied ? t("url.copied") : t("url.copy")}
+			</MenuItem>
+			<MenuItem
+				onClick={() => {
+					close();
+					window.open(url, "_blank", "noopener,noreferrer");
+				}}
+			>
+				{t("url.openHere")}
+			</MenuItem>
+			<Button variant="quiet" block onClick={close} className="mt-1">
+				{t("common.cancel")}
+			</Button>
+		</Sheet>
 	);
 }

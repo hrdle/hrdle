@@ -5,24 +5,27 @@ import { useVoiceClock } from "./useVoiceClock";
 
 type Step = "waiting" | "listening" | "transcribing" | "sending";
 
+/** What the machine does is told by its words; the one lit chip is the recording itself. */
+const UNLIT = "border border-cv-border text-cv-text";
+
 const LOOK: Record<Step, { tone: string; icon: React.ReactNode; hears: boolean }> = {
 	waiting: {
-		tone: "bg-sky-500/15 text-sky-300 light:text-sky-800",
+		tone: UNLIT,
 		icon: <path d="M12 4v10M9 7v4M15 7v4M6 11a6 6 0 0 0 12 0M12 17v3" />,
 		hears: true,
 	},
 	listening: {
-		tone: "bg-red-600 text-white",
+		tone: "glow-lamp bg-lamp text-white mono:text-key-text phosphor:text-key-text",
 		icon: <path d="M4 10v4M8 6v12M12 3v18M16 6v12M20 10v4" />,
 		hears: true,
 	},
 	transcribing: {
-		tone: "bg-violet-500/20 text-violet-200 light:text-violet-800",
+		tone: UNLIT,
 		icon: <path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />,
 		hears: false,
 	},
 	sending: {
-		tone: "bg-emerald-700 text-white",
+		tone: UNLIT,
 		icon: <path d="M12 19V5M5 12l7-7 7 7" />,
 		hears: false,
 	},
@@ -103,7 +106,7 @@ export function ConversationStrip({
 			</span>
 			<span className="flex min-w-0 items-center gap-1.5 text-cv-text-secondary text-xs">
 				<span
-					className={`h-2 w-2 shrink-0 rounded-full ${hears ? "bg-red-500" : "border border-cv-text-muted"}`}
+					className={`h-2 w-2 shrink-0 rounded-full ${hears ? "bg-lamp" : "border border-cv-text-muted"}`}
 					aria-hidden="true"
 				/>
 				<span className="truncate">

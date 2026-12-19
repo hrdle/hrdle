@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { currentHostIsTailnet } from "../utils/tailnet";
+import { Button } from "./ui/Button";
 
 /**
  * What to say when the server does not answer.
@@ -25,7 +26,7 @@ export function ServerUnreachableHint({
 }) {
 	const hint = useHint();
 	return (
-		<p className={`text-th-text-muted text-xs max-w-xs text-center ${className}`}>
+		<p className={`text-th-text-muted text-caption max-w-xs text-center ${className}`}>
 			{hint}
 		</p>
 	);
@@ -46,20 +47,19 @@ export function ServerUnreachableNotice({
 		<div
 			className={`flex flex-col items-center justify-center gap-2 text-center px-6 py-12 ${className}`}
 		>
-			<p className="text-[14px] text-amber-400 light:text-amber-700">{t("connection.unreachable")}</p>
-			<p className="text-[12px] text-th-text-muted max-w-xs leading-relaxed">
+			<p className="flex items-center gap-2 text-title font-medium text-th-text">
+				<span aria-hidden="true" className="h-2 w-2 rounded-full bg-lamp glow-lamp" />
+				{t("connection.unreachable")}
+			</p>
+			<p className="text-body text-th-text-muted max-w-xs leading-relaxed">
 				{hint}
 			</p>
 			{onRetry && (
-				<button
-					type="button"
-					onClick={onRetry}
-					className="mt-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-md text-white text-[13px] font-medium transition-colors"
-				>
+				<Button variant="primary" onClick={onRetry} className="mt-2">
 					{t("connection.retry")}
-				</button>
+				</Button>
 			)}
-			<p className="text-[11px] text-th-text-faint mt-1">
+			<p className="text-caption text-th-text-faint mt-1">
 				{t("connection.retryingAutomatically")}
 			</p>
 		</div>
@@ -72,9 +72,9 @@ export function ServerUnreachableBanner() {
 	const hint = useHint();
 
 	return (
-		<div className="mb-3 p-2.5 bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 rounded-lg text-[12px] text-amber-400 light:text-amber-700">
+		<div className="mb-3 rounded-card border border-th-warning/30 bg-th-warning/10 p-2.5 text-body text-th-text-soft">
 			<div>{t("connection.staleList")}</div>
-			<div className="text-amber-400/70 light:text-amber-700 mt-0.5">{hint}</div>
+			<div className="mt-0.5 text-caption text-th-text-muted">{hint}</div>
 		</div>
 	);
 }

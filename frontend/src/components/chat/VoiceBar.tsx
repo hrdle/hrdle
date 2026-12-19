@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import {
 	VOICE_MAX_MS,
 	type VoiceInput,
+	type VoiceNotice,
 	type VoiceStatus,
 } from "../../utils/voice-input";
 import { VOICE_TICK_MS, useVoiceClock } from "./useVoiceClock";
@@ -29,9 +30,11 @@ export function VoiceBar({
 	status,
 	continuous,
 	sendsItself,
+	notice,
 }: {
 	voice: VoiceInput;
 	status: VoiceStatus;
+	notice: VoiceNotice | null;
 	/** The strip above says what is going on, so this says only what to do about it. */
 	continuous: boolean;
 	/** Left alone, what is being written down will go out. */
@@ -44,6 +47,9 @@ export function VoiceBar({
 	const left = VOICE_MAX_MS - elapsed;
 	const quiet = ending?.phase === "quiet" && ending.quietMs >= SHOW_QUIET_MS;
 	const waiting = ending?.phase === "waiting";
+	// Neon is sound the microphone picked up. A conversation waiting for its next
+	// words, or a sound just judged not to be a voice, is a line that does not move.
+	const still = waiting && (continuous || notice === "not-voice");
 	return (
 		<div className="flex min-h-16 items-center gap-2" data-testid="voice-bar">
 			<button
@@ -79,15 +85,13 @@ export function VoiceBar({
 			{recording ? (
 				<>
 					<span className="relative flex min-w-0 flex-1">
-						{/* Hours can be spent waiting, and the wave is drawn sixty times a second. */}
-						{!(continuous && waiting) && <VoiceWave level={voice.level} />}
+						{/* Hours can be spent waiting: a still line is drawn once, the wave sixty times a second. */}
+						<VoiceWave stage={still ? "still" : "voice"} level={voice.level} />
 						{ending && ending.phase !== "speaking" && (quiet || waiting) && (
 							// Over the wave rather than beside it, which would move the
 							// controls each time the person draws breath.
 							<span
-								className={`pointer-events-none truncate text-center text-cv-text-secondary tabular-nums ${
-									continuous && waiting ? "w-full text-sm" : "absolute inset-x-0 bottom-0 text-xs"
-								}`}
+								className="pointer-events-none absolute inset-x-0 bottom-0 truncate text-center text-cv-text-secondary text-xs tabular-nums"
 								aria-hidden="true"
 								data-testid="voice-ending"
 								data-phase={ending.phase}
@@ -144,30 +148,36 @@ export function VoiceBar({
 								/>
 							</svg>
 						)}
-						<span className="flex h-9 w-9 items-center justify-center rounded-full bg-red-600 text-white">
+						<span className="glow-lamp flex h-9 w-9 items-center justify-center rounded-full bg-lamp text-white mono:text-key-text phosphor:text-key-text">
 							<span className="h-3 w-3 rounded-[2px] bg-current" aria-hidden="true" />
 						</span>
 					</button>
 				</>
 			) : (
-				<span
-					className="flex min-w-0 flex-1 items-center gap-2 text-cv-text-secondary text-sm"
-					aria-hidden="true"
-				>
-					<span className="h-4 w-4 shrink-0 animate-spin rounded-full border-2 border-cv-text-muted border-t-transparent" />
-					<span className="truncate">
-						{t(
-							status === "starting"
-								? "conversation.voiceStarting"
-								: status === "holding"
-									? "conversation.autoSendGoing"
-									: "conversation.voiceTranscribing",
-						)}
+				<>
+					<span className="relative flex min-w-0 flex-1" aria-hidden="true">
+						{/* Writing down is the machine's: its lamp, over where the voice was. */}
+						<VoiceWave stage={status === "transcribing" ? "scan" : "still"} />
+						<span
+							className="pointer-events-none absolute inset-x-0 bottom-0 truncate text-center text-cv-text-secondary text-xs"
+							data-testid="voice-step"
+							data-status={status}
+						>
+							{t(
+								status === "starting"
+									? "conversation.voiceStarting"
+									: status === "holding"
+										? "conversation.autoSendGoing"
+										: "conversation.voiceTranscribing",
+							)}
+						</span>
 					</span>
 					{status === "transcribing" && sendsItself && (
-						<span className="ml-auto shrink-0 pr-1 text-xs">{t("conversation.autoSendHint")}</span>
+						<span className="shrink-0 pr-1 text-cv-text-secondary text-xs" aria-hidden="true">
+							{t("conversation.autoSendHint")}
+						</span>
 					)}
-				</span>
+				</>
 			)}
 		</div>
 	);

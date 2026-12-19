@@ -47,8 +47,11 @@ import { FileActionsSheet } from "./FileActionsSheet";
 import { type ChangeKind, FileBrowser } from "./FileBrowser";
 import { FileContentView } from "./FileContentView";
 import { FileEditor } from "./FileEditor";
+import { DraftStore, isDirty } from "./editor-draft";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
+import type { BoardGroup } from "../../../../shared/board-groups";
+import { Lamp } from "../Lamp";
 import {
 	getFileName,
 	isHtmlFile,
@@ -73,13 +76,8 @@ interface FileViewerProps {
 	onShowSessions?: () => void;
 	// Terminal-style toolbar props
 	sessionName?: string;
-	sessionStatus?:
-		| "working"
-		| "waiting_input"
-		| "waiting_permission"
-		| "idle"
-		| "disconnected"
-		| "lost";
+	/** The open session's state, for its lamp beside the name. */
+	sessionLamp?: BoardGroup;
 	onShowConversation?: () => void;
 	onShowDashboard?: () => void;
 	/** The other sessions' directories on the same machine, offered as places to go. */
@@ -124,7 +122,7 @@ export function FileViewer({
 	hidden,
 	onShowSessions,
 	sessionName,
-	sessionStatus,
+	sessionLamp,
 	onShowConversation,
 	onShowDashboard,
 	sessionPlaces = [],
@@ -407,7 +405,10 @@ export function FileViewer({
 		return sessionPlaces.filter((p) => !seen.has(p.path) && seen.add(p.path));
 	}, [sessionPlaces]);
 	const [editing, setEditing] = useState(false);
-	const editorDirtyRef = useRef(false);
+	// Held here, not in the editor: the editor is drawn in a different place
+	// on each side of the two-pane breakpoint and is remounted crossing it.
+	const [draftStore] = useState(() => new DraftStore());
+	const draft = draftStore.follow(selectedFile, editing && isEditable(selectedFile));
 	const [jumpOpen, setJumpOpen] = useState(false);
 	const [menuTarget, setMenuTarget] = useState<FileInfo | null>(null);
 	const [bookmarks, setBookmarks] = useState(getBookmarks);
@@ -523,7 +524,6 @@ export function FileViewer({
 
 	const closeEditor = useCallback(() => {
 		setEditing(false);
-		editorDirtyRef.current = false;
 		if (selectedFile) void readFile(selectedFile.path);
 	}, [selectedFile, readFile]);
 
@@ -553,7 +553,7 @@ export function FileViewer({
 	const handleSelectFile = useCallback(
 		async (file: FileInfo) => {
 			if (editing) {
-				if (editorDirtyRef.current) {
+				if (isDirty(draftStore.get())) {
 					showNotice(t("files.saveFirst"), true);
 					return;
 				}
@@ -572,6 +572,7 @@ export function FileViewer({
 			selectedChange,
 			selectedGitDiff,
 			editing,
+			draftStore,
 			showNotice,
 			t,
 		],
@@ -701,7 +702,7 @@ export function FileViewer({
 	// Check if content is showing
 	const hasContent = viewMode === "file" || viewMode === "diff";
 
-	const editingNow = editing && isEditable(selectedFile);
+	const editingNow = draft !== null;
 
 	const sheets = (
 		<>
@@ -758,18 +759,7 @@ export function FileViewer({
 								onClick={onShowSessions}
 								className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 							>
-								<div
-									className={`w-2 h-2 rounded-full ${
-										sessionStatus === "working"
-											? "bg-blue-500"
-											: (
-														sessionStatus === "waiting_input" ||
-															sessionStatus === "waiting_permission"
-													)
-												? "bg-amber-400 animate-pulse"
-												: "bg-th-text-faint"
-									}`}
-								/>
+								<Lamp state={sessionLamp ?? "idle"} label={t(`board.${sessionLamp ?? "idle"}`)} />
 								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
 									{sessionName || "-"}
 								</span>
@@ -952,14 +942,11 @@ export function FileViewer({
 
 						{/* Right pane: Content */}
 						<div className="flex-1 overflow-hidden flex flex-col">
-							{editing && isEditable(selectedFile) ? (
+							{draft ? (
 								<FileEditor
-									key={selectedFile.path}
-									file={selectedFile}
+									key={draft.session}
+									store={draftStore}
 									filesApiBase={filesApiBase}
-									onDirtyChange={(dirty) => {
-										editorDirtyRef.current = dirty;
-									}}
 									onClose={closeEditor}
 								/>
 							) : hasContent ? (
@@ -1084,14 +1071,11 @@ export function FileViewer({
 
 				{/* Content */}
 				<div className="flex-1 overflow-hidden">
-					{editingNow && (
+					{draft && (
 						<FileEditor
-							key={selectedFile.path}
-							file={selectedFile}
+							key={draft.session}
+							store={draftStore}
 							filesApiBase={filesApiBase}
-							onDirtyChange={(dirty) => {
-								editorDirtyRef.current = dirty;
-							}}
 							onClose={closeEditor}
 						/>
 					)}
@@ -1283,18 +1267,7 @@ export function FileViewer({
 							onClick={onShowSessions}
 							className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 						>
-							<div
-								className={`w-2 h-2 rounded-full ${
-									sessionStatus === "working"
-										? "bg-blue-500"
-										: (
-													sessionStatus === "waiting_input" ||
-														sessionStatus === "waiting_permission"
-												)
-											? "bg-amber-400 animate-pulse"
-											: "bg-th-text-faint"
-								}`}
-							/>
+							<Lamp state={sessionLamp ?? "idle"} label={t(`board.${sessionLamp ?? "idle"}`)} />
 							<span className="text-[13px] font-medium text-th-text truncate max-w-[140px]">
 								{sessionName || "-"}
 							</span>

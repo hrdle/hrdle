@@ -39,6 +39,7 @@ import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail }
 import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
 import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
 import { useMainChatOnScreen } from "./utils/main-chat-presence";
+import { type DeviceType, checkDeviceType } from "./utils/device-type";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -133,30 +134,6 @@ function getSavedOpenSessionKeys(): string[] {
 	} catch {
 		return [];
 	}
-}
-
-// Device type detection. A PC gets the tablet layout: there is no desktop one.
-// - tablet: a touch device with width >= 640px && height >= 500px, or a
-//   non-touch window at least 640px wide
-// - mobile: anything smaller
-type DeviceType = "mobile" | "tablet";
-
-function checkIsTouchDevice(): boolean {
-	const hasTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-	const hasCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-	return hasTouch && hasCoarsePointer;
-}
-
-function checkDeviceType(): DeviceType {
-	// Real touch device: decided by the shorter side of the physical resolution (orientation-independent)
-	if (checkIsTouchDevice()) {
-		const shortSide = Math.min(screen.width, screen.height);
-		const longSide = Math.max(screen.width, screen.height);
-		if (shortSide >= 500 && longSide >= 640) return "tablet";
-		return "mobile";
-	}
-	// Non-touch device (a PC, including DevTools emulation): decided by viewport width
-	return window.innerWidth < 640 ? "mobile" : "tablet";
 }
 
 export function App() {

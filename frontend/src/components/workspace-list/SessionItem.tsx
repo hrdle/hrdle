@@ -32,7 +32,7 @@ import {
 	ContextPercent,
 	PaneRow,
 	paneName,
-	StateDot,
+	StateLamp,
 	StatementText,
 	stateTextClass,
 } from "./PaneRows";
@@ -432,7 +432,7 @@ function ClosedSummary({
 							key={pane.blockId}
 							className={`flex min-w-0 items-center gap-1.5 ${pane === lead ? "shrink" : "shrink-[8]"}`}
 						>
-							<StateDot pane={pane} label={reports(pane) ? stateOf(pane) : undefined} />
+							<StateLamp pane={pane} label={reports(pane) ? stateOf(pane) : undefined} />
 							<span className="truncate">{paneName(pane, t)}</span>
 						</span>
 					))}
