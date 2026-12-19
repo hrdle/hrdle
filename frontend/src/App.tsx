@@ -99,6 +99,7 @@ function LoadingScreen({
 }
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
+const AUTO_RETRY_MS = 5000;
 
 // localStorage keys for session persistence. Values are composite
 // `peerId:id` keys (utils/sessionKey.ts).
@@ -240,13 +241,14 @@ export function App() {
 	} | null>(null);
 
 	const [isLoading, setIsLoading] = useState(true);
+	const [loadError, setLoadError] = useState<string | null>(null);
 	useEffect(() => {
-		if (isLoading || firstScreenSettled) return;
+		if (isLoading || loadError || firstScreenSettled) return;
 		const timer = setTimeout(() => setFirstScreenSettled(true), 1500);
 		return () => clearTimeout(timer);
-	}, [isLoading, firstScreenSettled]);
-	const [loadError, setLoadError] = useState<string | null>(null);
+	}, [isLoading, loadError, firstScreenSettled]);
 	const [retryCount, setRetryCount] = useState(0);
+	const fetchingSessionsRef = useRef(false);
 	const [showSessionList, setShowSessionList] = useState(false);
 	// The dashboard reached from the session list's own header. The one the
 	// session bar opens belongs to the layout.
@@ -343,13 +345,44 @@ export function App() {
 		setRetryCount((c) => c + 1);
 	}, []);
 
+	// While the server cannot be reached, keep trying without a Retry, as the
+	// socket and the peer list do: on a phone the usual cause is a VPN that is
+	// still connecting. The error stays on screen until a fetch gets through.
+	useEffect(() => {
+		if (!loadError) return;
+		const retry = () => {
+			if (!fetchingSessionsRef.current) setRetryCount((c) => c + 1);
+		};
+		const onVisible = () => {
+			if (document.visibilityState === "visible") retry();
+		};
+		const timer = window.setInterval(retry, AUTO_RETRY_MS);
+		window.addEventListener("online", retry);
+		document.addEventListener("visibilitychange", onVisible);
+		return () => {
+			window.clearInterval(timer);
+			window.removeEventListener("online", retry);
+			document.removeEventListener("visibilitychange", onVisible);
+		};
+	}, [loadError]);
+
 	// On mount (and retry), fetch sessions and restore from localStorage
 	useEffect(() => {
+		// A later fetch (Retry pressed while an automatic one hangs) supersedes
+		// this one, which then writes nothing: answering late, it would put the
+		// error back over what the later one opened.
+		let superseded = false;
 		const fetchAndOpenSession = async () => {
-			setLoadError(null);
+			fetchingSessionsRef.current = true;
 			try {
 				// Fetch all sessions (including external)
 				const sessionsRes = await authFetch(`${API_BASE}/api/sessions`);
+				if (superseded) return;
+				// The server answered. An automatic retry got here with the error
+				// still up; the spinner covers the restore below, which would
+				// otherwise show as an empty list until it is done.
+				setLoadError(null);
+				setIsLoading(true);
 				const allSessions: ExtendedSessionResponse[] = sessionsRes.ok
 					? (await sessionsRes.json()).sessions
 					: [];
@@ -375,6 +408,7 @@ export function App() {
 				// The first load after the main was switched on opens it, once per
 				// device; every other load restores what was open, as before.
 				const main = await fetchMainSettings();
+				if (superseded) return;
 				const mainSession =
 					main?.available && main.enabled && mainOpenPending(main.enabledAt)
 						? allSessions.find((s) => s.main)
@@ -413,6 +447,7 @@ export function App() {
 				} else {
 					if (notificationNavigationHandledRef.current) return;
 					const initialSession = await createInitialSession();
+					if (superseded) return;
 					if (initialSession) {
 						if (!notificationNavigationHandledRef.current) {
 							setOpenSessions([initialSession]);
@@ -423,17 +458,25 @@ export function App() {
 					}
 				}
 			} catch (err) {
+				if (superseded) return;
 				if (isTransientNetworkError(err)) {
 					setLoadError(tRef.current("loading.connectionFailed"));
 				} else {
+					setLoadError(null);
 					setShowSessionList(true);
 				}
 			} finally {
-				setIsLoading(false);
+				if (!superseded) {
+					fetchingSessionsRef.current = false;
+					setIsLoading(false);
+				}
 			}
 		};
 
 		fetchAndOpenSession();
+		return () => {
+			superseded = true;
+		};
 		// `t` (useTranslation) can change identity while i18n hydrates. If that
 		// re-runs fetchAndOpenSession it reads localStorage from before
 		// saveLastSession() and activeSessionId rewinds. So t is reached through a
@@ -708,11 +751,13 @@ export function App() {
 		window.addEventListener(OPEN_WORKSPACE_EVENT, onOpen);
 		return () => window.removeEventListener(OPEN_WORKSPACE_EVENT, onOpen);
 	}, []);
+	// Not counted while the startup screen shows its error: the list cannot
+	// arrive until the server is reached.
 	useEffect(() => {
-		if (!pendingWorkspace) return;
+		if (!pendingWorkspace || loadError) return;
 		const timer = window.setTimeout(() => setPendingWorkspace(null), 15_000);
 		return () => window.clearTimeout(timer);
-	}, [pendingWorkspace]);
+	}, [pendingWorkspace, loadError]);
 	useEffect(() => {
 		if (!pendingWorkspace) return;
 		const listed = apiSessions.find(
@@ -756,8 +801,9 @@ export function App() {
 		showSessionList,
 	]);
 
-	// Show loading (including auth check)
-	if (auth.isLoading || isLoading) {
+	// Show loading (including auth check). A failed fetch ends the loading
+	// but keeps this screen, which is where its error and Retry are drawn.
+	if (auth.isLoading || isLoading || loadError) {
 		return (
 			<LoadingScreen
 				phase={auth.isLoading ? "auth" : "sessions"}
