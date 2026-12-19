@@ -86,6 +86,10 @@ export interface BootOptions {
   sessions?: object[];
   /** The same for a second server, `mac-mini`. */
   peerSessions?: object[];
+  /** While `down` is true, every /api request fails as an unreachable
+   *  server's does (a network error, not an HTTP status). Flip it to bring
+   *  the server back. */
+  network?: { down: boolean };
 }
 
 const AGENT_PANE = {
@@ -171,6 +175,10 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   }
 
   await page.route('**/api/**', async (route) => {
+    if (options.network?.down) {
+      await route.abort('failed');
+      return;
+    }
     const url = route.request().url();
     const match = [...sessionRoutes, ...ROUTES].find(([pattern]) => pattern.test(url));
     await route.fulfill({
