@@ -636,17 +636,6 @@ body {
 }
 
 /* Status glow for waiting state */
-/* The time left to stop a dictated prompt. Kept under reduced motion: it is the
-   information, not an ornament. */
-@keyframes auto-send-grace {
-	from {
-		transform: scaleX(1);
-	}
-	to {
-		transform: scaleX(0);
-	}
-}
-
 @keyframes status-glow {
 	0%,
 	100% {

@@ -38,11 +38,27 @@ const NEUTRAL =
 const SATURATED_BG =
 	/\bbg-(?:(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[5-7]00|cv-accent)\b/;
 
+/**
+ * The lamp is a saturated fill in Night and Day, but Mono and Phosphor light it
+ * nearly white, so white text on it names its shade for those two as well.
+ */
+const LAMP_BG = /\bbg-lamp\b/;
+const TONED_TEXT = /\bmono:text-\S+.*\bphosphor:text-|\bphosphor:text-\S+.*\bmono:text-/;
+
+const whiteOnFill = (line: string) =>
+	SATURATED_BG.test(line) || (LAMP_BG.test(line) && TONED_TEXT.test(line));
+
 const files = [...new Glob("components/**/*.tsx").scanSync(SRC)].sort();
 
 describe("theme tokens", () => {
 	test("finds the components", () => {
 		expect(files.length).toBeGreaterThan(50);
+	});
+
+	test("white on the lamp passes only with its Mono and Phosphor shades", () => {
+		expect(whiteOnFill("bg-lamp text-white mono:text-key-text phosphor:text-key-text")).toBe(true);
+		expect(whiteOnFill("bg-lamp text-white")).toBe(false);
+		expect(whiteOnFill("bg-lamp text-white mono:text-key-text")).toBe(false);
 	});
 
 	for (const file of files) {
@@ -52,7 +68,7 @@ describe("theme tokens", () => {
 				.flatMap((line, i) =>
 					[...line.matchAll(NEUTRAL)]
 						.map((m) => m[0])
-						.filter((cls) => !(cls === "text-white" && SATURATED_BG.test(line)))
+						.filter((cls) => !(cls === "text-white" && whiteOnFill(line)))
 						.filter((cls) => !FIXED[file]?.includes(cls))
 						.map((cls) => `${i + 1}: ${cls}`),
 				);
