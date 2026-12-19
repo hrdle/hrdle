@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.33] - 2026-12-19
+
+### Fixed
+- A terminal beside a pane showing the chat uses its whole width again. Since
+  0.4.31 it drew in the left half of its pane, with the right half empty.
+
 ## [0.4.32] - 2026-12-19
 
 ### Changed
