@@ -1,5 +1,5 @@
 import { AlertTriangle, Redo2, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { FileContent } from "../../../../shared/types";
 import { useViewerSettings } from "../../hooks/useViewerSettings";
@@ -7,6 +7,7 @@ import { authFetch } from "../../services/api";
 import { DiffViewer } from "./DiffViewer";
 import {
 	type DiskVersion,
+	type DraftStore,
 	type EditorDraft,
 	isDirty,
 	withDisk,
@@ -17,11 +18,13 @@ import { getFileName } from "./file-types";
 
 interface FileEditorProps {
 	/** The edit in progress, held by the viewer so it outlives this editor. */
-	draft: EditorDraft;
-	/** Applies `update` to the draft for `path`, and to no other file's. */
-	onDraftChange: (path: string, update: (draft: EditorDraft) => EditorDraft) => void;
+	store: DraftStore;
 	filesApiBase: string;
 	onClose: () => void;
+}
+
+interface DraftEditorProps extends FileEditorProps {
+	draft: EditorDraft;
 }
 
 const POLL_MS = 4000;
@@ -64,19 +67,22 @@ async function readDisk(
  * and a save carries the hash it was read with, so a change made in between
  * is shown rather than overwritten.
  */
-export function FileEditor({
-	draft,
-	onDraftChange,
-	filesApiBase,
-	onClose,
-}: FileEditorProps) {
+export function FileEditor(props: FileEditorProps) {
+	const draft = useSyncExternalStore(props.store.subscribe, props.store.get);
+	return draft ? <DraftEditor {...props} draft={draft} /> : null;
+}
+
+function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) {
 	const { t } = useTranslation();
-	const { path, content, baseHash, disk } = draft;
+	const { session, path, content, baseHash, disk, saving } = draft;
+	const update = useCallback(
+		(fn: (d: EditorDraft) => EditorDraft) => store.update(session, fn),
+		[store, session],
+	);
 	const fileName = getFileName(path);
 	const { fontSize, wordWrap } = useViewerSettings(fileName);
 	const [caretLine, setCaretLine] = useState(0);
 	const [showDiff, setShowDiff] = useState(false);
-	const [saving, setSaving] = useState(false);
 	const [saveError, setSaveError] = useState<string | null>(null);
 	const [confirmDiscard, setConfirmDiscard] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -92,10 +98,11 @@ export function FileEditor({
 		let stopped = false;
 		const tick = async () => {
 			if (document.visibilityState !== "visible") return;
+			const readAgainst = store.get()?.baseHash ?? null;
 			try {
 				const now = await readDisk(filesApiBase, path);
 				if (stopped || now === "unreadable") return;
-				onDraftChange(path, (d) => withDisk(d, now));
+				update((d) => withDisk(d, now, readAgainst));
 			} catch {
 				/* a missed poll is caught by the next one, or by the save */
 			}
@@ -105,7 +112,7 @@ export function FileEditor({
 			stopped = true;
 			window.clearInterval(id);
 		};
-	}, [filesApiBase, path, onDraftChange]);
+	}, [filesApiBase, path, store, update]);
 
 	const updateCaret = useCallback(() => {
 		const ta = textareaRef.current;
@@ -118,7 +125,7 @@ export function FileEditor({
 
 	const save = useCallback(
 		async (expectedHash: string | null) => {
-			setSaving(true);
+			update((d) => ({ ...d, saving: true }));
 			setSaveError(null);
 			try {
 				const res = await authFetch(`${filesApiBase}/write`, {
@@ -128,7 +135,7 @@ export function FileEditor({
 				});
 				if (res.status === 409) {
 					const now = await readDisk(filesApiBase, path);
-					if (now !== "unreadable") onDraftChange(path, (d) => ({ ...d, disk: now }));
+					if (now !== "unreadable") update((d) => ({ ...d, disk: now }));
 					return;
 				}
 				if (!res.ok) {
@@ -137,21 +144,21 @@ export function FileEditor({
 					return;
 				}
 				const data = (await res.json()) as { hash: string };
-				onDraftChange(path, (d) => withSaved(d, content, data.hash));
+				update((d) => withSaved(d, content, data.hash));
 				setShowDiff(false);
 			} catch (err) {
 				setSaveError(err instanceof Error ? err.message : String(err));
 			} finally {
-				setSaving(false);
+				update((d) => (d.saving ? { ...d, saving: false } : d));
 			}
 		},
-		[filesApiBase, path, content, onDraftChange],
+		[filesApiBase, path, content, update],
 	);
 
 	const takeDisk = useCallback(() => {
-		onDraftChange(path, withDiskTaken);
+		update(withDiskTaken);
 		setShowDiff(false);
-	}, [path, onDraftChange]);
+	}, [update]);
 
 	const requestClose = useCallback(() => {
 		if (dirty) setConfirmDiscard(true);
@@ -337,7 +344,7 @@ export function FileEditor({
 								value={content}
 								onChange={(e) => {
 									const value = e.target.value;
-									onDraftChange(path, (d) => ({ ...d, content: value }));
+									update((d) => ({ ...d, content: value }));
 									updateCaret();
 								}}
 								onSelect={updateCaret}

@@ -47,7 +47,7 @@ import { FileActionsSheet } from "./FileActionsSheet";
 import { type ChangeKind, FileBrowser } from "./FileBrowser";
 import { FileContentView } from "./FileContentView";
 import { FileEditor } from "./FileEditor";
-import { type EditorDraft, draftFor, isDirty } from "./editor-draft";
+import { DraftStore, isDirty } from "./editor-draft";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
 import {
@@ -410,17 +410,8 @@ export function FileViewer({
 	const [editing, setEditing] = useState(false);
 	// Held here, not in the editor: the editor is drawn in a different place
 	// on each side of the two-pane breakpoint and is remounted crossing it.
-	const [heldDraft, setHeldDraft] = useState<EditorDraft | null>(null);
-	const draft = draftFor(heldDraft, selectedFile, editing && isEditable(selectedFile));
-	if (draft !== heldDraft) setHeldDraft(draft);
-	const editorDirty = isDirty(draft);
-	// Keyed by path, so a save or a poll that lands after another file was
-	// opened does not write into that file's draft.
-	const updateDraft = useCallback(
-		(path: string, update: (d: EditorDraft) => EditorDraft) =>
-			setHeldDraft((d) => (d && d.path === path ? update(d) : d)),
-		[],
-	);
+	const [draftStore] = useState(() => new DraftStore());
+	const draft = draftStore.follow(selectedFile, editing && isEditable(selectedFile));
 	const [jumpOpen, setJumpOpen] = useState(false);
 	const [menuTarget, setMenuTarget] = useState<FileInfo | null>(null);
 	const [bookmarks, setBookmarks] = useState(getBookmarks);
@@ -565,7 +556,7 @@ export function FileViewer({
 	const handleSelectFile = useCallback(
 		async (file: FileInfo) => {
 			if (editing) {
-				if (editorDirty) {
+				if (isDirty(draftStore.get())) {
 					showNotice(t("files.saveFirst"), true);
 					return;
 				}
@@ -584,7 +575,7 @@ export function FileViewer({
 			selectedChange,
 			selectedGitDiff,
 			editing,
-			editorDirty,
+			draftStore,
 			showNotice,
 			t,
 		],
@@ -967,9 +958,8 @@ export function FileViewer({
 						<div className="flex-1 overflow-hidden flex flex-col">
 							{draft ? (
 								<FileEditor
-									key={draft.path}
-									draft={draft}
-									onDraftChange={updateDraft}
+									key={draft.session}
+									store={draftStore}
 									filesApiBase={filesApiBase}
 									onClose={closeEditor}
 								/>
@@ -1097,9 +1087,8 @@ export function FileViewer({
 				<div className="flex-1 overflow-hidden">
 					{draft && (
 						<FileEditor
-							key={draft.path}
-							draft={draft}
-							onDraftChange={updateDraft}
+							key={draft.session}
+							store={draftStore}
 							filesApiBase={filesApiBase}
 							onClose={closeEditor}
 						/>
