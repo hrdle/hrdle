@@ -254,7 +254,7 @@ export function SessionHistoryV2({
 
 	if (isLoadingProjects) {
 		return (
-			<div className="flex justify-center bg-cv-bg p-6">
+			<div aria-busy="true" className="flex justify-center bg-cv-bg p-6">
 				<Spinner label={t("history.loadingHistory")} />
 			</div>
 		);

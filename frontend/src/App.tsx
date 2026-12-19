@@ -85,7 +85,9 @@ function LoadingScreen({
 				</>
 			) : (
 				<>
-					<Spinner label={phaseText} size="md" />
+					<div role="status">
+						<Spinner label={phaseText} size="md" />
+					</div>
 					{elapsed >= 5 && (
 						<div className="text-th-text-muted text-caption">
 							{t("loading.slow", { seconds: elapsed })}
