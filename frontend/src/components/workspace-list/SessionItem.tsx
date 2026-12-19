@@ -3,6 +3,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { ChevronDown, GripVertical, Play, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { BoardGroup } from "../../../../shared/board-groups";
 import {
 	AGENT_PROVIDERS,
 	type BlockInfo,
@@ -16,25 +17,24 @@ import { formatRelativeTime } from "../../utils/format";
 import { sessionTitle } from "../../utils/main-session";
 import { toHomeShortPath } from "../../utils/path";
 import {
-	cardPanes,
+	cardLead,
 	isPrimaryPane,
 	namedPanes,
 	nearlyFullContext,
+	paneCounts,
 	paneGroups,
-	paneStateKey,
-	paneStatement,
-	pickLeadPane,
 	windowName,
 } from "../../utils/session-card";
+import { Button } from "../ui/Button";
 import { sessionAccent } from "../../utils/session-colors";
 import { MainCard } from "./MainCard";
 import {
 	ContextPercent,
 	PaneRow,
 	paneName,
-	StateLamp,
+	StateCounts,
+	StateLabel,
 	StatementText,
-	stateTextClass,
 } from "./PaneRows";
 
 export const AGENT_FAILURE_KEYS = new Set(["exited", "timeout", "kind_mismatch", "name_lost"]);
@@ -103,31 +103,28 @@ export function SortableSessionItem({
 
 interface SessionItemProps {
 	session: ExtendedSessionResponse;
-	/** The other workspaces' standing, counted on the main's card. */
-	mainTally?: { waiting: number; working: number };
+	/** The other workspaces' states, drawn on the main's card. */
+	others?: BoardGroup[];
+	/** The session open behind the list: its lamp is the icon's eleven. */
+	selected?: boolean;
+	/** Its server stopped answering: the card shows the state as last reported. */
+	still?: boolean;
 	/**
 	 * Whether the screen this list opens onto shows one pane at a time. Windows
 	 * and splits are then the same thing to the person, so panes are listed flat.
 	 */
 	onePaneAtATime?: boolean;
 	onSelect: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
+	/** Open a pane of the session, switching to its window first. */
+	onOpenPane: (session: ExtendedSessionResponse, pane: BlockInfo | undefined) => void;
 	onShowMenu: (session: ExtendedSessionResponse) => void;
 	onResume?: (session: ExtendedSessionResponse) => void;
 	onDelete?: (session: ExtendedSessionResponse) => void;
 	onPaneMenu?: (session: ExtendedSessionResponse, pane: BlockInfo, name: string) => void;
-	/** Switch the session to a window; false when it did not, and then nothing opens. */
-	onSelectTab?: (
-		session: ExtendedSessionResponse,
-		windowId: string,
-	) => Promise<boolean>;
 	onCreateTab?: (session: ExtendedSessionResponse) => void;
 }
 
-const PILL =
-	"inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 rounded-lg border border-th-border text-[14px] whitespace-nowrap text-th-text hover:bg-th-surface transition-colors";
-
-function SessionItem(props: SessionItemProps) {
+export function SessionItem(props: SessionItemProps) {
 	const { session } = props;
 	// The peer color ranks below the theme: a peer color only says which server a
 	// session lives on, so an explicit theme from the user wins.
@@ -143,7 +140,9 @@ function SessionItem(props: SessionItemProps) {
 			<MainCard
 				session={session}
 				accentColor={accentColor}
-				mainTally={props.mainTally}
+				others={props.others}
+				still={props.still}
+				band={props.selected}
 				onSelect={props.onSelect}
 				onShowMenu={props.onShowMenu}
 			/>
@@ -206,18 +205,18 @@ function LostCard({
 				<span className="font-mono truncate min-w-0">{path}</span>
 			</div>
 			<div className="mt-2.5 flex gap-2">
-				<button
-					type="button"
+				<Button
 					onClick={() => onResume?.(session)}
-					className={PILL}
+					icon={<Play className="w-3.5 h-3.5" aria-hidden="true" />}
 				>
-					<Play className="w-3.5 h-3.5" aria-hidden="true" />
 					{t("session.resume")}
-				</button>
-				<button type="button" onClick={() => onDelete?.(session)} className={PILL}>
-					<X className="w-3.5 h-3.5" aria-hidden="true" />
+				</Button>
+				<Button
+					onClick={() => onDelete?.(session)}
+					icon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
+				>
 					{t("common.delete")}
-				</button>
+				</Button>
 			</div>
 		</div>
 	);
@@ -235,13 +234,13 @@ const openCards = new Set<string>();
 function SessionCard({
 	session,
 	accentColor,
+	selected = false,
+	still = false,
 	onePaneAtATime = false,
-	onSelect,
-	onSelectPane,
+	onOpenPane,
 	onShowMenu,
 	onResume,
 	onPaneMenu,
-	onSelectTab,
 	onCreateTab,
 }: SessionItemProps & { accentColor?: string }) {
 	const { t } = useTranslation();
@@ -255,25 +254,10 @@ function SessionCard({
 	const bodyId = useId();
 	const { consumeLongPress, handlers } = useLongPress(() => onShowMenu(session));
 
-	const panes = cardPanes(session);
-	const lead = pickLeadPane(panes);
+	const lead = cardLead(session);
+	const { panes } = lead;
 	const title = sessionTitle(session, t);
 	const path = toHomeShortPath(session.currentPath);
-
-	const openPane = async (pane: BlockInfo | undefined) => {
-		if (!pane || panes.length === 1 || !onSelectPane) {
-			onSelect(session);
-			return;
-		}
-		// The terminal shows one window at a time. Switch before opening the pane,
-		// or the tap lands on some other window's.
-		const activeWindowId =
-			session.activeWindowId ?? session.windows?.find((w) => w.active)?.id;
-		if (pane.windowId && activeWindowId && pane.windowId !== activeWindowId) {
-			if (!(await onSelectTab?.(session, pane.windowId))) return;
-		}
-		onSelectPane(session, pane.blockId);
-	};
 
 	// An agent that is no longer running, with a conversation to pick up.
 	const canResume =
@@ -294,11 +278,12 @@ function SessionCard({
 				<button
 					type="button"
 					onClick={(e) => {
-						if (!consumeLongPress(e)) void openPane(lead);
+						if (!consumeLongPress(e)) onOpenPane(session, lead.pane);
 					}}
 					{...handlers}
+					aria-current={selected || undefined}
 					style={LONG_PRESS_STYLE}
-					className="flex-1 min-w-0 pl-3.5 pr-1 py-3 text-left select-none transition-colors hover:bg-th-surface active:bg-th-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+					className="flex-1 min-w-0 pl-3.5 pr-1 py-3 text-left select-none transition-colors hover:bg-th-surface active:bg-th-surface focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-th-text"
 				>
 					{open ? (
 						<>
@@ -313,10 +298,11 @@ function SessionCard({
 					) : (
 						<ClosedSummary
 							session={session}
-							panes={panes}
 							lead={lead}
 							title={title}
 							path={path}
+							selected={selected}
+							still={still}
 							onePaneAtATime={onePaneAtATime}
 						/>
 					)}
@@ -327,13 +313,9 @@ function SessionCard({
 					)}
 				</button>
 				{canResume && (
-					<button
-						type="button"
-						onClick={() => onResume?.(session)}
-						className={`${PILL} self-center ml-2`}
-					>
+					<Button onClick={() => onResume?.(session)} className="self-center ml-2">
 						{t("session.resume")}
-					</button>
+					</Button>
 				)}
 				<button
 					type="button"
@@ -341,7 +323,7 @@ function SessionCard({
 					aria-expanded={open}
 					aria-controls={open ? bodyId : undefined}
 					aria-label={t(open ? "session.collapse" : "session.expand", { name: title })}
-					className="w-[52px] min-h-[44px] shrink-0 flex items-center justify-center text-th-text-muted hover:bg-th-surface transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+					className="w-[52px] min-h-[44px] shrink-0 flex items-center justify-center text-th-text-muted hover:bg-th-surface transition-colors focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-th-text"
 				>
 					<ChevronDown
 						aria-hidden="true"
@@ -354,8 +336,9 @@ function SessionCard({
 					<PaneList
 						session={session}
 						panes={panes}
+						still={still}
 						onePaneAtATime={onePaneAtATime}
-						onOpen={(pane) => void openPane(pane)}
+						onOpen={(pane) => onOpenPane(session, pane)}
 						onMenu={onPaneMenu && ((pane, name) => onPaneMenu(session, pane, name))}
 					/>
 					{onCreateTab && (
@@ -379,61 +362,54 @@ const NAMED_PANES = { one: 3, many: 4 } as const;
 
 function ClosedSummary({
 	session,
-	panes,
 	lead,
 	title,
 	path,
+	selected,
+	still,
 	onePaneAtATime,
 }: {
 	session: ExtendedSessionResponse;
-	panes: BlockInfo[];
-	lead: BlockInfo | undefined;
+	lead: ReturnType<typeof cardLead>;
 	title: string;
 	path: string;
+	selected: boolean;
+	still: boolean;
 	onePaneAtATime: boolean;
 }) {
 	const { t, i18n } = useTranslation();
-	const stateOf = (pane: BlockInfo) =>
-		t(paneStateKey(session, pane, isPrimaryPane(session, pane, panes)));
-	const reports = (pane: BlockInfo) => !!(pane.agent || pane.program);
-	const statement = lead && paneStatement(session, lead, panes);
-	const waiting = lead?.indicatorState === "waiting_input";
-	const quiet = !lead || !reports(lead) || stateOf(lead) === t("session.state.idle");
+	const { panes, pane, state, statement } = lead;
 	const context = nearlyFullContext(panes);
+	const counts = paneCounts(panes, pane);
 	const remote = !!session.peerId && session.peerId !== LOCAL_PEER_ID;
 	const room = onePaneAtATime ? NAMED_PANES.one : NAMED_PANES.many;
 	const { shown, hidden } = namedPanes(
 		panes,
-		Math.max(1, room - (context === undefined ? 0 : 1) - (remote ? 1 : 0)),
-		lead,
+		Math.max(1, room - (context === undefined ? 0 : 1) - (remote ? 1 : 0) - counts.length),
+		pane,
 	);
 
 	return (
 		<>
-			<span className="flex items-baseline gap-2.5">
+			<span className="flex items-center gap-2.5">
 				<span className="text-[16px] font-semibold text-th-text truncate min-w-0">
 					{title}
 				</span>
-				{!quiet && (
-					<span
-						className={`ml-auto shrink-0 text-[13px] whitespace-nowrap ${stateTextClass(lead)}`}
-					>
-						{stateOf(lead)}
-					</span>
-				)}
+				<StateLabel state={state} band={selected} still={still} className="ml-auto shrink-0" />
 			</span>
-			{statement && <StatementText statement={statement} lines={waiting ? 2 : 1} />}
+			{/* The question, when there is one, gets the card's whole width. */}
+			{statement && (
+				<StatementText statement={statement} lines={state.group === "needsYou" ? 2 : 1} />
+			)}
 			<span className="mt-1 flex items-center gap-x-3 text-[13px] text-th-text-muted">
 				<PeerName session={session} />
+				{/* One lamp speaks for the card; the other panes are counted here. */}
+				<StateCounts counts={counts} />
 				<span className="flex min-w-0 items-center gap-x-3">
-					{shown.map((pane) => (
+					{shown.map((p) => (
 						// The pane the card speaks for is the last whose name is cut.
-						<span
-							key={pane.blockId}
-							className={`flex min-w-0 items-center gap-1.5 ${pane === lead ? "shrink" : "shrink-[8]"}`}
-						>
-							<StateLamp pane={pane} label={reports(pane) ? stateOf(pane) : undefined} />
-							<span className="truncate">{paneName(pane, t)}</span>
+						<span key={p.blockId} className={`truncate ${p === pane ? "shrink" : "shrink-[8]"}`}>
+							{paneName(p, t)}
 						</span>
 					))}
 					{hidden > 0 && (
@@ -464,12 +440,14 @@ function ClosedSummary({
 function PaneList({
 	session,
 	panes,
+	still,
 	onePaneAtATime,
 	onOpen,
 	onMenu,
 }: {
 	session: ExtendedSessionResponse;
 	panes: BlockInfo[];
+	still: boolean;
 	onePaneAtATime: boolean;
 	onOpen: (pane: BlockInfo) => void;
 	onMenu?: (pane: BlockInfo, name: string) => void;
@@ -494,6 +472,7 @@ function PaneList({
 					mapOf={framed ? group.panes : undefined}
 					onePaneAtATime={onePaneAtATime}
 					divided={!framed || i > 0}
+					still={still}
 					onOpen={onOpen}
 					onMenu={onMenu}
 				/>

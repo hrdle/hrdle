@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatRelativeTime } from "../utils/format";
 import { currentHostIsTailnet } from "../utils/tailnet";
 import { Button } from "./ui/Button";
+import { ErrorBanner } from "./ui/ErrorBanner";
 
 /**
  * What to say when the server does not answer.
@@ -66,15 +69,46 @@ export function ServerUnreachableNotice({
 	);
 }
 
-/** A strip above a list that is still showing what it last managed to load. */
-export function ServerUnreachableBanner() {
-	const { t } = useTranslation();
+/**
+ * A strip above a list that is still showing what it last managed to load.
+ * Being cut off is not a state of any session, so it is said here, once, with
+ * when the list was last confirmed; the sessions below keep their last state,
+ * held still. `name` is a peer's, for when only that machine is gone - the
+ * hint about this device's VPN is then beside the point.
+ */
+export function ServerUnreachableBanner({
+	name,
+	since,
+	className = "",
+}: {
+	name?: string;
+	/** When the list was last received, in ms since the epoch. */
+	since?: number;
+	className?: string;
+}) {
+	const { t, i18n } = useTranslation();
 	const hint = useHint();
+	useNow(30_000);
+	const ago = since ? formatRelativeTime(new Date(since).toISOString(), t, i18n.language) : "";
 
 	return (
-		<div className="mb-3 rounded-card border border-th-warning/30 bg-th-warning/10 p-2.5 text-body text-th-text-soft">
-			<div>{t("connection.staleList")}</div>
-			<div className="mt-0.5 text-caption text-th-text-muted">{hint}</div>
-		</div>
+		<ErrorBanner
+			title={name ? t("connection.unreachableAt", { name }) : t("connection.unreachable")}
+			className={className}
+		>
+			<span className="block">
+				{ago ? t("connection.frozen", { ago }) : t("connection.frozenUnknown")}
+			</span>
+			{!name && <span className="block">{hint}</span>}
+		</ErrorBanner>
 	);
+}
+
+/** Re-render every `ms`, for a relative time that has to keep counting. */
+function useNow(ms: number): void {
+	const [, setTick] = useState(0);
+	useEffect(() => {
+		const id = window.setInterval(() => setTick((n) => n + 1), ms);
+		return () => window.clearInterval(id);
+	}, [ms]);
 }
