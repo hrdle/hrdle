@@ -97,6 +97,15 @@
 	--lamp-amber-glow: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6));
 	--key-glow: drop-shadow(0 0 4px rgba(240, 239, 234, 0.45));
 
+	/* Elevation, two steps: a floating thing (menu, chip, toast) and a
+	   surface that takes the screen over (sheet, dialog). Lighter in Day,
+	   where black at 60% reads as a stain. */
+	--elevation-float: 0 4px 14px rgba(0, 0, 0, 0.45);
+	--elevation-sheet: 0 16px 48px rgba(0, 0, 0, 0.6);
+
+	/* A destructive verb's text. Never a fill: red light belongs to the lamp. */
+	--danger-text: var(--color-error);
+
 	/* The dictation wave (utils/voice-wave.ts reads these): five neon colours
 	   as "r g b", the beam through them, and how the light is laid down.
 	   Neon is the voice alone - no lamp takes these colours. */
@@ -190,6 +199,11 @@
 	--lamp-amber-glow: none;
 	--key-glow: none;
 
+	--elevation-float: 0 2px 10px rgba(31, 30, 29, 0.12);
+	--elevation-sheet: 0 12px 36px rgba(31, 30, 29, 0.18);
+	/* --color-error washes out on paper; Day's lamp is the printed red. */
+	--danger-text: var(--lamp);
+
 	/* Deeper, because on a pale ground only colour sets the beam off; the beam
 	   itself is ink. */
 	--neon-1: 190 215 0;
@@ -209,6 +223,8 @@
 /* Mono: black and white. Meaning is carried by brightness and by where a lamp
    lights, never by hue, so every colour token is a grey. */
 [data-palette="mono"] {
+	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
+	--danger-text: var(--color-text);
 	--color-brand: #5c5c5c;
 	--color-brand-dim: #4a4a4a;
 	--color-brand-glow: rgba(255, 255, 255, 0.25);
@@ -281,6 +297,8 @@
 
 /* Phosphor: the G2's green. */
 [data-palette="phosphor"] {
+	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
+	--danger-text: var(--color-text);
 	--color-brand: #2f8a55;
 	--color-brand-dim: #23703f;
 	--color-brand-glow: rgba(140, 255, 180, 0.3);
@@ -390,6 +408,35 @@
   --color-neon-3: rgb(var(--neon-3));
   --color-neon-4: rgb(var(--neon-4));
   --color-neon-5: rgb(var(--neon-5));
+  --color-danger: var(--danger-text);
+
+  /* Corner radius, four steps: a chip or a field, a control (button,
+     segment), a card or popover, a sheet or dialog. Round controls use
+     rounded-full. */
+  --radius-chip: 6px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-sheet: 20px;
+
+  --shadow-float: var(--elevation-float);
+  --shadow-sheet: var(--elevation-sheet);
+
+  /* Type, five steps. Written in rem against the 14px base so the UI scale
+     (utils/uiScale.ts) moves them with everything else. */
+  --text-caption: calc(11rem / 14);
+  --text-caption--line-height: 1.45;
+  --text-body: calc(13rem / 14);
+  --text-body--line-height: 1.5;
+  --text-chat: 1rem;
+  --text-chat--line-height: 1.6;
+  --text-title: calc(15rem / 14);
+  --text-title--line-height: 1.4;
+  --text-heading: calc(17rem / 14);
+  --text-heading--line-height: 1.35;
+
+  /* The least a finger can be asked to hit: 44 real pixels at any UI scale
+     below 1, growing with it above. h-tap, min-h-tap, w-tap, min-w-tap. */
+  --spacing-tap: max(44px, calc(44rem / 14));
 }
 
 /* `mono:` and `phosphor:` - for the few places a theme needs more than its
@@ -515,6 +562,43 @@ body {
 
 .animate-backdrop-in {
 	animation: modal-backdrop-in 0.15s ease-out;
+}
+
+@keyframes sheet-in {
+	from {
+		transform: translateY(100%);
+	}
+	to {
+		transform: translateY(0);
+	}
+}
+
+.animate-sheet-in {
+	animation: sheet-in 0.2s ease-out;
+}
+
+@keyframes toast-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.animate-toast-in {
+	animation: toast-in 0.15s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.animate-modal-in,
+	.animate-backdrop-in,
+	.animate-sheet-in,
+	.animate-toast-in {
+		animation: none;
+	}
 }
 
 @keyframes drawer-in {

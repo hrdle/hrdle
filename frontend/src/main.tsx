@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { NoticePrompt } from "./components/NoticePrompt";
 import { ThemeEffects } from "./components/ThemeEffects";
+import { Toaster } from "./components/ui/Toast";
 import { UpdatePrompt } from "./components/UpdatePrompt";
 import { initRemoteLogger } from "./utils/remoteLogger";
 import { applyUiScale, getStoredUiScale } from "./utils/uiScale";
@@ -104,6 +105,7 @@ root.render(
 		<App />
 		<UpdatePrompt />
 		<NoticePrompt />
+		<Toaster />
 		<ThemeEffects />
 	</>,
 );

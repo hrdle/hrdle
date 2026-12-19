@@ -5,7 +5,7 @@ import { lastMove, openMoveSheet, undoMove } from "../../services/block-moves";
 import { blockNameIn } from "../../utils/block-move";
 import { sessionTitle } from "../../utils/main-session";
 import { sessionKeyOf } from "../../utils/sessionKey";
-import { Dialog } from "./Dialog";
+import { Sheet } from "../ui/Sheet";
 
 const ROW =
 	"flex min-h-12 w-full items-center gap-3 rounded-lg bg-th-surface-active px-4 text-left font-semibold hover:bg-th-surface-hover";
@@ -26,7 +26,7 @@ export function BlockMenu({
 	const name = blockNameIn(session, blockId, t);
 	const undoable = lastMove();
 	return (
-		<Dialog label={name} phone={phone} onClose={onClose}>
+		<Sheet label={name} phone={phone} onClose={onClose}>
 			<h2 className="truncate text-lg font-bold">{name}</h2>
 			<p className="mb-3 truncate text-[13px] text-th-text-muted">{sessionTitle(session, t)}</p>
 			<div className="flex flex-col gap-2">
@@ -58,6 +58,6 @@ export function BlockMenu({
 					{t("common.cancel")}
 				</button>
 			</div>
-		</Dialog>
+		</Sheet>
 	);
 }

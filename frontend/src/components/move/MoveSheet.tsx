@@ -20,7 +20,7 @@ import {
 } from "../../utils/block-move";
 import { BOARD_TONE } from "../../utils/board-tone";
 import { sessionTitle } from "../../utils/main-session";
-import { Dialog } from "./Dialog";
+import { Sheet } from "../ui/Sheet";
 import { SplitMap } from "./SplitMap";
 
 const SIDES: readonly Side[] = ["left", "right", "top", "bottom"];
@@ -108,7 +108,7 @@ export function MoveSheet({
 	const title = t("move.title", { name });
 
 	return (
-		<Dialog label={title} phone={phone} onClose={onClose}>
+		<Sheet label={title} phone={phone} onClose={onClose}>
 			<form
 				data-testid="move-sheet"
 				onSubmit={(e) => {
@@ -244,7 +244,7 @@ export function MoveSheet({
 					</button>
 				</div>
 			</form>
-		</Dialog>
+		</Sheet>
 	);
 }
 
