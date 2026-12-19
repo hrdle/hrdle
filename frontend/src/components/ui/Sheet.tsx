@@ -55,10 +55,12 @@ const TEXT_INPUTS = new Set(["text", "search", "email", "url", "tel", "password"
  * field (inputmode="none") does not, and gets its focus back: with a
  * hardware keyboard on a tablet, nothing else would send keys to the pane.
  */
-export function opensSoftKeyboard(el: HTMLElement): boolean {
+export function opensSoftKeyboard(
+	el: Pick<HTMLElement, "tagName" | "inputMode" | "isContentEditable"> & { type?: string },
+): boolean {
 	if (el.inputMode === "none") return false;
-	if (el.isContentEditable || el instanceof HTMLTextAreaElement) return true;
-	return el instanceof HTMLInputElement && TEXT_INPUTS.has(el.type);
+	if (el.isContentEditable || el.tagName === "TEXTAREA") return true;
+	return el.tagName === "INPUT" && TEXT_INPUTS.has(el.type ?? "text");
 }
 
 /**

@@ -10,7 +10,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { ICON_BUTTON_CLASS, IconButton } from "./IconButton";
 import { MenuItem } from "./MenuItem";
 import { Segmented } from "./Segmented";
-import { isTopModal, nextFocusStop, pushModal, Sheet } from "./Sheet";
+import { isTopModal, nextFocusStop, opensSoftKeyboard, pushModal, Sheet } from "./Sheet";
 import { Switch } from "./Switch";
 
 // Each component's own props are checked where it is used; here the markup is the subject.
@@ -146,6 +146,34 @@ describe("Sheet's heading", () => {
 
 	it("names an untitled sheet by its label", () => {
 		expect(html(Sheet, { label: "Move", phone: false, onClose: noop }, "body")).toContain('aria-label="Move"');
+	});
+});
+
+describe("opensSoftKeyboard", () => {
+	const field = (tagName: string, more: { type?: string; inputMode?: string; isContentEditable?: boolean } = {}) => ({
+		tagName,
+		inputMode: "",
+		isContentEditable: false,
+		...more,
+	});
+
+	it("holds focus back from fields that raise the soft keyboard", () => {
+		expect(opensSoftKeyboard(field("INPUT", { type: "text" }))).toBe(true);
+		expect(opensSoftKeyboard(field("INPUT", { type: "search" }))).toBe(true);
+		expect(opensSoftKeyboard(field("INPUT", { type: "password" }))).toBe(true);
+		expect(opensSoftKeyboard(field("TEXTAREA"))).toBe(true);
+		expect(opensSoftKeyboard(field("DIV", { isContentEditable: true }))).toBe(true);
+	});
+
+	it("hands focus back to the terminal's field, which raises no keyboard", () => {
+		expect(opensSoftKeyboard(field("TEXTAREA", { inputMode: "none" }))).toBe(false);
+	});
+
+	it("hands focus back to controls that are not typed into", () => {
+		expect(opensSoftKeyboard(field("INPUT", { type: "checkbox" }))).toBe(false);
+		expect(opensSoftKeyboard(field("INPUT", { type: "radio" }))).toBe(false);
+		expect(opensSoftKeyboard(field("INPUT", { type: "button" }))).toBe(false);
+		expect(opensSoftKeyboard(field("BUTTON"))).toBe(false);
 	});
 });
 
