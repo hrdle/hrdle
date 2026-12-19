@@ -154,7 +154,7 @@ export function SlashPalette({ entries, active, onPick, onHover, short }: SlashP
 					}`}
 				>
 					<span className="flex items-center gap-2">
-						<span className="text-[15px] text-cv-accent">
+						<span className="font-medium text-[15px] text-cv-text">
 							{entrySigil(entry)}
 							{entry.name}
 						</span>

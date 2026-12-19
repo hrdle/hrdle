@@ -720,7 +720,7 @@ export function ChatComposer({
 					aria-live="polite"
 					data-testid="chat-progress"
 				>
-					<Lamp size="sm" state="working" />
+					<Lamp variant="single" size="sm" state="working" />
 					<span className="min-w-0 truncate text-cv-text">
 						{progress.label}
 						{progress.detail && (
@@ -817,10 +817,8 @@ export function ChatComposer({
 			{attachments.length > 0 && (
 				<div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
 					{attachments.map((a) => (
-						<div
-							key={a.key}
-							className="relative h-16 w-16 overflow-hidden rounded-lg border border-cv-border bg-cv-surface"
-						>
+						<div key={a.key} className="relative h-16 w-16">
+						<div className="relative h-full w-full overflow-hidden rounded-lg border border-cv-border bg-cv-surface">
 							<img
 								src={a.previewUrl}
 								alt=""
@@ -839,23 +837,26 @@ export function ChatComposer({
 									{t("conversation.composerUploadFailed")}
 								</span>
 							)}
+						</div>
 							<button
 								type="button"
 								onClick={() => detach(a.key)}
 								aria-label={t("conversation.composerRemoveImage")}
-								className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white"
+								className="-top-[11.5px] -right-[11.5px] absolute flex h-[44px] w-[44px] items-center justify-center"
 							>
-								<svg
-									className="h-3 w-3"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth={2.5}
-									strokeLinecap="round"
-									aria-hidden="true"
-								>
-									<path d="M6 6l12 12M18 6L6 18" />
-								</svg>
+								<span className="flex h-5 w-5 items-center justify-center rounded-full border border-cv-border bg-cv-bg text-cv-text">
+									<svg
+										className="h-3 w-3"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth={2.5}
+										strokeLinecap="round"
+										aria-hidden="true"
+									>
+										<path d="M6 6l12 12M18 6L6 18" />
+									</svg>
+								</span>
 							</button>
 						</div>
 					))}
@@ -1030,12 +1031,15 @@ export function ChatComposer({
 						onClick={() => setMenuOpen((prev) => !prev)}
 						aria-label={t("conversation.composerMore")}
 						aria-expanded={menuOpen}
-						className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cv-border ${
-							menuOpen
-								? "bg-cv-surface-hover text-cv-text"
-								: "text-cv-text-secondary hover:bg-cv-surface-hover"
-						}`}
+						className="group -m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center"
 					>
+						<span
+							className={`flex h-9 w-9 items-center justify-center rounded-full border border-cv-border ${
+								menuOpen
+									? "bg-cv-surface-hover text-cv-text"
+									: "text-cv-text-secondary group-hover:bg-cv-surface-hover"
+							}`}
+						>
 						<svg
 							className="h-[18px] w-[18px]"
 							viewBox="0 0 24 24"
@@ -1047,6 +1051,7 @@ export function ChatComposer({
 						>
 							<path d="M12 5v14M5 12h14" />
 						</svg>
+						</span>
 					</button>
 					{menuOpen && (
 						<div
@@ -1159,9 +1164,11 @@ export function ChatComposer({
 							onClick={() => void stop()}
 							disabled={stopping}
 							aria-label={t("conversation.composerStop")}
-							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-key disabled:opacity-50"
+							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-50"
 						>
-							<span className="h-3 w-3 rounded-[3px] bg-key-text" />
+							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key">
+								<span className="h-3 w-3 rounded-[3px] bg-key-text" />
+							</span>
 						</button>
 					) : (
 						<button
@@ -1169,8 +1176,9 @@ export function ChatComposer({
 							onClick={() => void send(text)}
 							disabled={!canSend}
 							aria-label={t("conversation.composerSend")}
-							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-key text-key-text disabled:opacity-40"
+							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-40"
 						>
+							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key text-key-text">
 							<svg
 								className="h-4 w-4"
 								viewBox="0 0 24 24"
@@ -1183,6 +1191,7 @@ export function ChatComposer({
 							>
 								<path d="M12 19V5M5 12l7-7 7 7" />
 							</svg>
+							</span>
 						</button>
 					)}
 				</div>

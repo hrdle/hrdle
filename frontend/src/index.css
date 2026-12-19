@@ -103,8 +103,10 @@
 	--elevation-float: 0 4px 14px rgba(0, 0, 0, 0.45);
 	--elevation-sheet: 0 16px 48px rgba(0, 0, 0, 0.6);
 
-	/* A destructive verb's text. Never a fill: red light belongs to the lamp. */
-	--danger-text: var(--color-error);
+	/* A destructive verb's text. Never a fill: red light belongs to the lamp.
+	   Lighter than --color-error, which is under 4.5:1 on Night's surfaces at
+	   the 10-11px an error line is set in. */
+	--danger-text: #f87171;
 
 	/* The dictation wave (utils/voice-wave.ts reads these): five neon colours
 	   as "r g b", the beam through them, and how the light is laid down.

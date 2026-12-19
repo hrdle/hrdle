@@ -350,13 +350,13 @@ function SentFileRow({ path, peerId, callId, delivered }: FileProps & { delivere
 			data-testid="sent-file"
 		>
 			<Icon
-				className={`h-5 w-5 shrink-0 ${delivered ? "text-cv-text-muted" : "text-red-400 light:text-red-700"}`}
+				className={`h-5 w-5 shrink-0 ${delivered ? "text-cv-text-muted" : "text-danger"}`}
 			/>
 			<span className="min-w-0 flex-1">
 				<span className={`block truncate ${missing ? "text-cv-text-muted" : "text-cv-text"}`}>{name}</span>
 				<span className="block truncate text-cv-text-muted">
 					{!delivered && (
-						<span className="text-red-400 light:text-red-700">
+						<span className="text-danger">
 							{t("conversation.sentFileNotDelivered")}
 							{detail && " · "}
 						</span>
@@ -386,7 +386,7 @@ export function SentFiles({
 	return (
 		<div className="space-y-2 border-t border-cv-border px-3 py-2.5" data-testid="sent-files">
 			{files.every((f) => !f.delivered) && (
-				<div className={`flex items-center gap-1.5 text-red-400 light:text-red-700 ${META}`}>
+				<div className={`flex items-center gap-1.5 text-danger ${META}`}>
 					<TriangleAlert className="h-3.5 w-3.5 shrink-0" />
 					{t("conversation.sentFilesNotDelivered")}
 				</div>

@@ -68,7 +68,7 @@ export function PanelCard({ agent, lines, busy, error, onKey }: PanelCardProps) 
 						type="button"
 						disabled={busy}
 						onClick={() => onKey("x")}
-						className={`${button} w-full text-red-400 light:text-red-700 text-sm`}
+						className={`${button} w-full text-danger text-sm`}
 					>
 						{t("conversation.panelStopTask")}
 					</button>
@@ -117,7 +117,7 @@ export function PanelCard({ agent, lines, busy, error, onKey }: PanelCardProps) 
 				</button>
 			</div>
 			{error && (
-				<div className="px-3.5 pb-2 text-red-400 light:text-red-700 text-xs" role="alert">
+				<div className="px-3.5 pb-2 text-danger text-xs" role="alert">
 					{error}
 				</div>
 			)}
