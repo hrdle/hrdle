@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authFetch } from "../../services/api";
 import { paneUrl } from "./pane-url";
@@ -73,15 +73,19 @@ export function usePaneCommands(
 			.catch(forget);
 	}, [sessionId, blockId, peerId, wanted, agent]);
 
-	// Another agent's commands are its built-ins: no badge, as Claude's own have none.
-	if (!claude) return custom.map((c) => (c.kind === "command" ? { ...c, kind: "builtin" } : c));
-	const builtins: PaletteEntry[] = BUILTINS.map((name) => ({
-		name,
-		description: t(`conversation.slash.${name}`),
-		kind: "builtin",
-	}));
-	const builtinNames = new Set<string>(BUILTINS);
-	return [...builtins, ...custom.filter((c) => !builtinNames.has(c.name))];
+	// The same list until something in it changes, so a candidate list made from
+	// it does not start over on every render.
+	return useMemo(() => {
+		// Another agent's commands are its built-ins: no badge, as Claude's own have none.
+		if (!claude) return custom.map((c) => (c.kind === "command" ? { ...c, kind: "builtin" as const } : c));
+		const builtins: PaletteEntry[] = BUILTINS.map((name) => ({
+			name,
+			description: t(`conversation.slash.${name}`),
+			kind: "builtin",
+		}));
+		const builtinNames = new Set<string>(BUILTINS);
+		return [...builtins, ...custom.filter((c) => !builtinNames.has(c.name))];
+	}, [claude, custom, t]);
 }
 
 /** The word being typed when the composer holds only `/word` or `$word` so far, else null. */

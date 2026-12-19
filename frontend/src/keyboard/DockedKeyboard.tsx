@@ -1,0 +1,311 @@
+import { CornerDownLeft, Delete, X } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { type PaneWord, followKey, pickCandidate, startWord, wordQuery } from "./pane-word";
+import { usePressable } from "./pressable";
+import { type Modifier, type QwertyKey, QWERTY_ROWS } from "./qwerty";
+import { type Modifiers, keySequence } from "./terminal-keys";
+import type { WordCandidate, WordSource } from "./word-candidates";
+
+export type DockedMode = "keyboard" | "input";
+
+/** Off, for the next key only, or held until pressed again. */
+type Latch = "off" | "once" | "locked";
+
+const NEXT_LATCH: Record<Latch, Latch> = { off: "once", once: "locked", locked: "off" };
+
+interface DockedKeyboardProps {
+	onSend: (data: string) => boolean | undefined;
+	/** Who the keys go to, shown at the start of the bar. */
+	target?: string;
+	words?: WordSource;
+	onImage?: () => void;
+	uploading?: boolean;
+	mode: DockedMode;
+	onModeChange: (mode: DockedMode) => void;
+	onFloat: () => void;
+	onHide: () => void;
+	/** What the keyboard holds in the "input" mode. */
+	textInput: ReactNode;
+	/** Changes with the pane or its agent: a word typed on the last line is not on this one. */
+	resetKey?: string;
+	/** Above the walkthrough's overlay, while it is showing the keyboard. */
+	raised?: boolean;
+}
+
+const CHIP =
+	"shrink-0 h-11 px-3 rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft font-mono text-[12.5px] font-medium whitespace-nowrap select-none touch-none";
+const KEY =
+	"relative min-w-0 h-[46px] rounded-[7px] grid place-items-center select-none touch-none shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors";
+const KEY_CHAR = "bg-th-surface-active text-th-text font-mono text-[17px] font-medium";
+const KEY_FN = "bg-th-surface-hover text-th-text-soft text-[12.5px] font-semibold";
+
+function Chip({
+	children,
+	onPress,
+	danger,
+	label,
+	active,
+}: {
+	children: ReactNode;
+	onPress: () => void;
+	danger?: boolean;
+	label?: string;
+	active?: boolean;
+}) {
+	// Fires on release, and a finger slid off cancels: ^C sits among the others.
+	const { down, handlers } = usePressable((dir) => {
+		if (dir === 0) onPress();
+	});
+	return (
+		<button
+			type="button"
+			tabIndex={-1}
+			aria-label={label}
+			aria-pressed={active}
+			className={`${CHIP} ${down ? "brightness-125" : ""} ${
+				danger ? "!text-th-error !border-th-error/40" : ""
+			} ${active ? "!bg-th-surface-active !text-th-text" : ""}`}
+			{...handlers}
+		>
+			{children}
+		</button>
+	);
+}
+
+function Key({
+	k,
+	shift,
+	latch,
+	onPress,
+}: {
+	k: QwertyKey;
+	shift: boolean;
+	latch?: Latch;
+	onPress: () => void;
+}) {
+	const { t } = useTranslation();
+	// A finger that slides while typing still means the key it went down on.
+	const { down, handlers } = usePressable(() => onPress(), undefined, !!k.repeat);
+	const isChar = !!k.char;
+	const label = isChar
+		? shift
+			? (k.shifted ?? k.char?.toUpperCase())
+			: k.char
+		: k.label;
+	const icon =
+		k.named === "backspace" ? (
+			<Delete className="w-5 h-5" strokeWidth={1.7} />
+		) : k.named === "enter" ? (
+			<CornerDownLeft className="w-5 h-5" strokeWidth={1.7} />
+		) : null;
+	const aria =
+		k.named === "space"
+			? t("softKeyboard.space")
+			: k.named === "backspace"
+				? t("softKeyboard.backspace")
+				: k.named === "enter"
+					? t("softKeyboard.enter")
+					: undefined;
+	return (
+		<button
+			type="button"
+			tabIndex={-1}
+			aria-label={aria}
+			aria-pressed={latch ? latch !== "off" : undefined}
+			data-key={k.id}
+			className={`${KEY} ${isChar ? KEY_CHAR : KEY_FN} ${down ? "brightness-125" : ""} ${
+				latch === "locked" ? "!bg-th-surface-active !text-th-text" : ""
+			}`}
+			style={{ flex: k.width ?? 1 }}
+			{...handlers}
+		>
+			{icon ?? label}
+			{isChar && k.shifted && !shift && (
+				<small className="absolute top-0.5 right-1 text-[9px] leading-none text-th-text-muted">
+					{k.shifted}
+				</small>
+			)}
+			{latch && (
+				<span
+					aria-hidden
+					className={`absolute top-[5px] left-1/2 -ml-[7px] w-3.5 h-[3px] -skew-x-[14deg] ${
+						latch === "off" ? "bg-th-text/20" : "bg-th-text shadow-[0_0_6px_var(--color-text)]"
+					}`}
+				/>
+			)}
+		</button>
+	);
+}
+
+/**
+ * The tablet's keyboard under the panes: a full QWERTY whose keys go straight
+ * to the focused pane, with Ctrl, Alt and Shift held by a tap. One tap holds a
+ * modifier for the next key, a second keeps it, a third lets it go; the lamp
+ * on the key says which.
+ */
+export function DockedKeyboard({
+	onSend,
+	target,
+	words,
+	onImage,
+	uploading,
+	mode,
+	onModeChange,
+	onFloat,
+	onHide,
+	textInput,
+	resetKey,
+	raised,
+}: DockedKeyboardProps) {
+	const { t } = useTranslation();
+	const [latches, setLatches] = useState<Record<Modifier, Latch>>({
+		ctrl: "off",
+		alt: "off",
+		shift: "off",
+	});
+	const [word, setWord] = useState<PaneWord | null>(null);
+	const [candidates, setCandidates] = useState<WordCandidate[]>([]);
+
+	useEffect(() => {
+		if (!word) {
+			setCandidates([]);
+			return;
+		}
+		if (word.kind === "slash") {
+			setCandidates(words?.slash?.(word.typed) ?? []);
+			return;
+		}
+		let current = true;
+		words?.at?.(wordQuery(word)).then(
+			(found) => current && setCandidates(found),
+			() => current && setCandidates([]),
+		);
+		return () => {
+			current = false;
+		};
+	}, [word, words]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
+	useEffect(() => setWord(null), [resetKey]);
+
+	const send = (data: string) => {
+		if (!data) return;
+		if (onSend(data) === false) return;
+		setWord((w) => (w ? followKey(w, data) : w));
+	};
+
+	const press = (k: QwertyKey) => {
+		if (k.modifier) {
+			const m = k.modifier;
+			setLatches((l) => ({ ...l, [m]: NEXT_LATCH[l[m]] }));
+			return;
+		}
+		const mods: Modifiers = {
+			ctrl: latches.ctrl !== "off",
+			alt: latches.alt !== "off",
+			shift: latches.shift !== "off",
+		};
+		const key = k.named ? { named: k.named } : { char: k.char ?? "", shifted: k.shifted };
+		send(keySequence(key, mods));
+		setLatches((l) => ({
+			ctrl: l.ctrl === "once" ? "off" : l.ctrl,
+			alt: l.alt === "once" ? "off" : l.alt,
+			shift: l.shift === "once" ? "off" : l.shift,
+		}));
+	};
+
+	const begin = (kind: PaneWord["kind"]) => {
+		const started = startWord(kind, kind === "at" && !!words?.atIsPlain);
+		if (started.send && onSend(started.send) === false) return;
+		setWord(started.word);
+	};
+
+	const pick = (c: WordCandidate) => {
+		if (!word) return;
+		const picked = pickCandidate(word, c);
+		if (onSend(picked.send) === false) return;
+		setWord(picked.word);
+	};
+
+	const shift = latches.shift !== "off";
+
+	return (
+		<div
+			data-docked-keyboard
+			className={`shrink-0 border-t border-th-border bg-th-bg px-2.5 pt-1.5 pb-2.5 ${raised ? "relative z-[10002]" : ""}`}
+		>
+			<div className="flex items-center gap-1.5 mb-1.5 min-w-0">
+				<div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">
+					{word ? (
+						<>
+							<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
+								{word.kind === "slash" ? t("softKeyboard.afterSlash") : t("softKeyboard.afterAt")}
+							</span>
+							{candidates.map((c) => (
+								<Chip key={c.label} onPress={() => pick(c)}>
+									{c.label}
+								</Chip>
+							))}
+							<Chip label={t("softKeyboard.closeWord")} onPress={() => setWord(null)}>
+								<X className="w-4 h-4" />
+							</Chip>
+						</>
+					) : (
+						<>
+							{target && (
+								<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
+									{t("softKeyboard.to", { name: target })}
+								</span>
+							)}
+							<Chip onPress={() => send("\x1b[Z")}>⇧Tab {t("softKeyboard.modeChip")}</Chip>
+							<Chip danger onPress={() => send("\x03")}>
+								^C
+							</Chip>
+							<Chip onPress={() => send("\x12")}>^R</Chip>
+							<Chip onPress={() => send("\x0f")}>^O</Chip>
+							{words?.slash && mode === "keyboard" && (
+								<Chip onPress={() => begin("slash")}>/ {t("softKeyboard.commands")}</Chip>
+							)}
+							{words?.at && mode === "keyboard" && (
+								<Chip onPress={() => begin("at")}>@ {t("softKeyboard.file")}</Chip>
+							)}
+							{onImage && (
+								<Chip onPress={() => !uploading && onImage()}>
+									{uploading ? "…" : `+ ${t("softKeyboard.image")}`}
+								</Chip>
+							)}
+						</>
+					)}
+				</div>
+				<Chip
+					active={mode === "input"}
+					onPress={() => onModeChange(mode === "input" ? "keyboard" : "input")}
+				>
+					{mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
+				</Chip>
+				<Chip onPress={onFloat}>{t("softKeyboard.float")}</Chip>
+				<Chip onPress={onHide}>{t("softKeyboard.hide")}</Chip>
+			</div>
+			{mode === "input" ? (
+				<div className="max-w-[1000px] mx-auto">{textInput}</div>
+			) : (
+				<div className="flex flex-col gap-1.5 max-w-[1000px] mx-auto">
+					{QWERTY_ROWS.map((row) => (
+						<div key={row[0].id} className="flex gap-1.5">
+							{row.map((k) => (
+								<Key
+									key={k.id}
+									k={k}
+									shift={shift}
+									latch={k.modifier ? latches[k.modifier] : undefined}
+									onPress={() => press(k)}
+								/>
+							))}
+						</div>
+					))}
+				</div>
+			)}
+		</div>
+	);
+}
