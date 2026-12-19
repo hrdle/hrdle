@@ -1,7 +1,11 @@
 /**
  * The light drawn while dictating: a beam in a coloured glow, with fine strands
  * crossing over it, swinging with the voice. The colours are the theme's
- * (`--neon-*` and `--wave-*` in index.css).
+ * (`--neon-*`, `--wave-*` and `--lamp` in index.css).
+ *
+ * Neon is the person's voice and nothing else. What the machine does after it -
+ * writing the words down, sending them - is the icon's red lamp, on a beam
+ * that no longer moves with sound.
  */
 
 type Rgb = readonly [number, number, number];
@@ -17,6 +21,8 @@ export interface WavePalette {
 	glow: number;
 	/** Added together, so overlaps turn white (`--wave-blend: lighter`); else painted. */
 	additive: boolean;
+	/** The machine at work (`--lamp`). */
+	lamp: Rgb;
 }
 
 /** Night's values, for a stylesheet that does not set the tokens. */
@@ -32,12 +38,19 @@ const FALLBACK: WavePalette = {
 	beamAlpha: 0.97,
 	glow: 1,
 	additive: true,
+	lamp: [255, 39, 24],
 };
 
 function parseRgb(value: string): Rgb | null {
 	const parts = value.trim().split(/[\s,]+/).map(Number);
 	if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
 	return [parts[0], parts[1], parts[2]];
+}
+
+/** A colour as CSS writes it, `rgb(255 39 24)` or `rgb(255, 39, 24)`. */
+function parseCssRgb(value: string): Rgb | null {
+	const match = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/.exec(value);
+	return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
 function parseNumber(value: string, fallback: number): number {
@@ -54,6 +67,7 @@ export function readWavePalette(read: (name: string) => string): WavePalette {
 		beamAlpha: parseNumber(read("--wave-beam-alpha"), FALLBACK.beamAlpha),
 		glow: parseNumber(read("--wave-glow"), FALLBACK.glow),
 		additive: (read("--wave-blend").trim() || "lighter") === "lighter",
+		lamp: parseCssRgb(read("--lamp")) ?? FALLBACK.lamp,
 	};
 }
 
@@ -164,4 +178,159 @@ export function drawVoiceWave(g: CanvasRenderingContext2D, frame: Frame): void {
 	g.beginPath();
 	for (let i = 0; i < beam.length; i++) g.lineTo(i * 3, beam[i]);
 	g.stroke();
+}
+
+interface Still {
+	width: number;
+	height: number;
+	palette: WavePalette;
+}
+
+/** A straight beam, faded in and out at the ends, at `alpha` of the theme's own. */
+function line(g: CanvasRenderingContext2D, { width, height, palette }: Still, alpha: number) {
+	const color = palette.beam.join();
+	const a = palette.beamAlpha * alpha;
+	const fill = g.createLinearGradient(0, 0, width, 0);
+	fill.addColorStop(0, `rgba(${color},0)`);
+	fill.addColorStop(0.15, `rgba(${color},${a})`);
+	fill.addColorStop(0.85, `rgba(${color},${a})`);
+	fill.addColorStop(1, `rgba(${color},0)`);
+	g.globalCompositeOperation = "source-over";
+	g.globalAlpha = 1;
+	g.strokeStyle = fill;
+	g.lineWidth = palette.additive ? 1.2 : 1;
+	g.beginPath();
+	g.moveTo(0, height / 2);
+	g.lineTo(width, height / 2);
+	g.stroke();
+}
+
+/** The microphone open and nothing heard: a line that does not move. */
+export function drawStillLine(g: CanvasRenderingContext2D, frame: Still): void {
+	g.clearRect(0, 0, frame.width, frame.height);
+	line(g, frame, 0.45);
+}
+
+/**
+ * The icon's lamp lit at `x`: a short bright slit, and where light adds up, the
+ * glow it spills. Printed (Day) it is the slit alone.
+ */
+function lampAt(g: CanvasRenderingContext2D, { width, height, palette }: Still, x: number, strength: number) {
+	const y = height / 2;
+	const rgb = palette.lamp.join();
+	if (palette.additive) {
+		g.globalCompositeOperation = "lighter";
+		for (const [r, opacity] of [
+			[30, 0.05],
+			[20, 0.08],
+			[12, 0.13],
+			[7, 0.22],
+			[4, 0.4],
+		] as const) {
+			const glow = g.createRadialGradient(x, y, 0, x, y, r * 2.4);
+			glow.addColorStop(0, `rgba(${rgb},${opacity * strength})`);
+			glow.addColorStop(1, `rgba(${rgb},0)`);
+			g.fillStyle = glow;
+			g.save();
+			g.translate(x, y);
+			g.scale(1, 1 / 2.4);
+			g.translate(-x, -y);
+			g.beginPath();
+			g.arc(x, y, r * 2.4, 0, 2 * Math.PI);
+			g.fill();
+			g.restore();
+		}
+	}
+	g.globalCompositeOperation = "source-over";
+	const half = Math.max(10, width * 0.07);
+	// Light this bright burns white at its heart; ink on paper stays its colour.
+	const core = palette.additive ? palette.lamp.map((c) => Math.round(c + (255 - c) * 0.85)).join() : rgb;
+	const slit = g.createLinearGradient(x - half, 0, x + half, 0);
+	slit.addColorStop(0, `rgba(${rgb},0)`);
+	slit.addColorStop(0.35, `rgba(${rgb},${0.9 * strength})`);
+	slit.addColorStop(0.5, `rgba(${core},${strength})`);
+	slit.addColorStop(0.65, `rgba(${rgb},${0.9 * strength})`);
+	slit.addColorStop(1, `rgba(${rgb},0)`);
+	g.strokeStyle = slit;
+	g.globalAlpha = 1;
+	g.lineWidth = 2.4;
+	g.beginPath();
+	g.moveTo(x - half, y);
+	g.lineTo(x + half, y);
+	g.stroke();
+}
+
+/** One pass of the scan, 0 to 1 and back, easing at the ends: a period is one way. */
+function ping(time: number, period: number): number {
+	let u = (((time / period) % 2) + 2) % 2;
+	if (u > 1) u = 2 - u;
+	return 0.5 - 0.5 * Math.cos(Math.PI * u);
+}
+
+const SCAN_PERIOD_S = 0.8;
+
+/**
+ * Writing the words down: the lamp sweeps back and forth over the middle of
+ * where the voice was, and never runs towards the send button - nothing has
+ * been decided about sending yet. `time` null draws it standing at the centre.
+ */
+export function drawScan(g: CanvasRenderingContext2D, frame: Still & { time: number | null }): void {
+	const { width, height, time } = frame;
+	g.clearRect(0, 0, width, height);
+	line(g, frame, 0.15);
+	const across = (t: number) => width * 0.3 + ping(t, SCAN_PERIOD_S) * width * 0.4;
+	if (time === null) {
+		lampAt(g, frame, width / 2, 1);
+		return;
+	}
+	for (let k = 5; k >= 0; k--) lampAt(g, frame, across(time - k * 0.05), k ? (0.16 * (6 - k)) / 5 : 1);
+}
+
+/**
+ * The words are in the draft and go out when this runs out: a beam that
+ * shortens towards the send button. `left` is the part still to run, 1 to 0.
+ */
+export function drawCountdown(g: CanvasRenderingContext2D, frame: Still & { left: number }): void {
+	const { width, height, left } = frame;
+	g.clearRect(0, 0, width, height);
+	if (left <= 0) return;
+	const from = width * (1 - Math.min(1, left));
+	const color = frame.palette.beam.join();
+	const a = frame.palette.beamAlpha;
+	const fill = g.createLinearGradient(from, 0, width, 0);
+	fill.addColorStop(0, `rgba(${color},0)`);
+	fill.addColorStop(Math.min(1, 24 / Math.max(1, width - from)), `rgba(${color},${a})`);
+	fill.addColorStop(1, `rgba(${color},${a})`);
+	g.globalCompositeOperation = "source-over";
+	g.globalAlpha = 1;
+	g.strokeStyle = fill;
+	g.lineWidth = frame.palette.additive ? 1.7 : 1.4;
+	g.beginPath();
+	g.moveTo(from, height / 2);
+	g.lineTo(width, height / 2);
+	g.stroke();
+}
+
+/**
+ * Where the button at the end of the composer's bottom row has its centre,
+ * from the row's right edge: a fixed size, so not a share of the width - on a
+ * tablet's wider row a share lands on the microphone instead.
+ */
+export const SENT_LAMP_FROM_RIGHT = 18;
+
+/**
+ * Sent: the lamp runs once from the middle to the send button at the right
+ * end, gathering speed, over what is left of the beam. `done` is 0 to 1; null
+ * draws it standing at the button.
+ */
+export function drawSent(g: CanvasRenderingContext2D, frame: Still & { done: number | null }): void {
+	const { width, height, done } = frame;
+	g.clearRect(0, 0, width, height);
+	const lampEnd = width - SENT_LAMP_FROM_RIGHT;
+	if (done === null) {
+		lampAt(g, frame, lampEnd, 1);
+		return;
+	}
+	line(g, frame, 0.18 * (1 - done));
+	lampAt(g, frame, width * 0.5 + done * done * (lampEnd - width * 0.5), 1 - done * 0.3);
 }

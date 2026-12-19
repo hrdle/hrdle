@@ -221,6 +221,10 @@ export class VoiceInput {
 		const before = this.heard.phase;
 		this.heard = hear(this.heard, level, ms);
 		if (this.continuous) this.followUtterance(before);
+		// Speech again: what was said about the last sound no longer holds.
+		if (before === "waiting" && this.heard.phase !== "waiting" && this.state.notice) {
+			this.set("recording");
+		}
 		if (hasEnded(this.heard, this.silenceMs)) this.utteranceEnded();
 		else if (
 			!this.continuous &&
@@ -239,7 +243,6 @@ export class VoiceInput {
 		} else if (before === "waiting") {
 			if (this.heard.phase === "speaking") this.recorder?.keep(LEAD_MS);
 			this.startLimit();
-			if (this.state.notice) this.set("recording");
 		}
 	}
 
@@ -247,8 +250,11 @@ export class VoiceInput {
 		const recording = this.recorder?.heard();
 		if (!recording || !soundsSpoken(recording.samples, recording.sampleRate)) {
 			if (this.continuous) this.listenAgain("not-voice");
-			// What was recorded stays: it can still be asked to be written down.
-			else this.heard = { ...SPEECH_NOT_STARTED, waitedMs: this.heard.waitedMs };
+			else {
+				// What was recorded stays: it can still be asked to be written down.
+				this.heard = { ...SPEECH_NOT_STARTED, waitedMs: this.heard.waitedMs };
+				this.set("recording", "not-voice");
+			}
 			return;
 		}
 		if (!this.continuous) {

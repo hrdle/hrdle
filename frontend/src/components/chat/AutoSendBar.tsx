@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { AUTO_SEND_GRACE_MS, type AutoSendStatus } from "../../utils/auto-send";
+import { VoiceWave } from "./VoiceWave";
 
 /**
  * The composer's bottom row while a dictated draft is about to go. Touching
@@ -26,17 +27,13 @@ export function AutoSendBar({ status, onStop }: { status: AutoSendStatus; onStop
 					<span className="text-cv-text-secondary text-xs">{t("conversation.autoSendHint")}</span>
 				)}
 			</span>
-			<span
-				className="block h-1 w-full overflow-hidden rounded-full bg-cv-surface-hover"
-				aria-hidden="true"
-			>
-				{!stopped && (
-					<span
-						className="block h-full origin-left rounded-full bg-cv-accent"
-						style={{ animation: `auto-send-grace ${AUTO_SEND_GRACE_MS}ms linear forwards` }}
-					/>
-				)}
-			</span>
+			{/* Shortening towards the send button. Once it has run out, whether the
+			    agent will take a prompt is being asked, and nothing moves. */}
+			{status === "counting" ? (
+				<VoiceWave stage="countdown" durationMs={AUTO_SEND_GRACE_MS} className="flex h-5 w-full" />
+			) : (
+				<span className="block h-5" aria-hidden="true" />
+			)}
 		</button>
 	);
 }
