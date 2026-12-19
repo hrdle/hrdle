@@ -21,7 +21,7 @@ import { visiblePanes } from "../utils/panes";
 import { PaneViewportStore } from "../utils/pane-viewport-store";
 import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
-import { FloatingKeyboard, type FloatingKeyboardRef } from "./FloatingKeyboard";
+import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
 import { FileViewer } from "./files/FileViewer";
 import {
 	type ChatInsert,
@@ -197,7 +197,7 @@ export function DesktopLayout({
 	isMobileRef.current = isMobile;
 	const { t } = useTranslation();
 	const terminalRefs = useRef<Map<string, TerminalRef | null>>(new Map());
-	const floatingKeyboardRef = useRef<FloatingKeyboardRef>(null);
+	const floatingKeyboardRef = useRef<TabletKeyboardRef>(null);
 	const activePaneRef = useRef<string>("");
 	const paneContainerRef = useRef<HTMLDivElement>(null);
 
@@ -352,7 +352,7 @@ export function DesktopLayout({
 	const [keyboardElevated, setKeyboardElevated] = useState(false);
 
 	// Register keyboard control for onboarding. Which keyboard that is depends on
-	// the screen: a tablet's floats over the panes, a phone's is the InputBar
+	// the screen: a tablet's sits under the panes or floats over them, a phone's is the InputBar
 	// inside the one pane it is showing.
 	useEffect(() => {
 		if (!keyboardControlRef) return;
@@ -1558,6 +1558,17 @@ export function DesktopLayout({
 	const fileViewerVisible = activeFileViewerDir
 		? fileViewerOpenDirs.has(activeFileViewerDir)
 		: false;
+	// The pane the tablet's keyboard types into, once the session list has described it.
+	const keyboardBlock = isTablet
+		? activeSession?.blocks?.find((p) => p.blockId === desktopState.activePane)
+		: undefined;
+	const keyboardPane = keyboardBlock
+		? {
+				blockId: keyboardBlock.blockId,
+				agent: keyboardBlock.agent,
+				cwd: keyboardBlock.currentPath ?? activeSession?.currentPath,
+			}
+		: undefined;
 	const chatPaneOnScreen = chatOpenPanes.has(desktopState.activePane)
 		? desktopState.activePane
 		: null;
@@ -1824,6 +1835,35 @@ export function DesktopLayout({
 					/>
 				</MoveStage>
 
+				{/* The tablet's keyboard: under the panes, which shrink to make room
+				    for it, or floating over them. */}
+				{isTablet && (
+					// Hidden rather than closed while a block is dragged over where it
+					// is: closing it would lose what is written in it.
+					<div className={`contents ${moving ? "invisible" : ""}`}>
+						<input
+							type="file"
+							accept="image/png,image/jpeg,image/gif,image/webp"
+							className="hidden"
+							ref={fileInputRef}
+							onChange={handleFileSelect}
+						/>
+						<TabletKeyboard
+							ref={floatingKeyboardRef}
+							// It types into the pane, and the chat has a composer of its own:
+							// with both up, the keyboard on screen is not the one being read.
+							visible={showKeyboard && !chatPaneOnScreen}
+							onClose={() => setShowKeyboard(false)}
+							onSend={handleKeyboardSend}
+							onFilePicker={handleFilePicker}
+							isUploading={isUploading}
+							elevated={keyboardElevated}
+							sessionId={activeSession?.id}
+							peerId={activeSession?.peerId}
+							pane={keyboardPane}
+						/>
+					</div>
+				)}
 			</div>
 
 			{/* Dashboard - a side panel beside the terminal, except on a phone,
@@ -1895,34 +1935,6 @@ export function DesktopLayout({
 						.map((s) => ({ name: sessionTitle(s, t), path: s.currentPath as string }))}
 				/>
 			))}
-
-			{/* Floating Keyboard (tablet only) */}
-			{isTablet && (
-				// Hidden rather than closed while a block is dragged over where it
-				// is: closing it would lose what is written in it.
-				<div className={`contents ${moving ? "invisible" : ""}`}>
-					{/* Hidden file input for image upload */}
-					<input
-						type="file"
-						accept="image/png,image/jpeg,image/gif,image/webp"
-						className="hidden"
-						ref={fileInputRef}
-						onChange={handleFileSelect}
-					/>
-
-					<FloatingKeyboard
-						ref={floatingKeyboardRef}
-						// It types into the pane, and the chat has a composer of its own:
-						// with both up, the keyboard on screen is not the one being read.
-						visible={showKeyboard && !chatPaneOnScreen}
-						onClose={() => setShowKeyboard(false)}
-						onSend={handleKeyboardSend}
-						onFilePicker={handleFilePicker}
-						isUploading={isUploading}
-						elevated={keyboardElevated}
-					/>
-				</div>
-			)}
 
 		</div>
 	);
