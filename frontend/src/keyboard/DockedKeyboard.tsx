@@ -7,6 +7,7 @@ import {
 	type Latch,
 	activeModifiers,
 	afterKey,
+	modifierCancel,
 	modifierDown,
 	modifierUp,
 	noLatches,
@@ -82,16 +83,24 @@ function Key({
 	latch,
 	onPress,
 	onDown,
+	onCancel,
 }: {
 	k: QwertyKey;
 	shift: boolean;
 	latch?: Latch;
 	onPress: () => void;
 	onDown?: () => void;
+	onCancel?: () => void;
 }) {
 	const { t } = useTranslation();
 	// A finger that slides while typing still means the key it went down on.
-	const { down, handlers } = usePressable(() => onPress(), undefined, !!k.repeat, onDown);
+	const { down, handlers } = usePressable(
+		() => onPress(),
+		undefined,
+		!!k.repeat,
+		onDown,
+		onCancel,
+	);
 	const isChar = !!k.char;
 	const label = isChar
 		? shift
@@ -326,6 +335,14 @@ export function DockedKeyboard({
 											? () => {
 													const m = k.modifier;
 													if (m) setLatches((l) => modifierDown(l, m));
+												}
+											: undefined
+									}
+									onCancel={
+										k.modifier
+											? () => {
+													const m = k.modifier;
+													if (m) setLatches((l) => modifierCancel(l, m));
 												}
 											: undefined
 									}

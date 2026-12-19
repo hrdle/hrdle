@@ -43,6 +43,18 @@ export function modifierUp(l: Latches, m: Modifier): Latches {
 	return { ...l, [m]: { latch, held: false, used: false, before: latch } };
 }
 
+/**
+ * The finger was taken off the key by the system (a swipe from the screen's
+ * edge, a palm): no tap was made, so it goes back to what it was, unless a
+ * key was typed through it.
+ */
+export function modifierCancel(l: Latches, m: Modifier): Latches {
+	const s = l[m];
+	if (!s.held) return l;
+	const latch: Latch = s.used ? "off" : s.before;
+	return { ...l, [m]: { latch, held: false, used: false, before: latch } };
+}
+
 /** After a key went out with the modifiers: a held one stays for the chord, a one-key one is spent. */
 export function afterKey(l: Latches): Latches {
 	const step = (s: ModifierState): ModifierState =>

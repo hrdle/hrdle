@@ -38,6 +38,8 @@ export function usePressable(
 	repeat = false,
 	/** Called as the finger goes down, for a key whose effect starts there (a modifier). */
 	onDown?: () => void,
+	/** Called when the system takes the press back, so what `onDown` started can be undone. */
+	onCancel?: () => void,
 ) {
 	const start = useRef<{
 		x: number;
@@ -119,6 +121,7 @@ export function usePressable(
 		pop?.show(null);
 		lastPress = performance.now();
 		if (fire && !repeated.current) onRelease(dir.current);
+		if (!fire) onCancel?.();
 	};
 	return {
 		down,

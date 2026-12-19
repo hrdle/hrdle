@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { activeModifiers, afterKey, modifierDown, modifierUp, noLatches } from "./latches";
+import { activeModifiers, afterKey, modifierCancel, modifierDown, modifierUp, noLatches } from "./latches";
 
 const tap = (l: ReturnType<typeof noLatches>) => modifierUp(modifierDown(l, "ctrl"), "ctrl");
 
@@ -35,6 +35,14 @@ describe("modifier latches", () => {
 		let l = tap(tap(noLatches()));
 		l = afterKey(modifierDown(l, "ctrl"));
 		expect(modifierUp(l, "ctrl").ctrl.latch).toBe("off");
+	});
+
+	test("a press the system takes back leaves it as it was", () => {
+		const cancelled = modifierCancel(modifierDown(noLatches(), "ctrl"), "ctrl");
+		expect(cancelled.ctrl).toEqual(noLatches().ctrl);
+		expect(activeModifiers(afterKey(cancelled)).ctrl).toBe(false);
+		const kept = modifierCancel(modifierDown(tap(tap(noLatches())), "ctrl"), "ctrl");
+		expect(kept.ctrl.latch).toBe("locked");
 	});
 
 	test("a click without a press steps on like a tap", () => {

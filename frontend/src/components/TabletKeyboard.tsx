@@ -91,13 +91,16 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 		// in the way, so they step aside, as the phone's keyboard does. The header's
 		// keyboard button brings them back. Only keys aimed at a terminal count, and
 		// not while the viewport is cut short, which is the system keyboard's doing.
-		const docked = visible && placement === "docked";
+		// The text field is where a hardware keyboard types Japanese: it stays.
+		const docked = visible && placement === "docked" && mode === "keyboard";
 		const closeRef = useRef(onClose);
 		closeRef.current = onClose;
 		useEffect(() => {
 			if (!docked) return;
 			const onKey = (e: KeyboardEvent) => {
 				if (!e.isTrusted || e.isComposing || e.key === "Unidentified") return;
+				// A modifier alone types nothing.
+				if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
 				const el = e.target as Element | null;
 				if (!el?.classList?.contains("xterm-helper-textarea")) return;
 				const vv = window.visualViewport;
