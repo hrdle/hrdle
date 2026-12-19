@@ -73,6 +73,8 @@ interface FileViewerProps {
 	openFile?: { path: string; seq: number };
 	onCopyPrompt?: (text: string) => void;
 	hidden?: boolean;
+	/** Beside the panes, which shrink to make room, rather than over them. */
+	docked?: boolean;
 	onShowSessions?: () => void;
 	// Terminal-style toolbar props
 	sessionName?: string;
@@ -120,6 +122,7 @@ export function FileViewer({
 	openFile,
 	onCopyPrompt,
 	hidden,
+	docked = false,
 	onShowSessions,
 	sessionName,
 	sessionLamp,
@@ -747,13 +750,20 @@ export function FileViewer({
 	if (isWideScreen) {
 		return (
 			<div
-				className={`fixed inset-0 z-50 flex items-center justify-center ${hidden ? "hidden" : ""}`}
+				className={`${
+					docked
+						? "relative flex h-full w-1/2 min-w-[360px] shrink border-l border-th-border"
+						: "fixed inset-0 z-50 flex items-center justify-center"
+				} ${hidden ? "hidden" : ""}`}
+				data-file-viewer={docked ? "docked" : undefined}
 			>
 				<div className="bg-th-bg w-full h-full overflow-hidden flex flex-col">
 					{/* Header - 2 rows: session bar on top, file controls below */}
 					<div className="border-b border-th-tint/[0.06]">
-						{/* Row 1: Session bar (same as terminal toolbar) */}
-						<div className="flex items-center gap-2 px-3 py-1.5">
+						{/* Row 1: Session bar (same as terminal toolbar). Beside the
+						    panes the app's own header is right above, with the same
+						    controls. */}
+						<div className={`flex items-center gap-2 px-3 py-1.5 ${docked ? "hidden" : ""}`}>
 							<button
 								type="button"
 								onClick={onShowSessions}

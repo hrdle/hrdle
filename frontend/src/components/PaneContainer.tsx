@@ -1,20 +1,9 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import {
-	ChevronDown,
-	ExternalLink,
-	GripVertical,
-	Menu,
-	MessageSquare,
-	Terminal as TerminalIcon,
-} from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, Menu } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	actionSurfaceOf,
-	actionTestId,
-	type LayoutVariant,
-} from "../actions/sessionActions";
+import type { LayoutVariant } from "../actions/sessionActions";
 import { storageKey } from "../utils/app-storage";
 import {
 	type AgentProvider,
@@ -35,11 +24,14 @@ import { SpacesMenu } from "./spaces/SpacesOverlay";
 import { useMarkMainChat } from "../utils/main-chat-presence";
 import type { ControlModeConfig } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
-import { soleVisiblePane, visiblePanes } from "../utils/panes";
+import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
+import { PANE_RAIL_PX, PaneRail } from "./pane/PaneRail";
+import { alignToCells, SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
+import { firstLeafId } from "../utils/pane-tree";
 
 /** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
 const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
@@ -140,7 +132,12 @@ export interface ControlModeContext {
 	onGripPress?: (e: React.PointerEvent, blockId: string) => void;
 	/** The same grip tapped, or the phone's menu button. */
 	onBlockMenu?: (blockId: string) => void;
+	/** A pane's size in cells as the server last laid it out. */
+	paneSize?: (blockId: string) => { cols: number; rows: number } | undefined;
 }
+
+/** True inside the two sides of a divider being dragged. */
+const PaneSizingContext = createContext(false);
 
 interface PaneContainerProps {
 	node: PaneNode;
@@ -158,8 +155,6 @@ interface PaneContainerProps {
 	// Fires when a divider drag physically starts (pointer/touch down) and
 	// ends (release). Lets the parent defer server layout application mid-drag.
 	onSplitDragStateChange?: (active: boolean) => void;
-	onClosePane: (blockId: string) => void;
-	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
 	variant?: LayoutVariant;
@@ -178,8 +173,6 @@ export function PaneContainer({
 	onSessionStateChange,
 	onSplitRatioChange,
 	onSplitDragStateChange,
-	onClosePane,
-	onSplit,
 	sessions,
 	terminalRefs,
 	variant = "tablet",
@@ -196,8 +189,6 @@ export function PaneContainer({
 				onFocus={() => onFocusPane(node.id)}
 				onSelectSession={(sessionKey) => onSelectSession(node.id, sessionKey)}
 				onSessionStateChange={onSessionStateChange}
-				onClose={() => onClosePane(node.id)}
-				onSplit={onSplit}
 				sessions={sessions}
 				terminalRefs={terminalRefs}
 				globalReloadKey={globalReloadKey}
@@ -218,8 +209,6 @@ export function PaneContainer({
 				onSessionStateChange={onSessionStateChange}
 				onSplitRatioChange={onSplitRatioChange}
 				onSplitDragStateChange={onSplitDragStateChange}
-				onClosePane={onClosePane}
-				onSplit={onSplit}
 				sessions={sessions}
 				terminalRefs={terminalRefs}
 				variant={variant}
@@ -241,8 +230,6 @@ interface TerminalPaneProps {
 	onFocus: () => void;
 	onSelectSession: (sessionKey?: string) => void;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
-	onClose: () => void;
-	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
 	globalReloadKey?: number;
@@ -258,8 +245,6 @@ function TerminalPane({
 	onFocus,
 	onSelectSession,
 	onSessionStateChange,
-	onClose,
-	onSplit: _onSplit,
 	sessions,
 	terminalRefs,
 	globalReloadKey = 0,
@@ -270,10 +255,6 @@ function TerminalPane({
 	const { t } = useTranslation();
 	const isTablet = variant === "tablet";
 	const isMobile = variant === "mobile";
-	// Which of this pane's controls this layout draws here rather than in the
-	// session bar. The answer is `SESSION_ACTIONS`, not a condition written at
-	// each button - that is what #8 fixed for the bar and this finishes.
-	const onPane = (id: string) => actionSurfaceOf(id, variant) === "pane";
 
 	const terminalRef = useRef<TerminalRef>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -339,10 +320,27 @@ function TerminalPane({
 		[conversationModeKey],
 	);
 	const [reloadKey, setReloadKey] = useState(0);
-	const [confirmClose, setConfirmClose] = useState(false);
-	const confirmCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-		null,
-	);
+	const bodyRef = useRef<HTMLDivElement>(null);
+	const paneSize = controlModeContext.paneSize?.(blockId);
+	// While a divider beside this pane is dragged, the size it will have, in
+	// the cells its terminal would propose for the box it is being given.
+	const sizing = useContext(PaneSizingContext);
+	const [sizingChip, setSizingChip] = useState<{ cols: number; rows: number } | null>(null);
+	useEffect(() => {
+		const body = bodyRef.current;
+		if (!sizing || showConversation || !body) {
+			setSizingChip(null);
+			return;
+		}
+		const measure = () => setSizingChip(terminalRef.current?.getProposedSize() ?? null);
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(body);
+		return () => {
+			observer.disconnect();
+			setSizingChip(null);
+		};
+	}, [sizing, showConversation]);
 
 	// Refresh terminal display (force a viewport refresh without remounting)
 	const reloadTerminal = useCallback(() => {
@@ -353,35 +351,12 @@ function TerminalPane({
 			setReloadKey((prev) => prev + 1);
 		}
 	}, []);
-	const handleReload = useCallback(
-		(e: React.MouseEvent) => {
-			e.stopPropagation();
-			reloadTerminal();
-		},
-		[reloadTerminal],
-	);
 
 	// Open file viewer (hide keyboard while open)
 	const openFileViewer = useCallback(() => {
 		controlModeContext.onOpenFileViewer?.(session);
 		controlModeContext.setKeyboardVisible?.(false);
 	}, [controlModeContext, session]);
-	const handleOpenFileViewer = useCallback(
-		(e: React.MouseEvent) => {
-			e.stopPropagation();
-			openFileViewer();
-		},
-		[openFileViewer],
-	);
-
-	// Cleanup confirm close timer on unmount
-	useEffect(() => {
-		return () => {
-			if (confirmCloseTimerRef.current) {
-				clearTimeout(confirmCloseTimerRef.current);
-			}
-		};
-	}, []);
 
 	// Register terminal ref
 	useEffect(() => {
@@ -436,9 +411,6 @@ function TerminalPane({
 	const handleToggleConversation = useCallback(() => {
 		setShowConversation((prev) => !prev);
 	}, [setShowConversation]);
-
-	// Nothing to switch to: no agent has been running in this pane.
-	const chatDisabled = !showConversation && !conversationAvailable;
 
 	const { chatRequest, onChatOpenChange } = controlModeContext;
 	// A request is for the pane on screen when it was made. Pane ids repeat
@@ -611,208 +583,41 @@ function TerminalPane({
 		<div
 			ref={containerRef}
 			data-block-id={blockId}
-			className={`h-full flex flex-col bg-th-bg relative select-none ${isActive && !isMobile ? "ring-2 ring-blue-500" : ""}`}
+			className="h-full flex flex-col bg-th-bg relative select-none"
 			onMouseDown={onFocus}
 		>
-			{/* Pane header: an overlay in the corner. A phone has none - its
-			    controls are in the bottom bar. */}
+			{/* The pane's header: one 18px strip. A phone has none - its
+			    controls are in the bottom bar, and the selected pane's controls
+			    on a tablet are the app header's. */}
 			{!isMobile && (
-			<div
-				className="flex items-center px-2 py-1 text-base select-none absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
-			>
-				<div className={`flex items-center gap-0`}>
-					{onPane("move") && session && !isMain && activeTmuxPane && controlModeContext.onGripPress && (
-						<button
-							type="button"
-							data-testid={actionTestId("move")}
-							data-onboarding="move-block"
-							onPointerDown={(e) => controlModeContext.onGripPress?.(e, activeTmuxPane.blockId)}
-							// The pane takes the focus on a mouse press, which a drag is not.
-							onMouseDown={(e) => e.stopPropagation()}
-							onClick={(e) => {
-								e.stopPropagation();
-								controlModeContext.onBlockMenu?.(activeTmuxPane.blockId);
-							}}
-							style={{ touchAction: "none", WebkitTouchCallout: "none" }}
-							className={`${TABLET_TAP_TARGET} cursor-grab rounded text-th-text/60 transition-colors hover:bg-th-tint/[0.06] hover:text-th-text`}
-							title={t("action.move")}
-							aria-label={t("action.move")}
-						>
-							<GripVertical className="h-4 w-4" />
-						</button>
-					)}
-					{/* Terminal / Chat single-icon toggle — shows the destination mode */}
-					{onPane("chat") && (
-							<button
-								type="button"
-								data-testid={actionTestId("chat")}
-								onClick={(e) => {
-									e.stopPropagation();
-									if (!chatDisabled) handleToggleConversation();
-								}}
-								disabled={chatDisabled}
-								className={`${TABLET_TAP_TARGET} rounded transition-colors ${
-									chatDisabled
-										? "text-th-text/20 cursor-not-allowed"
-										: "text-th-text/60 hover:text-th-text hover:bg-th-tint/[0.06]"
-								}`}
-								title={
-									showConversation
-										? "Switch to terminal"
-										: conversationAvailable
-											? "Switch to conversation history"
-											: "No agent is running"
-								}
-								aria-label={
-									showConversation ? "Switch to Terminal" : "Switch to Chat"
-								}
-							>
-								{showConversation ? (
-									<TerminalIcon
-										className="w-4 h-4"
-									/>
-								) : (
-									<MessageSquare
-										className="w-4 h-4"
-									/>
-								)}
-							</button>
-					)}
-					{/* Open the matching Remote Control session in the Claude app */}
-					{onPane("claude-app") && activeTmuxPane?.bridgeSessionId && (
-						<button
-							type="button"
-							data-testid={actionTestId("claude-app")}
-							onClick={(e) => {
-								e.stopPropagation();
-								const bridgeId = activeTmuxPane.bridgeSessionId;
-								if (!bridgeId) return;
-								openClaudeAppSession(bridgeId);
-							}}
-							className={`${TABLET_TAP_TARGET} rounded transition-colors text-violet-300/80 light:text-violet-700 hover:text-violet-200 light:hover:text-violet-800 hover:bg-violet-500/10`}
-							title={t("session.openInClaudeApp")}
-							aria-label={t("session.openInClaudeApp")}
-						>
-							<ExternalLink
-								className="w-4 h-4"
-							/>
-						</button>
-					)}
-
-					{onPane("zoom") &&
-						sessionKey &&
-						!showConversation &&
-						controlModeContext.zoomPane &&
-						visiblePanes(session).length > 1 && (
-							<button
-								type="button"
-								data-testid={actionTestId("zoom")}
-								onClick={(e) => {
-									e.stopPropagation();
-									controlModeContext.zoomPane?.(blockId);
-								}}
-								className={`p-2.5 transition-colors ${
-									controlModeContext.isZoomed
-										? "text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700"
-										: "text-th-text/50 hover:text-th-text"
-								}`}
-								title={controlModeContext.isZoomed ? "Unzoom" : "Zoom"}
-							>
-								{controlModeContext.isZoomed ? (
-									<svg
-										aria-hidden="true"
-										className="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											strokeLinecap="round"
-											strokeLinejoin="round"
-											strokeWidth={2}
-											d="M9 4H4m0 0v5m0-5l5 5m6-5h5m0 0v5m0-5l-5 5M9 20H4m0 0v-5m0 5l5-5m6 5h5m0 0v-5m0 5l-5-5"
-										/>
-									</svg>
-								) : (
-									<svg
-										aria-hidden="true"
-										className="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											strokeLinecap="round"
-											strokeLinejoin="round"
-											strokeWidth={2}
-											d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
-										/>
-									</svg>
-								)}
-							</button>
-						)}
-					{/* Close button with confirmation — only shown when there are
-              multiple panes on screen (the backend rejects closing the last
-              one). Counting every tab's panes would offer to close the only
-              pane the reader can see. */}
-					{onPane("close-block") && visiblePanes(session).length > 1 && (
-						<button
-							type="button"
-							data-testid={actionTestId("close-block")}
-							onClick={(e) => {
-								e.stopPropagation();
-								if (confirmClose) {
-									if (confirmCloseTimerRef.current) {
-										clearTimeout(confirmCloseTimerRef.current);
-										confirmCloseTimerRef.current = null;
-									}
-									setConfirmClose(false);
-									onClose();
-								} else {
-									setConfirmClose(true);
-									confirmCloseTimerRef.current = setTimeout(() => {
-										setConfirmClose(false);
-										confirmCloseTimerRef.current = null;
-									}, 3000);
-								}
-							}}
-							className={`p-2.5 transition-colors ${
-								confirmClose
-									? "text-red-400 light:text-red-700 bg-red-900/50 light:bg-red-500/10 rounded"
-									: "text-th-text/50 hover:text-red-400 light:hover:text-red-700"
-							}`}
-							title={confirmClose ? t("pane.confirmClose") : t("common.close")}
-						>
-							{confirmClose ? (
-								<span
-									className={`text-xs font-bold whitespace-nowrap`}
-								>
-									{t("pane.confirmClose")}
-								</span>
-							) : (
-								<svg
-									aria-hidden="true"
-									className="w-5 h-5"
-									fill="none"
-									stroke="currentColor"
-									viewBox="0 0 24 24"
-								>
-									<path
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										strokeWidth={2}
-										d="M6 18L18 6M6 6l12 12"
-									/>
-								</svg>
-							)}
-						</button>
-					)}
-				</div>
-			</div>
+				<PaneRail
+					blocks={session?.blocks}
+					block={activeTmuxPane}
+					active={isActive}
+					right={
+						showConversation
+							? t("pane.chat")
+							: paneSize
+								? `${paneSize.cols}×${paneSize.rows}`
+								: undefined
+					}
+					onGripPress={
+						session && !isMain && activeTmuxPane && controlModeContext.onGripPress
+							? (e) => controlModeContext.onGripPress?.(e, activeTmuxPane.blockId)
+							: undefined
+					}
+				/>
 			)}
 
 			{/* Terminal, conversation, or session selector */}
-			<div className="flex-1 min-h-0">
+			<div className="relative flex-1 min-h-0" ref={bodyRef}>
+				{sizingChip && (
+					<div className="pointer-events-none absolute inset-0 z-30 grid place-items-center">
+						<span className="instrument rounded-control border border-th-border bg-th-bg/85 px-3.5 py-2 font-mono text-heading font-medium text-th-text">
+							{sizingChip.cols} × {sizingChip.rows}
+						</span>
+					</div>
+				)}
 				{showConversation && !isMobile && sessionTarget && (
 					<div className="h-full flex" style={chatTint}>
 					{spacesPanel && (
@@ -954,8 +759,6 @@ interface SplitContainerProps {
 		dividerIndex: number,
 	) => void;
 	onSplitDragStateChange?: (active: boolean) => void;
-	onClosePane: (blockId: string) => void;
-	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
 	variant?: LayoutVariant;
@@ -972,8 +775,6 @@ function SplitContainer({
 	onSessionStateChange,
 	onSplitRatioChange,
 	onSplitDragStateChange,
-	onClosePane,
-	onSplit,
 	sessions,
 	terminalRefs,
 	variant = "tablet",
@@ -982,8 +783,12 @@ function SplitContainer({
 	controlModeContext,
 }: SplitContainerProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
+	// A divider further out being dragged resizes everything in here too.
+	const outerSizing = useContext(PaneSizingContext);
 	const [isDragging, setIsDragging] = useState<number | null>(null);
 	const draggingRef = useRef<number | null>(null);
+	// Where the finger last put the divider, in px from the split's start.
+	const lastPosRef = useRef<number | null>(null);
 
 	// Always-current node so the drag handlers read the latest ratios without
 	// re-subscribing document listeners on every move.
@@ -1018,28 +823,18 @@ function SplitContainer({
 	const dragStateChangeRef = useRef(onSplitDragStateChange);
 	dragStateChangeRef.current = onSplitDragStateChange;
 
-	const endDrag = useCallback(() => {
-		if (rafRef.current !== null) {
-			cancelAnimationFrame(rafRef.current);
-			rafRef.current = null;
-		}
-		flushRatio(); // land exactly under the finger, not on the last frame
-		setIsDragging(null);
-		draggingRef.current = null;
-		dragStateChangeRef.current?.(false);
-	}, [flushRatio]);
+	const splitLength = useCallback((): number => {
+		const rect = containerRef.current?.getBoundingClientRect();
+		if (!rect) return 0;
+		return nodeRef.current.direction === "horizontal" ? rect.width : rect.height;
+	}, []);
 
-	// Shared ratio math for both the pointer and touch drag paths.
-	const computeNewRatio = useCallback((clientPos: number): number[] | null => {
+	// The ratios that put divider `dragIndex` at `pos` px from the split's start.
+	const ratioAt = useCallback((pos: number): number[] | null => {
 		const dragIndex = draggingRef.current;
-		if (dragIndex === null || !containerRef.current) return null;
+		const length = splitLength();
+		if (dragIndex === null || length <= 0) return null;
 		const currentNode = nodeRef.current;
-		const rect = containerRef.current.getBoundingClientRect();
-		const containerSize =
-			currentNode.direction === "horizontal" ? rect.width : rect.height;
-		const offset =
-			currentNode.direction === "horizontal" ? rect.left : rect.top;
-
 		const newRatio = [...currentNode.ratio];
 		const beforeSum = currentNode.ratio
 			.slice(0, dragIndex + 1)
@@ -1047,7 +842,7 @@ function SplitContainer({
 		const afterSum = currentNode.ratio
 			.slice(dragIndex + 1)
 			.reduce((a, b) => a + b, 0);
-		const position = ((clientPos - offset) / containerSize) * 100;
+		const position = (pos / length) * 100;
 		const minRatio = 10;
 		const newBefore = Math.max(
 			minRatio,
@@ -1065,32 +860,98 @@ function SplitContainer({
 		if (newRatio[dragIndex] < minRatio || newRatio[dragIndex + 1] < minRatio)
 			return null;
 		return newRatio;
+	}, [splitLength]);
+
+	// The divider follows the finger, pulled onto a third, a half or two thirds
+	// when it comes close.
+	const moveTo = useCallback(
+		(clientPos: number) => {
+			const dragIndex = draggingRef.current;
+			const rect = containerRef.current?.getBoundingClientRect();
+			if (dragIndex === null || !rect) return;
+			const horizontal = nodeRef.current.direction === "horizontal";
+			const pos = snapToFractions(
+				clientPos - (horizontal ? rect.left : rect.top),
+				horizontal ? rect.width : rect.height,
+			);
+			lastPosRef.current = pos;
+			const ratio = ratioAt(pos);
+			if (ratio) scheduleRatioChange(ratio, dragIndex);
+		},
+		[ratioAt, scheduleRatioChange],
+	);
+
+	// On release the pane before the divider is made to end on a whole cell:
+	// the size its terminal is given is a whole number of cells anyway, and
+	// the part of a cell left over showed as a strip of nothing.
+	const alignedPos = useCallback(
+		(pos: number, dragIndex: number): number => {
+			const child = nodeRef.current.children[dragIndex];
+			const leaf = child ? firstLeafId(child) : null;
+			const cell = leaf ? terminalRefs.current.get(leaf)?.getCellDimensions() : null;
+			const container = containerRef.current;
+			if (!leaf || !cell || !container) return pos;
+			const leafEl = container.querySelector<HTMLElement>(
+				`[data-block-id="${CSS.escape(leaf)}"]`,
+			);
+			const termBox = leafEl?.querySelector<HTMLElement>(".xterm")?.parentElement;
+			const horizontal = nodeRef.current.direction === "horizontal";
+			let inset = horizontal ? 0 : PANE_RAIL_PX;
+			if (termBox) {
+				const style = window.getComputedStyle(termBox);
+				const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+				inset += horizontal
+					? px("padding-left") + px("padding-right")
+					: px("padding-top") + px("padding-bottom");
+			}
+			return alignToCells(pos, horizontal ? cell.width : cell.height, inset);
+		},
+		[terminalRefs],
+	);
+
+	const endDrag = useCallback(() => {
+		if (rafRef.current !== null) {
+			cancelAnimationFrame(rafRef.current);
+			rafRef.current = null;
+		}
+		const dragIndex = draggingRef.current;
+		const pos = lastPosRef.current;
+		if (dragIndex !== null && pos !== null) {
+			const ratio = ratioAt(alignedPos(pos, dragIndex));
+			if (ratio) pendingRatioRef.current = { ratio, index: dragIndex };
+		}
+		flushRatio(); // land exactly under the finger, not on the last frame
+		lastPosRef.current = null;
+		setIsDragging(null);
+		draggingRef.current = null;
+		dragStateChangeRef.current?.(false);
+	}, [flushRatio, ratioAt, alignedPos]);
+
+	const beginDrag = useCallback((index: number) => {
+		setIsDragging(index);
+		draggingRef.current = index;
+		lastPosRef.current = null;
+		dragStateChangeRef.current?.(true);
 	}, []);
 
 	// Pointer-capture based drag: all pointer events go to the captured element
 	const handlePointerDown = useCallback(
 		(index: number) => (e: React.PointerEvent) => {
 			e.preventDefault();
+			e.stopPropagation();
 			e.currentTarget.setPointerCapture(e.pointerId);
-			setIsDragging(index);
-			draggingRef.current = index;
-			dragStateChangeRef.current?.(true);
+			beginDrag(index);
 		},
-		[],
+		[beginDrag],
 	);
 
 	const handlePointerMove = useCallback(
 		(e: React.PointerEvent) => {
-			const dragIndex = draggingRef.current;
-			if (dragIndex === null) return;
+			if (draggingRef.current === null) return;
 			e.preventDefault();
-			const currentNode = nodeRef.current;
-			const clientPos =
-				currentNode.direction === "horizontal" ? e.clientX : e.clientY;
-			const ratio = computeNewRatio(clientPos);
-			if (ratio) scheduleRatioChange(ratio, dragIndex);
+			moveTo(nodeRef.current.direction === "horizontal" ? e.clientX : e.clientY);
 		},
-		[computeNewRatio, scheduleRatioChange],
+		[moveTo],
 	);
 
 	const handlePointerUp = useCallback(
@@ -1108,11 +969,10 @@ function SplitContainer({
 			// No preventDefault: React registers `touchstart` passively, so it is
 			// ignored and only produces a console violation. The `touchAction:
 			// "none"` on this element is what keeps the drag from scrolling.
-			setIsDragging(index);
-			draggingRef.current = index;
-			dragStateChangeRef.current?.(true);
+			if (draggingRef.current === index) return;
+			beginDrag(index);
 		},
-		[],
+		[beginDrag],
 	);
 
 	useEffect(() => {
@@ -1120,25 +980,22 @@ function SplitContainer({
 
 		const handleTouchMove = (e: TouchEvent) => {
 			e.preventDefault();
-			const dragIndex = draggingRef.current;
-			if (dragIndex === null) return;
 			const touch = e.touches[0];
-			if (!touch) return;
-			const currentNode = nodeRef.current;
-			const clientPos =
-				currentNode.direction === "horizontal" ? touch.clientX : touch.clientY;
-			const ratio = computeNewRatio(clientPos);
-			if (ratio) scheduleRatioChange(ratio, dragIndex);
+			if (!touch || draggingRef.current === null) return;
+			moveTo(nodeRef.current.direction === "horizontal" ? touch.clientX : touch.clientY);
+		};
+		const handleTouchEnd = () => {
+			if (draggingRef.current !== null) endDrag();
 		};
 
 		document.addEventListener("touchmove", handleTouchMove, { passive: false });
-		document.addEventListener("touchend", endDrag);
+		document.addEventListener("touchend", handleTouchEnd);
 
 		return () => {
 			document.removeEventListener("touchmove", handleTouchMove);
-			document.removeEventListener("touchend", endDrag);
+			document.removeEventListener("touchend", handleTouchEnd);
 		};
-	}, [isDragging, computeNewRatio, scheduleRatioChange, endDrag]);
+	}, [isDragging, moveTo, endDrag]);
 
 	// Cancel any pending frame if the divider unmounts mid-drag.
 	useEffect(
@@ -1149,82 +1006,82 @@ function SplitContainer({
 	);
 
 	const isHorizontal = node.direction === "horizontal";
-
-	// Sized for a finger.
-	const dividerSize = 8;
+	const count = node.children.length;
+	// The seam is a hairline; what a finger finds is the band around it.
+	const SEAM_PX = 1;
+	const HIT_PX = 24;
 
 	// Build elements array with panes and dividers interleaved
 	const elements: React.ReactNode[] = [];
 	node.children.forEach((child, index) => {
-		// Child pane
+		const beside =
+			outerSizing ||
+			(isDragging !== null && (index === isDragging || index === isDragging + 1));
 		elements.push(
 			<div
 				key={child.id}
 				style={{
 					[isHorizontal ? "width" : "height"]:
-						`calc(${node.ratio[index]}% - ${index < node.children.length - 1 ? dividerSize / 2 : 0}px)`,
+						`calc(${node.ratio[index]}% - ${((count - 1) * SEAM_PX) / count}px)`,
 					[isHorizontal ? "height" : "width"]: "100%",
 				}}
 				className="flex-shrink-0 overflow-hidden"
 			>
-				<PaneContainer
-					node={child}
-					activePane={activePane}
-					onFocusPane={onFocusPane}
-					onSelectSession={onSelectSession}
-					onSessionStateChange={onSessionStateChange}
-					onSplitRatioChange={onSplitRatioChange}
-					onSplitDragStateChange={onSplitDragStateChange}
-					onClosePane={onClosePane}
-					onSplit={onSplit}
-					sessions={sessions}
-					terminalRefs={terminalRefs}
-					variant={variant}
-					paneTabs={paneTabs}
-					globalReloadKey={globalReloadKey}
-					controlModeContext={controlModeContext}
-				/>
+				<PaneSizingContext.Provider value={beside}>
+					<PaneContainer
+						node={child}
+						activePane={activePane}
+						onFocusPane={onFocusPane}
+						onSelectSession={onSelectSession}
+						onSessionStateChange={onSessionStateChange}
+						onSplitRatioChange={onSplitRatioChange}
+						onSplitDragStateChange={onSplitDragStateChange}
+						sessions={sessions}
+						terminalRefs={terminalRefs}
+						variant={variant}
+						paneTabs={paneTabs}
+						globalReloadKey={globalReloadKey}
+						controlModeContext={controlModeContext}
+					/>
+				</PaneSizingContext.Provider>
 			</div>,
 		);
 
-		// Divider (not after last child)
-		if (index < node.children.length - 1) {
+		if (index < count - 1) {
+			const dragging = isDragging === index;
 			elements.push(
 				<div
 					key={`divider-${child.id}`}
-					style={{
-						[isHorizontal ? "width" : "height"]: `${dividerSize}px`,
-						position: "relative",
-					}}
-					className={`
-            ${isHorizontal ? "h-full cursor-col-resize" : "w-full cursor-row-resize"}
-            flex items-center justify-center bg-th-surface-hover hover:bg-blue-500/50 transition-colors flex-shrink-0 z-10
-            ${isDragging === index ? "bg-blue-500/70" : ""}
-          `}
+					data-divider
+					style={{ [isHorizontal ? "width" : "height"]: `${SEAM_PX}px` }}
+					className={`relative z-10 flex-shrink-0 ${isHorizontal ? "h-full" : "w-full"} ${
+						dragging ? "bg-th-text" : "bg-th-border"
+					}`}
 				>
-					{/* Expanded touch/click target for easier dragging */}
 					<div
 						onPointerDown={handlePointerDown(index)}
 						onPointerMove={handlePointerMove}
 						onPointerUp={handlePointerUp}
+						onPointerCancel={handlePointerUp}
 						onTouchStart={handleTouchStart(index)}
 						style={{
 							position: "absolute",
-							[isHorizontal ? "left" : "top"]: "-16px",
-							[isHorizontal ? "right" : "bottom"]: "-16px",
-							[isHorizontal ? "top" : "left"]: "0",
-							[isHorizontal ? "bottom" : "right"]: "0",
+							[isHorizontal ? "left" : "top"]: `${(SEAM_PX - HIT_PX) / 2}px`,
+							[isHorizontal ? "width" : "height"]: `${HIT_PX}px`,
+							[isHorizontal ? "top" : "left"]: 0,
+							[isHorizontal ? "bottom" : "right"]: 0,
 							touchAction: "none",
 							zIndex: 20,
 						}}
-						className={isHorizontal ? "cursor-col-resize" : "cursor-row-resize"}
-					/>
-					<div
-						className={`
-            ${isHorizontal ? "w-0.5 h-8" : "h-0.5 w-8"}
-            bg-th-text-muted rounded-full pointer-events-none
-          `}
-					/>
+						className={`grid place-items-center ${isHorizontal ? "cursor-col-resize" : "cursor-row-resize"}`}
+					>
+						<span
+							aria-hidden="true"
+							className={`rounded-full ${isHorizontal ? "h-[30px] w-[3px]" : "h-[3px] w-[30px]"} ${
+								dragging ? "bg-th-text" : "bg-th-text-faint opacity-70"
+							}`}
+						/>
+					</div>
 				</div>,
 			);
 		}
@@ -1233,9 +1090,23 @@ function SplitContainer({
 	return (
 		<div
 			ref={containerRef}
-			className={`h-full w-full flex select-none ${isHorizontal ? "flex-row" : "flex-col"}`}
+			className={`relative h-full w-full flex select-none ${isHorizontal ? "flex-row" : "flex-col"}`}
 		>
 			{elements}
+			{/* Where the divider snaps to, shown while one is held. */}
+			{isDragging !== null &&
+				SNAP_FRACTIONS.map((f) => (
+					<span
+						key={f}
+						aria-hidden="true"
+						className="pointer-events-none absolute z-30 bg-th-text-muted"
+						style={
+							isHorizontal
+								? { left: `${f * 100}%`, top: 0, width: 1, height: 6 }
+								: { top: `${f * 100}%`, left: 0, height: 1, width: 6 }
+						}
+					/>
+				))}
 		</div>
 	);
 }

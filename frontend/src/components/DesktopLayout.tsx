@@ -44,7 +44,7 @@ import {
 } from "../services/block-moves";
 import { type DragEnv, MoveDrag, paneRects } from "../services/move-drag";
 import { sessionFetch } from "../services/peer-fetch";
-import { areasOf, judge, type MoveGoal, neighbour, type Side } from "../utils/block-move";
+import { areasOf, blockNameIn, judge, type MoveGoal, type MoveSession, neighbour, type Side } from "../utils/block-move";
 import { LONG_PRESS_STYLE, useLongPress } from "../hooks/useLongPress";
 import { OPEN_WORKSPACE_EVENT, requestOpenWorkspace } from "../utils/workspace-link";
 import { storageKey } from "../utils/app-storage";
@@ -60,6 +60,8 @@ import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 import { boardGroupOf } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
+import { PaneControls, type PaneControlsProps } from "./pane/PaneControls";
+import { openClaudeAppSession } from "../utils/claude-app";
 
 const DESKTOP_STATE_KEY = storageKey("desktop-state");
 interface DesktopState {
@@ -873,7 +875,12 @@ export function DesktopLayout({
 
 	// Build control mode context for PaneContainer.
 	// Always defined - Terminal components always use control mode.
+	const paneSizes = useMemo(
+		() => (controlLayout ? extractPaneSizes(controlLayout) : new Map<string, { cols: number; rows: number }>()),
+		[controlLayout],
+	);
 	const controlModeContext: ControlModeContext = {
+		paneSize: (blockId: string) => paneSizes.get(blockId),
 		getControlConfig: (blockId: string): ControlModeConfig | undefined => {
 			return {
 				blockId,
@@ -1565,9 +1572,10 @@ export function DesktopLayout({
 		: null;
 
 	// The tree keeps the last session's panes until this one's layout arrives,
-	// so only what the layout names is on screen.
+	// so only what the layout names is on screen. A tablet's files sit beside
+	// the panes rather than over them.
 	const panesCovered =
-		fileViewerVisible ||
+		(isMobile && fileViewerVisible) ||
 		(isMobile ? sessionListOpen || showDashboard : showSessionModal);
 	const panesOnScreen =
 		layoutPanes?.sessionKey === controlSessionKey &&
@@ -1726,72 +1734,126 @@ export function DesktopLayout({
 			</div>
 		) : null;
 
+	// The selected pane's controls, once in the tablet's header rather than over
+	// every pane's corner.
+	const selectedBlockId = desktopState.activePane;
+	const selectedBlock = isTablet
+		? activeSession?.blocks?.find((b) => b.blockId === selectedBlockId)
+		: undefined;
+	const selectedSize = paneSizes.get(selectedBlockId);
+	const selectedChat = chatOpenPanes.has(selectedBlockId);
+	const visibleCount = visiblePanes(activeSession).length;
+	const paneControls: PaneControlsProps | null =
+		activeSession && selectedBlock
+			? {
+					name: blockNameIn({ blocks: activeSession.blocks } as MoveSession, selectedBlockId, t),
+					view:
+						selectedBlock.agent || selectedChat
+							? { chat: selectedChat, onChange: (chat) => requestPaneChat(selectedBlockId, chat) }
+							: undefined,
+					split: activeSession.main
+						? undefined
+						: {
+								// Along the longer side; a cell is about twice as tall as wide.
+								direction:
+									!selectedSize || selectedSize.cols >= selectedSize.rows * 2
+										? "horizontal"
+										: "vertical",
+								onSplit: handleSplit,
+							},
+					zoom:
+						visibleCount > 1 && !selectedChat
+							? {
+									zoomed: zoomedPaneId !== null,
+									onToggle: () => controlModeContext.zoomPane?.(selectedBlockId),
+								}
+							: undefined,
+					onMove: activeSession.main ? undefined : () => openMenuFor(selectedBlockId),
+					onOpenClaudeApp: selectedBlock.bridgeSessionId
+						? () => openClaudeAppSession(selectedBlock.bridgeSessionId as string)
+						: undefined,
+					onReload: () => terminalRefs.current.get(selectedBlockId)?.refreshTerminal(),
+					onClose: visibleCount > 1 ? () => handleClosePane(selectedBlockId) : undefined,
+				}
+			: null;
+
 	// data-layout pins which of the three layout trees rendered; the responsive
 	// e2e matrix asserts on it so a viewport can't silently fall through to the
 	// wrong one.
 	return (
-		<div ref={rootRef} className="h-full flex bg-th-bg" data-layout={variant}>
-			{/* Main content */}
-			<div className="flex-1 flex flex-col min-w-0">
-				{/* Header on a tablet. The phone has none: its bar is at the bottom,
-				    under the thumb, and a strip here would cost rows on the smallest
-				    screen there is. */}
-				{isTablet && (
-					<div className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
-						{/* Top bar: session selector + core actions */}
-						<div className="flex items-center gap-2 px-3 py-1.5">
-							{/* Left: Session selector */}
-							<button
-								type="button"
-								onClick={() => setShowSessionModal((prev) => !prev)}
-								className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
-								data-onboarding="session-list"
-							>
-								<Lamp
-									state={activeSession ? boardGroupOf(activeSession) : "idle"}
-									label={t(`board.${activeSession ? boardGroupOf(activeSession) : "idle"}`)}
-								/>
-								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
-									{activeSession ? sessionTitle(activeSession, t) : "Hrdle"}
-								</span>
-								<ChevronDown className="w-3 h-3 text-th-text-muted" />
-							</button>
-
-							{controlApiSession ? (
-								<WindowTabs
-									session={controlApiSession}
-									sessions={apiSessions}
-									drag={moveDrag}
-									onSelect={windowRequest}
-									onCreate={() => windowRequest(null)}
-								/>
-							) : (
-								<div className="flex-1" />
-							)}
-
-							{/* Right: Action icons, from the shared definition */}
-							<SessionActionBar
-								variant="tablet"
-								className="flex items-center gap-0.5"
-								handlers={{
-									files: {
-										onSelect: () => void openSessionFiles(activeSession),
-									},
-									dashboard: {
-										active: showDashboard,
-										onSelect: () => setShowDashboard((prev) => !prev),
-									},
-									reload: { onSelect: handleGlobalReload },
-									keyboard: {
-										active: showKeyboard,
-										onSelect: () => setShowKeyboard((prev) => !prev),
-									},
-								}}
+		<div ref={rootRef} className="h-full flex flex-col bg-th-bg" data-layout={variant}>
+			{/* Header on a tablet. The phone has none: its bar is at the bottom,
+			    under the thumb, and a strip here would cost rows on the smallest
+			    screen there is. */}
+			{isTablet && (
+				<div className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
+					{/* Top bar: session selector + core actions */}
+					<div className="flex items-center gap-2 px-3 py-1.5">
+						{/* Left: Session selector */}
+						<button
+							type="button"
+							onClick={() => setShowSessionModal((prev) => !prev)}
+							className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
+							data-onboarding="session-list"
+						>
+							<Lamp
+								state={activeSession ? boardGroupOf(activeSession) : "idle"}
+								label={t(`board.${activeSession ? boardGroupOf(activeSession) : "idle"}`)}
 							/>
-						</div>
-					</div>
-				)}
+							<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
+								{activeSession ? sessionTitle(activeSession, t) : "Hrdle"}
+							</span>
+							<ChevronDown className="w-3 h-3 text-th-text-muted" />
+						</button>
 
+						{controlApiSession ? (
+							<WindowTabs
+								session={controlApiSession}
+								sessions={apiSessions}
+								drag={moveDrag}
+								onSelect={windowRequest}
+								onCreate={() => windowRequest(null)}
+							/>
+						) : (
+							<div className="flex-1" />
+						)}
+
+						{paneControls && <PaneControls {...paneControls} />}
+						<div aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-th-border" />
+
+						{/* Right: Action icons, from the shared definition */}
+						<SessionActionBar
+							variant="tablet"
+							className="flex items-center gap-0.5"
+							handlers={{
+								files: {
+									active: fileViewerVisible,
+									onSelect: () =>
+										fileViewerVisible && activeFileViewerDir
+											? closeFileViewer(activeFileViewerDir)
+											: void openSessionFiles(activeSession),
+								},
+								dashboard: {
+									active: showDashboard,
+									onSelect: () => setShowDashboard((prev) => !prev),
+								},
+								reload: { onSelect: handleGlobalReload },
+								keyboard: {
+									active: showKeyboard,
+									onSelect: () => setShowKeyboard((prev) => !prev),
+								},
+							}}
+						/>
+					</div>
+				</div>
+			)}
+
+			{/* Under the header: the panes, then what opens beside them (files,
+			    the dashboard), which take their room from the panes rather than
+			    covering them. */}
+			<div className="flex min-h-0 flex-1">
+			{/* Main content. Keeps room for a terminal however much opens beside it. */}
+			<div className="flex-1 flex flex-col min-w-[min(320px,100%)]">
 				{/* Pane container */}
 				<MoveStage
 					drag={moveDrag}
@@ -1807,8 +1869,6 @@ export function DesktopLayout({
 						onSessionStateChange={onSessionStateChange}
 						onSplitRatioChange={handleSplitRatioChange}
 						onSplitDragStateChange={handleSplitDragStateChange}
-						onClosePane={handleClosePane}
-						onSplit={handleSplit}
 						sessions={sessions}
 						terminalRefs={terminalRefs}
 						globalReloadKey={terminalGeneration}
@@ -1819,6 +1879,51 @@ export function DesktopLayout({
 				</MoveStage>
 
 			</div>
+
+			{/* Files, one instance per session's directory kept mounted. A tablet's
+			    sit beside the panes, which shrink for them, so nothing is hidden;
+			    a phone's take the screen. */}
+			{fileViewerDirs.map(({ dir, peerId }) => (
+				<FileViewer
+					key={dir}
+					sessionWorkingDir={dir}
+					peerId={peerId}
+					openFile={fileViewerOpenFile?.dir === dir ? fileViewerOpenFile : undefined}
+					claudeSessionId={
+						dir === activeFileViewerDir ? activeClaudeSessionId : undefined
+					}
+					onClose={() => closeFileViewer(dir)}
+					docked={!isMobile}
+					hidden={
+						!fileViewerOpenDirs.has(dir) ||
+						dir !== activeFileViewerDir ||
+						(isMobile && sessionListOpen)
+					}
+					onCopyPrompt={(text) => {
+						controlModeContext.onCopyPrompt?.(text);
+						closeFileViewer(dir);
+					}}
+					onShowSessions={() => {
+						controlModeContext.onShowSessions?.();
+					}}
+					sessionName={activeSession ? sessionTitle(activeSession, t) : undefined}
+					sessionLamp={activeSession ? boardGroupOf(activeSession) : undefined}
+					onShowConversation={
+						activeChatPane
+							? () => requestPaneChat(activeChatPane, true)
+							: undefined
+					}
+					onShowDashboard={() => setShowDashboard((prev) => !prev)}
+					sessionPlaces={sessions
+						.filter(
+							(s) =>
+								samePeerId(s.peerId, peerId) &&
+								!!s.currentPath &&
+								s.currentPath !== dir,
+						)
+						.map((s) => ({ name: sessionTitle(s, t), path: s.currentPath as string }))}
+				/>
+			))}
 
 			{/* Dashboard - a side panel beside the terminal, except on a phone,
 			    where it takes the screen. */}
@@ -1848,47 +1953,6 @@ export function DesktopLayout({
 				/>
 			)}
 
-			{/* File Viewer Modal - per-session instances kept mounted */}
-			{fileViewerDirs.map(({ dir, peerId }) => (
-				<FileViewer
-					key={dir}
-					sessionWorkingDir={dir}
-					peerId={peerId}
-					openFile={fileViewerOpenFile?.dir === dir ? fileViewerOpenFile : undefined}
-					claudeSessionId={
-						dir === activeFileViewerDir ? activeClaudeSessionId : undefined
-					}
-					onClose={() => closeFileViewer(dir)}
-					hidden={
-						!fileViewerOpenDirs.has(dir) ||
-						dir !== activeFileViewerDir ||
-						(isMobile ? sessionListOpen : showSessionModal)
-					}
-					onCopyPrompt={(text) => {
-						controlModeContext.onCopyPrompt?.(text);
-						closeFileViewer(dir);
-					}}
-					onShowSessions={() => {
-						controlModeContext.onShowSessions?.();
-					}}
-					sessionName={activeSession ? sessionTitle(activeSession, t) : undefined}
-					sessionLamp={activeSession ? boardGroupOf(activeSession) : undefined}
-					onShowConversation={
-						activeChatPane
-							? () => requestPaneChat(activeChatPane, true)
-							: undefined
-					}
-					onShowDashboard={() => setShowDashboard((prev) => !prev)}
-					sessionPlaces={sessions
-						.filter(
-							(s) =>
-								samePeerId(s.peerId, peerId) &&
-								!!s.currentPath &&
-								s.currentPath !== dir,
-						)
-						.map((s) => ({ name: sessionTitle(s, t), path: s.currentPath as string }))}
-				/>
-			))}
 
 			{/* Floating Keyboard (tablet only) */}
 			{isTablet && (
@@ -1918,6 +1982,7 @@ export function DesktopLayout({
 				</div>
 			)}
 
+			</div>
 		</div>
 	);
 }
