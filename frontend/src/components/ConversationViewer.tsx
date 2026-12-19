@@ -1284,7 +1284,7 @@ function EvenAiCard({ utterance, reply, at }: { utterance: string; reply?: strin
 			data-palette={theme === "mono" ? undefined : "phosphor"}
 			data-testid="chat-even-ai-card"
 		>
-			<div className="mb-1 text-[11px] text-th-text-muted uppercase tracking-[0.08em]">
+			<div className="mb-1 text-[length:var(--cv-fs-meta,12px)] text-th-text-muted uppercase tracking-[0.08em]">
 				{[t("evenAgent.chatLabel"), "G2", time].filter(Boolean).join(" \u00B7 ")}
 			</div>
 			<div className="whitespace-pre-wrap break-words">

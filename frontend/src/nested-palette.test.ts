@@ -8,7 +8,8 @@ function colorBridges(block: string): string[] {
 	return block
 		.split("\n")
 		.map((l) => l.trim())
-		.filter((l) => /^--color-[a-z0-9-]+: (var|rgb)\(/.test(l));
+		// Any colour that reads another variable resolves where it is declared.
+		.filter((l) => /^--color-[a-z0-9-]+:.*var\(/.test(l));
 }
 
 describe("a palette below <html>", () => {

@@ -1067,8 +1067,6 @@ body {
 	background: var(--color-bg);
 	border: 1px solid color-mix(in srgb, var(--color-text-muted) 45%, transparent);
 	color: var(--color-conv-text);
-	font-size: 14px;
-	line-height: 1.55;
 	text-shadow: 0 0 6px var(--color-brand-glow);
 }
 

@@ -173,7 +173,7 @@ function SpaceRow({
 				<button
 					type="button"
 					aria-label={t("spaces.reorder")}
-					className="flex w-8 shrink-0 touch-none items-center justify-center text-th-text-faint hover:text-th-text-secondary cursor-grab active:cursor-grabbing"
+					className="flex w-tap shrink-0 touch-none items-center justify-center text-th-text-faint hover:text-th-text-secondary cursor-grab active:cursor-grabbing"
 					{...attributes}
 					{...listeners}
 				>
@@ -185,7 +185,7 @@ function SpaceRow({
 				onClick={() => onOpen(space.name)}
 				className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-control py-2 text-left transition-colors hover:bg-th-surface-hover active:bg-th-surface-active ${sortable ? "" : "pl-3"}`}
 			>
-				<span className="flex h-10 w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-[7px] border border-th-border bg-th-surface">
+				<span className="flex h-10 w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-chip border border-th-border bg-th-surface">
 					{space.screenshotAt ? (
 						<SpaceThumbnail space={space} peerId={peerId} className="h-full w-full object-cover object-top" />
 					) : (
@@ -194,14 +194,11 @@ function SpaceRow({
 				</span>
 				<span className="min-w-0 flex-1">
 					<span className="block truncate font-semibold text-[15px] text-th-text">{space.title}</span>
-					<span className="flex items-baseline gap-1.5 text-[12.5px] text-th-text-muted">
-						{space.description && <span className="min-w-0 truncate">{space.description}</span>}
-						<span
-							className="shrink-0 font-mono text-[11.5px] text-th-text-faint"
-							title={t("spaces.updated", { when: formatRelativeTime(space.updatedAt, t, i18n.language) })}
-						>
-							{formatRelativeTime(space.updatedAt, t, i18n.language)}
-						</span>
+					{space.description && (
+						<span className="line-clamp-2 text-[12.5px] text-th-text-muted">{space.description}</span>
+					)}
+					<span className="block truncate text-[11.5px] text-th-text-faint">
+						{t("spaces.updated", { when: formatRelativeTime(space.updatedAt, t, i18n.language) })}
 					</span>
 				</span>
 			</button>
@@ -209,7 +206,7 @@ function SpaceRow({
 				type="button"
 				onClick={() => onMenu(space)}
 				aria-label={t("spaces.more", { title: space.title })}
-				className="flex w-11 shrink-0 items-center justify-center rounded-control text-th-text-muted transition-colors hover:text-th-text-soft"
+				className="flex w-tap shrink-0 items-center justify-center rounded-control text-th-text-muted transition-colors hover:text-th-text-soft"
 			>
 				<MoreHorizontal className="h-5 w-5" />
 			</button>

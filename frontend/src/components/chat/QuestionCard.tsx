@@ -154,7 +154,7 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite, since, 
 											{option.label}
 										</span>
 										{option.description && (
-											<span className="text-[13px] text-cv-text-muted">{option.description}</span>
+											<span className="text-[13px] text-cv-text-muted [overflow-wrap:anywhere]">{option.description}</span>
 										)}
 										{option.textOptional && (
 											<span className="text-[13px] text-cv-text-muted">

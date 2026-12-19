@@ -24,6 +24,7 @@ const SESSIONS = [
   },
   { ...base, id: 'blog', name: 'blog', currentPath: '/home/dev/blog', agent: 'claude', blocks: [pane('%2', 'processing')] },
   { ...base, id: 'deploy', name: 'deploy', currentPath: '/home/dev/site', agent: 'claude', blocks: [pane('%3', 'waiting_input')] },
+  { ...base, state: 'lost', id: 'old', name: 'old', currentPath: '/home/dev/old', agent: 'claude', blocks: [pane('%4', 'completed')] },
 ];
 
 const REPORT: ConversationMessage[] = [
@@ -31,7 +32,7 @@ const REPORT: ConversationMessage[] = [
     id: 'a1',
     role: 'assistant',
     timestamp: at,
-    content: '[blog](/?workspace=blog) is working, [deploy](/?workspace=deploy) waits on you, [gone](/?workspace=gone) was closed.',
+    content: '[blog](/?workspace=blog) is working, [deploy](/?workspace=deploy) waits on you, [gone](/?workspace=gone) is not listed and [old](/?workspace=old) was closed.',
   },
 ] as ConversationMessage[];
 
@@ -42,10 +43,12 @@ test('a workspace link in the chat carries its session lamp', async ({ page }) =
   await showConversation(page, REPORT);
 
   const chips = page.getByTestId('chat-workspace-chip');
-  await expect(chips).toHaveCount(3);
+  await expect(chips).toHaveCount(4);
   await expect(chips.filter({ hasText: 'blog' })).toHaveAttribute('data-group', 'working');
   await expect(chips.filter({ hasText: 'blog' }).locator('[data-lamp="working"]')).toHaveCount(1);
   await expect(chips.filter({ hasText: 'deploy' })).toHaveAttribute('data-group', 'needsYou');
   // A session the list does not hold gets no lamp: a dark one would say idle.
   await expect(chips.filter({ hasText: 'gone' }).locator('[data-lamp]')).toHaveCount(0);
+  // Nor does a closed one, which the list keeps as lost.
+  await expect(chips.filter({ hasText: 'old' }).locator('[data-lamp]')).toHaveCount(0);
 });
