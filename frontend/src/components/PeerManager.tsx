@@ -6,6 +6,7 @@ import {
 	type PeerClientView,
 	type PeerDiscoverResponse,
 } from "../../../shared/types";
+import { IDENTITY } from "../../../shared/identity";
 import { usePeers } from "../hooks/usePeers";
 import { authFetch } from "../services/api";
 
@@ -118,7 +119,7 @@ function AddPeerForm({ onSubmit, onCancel, initialNickname, initialUrl }: AddFor
 					type="url"
 					value={url}
 					onChange={(e) => setUrl(e.target.value)}
-					placeholder="https://mac.tailnet.ts.net:5923"
+					placeholder={`https://mac.tailnet.ts.net:${IDENTITY.defaultPort}`}
 					required
 					className="w-full px-3 py-2 bg-th-surface border border-th-border rounded-md text-th-text font-mono text-sm"
 				/>
@@ -279,7 +280,7 @@ export function PeerManager() {
 		// Ask every time, so this never looks like an unannounced port scan on a
 		// network that is not the tailnet.
 		const ok = confirm(
-			"This sends an HTTP request to :5923 (hrdle's default port) on every host in the Tailscale tailnet to see which of them run hrdle.\n\n" +
+			`This sends an HTTP request to :${IDENTITY.defaultPort} (hrdle's default port) on every host in the Tailscale tailnet to see which of them run hrdle.\n\n` +
 				"Nothing is sent to hosts outside Tailscale. Continue?",
 		);
 		if (!ok) return;
@@ -396,7 +397,7 @@ export function PeerManager() {
 					{discovered.length === 0 ? (
 						<p className="text-sm text-th-text-muted py-2">
 							No unregistered hrdle instance was found.<br />
-							<span className="text-xs">Only peers Tailscale reports as online are probed, on port 5923.</span>
+							<span className="text-xs">Only peers Tailscale reports as online are probed, on port {IDENTITY.defaultPort}.</span>
 						</p>
 					) : (
 						<ul className="space-y-1">

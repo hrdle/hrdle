@@ -1,6 +1,7 @@
 import { RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useServiceWorkerUpdate } from "../hooks/useServiceWorkerUpdate";
+import { Button } from "./ui/Button";
 
 /**
  * Asks before reloading onto a new release, and keeps saying so if waved away.
@@ -34,7 +35,7 @@ export function UpdatePrompt() {
 				<button
 					type="button"
 					onClick={reload}
-					className="pointer-events-auto flex min-h-8 items-center gap-1.5 rounded-full border border-th-border bg-th-surface/90 px-3 text-xs text-th-text-soft shadow-lg backdrop-blur"
+					className="pointer-events-auto flex min-h-tap items-center gap-1.5 rounded-full border border-th-border bg-th-surface/90 px-4 text-caption text-th-text-soft shadow-float backdrop-blur"
 				>
 					<RefreshCw className="h-3 w-3" />
 					{t("update.pending", "更新あり")}
@@ -45,26 +46,18 @@ export function UpdatePrompt() {
 
 	return (
 		<div role="alertdialog" aria-labelledby="hrdle-update-title" className={frame}>
-			<div className="pointer-events-auto w-full max-w-md rounded-lg border border-th-border bg-th-surface px-4 py-3 shadow-xl">
-				<p id="hrdle-update-title" className="text-sm font-medium text-th-text">
+			<div className="pointer-events-auto w-full max-w-md rounded-card border border-th-border bg-th-surface px-4 py-3 shadow-sheet">
+				<p id="hrdle-update-title" className="text-body font-semibold text-th-text">
 					{t("update.available")}
 				</p>
-				<p className="mt-1 text-xs text-th-text-secondary">{t("update.description")}</p>
+				<p className="mt-1 text-caption text-th-text-secondary">{t("update.description")}</p>
 				<div className="mt-3 flex justify-end gap-2">
-					<button
-						type="button"
-						onClick={dismiss}
-						className="min-h-11 px-4 text-sm text-th-text-secondary hover:text-th-text"
-					>
+					<Button variant="quiet" onClick={dismiss}>
 						{t("update.later")}
-					</button>
-					<button
-						type="button"
-						onClick={reload}
-						className="min-h-11 rounded bg-blue-600 px-4 text-sm font-medium text-white hover:bg-blue-500"
-					>
+					</Button>
+					<Button variant="primary" onClick={reload}>
 						{t("update.reload")}
-					</button>
+					</Button>
 				</div>
 			</div>
 		</div>
