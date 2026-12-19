@@ -177,12 +177,14 @@
 	--conv-tok-addition: #2f6b32;
 	--conv-tok-deletion: #a03028;
 
-	/* Day: printed matter. Lamps are coloured faces, not light. */
+	/* Day: printed matter. Lamps are coloured faces, not light, so each is
+	   dark enough (4.5:1 on the ground and on a surface) to name a state in
+	   text as well. */
 	--lamp: rgb(214 32 18);
-	--lamp-amber: rgb(196 118 0);
+	--lamp-amber: rgb(155 92 0);
 	--key: #1f1e1d;
 	--key-text: #faf9f5;
-	--lamp-idle: rgb(138 135 127);
+	--lamp-idle: rgb(110 108 101);
 	--lamp-off: rgba(31, 30, 29, 0.09);
 	--lamp-glow: none;
 	--lamp-amber-glow: none;
@@ -718,6 +720,14 @@ body {
 	background: url("./assets/grain.png") repeat;
 	opacity: var(--grain-opacity);
 	mix-blend-mode: var(--grain-blend);
+}
+
+/* Moving grain recomposites the whole screen eight times a second, and two
+   thirds of that is the blend: measured on an idle page, from near 0 to over
+   60% of a core in software rendering. A screen left open on a tablet should
+   cost nothing, so the default themes keep their grain still; it moves only
+   in the themes someone chose for their noise. */
+[data-noise] .fx-grain {
 	will-change: transform;
 	/* Four places twice a second: eight shifts a second. */
 	animation: fx-grain 0.5s steps(4) infinite;
@@ -945,14 +955,16 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.fx-grain,
+	[data-noise] .fx-grain,
 	.fx-flicker,
-	.fx-roll,
 	[data-noise="interference"] #root {
 		animation: none;
 	}
+	/* Pieces that only make sense moving: held still they would sit on the
+	   screen as a stray line or band. */
 	.fx-scratch,
 	.fx-dust,
+	.fx-roll,
 	.fx-tear {
 		display: none;
 	}

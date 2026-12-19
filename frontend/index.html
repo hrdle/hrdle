@@ -24,10 +24,11 @@
     <script>
       (function() {
         var themes = { night: ['dark', '#1c1b19', ''], day: ['light', '#faf9f5', ''], mono: ['dark', '#050505', 'film'], phosphor: ['dark', '#04140a', 'interference'] };
-        var t = localStorage.getItem('%STORAGE_PREFIX%' + 'theme');
-        // Migration: the two-way switch stored "light" / "dark". Delete after 2026-12-26.
-        if (t === 'light') t = 'day';
-        if (!themes[t]) t = 'night';
+        var key = '%STORAGE_PREFIX%' + 'theme';
+        var t = localStorage.getItem(key);
+        // Migration: the two-way switch stored "light"; "dark" reads as Night anyway. Delete after 2026-12-26.
+        if (t === 'light') { t = 'day'; localStorage.setItem(key, t); }
+        if (!Object.prototype.hasOwnProperty.call(themes, t)) t = 'night';
         var info = themes[t];
         var root = document.documentElement;
         root.setAttribute('data-theme', info[0]);

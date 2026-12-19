@@ -6,14 +6,10 @@ describe("parseTheme", () => {
 		for (const theme of THEMES) expect(parseTheme(theme)).toBe(theme);
 	});
 
-	test("the two-way switch's values map to Night and Day", () => {
-		expect(parseTheme("dark")).toBe("night");
-		expect(parseTheme("light")).toBe("day");
-	});
-
 	test("nothing or nonsense is Night", () => {
 		expect(parseTheme(null)).toBe("night");
 		expect(parseTheme("sepia")).toBe("night");
+		expect(parseTheme("constructor")).toBe("night");
 	});
 });
 

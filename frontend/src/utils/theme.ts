@@ -37,10 +37,7 @@ export const THEME_STORAGE_KEY = storageKey("theme");
 export const NOISE_STORAGE_KEY = storageKey("noise");
 
 export function parseTheme(value: string | null): Theme {
-	if ((THEMES as readonly string[]).includes(value ?? "")) return value as Theme;
-	// Migration: the two-way switch stored "light" / "dark". Delete after 2026-12-26.
-	if (value === "light") return "day";
-	return "night";
+	return (THEMES as readonly string[]).includes(value ?? "") ? (value as Theme) : "night";
 }
 
 export function parseNoise(value: string | null): Noise | null {
