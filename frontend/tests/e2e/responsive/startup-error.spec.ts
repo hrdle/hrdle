@@ -34,3 +34,40 @@ test('an unreachable server shows the error and Retry, and Retry fetches again',
   await expect(error).toHaveCount(0);
   await expect(retry).toHaveCount(0);
 });
+
+const DEMO = {
+  id: 'demo',
+  name: 'demo',
+  instanceId: 'demo-1',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  lastAccessedAt: '2026-01-01T00:00:00.000Z',
+  state: 'idle',
+  currentPath: '/home/dev/project',
+  agent: 'claude',
+  theme: 'default',
+};
+
+for (const withSocket of [false, true]) {
+  test(`a server that comes back is picked up without Retry${withSocket ? ', with the socket pushing the list' : ''}`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+    const network = { down: true };
+    let sessionFetches = 0;
+    page.on('request', (req) => {
+      if (new URL(req.url()).pathname === '/api/sessions') sessionFetches++;
+    });
+
+    // With `sessions`, the local server is a peer and its socket pushes the
+    // list once the peer list can be fetched, as a reconnecting app sees it.
+    await bootApp(page, { network, ...(withSocket ? { sessions: [DEMO] } : {}) });
+
+    const error = page.getByText('Could not connect to server');
+    await expect(error).toBeVisible();
+    const before = sessionFetches;
+    network.down = false;
+
+    await expect.poll(() => sessionFetches, { timeout: 8000 }).toBeGreaterThan(before);
+    await expect(error).toHaveCount(0, { timeout: 8000 });
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+    if (withSocket) await expect(page.getByText('demo').first()).toBeVisible();
+  });
+}
