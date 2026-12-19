@@ -34,9 +34,13 @@ const FIXED: Record<string, string[]> = {
 
 const NEUTRAL =
 	/(?<![\w-])(?:[a-z-]+(?:\/[a-z]+)?:)*(?:bg|text|border|ring|divide|placeholder|from|to|via)-(?:zinc|neutral|gray|slate|stone|white|black|\[#[0-9a-fA-F]{3,8}\])(?:\/(?:\[[0-9.]+\]|[0-9]+))?(?![\w-]*:)/g;
-/** White text on a saturated fill is white in both themes. */
+/**
+ * White text on a saturated fill is white in both themes. The lamp is one in
+ * Night and Day; Mono and Phosphor light it pale, so its text names `mono:` and
+ * `phosphor:` shades beside the white.
+ */
 const SATURATED_BG =
-	/\bbg-(?:(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[5-7]00|cv-accent)\b/;
+	/\bbg-(?:(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-[5-7]00|cv-accent|lamp)\b/;
 
 const files = [...new Glob("components/**/*.tsx").scanSync(SRC)].sort();
 

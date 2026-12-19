@@ -146,6 +146,23 @@ describe("a conversation", () => {
 		expect(texts).toHaveLength(1);
 	});
 
+	test("one dictation says a chime was not a word too, and forgets it once someone speaks", async () => {
+		const { voice, sent, texts, hear } = setup();
+		await voice.start(2000);
+		hear("room", 1000);
+		hear("chime", 600);
+		hear("room", 2500);
+		await settle();
+		expect(sent).toEqual([]);
+		expect(voice.getState()).toEqual({ status: "recording", notice: "not-voice", canRetry: false });
+		hear("voice", 300);
+		expect(voice.getState().notice).toBeNull();
+		hear("voice", 700);
+		hear("room", 2300);
+		await settle();
+		expect(texts).toEqual(["発話1"]);
+	});
+
 	test("an empty transcript goes back to listening", async () => {
 		const { voice, texts, say } = setup({ transcribe: async () => " " });
 		await voice.start(2000, true);
