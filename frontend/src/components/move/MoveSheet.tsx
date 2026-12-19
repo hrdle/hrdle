@@ -18,9 +18,9 @@ import {
 	windowsOf,
 	windowTitle,
 } from "../../utils/block-move";
-import { BOARD_TONE } from "../../utils/board-tone";
+import { Lamp } from "../Lamp";
 import { sessionTitle } from "../../utils/main-session";
-import { Dialog } from "./Dialog";
+import { Sheet } from "../ui/Sheet";
 import { SplitMap } from "./SplitMap";
 
 const SIDES: readonly Side[] = ["left", "right", "top", "bottom"];
@@ -108,7 +108,7 @@ export function MoveSheet({
 	const title = t("move.title", { name });
 
 	return (
-		<Dialog label={title} phone={phone} onClose={onClose}>
+		<Sheet label={title} phone={phone} onClose={onClose}>
 			<form
 				data-testid="move-sheet"
 				onSubmit={(e) => {
@@ -131,7 +131,7 @@ export function MoveSheet({
 							value={s.id}
 							checked={picked.sessionId === s.id}
 							onPick={() => pickSession(s.id)}
-							icon={<span className={`h-2 w-2 shrink-0 rounded-full ${BOARD_TONE[boardGroupOf(s)].dot}`} />}
+							icon={<Lamp variant="single" state={boardGroupOf(s)} />}
 							label={sessionTitle(s, t)}
 							note={s.id === from.id ? t("move.here") : undefined}
 						/>
@@ -244,7 +244,7 @@ export function MoveSheet({
 					</button>
 				</div>
 			</form>
-		</Dialog>
+		</Sheet>
 	);
 }
 

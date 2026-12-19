@@ -18,6 +18,7 @@ import { CellTerm } from "../cellwire/cell-term";
 import { useCellRenderer } from "../cellwire/setting";
 import { CTRL_ENTER_INPUT, type PaneViewport, type SessionTheme } from "../../../shared/types";
 import { useSelectionMode } from "../hooks/useSelectionMode";
+import { useTheme } from "../hooks/useTheme";
 import { bench } from "../utils/bench";
 import { copyText } from "../utils/clipboard";
 import {
@@ -33,8 +34,9 @@ import { fitInParent } from "../utils/terminal-fit";
 import {
 	DEFAULT_FONT_SIZE,
 	terminalColors,
+	terminalRenderOptions,
+	terminalTheme,
 	isLightMode,
-	LIGHT_ANSI_COLORS,
 	loadFontSize,
 	MAX_FONT_SIZE,
 	MIN_FONT_SIZE,
@@ -159,6 +161,8 @@ export const TerminalComponent = memo(
 		// Cells from the server drawn by the page, or xterm.js; CellTerm takes
 		// xterm's place behind the same calls.
 		const cells = useCellRenderer();
+		// Re-rendered on a change of look, for the container's own background.
+		useTheme();
 		const fitAddonRef = useRef<FitAddon | null>(null);
 		const sendRef = useRef<(data: string) => void>(() => {});
 		const resizeRef = useRef<(cols: number, rows: number) => void>(() => {});
@@ -375,7 +379,6 @@ export const TerminalComponent = memo(
 
 			const container = containerRef.current;
 			const initialFontSize = loadFontSize(sessionId);
-			const themeColors = terminalColors(sessionTheme);
 			// Captured in the effect closure so the cleanup can clear the WebGL
 			// context-loss reload timer if the effect tears down before it fires.
 			let webglReloadTimer: number | null = null;
@@ -402,16 +405,7 @@ export const TerminalComponent = memo(
 				drawBoldTextInBrightColors: false,
 				convertEol: false,
 				ignoreBracketedPasteMode: false,
-				theme: {
-					background: themeColors.background,
-					foreground: themeColors.foreground,
-					cursor: themeColors.foreground,
-					cursorAccent: themeColors.background,
-					selectionBackground: isLightMode()
-						? "rgba(59, 130, 246, 0.3)"
-						: "rgba(59, 130, 246, 0.5)",
-					...(isLightMode() ? LIGHT_ANSI_COLORS : {}),
-				},
+				theme: terminalTheme(sessionTheme),
 			};
 			const term = cells
 				? (new CellTerm(options) as unknown as Terminal)
@@ -1273,7 +1267,7 @@ export const TerminalComponent = memo(
 					applyResize(viewport.cols, viewport.rows);
 				}
 				lastViewportRef.current = viewport;
-				const vt = viewportToVTSequence(viewport, { light: isLightMode() });
+				const vt = viewportToVTSequence(viewport, terminalRenderOptions());
 				const t0 = bench.recordWriteStart();
 				term.write(vt, () => {
 					bench.recordWriteEnd(t0, vt.length);
@@ -1423,16 +1417,7 @@ export const TerminalComponent = memo(
 				const themeColors = terminalColors(sessionTheme);
 				const light = isLightMode();
 				term.options.minimumContrastRatio = light ? 4.5 : 1;
-				term.options.theme = {
-					background: themeColors.background,
-					foreground: themeColors.foreground,
-					cursor: themeColors.foreground,
-					cursorAccent: themeColors.background,
-					selectionBackground: light
-						? "rgba(0, 0, 0, 0.15)"
-						: "rgba(255, 255, 255, 0.3)",
-					...(light ? LIGHT_ANSI_COLORS : {}),
-				};
+				term.options.theme = terminalTheme(sessionTheme);
 				const viewport = container.querySelector(
 					".xterm-viewport",
 				) as HTMLElement;
@@ -1446,19 +1431,19 @@ export const TerminalComponent = memo(
 
 			const observer = new MutationObserver((mutations) => {
 				for (const m of mutations) {
-					if (m.type === "attributes" && m.attributeName === "data-theme") {
+					if (m.type === "attributes") {
 						applyTerminalTheme();
 						// Colors fixed for a dark terminal are rewritten per frame in
 						// light mode, so the frame on screen is repainted in the new
 						// theme rather than waiting for the pane to draw again.
 						const shown = lastViewportRef.current;
-						if (shown) term.write(viewportToVTSequence(shown, { light: isLightMode() }));
+						if (shown) term.write(viewportToVTSequence(shown, terminalRenderOptions()));
 					}
 				}
 			});
 			observer.observe(document.documentElement, {
 				attributes: true,
-				attributeFilter: ["data-theme"],
+				attributeFilter: ["data-theme", "data-palette"],
 			});
 			return () => observer.disconnect();
 		}, [sessionTheme]);

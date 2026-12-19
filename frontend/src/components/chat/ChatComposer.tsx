@@ -31,6 +31,7 @@ import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment } fro
 import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { useVoiceInput } from "./useVoiceInput";
+import { Lamp } from "../Lamp";
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
 
@@ -651,13 +652,11 @@ export function ChatComposer({
 		>
 			{progress && !question && !expanded && (
 				<div
-					className="mx-auto mb-2 flex max-w-3xl items-baseline gap-2 text-sm"
+					className="mx-auto mb-2 flex max-w-3xl items-center gap-2 text-sm"
 					aria-live="polite"
 					data-testid="chat-progress"
 				>
-					<span className="shrink-0 animate-pulse text-cv-accent" aria-hidden="true">
-						{progress.glyph}
-					</span>
+					<Lamp state="working" size="sm" />
 					<span className="min-w-0 truncate text-cv-text-secondary">
 						{progress.label}
 						{progress.detail && (
@@ -683,7 +682,7 @@ export function ChatComposer({
 						className="flex items-center gap-2 rounded-full border border-cv-border px-3 py-1 text-cv-text-secondary text-xs hover:bg-cv-surface-hover"
 						data-testid="chat-background"
 					>
-						<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
+						<Lamp variant="single" size="sm" state="working" />
 						{t("conversation.backgroundRunning", { what: background.join(", ") })}
 						<span aria-hidden="true">›</span>
 					</button>

@@ -10,7 +10,7 @@
  * down to a dark one; anything in between is left as sent.
  */
 
-type Rgb = [number, number, number];
+export type Rgb = [number, number, number];
 
 function rgbToHsl([r, g, b]: Rgb): [number, number, number] {
 	const rn = r / 255;
@@ -73,7 +73,10 @@ export function lightForeground(rgb: Rgb): Rgb {
 // biome-ignore lint/suspicious/noControlCharactersInRegex: SGR escapes by design.
 const SGR = /\x1b\[([0-9;]*)m/g;
 
-function adaptParams(params: string): string {
+/** A fixed colour's replacement: `bg` is true for a background. */
+export type ColorMap = (rgb: Rgb, bg: boolean) => Rgb;
+
+function rewriteParams(params: string, map: ColorMap): string {
 	const p = params.split(";");
 	const out: string[] = [];
 	for (let i = 0; i < p.length; i++) {
@@ -84,14 +87,14 @@ function adaptParams(params: string): string {
 				out.push(code);
 				continue;
 			}
-			const next = code === "48" ? lightBackground(rgb) : lightForeground(rgb);
+			const next = map(rgb, code === "48");
 			out.push(code, "2", ...next.map(String));
 			i += 4;
 		} else if ((code === "38" || code === "48") && p[i + 1] === "5" && p[i + 2] !== undefined) {
 			const n = Number(p[i + 2]);
 			if (Number.isInteger(n) && n >= 16 && n <= 255) {
 				const rgb = xterm256(n);
-				const next = code === "48" ? lightBackground(rgb) : lightForeground(rgb);
+				const next = map(rgb, code === "48");
 				if (next.every((v, j) => v === rgb[j])) out.push(code, "5", String(n));
 				else out.push(code, "2", ...next.map(String));
 			} else {
@@ -105,11 +108,21 @@ function adaptParams(params: string): string {
 	return out.join(";");
 }
 
-/** One rendered line with its fixed dark-terminal colors turned for a light ground. */
-export function adaptLineForLight(line: string): string {
+/**
+ * One rendered line with every colour fixed by RGB or from the 256-colour
+ * cube passed through `map`. The 16 ANSI colours are left to the palette.
+ */
+export function rewriteLineColors(line: string, map: ColorMap): string {
 	if (!line.includes("8;")) return line;
 	return line.replace(SGR, (whole, params: string) => {
 		if (!/(?:^|;)[34]8;[25];/.test(params)) return whole;
-		return `\x1b[${adaptParams(params)}m`;
+		return `\x1b[${rewriteParams(params, map)}m`;
 	});
+}
+
+const forLight: ColorMap = (rgb, bg) => (bg ? lightBackground(rgb) : lightForeground(rgb));
+
+/** One rendered line with its fixed dark-terminal colors turned for a light ground. */
+export function adaptLineForLight(line: string): string {
+	return rewriteLineColors(line, forLight);
 }

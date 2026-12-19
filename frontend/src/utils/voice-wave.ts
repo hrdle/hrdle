@@ -1,26 +1,61 @@
 /**
- * The light drawn while dictating: a white beam in a coloured glow, with fine
- * strands crossing over it, swinging with the voice.
+ * The light drawn while dictating: a beam in a coloured glow, with fine strands
+ * crossing over it, swinging with the voice. The colours are the theme's
+ * (`--neon-*` and `--wave-*` in index.css).
  */
 
 type Rgb = readonly [number, number, number];
 
-/** Added together on a dark surface, where overlapping light turns white. */
-const ON_DARK: readonly Rgb[] = [
-	[225, 255, 70],
-	[60, 255, 120],
-	[50, 235, 255],
-	[130, 130, 255],
-	[255, 110, 215],
-];
-/** Deeper, because on a pale surface only colour can set the white beam off. */
-const ON_LIGHT: readonly Rgb[] = [
-	[190, 215, 0],
-	[0, 205, 85],
-	[0, 185, 235],
-	[105, 85, 250],
-	[240, 60, 175],
-];
+/** The wave's colours and how its light is laid down, as the theme sets them. */
+export interface WavePalette {
+	/** Five colours across the width (`--neon-1` .. `--neon-5`). */
+	neon: readonly Rgb[];
+	/** The beam through the middle (`--wave-beam`): white light, or ink on paper. */
+	beam: Rgb;
+	beamAlpha: number;
+	/** How strong the glow around the beam is (`--wave-glow`). */
+	glow: number;
+	/** Added together, so overlaps turn white (`--wave-blend: lighter`); else painted. */
+	additive: boolean;
+}
+
+/** Night's values, for a stylesheet that does not set the tokens. */
+const FALLBACK: WavePalette = {
+	neon: [
+		[225, 255, 70],
+		[60, 255, 120],
+		[50, 235, 255],
+		[130, 130, 255],
+		[255, 110, 215],
+	],
+	beam: [255, 255, 255],
+	beamAlpha: 0.97,
+	glow: 1,
+	additive: true,
+};
+
+function parseRgb(value: string): Rgb | null {
+	const parts = value.trim().split(/[\s,]+/).map(Number);
+	if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+	return [parts[0], parts[1], parts[2]];
+}
+
+function parseNumber(value: string, fallback: number): number {
+	const n = Number.parseFloat(value);
+	return Number.isFinite(n) ? n : fallback;
+}
+
+/** The palette from the theme's tokens: `read` is `getPropertyValue` on the root's style. */
+export function readWavePalette(read: (name: string) => string): WavePalette {
+	const neon = [1, 2, 3, 4, 5].map((i) => parseRgb(read(`--neon-${i}`)));
+	return {
+		neon: neon.every((c) => c) ? (neon as Rgb[]) : FALLBACK.neon,
+		beam: parseRgb(read("--wave-beam")) ?? FALLBACK.beam,
+		beamAlpha: parseNumber(read("--wave-beam-alpha"), FALLBACK.beamAlpha),
+		glow: parseNumber(read("--wave-glow"), FALLBACK.glow),
+		additive: (read("--wave-blend").trim() || "lighter") === "lighter",
+	};
+}
 
 const STRANDS = 16;
 /** The glow, from its faint edge inwards: half its thickness in px, and its opacity. */
@@ -49,7 +84,7 @@ interface Frame {
 	time: number;
 	/** 0 to 1, as `waveSwing` gives it. */
 	swing: number;
-	dark: boolean;
+	palette: WavePalette;
 }
 
 /**
@@ -72,8 +107,8 @@ function strandY({ width, height, time, swing }: Frame, u: number, n: number): n
 }
 
 /** The colours across the width, drifting with time and faded out at both ends. */
-function spectrum(g: CanvasRenderingContext2D, { width, dark }: Frame, time: number) {
-	const colors = dark ? ON_DARK : ON_LIGHT;
+function spectrum(g: CanvasRenderingContext2D, { width, palette }: Frame, time: number) {
+	const colors = palette.neon;
 	const gradient = g.createLinearGradient(0, 0, width, 0);
 	for (let i = 0; i <= 10; i++) {
 		const u = i / 10;
@@ -88,18 +123,19 @@ function spectrum(g: CanvasRenderingContext2D, { width, dark }: Frame, time: num
 }
 
 export function drawVoiceWave(g: CanvasRenderingContext2D, frame: Frame): void {
-	const { width, height, time, swing, dark } = frame;
+	const { width, height, time, swing, palette } = frame;
+	const { additive } = palette;
 	g.clearRect(0, 0, width, height);
 
 	const beam: number[] = [];
 	for (let x = 0; x <= width; x += 3) beam.push(strandY(frame, x / width, 0));
 
-	g.globalCompositeOperation = dark ? "lighter" : "source-over";
+	g.globalCompositeOperation = additive ? "lighter" : "source-over";
 	g.fillStyle = spectrum(g, frame, time);
 	for (const [half, opacity] of GLOW) {
 		const reach = (i: number) =>
 			half * (0.4 + 0.6 * Math.sin((Math.PI * i * 3) / width)) * (0.75 + swing * 0.45);
-		g.globalAlpha = opacity * (dark ? 1 : 1.2);
+		g.globalAlpha = opacity * palette.glow;
 		g.beginPath();
 		for (let i = 0; i < beam.length; i++) g.lineTo(i * 3, beam[i] - reach(i));
 		for (let i = beam.length - 1; i >= 0; i--) g.lineTo(i * 3, beam[i] + reach(i));
@@ -109,7 +145,7 @@ export function drawVoiceWave(g: CanvasRenderingContext2D, frame: Frame): void {
 	g.lineWidth = 0.75;
 	for (let n = STRANDS; n > 0; n--) {
 		g.strokeStyle = spectrum(g, frame, time + n * 0.35);
-		g.globalAlpha = dark ? 0.6 : 0.8;
+		g.globalAlpha = additive ? 0.6 : 0.8;
 		g.beginPath();
 		for (let x = 0; x <= width; x += 3) g.lineTo(x, strandY(frame, x / width, n));
 		g.stroke();
@@ -117,13 +153,14 @@ export function drawVoiceWave(g: CanvasRenderingContext2D, frame: Frame): void {
 
 	g.globalCompositeOperation = "source-over";
 	g.globalAlpha = 1;
-	const white = g.createLinearGradient(0, 0, width, 0);
-	white.addColorStop(0, "rgba(255,255,255,0)");
-	white.addColorStop(0.15, "rgba(255,255,255,0.97)");
-	white.addColorStop(0.85, "rgba(255,255,255,0.97)");
-	white.addColorStop(1, "rgba(255,255,255,0)");
-	g.strokeStyle = white;
-	g.lineWidth = 1.7;
+	const beamColor = palette.beam.join();
+	const beamFill = g.createLinearGradient(0, 0, width, 0);
+	beamFill.addColorStop(0, `rgba(${beamColor},0)`);
+	beamFill.addColorStop(0.15, `rgba(${beamColor},${palette.beamAlpha})`);
+	beamFill.addColorStop(0.85, `rgba(${beamColor},${palette.beamAlpha})`);
+	beamFill.addColorStop(1, `rgba(${beamColor},0)`);
+	g.strokeStyle = beamFill;
+	g.lineWidth = additive ? 1.7 : 1.4;
 	g.beginPath();
 	for (let i = 0; i < beam.length; i++) g.lineTo(i * 3, beam[i]);
 	g.stroke();

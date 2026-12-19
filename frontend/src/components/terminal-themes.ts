@@ -1,6 +1,7 @@
 import type { SessionTheme } from "../../../shared/types";
 import { storageKey } from "../utils/app-storage";
 import { type ColorMode, SESSION_ACCENTS, terminalSurface } from "../utils/session-colors";
+import { currentTone, type TerminalTone, TONE_BASE, toneAnsi, toneHex } from "../utils/terminal-tone";
 
 type TerminalColors = { background: string; foreground: string };
 
@@ -28,8 +29,32 @@ function buildThemes(mode: ColorMode): Record<SessionTheme | "default", Terminal
 	return themes;
 }
 
+/**
+ * Mono and Phosphor: the session's tint is laid on the tone's ground and the
+ * result turned into the tone, so sessions stay apart by brightness alone.
+ */
+function buildToneThemes(tone: TerminalTone): Record<SessionTheme | "default", TerminalColors> {
+	const { background, foreground } = TONE_BASE[tone];
+	const themes = { default: { background, foreground } } as Record<
+		SessionTheme | "default",
+		TerminalColors
+	>;
+	for (const theme of Object.keys(SESSION_ACCENTS) as SessionTheme[]) {
+		themes[theme] = {
+			background: toneHex(terminalSurface(theme, background, "dark"), tone),
+			foreground,
+		};
+	}
+	return themes;
+}
+
 const TERMINAL_THEMES_DARK = buildThemes("dark");
 const TERMINAL_THEMES_LIGHT = buildThemes("light");
+const TERMINAL_THEMES_TONE: Record<TerminalTone, Record<SessionTheme | "default", TerminalColors>> = {
+	mono: buildToneThemes("mono"),
+	phosphor: buildToneThemes("phosphor"),
+};
+const TONE_ANSI = { mono: toneAnsi("mono"), phosphor: toneAnsi("phosphor") };
 
 // Official Catppuccin Latte ANSI colors
 export const LIGHT_ANSI_COLORS = {
@@ -52,9 +77,35 @@ export const LIGHT_ANSI_COLORS = {
 };
 
 export function getTerminalThemes() {
+	const tone = currentTone();
+	if (tone) return TERMINAL_THEMES_TONE[tone];
 	const isDark =
 		document.documentElement.getAttribute("data-theme") !== "light";
 	return isDark ? TERMINAL_THEMES_DARK : TERMINAL_THEMES_LIGHT;
+}
+
+/** A session's whole xterm theme in the current look: ground, text, cursor, selection, the 16 colours. */
+export function terminalTheme(theme: string | undefined | null) {
+	const colors = terminalColors(theme);
+	const tone = currentTone();
+	const light = isLightMode();
+	return {
+		background: colors.background,
+		foreground: colors.foreground,
+		cursor: colors.foreground,
+		cursorAccent: colors.background,
+		selectionBackground: tone
+			? TONE_BASE[tone].selection
+			: light
+				? "rgba(0, 0, 0, 0.15)"
+				: "rgba(255, 255, 255, 0.3)",
+		...(tone ? TONE_ANSI[tone] : light ? LIGHT_ANSI_COLORS : {}),
+	};
+}
+
+/** How a viewport's fixed colours are turned before they are drawn. */
+export function terminalRenderOptions(): { light: boolean; tone: TerminalTone | null } {
+	return { light: isLightMode(), tone: currentTone() };
 }
 
 /** A session's terminal colors; a name outside the nine gets the default. */

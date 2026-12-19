@@ -1068,10 +1068,15 @@ function CommandOutputCard({ output }: { output: string }) {
 					<span
 						// biome-ignore lint/suspicious/noArrayIndexKey: segments are positional and never reorder
 						key={i}
-						className={`${seg.color ? "text-[color:var(--ansi-dark)] light:text-[color:var(--ansi-light)]" : ""}${seg.bold ? " font-semibold text-cv-text" : ""}${seg.dim ? " opacity-70" : ""}`}
+						className={`${seg.color ? "text-[color:var(--ansi-dark)] light:text-[color:var(--ansi-light)] mono:text-[color:var(--ansi-mono)] phosphor:text-[color:var(--ansi-phosphor)]" : ""}${seg.bold ? " font-semibold text-cv-text" : ""}${seg.dim ? " opacity-70" : ""}`}
 						style={
 							seg.color
-								? ({ "--ansi-dark": seg.color.dark, "--ansi-light": seg.color.light } as CSSProperties)
+								? ({
+										"--ansi-dark": seg.color.dark,
+										"--ansi-light": seg.color.light,
+										"--ansi-mono": seg.color.mono,
+										"--ansi-phosphor": seg.color.phosphor,
+									} as CSSProperties)
 								: undefined
 						}
 					>

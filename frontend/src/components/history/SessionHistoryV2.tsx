@@ -20,6 +20,9 @@ import {
 	isFacetActive,
 } from "../../utils/historyFacets";
 import { ConversationViewer } from "../ConversationViewer";
+import { ErrorBanner } from "../ui/ErrorBanner";
+import { IconButton } from "../ui/IconButton";
+import { Spinner } from "../ui/Spinner";
 import { HistoryActiveChips } from "./HistoryActiveChips";
 import { HistoryFacetDrawer } from "./HistoryFacetDrawer";
 import { HistoryFacetSidebar } from "./HistoryFacetSidebar";
@@ -251,16 +254,16 @@ export function SessionHistoryV2({
 
 	if (isLoadingProjects) {
 		return (
-			<div className="bg-cv-bg p-6 text-center text-sm text-cv-text-muted">
-				{t("history.loadingHistory")}
+			<div aria-busy="true" className="flex justify-center bg-cv-bg p-6">
+				<Spinner label={t("history.loadingHistory")} />
 			</div>
 		);
 	}
 
 	if (error) {
 		return (
-			<div className="bg-cv-bg p-6 text-center text-sm text-red-400 light:text-red-700">
-				{t("common.error")}: {error}
+			<div className="bg-cv-bg p-4">
+				<ErrorBanner title={t("common.error")}>{error}</ErrorBanner>
 			</div>
 		);
 	}
@@ -280,23 +283,22 @@ export function SessionHistoryV2({
 						value={searchInput}
 						onChange={(e) => setSearchInput(e.target.value)}
 						placeholder={t("history.searchPlaceholder")}
-						className="w-full rounded-full border border-cv-border bg-cv-surface py-1.5 pl-9 pr-3 text-[13px] text-cv-text transition-colors placeholder:text-cv-text-muted focus:border-cv-accent/50 focus:outline-none"
+						className="w-full min-h-tap rounded-full border border-cv-border bg-cv-surface pl-9 pr-11 text-body text-cv-text transition-colors placeholder:text-cv-text-muted focus:border-cv-accent/50 focus:outline-none"
 					/>
 					{searchInput && (
-						<button
-							type="button"
+						<IconButton
+							label={t("common.clear")}
+							icon={<X />}
 							onClick={() => setSearchInput("")}
-							className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-cv-text-muted hover:text-cv-text"
-						>
-							<X className="h-3.5 w-3.5" />
-						</button>
+							className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full"
+						/>
 					)}
 				</div>
 				{!wide && (
 					<button
 						type="button"
 						onClick={() => setDrawerOpen(true)}
-						className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-cv-border px-3 py-1.5 text-[12px] text-cv-text-secondary transition-colors hover:bg-cv-surface"
+						className="inline-flex min-h-tap shrink-0 items-center gap-1.5 rounded-full border border-cv-border px-4 text-body text-cv-text-secondary transition-colors hover:bg-cv-surface"
 					>
 						<SlidersHorizontal className="h-3.5 w-3.5" />
 						{t("history.filters")}
@@ -358,16 +360,11 @@ export function SessionHistoryV2({
 					</div>
 
 					{resumeError && (
-						<div className="mx-4 mt-2 flex shrink-0 items-center justify-between rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-400 light:text-red-700">
-							<span>{resumeError}</span>
-							<button
-								type="button"
-								onClick={dismissError}
-								className="ml-2 text-red-400 light:text-red-700 hover:opacity-70"
-							>
-								×
-							</button>
-						</div>
+						<ErrorBanner
+							title={resumeError}
+							onDismiss={dismissError}
+							className="mx-4 mt-2 shrink-0"
+						/>
 					)}
 
 					<div className="flex-1 min-h-0">

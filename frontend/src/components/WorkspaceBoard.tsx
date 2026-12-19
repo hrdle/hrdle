@@ -12,7 +12,7 @@ import {
 	boardPaneOf,
 	groupSessionsForBoard,
 } from "../../../shared/board-groups";
-import { BOARD_TONE } from "../utils/board-tone";
+import { Lamp } from "./Lamp";
 import { formatRelativeTime } from "../utils/format";
 import { sessionTitle } from "../utils/main-session";
 
@@ -80,7 +80,7 @@ export function WorkspaceBoard({
 						<span
 							className={`text-[15px] font-semibold tabular-nums ${
 								sections[group].length > 0
-									? BOARD_TONE[group].text
+									? "text-th-text"
 									: "text-th-text-faint"
 							}`}
 						>
@@ -96,12 +96,11 @@ export function WorkspaceBoard({
 			{BOARD_GROUPS.map((group) => {
 				const rows = sections[group];
 				if (rows.length === 0) return null;
-				const style = BOARD_TONE[group];
 				return (
 					<section key={group} className="mb-5">
 						<div className="flex items-center gap-2 mb-1">
 							<h3
-								className={`text-[11px] font-medium uppercase tracking-wider ${style.text}`}
+								className="text-[11px] font-medium uppercase tracking-wider text-th-text-secondary"
 							>
 								{t(LABEL_KEY[group])} {rows.length}
 							</h3>
@@ -136,9 +135,7 @@ export function WorkspaceBoard({
 									onClick={() => open(session)}
 									className="w-full text-left grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,14rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 px-2 py-2 rounded-md hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-400/60"
 								>
-									<span
-										className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`}
-									/>
+									<Lamp variant="single" size="sm" state={group} />
 									<span
 										className={`text-[14px] font-medium text-th-text truncate ${
 											title || background ? "" : "sm:col-span-2"

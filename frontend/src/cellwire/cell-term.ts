@@ -4,6 +4,7 @@ import { GlView, sharedGl } from "./gl";
 import type { CursorMode, Selection, ViewState } from "./instances";
 import { encodeKey } from "./keys";
 import { gridFor, watchGrid } from "./registry";
+import { currentTone } from "../utils/terminal-tone";
 import { ColorResolver, type TerminalTheme } from "./theme";
 
 type Disposable = { dispose(): void };
@@ -95,6 +96,7 @@ export class CellTerm {
 			foreground: t.foreground,
 			ansi,
 			light: (this.options.minimumContrastRatio ?? 1) > 1,
+			tone: currentTone(),
 		});
 	}
 

@@ -38,6 +38,8 @@ import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
+import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
+import { Lamp } from "./Lamp";
 
 /** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
 const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
@@ -290,6 +292,11 @@ function TerminalPane({
 		session?.blocks?.find((p) => p.blockId === controlledPaneId) ??
 		session?.blocks?.find((p) => p.isActive) ??
 		soleVisiblePane(session);
+	const chatLamp = activeTmuxPane
+		? boardGroupOfPane(activeTmuxPane)
+		: session
+			? boardGroupOf(session)
+			: "idle";
 	// Persist chat-mode state per block so it survives remounts, session switches
 	// and the block being moved to another session. Keyed by the block the server
 	// names, not by this tree node's id: until the server's layout arrives the
@@ -489,18 +496,7 @@ function TerminalPane({
 				className="flex flex-1 min-w-0 min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 				data-onboarding="session-list"
 			>
-				<div
-					className={`w-2 h-2 rounded-full shrink-0 ${
-						session?.state === "working"
-							? "bg-blue-500"
-							: (
-										session?.state === "waiting_input" ||
-											session?.state === "waiting_permission"
-									)
-								? "bg-amber-400 animate-pulse"
-								: "bg-th-text-faint"
-					}`}
-				/>
+				<Lamp state={session ? boardGroupOf(session) : "idle"} />
 				<span className="text-[13px] font-medium text-th-text truncate min-w-0">
 					{session ? sessionTitle(session, t) : "-"}
 				</span>
@@ -562,15 +558,10 @@ function TerminalPane({
 							<h2 className="text-[13px] font-medium text-cv-text truncate">
 								{session ? sessionTitle(session, t) : "Conversation"}
 							</h2>
-							{session?.indicatorState === "processing" && (
-								<span className="inline-flex items-center gap-1 text-[10px] text-cv-accent bg-cv-surface px-1.5 py-0.5 rounded shrink-0">
-									<span className="inline-block w-2 h-2 border border-cv-accent border-t-transparent rounded-full animate-spin" />
-									Working
-								</span>
-							)}
-							{session?.indicatorState === "waiting_input" && (
-								<span className="inline-flex items-center gap-1 text-[10px] text-amber-500 light:text-amber-700 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0">
-									Waiting for input
+							{chatLamp !== "idle" && (
+								<span className="inline-flex items-center gap-1.5 text-[11px] text-cv-text-secondary shrink-0">
+									<Lamp state={chatLamp} size="sm" />
+									{t(`board.${chatLamp}`)}
 								</span>
 							)}
 						</div>
