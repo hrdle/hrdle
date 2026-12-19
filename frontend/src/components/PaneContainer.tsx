@@ -292,11 +292,13 @@ function TerminalPane({
 		session?.blocks?.find((p) => p.blockId === controlledPaneId) ??
 		session?.blocks?.find((p) => p.isActive) ??
 		soleVisiblePane(session);
-	const chatLamp = activeTmuxPane
+	// The pane the chat shows is being read, so its own "unseen" is not news.
+	const chatGroup = activeTmuxPane
 		? boardGroupOfPane(activeTmuxPane)
 		: session
 			? boardGroupOf(session)
 			: "idle";
+	const chatLamp = chatGroup === "unseen" ? "idle" : chatGroup;
 	// Persist chat-mode state per block so it survives remounts, session switches
 	// and the block being moved to another session. Keyed by the block the server
 	// names, not by this tree node's id: until the server's layout arrives the
@@ -496,7 +498,13 @@ function TerminalPane({
 				className="flex flex-1 min-w-0 min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 				data-onboarding="session-list"
 			>
-				<Lamp state={session ? boardGroupOf(session) : "idle"} />
+				{/* One lamp: the bar is a row of buttons with the name between them, and
+				    eleven took the name's room in the chat view's six-button bar. */}
+				<Lamp
+					variant="single"
+					state={session ? boardGroupOf(session) : "idle"}
+					label={t(`board.${session ? boardGroupOf(session) : "idle"}`)}
+				/>
 				<span className="text-[13px] font-medium text-th-text truncate min-w-0">
 					{session ? sessionTitle(session, t) : "-"}
 				</span>

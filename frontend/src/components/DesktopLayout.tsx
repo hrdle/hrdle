@@ -1747,7 +1747,10 @@ export function DesktopLayout({
 								className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 								data-onboarding="session-list"
 							>
-								<Lamp state={activeSession ? boardGroupOf(activeSession) : "idle"} />
+								<Lamp
+									state={activeSession ? boardGroupOf(activeSession) : "idle"}
+									label={t(`board.${activeSession ? boardGroupOf(activeSession) : "idle"}`)}
+								/>
 								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
 									{activeSession ? sessionTitle(activeSession, t) : "Hrdle"}
 								</span>

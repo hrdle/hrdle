@@ -131,7 +131,7 @@ export function MoveSheet({
 							value={s.id}
 							checked={picked.sessionId === s.id}
 							onPick={() => pickSession(s.id)}
-							icon={<Lamp variant="single" state={boardGroupOf(s)} />}
+							icon={<Lamp variant="single" state={boardGroupOf(s)} label={t(`board.${boardGroupOf(s)}`)} />}
 							label={sessionTitle(s, t)}
 							note={s.id === from.id ? t("move.here") : undefined}
 						/>

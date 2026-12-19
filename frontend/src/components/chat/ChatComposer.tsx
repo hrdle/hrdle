@@ -656,7 +656,7 @@ export function ChatComposer({
 					aria-live="polite"
 					data-testid="chat-progress"
 				>
-					<Lamp state="working" size="sm" />
+					<Lamp variant="single" size="sm" state="working" />
 					<span className="min-w-0 truncate text-cv-text-secondary">
 						{progress.label}
 						{progress.detail && (
@@ -682,7 +682,7 @@ export function ChatComposer({
 						className="flex items-center gap-2 rounded-full border border-cv-border px-3 py-1 text-cv-text-secondary text-xs hover:bg-cv-surface-hover"
 						data-testid="chat-background"
 					>
-						<Lamp variant="single" size="sm" state="working" />
+						<Lamp variant="single" size="sm" state="working" scan="idle" />
 						{t("conversation.backgroundRunning", { what: background.join(", ") })}
 						<span aria-hidden="true">›</span>
 					</button>

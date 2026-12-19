@@ -60,7 +60,7 @@ function installStyle() {
 	if (styleInstalled || typeof document === "undefined") return;
 	styleInstalled = true;
 	const style = document.createElement("style");
-	style.dataset.lamp = "";
+	style.dataset.lampKeyframes = "";
 	style.textContent = lampCss();
 	document.head.appendChild(style);
 }
@@ -99,6 +99,11 @@ function ensureObservers() {
 		listening = true;
 		document.addEventListener("visibilitychange", () => {
 			for (const el of watched) update(el);
+		});
+		// Motion allowed again while the page is open: the sweep's animations
+		// are made then, at that moment's time, so put them back on the clock.
+		window.matchMedia?.("(prefers-reduced-motion: no-preference)").addEventListener?.("change", () => {
+			for (const el of watched) if (el.hasAttribute(LIVE_ATTR)) resync(el);
 		});
 	}
 }

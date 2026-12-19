@@ -759,7 +759,7 @@ export function FileViewer({
 								onClick={onShowSessions}
 								className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 							>
-								<Lamp state={sessionLamp ?? "idle"} />
+								<Lamp state={sessionLamp ?? "idle"} label={t(`board.${sessionLamp ?? "idle"}`)} />
 								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
 									{sessionName || "-"}
 								</span>
@@ -1267,7 +1267,7 @@ export function FileViewer({
 							onClick={onShowSessions}
 							className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 						>
-							<Lamp state={sessionLamp ?? "idle"} />
+							<Lamp state={sessionLamp ?? "idle"} label={t(`board.${sessionLamp ?? "idle"}`)} />
 							<span className="text-[13px] font-medium text-th-text truncate max-w-[140px]">
 								{sessionName || "-"}
 							</span>
