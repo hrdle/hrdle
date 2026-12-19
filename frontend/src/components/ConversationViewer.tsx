@@ -4,6 +4,7 @@ import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
 import { ImageLightbox } from "./ImageLightbox";
 import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
+import { useTheme } from "../hooks/useTheme";
 import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import {
 	ArrowDown,
@@ -17,7 +18,6 @@ import {
 	CircleDot,
 	Copy,
 	FileText,
-	Glasses,
 	Globe,
 	ListTodo,
 	Paperclip,
@@ -73,6 +73,8 @@ import { TMP_PATHS } from "../../../shared/identity";
 import { agentBadge } from "../utils/agentDisplay";
 import { evenAiUtterance } from "../utils/even-ai";
 import { handleExternalLinkClick, type LinkOwner, ownedHref, peerOrigin } from "../utils/link-menu";
+import { workspaceIdFromUrl } from "../utils/workspace-link";
+import { WorkspaceGroupsProvider, WorkspaceLinkChip } from "./WorkspaceLinkChip";
 import {
 	chatFontStyle,
 	useChatFontSize,
@@ -160,6 +162,21 @@ export const ConversationCwdContext = createContext<string | undefined>(undefine
 
 function ChatLink({ href, children }: { href?: string; children?: React.ReactNode }) {
 	const owner = useContext(ConversationPeerContext);
+	// No window when the transcript is rendered to a string (the tests): no app to open a workspace in either.
+	const origin = owner?.origin || (typeof window === "undefined" ? undefined : window.location.origin);
+	const workspaceId = href && origin ? workspaceIdFromUrl(href, origin) : null;
+	if (workspaceId) {
+		return (
+			<WorkspaceLinkChip
+				workspaceId={workspaceId}
+				peerId={owner?.peerId}
+				href={ownedHref(href, owner)}
+				onClick={(e) => handleExternalLinkClick(e, owner)}
+			>
+				{children}
+			</WorkspaceLinkChip>
+		);
+	}
 	return (
 		<a
 			href={ownedHref(href, owner)}
@@ -1157,7 +1174,7 @@ interface DisplayRow {
 	/** Sent from here and not yet in the transcript. */
 	pending?: boolean;
 	/** A turn spoken to Even AI, drawn with the main's answer as one card. */
-	evenAi?: { utterance: string; reply?: string };
+	evenAi?: { utterance: string; reply?: string; at?: string };
 	/** The main's work on an Even AI turn: its words are in the card above. */
 	evenAiWork?: boolean;
 }
@@ -1177,12 +1194,12 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 	let prevRole: ConversationMessage["role"] | null = null;
 	// What the main says until the person's next turn is its answer to Even
 	// AI; the last of it is what went back, so the card shows that.
-	let evenAi: { utterance: string; reply?: string } | null = null;
+	let evenAi: { utterance: string; reply?: string; at?: string } | null = null;
 	for (const msg of messages) {
 		if (msg.role === "user" && !msg.toolResult?.length) {
 			const utterance = evenAiUtterance(msg.content);
 			if (utterance !== null) {
-				evenAi = { utterance };
+				evenAi = { utterance, at: msg.timestamp || undefined };
 				rows.push({ msg, results: [], orphanResults: [], showSpeaker: true, evenAi });
 				prevRole = null;
 				continue;
@@ -1240,50 +1257,48 @@ function AttachedImages({ images }: { images: ToolResultImage[] }) {
 	);
 }
 
-/**
- * A turn spoken to Even AI on the glasses and the main's answer, drawn as the
- * G2 showed it: green on black. The answer is the main's last words of the
- * turn, the ones that went back; until they exist the card says it is waiting.
- */
-/** Colours from `--color-g2-*`: the G2's own in the dark theme, quieter in the light one. */
-const G2_CARD = {
-	background: "var(--color-g2-bg)",
-	borderColor: "var(--color-g2-border)",
-	color: "var(--color-g2-text)",
-	boxShadow: "var(--color-g2-glow)",
-} as const;
-const G2_DIM = { color: "var(--color-g2-accent)" } as const;
+/** When an Even AI turn was spoken, as the card's heading gives it: the time, and the date once it is not today. */
+function evenAiTime(at: string | undefined, locale: string): string | null {
+	const ts = at ? Date.parse(at) : Number.NaN;
+	if (Number.isNaN(ts)) return null;
+	const when = new Date(ts);
+	const time = when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+	if (when.toDateString() === new Date().toDateString()) return time;
+	return `${when.toLocaleDateString(locale, { month: "numeric", day: "numeric" })} ${time}`;
+}
 
-function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string }) {
-	const { t } = useTranslation();
+/**
+ * A turn spoken to Even AI on the glasses and the main's answer, lit as the
+ * G2 lights it: the card takes Phosphor's tokens whatever the theme, so its
+ * green is the Phosphor theme's own. Mono keeps its own, as it has no hue to
+ * give. The answer is the main's last words of the turn, the ones that went
+ * back; until they exist the card says it is waiting.
+ */
+function EvenAiCard({ utterance, reply, at }: { utterance: string; reply?: string; at?: string }) {
+	const { t, i18n } = useTranslation();
+	const { theme } = useTheme();
+	const time = evenAiTime(at, i18n.language);
 	return (
 		<div
-			className="rounded-2xl border px-4 py-3 font-mono"
-			style={G2_CARD}
+			className="even-ai-card rounded-card px-3.5 py-3 font-mono"
+			data-palette={theme === "mono" ? undefined : "phosphor"}
 			data-testid="chat-even-ai-card"
 		>
-			<div
-				className="mb-2 flex items-center gap-1.5 text-[length:var(--cv-fs-meta,12px)]"
-				style={G2_DIM}
-			>
-				<Glasses size={14} aria-hidden="true" />
-				{t("evenAgent.chatLabel")}
+			<div className="mb-1 text-[11px] text-th-text-muted uppercase tracking-[0.08em]">
+				{[t("evenAgent.chatLabel"), "G2", time].filter(Boolean).join(" \u00B7 ")}
 			</div>
 			<div className="whitespace-pre-wrap break-words">
-				<span aria-hidden="true" style={G2_DIM}>
-					{"\u25B8 "}
-				</span>
+				<span aria-hidden="true">{"> "}</span>
 				{utterance}
 			</div>
-			<div className="my-2 border-t border-dashed" style={{ borderColor: "var(--color-g2-rule)" }} />
 			{/* Drawn as any reply in the chat is: only what goes back to Even is
 			    stripped to plain text, on the server. */}
 			{reply ? (
-				<div className="font-sans">
+				<div className="mt-1 text-cv-accent">
 					<Markdown content={reply} />
 				</div>
 			) : (
-				<div style={G2_DIM}>{t("evenAgent.chatWaiting")}</div>
+				<div className="mt-1 text-th-text-muted">{t("evenAgent.chatWaiting")}</div>
 			)}
 		</div>
 	);
@@ -1792,6 +1807,7 @@ export function ConversationViewer({
 		: "fixed inset-0 z-50 flex flex-col bg-cv-bg";
 
 	return (
+		<WorkspaceGroupsProvider>
 		<ConversationPeerContext.Provider value={peerOwner}>
 		<ConversationAgentContext.Provider value={agent}>
 		<ConversationCwdContext.Provider value={workingDir}>
@@ -2019,5 +2035,6 @@ export function ConversationViewer({
 		</ConversationCwdContext.Provider>
 		</ConversationAgentContext.Provider>
 		</ConversationPeerContext.Provider>
+		</WorkspaceGroupsProvider>
 	);
 }

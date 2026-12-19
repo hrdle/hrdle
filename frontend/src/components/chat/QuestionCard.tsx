@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { formatRelativeTime } from "../../utils/format";
+import { Lamp } from "../Lamp";
+import { Button } from "../ui/Button";
 import type { PaneQuestion } from "./usePaneQuestion";
 
 interface QuestionCardProps {
@@ -9,6 +12,10 @@ interface QuestionCardProps {
 	onAnswer: (choices: number[], text?: string) => void;
 	/** A single choice's free-text row was chosen: its words are written in the composer. */
 	onWrite: () => void;
+	/** When the pane began waiting (ISO), for the card's age; absent when nobody saw it. */
+	since?: string;
+	/** Leaves the question unanswered (Esc). The card shows no such button without it. */
+	onCancel?: () => void;
 }
 
 /**
@@ -17,8 +24,8 @@ interface QuestionCardProps {
  * a tap that also sent would leave no way to pick a second box. A multi-select's
  * free-text row takes its words in the card, since they go with the ticks.
  */
-export function QuestionCard({ question, busy, error, onAnswer, onWrite }: QuestionCardProps) {
-	const { t } = useTranslation();
+export function QuestionCard({ question, busy, error, onAnswer, onWrite, since, onCancel }: QuestionCardProps) {
+	const { t, i18n } = useTranslation();
 	const [ticked, setTicked] = useState<Set<number>>(new Set());
 	const [fieldText, setFieldText] = useState("");
 	const fieldOption = question.multiSelect
@@ -37,149 +44,172 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite }: Quest
 		setFieldText("");
 	}, [question.questionId]);
 
+	const whoAsks = t(
+		question.kind === "permission"
+			? question.agent === "codex"
+				? "conversation.permissionWaitingCodex"
+				: question.agent === "sakana"
+					? "conversation.permissionWaitingSakana"
+					: question.agent === "antigravity"
+						? "conversation.permissionWaitingAntigravity"
+						: "conversation.permissionWaiting"
+			: question.agent === "antigravity"
+				? "conversation.questionWaitingAntigravity"
+				: "conversation.questionWaiting",
+	);
+	const age = since ? formatRelativeTime(since, t, i18n.language) : "";
+
 	return (
-		<div
-			className="mx-auto mb-2 flex max-h-[45vh] max-w-3xl flex-col overflow-hidden rounded-2xl border border-cv-text-muted/40 bg-cv-surface"
+		<section
+			aria-label={whoAsks}
+			className="mx-auto mb-2 flex max-h-[45vh] max-w-3xl flex-col overflow-hidden rounded-card border border-cv-border bg-cv-surface"
 			data-testid="chat-question"
 		>
-			<div className="flex items-center gap-2 px-3.5 pt-2.5">
-				<span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
-				<span className="text-cv-text-muted text-xs">
-					{t(
-						question.kind === "permission"
-							? question.agent === "codex"
-								? "conversation.permissionWaitingCodex"
-								: question.agent === "sakana"
-									? "conversation.permissionWaitingSakana"
-									: question.agent === "antigravity"
-										? "conversation.permissionWaitingAntigravity"
-										: "conversation.permissionWaiting"
-							: question.agent === "antigravity"
-								? "conversation.questionWaitingAntigravity"
-								: "conversation.questionWaiting",
-					)}
+			<div className="flex min-w-0 items-center gap-2.5 px-3.5 pt-3">
+				<Lamp state="needsYou" size="sm" />
+				<span className="shrink-0 font-bold text-[13px] text-cv-text">{t("board.needsYou")}</span>
+				<span className="min-w-0 flex-1 truncate text-cv-text-muted text-xs" title={whoAsks}>
+					{whoAsks}
 				</span>
+				{age && <span className="shrink-0 font-mono text-cv-text-muted text-xs">{age}</span>}
 			</div>
-			<div className="min-h-0 overflow-y-auto">
-			{question.kind === "permission" && question.title && (
-				<div className="px-3.5 pt-1 text-cv-text-secondary text-xs">{question.title}</div>
-			)}
-			{question.detail && (
-				<pre className="mx-3.5 mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-cv-border bg-cv-bg px-2.5 py-2 font-mono text-[12.5px] text-cv-text-secondary leading-snug">
-					{question.detail}
-				</pre>
-			)}
-			<div className="px-3.5 pt-1.5 pb-2 font-medium text-[15px] text-cv-text whitespace-pre-wrap">
-				{question.question}
-			</div>
-			<div>
-				{question.options.map((option, i) => {
-					const isTicked = ticked.has(option.index);
-					return (
-						<div key={option.index}>
-						<button
-							type="button"
-							disabled={busy}
-							onClick={() => {
-								if (option.freeText && !option.textOptional && !question.multiSelect) {
-									onWrite();
-									return;
-								}
-								if (!question.multiSelect) {
-									onAnswer([option.index]);
-									return;
-								}
-								setTicked((prev) => {
-									const next = new Set(prev);
-									if (next.has(option.index)) next.delete(option.index);
-									else next.add(option.index);
-									return next;
-								});
-							}}
-							className="flex w-full items-start gap-3 border-cv-border border-t px-3.5 py-2.5 text-left hover:bg-cv-surface-hover disabled:opacity-50"
-						>
-							<span
-								className={`mt-0.5 flex h-[22px] w-[22px] shrink-0 items-center justify-center border text-xs ${
-									question.multiSelect ? "rounded-md" : "rounded-full"
-								} ${
-									isTicked
-										? "border-cv-accent bg-cv-accent text-white"
-										: "border-cv-text-muted/50 text-cv-text-secondary"
-								}`}
-							>
-								{!question.multiSelect ? (
-									i + 1
-								) : isTicked ? (
-									<svg
-										className="h-3.5 w-3.5"
-										viewBox="0 0 24 24"
-										fill="none"
-										stroke="currentColor"
-										strokeWidth={3}
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										aria-hidden="true"
+			<div className="min-h-0 overflow-y-auto px-3.5 pb-3">
+				{question.kind === "permission" && question.title && (
+					<div className="pt-2 text-cv-text-secondary text-xs">{question.title}</div>
+				)}
+				{question.detail && (
+					<pre className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-control border border-cv-border bg-cv-bg px-2.5 py-2 font-mono text-[12.5px] text-cv-text-secondary leading-snug">
+						{question.detail}
+					</pre>
+				)}
+				<div className="pt-2 pb-2.5 font-semibold text-[16px] text-cv-text leading-snug whitespace-pre-wrap">
+					{question.question}
+				</div>
+				<div className="flex flex-col gap-2">
+					{question.options.map((option, i) => {
+						const isTicked = ticked.has(option.index);
+						const writes = option.freeText && !option.textOptional && !question.multiSelect;
+						return (
+							<div key={option.index}>
+								<button
+									type="button"
+									disabled={busy}
+									aria-pressed={question.multiSelect ? isTicked : undefined}
+									onClick={() => {
+										if (writes) {
+											onWrite();
+											return;
+										}
+										if (!question.multiSelect) {
+											onAnswer([option.index]);
+											return;
+										}
+										setTicked((prev) => {
+											const next = new Set(prev);
+											if (next.has(option.index)) next.delete(option.index);
+											else next.add(option.index);
+											return next;
+										});
+									}}
+									className={`flex w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors hover:bg-cv-surface-hover disabled:opacity-50 ${
+										option.description || option.textOptional ? "min-h-14" : "min-h-tap"
+									} ${
+										isTicked
+											? "border-[1.5px] border-key bg-cv-bg"
+											: writes
+												? "border border-cv-border border-dashed"
+												: "border border-cv-border"
+									}`}
+								>
+									<span
+										className={`flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-chip font-mono font-semibold text-[13px] ${
+											isTicked ? "bg-key text-key-text" : "bg-cv-surface-hover text-cv-text-secondary"
+										}`}
 									>
-										<path d="M5 12l5 5 9-10" />
-									</svg>
-								) : null}
-							</span>
-							<span className="flex min-w-0 flex-col gap-0.5">
-								<span className="text-[15px] text-cv-text">{option.label}</span>
-								{option.description && (
-									<span className="text-cv-text-muted text-xs">
-										{option.description}
+										{!question.multiSelect ? (
+											i + 1
+										) : isTicked ? (
+											<svg
+												className="h-3.5 w-3.5"
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												strokeWidth={3}
+												strokeLinecap="round"
+												strokeLinejoin="round"
+												aria-hidden="true"
+											>
+												<path d="M5 12l5 5 9-10" />
+											</svg>
+										) : null}
 									</span>
-								)}
-								{option.textOptional && (
-									<span className="text-cv-text-muted text-xs">
-										{t("conversation.permissionDenyHint")}
+									<span className="flex min-w-0 flex-col">
+										<span
+											className={
+												writes
+													? "text-[14px] text-cv-text-secondary"
+													: "font-semibold text-[15px] text-cv-text"
+											}
+										>
+											{option.label}
+										</span>
+										{option.description && (
+											<span className="text-[13px] text-cv-text-muted">{option.description}</span>
+										)}
+										{option.textOptional && (
+											<span className="text-[13px] text-cv-text-muted">
+												{t("conversation.permissionDenyHint")}
+											</span>
+										)}
 									</span>
+								</button>
+								{option.freeText && question.multiSelect && isTicked && (
+									<div className="pt-2 pl-[46px]">
+										<input
+											value={fieldText}
+											onChange={(e) => setFieldText(e.target.value)}
+											lang="ja"
+											aria-label={option.label}
+											placeholder={t("conversation.questionWriteAnswer")}
+											className="w-full rounded-control border border-cv-border bg-cv-bg px-2.5 py-1.5 text-cv-text placeholder:text-cv-text-muted focus:outline-none"
+											style={{ fontSize: "16px" }}
+										/>
+									</div>
 								)}
-							</span>
-						</button>
-						{option.freeText && question.multiSelect && isTicked && (
-							<div className="px-3.5 pb-2.5 pl-[50px]">
-								<input
-									value={fieldText}
-									onChange={(e) => setFieldText(e.target.value)}
-									lang="ja"
-									aria-label={option.label}
-									placeholder={t("conversation.questionWriteAnswer")}
-									className="w-full rounded-lg border border-cv-border bg-cv-bg px-2.5 py-1.5 text-cv-text placeholder:text-cv-text-muted focus:outline-none"
-									style={{ fontSize: "16px" }}
-								/>
 							</div>
-						)}
-						</div>
-					);
-				})}
+						);
+					})}
+				</div>
 			</div>
-			</div>
-			{question.multiSelect && (
-				<div className="flex justify-end border-cv-border border-t px-3 py-2">
-					<button
-						type="button"
-						disabled={
-							busy || ticked.size === 0 || (fieldTicked && !fieldText.trim())
-						}
-						onClick={() =>
-							onAnswer(
-								[...ticked].sort((a, b) => a - b),
-								fieldTicked ? fieldText.trim() : undefined,
-							)
-						}
-						className="rounded-full bg-cv-accent px-4 py-1.5 text-sm text-white disabled:opacity-40"
-					>
-						{t("conversation.questionSubmit")}
-					</button>
+			{(question.multiSelect || onCancel) && (
+				<div className="flex gap-2 border-cv-border border-t px-3.5 py-2.5">
+					{onCancel && (
+						<Button className="flex-1" disabled={busy} onClick={onCancel}>
+							{t("conversation.questionCancel")}
+						</Button>
+					)}
+					{question.multiSelect && (
+						<Button
+							variant="primary"
+							className="flex-[2]"
+							disabled={busy || ticked.size === 0 || (fieldTicked && !fieldText.trim())}
+							onClick={() =>
+								onAnswer(
+									[...ticked].sort((a, b) => a - b),
+									fieldTicked ? fieldText.trim() : undefined,
+								)
+							}
+						>
+							{t("conversation.questionSubmit")}
+						</Button>
+					)}
 				</div>
 			)}
 			{error && (
-				<div className="border-cv-border border-t px-3.5 py-2 text-red-400 light:text-red-700 text-xs" role="alert">
+				<div className="border-cv-border border-t px-3.5 py-2 text-danger text-xs" role="alert">
 					{t("conversation.questionFailed", { reason: error })}
 				</div>
 			)}
-		</div>
+		</section>
 	);
 }
