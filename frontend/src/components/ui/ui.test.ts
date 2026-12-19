@@ -316,6 +316,8 @@ describe("Spinner", () => {
 		// The waiting region announces; a spinner that appears with its words is not read.
 		expect(out).not.toContain("role=");
 		expect(out).toContain('data-lamp="working"');
+		// Counting agents at work ([data-lamp=working][data-scan=lamp]) leaves it out.
+		expect(out).toContain('data-scan="idle"');
 		expect(out).toContain("var(--lamp-idle)");
 		expect(out).not.toContain("var(--lamp)");
 		expect(out).toContain(">Loading history<");
