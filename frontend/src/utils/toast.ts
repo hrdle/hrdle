@@ -6,7 +6,7 @@ export interface ToastAction {
 export interface ToastItem {
 	id: number;
 	text: string;
-	/** An error stays until dismissed and is read out at once. */
+	/** Read out at once, and stays longer than a note. */
 	error: boolean;
 	actions: ToastAction[];
 	/** How long it stays, with no pointer or focus on it. */

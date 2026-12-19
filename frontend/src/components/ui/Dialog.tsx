@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isPhone } from "../../utils/device-type";
 import { Button } from "./Button";
@@ -39,27 +39,47 @@ export function Dialog({
 }: DialogProps) {
 	const { t } = useTranslation();
 	const [fromBelow] = useState(() => phone ?? isPhone());
+	const messageId = useId();
 	const cancel = cancelLabel ?? t("common.cancel");
 	const confirm = (
 		<Button
 			variant={danger ? "danger" : "primary"}
 			block={fromBelow}
-			disabled={busy}
-			onClick={onConfirm}
+			aria-disabled={busy || undefined}
+			onClick={busy ? undefined : onConfirm}
 			data-autofocus={danger ? undefined : true}
 		>
 			{confirmLabel}
 		</Button>
 	);
 	const back = (
-		<Button variant="quiet" block={fromBelow} disabled={busy} onClick={onClose} data-autofocus={danger ? true : undefined}>
+		<Button
+			variant="quiet"
+			block={fromBelow}
+			aria-disabled={busy || undefined}
+			onClick={busy ? undefined : onClose}
+			data-autofocus={danger ? true : undefined}
+		>
 			{cancel}
 		</Button>
 	);
 
 	return (
-		<Sheet label={title} title onClose={busy ? () => {} : onClose} phone={fromBelow} width="sm" role="alertdialog">
-			{message && <div className="text-body text-th-text-secondary">{message}</div>}
+		<Sheet
+			label={title}
+			title
+			closeButton={false}
+			describedBy={message ? messageId : undefined}
+			onClose={busy ? () => {} : onClose}
+			phone={fromBelow}
+			width="sm"
+			role="alertdialog"
+		>
+			{message && (
+				<div id={messageId} className="text-body text-th-text-secondary">
+					{message}
+				</div>
+			)}
 			{fromBelow ? (
 				<div className="mt-5 flex flex-col gap-1">
 					{confirm}

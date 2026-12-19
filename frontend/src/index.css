@@ -223,6 +223,8 @@
 /* Mono: black and white. Meaning is carried by brightness and by where a lamp
    lights, never by hue, so every colour token is a grey. */
 [data-palette="mono"] {
+	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
+	--danger-text: var(--color-text);
 	--color-brand: #5c5c5c;
 	--color-brand-dim: #4a4a4a;
 	--color-brand-glow: rgba(255, 255, 255, 0.25);
@@ -295,6 +297,8 @@
 
 /* Phosphor: the G2's green. */
 [data-palette="phosphor"] {
+	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
+	--danger-text: var(--color-text);
 	--color-brand: #2f8a55;
 	--color-brand-dim: #23703f;
 	--color-brand-glow: rgba(140, 255, 180, 0.3);

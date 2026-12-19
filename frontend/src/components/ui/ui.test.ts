@@ -10,7 +10,7 @@ import { ErrorBanner } from "./ErrorBanner";
 import { ICON_BUTTON_CLASS, IconButton } from "./IconButton";
 import { MenuItem } from "./MenuItem";
 import { Segmented } from "./Segmented";
-import { nextFocusStop, Sheet } from "./Sheet";
+import { isTopModal, nextFocusStop, pushModal, Sheet } from "./Sheet";
 import { Switch } from "./Switch";
 
 // Each component's own props are checked where it is used; here the markup is the subject.
@@ -54,6 +54,9 @@ describe("Button", () => {
 		const cls = buttonClass("danger");
 		expect(cls).toContain("text-danger");
 		expect(cls).not.toMatch(/(^| )bg-(danger|lamp|red)/);
+		// Mono and Phosphor: no hue, so the edge carries it.
+		expect(cls).toContain("mono:border-2");
+		expect(cls).toContain("phosphor:border-2");
 	});
 
 	it("is a plain button unless told otherwise", () => {
@@ -118,6 +121,54 @@ describe("Sheet", () => {
 	});
 });
 
+describe("Sheet's heading", () => {
+	it("names the sheet by its heading and offers a close button", () => {
+		const out = html(Sheet, { label: "Filters", title: true, phone: true, onClose: noop }, "body");
+		const id = out.match(/<h2 id="([^"]+)"/)?.[1];
+		expect(id).toBeTruthy();
+		expect(out).toContain(`aria-labelledby="${id}"`);
+		expect(out).not.toContain('aria-label="Filters"');
+		expect(out).toContain("lucide-x");
+	});
+
+	it("caps a phone's sheet so the backdrop above it stays reachable", () => {
+		expect(html(Sheet, { label: "x", phone: true, onClose: noop }, "body")).toContain("max-h-[85%]");
+	});
+
+	it("names an untitled sheet by its label", () => {
+		expect(html(Sheet, { label: "Move", phone: false, onClose: noop }, "body")).toContain('aria-label="Move"');
+	});
+});
+
+describe("modal stack", () => {
+	const loose = () => ({ contains: () => false });
+
+	it("gives the keys to the newest overlay only, and back when it closes", () => {
+		const outer = loose();
+		const inner = loose();
+		const popOuter = pushModal(outer);
+		const popInner = pushModal(inner);
+		expect(isTopModal(inner)).toBe(true);
+		expect(isTopModal(outer)).toBe(false);
+		popInner();
+		expect(isTopModal(outer)).toBe(true);
+		popOuter();
+		expect(isTopModal(outer)).toBe(false);
+	});
+
+	it("puts an overlay held inside another above it, whichever registered first", () => {
+		const inner = loose();
+		const outer = { contains: (o: unknown) => o === inner };
+		const popInner = pushModal(inner);
+		const popOuter = pushModal(outer);
+		expect(isTopModal(inner)).toBe(true);
+		expect(isTopModal(outer)).toBe(false);
+		popInner();
+		expect(isTopModal(outer)).toBe(true);
+		popOuter();
+	});
+});
+
 describe("nextFocusStop", () => {
 	it("wraps from the last stop to the first and back", () => {
 		expect(nextFocusStop(3, 2, false)).toBe(0);
@@ -147,6 +198,27 @@ describe("Dialog", () => {
 		expect(out).toContain('role="alertdialog"');
 		expect(out).toContain("Delete this session?");
 		expect(out).toMatch(/text-danger[^>]*>Delete</);
+	});
+
+	it("reads the message after the question, with no second close button", () => {
+		const out = html(Dialog, {
+			title: "Delete this session?",
+			message: "Its panes close.",
+			confirmLabel: "Delete",
+			phone: false,
+			onConfirm: noop,
+			onClose: noop,
+		});
+		const id = out.match(/aria-describedby="([^"]+)"/)?.[1];
+		expect(id).toBeTruthy();
+		expect(out).toContain(`id="${id}"`);
+		expect(out).not.toContain("lucide-x");
+	});
+
+	it("keeps both buttons focusable while busy", () => {
+		const out = html(Dialog, { title: "Restart?", confirmLabel: "Restart", busy: true, phone: false, onConfirm: noop, onClose: noop });
+		expect(out).not.toMatch(/ disabled=""/);
+		expect(out.match(/aria-disabled="true"/g)?.length).toBe(2);
 	});
 
 	it("puts the verb above Cancel on a phone, under the thumb", () => {

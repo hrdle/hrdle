@@ -10,14 +10,16 @@ import { type ButtonHTMLAttributes, forwardRef, type ReactNode } from "react";
 export type ButtonVariant = "primary" | "secondary" | "danger" | "quiet";
 
 const BASE =
-	"relative inline-flex min-h-tap min-w-tap shrink-0 select-none items-center justify-center gap-2 rounded-control px-4 text-body font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-th-text disabled:cursor-not-allowed disabled:opacity-45";
+	"relative inline-flex min-h-tap min-w-tap shrink-0 select-none items-center justify-center gap-2 rounded-control px-4 text-body font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-th-text disabled:cursor-not-allowed disabled:opacity-45 aria-disabled:cursor-not-allowed aria-disabled:opacity-45";
 
 const VARIANTS: Record<ButtonVariant, string> = {
 	primary: "border border-key bg-key text-key-text hover:opacity-90 active:opacity-80",
 	secondary:
 		"border border-th-border bg-transparent text-th-text hover:bg-th-surface-hover active:bg-th-surface-active",
+	// Mono and Phosphor have no hue to spare, so danger is the body's colour
+	// there and is told by its heavier edge instead.
 	danger:
-		"border border-danger/40 bg-transparent text-danger hover:bg-danger/10 active:bg-danger/15",
+		"border border-danger/40 bg-transparent text-danger hover:bg-danger/10 active:bg-danger/15 mono:border-2 mono:border-danger phosphor:border-2 phosphor:border-danger",
 	quiet: "border border-transparent bg-transparent text-th-text-soft hover:bg-th-surface-hover hover:text-th-text active:bg-th-surface-active",
 };
 

@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { currentHostIsTailnet } from "../utils/tailnet";
 import { Button } from "./ui/Button";
-import { ErrorBanner } from "./ui/ErrorBanner";
 
 /**
  * What to say when the server does not answer.
@@ -73,8 +72,9 @@ export function ServerUnreachableBanner() {
 	const hint = useHint();
 
 	return (
-		<ErrorBanner title={t("connection.staleList")} className="mb-3">
-			{hint}
-		</ErrorBanner>
+		<div className="mb-3 rounded-card border border-th-warning/30 bg-th-warning/10 p-2.5 text-body text-th-text-soft">
+			<div>{t("connection.staleList")}</div>
+			<div className="mt-0.5 text-caption text-th-text-muted">{hint}</div>
+		</div>
 	);
 }
