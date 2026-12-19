@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { LOCAL_PEER_ID, samePeerId, type SessionState, type TmuxLayoutNode } from "../../../shared/types";
 import type { LayoutVariant } from "../actions/sessionActions";
@@ -51,6 +51,8 @@ import { storageKey } from "../utils/app-storage";
 import { authFetch } from "../services/api";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } from "../utils/open-session";
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
+import { layoutCells, shareForCells } from "../utils/pane-cells";
+import { Dialog } from "./ui/Dialog";
 import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneSizes, firstLeafId, getAllPaneIds, tmuxLayoutToPaneNode, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
 import {
 	DEFAULT_FONT_SIZE,
@@ -119,6 +121,14 @@ function createInitialState(sessionKey: string | null): DesktopState {
 
 /** How long a session may be missing from the list before the screen leaves it. */
 const GONE_MS = 5000;
+
+// The width from which `FileViewer` lays out in two columns and can sit
+// beside the panes; below it, it covers the screen.
+const FILES_DOCK_MIN_PX = 768;
+// The pane column's least width, the docked files' and the dashboard's (it is
+// wider only from 1280px, where all three fit regardless).
+const PANES_MIN_PX = 320;
+const BOTH_PANELS_MIN_PX = PANES_MIN_PX + 360 + 360;
 
 const KEYBOARD_VISIBLE_KEY = storageKey("floating-keyboard-visible");
 
@@ -197,6 +207,12 @@ export function DesktopLayout({
 }: DesktopLayoutProps) {
 	const isTablet = variant === "tablet";
 	const isMobile = variant === "mobile";
+	const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+	useEffect(() => {
+		const onResize = () => setViewportWidth(window.innerWidth);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, []);
 	const isMobileRef = useRef(isMobile);
 	isMobileRef.current = isMobile;
 	const { t } = useTranslation();
@@ -500,6 +516,8 @@ export function DesktopLayout({
 	const [controlLayout, setControlLayout] = useState<TmuxLayoutNode | null>(
 		null,
 	);
+	const controlLayoutRef = useRef(controlLayout);
+	controlLayoutRef.current = controlLayout;
 	// The panes of the last layout and the session it was of. Unlike
 	// `controlLayout` it outlives picking the open session again, which clears
 	// that and brings no new layout.
@@ -538,6 +556,18 @@ export function DesktopLayout({
 
 	const desktopStateRef = useRef(desktopState);
 	desktopStateRef.current = desktopState;
+	// The pane the header's controls act on. While a pane is zoomed it is the
+	// one on screen: zoom is the server's, another device can change it, and
+	// the selection can then name a pane that is not shown.
+	const headerBlockId =
+		!isMobile && zoomedPaneId && getAllPaneIds(desktopState.root).includes(zoomedPaneId)
+			? zoomedPaneId
+			: desktopState.activePane;
+	const headerBlockIdRef = useRef(headerBlockId);
+	headerBlockIdRef.current = headerBlockId;
+	// A pane asked to be closed, waiting on the confirmation. The id is the one
+	// asked about, whatever is selected by the time it is answered.
+	const [closeRequest, setCloseRequest] = useState<string | null>(null);
 	const sessionsRef = useRef(sessions);
 	sessionsRef.current = sessions;
 
@@ -722,6 +752,10 @@ export function DesktopLayout({
 	// which is the sum of individual pane sizes + borders.
 	const controlResizeTimerRef = useRef<number | null>(null);
 	const lastSentSizeRef = useRef<{ cols: number; rows: number } | null>(null);
+	// Set while a divider is held: the drag moves the panes' boxes, and their
+	// proposed sizes then add up to a window a cell or two off the real one.
+	// Nothing is sent until the release, which sends ratios rather than a size.
+	const dividerDragActiveRef = useRef(false);
 
 	const sendControlResize = useCallback(() => {
 		if (controlResizeTimerRef.current) {
@@ -740,6 +774,7 @@ export function DesktopLayout({
 				console.log("[Resize] Skipped: layout pending");
 				return;
 			}
+			if (dividerDragActiveRef.current) return;
 
 			// When zoomed, compute size from the zoomed pane only (it fills the screen).
 			// When not zoomed, compute from the full tree.
@@ -820,7 +855,6 @@ export function DesktopLayout({
 	// incoming server tree. Applying it mid-drag would snap every divider to
 	// the server's freshly-rounded ratios, so dragging one divider visibly
 	// nudges the others.
-	const dividerDragActiveRef = useRef(false);
 	const pendingControlTreeRef = useRef<PaneNode | null>(null);
 
 	const applyControlTree = useCallback((tree: PaneNode) => {
@@ -879,8 +913,24 @@ export function DesktopLayout({
 		() => (controlLayout ? extractPaneSizes(controlLayout) : new Map<string, { cols: number; rows: number }>()),
 		[controlLayout],
 	);
+	// While a divider is held, the sizes the panes will have once it is let go,
+	// from the ratios on screen by the server's own rounding, so what the drag
+	// shows is what the release gives.
+	const [dividerDragging, setDividerDragging] = useState(false);
+	const predictedPaneSizes = useMemo(
+		() =>
+			dividerDragging && controlLayout && !zoomedPaneId
+				? layoutCells(desktopState.root, controlLayout.width, controlLayout.height).panes
+				: null,
+		[dividerDragging, controlLayout, zoomedPaneId, desktopState.root],
+	);
 	const controlModeContext: ControlModeContext = {
-		paneSize: (blockId: string) => paneSizes.get(blockId),
+		// A zoomed pane is the whole window; the layout still carries the split
+		// it will return to.
+		paneSize: (blockId: string) =>
+			blockId === zoomedPaneId && controlLayout
+				? { cols: controlLayout.width, rows: controlLayout.height }
+				: (predictedPaneSizes?.get(blockId) ?? paneSizes.get(blockId)),
 		getControlConfig: (blockId: string): ControlModeConfig | undefined => {
 			return {
 				blockId,
@@ -1213,7 +1263,10 @@ export function DesktopLayout({
 					handleSplit(shortcut.direction);
 					return;
 				case "close-block":
-					handleClosePane();
+					// The server refuses a window's last pane; there is nothing to ask.
+					if (getAllPaneIds(desktopStateRef.current.root).length > 1) {
+						setCloseRequest(headerBlockIdRef.current);
+					}
 					return;
 				case "copy": {
 					// With no selection the browser's own copy is still suppressed and
@@ -1377,6 +1430,7 @@ export function DesktopLayout({
 	const handleSplitDragStateChange = useCallback(
 		(active: boolean) => {
 			dividerDragActiveRef.current = active;
+			setDividerDragging(active);
 			if (active) return;
 			// Drag ended. Any tree deferred mid-drag predates the final ratios —
 			// drop it; the layout push answering set-split-ratios supersedes it.
@@ -1384,6 +1438,25 @@ export function DesktopLayout({
 			const dirty = dividerDragDirtyRef.current;
 			dividerDragDirtyRef.current = false;
 			if (!dirty || !controlTerminalRef.current.isConnected) return;
+			// Each split lands on whole cells, as the server will count them: the
+			// share sent is one the server rounds back to the cells the drag
+			// showed, and the boxes on screen take those proportions now rather
+			// than when the layout comes back.
+			const layout = controlLayoutRef.current;
+			const cells = layout
+				? layoutCells(desktopStateRef.current.root, layout.width, layout.height).splits
+				: null;
+			const onCells = (node: PaneNode): PaneNode => {
+				if (node.type !== "split") return node;
+				const children = node.children.map(onCells);
+				const split = node.children.length === 2 ? cells?.get(node.id) : undefined;
+				if (!split) return { ...node, children };
+				const first = shareForCells(split) * 100;
+				return { ...node, children, ratio: [first, 100 - first] };
+			};
+			const root = onCells(desktopStateRef.current.root);
+			desktopStateRef.current = { ...desktopStateRef.current, root };
+			setDesktopState((prev) => ({ ...prev, root: onCells(prev.root) }));
 			// A boundary drag renormalizes several splits, so sync ALL split
 			// ratios in one atomic relayout — idempotent, no diffing needed. Each
 			// split is identified for the server by one leaf from each side:
@@ -1567,6 +1640,27 @@ export function DesktopLayout({
 	const fileViewerVisible = activeFileViewerDir
 		? fileViewerOpenDirs.has(activeFileViewerDir)
 		: false;
+	// Files sit beside the panes from the width the viewer lays out in two
+	// columns (`FileViewer`'s own test); below it they cover the screen.
+	const filesDocked = !isMobile && viewportWidth >= FILES_DOCK_MIN_PX;
+	// Files and the dashboard side by side need their least widths and the
+	// panes' together. Short of that, the one opened last stays.
+	const lastPanelRef = useRef<"files" | "dashboard" | null>(null);
+	useLayoutEffect(() => {
+		if (fileViewerVisible) lastPanelRef.current = "files";
+	}, [fileViewerVisible]);
+	useLayoutEffect(() => {
+		if (showDashboard) lastPanelRef.current = "dashboard";
+	}, [showDashboard]);
+	useLayoutEffect(() => {
+		if (!filesDocked || !fileViewerVisible || !showDashboard) return;
+		if (viewportWidth >= BOTH_PANELS_MIN_PX) return;
+		if (lastPanelRef.current === "dashboard" && activeFileViewerDir) {
+			closeFileViewer(activeFileViewerDir);
+		} else {
+			setShowDashboard(false);
+		}
+	}, [filesDocked, fileViewerVisible, showDashboard, viewportWidth, activeFileViewerDir, closeFileViewer]);
 	const chatPaneOnScreen = chatOpenPanes.has(desktopState.activePane)
 		? desktopState.activePane
 		: null;
@@ -1575,7 +1669,7 @@ export function DesktopLayout({
 	// so only what the layout names is on screen. A tablet's files sit beside
 	// the panes rather than over them.
 	const panesCovered =
-		(isMobile && fileViewerVisible) ||
+		(!filesDocked && fileViewerVisible) ||
 		(isMobile ? sessionListOpen || showDashboard : showSessionModal);
 	const panesOnScreen =
 		layoutPanes?.sessionKey === controlSessionKey &&
@@ -1739,7 +1833,7 @@ export function DesktopLayout({
 	// `selectedBlockId` is the tree's id, which the pane's own chat state and
 	// the split, zoom and close handlers go by; the block is found as the pane
 	// finds the one it shows, since the tree can run ahead of the session list.
-	const selectedBlockId = desktopState.activePane;
+	const selectedBlockId = headerBlockId;
 	const selectedBlock = isTablet
 		? (activeSession?.blocks?.find((b) => b.blockId === selectedBlockId) ??
 			activeSession?.blocks?.find((b) => b.isActive) ??
@@ -1766,8 +1860,10 @@ export function DesktopLayout({
 										: "vertical",
 								onSplit: handleSplit,
 							},
+					// Hidden beside the chat, which fills the pane anyway, but not while
+					// zoomed: there would be no way back from the header.
 					zoom:
-						visibleCount > 1 && !selectedChat
+						visibleCount > 1 && (!selectedChat || zoomedPaneId !== null)
 							? {
 									zoomed: zoomedPaneId !== null,
 									onToggle: () => controlModeContext.zoomPane?.(selectedBlockId),
@@ -1778,7 +1874,7 @@ export function DesktopLayout({
 						? () => openClaudeAppSession(selectedBlock.bridgeSessionId as string)
 						: undefined,
 					onReload: () => terminalRefs.current.get(selectedBlockId)?.refreshTerminal(),
-					onClose: visibleCount > 1 ? () => handleClosePane(selectedBlockId) : undefined,
+					onClose: visibleCount > 1 ? () => setCloseRequest(selectedBlockId) : undefined,
 				}
 			: null;
 
@@ -1858,7 +1954,7 @@ export function DesktopLayout({
 			    covering them. */}
 			<div className="flex min-h-0 flex-1">
 			{/* Main content. Keeps room for a terminal however much opens beside it. */}
-			<div className="flex-1 flex flex-col min-w-[min(320px,100%)]">
+			<div className="flex-1 flex flex-col" style={{ minWidth: `min(${PANES_MIN_PX}px, 100%)` }}>
 				{/* Pane container */}
 				<MoveStage
 					drag={moveDrag}
@@ -1868,7 +1964,7 @@ export function DesktopLayout({
 				>
 					<PaneContainer
 						node={displayRoot}
-						activePane={desktopState.activePane}
+						activePane={headerBlockId}
 						onFocusPane={handleFocusPane}
 						onSelectSession={handleSelectSessionForPane}
 						onSessionStateChange={onSessionStateChange}
@@ -1898,7 +1994,7 @@ export function DesktopLayout({
 						dir === activeFileViewerDir ? activeClaudeSessionId : undefined
 					}
 					onClose={() => closeFileViewer(dir)}
-					docked={!isMobile}
+					docked={filesDocked ? (showDashboard ? "narrow" : "half") : undefined}
 					hidden={
 						!fileViewerOpenDirs.has(dir) ||
 						dir !== activeFileViewerDir ||
@@ -1944,6 +2040,20 @@ export function DesktopLayout({
 					isOpen={showDashboard}
 					onClose={() => setShowDashboard(false)}
 					defaultAgent={activeSession?.agent}
+				/>
+			)}
+
+			{closeRequest && (
+				<Dialog
+					title={t("pane.closePaneConfirm")}
+					message={t("pane.closeMessage")}
+					confirmLabel={t("common.close")}
+					danger
+					onConfirm={() => {
+						setCloseRequest(null);
+						handleClosePane(closeRequest);
+					}}
+					onClose={() => setCloseRequest(null)}
 				/>
 			)}
 

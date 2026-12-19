@@ -73,8 +73,9 @@ interface FileViewerProps {
 	openFile?: { path: string; seq: number };
 	onCopyPrompt?: (text: string) => void;
 	hidden?: boolean;
-	/** Beside the panes, which shrink to make room, rather than over them. */
-	docked?: boolean;
+	/** Beside the panes, which shrink to make room, rather than over them:
+	 *  half the row, or its least when the dashboard sits beside it too. */
+	docked?: "half" | "narrow";
 	onShowSessions?: () => void;
 	// Terminal-style toolbar props
 	sessionName?: string;
@@ -122,7 +123,7 @@ export function FileViewer({
 	openFile,
 	onCopyPrompt,
 	hidden,
-	docked = false,
+	docked,
 	onShowSessions,
 	sessionName,
 	sessionLamp,
@@ -752,7 +753,7 @@ export function FileViewer({
 			<div
 				className={`${
 					docked
-						? "relative flex h-full w-1/2 min-w-[360px] shrink border-l border-th-border"
+						? `relative flex h-full ${docked === "half" ? "w-1/2" : "w-[360px]"} min-w-[360px] shrink border-l border-th-border`
 						: "fixed inset-0 z-50 flex items-center justify-center"
 				} ${hidden ? "hidden" : ""}`}
 				data-file-viewer={docked ? "docked" : undefined}

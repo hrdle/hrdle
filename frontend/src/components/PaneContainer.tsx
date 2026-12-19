@@ -29,9 +29,8 @@ import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
-import { PANE_RAIL_PX, PaneRail } from "./pane/PaneRail";
-import { alignToCells, SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
-import { firstLeafId } from "../utils/pane-tree";
+import { PaneRail } from "./pane/PaneRail";
+import { SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
 
 /** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
 const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
@@ -320,27 +319,11 @@ function TerminalPane({
 		[conversationModeKey],
 	);
 	const [reloadKey, setReloadKey] = useState(0);
-	const bodyRef = useRef<HTMLDivElement>(null);
 	const paneSize = controlModeContext.paneSize?.(blockId);
-	// While a divider beside this pane is dragged, the size it will have, in
-	// the cells its terminal would propose for the box it is being given.
+	// While a divider beside this pane is dragged, `paneSize` is the size it
+	// will have once released, worked out the way the server will.
 	const sizing = useContext(PaneSizingContext);
-	const [sizingChip, setSizingChip] = useState<{ cols: number; rows: number } | null>(null);
-	useEffect(() => {
-		const body = bodyRef.current;
-		if (!sizing || showConversation || !body) {
-			setSizingChip(null);
-			return;
-		}
-		const measure = () => setSizingChip(terminalRef.current?.getProposedSize() ?? null);
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(body);
-		return () => {
-			observer.disconnect();
-			setSizingChip(null);
-		};
-	}, [sizing, showConversation]);
+	const sizingChip = sizing && !showConversation ? paneSize : undefined;
 
 	// Refresh terminal display (force a viewport refresh without remounting)
 	const reloadTerminal = useCallback(() => {
@@ -610,7 +593,7 @@ function TerminalPane({
 			)}
 
 			{/* Terminal, conversation, or session selector */}
-			<div className="relative flex-1 min-h-0" ref={bodyRef}>
+			<div className="relative flex-1 min-h-0">
 				{sizingChip && (
 					<div className="pointer-events-none absolute inset-0 z-30 grid place-items-center">
 						<span className="instrument rounded-control border border-th-border bg-th-bg/85 px-3.5 py-2 font-mono text-heading font-medium text-th-text">
@@ -787,8 +770,6 @@ function SplitContainer({
 	const outerSizing = useContext(PaneSizingContext);
 	const [isDragging, setIsDragging] = useState<number | null>(null);
 	const draggingRef = useRef<number | null>(null);
-	// Where the finger last put the divider, in px from the split's start.
-	const lastPosRef = useRef<number | null>(null);
 
 	// Always-current node so the drag handlers read the latest ratios without
 	// re-subscribing document listeners on every move.
@@ -874,39 +855,10 @@ function SplitContainer({
 				clientPos - (horizontal ? rect.left : rect.top),
 				horizontal ? rect.width : rect.height,
 			);
-			lastPosRef.current = pos;
 			const ratio = ratioAt(pos);
 			if (ratio) scheduleRatioChange(ratio, dragIndex);
 		},
 		[ratioAt, scheduleRatioChange],
-	);
-
-	// On release the pane before the divider is made to end on a whole cell:
-	// the size its terminal is given is a whole number of cells anyway, and
-	// the part of a cell left over showed as a strip of nothing.
-	const alignedPos = useCallback(
-		(pos: number, dragIndex: number): number => {
-			const child = nodeRef.current.children[dragIndex];
-			const leaf = child ? firstLeafId(child) : null;
-			const cell = leaf ? terminalRefs.current.get(leaf)?.getCellDimensions() : null;
-			const container = containerRef.current;
-			if (!leaf || !cell || !container) return pos;
-			const leafEl = container.querySelector<HTMLElement>(
-				`[data-block-id="${CSS.escape(leaf)}"]`,
-			);
-			const termBox = leafEl?.querySelector<HTMLElement>(".xterm")?.parentElement;
-			const horizontal = nodeRef.current.direction === "horizontal";
-			let inset = horizontal ? 0 : PANE_RAIL_PX;
-			if (termBox) {
-				const style = window.getComputedStyle(termBox);
-				const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
-				inset += horizontal
-					? px("padding-left") + px("padding-right")
-					: px("padding-top") + px("padding-bottom");
-			}
-			return alignToCells(pos, horizontal ? cell.width : cell.height, inset);
-		},
-		[terminalRefs],
 	);
 
 	const endDrag = useCallback(() => {
@@ -914,23 +866,17 @@ function SplitContainer({
 			cancelAnimationFrame(rafRef.current);
 			rafRef.current = null;
 		}
-		const dragIndex = draggingRef.current;
-		const pos = lastPosRef.current;
-		if (dragIndex !== null && pos !== null) {
-			const ratio = ratioAt(alignedPos(pos, dragIndex));
-			if (ratio) pendingRatioRef.current = { ratio, index: dragIndex };
-		}
-		flushRatio(); // land exactly under the finger, not on the last frame
-		lastPosRef.current = null;
+		// Land exactly under the finger, not on the last frame. The release
+		// then rounds the ratios to whole cells (`handleSplitDragStateChange`).
+		flushRatio();
 		setIsDragging(null);
 		draggingRef.current = null;
 		dragStateChangeRef.current?.(false);
-	}, [flushRatio, ratioAt, alignedPos]);
+	}, [flushRatio]);
 
 	const beginDrag = useCallback((index: number) => {
 		setIsDragging(index);
 		draggingRef.current = index;
-		lastPosRef.current = null;
 		dragStateChangeRef.current?.(true);
 	}, []);
 
@@ -1010,6 +956,10 @@ function SplitContainer({
 	// The seam is a hairline; what a finger finds is the band around it.
 	const SEAM_PX = 1;
 	const HIT_PX = 24;
+	// Under a stacked divider sits the lower pane's strip, which is how that
+	// pane is picked up; the band reaches mostly into the pane above, whose
+	// bottom row is the least likely place for a tap.
+	const HIT_BELOW_PX = 4;
 
 	// Build elements array with panes and dividers interleaved
 	const elements: React.ReactNode[] = [];
@@ -1066,18 +1016,25 @@ function SplitContainer({
 						onTouchStart={handleTouchStart(index)}
 						style={{
 							position: "absolute",
-							[isHorizontal ? "left" : "top"]: `${(SEAM_PX - HIT_PX) / 2}px`,
+							[isHorizontal ? "left" : "top"]: isHorizontal
+								? `${(SEAM_PX - HIT_PX) / 2}px`
+								: `${SEAM_PX + HIT_BELOW_PX - HIT_PX}px`,
 							[isHorizontal ? "width" : "height"]: `${HIT_PX}px`,
 							[isHorizontal ? "top" : "left"]: 0,
 							[isHorizontal ? "bottom" : "right"]: 0,
 							touchAction: "none",
 							zIndex: 20,
 						}}
-						className={`grid place-items-center ${isHorizontal ? "cursor-col-resize" : "cursor-row-resize"}`}
+						className={isHorizontal ? "grid cursor-col-resize place-items-center" : "cursor-row-resize"}
 					>
 						<span
 							aria-hidden="true"
-							className={`rounded-full ${isHorizontal ? "h-[30px] w-[3px]" : "h-[3px] w-[30px]"} ${
+							style={
+								isHorizontal
+									? undefined
+									: { position: "absolute", left: "50%", top: HIT_PX - HIT_BELOW_PX - 2, marginLeft: -15 }
+							}
+							className={`block rounded-full ${isHorizontal ? "h-[30px] w-[3px]" : "h-[3px] w-[30px]"} ${
 								dragging ? "bg-th-text" : "bg-th-text-faint opacity-70"
 							}`}
 						/>

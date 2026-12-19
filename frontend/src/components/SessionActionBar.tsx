@@ -37,7 +37,8 @@ const CHROME: Record<
 		icon: "w-5 h-5",
 	},
 	tablet: {
-		button: "p-2 transition-colors",
+		// 34px drawn, 44px to a finger: the band around it is the button too.
+		button: "relative p-2 transition-colors before:absolute before:-inset-[5px] before:content-['']",
 		idle: "text-th-text-muted hover:text-th-text-soft active:text-th-text",
 		on: "text-blue-400 light:text-blue-700",
 		icon: "w-[18px] h-[18px]",

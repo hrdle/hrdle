@@ -12,7 +12,6 @@ import {
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { actionTestId } from "../../actions/sessionActions";
-import { Dialog } from "../ui/Dialog";
 import { IconButton } from "../ui/IconButton";
 import { MenuItem } from "../ui/MenuItem";
 import { Segmented } from "../ui/Segmented";
@@ -33,7 +32,8 @@ export interface PaneControlsProps {
 	onMove?: () => void;
 	onOpenClaudeApp?: () => void;
 	onReload: () => void;
-	/** Absent for a window's last pane, which the server will not close. */
+	/** Asks before closing. Absent for a window's last pane, which the server
+	 *  will not close. */
 	onClose?: () => void;
 }
 
@@ -54,9 +54,6 @@ export function PaneControls({
 }: PaneControlsProps) {
 	const { t } = useTranslation();
 	const [menuOpen, setMenuOpen] = useState(false);
-	// The close asked about is the pane selected when it was asked: another
-	// pane may be selected by the time the answer comes.
-	const [closing, setClosing] = useState<(() => void) | null>(null);
 	const fromMenu = (action: () => void) => () => {
 		setMenuOpen(false);
 		action();
@@ -138,27 +135,13 @@ export function PaneControls({
 						</MenuItem>
 						{onClose && (
 							<span data-testid={actionTestId("close-block")} className="contents">
-								<MenuItem icon={<X />} danger onClick={fromMenu(() => setClosing(() => onClose))}>
+								<MenuItem icon={<X />} danger onClick={fromMenu(onClose)}>
 									{t("pane.closeAction")}
 								</MenuItem>
 							</span>
 						)}
 					</div>
 				</Sheet>
-			)}
-
-			{closing && (
-				<Dialog
-					title={t("pane.closePaneConfirm")}
-					message={t("pane.closeMessage")}
-					confirmLabel={t("common.close")}
-					danger
-					onConfirm={() => {
-						setClosing(null);
-						closing();
-					}}
-					onClose={() => setClosing(null)}
-				/>
 			)}
 		</div>
 	);
