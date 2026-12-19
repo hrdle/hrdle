@@ -27,7 +27,8 @@ const OUTPUT = '\uee01';
 const CONTEXT = '\uee02';
 const STOP = [INPUT, '</s>'];
 /** How much of the text before the caret is given as context, in characters. */
-const CONTEXT_CHARS = 40;
+/** How much of the text before the caret the model is shown. */
+export const CONTEXT_CHARS = 40;
 
 /**
  * Converted on load: an engine whose answer differs is not trusted. WebGPU on

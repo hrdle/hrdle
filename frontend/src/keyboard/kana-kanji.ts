@@ -3,7 +3,9 @@ import {
 	type Complete,
 	type CompletionResult,
 	KANA_KANJI_LOAD,
+	CONTEXT_CHARS,
 	KANA_KANJI_MODEL,
+	MAX_READING,
 	SELF_TEST,
 	convertReading,
 	moreCandidates,
@@ -79,10 +81,13 @@ async function browserEngine(): Promise<Complete> {
 }
 
 async function serverConvert(reading: string, before: string, more: boolean): Promise<string[]> {
+	// The server converts nothing longer either, and refuses a request past its limits.
+	if ([...reading].length > MAX_READING) return [];
 	const res = await authFetch(`${API_BASE}/api/keyboard/convert`, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ reading, before, more }),
+		// Only the end of the text before the caret goes into the prompt.
+		body: JSON.stringify({ reading, before: [...before].slice(-CONTEXT_CHARS).join(""), more }),
 	});
 	if (!res.ok) throw new Error(`convert: ${res.status}`);
 	return ((await res.json()) as { candidates: string[] }).candidates;
