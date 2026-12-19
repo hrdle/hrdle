@@ -1,20 +1,30 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationMessage } from "../../../shared/types";
 import {
+	loadOlderConversation,
 	subscribeConversation,
 	unsubscribeConversation,
 } from "../services/mux-connection";
+import {
+	NO_PAGES,
+	receiveInitial,
+	receiveOlder,
+	receiveUpdate,
+} from "../utils/conversation-pages";
 
 interface ConversationEventDetail {
 	type:
 		| "conversation-subscribed"
 		| "conversation-unsubscribed"
 		| "initial-conversation"
+		| "older-conversation"
 		| "conversation-update";
 	sessionId: string;
 	agentSessionId?: string;
 	ccSessionId?: string | null;
 	messages?: ConversationMessage[];
+	cursor?: number;
+	olderCursor?: number;
 }
 
 interface UseConversationStreamOptions {
@@ -30,6 +40,11 @@ interface UseConversationStreamResult {
 	messages: ConversationMessage[];
 	isReady: boolean;
 	ccSessionId: string | null;
+	/** Whether messages precede the first one held. */
+	hasOlder: boolean;
+	loadingOlder: boolean;
+	/** Reads in the page above the first message held. */
+	loadOlder: () => void;
 }
 
 export function useConversationStream({
@@ -38,7 +53,9 @@ export function useConversationStream({
 	enabled = true,
 	token,
 }: UseConversationStreamOptions): UseConversationStreamResult {
-	const [messages, setMessages] = useState<ConversationMessage[]>([]);
+	const [pages, setPages] = useState(NO_PAGES);
+	const pagesRef = useRef(pages);
+	pagesRef.current = pages;
 	const [isReady, setIsReady] = useState(false);
 	const [ccSessionId, setCcSessionId] = useState<string | null>(null);
 
@@ -47,7 +64,7 @@ export function useConversationStream({
 			return;
 		}
 
-		setMessages([]);
+		setPages(NO_PAGES);
 		setIsReady(false);
 		setCcSessionId(null);
 
@@ -71,13 +88,24 @@ export function useConversationStream({
 				case "conversation-unsubscribed":
 					break;
 				case "initial-conversation":
-					setMessages(detail.messages ?? []);
+					setPages((held) =>
+						receiveInitial(held, detail.messages ?? [], detail.olderCursor),
+					);
 					setIsReady(true);
 					break;
+				case "older-conversation":
+					if (detail.cursor === undefined) break;
+					setPages((held) =>
+						receiveOlder(
+							held,
+							detail.cursor as number,
+							detail.messages ?? [],
+							detail.olderCursor,
+						),
+					);
+					break;
 				case "conversation-update":
-					if (detail.messages && detail.messages.length > 0) {
-						setMessages((prev) => [...prev, ...(detail.messages ?? [])]);
-					}
+					setPages((held) => receiveUpdate(held, detail.messages ?? []));
 					break;
 			}
 		};
@@ -91,5 +119,22 @@ export function useConversationStream({
 		};
 	}, [sessionId, agentSessionId, enabled, token]);
 
-	return { messages, isReady, ccSessionId };
+	const loadOlder = useCallback(() => {
+		const { olderCursor, loadingOlder } = pagesRef.current;
+		if (olderCursor === null || loadingOlder || !enabled) return;
+		if (loadOlderConversation(sessionId, agentSessionId, olderCursor)) {
+			setPages((held) =>
+				held.olderCursor === olderCursor ? { ...held, loadingOlder: true } : held,
+			);
+		}
+	}, [sessionId, agentSessionId, enabled]);
+
+	return {
+		messages: pages.messages,
+		isReady,
+		ccSessionId,
+		hasOlder: pages.olderCursor !== null,
+		loadingOlder: pages.loadingOlder,
+		loadOlder,
+	};
 }

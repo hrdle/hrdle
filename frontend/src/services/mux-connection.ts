@@ -440,6 +440,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 			case "conversation-subscribed":
 			case "conversation-unsubscribed":
 			case "initial-conversation":
+			case "older-conversation":
 			case "conversation-update": {
 				window.dispatchEvent(
 					new CustomEvent("hrdle-conversation", { detail: msg }),
@@ -565,6 +566,27 @@ export function subscribeConversation(
 		// while the socket was down took the socket away from that peer.
 		ensureConnection(token ?? currentWsToken, currentWsBase);
 	}
+}
+
+/**
+ * Asks for the page of a subscribed conversation above `cursor`. False when
+ * the socket is not open: nothing was asked, and the reconnect's fresh end of
+ * the conversation is what comes next.
+ */
+export function loadOlderConversation(
+	sessionId: string,
+	agentSessionId: string | null | undefined,
+	cursor: number,
+): boolean {
+	if (sharedWs?.readyState !== WebSocket.OPEN || !wsReady) return false;
+	sharedWs.send(
+		JSON.stringify({
+			type: "load-older-conversation",
+			...convParts(convKey(sessionId, agentSessionId)),
+			cursor,
+		}),
+	);
+	return true;
 }
 
 export function unsubscribeConversation(

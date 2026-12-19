@@ -419,6 +419,7 @@
     "news": "hrdle から: ほかのセッション",
     "title": "会話",
     "history": "会話履歴",
+    "loadingOlder": "前のメッセージを読み込み中...",
     "you": "You",
     "claude": "Claude",
     "codex": "Codex",

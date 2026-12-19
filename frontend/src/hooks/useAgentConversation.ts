@@ -38,6 +38,10 @@ export interface UseAgentConversationResult {
 	status: ConversationStatus;
 	/** The directory the conversation ran in, for an agent that links files relative to it. */
 	workingDir?: string;
+	/** Whether messages precede the first one held, for a source read in pages. */
+	hasOlder?: boolean;
+	loadingOlder?: boolean;
+	loadOlder?: () => void;
 }
 
 /**
@@ -83,6 +87,9 @@ export function useAgentConversation({
 				messageCount: claude.messages.length,
 				found: claude.isReady ? claude.ccSessionId !== null : undefined,
 			}),
+			hasOlder: claude.hasOlder,
+			loadingOlder: claude.loadingOlder,
+			loadOlder: claude.loadOlder,
 		};
 	}
 	if (threadAgent) {
