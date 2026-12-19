@@ -65,6 +65,17 @@ export function buildPrompt(reading: string, before: string): string {
   return `${context ? CONTEXT + context : ''}${INPUT}${toKatakana(reading)}${OUTPUT}`;
 }
 
+/**
+ * The longest reading converted. Past about a hundred characters the model's
+ * output falls apart (repeated or dropped words) and it would still be the
+ * first candidate, which Enter commits; a reading this long commits as kana.
+ */
+export const MAX_READING = 64;
+
+function tooLong(reading: string): boolean {
+  return [...reading].length > MAX_READING;
+}
+
 function maxTokensFor(reading: string): number {
   return Math.min(128, [...reading].length + 8);
 }
@@ -79,6 +90,7 @@ export function stopStrings(): string[] {
 
 /** The model's one best conversion of `reading`. */
 export async function convertReading(complete: Complete, reading: string, before: string): Promise<string[]> {
+  if (tooLong(reading)) return [];
   const { text } = await complete({ prompt: buildPrompt(reading, before), maxTokens: maxTokensFor(reading) });
   const best = clean(text);
   return best ? [best] : [];
@@ -94,6 +106,7 @@ const MAX_BRANCHES = 4;
  * `京は`). Each branch is its own call, so this costs a few times one convert.
  */
 export async function moreCandidates(complete: Complete, reading: string, before: string): Promise<string[]> {
+  if (tooLong(reading)) return [];
   const prompt = buildPrompt(reading, before);
   const maxTokens = maxTokensFor(reading);
   const first = await complete({ prompt, maxTokens, logprobs: 5 });

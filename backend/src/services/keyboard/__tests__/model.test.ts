@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readGgufString } from '../gguf';
@@ -42,6 +42,17 @@ describe('KanaKanjiModel', () => {
     expect(readGgufString(new Uint8Array(readFileSync(a)), 'tokenizer.ggml.pre')).toBe('default');
     await model.ensure();
     expect(calls()).toBe(1);
+  });
+
+  it('removes a model an earlier pin stored', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'kbd-model-'));
+    dirs.push(root);
+    writeFileSync(join(root, 'zenz-000000000000.gguf'), 'old');
+    writeFileSync(join(root, 'notes.txt'), 'kept');
+    const fetchImpl = (async () => new Response(new Blob([FILE as Uint8Array<ArrayBuffer>]))) as unknown as typeof fetch;
+    await new KanaKanjiModel(PIN, () => root, fetchImpl).ensure();
+    expect(existsSync(join(root, 'zenz-000000000000.gguf'))).toBe(false);
+    expect(existsSync(join(root, 'notes.txt'))).toBe(true);
   });
 
   it('refuses a file that is not the pinned one, and waits before trying again', async () => {

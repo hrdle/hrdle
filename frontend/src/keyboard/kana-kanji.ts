@@ -11,6 +11,7 @@ import {
 	stopStrings,
 } from "../../../shared/kana-kanji";
 import { API_BASE, authFetch } from "../services/api";
+import { storageKey } from "../utils/app-storage";
 import type { Converter } from "./SoftKeyboard";
 
 /**
@@ -20,7 +21,10 @@ import type { Converter } from "./SoftKeyboard";
  */
 export type EngineState = "idle" | "loading" | "browser" | "server" | "none";
 
-const MODEL_CACHE = "hrdle-keyboard-model";
+const MODEL_CACHE = storageKey("keyboard-model");
+
+/** After conversion was found unavailable, the next keyboard shown tries again once this has passed. */
+const RETRY_AFTER_MS = 60_000;
 
 /** The model, from this browser's cache when it has been fetched before. */
 async function modelBlob(): Promise<Blob> {
@@ -31,7 +35,13 @@ async function modelBlob(): Promise<Blob> {
 	const res = await authFetch(url);
 	if (!res.ok) throw new Error(`model: ${res.status}`);
 	const blob = await res.blob();
-	await cache?.put(url, new Response(blob)).catch(() => {});
+	if (cache) {
+		// A model pinned by an earlier version is 21MB nothing will read again.
+		for (const old of await cache.keys().catch(() => [] as readonly Request[])) {
+			if (old.url !== new URL(url, window.location.href).href) await cache.delete(old).catch(() => {});
+		}
+		await cache.put(url, new Response(blob)).catch(() => {});
+	}
 	return blob;
 }
 
@@ -96,6 +106,8 @@ class KanaKanji implements Converter {
 	private readonly listeners = new Set<() => void>();
 	private complete: Complete | null = null;
 	private started: Promise<void> | null = null;
+	/** When conversion was last found unavailable. */
+	private failedAt = 0;
 	private running = false;
 	private waiting: Job | null = null;
 
@@ -110,8 +122,18 @@ class KanaKanji implements Converter {
 	}
 
 	start(): Promise<void> {
+		if (this.state === "none" && Date.now() - this.failedAt > RETRY_AFTER_MS) this.started = null;
 		this.started ??= this.choose();
 		return this.started;
+	}
+
+	/** The engine in use stopped answering: kana until the next attempt to start one. */
+	private fail(err: unknown): never {
+		console.warn("keyboard: conversion stopped working:", err);
+		this.complete = null;
+		this.failedAt = Date.now();
+		this.set("none");
+		throw err;
 	}
 
 	private async tryBrowser(): Promise<boolean> {
@@ -152,17 +174,22 @@ class KanaKanji implements Converter {
 		} catch (err) {
 			console.warn("keyboard: no conversion on the server either:", err);
 		}
+		this.failedAt = Date.now();
 		this.set("none");
 	}
 
-	private run(job: Job): Promise<string[]> {
-		if (this.state === "browser" && this.complete) {
-			return job.more
-				? moreCandidates(this.complete, job.reading, job.before)
-				: convertReading(this.complete, job.reading, job.before);
+	private async run(job: Job): Promise<string[]> {
+		try {
+			if (this.state === "browser" && this.complete) {
+				return await (job.more
+					? moreCandidates(this.complete, job.reading, job.before)
+					: convertReading(this.complete, job.reading, job.before));
+			}
+			if (this.state === "server") return await serverConvert(job.reading, job.before, job.more);
+		} catch (err) {
+			this.fail(err);
 		}
-		if (this.state === "server") return serverConvert(job.reading, job.before, job.more);
-		return Promise.resolve([]);
+		return [];
 	}
 
 	private pump() {

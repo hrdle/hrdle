@@ -624,7 +624,7 @@
     "engineBrowser": "このブラウザで変換",
     "engineServer": "サーバーで変換",
     "engineNone": "使えません（かなのまま確定）",
-    "modelCredit": "モデル: {{name}}（作者 {{author}}、{{license}}）。初めて使うときにサーバーが配布元から取得します。"
+    "modelCredit": "モデル: {{name}}（作者 {{author}}、{{license}}）。初めて使うときにサーバーが配布元から取得し、llama.cpp で読めるようトークナイザーの名前を 1 か所だけ書き換えて使います。"
   },
   "terminal": {
     "connecting": "接続中...",

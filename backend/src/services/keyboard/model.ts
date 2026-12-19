@@ -11,7 +11,7 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { KANA_KANJI_MODEL, KANA_KANJI_MODEL_URL } from '../../../../shared/kana-kanji';
 import { getDataDir } from '../../utils/storage';
@@ -120,7 +120,17 @@ export class KanaKanjiModel {
       throw err;
     }
     console.log(`keyboard: conversion model stored at ${path}`);
+    await this.removeOthers(path);
     return path;
+  }
+
+  /** A model pinned by an earlier version is 21MB nothing will read again. */
+  private async removeOthers(keep: string): Promise<void> {
+    const names = await readdir(this.root()).catch(() => [] as string[]);
+    for (const name of names) {
+      const path = join(this.root(), name);
+      if (path !== keep && /^zenz-.*\.gguf$/.test(name)) await unlink(path).catch(() => {});
+    }
   }
 }
 

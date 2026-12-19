@@ -1,14 +1,11 @@
 import wasmPath from '@wllama/wllama/esm/wasm/wllama.wasm' with { type: 'file' };
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { KANA_KANJI_MODEL } from '../../../shared/kana-kanji';
+import { MAX_READING } from '../../../shared/kana-kanji';
 import { serverEngine } from '../services/keyboard/engine';
 import { ModelUnavailable, kanaKanjiModel } from '../services/keyboard/model';
 
 export const keyboard = new Hono();
-
-/** Both are fixed by the revision and the package version, so a browser keeps them for good. */
-const IMMUTABLE = 'private, max-age=31536000, immutable';
 
 keyboard.get('/model', async (c) => {
   try {
@@ -16,8 +13,8 @@ keyboard.get('/model', async (c) => {
     return new Response(Bun.file(path), {
       headers: {
         'Content-Type': 'application/octet-stream',
-        'Cache-Control': IMMUTABLE,
-        ETag: `"${KANA_KANJI_MODEL.revision}"`,
+        // The page keeps it in Cache Storage; a second copy in the HTTP cache would double 21MB.
+        'Cache-Control': 'no-store',
       },
     });
   } catch (err) {
@@ -26,15 +23,29 @@ keyboard.get('/model', async (c) => {
   }
 });
 
-/** The browser's engine, served from the copy the server runs, so the two cannot drift apart. */
-keyboard.get('/engine.wasm', () =>
-  new Response(Bun.file(wasmPath), {
-    headers: { 'Content-Type': 'application/wasm', 'Cache-Control': IMMUTABLE },
-  }),
-);
+let wasmTag: Promise<string> | null = null;
+
+/**
+ * The browser's engine, served from the copy the server runs. Revalidated on
+ * every load against a tag of its bytes, because a cached copy from before an
+ * upgrade would run beside the newer JavaScript that loads it.
+ */
+keyboard.get('/engine.wasm', async (c) => {
+  wasmTag ??= Bun.file(wasmPath)
+    .arrayBuffer()
+    .then((bytes) => `"${Bun.hash(bytes).toString(16)}"`);
+  const tag = await wasmTag;
+  const headers = { 'Cache-Control': 'private, no-cache', ETag: tag };
+  if (c.req.header('If-None-Match') === tag) return new Response(null, { status: 304, headers });
+  return new Response(Bun.file(wasmPath), { headers: { ...headers, 'Content-Type': 'application/wasm' } });
+});
 
 const ConvertSchema = z.object({
-  reading: z.string().min(1).max(64),
+  // Longer than a reading is converted, so an overlong one answers as kana rather than an error.
+  reading: z
+    .string()
+    .min(1)
+    .max(MAX_READING * 2),
   before: z.string().max(400).default(''),
   more: z.boolean().optional(),
 });

@@ -100,6 +100,8 @@ interface Pop {
  * reported on release. Keys with one action report slot 0.
  */
 const REPEAT_AFTER_MS = 420;
+/** The longest Enter waits for a conversion before committing what it has. */
+const ENTER_WAIT_MS = 800;
 const REPEAT_EVERY_MS = 70;
 
 function usePressable(
@@ -339,6 +341,9 @@ export function SoftKeyboard({
 		[],
 	);
 
+	/** The conversion asked for and not yet answered, which Enter waits on. */
+	const pending = useRef<{ reading: string; done: Promise<unknown> } | null>(null);
+
 	const ask = useCallback(
 		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
 			if (!converter) return;
@@ -347,6 +352,13 @@ export function SoftKeyboard({
 				effect.type === "convert"
 					? converter.convert(effect.reading, before)
 					: converter.more?.(effect.reading, before);
+			if (call && effect.type === "convert") {
+				const entry = { reading: effect.reading, done: call.catch(() => {}) };
+				pending.current = entry;
+				void entry.done.then(() => {
+					if (pending.current === entry) pending.current = null;
+				});
+			}
 			call
 				?.then((found) => {
 					const selected = effect.type === "more" ? 1 : 0;
@@ -395,6 +407,23 @@ export function SoftKeyboard({
 		},
 		[ask, onSubmit, target, update],
 	);
+
+	/**
+	 * Enter commits the first candidate. Pressed before the conversion of the
+	 * reading has come back, that would be the kana, or the kanji, depending
+	 * on how busy the phone was; so it waits a moment for the answer.
+	 */
+	const pressEnter = () => {
+		const s = stateRef.current;
+		const waiting = pending.current;
+		if (!s.reading || s.spaces > 0 || waiting?.reading !== s.reading) {
+			run(enter(s));
+			return;
+		}
+		void Promise.race([waiting.done, new Promise((r) => window.setTimeout(r, ENTER_WAIT_MS))]).then(() => {
+			if (stateRef.current.reading === s.reading) run(enter(stateRef.current));
+		});
+	};
 
 	const field = () => ({
 		beforeCaret: target.current ? beforeCaret(target.current) : "",
@@ -620,7 +649,7 @@ export function SoftKeyboard({
 							...popTarget,
 						}}
 						onRelease={(d) =>
-							run(d === 2 ? newline(stateRef.current) : enter(stateRef.current))
+							d === 2 ? run(newline(stateRef.current)) : pressEnter()
 						}
 					>
 						<CornerDownLeft className="w-6 h-6" />

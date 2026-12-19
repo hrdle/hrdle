@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  MAX_READING,
   type Complete,
   type CompletionRequest,
   buildPrompt,
@@ -25,6 +26,20 @@ describe('convertReading', () => {
   it('answers nothing for an empty completion', async () => {
     const complete: Complete = async () => ({ text: '  ' });
     expect(await convertReading(complete, 'きょう', '')).toEqual([]);
+  });
+});
+
+describe('a reading too long to convert', () => {
+  it('asks the model nothing and leaves the kana first', async () => {
+    let calls = 0;
+    const complete = async () => {
+      calls++;
+      return { text: '' };
+    };
+    const reading = 'あ'.repeat(MAX_READING + 1);
+    expect(await convertReading(complete, reading, '')).toEqual([]);
+    expect(await moreCandidates(complete, reading, '')).toEqual([]);
+    expect(calls).toBe(0);
   });
 });
 

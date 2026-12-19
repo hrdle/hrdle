@@ -7,7 +7,7 @@
 const MAGIC = 0x46554747; // "GGUF", little-endian
 const DEFAULT_ALIGNMENT = 32;
 
-const enum ValueType {
+enum ValueType {
   U8 = 0,
   I8 = 1,
   U16 = 2,

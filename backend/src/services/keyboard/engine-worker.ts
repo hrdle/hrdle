@@ -39,7 +39,8 @@ async function load(modelPath: string) {
       modelManager: {} as never,
     },
   );
-  await next.loadModel([new Blob([await Bun.file(modelPath).arrayBuffer()])], { ...KANA_KANJI_LOAD });
+  // A BunFile is a Blob, so the file is read once, straight into wllama's heap.
+  await next.loadModel([Bun.file(modelPath)], { ...KANA_KANJI_LOAD });
   wllama = next;
 }
 
