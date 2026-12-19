@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { drawCountdown, drawScan, drawSent, readWavePalette, type WavePalette, waveSwing } from "./voice-wave";
+import {
+	drawCountdown,
+	drawScan,
+	drawSent,
+	readWavePalette,
+	SENT_LAMP_FROM_RIGHT,
+	type WavePalette,
+	waveSwing,
+} from "./voice-wave";
 
 /** A 2D context that keeps where the lamp was lit and nothing else. */
 function recorder() {
@@ -121,10 +129,18 @@ describe("the stages after the voice", () => {
 		for (let step = 0; step <= 20; step++) drawSent(g, { ...size, palette: night, done: step / 20 });
 		expect(lamps[0]).toBe(size.width / 2);
 		for (let i = 1; i < lamps.length; i++) expect(lamps[i]).toBeGreaterThanOrEqual(lamps[i - 1]);
-		expect(lamps[lamps.length - 1]).toBeGreaterThan(size.width * 0.9);
+		expect(lamps[lamps.length - 1]).toBe(size.width - SENT_LAMP_FROM_RIGHT);
 		const still = recorder();
 		drawSent(still.g, { ...size, palette: night, done: null });
 		expect(still.lamps).toEqual([lamps[lamps.length - 1]]);
+	});
+
+	test("it stops on the button however wide the row is, not on the microphone beside it", () => {
+		for (const width of [350, 730]) {
+			const { g, lamps } = recorder();
+			drawSent(g, { width, height: 44, palette: night, done: 1 });
+			expect(width - lamps[0]).toBe(SENT_LAMP_FROM_RIGHT);
+		}
 	});
 
 	test("on paper the lamp is printed, with no glow spilled", () => {

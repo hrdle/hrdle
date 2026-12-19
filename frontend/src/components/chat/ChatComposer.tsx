@@ -275,6 +275,7 @@ export function ChatComposer({
 		() => () => {
 			autoSend.stop();
 			setAutoSendRefused(false);
+			setSentRun(0);
 		},
 		[autoSend, target],
 	);
@@ -597,12 +598,16 @@ export function ChatComposer({
 	latest.current.takesPrompt = async () =>
 		!mayBeAsking && (await takesPrompt(sessionId, blockId, peerId, panelAgent !== undefined));
 	// Only once the server has taken it: a failed send keeps its words and shows no light.
-	latest.current.send = (draft) =>
+	// The composer outlives a switch of pane, and the light must not run over one
+	// that was never sent anything.
+	latest.current.send = (draft) => {
+		const sentTo = latest.current.target;
 		void send(draft).then((sent) => {
 			if (!sent) return voice.takeOver(null);
-			setSentRun((n) => n + 1);
+			if (latest.current.target === sentTo) setSentRun((n) => n + 1);
 			voice.resume();
 		});
+	};
 
 	const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 		if (e.key === "Escape" && speaking && !e.nativeEvent.isComposing) {

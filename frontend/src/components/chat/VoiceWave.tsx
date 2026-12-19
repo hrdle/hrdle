@@ -155,8 +155,9 @@ export function VoiceWave({
 
 	return (
 		// aria-hidden on the wrapper: on the canvas itself the linter counts it as focusable.
-		<div className={className} aria-hidden="true">
+		// A span, because the countdown sits inside a button.
+		<span className={className} aria-hidden="true">
 			<canvas ref={ref} className="h-full w-full" data-testid="voice-wave" data-stage={stage} />
-		</div>
+		</span>
 	);
 }

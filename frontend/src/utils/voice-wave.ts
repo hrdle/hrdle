@@ -187,7 +187,7 @@ interface Still {
 }
 
 /** A straight beam, faded in and out at the ends, at `alpha` of the theme's own. */
-function line(g: CanvasRenderingContext2D, { width, height, palette }: Still, alpha: number, from = 0) {
+function line(g: CanvasRenderingContext2D, { width, height, palette }: Still, alpha: number) {
 	const color = palette.beam.join();
 	const a = palette.beamAlpha * alpha;
 	const fill = g.createLinearGradient(0, 0, width, 0);
@@ -200,7 +200,7 @@ function line(g: CanvasRenderingContext2D, { width, height, palette }: Still, al
 	g.strokeStyle = fill;
 	g.lineWidth = palette.additive ? 1.2 : 1;
 	g.beginPath();
-	g.moveTo(from, height / 2);
+	g.moveTo(0, height / 2);
 	g.lineTo(width, height / 2);
 	g.stroke();
 }
@@ -312,6 +312,13 @@ export function drawCountdown(g: CanvasRenderingContext2D, frame: Still & { left
 }
 
 /**
+ * Where the button at the end of the composer's bottom row has its centre,
+ * from the row's right edge: a fixed size, so not a share of the width - on a
+ * tablet's wider row a share lands on the microphone instead.
+ */
+export const SENT_LAMP_FROM_RIGHT = 18;
+
+/**
  * Sent: the lamp runs once from the middle to the send button at the right
  * end, gathering speed, over what is left of the beam. `done` is 0 to 1; null
  * draws it standing at the button.
@@ -319,7 +326,7 @@ export function drawCountdown(g: CanvasRenderingContext2D, frame: Still & { left
 export function drawSent(g: CanvasRenderingContext2D, frame: Still & { done: number | null }): void {
 	const { width, height, done } = frame;
 	g.clearRect(0, 0, width, height);
-	const lampEnd = width - Math.max(10, width * 0.07);
+	const lampEnd = width - SENT_LAMP_FROM_RIGHT;
 	if (done === null) {
 		lampAt(g, frame, lampEnd, 1);
 		return;
