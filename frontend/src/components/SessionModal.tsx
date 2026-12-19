@@ -9,6 +9,8 @@ interface SessionModalProps {
 	onClose: () => void;
 	onSelectSession: (session: SessionResponse) => void;
 	onSelectPane?: (session: SessionResponse, blockId: string) => void;
+	/** The session open behind the picker (`peerId:id`). */
+	activeSessionKey?: string | null;
 }
 
 export function SessionModal({
@@ -16,6 +18,7 @@ export function SessionModal({
 	onClose,
 	onSelectSession,
 	onSelectPane,
+	activeSessionKey,
 }: SessionModalProps) {
 	const [showDashboard, setShowDashboard] = useState(false);
 	const [showSettings, setShowSettings] = useState(false);
@@ -64,6 +67,7 @@ export function SessionModal({
 					onSelectSession={handleSelectSession}
 					onSelectPane={onSelectPane ? handleSelectPane : undefined}
 					onClose={onClose}
+					activeSessionKey={activeSessionKey}
 					onToggleDashboard={() => {
 						setShowSettings(false);
 						setShowDashboard((v) => !v);

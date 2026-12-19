@@ -809,6 +809,7 @@ export function App() {
 				<WorkspaceList
 					fullScreen
 					onePaneAtATime
+					activeSessionKey={activeSessionKey}
 					onSelectSession={handleSelectSession}
 					onSelectPane={handleSelectPane}
 					onBack={openSessions.length > 0 ? handleBackFromList : undefined}

@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
-import { type ExtendedSessionResponse, type IndicatorState, LOCAL_PEER_ID } from "../../../shared/types";
+import { BOARD_RANK, type BoardGroup, boardGroupOf } from "../../../shared/board-groups";
+import { type ExtendedSessionResponse, LOCAL_PEER_ID } from "../../../shared/types";
 
 /**
  * The name a session is shown under. The main is always "Main": its workspace
@@ -14,37 +15,20 @@ export function sessionTitle(
 	return session.customTitle || session.name;
 }
 
-type Indicated = Pick<ExtendedSessionResponse, "indicatorState" | "blocks">;
-
 /**
- * Where a workspace stands, as its card shows it: a pane waiting on the person
- * outranks one working, and either outranks the workspace's own reading, which
- * comes from one pane only.
- */
-export function workspaceIndicator(session: Indicated): IndicatorState | undefined {
-	const panes = session.blocks ?? [];
-	if (panes.some((p) => p.indicatorState === "waiting_input")) return "waiting_input";
-	if (panes.some((p) => p.indicatorState === "processing")) return "processing";
-	return session.indicatorState;
-}
-
-/**
- * How many of the other workspaces on this machine wait on the person, and
- * how many are working: what the main's card counts. A peer's workspaces are
- * not the main's to report.
+ * The state of every other workspace on this machine, the soonest-needed
+ * first: the main's card draws one lamp for each. A peer's workspaces are not
+ * the main's to report, and a lost one has no agent to report on.
  */
 export function mainTally(
-	sessions: ReadonlyArray<Indicated & Pick<ExtendedSessionResponse, "main" | "peerId">>,
-): { waiting: number; working: number } {
-	let waiting = 0;
-	let working = 0;
-	for (const s of sessions) {
-		if (s.main || (s.peerId && s.peerId !== LOCAL_PEER_ID)) continue;
-		const state = workspaceIndicator(s);
-		if (state === "waiting_input") waiting++;
-		else if (state === "processing") working++;
-	}
-	return { waiting, working };
+	sessions: ReadonlyArray<
+		Pick<ExtendedSessionResponse, "main" | "peerId" | "state" | "blocks" | "indicatorState" | "unseen">
+	>,
+): BoardGroup[] {
+	return sessions
+		.filter((s) => !s.main && !(s.peerId && s.peerId !== LOCAL_PEER_ID) && s.state !== "lost")
+		.map((s) => boardGroupOf(s))
+		.sort((a, b) => BOARD_RANK[a] - BOARD_RANK[b]);
 }
 
 /**

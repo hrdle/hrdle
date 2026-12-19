@@ -1885,6 +1885,7 @@ export function DesktopLayout({
 					onClose={() => setShowSessionModal(false)}
 					onSelectSession={handleModalSelectSession}
 					onSelectPane={handleModalSelectPane}
+					activeSessionKey={activeSessionKey}
 				/>
 			)}
 
