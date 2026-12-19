@@ -17,7 +17,7 @@
     },
     {
       "name": "location",
-      "desc": "Send your phone's position to your own Hrdle server while the app is open, only after you switch it on in the settings, so your agent can answer questions about where you are. It is sent nowhere else"
+      "desc": "Send your phone's position to your own Hrdle server when your agent asks for it, only after you switch it on in the settings, so it can answer questions about where you are. It is sent nowhere else"
     }
   ],
   "supported_languages": [

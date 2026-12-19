@@ -1,5 +1,5 @@
-// The phone's position goes to the server only while sharing is on and the
-// app is in front, and a missing fix sends nothing.
+// The phone's position goes to the server only when the server asks, only
+// while sharing is on, and a missing fix sends nothing.
 
 import { afterEach, describe, expect, test } from 'bun:test'
 import { GlassesController } from '../controller.ts'
@@ -15,93 +15,77 @@ afterEach(() => {
 function reporter(fixes: unknown[], opts: { failSend?: boolean } = {}) {
   const sent: PhoneFix[] = []
   const logs: string[] = []
-  let now = 1_000_000
+  let taken = 0
   const r = new LocationReporter({
-    getFix: async () => (fixes.length ? fixes.shift() : null),
+    getFix: async () => {
+      taken++
+      return fixes.length ? fixes.shift() : null
+    },
     send: async (fix) => {
       if (opts.failSend) throw new Error('location 409')
       sent.push(fix)
     },
     log: (m) => logs.push(m),
-    // Long enough that the clock never fires inside a test; ticks are driven.
-    intervalMs: 3_600_000,
-    now: () => now,
   })
   reporters.push(r)
-  return { r, sent, logs, advance: (ms: number) => (now += ms) }
+  return { r, sent, logs, taken: () => taken }
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('LocationReporter', () => {
-  test('sends nothing while sharing is off', async () => {
-    const { r, sent } = reporter([{ latitude: 1, longitude: 2 }])
-    await r.tick()
-    expect(sent).toEqual([])
-    expect(r.isRunning()).toBe(false)
+  test('takes nothing until asked', async () => {
+    const { r, taken } = reporter([{ latitude: 1, longitude: 2 }])
+    r.setEnabled(true)
+    await flush()
+    expect(taken()).toBe(0)
   })
 
-  test('switching on takes a fix at once and keeps a clock', async () => {
+  test('sends nothing while sharing is off, and does not even take a fix', async () => {
+    const { r, sent, taken } = reporter([{ latitude: 1, longitude: 2 }])
+    await r.request()
+    expect(sent).toEqual([])
+    expect(taken()).toBe(0)
+  })
+
+  test('a request takes one fix and sends it', async () => {
     const { r, sent } = reporter([{ latitude: 35.6, longitude: 139.7, accuracy: 20, timestamp: 1700000000000 }])
     r.setEnabled(true)
-    await flush()
+    await r.request()
     expect(sent).toEqual([{ latitude: 35.6, longitude: 139.7, accuracy: 20, capturedAt: 1700000000000 }])
-    expect(r.isRunning()).toBe(true)
   })
 
-  test('a null fix sends nothing, and the next tick tries again', async () => {
+  test('a null fix sends nothing, and the next request tries again', async () => {
     const { r, sent } = reporter([null, { latitude: 1, longitude: 2 }])
     r.setEnabled(true)
-    await flush()
+    await r.request()
     expect(sent).toEqual([])
-    await r.tick()
+    await r.request()
     expect(sent).toEqual([{ latitude: 1, longitude: 2 }])
   })
 
-  test('stops in the background and starts again in front', async () => {
-    const { r, sent, advance } = reporter([{ latitude: 1, longitude: 1 }, { latitude: 2, longitude: 2 }])
+  test('a request while a fix is being taken is answered by that one', async () => {
+    const { r, sent, taken } = reporter([{ latitude: 1, longitude: 1 }, { latitude: 2, longitude: 2 }])
     r.setEnabled(true)
-    await flush()
-    r.setForeground(false)
-    expect(r.isRunning()).toBe(false)
-    await r.tick()
-    expect(sent).toHaveLength(1)
-    advance(60_000)
-    r.setForeground(true)
-    await flush()
-    expect(r.isRunning()).toBe(true)
-    expect(sent).toHaveLength(2)
-  })
-
-  test('coming straight back from the host menu takes no extra fix', async () => {
-    const { r, sent, advance } = reporter([{ latitude: 1, longitude: 1 }, { latitude: 2, longitude: 2 }])
-    r.setEnabled(true)
-    await flush()
-    r.setForeground(false)
-    advance(1_000)
-    r.setForeground(true)
-    await flush()
+    await Promise.all([r.request(), r.request()])
+    expect(taken()).toBe(1)
     expect(sent).toHaveLength(1)
   })
 
-  test('switching off stops the clock', async () => {
-    const { r } = reporter([{ latitude: 1, longitude: 1 }])
+  test('switched off while the fix is taken, sends nothing', async () => {
+    const { r, sent } = reporter([{ latitude: 1, longitude: 1 }])
     r.setEnabled(true)
-    await flush()
+    const pending = r.request()
     r.setEnabled(false)
-    expect(r.isRunning()).toBe(false)
+    await pending
+    expect(sent).toEqual([])
   })
 
-  test('a refused send is logged once, without the position', async () => {
-    const { r, logs } = reporter(
-      [{ latitude: 35.123456, longitude: 139.654321 }, { latitude: 35.123456, longitude: 139.654321 }],
-      { failSend: true },
-    )
+  test('a refused send is logged without the position', async () => {
+    const { r, logs } = reporter([{ latitude: 35.123456, longitude: 139.654321 }], { failSend: true })
     r.setEnabled(true)
-    await flush()
-    await r.tick()
-    const failures = logs.filter((l) => l.startsWith('location: not sent'))
-    expect(failures).toHaveLength(1)
+    await r.request()
+    expect(logs.some((l) => l.startsWith('location: not sent'))).toBe(true)
     expect(logs.join('\n')).not.toContain('35.12')
     expect(logs.join('\n')).not.toContain('139.65')
   })
@@ -110,9 +94,8 @@ describe('LocationReporter', () => {
     const { r, sent } = reporter([{ latitude: 1, longitude: 1 }])
     r.stop()
     r.setEnabled(true)
-    await flush()
+    await r.request()
     expect(sent).toEqual([])
-    expect(r.isRunning()).toBe(false)
   })
 })
 
@@ -155,18 +138,21 @@ describe('the controller', () => {
     expect((c as unknown as Inner).location).toBeNull()
   })
 
-  test('the reporter follows the app to the background and stops with it', async () => {
-    const c = new GlassesController(platform(async () => null))
-    // No server here: the resume's reconnect is not what is under test.
-    ;(c.ws as unknown as { connect(): void }).connect = () => {}
+  test('a location request over the socket reaches the reporter', async () => {
+    let taken = 0
+    const c = new GlassesController(platform(async () => {
+      taken++
+      return null
+    }))
     const r = (c as unknown as Inner).location as LocationReporter
     r.setEnabled(true)
-    expect(r.isRunning()).toBe(true)
-    c.onForegroundExit()
-    expect(r.isRunning()).toBe(false)
-    c.onForegroundEnter()
-    expect(r.isRunning()).toBe(true)
+    const callbacks = (c.ws as unknown as { callbacks: { onLocationRequest?: () => void } }).callbacks
+    callbacks.onLocationRequest?.()
+    await flush()
+    expect(taken).toBe(1)
     c.onHostExit('system')
-    expect(r.isRunning()).toBe(false)
+    callbacks.onLocationRequest?.()
+    await flush()
+    expect(taken).toBe(1)
   })
 })

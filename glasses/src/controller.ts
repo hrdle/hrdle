@@ -709,6 +709,7 @@ export class GlassesController {
       onRelayRemove: (id) => this.onRelayRemove(id),
       onSuperseded: (by) => this.onSuperseded(by),
       onSettingsChanged: () => this.refreshScreenOffSetting(),
+      onLocationRequest: () => void this.location?.request(),
       onGiveUp: () => this.onWsGaveUp(),
     })
   }
@@ -1168,7 +1169,6 @@ export class GlassesController {
   onForegroundEnter(): void {
     if (this.stopped) return
     this.foreground = true
-    this.location?.setForeground(true)
     this.state.spinnerTick = 0
     // Being brought back is the wearer's doing, so the panel relights: a
     // resume onto a dark screen reads as the crash it took a day to rule out.
@@ -1206,7 +1206,6 @@ export class GlassesController {
     // traffic that reaches nobody — and a WebView burning its budget on that
     // is a WebView the phone has a reason to throttle.
     this.foreground = false
-    this.location?.setForeground(false)
     this.saveResumePoint()
     // Close the microphone as well. Nothing would have closed it: a recording
     // interrupted by the glasses showing something else went on streaming 16kHz
@@ -1445,7 +1444,6 @@ export class GlassesController {
     // its last frame is far worse than the traffic the flag was saving.
     if (!this.foreground) {
       this.foreground = true
-      this.location?.setForeground(true)
       this.platform.onForegroundRegained()
     }
     // Someone is here. Whatever the screen had settled into, it starts over.

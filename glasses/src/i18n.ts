@@ -105,9 +105,9 @@ const EN: Table = {
   'settings.location': 'Location',
   'settings.locationToggle': 'Send my phone\'s location to Hrdle',
   'settings.locationHint':
-    'While this app is open in front, your phone\'s position goes to your own server every two minutes, so the main conversation can answer questions about where you are. Only the latest one is kept, and it is sent nowhere else.',
+    'When the main conversation needs to know where you are, it asks this app, and your phone\'s position goes to your own server. Nothing is taken until then. This app has to be open on the phone. Only the latest position is kept, and it is sent nowhere else.',
   'settings.locationOff': 'Off. Nothing is sent, and switching it off forgets the last position.',
-  'settings.locationWaiting': 'On. No position has arrived yet - open the app on the phone and allow location access when asked.',
+  'settings.locationWaiting': 'On. No position has been asked for yet. Keep the app open on the phone, and allow location access when asked.',
   'settings.locationLast': 'On. Last position arrived {minutes} min ago.',
   'settings.locationLastAccuracy': 'On. Last position arrived {minutes} min ago, within {meters} m.',
   'settings.groqTitle': 'Groq',
@@ -244,9 +244,9 @@ const JA: Table = {
   'settings.location': '現在地',
   'settings.locationToggle': 'スマホの現在地を Hrdle に送る',
   'settings.locationHint':
-    'このアプリが前面にある間、2分おきにスマホの位置を自分のサーバーに送ります。メインが「近くの〜」のような質問に答えるためです。保持するのは最新の1件だけで、ほかへは送りません。',
+    'メインが居場所を知る必要があるときだけ、このアプリに問い合わせ、スマホの位置を自分のサーバーに送ります。それまでは位置を取りません。スマホでこのアプリが開いている必要があります。保持するのは最新の1件だけで、ほかへは送りません。',
   'settings.locationOff': 'オフです。何も送らず、オフにすると最後の位置も消えます。',
-  'settings.locationWaiting': 'オンです。まだ位置が届いていません。スマホでアプリを開き、位置情報の許可を求められたら許可してください。',
+  'settings.locationWaiting': 'オンです。まだ位置を問い合わせていません。スマホでアプリを開いておき、位置情報の許可を求められたら許可してください。',
   'settings.locationLast': 'オンです。最後の位置は {minutes} 分前に届きました。',
   'settings.locationLastAccuracy': 'オンです。最後の位置は {minutes} 分前に届きました（誤差 {meters} m）。',
   'settings.groqTitle': 'Groq',

@@ -85,9 +85,9 @@ ${t('cli.usage')}
                             carry how it is said, "Hrdle=ハードル", which the
                             engine installed on this machine needs
                             [--session <id>] [--replace] [--glossary|--no-glossary]
-  ${IDENTITY.binaryName} location            Where the phone last was, as the glasses app sends
-                            it while open with location sharing on: position,
-                            accuracy and age [--json]
+  ${IDENTITY.binaryName} location            Where the phone is: asks the glasses app (open on the
+                            phone, location sharing on) for a fix and prints its
+                            position, accuracy and age [--json]
   ${IDENTITY.binaryName} debug <sub>         Toggle Bun inspector mode on the running service
                             sub: enable | disable | profile | status
 

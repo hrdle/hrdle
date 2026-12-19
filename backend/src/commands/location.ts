@@ -1,11 +1,12 @@
 /**
  * hrdle location - where the person's phone last was, for the main to read.
  *
- *   hrdle location          # the position, how close and how old
+ *   hrdle location          # ask the phone now: the position, how close, how old
  *   hrdle location --json   # the server's answer as it is
  *
- * The glasses app sends it while it is open in front with sharing switched on,
- * so the answer may be old or missing, and says which.
+ * The server asks the glasses app for a fix and waits up to 20 s. The app has
+ * to be open on the phone with sharing switched on, so the answer may be the
+ * last one it sent, or none, and says which.
  */
 
 import { IDENTITY } from '../../../shared/identity';
@@ -13,6 +14,8 @@ import { localAuthHeaders, localUnauthorizedMessage } from './local-auth';
 
 export interface LocationAnswer {
   sharing: boolean;
+  /** Absent on a server that does not ask the phone. */
+  request?: 'answered' | 'no-app' | 'timeout' | 'not-asked';
   location: {
     latitude: number;
     longitude: number;
@@ -39,25 +42,30 @@ function localTime(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/** Why the answer is not a fix taken just now, when it is not. */
+function unanswered(request: LocationAnswer['request']): string | null {
+  if (request === 'no-app') return 'the glasses app is not open on the phone, so it could not be asked';
+  if (request === 'timeout') return 'the phone gave no position within 20 s (no signal, or location access not allowed)';
+  return null;
+}
+
 /** The lines `hrdle location` prints, and whether they answer the question. */
 export function formatLocation(answer: LocationAnswer): { lines: string[]; found: boolean } {
   const fix = answer.location;
+  const why = unanswered(answer.request);
+  if (!answer.sharing) {
+    return { found: false, lines: ["Location sharing is off. It is switched on in the glasses app's settings."] };
+  }
   if (!fix) {
-    return {
-      found: false,
-      lines: answer.sharing
-        ? ['No location yet. It arrives while the glasses app is open in front on the phone.']
-        : ['Location sharing is off. It is switched on in the glasses app\'s settings.'],
-    };
+    return { found: false, lines: [`No location: ${why ?? 'the phone has not sent one'}.`] };
   }
   const accuracy = fix.accuracy !== undefined ? ` (within ${Math.round(fix.accuracy)} m)` : '';
   const lines = [
     `${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)}${accuracy}`,
     `taken ${localTime(fix.capturedAt)}, ${ago(fix.ageSeconds)}`,
   ];
-  if (fix.stale) {
-    lines.push('stale: the glasses app has not sent one for over 30 minutes, so the person may be elsewhere');
-  }
+  if (why) lines.push(`not current: ${why}; this is the last position it sent`);
+  if (fix.stale) lines.push('stale: taken over 30 minutes ago, so the person may be elsewhere');
   return { found: true, lines };
 }
 

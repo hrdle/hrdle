@@ -21,6 +21,8 @@ export interface WsCallbacks {
   onSuperseded?: (by: string) => void
   /** The settings were edited (from the phone panel); refetch what you read. */
   onSettingsChanged?: () => void
+  /** The server wants the phone's position (`location-reporter.ts`). */
+  onLocationRequest?: () => void
   /** The server has been unreachable long enough that retrying is no longer
    *  worth the resources it costs. Nothing will be attempted after this. */
   onGiveUp?: () => void
@@ -218,6 +220,8 @@ export class WsClient {
         // The phone edited the settings; whoever cares refetches. No payload
         // on purpose - one honest signal beats a copy that can go stale.
         this.callbacks.onSettingsChanged?.()
+      } else if (msg.type === 'location-request') {
+        this.callbacks.onLocationRequest?.()
       }
     } catch { /* ignore */ }
   }

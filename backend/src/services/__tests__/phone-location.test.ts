@@ -50,4 +50,21 @@ describe('PhoneLocationStore', () => {
     advance(1_000);
     expect(s.latest()).toMatchObject({ stale: true, ageSeconds: LOCATION_STALE_MS / 1000 + 1 });
   });
+
+  test('a wait ends with the next fix, even one older than the fix held', async () => {
+    const { s, at } = store();
+    s.record({ latitude: 1, longitude: 1, capturedAt: at() });
+    const wait = s.nextFix(1_000);
+    s.record({ latitude: 2, longitude: 2, capturedAt: at() - 60_000 });
+    expect(await wait).toBe(true);
+    expect(s.latest()?.latitude).toBe(1);
+  });
+
+  test('a wait runs out, and switching sharing off ends it at once', async () => {
+    const { s } = store();
+    expect(await s.nextFix(5)).toBe(false);
+    const wait = s.nextFix(60_000);
+    s.clear();
+    expect(await wait).toBe(false);
+  });
 });
