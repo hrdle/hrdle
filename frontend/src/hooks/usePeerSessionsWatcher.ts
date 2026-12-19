@@ -39,6 +39,7 @@ const PING_INTERVAL_MS = 25_000;
 const watchers = new Map<string, PeerWatcher>();
 const peerInfoById = new Map<string, PeerClientView>();
 const sessionsByPeer = new Map<string, PeerSession[]>();
+const receivedAt = new Map<string, number>();
 const listeners = new Set<PeerSessionsListener>();
 
 function notifyListeners() {
@@ -202,6 +203,7 @@ function openWatcher(peer: PeerClientView) {
 			}
 
 			if (msg.type !== "sessions-updated") return;
+			receivedAt.set(peer.id, Date.now());
 
 			// The hub's own build, on a message that already arrives every five
 			// seconds. A peer's version says nothing about the page's.
@@ -400,4 +402,12 @@ export function usePeerSessionsWatcher(
 			listeners.delete(onChange);
 		};
 	}, [onChange]);
+}
+
+/**
+ * When a peer last sent its session list, changed or not. What the list shows
+ * for a peer that stopped answering is as of this moment.
+ */
+export function sessionsReceivedAt(peerId: string): number | undefined {
+	return receivedAt.get(peerId);
 }

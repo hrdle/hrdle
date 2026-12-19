@@ -41,6 +41,11 @@ export interface LampProps {
 	scan?: "lamp" | "idle";
 	/** Names the state for a screen reader; without it the lamp is decoration. */
 	label?: string;
+	/**
+	 * The state as last reported, by a server that has stopped answering: a
+	 * working lamp is drawn still, so it does not look like work going on.
+	 */
+	still?: boolean;
 	className?: string;
 }
 
@@ -56,10 +61,11 @@ export function Lamp({
 	size = "md",
 	scan = "lamp",
 	label,
+	still = false,
 	className = "",
 }: LampProps) {
 	const ref = useRef<HTMLSpanElement>(null);
-	const moving = state === "working";
+	const moving = state === "working" && !still;
 
 	// Re-watched when what is lit changes, so a lamp that starts working
 	// joins the clock rather than sweeping from wherever it was drawn.
@@ -106,7 +112,7 @@ export function Lamp({
 							d={ONE_PATH}
 							fill={light.fill}
 							data-one-sweep={moving ? "" : undefined}
-							style={{ opacity: moving ? ONE_STILL : 1 }}
+							style={{ opacity: state === "working" ? ONE_STILL : 1 }}
 						/>
 					</svg>
 				)}

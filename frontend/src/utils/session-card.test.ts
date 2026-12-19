@@ -5,8 +5,11 @@ import {
 	namedPanes,
 	nearlyFullContext,
 	paneGroups,
+	cardLead,
+	countGroups,
+	paneCounts,
+	paneState,
 	paneStatement,
-	paneStateKey,
 	pickLeadPane,
 	saysInCard,
 	windowName,
@@ -173,21 +176,82 @@ describe("namedPanes", () => {
 	});
 });
 
-describe("paneStateKey", () => {
+describe("paneState", () => {
 	const waiting = pane("a", { indicatorState: "waiting_input" });
 
-	test("names what the session's own agent waits for", () => {
-		const key = (waitingToolName?: string) => paneStateKey({ waitingToolName }, waiting, true);
-		expect(key("AskUserQuestion")).toBe("session.waitingQuestion");
-		expect(key("ExitPlanMode")).toBe("session.waitingPlan");
-		expect(key("Bash")).toBe("session.waitingPermission");
-		expect(key("UserInput")).toBe("session.waitingInput");
-		expect(key()).toBe("session.waitingInput");
+	test("names what the session's own agent waits for, under Needs you", () => {
+		const of = (waitingToolName?: string) => paneState({ waitingToolName }, waiting, true);
+		expect(of("AskUserQuestion")).toEqual({ group: "needsYou", reason: "question" });
+		expect(of("ExitPlanMode")).toEqual({ group: "needsYou", reason: "plan" });
+		expect(of("Bash")).toEqual({ group: "needsYou", reason: "permission" });
+		expect(of("UserInput")).toEqual({ group: "needsYou" });
+		expect(of()).toEqual({ group: "needsYou" });
 	});
 
-	test("does not lend that name to another pane, nor to one not waiting", () => {
-		expect(paneStateKey({ waitingToolName: "Bash" }, waiting, false)).toBe("session.waitingInput");
-		expect(paneStateKey({ waitingToolName: "Bash" }, pane("b", { unseen: true }), true)).toBe("session.state.unseen");
+	test("does not lend that reason to another pane, nor to one not waiting", () => {
+		expect(paneState({ waitingToolName: "Bash" }, waiting, false)).toEqual({ group: "needsYou" });
+		expect(paneState({ waitingToolName: "Bash" }, pane("b", { unseen: true }), true)).toEqual({ group: "unseen" });
+	});
+});
+
+describe("cardLead", () => {
+	test("the row's words and its tap are the same pane's: the question over a newer recap", () => {
+		const s = session({
+			waitingToolName: "AskUserQuestion",
+			ccSessionId: "q",
+			blocks: [
+				pane("done", { unseen: true, recap: "finished the search", recapAt: "2026-12-20T10:05:00Z" }),
+				pane("ask", {
+					agentSessionId: "q",
+					indicatorState: "waiting_input",
+					asking: "users or accounts?",
+					statusSince: "2026-12-20T10:00:00Z",
+					recap: "an older summary",
+				}),
+			],
+		});
+		const lead = cardLead(s);
+		expect(lead.pane?.blockId).toBe("ask");
+		expect(lead.state).toEqual({ group: "needsYou", reason: "question" });
+		expect(lead.statement?.text).toBe("users or accounts?");
+	});
+
+	test("a session with no pane that reports takes the session's own reading", () => {
+		const s = session({ indicatorState: "processing", blocks: [pane("sh", { agent: undefined, currentCommand: "zsh" })] });
+		expect(cardLead(s).state.group).toBe("working");
+	});
+});
+
+describe("paneCounts", () => {
+	test("keeps an unseen finish beside a question, in the order a person needs them", () => {
+		const panes = [
+			pane("a", { unseen: true }),
+			pane("b", { indicatorState: "waiting_input" }),
+			pane("c", { indicatorState: "processing" }),
+			pane("d", { unseen: true }),
+			pane("e"),
+		];
+		expect(paneCounts(panes, panes[1])).toEqual([
+			{ group: "needsYou", count: 1 },
+			{ group: "working", count: 1 },
+			{ group: "unseen", count: 2 },
+		]);
+	});
+
+	test("counts the lead too, so three unseen panes read as three", () => {
+		const panes = [pane("a", { unseen: true }), pane("b", { unseen: true }), pane("c", { unseen: true })];
+		expect(paneCounts(panes, panes[0])).toEqual([{ group: "unseen", count: 3 }]);
+	});
+
+	test("says nothing when only the lead has a state to tell, or the rest report nothing", () => {
+		expect(paneCounts([pane("a", { unseen: true }), pane("b")], undefined)).toEqual([{ group: "unseen", count: 1 }]);
+		const lead = pane("a", { unseen: true });
+		expect(paneCounts([lead, pane("b")], lead)).toEqual([]);
+		expect(paneCounts([lead, pane("sh", { agent: undefined, unseen: true })], lead)).toEqual([]);
+	});
+
+	test("idle is never counted", () => {
+		expect(countGroups(["idle", "idle"])).toEqual([]);
 	});
 });
 

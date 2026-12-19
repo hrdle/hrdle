@@ -1,5 +1,8 @@
+import type { TFunction } from "i18next";
 import {
 	BOARD_RANK,
+	type BoardGroup,
+	boardGroupOf,
 	boardGroupOfPane,
 	reportingPanes,
 } from "../../../shared/board-groups";
@@ -201,26 +204,102 @@ export function saysInCard(session: ExtendedSessionResponse, query: string): boo
 	);
 }
 
-/** The i18n key for a pane's state; what it waits for, where that is known. */
-export function paneStateKey(
+/**
+ * The i18n key for a state's name. The four names live in one place, `board.*`,
+ * and every screen that names a state reads them from there.
+ */
+export function stateNameKey(group: BoardGroup): string {
+	return `board.${group}`;
+}
+
+export type WaitReason = "question" | "permission" | "plan";
+
+export interface PaneState {
+	group: BoardGroup;
+	/** Why a pane that needs the person does, where that is known: shown under the state's name. */
+	reason?: WaitReason;
+}
+
+/** A pane's state, and what it waits for where that is known. */
+export function paneState(
 	session: Pick<ExtendedSessionResponse, "waitingToolName">,
 	pane: BlockInfo,
 	primary: boolean,
-): string {
+): PaneState {
 	const group = boardGroupOfPane(pane);
-	if (group !== "needsYou") return `session.state.${group}`;
+	if (group !== "needsYou") return { group };
 	// The tool is read from the conversation of the session's own agent, so
 	// another pane's wait is only known to be one.
 	switch (primary ? session.waitingToolName : undefined) {
 		case undefined:
 		case "UserInput":
-			return "session.waitingInput";
+			return { group };
 		case "AskUserQuestion":
-			return "session.waitingQuestion";
+			return { group, reason: "question" };
 		case "EnterPlanMode":
 		case "ExitPlanMode":
-			return "session.waitingPlan";
+			return { group, reason: "plan" };
 		default:
-			return "session.waitingPermission";
+			return { group, reason: "permission" };
 	}
+}
+
+/** A pane's state in words: its name, then what it waits for. */
+export function paneStateWords(state: PaneState, t: TFunction): string {
+	const name = t(stateNameKey(state.group));
+	return state.reason ? `${name} · ${t(`board.reason.${state.reason}`)}` : name;
+}
+
+export interface CardLead {
+	/** Every pane of the session, as a card reads them. */
+	panes: BlockInfo[];
+	/** The pane the card speaks for, and the one a tap on it opens. */
+	pane: BlockInfo | undefined;
+	state: PaneState;
+	statement: PaneStatement | undefined;
+}
+
+/**
+ * What a session's row says and where a tap on it goes. The list and the board
+ * both read this, so the reason a row gives (a question, or what was said) is
+ * always the reason of the pane it opens.
+ */
+export function cardLead(session: ExtendedSessionResponse): CardLead {
+	const panes = cardPanes(session);
+	const pane = pickLeadPane(panes);
+	const reports = !!pane && !!(pane.agent || pane.program);
+	return {
+		panes,
+		pane,
+		state:
+			pane && reports
+				? paneState(session, pane, isPrimaryPane(session, pane, panes))
+				: { group: boardGroupOf(session) },
+		statement: pane && paneStatement(session, pane, panes),
+	};
+}
+
+/**
+ * How many of a session's panes are in each state, the soonest first, the
+ * lead's own included so each number is the whole count. A row shows one
+ * lamp, the lead's, so this is what keeps the rest - an unseen finish beside
+ * a question - from going unsaid; with nothing but the lead to say, it is
+ * empty.
+ */
+export function paneCounts(
+	panes: BlockInfo[],
+	lead: BlockInfo | undefined,
+): { group: BoardGroup; count: number }[] {
+	const reporting = reportingPanes({ blocks: panes });
+	const groups = reporting.map(boardGroupOfPane);
+	const othersSay = reporting.some((p, i) => p !== lead && groups[i] !== "idle");
+	return othersSay ? countGroups(groups) : [];
+}
+
+/** Counts by state in the order a person needs them, idle left out. */
+export function countGroups(groups: BoardGroup[]): { group: BoardGroup; count: number }[] {
+	const order: BoardGroup[] = ["needsYou", "working", "unseen"];
+	return order
+		.map((group) => ({ group, count: groups.filter((g) => g === group).length }))
+		.filter((c) => c.count > 0);
 }

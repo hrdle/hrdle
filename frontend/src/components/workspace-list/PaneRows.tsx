@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { boardGroupOfPane } from "../../../../shared/board-groups";
+import type { BoardGroup } from "../../../../shared/board-groups";
 import {
 	AGENT_PROVIDERS,
 	type BlockInfo,
@@ -13,9 +13,11 @@ import { openClaudeAppSession } from "../../utils/claude-app";
 import { formatModelName, formatRelativeTime } from "../../utils/format";
 import {
 	isNearlyFull,
+	type PaneState,
 	type PaneStatement,
-	paneStateKey,
+	paneState,
 	paneStatement,
+	stateNameKey,
 } from "../../utils/session-card";
 
 function formatBytes(bytes: number): string {
@@ -66,56 +68,27 @@ function paneDetail(pane: BlockInfo, name: string, t: TFunction): string[] {
 }
 
 /**
- * Context-window gauge. `quiet` is for a card, where color is kept for what
- * needs a person: the bar is neutral until the context is nearly full. `bar` is
- * dropped where there is no width for it.
+ * Context-window gauge. Neutral until the context is nearly full: colour on a
+ * card is kept for what needs a person. `bar` is dropped where there is no
+ * width for it.
  */
-export function ContextMeter({
-	metrics,
-	quiet = false,
-	bar = true,
-}: {
-	metrics: SessionMetrics;
-	quiet?: boolean;
-	bar?: boolean;
-}) {
+export function ContextMeter({ metrics, bar = true }: { metrics: SessionMetrics; bar?: boolean }) {
 	if (typeof metrics.contextPercent !== "number") return null;
 	const percent = metrics.contextPercent;
-	const full = isNearlyFull(percent);
-	const fill = full
-		? "bg-red-500"
-		: quiet
-			? "bg-th-text-muted"
-			: percent >= 60
-				? "bg-amber-500"
-				: "bg-emerald-500";
-	const gauge = bar && (
-		<span
-			className={`w-14 h-1 bg-th-tint/10 rounded-full overflow-hidden ${
-				// In a row, the link beside the figures needs the width first.
-				quiet ? "hidden @min-[20rem]:block" : "block"
-			}`}
-		>
-			<span
-				className={`block h-full transition-all ${fill}`}
-				style={{ width: `${Math.min(100, Math.max(2, percent))}%` }}
-			/>
-		</span>
-	);
+	const fill = isNearlyFull(percent) ? "bg-danger" : "bg-th-text-muted";
 	const title = `${formatTokenCount(metrics.contextTokens ?? 0)} / ${formatTokenCount(metrics.contextMaxTokens ?? 0)}`;
-	if (quiet) {
-		return (
-			<span className="inline-flex items-center gap-2.5 whitespace-nowrap" title={title}>
-				{gauge}
-				<ContextPercent percent={percent} />
-			</span>
-		);
-	}
 	return (
-		<span className="inline-flex items-center gap-1.5" title={title}>
-			<span className="text-th-text-faint">ctx</span>
-			{gauge}
-			<span className="font-mono tabular-nums">{percent.toFixed(1)}%</span>
+		<span className="inline-flex items-center gap-2.5 whitespace-nowrap" title={title}>
+			{bar && (
+				// In a row, the link beside the figures needs the width first.
+				<span className="hidden @min-[20rem]:block w-14 h-1 bg-th-tint/10 rounded-full overflow-hidden">
+					<span
+						className={`block h-full transition-all ${fill}`}
+						style={{ width: `${Math.min(100, Math.max(2, percent))}%` }}
+					/>
+				</span>
+			)}
+			<ContextPercent percent={percent} />
 		</span>
 	);
 }
@@ -125,7 +98,7 @@ export function ContextPercent({ percent }: { percent: number }) {
 	return (
 		<span
 			className={`whitespace-nowrap tabular-nums ${
-				isNearlyFull(percent) ? "font-semibold text-red-400 light:text-red-700" : ""
+				isNearlyFull(percent) ? "font-semibold text-danger" : ""
 			}`}
 		>
 			ctx {Math.floor(percent)}%
@@ -133,26 +106,22 @@ export function ContextPercent({ percent }: { percent: number }) {
 	);
 }
 
-export function MemoryLabel({ bytes, quiet = false }: { bytes?: number; quiet?: boolean }) {
+export function MemoryLabel({ bytes }: { bytes?: number }) {
 	if (typeof bytes !== "number" || bytes <= 0) return null;
-	if (quiet) {
-		return <span className="whitespace-nowrap tabular-nums">{formatBytes(bytes)}</span>;
-	}
-	return (
-		<span className="font-mono tabular-nums" title={`${bytes} bytes`}>
-			<span className="text-th-text-faint">mem</span> {formatBytes(bytes)}
-		</span>
-	);
+	return <span className="whitespace-nowrap tabular-nums">{formatBytes(bytes)}</span>;
 }
 
 /** The words of a card or a row; the person's own prompt is told by its tone. */
 export function StatementText({
 	statement,
 	lines,
+	reason,
 	showTime = false,
 }: {
 	statement: PaneStatement;
 	lines: 1 | 2;
+	/** What the pane waits for, leading the question it asks. */
+	reason?: PaneState["reason"];
 	showTime?: boolean;
 }) {
 	const { t, i18n } = useTranslation();
@@ -163,6 +132,7 @@ export function StatementText({
 					statement.fromPrompt ? "text-th-text-muted" : "text-th-text-soft"
 				}`}
 			>
+				{reason && <ReasonChip reason={reason} className="mr-1.5 align-[1px]" />}
 				{statement.text}
 			</span>
 			{/* Beside the clamped words, not among them: a long statement would cut
@@ -176,14 +146,78 @@ export function StatementText({
 	);
 }
 
-/** A pane's state as one lamp, with the words for a reader that has no color. */
-export function StateLamp({ pane, label }: { pane: BlockInfo; label?: string }) {
-	const state = pane.agent || pane.program ? boardGroupOfPane(pane) : "idle";
+/**
+ * A state as a lamp with its name beside it, and what it waits for. The name is
+ * never left out: in Mono every lamp is one white, and a lone lamp has no
+ * position to light, so the words are what tell Needs you from Working.
+ */
+export function StateLabel({
+	state,
+	band = false,
+	still = false,
+	showReason = true,
+	className = "",
+}: {
+	state: PaneState;
+	/** Off where the reason leads the question instead, which has the width. */
+	showReason?: boolean;
+	/** The icon's eleven segments, for the one row that is selected. */
+	band?: boolean;
+	still?: boolean;
+	className?: string;
+}) {
+	const { t } = useTranslation();
 	return (
-		<>
-			<Lamp variant="single" size="sm" state={state} />
-			{label && <span className="sr-only">{label}</span>}
-		</>
+		<span className={`flex items-center gap-1.5 whitespace-nowrap text-[13px] ${className}`}>
+			<Lamp variant={band ? "band" : "single"} size="sm" state={state.group} still={still} />
+			<span className={stateTextClass(state.group)}>{t(stateNameKey(state.group))}</span>
+			{showReason && state.reason && <ReasonChip reason={state.reason} />}
+		</span>
+	);
+}
+
+/** What a waiting pane waits for, kept under the one name all of them share. */
+export function ReasonChip({
+	reason,
+	className = "",
+}: {
+	reason: NonNullable<PaneState["reason"]>;
+	className?: string;
+}) {
+	const { t } = useTranslation();
+	return (
+		<span
+			className={`inline-block shrink-0 whitespace-nowrap rounded-chip border border-th-border px-1.5 text-caption font-semibold leading-[17px] text-th-text ${className}`}
+		>
+			{t(`board.reason.${reason}`)}
+		</span>
+	);
+}
+
+/**
+ * States by count, as words: the panes a single lamp does not show. Wraps
+ * rather than overflows, since no count may be cut.
+ */
+export function StateCounts({
+	counts,
+	className = "",
+}: {
+	counts: { group: BoardGroup; count: number }[];
+	className?: string;
+}) {
+	const { t } = useTranslation();
+	if (counts.length === 0) return null;
+	return (
+		<span className={`flex flex-wrap items-center gap-x-2.5 ${className}`}>
+			{counts.map(({ group, count }) => (
+				<span
+					key={group}
+					className={`whitespace-nowrap ${group === "needsYou" ? "font-semibold text-th-text" : ""}`}
+				>
+					{t(stateNameKey(group))} <span className="tabular-nums">{count}</span>
+				</span>
+			))}
+		</span>
 	);
 }
 
@@ -234,6 +268,7 @@ export function PaneRow({
 	mapOf,
 	onePaneAtATime,
 	divided,
+	still = false,
 	onOpen,
 	onMenu,
 }: {
@@ -248,6 +283,8 @@ export function PaneRow({
 	onePaneAtATime: boolean;
 	/** Whether a line separates this row from what is above it. */
 	divided: boolean;
+	/** The server stopped answering: the state is as last reported. */
+	still?: boolean;
 	onOpen: (pane: BlockInfo) => void;
 	onMenu?: (pane: BlockInfo, name: string) => void;
 }) {
@@ -266,7 +303,7 @@ export function PaneRow({
 	return (
 		<div
 			className={`relative flex gap-3 px-3 py-[11px] border-l-[3px] transition-colors hover:bg-th-surface ${
-				pane.isActive ? "border-l-blue-500" : "border-l-transparent"
+				pane.isActive ? "border-l-key" : "border-l-transparent"
 			} ${divided ? "border-t border-t-th-border" : ""}`}
 		>
 			{mapOf && <SplitMap pane={pane} panes={mapOf} />}
@@ -281,7 +318,7 @@ export function PaneRow({
 					}}
 					{...handlers}
 					style={LONG_PRESS_STYLE}
-					className="block w-full text-left select-none after:absolute after:inset-0 focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-blue-500"
+					className="block w-full text-left select-none after:absolute after:inset-0 focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-th-text"
 				>
 					<span className="flex items-baseline gap-2.5 min-w-0">
 						<span className="text-[15px] font-semibold text-th-text truncate max-w-[60%] shrink-0">
@@ -295,12 +332,11 @@ export function PaneRow({
 						)}
 						<span className="text-[13px] text-th-text-muted truncate min-w-0">{detail}</span>
 						{reports && (
-							<span
-								className={`ml-auto shrink-0 flex items-center gap-1.5 self-center text-[13px] whitespace-nowrap ${stateTextClass(pane)}`}
-							>
-								<Lamp variant="single" size="sm" state={boardGroupOfPane(pane)} />
-								{t(paneStateKey(session, pane, primary))}
-							</span>
+							<StateLabel
+								state={paneState(session, pane, primary)}
+								still={still}
+								className="ml-auto shrink-0 self-center"
+							/>
 						)}
 					</span>
 					{statement && <StatementText statement={statement} lines={2} showTime />}
@@ -311,13 +347,13 @@ export function PaneRow({
 							bridgeSessionId ? "min-h-[44px] -mb-[11px]" : "mt-1"
 						}`}
 					>
-						{metrics && <ContextMeter metrics={metrics} quiet bar={!onePaneAtATime} />}
-						<MemoryLabel bytes={metrics?.memoryRssBytes} quiet />
+						{metrics && <ContextMeter metrics={metrics} bar={!onePaneAtATime} />}
+						<MemoryLabel bytes={metrics?.memoryRssBytes} />
 						{bridgeSessionId && (
 							<button
 								type="button"
 								onClick={() => openClaudeAppSession(bridgeSessionId)}
-								className="relative z-10 ml-auto -mr-3 min-h-[44px] px-3 rounded-md whitespace-nowrap hover:text-th-text focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500"
+								className="relative z-10 ml-auto -mr-3 min-h-[44px] px-3 rounded-md whitespace-nowrap hover:text-th-text focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-th-text"
 							>
 								{t("session.openInClaudeApp")} <span aria-hidden="true">↗</span>
 							</button>
@@ -329,7 +365,17 @@ export function PaneRow({
 	);
 }
 
-export function stateTextClass(pane: BlockInfo): string {
-	// The words stay in the text's colour; the colour of a state is the lamp's.
-	return boardGroupOfPane(pane) === "idle" ? "text-th-text-muted" : "text-th-text font-semibold";
+/**
+ * The words stay in the text's colour; the colour of a state is the lamp's.
+ * Needs you is the heaviest, so it leads without having to move.
+ */
+export function stateTextClass(group: BoardGroup): string {
+	switch (group) {
+		case "needsYou":
+			return "font-semibold text-th-text";
+		case "idle":
+			return "text-th-text-muted";
+		default:
+			return "text-th-text-soft";
+	}
 }

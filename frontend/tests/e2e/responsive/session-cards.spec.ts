@@ -162,12 +162,15 @@ test.describe('session cards', () => {
   test('a closed card says whose turn it is, in words free of Markdown', async ({ page }) => {
     await openList(page);
     const split = body(page, /^年賀メガデモの仕上げ ./);
-    await expect(split).toContainText('入力待ち');
+    await expect(split).toContainText('対応待ち');
+    // The pane working beside the one that asks is counted, not dropped.
+    await expect(split).toContainText('作業中 1');
     await expect(split).toContainText('反映すると、公開中のページがすぐに切り替わります。');
     await expect(split).not.toContainText('gpt-6.3-astra');
 
     const single = body(page, /^マイクボタンのリリース/);
-    await expect(single).toContainText('許可待ち');
+    await expect(single).toContainText('対応待ち');
+    await expect(single).toContainText('許可');
     await expect(single).toContainText('git push origin release を実行してよいですか？');
     await expect(single).toContainText('ctx 86%');
 
@@ -226,7 +229,7 @@ test.describe('session cards', () => {
     const menu = page.getByRole('dialog');
     await body(page, /^シェル/).click({ button: 'right' });
     await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' }).click();
-    await expect(menu.getByRole('listitem')).toHaveText([/Claude.*作業中/, /Codex.*入力待ち/, /シェル/]);
+    await expect(menu.getByRole('listitem')).toHaveText([/Claude.*作業中/, /Codex.*対応待ち/, /シェル/]);
     await menu.getByRole('button', { name: 'キャンセル' }).click();
     await expect(menu).toHaveCount(0);
     expect(closed).toEqual([]);
@@ -310,5 +313,76 @@ test.describe('session cards', () => {
     expect(deleted).toBe(0);
     await page.getByRole('button', { name: '削除', exact: true }).last().click();
     await expect.poll(() => deleted).toBe(1);
+  });
+
+  test('a board row says what the card says and opens the same pane, in its window', async ({ page }) => {
+    await openList(page);
+    await page.getByRole('button', { name: 'ボード', exact: true }).click();
+    const row = page.locator('[data-board-row]').filter({ hasText: '年賀メガデモの仕上げ' });
+    // The question the list's card leads with, not the recap of another pane.
+    await expect(row).toContainText('この変更を本番に反映しますか？');
+    await expect(row).toContainText('作業中 1');
+
+    const switched = page.waitForRequest(
+      (r) => r.method() === 'PATCH' && decodeURIComponent(r.url()).endsWith(`/windows/${win(5)}`),
+    );
+    await page.locator('[data-board-row]').filter({ hasText: '低画質の鳥居の場面を本番展開' }).click();
+    await switched;
+  });
+
+  test('a waiting lamp holds still, and a reduced-motion screen stops the sweep', async ({ page }) => {
+    await openList(page);
+    const animations = (selector: string) =>
+      page.evaluate(
+        (sel) => Array.from(document.querySelectorAll(sel)).map((el) => el.getAnimations({ subtree: true }).length),
+        selector,
+      );
+    const waiting = await animations('[data-lamp="needsYou"]');
+    expect(waiting.length).toBeGreaterThan(0);
+    expect(waiting.every((n) => n === 0)).toBe(true);
+    expect((await animations('[data-lamp="working"]')).some((n) => n > 0)).toBe(true);
+
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(async () => (await animations('[data-lamp]')).every((n) => n === 0)).toBe(true);
+  });
+
+  test('a server that stops answering is said above the list, and the last state holds still', async ({ page }) => {
+    const network = { down: false };
+    await bootApp(page, { sessions: SESSIONS, peerSessions: PEER_SESSIONS, network });
+    await page.locator('[data-onboarding="session-list"]').first().click();
+    await expect(page.locator('[data-lamp="working"][data-scan]').first()).toBeAttached();
+    network.down = true;
+    await expect(page.getByRole('alert').filter({ hasText: 'サーバーに接続できません' })).toContainText(
+      'のままです。再接続しています',
+      { timeout: 20_000 },
+    );
+    // Still drawn, in the state last reported, but no longer sweeping.
+    await expect(page.locator('[data-lamp="working"]').first()).toBeAttached();
+    await expect(page.locator('[data-lamp="working"][data-scan]')).toHaveCount(0);
+  });
+
+  test('counts every pane and never runs into the time, and a board row keeps its title', async ({ page }) => {
+    await openList(page);
+    const card = body(page, /^年賀メガデモの仕上げ ./);
+    // The lead's own waiting pane is in the count, not one short.
+    await expect(card).toContainText('対応待ち 1');
+    const boxes = await card.evaluate((el) => {
+      const rect = (n: Element) => n.getBoundingClientRect();
+      const spans = Array.from(el.querySelectorAll('span'));
+      const time = spans.find((n) => /分前|今$/.test(n.textContent ?? '') && n.children.length === 0);
+      const counts = spans.filter((n) => /^(対応待ち|作業中|完了・未確認|待機) \d+$/.test(n.textContent ?? ''));
+      return { time: time && rect(time).toJSON(), counts: counts.map((n) => rect(n).toJSON()) };
+    });
+    expect(boxes.time).toBeTruthy();
+    for (const c of boxes.counts) {
+      const t = boxes.time!;
+      const overlap = c.left < t.right && t.left < c.right && c.top < t.bottom && t.top < c.bottom;
+      expect(overlap).toBe(false);
+    }
+
+    await page.getByRole('button', { name: 'ボード', exact: true }).click();
+    const title = page.locator('[data-board-row]').filter({ hasText: '年賀メガデモの仕上げ' }).locator('span.truncate').first();
+    const fits = await title.evaluate((el) => el.scrollWidth <= el.clientWidth);
+    expect(fits).toBe(true);
   });
 });

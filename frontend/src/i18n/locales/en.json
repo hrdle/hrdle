@@ -46,10 +46,15 @@
     "background": "bg: {{what}}",
     "list": "List",
     "board": "Board",
-    "needsYou": "needs you",
-    "unseen": "done · unseen",
-    "working": "working",
-    "idle": "idle"
+    "needsYou": "Needs you",
+    "unseen": "Done · unseen",
+    "working": "Working",
+    "idle": "Idle",
+    "reason": {
+      "question": "Question",
+      "permission": "Permission",
+      "plan": "Plan"
+    }
   },
   "session": {
     "title": "Sessions",
@@ -116,15 +121,6 @@
     "resumeFailed": "Failed to resume the conversation",
     "history": "History",
     "longPressHint": "Long press to delete",
-    "processing": "Processing",
-    "waitingQuestion": "Waiting for answer",
-    "waitingPlan": "Plan approval needed",
-    "waitingPermission": "Permission needed",
-    "waitingInput": "Waiting for input",
-    "waitingQuestionShort": "Q",
-    "waitingPlanShort": "Plan",
-    "waitingPermissionShort": "Perm",
-    "waitingInputShort": "Input",
     "blockId": "Block ID",
     "windowId": "Window ID",
     "workspaceId": "Session ID",
@@ -136,11 +132,6 @@
     "collapse": "Hide details of {{name}}",
     "morePanes_one": "{{count}} more",
     "morePanes_other": "{{count}} more",
-    "state": {
-      "working": "Working",
-      "unseen": "Done, unread",
-      "idle": "Idle"
-    },
     "closeThisBlock": "Close this block",
     "closeWindowConfirm": "Close the whole window? Every block in it ends.",
     "closeWindowBlocks_one": "Close {{count}} block",
@@ -657,7 +648,10 @@
     "genericHint": "Check that the server is running and that this device can reach it.",
     "retry": "Try again",
     "retryingAutomatically": "Retrying in the background",
-    "staleList": "Disconnected - showing the sessions as they last were"
+    "unreachableAt": "Can't reach {{name}}",
+    "frozen": "Showing the state last confirmed {{ago}}. Reconnecting",
+    "frozenJustNow": "Showing the state confirmed under a minute ago. Reconnecting",
+    "frozenUnknown": "Showing the state as it last arrived. Reconnecting"
   },
   "auth": {
     "title": "Login",
@@ -819,10 +813,7 @@
     "cancel": "Cancel",
     "enabling": "Preparing…",
     "invalidFolder": "Choose a folder inside your home directory (not the home directory itself)",
-    "failed": "Could not prepare the main: {{message}}",
-    "idle": "Idle",
-    "tallyWaiting": "{{count}} waiting for you",
-    "tallyWorking": "{{count}} working"
+    "failed": "Could not prepare the main: {{message}}"
   },
   "spaces": {
     "openMenu": "Open spaces",

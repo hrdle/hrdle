@@ -27,16 +27,19 @@ import { WorkspaceBoard } from "./WorkspaceBoard";
 import { CreateSessionModal } from "./workspace-list/CreateSessionModal";
 import {
 	AGENT_FAILURE_KEYS,
+	SessionItem,
 	SortableSessionItem,
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
+import { ErrorBanner } from "./ui/ErrorBanner";
+import { sessionsReceivedAt } from "../hooks/usePeerSessionsWatcher";
 import { paneName } from "./workspace-list/PaneRows";
 import { openMoveSheet } from "../services/block-moves";
 import { sessionKeyOf } from "../utils/sessionKey";
 import { PaneMenuDialog } from "./workspace-list/PaneMenuDialog";
 import { DeleteSessionDialog, SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
 import { fullPaneId } from "../utils/pane-ids";
-import { isPrimaryPane, paneStateKey, saysInCard, windowName } from "../utils/session-card";
+import { cardPanes, isPrimaryPane, paneState, paneStateWords, saysInCard, windowName } from "../utils/session-card";
 import { refusesPlainShell } from "../utils/plain-shell";
 
 function windowOf(session: ExtendedSessionResponse, pane: BlockInfo, t: TFunction) {
@@ -52,7 +55,7 @@ function windowOf(session: ExtendedSessionResponse, pane: BlockInfo, t: TFunctio
 				name: paneName(p, t),
 				state:
 					p.agent || p.program
-						? t(paneStateKey(session, p, isPrimaryPane(session, p, panes)))
+						? paneStateWords(paneState(session, p, isPrimaryPane(session, p, panes)), t)
 						: undefined,
 			})),
 		only: (session.windows?.length ?? 0) < 2,
@@ -77,6 +80,8 @@ interface SessionListProps {
 	fullScreen?: boolean;
 	/** Whether the screen a pane opens on shows one at a time (a phone's). */
 	onePaneAtATime?: boolean;
+	/** The session open behind the list (`peerId:id`): its row carries the icon's eleven lamps. */
+	activeSessionKey?: string | null;
 }
 
 export function WorkspaceList({
@@ -92,6 +97,7 @@ export function WorkspaceList({
 	settingsOpen = false,
 	fullScreen = false,
 	onePaneAtATime = false,
+	activeSessionKey = null,
 }: SessionListProps) {
 	const { t } = useTranslation();
 	const {
@@ -256,6 +262,27 @@ export function WorkspaceList({
 			return false;
 		},
 		[peers],
+	);
+
+	// The list's card and the board's row open the same pane the same way. The
+	// terminal shows one window at a time, so switch to the pane's first, or
+	// the tap lands on some other window's.
+	const openPane = useCallback(
+		async (session: ExtendedSessionResponse, pane: BlockInfo | undefined) => {
+			if (!pane || cardPanes(session).length === 1 || !onSelectPane) {
+				onSelectSession(session);
+				return;
+			}
+			const activeWindowId =
+				session.activeWindowId ?? session.windows?.find((w) => w.active)?.id;
+			if (pane.windowId && activeWindowId && pane.windowId !== activeWindowId) {
+				const switched = await handleTabAction(session, "select", pane.windowId);
+				setOpenPaneFailed(!switched);
+				if (!switched) return;
+			}
+			onSelectPane(session, pane.blockId);
+		},
+		[onSelectSession, onSelectPane, handleTabAction],
 	);
 
 	// Drag-to-reorder handler. The order lives in herdr (workspace order) and
@@ -517,7 +544,25 @@ export function WorkspaceList({
 		);
 	}
 
-	const tally = mainTally(sessions);
+	const others = mainTally(sessions);
+
+	// A connection that fails is not a state of any session: it is said once,
+	// above the list, and the sessions it affects keep the state last reported,
+	// held still. The whole list when this server is not answering, else each
+	// peer that is not.
+	const hubDown = serverReachable === false;
+	const downPeers = hubDown
+		? []
+		: peers.filter(
+				(p) =>
+					p.id !== LOCAL_PEER_ID &&
+					p.status === "offline" &&
+					sessions.some((s) => s.peerId === p.id),
+			);
+	const isStill = (s: ExtendedSessionResponse) =>
+		hubDown || downPeers.some((p) => p.id === s.peerId);
+	const lastConfirmed = (peerId: string, lastSeenAt?: string) =>
+		Math.max(sessionsReceivedAt(peerId) ?? 0, lastSeenAt ? Date.parse(lastSeenAt) || 0 : 0) || undefined;
 
 	const listed = sessions.filter((s) => !isPeerMain(s));
 	// Filter sessions by search query
@@ -532,6 +577,9 @@ export function WorkspaceList({
 				);
 			})
 		: listed;
+
+	const mainSession = filteredSessions.find((s) => s.main);
+	const workSessions = filteredSessions.filter((s) => !s.main);
 
 	const isDraggable = !searchQuery; // Disable drag during search
 
@@ -726,10 +774,9 @@ export function WorkspaceList({
 				)}
 			</div>
 
-			{/* Error message */}
 			{error && activeTab === "sessions" && (
-				<div className="px-4 py-2.5 bg-red-900/30 light:bg-red-500/10 text-red-400 light:text-red-700 text-[12px] border-b border-red-500/20 shrink-0">
-					{error}
+				<div className="px-3 pt-3 shrink-0">
+					<ErrorBanner title={error} />
 				</div>
 			)}
 
@@ -753,33 +800,59 @@ export function WorkspaceList({
 							<div className={fullScreen ? "px-3 pt-3 scroll-bottom-room" : "px-3 py-3"}>
 								{/* The list below is whatever last arrived. The server is not
 								    answering now, so say so before any of it is acted on. */}
-								{serverReachable === false && <ServerUnreachableBanner />}
+								{hubDown && (
+									<ServerUnreachableBanner since={lastConfirmed(LOCAL_PEER_ID)} className="mb-3" />
+								)}
+								{downPeers.map((p) => (
+									<ServerUnreachableBanner
+										key={p.id}
+										name={p.nickname}
+										since={lastConfirmed(p.id, p.lastSeenAt)}
+										className="mb-3"
+									/>
+								))}
 								{openPaneFailed && (
-									<p
-										role="alert"
-										className="mb-3 rounded-md bg-red-500/15 px-3 py-2 text-[13px] text-red-400 light:text-red-700"
-									>
-										{t("session.openPaneFailed")}
-									</p>
+									<ErrorBanner
+										title={t("session.openPaneFailed")}
+										onDismiss={() => setOpenPaneFailed(false)}
+										className="mb-3"
+									/>
+								)}
+								{/* The main sees every other session, so it sits above both views. */}
+								{mainSession && (
+									<div data-onboarding="main-card" className="mb-1 -mx-2">
+										<SessionItem
+											session={mainSession}
+											others={others}
+											selected={sessionCompositeKey(mainSession) === activeSessionKey}
+											still={isStill(mainSession)}
+											onSelect={onSelectSession}
+											onOpenPane={(s, pane) => void openPane(s, pane)}
+											onShowMenu={handleShowMenu}
+										/>
+									</div>
 								)}
 
 
-								{filteredSessions.length === 0 && listed.length === 0 ? (
+								{workSessions.length === 0 && listed.length === 0 ? (
 									<div className="text-center text-th-text-faint py-12">
 										<p className="text-[14px]">{t("session.noSessions")}</p>
 										<p className="text-[12px] mt-1">
 											{t("session.noSessionsHint")}
 										</p>
 									</div>
-								) : filteredSessions.length === 0 && searchQuery ? (
+								) : workSessions.length === 0 && searchQuery ? (
+									mainSession ? null : (
 									<div className="text-center text-th-text-faint py-12">
 										<p className="text-[13px]">No matching sessions</p>
 									</div>
+									)
 								) : boardView ? (
 									<WorkspaceBoard
-										sessions={filteredSessions}
-										onSelectSession={onSelectSession}
-										onSelectPane={onSelectPane}
+										sessions={workSessions}
+										selectedKey={activeSessionKey}
+										isStill={isStill}
+										onOpenPane={(s, pane) => void openPane(s, pane)}
 									/>
 								) : (
 									<>
@@ -788,26 +861,27 @@ export function WorkspaceList({
 											onDragEnd={handleDragEnd}
 										>
 											<SortableContext
-												items={filteredSessions.map(sessionCompositeKey)}
+												items={workSessions.map(sessionCompositeKey)}
 												strategy={verticalListSortingStrategy}
 												disabled={!isDraggable}
 											>
 												{/* By the list's own width: a side panel can leave it half the screen. */}
 												<div className="@container">
 													<div className="grid grid-cols-1 @min-[600px]:grid-cols-2 [&>*]:border-b [&>*]:border-th-border-dim @min-[600px]:[&>*:nth-child(odd)]:border-r">
-														{filteredSessions.map((session, index) => (
+														{workSessions.map((session, index) => (
 															<SortableSessionItem
 																key={sessionCompositeKey(session)}
 																session={session}
 																index={index}
 																isDraggable={isDraggable}
+																selected={sessionCompositeKey(session) === activeSessionKey}
+																still={isStill(session)}
 																onSelect={onSelectSession}
-																onSelectPane={onSelectPane}
+																onOpenPane={(s, pane) => void openPane(s, pane)}
 																onShowMenu={handleShowMenu}
 																onResume={handleResume}
 																onDelete={(s) => setLostToDeleteKey(sessionCompositeKey(s))}
 																onePaneAtATime={onePaneAtATime}
-																mainTally={session.main ? tally : undefined}
 																onPaneMenu={(s, pane, name) =>
 																	setPaneMenuFor({
 																		sessionKey: sessionCompositeKey(s),
@@ -815,11 +889,6 @@ export function WorkspaceList({
 																		name,
 																	})
 																}
-																onSelectTab={async (s, windowId) => {
-																	const switched = await handleTabAction(s, "select", windowId);
-																	setOpenPaneFailed(!switched);
-																	return switched;
-																}}
 																onCreateTab={(s) => handleTabAction(s, "create")}
 															/>
 														))}

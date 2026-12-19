@@ -49,7 +49,12 @@
     "needsYou": "対応待ち",
     "unseen": "完了・未確認",
     "working": "作業中",
-    "idle": "待機"
+    "idle": "待機",
+    "reason": {
+      "question": "質問",
+      "permission": "許可",
+      "plan": "計画"
+    }
   },
   "session": {
     "title": "セッション",
@@ -116,15 +121,6 @@
     "resumeFailed": "会話の再開に失敗しました",
     "history": "履歴",
     "longPressHint": "長押しで削除",
-    "processing": "処理中",
-    "waitingQuestion": "質問待ち",
-    "waitingPlan": "計画承認待ち",
-    "waitingPermission": "許可待ち",
-    "waitingInput": "入力待ち",
-    "waitingQuestionShort": "質問",
-    "waitingPlanShort": "計画",
-    "waitingPermissionShort": "許可",
-    "waitingInputShort": "入力",
     "blockId": "ブロックID",
     "windowId": "ウィンドウID",
     "workspaceId": "セッションID",
@@ -135,11 +131,6 @@
     "expand": "{{name}} の詳細を開く",
     "collapse": "{{name}} の詳細をたたむ",
     "morePanes_other": "ほか {{count}}",
-    "state": {
-      "working": "作業中",
-      "unseen": "未読の完了",
-      "idle": "待機中"
-    },
     "closeThisBlock": "この画面を閉じる",
     "closeWindowConfirm": "ウィンドウごと閉じますか？ 次の画面がすべて終わります。",
     "closeWindowBlocks_other": "{{count}}画面を閉じる",
@@ -653,7 +644,10 @@
     "genericHint": "サーバーが起動しているか、この端末から到達できるか確認してください。",
     "retry": "再試行",
     "retryingAutomatically": "自動で再接続を試みています",
-    "staleList": "接続が切れています。最後に取得したセッションを表示しています"
+    "unreachableAt": "{{name}} に接続できません",
+    "frozen": "表示は最終確認（{{ago}}）のままです。再接続しています",
+    "frozenJustNow": "表示は 1 分以内に確認したときのままです。再接続しています",
+    "frozenUnknown": "表示は最後に受け取ったときのままです。再接続しています"
   },
   "auth": {
     "title": "ログイン",
@@ -815,10 +809,7 @@
     "cancel": "やめる",
     "enabling": "用意しています…",
     "invalidFolder": "ホームの中のフォルダを指定してください（ホームそのものは指定できません）",
-    "failed": "メインを用意できませんでした: {{message}}",
-    "idle": "待機中",
-    "tallyWaiting": "あなた待ち {{count}}",
-    "tallyWorking": "動作中 {{count}}"
+    "failed": "メインを用意できませんでした: {{message}}"
   },
   "spaces": {
     "openMenu": "スペースを開く",
