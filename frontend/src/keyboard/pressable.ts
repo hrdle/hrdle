@@ -36,6 +36,8 @@ export function usePressable(
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void,
 	pop?: { chars: readonly string[]; show: (p: Pop | null) => void },
 	repeat = false,
+	/** Called as the finger goes down, for a key whose effect starts there (a modifier). */
+	onDown?: () => void,
 ) {
 	const start = useRef<{
 		x: number;
@@ -80,6 +82,7 @@ export function usePressable(
 		};
 		dir.current = 0;
 		setDown(true);
+		onDown?.();
 		vibrate();
 		repeated.current = false;
 		if (repeat) {

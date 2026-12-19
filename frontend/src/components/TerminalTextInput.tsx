@@ -25,7 +25,7 @@ function loadHistory(): string[] {
 }
 
 const BUTTON =
-	"h-9 w-9 flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]";
+	"h-[44px] w-[44px] flex items-center justify-center rounded-md bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]";
 
 interface TerminalTextInputProps {
 	value: string;
@@ -146,7 +146,7 @@ export function TerminalTextInput({
 						historyRef.current = loadHistory();
 						setShowHistory((prev) => !prev);
 					}}
-					className={`h-9 w-9 flex items-center justify-center rounded-md transition-colors ${
+					className={`h-[44px] w-[44px] flex items-center justify-center rounded-md transition-colors ${
 						showHistory
 							? "bg-blue-600 text-white"
 							: "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
@@ -194,7 +194,7 @@ export function TerminalTextInput({
 				<button
 					type="button"
 					onClick={() => sendText(value)}
-					className="h-9 w-9 flex items-center justify-center rounded-md bg-blue-600 active:bg-blue-700 text-white"
+					className="h-[44px] w-[44px] flex items-center justify-center rounded-md bg-blue-600 active:bg-blue-700 text-white"
 				>
 					<CornerDownLeft className="w-4 h-4" strokeWidth={1.5} />
 				</button>

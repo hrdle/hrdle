@@ -61,7 +61,8 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 			load(PLACEMENT_KEY, ["docked", "floating"], "docked"),
 		);
 		const [mode, setMode] = useState<TabletInputMode>(() =>
-			load(MODE_KEY, ["keyboard", "input"], "keyboard"),
+			// The text field, as before: the keys type no Japanese.
+			load(MODE_KEY, ["keyboard", "input"], "input"),
 		);
 		const [text, setText] = useState("");
 		const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -85,6 +86,27 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 			}),
 			[changeMode],
 		);
+
+		// A key typed on a hardware keyboard into a pane: the keys under the panes are
+		// in the way, so they step aside, as the phone's keyboard does. The header's
+		// keyboard button brings them back. Only keys aimed at a terminal count, and
+		// not while the viewport is cut short, which is the system keyboard's doing.
+		const docked = visible && placement === "docked";
+		const closeRef = useRef(onClose);
+		closeRef.current = onClose;
+		useEffect(() => {
+			if (!docked) return;
+			const onKey = (e: KeyboardEvent) => {
+				if (!e.isTrusted || e.isComposing || e.key === "Unidentified") return;
+				const el = e.target as Element | null;
+				if (!el?.classList?.contains("xterm-helper-textarea")) return;
+				const vv = window.visualViewport;
+				if (vv && vv.height < window.innerHeight * 0.75) return;
+				closeRef.current();
+			};
+			window.addEventListener("keydown", onKey, true);
+			return () => window.removeEventListener("keydown", onKey, true);
+		}, [docked]);
 
 		const words = usePaneWordSource({
 			sessionId: sessionId ?? "",

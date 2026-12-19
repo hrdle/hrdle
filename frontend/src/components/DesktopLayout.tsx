@@ -352,7 +352,7 @@ export function DesktopLayout({
 	const [keyboardElevated, setKeyboardElevated] = useState(false);
 
 	// Register keyboard control for onboarding. Which keyboard that is depends on
-	// the screen: a tablet's floats over the panes, a phone's is the InputBar
+	// the screen: a tablet's sits under the panes or floats over them, a phone's is the InputBar
 	// inside the one pane it is showing.
 	useEffect(() => {
 		if (!keyboardControlRef) return;

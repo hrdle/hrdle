@@ -3,16 +3,19 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type PaneWord, followKey, pickCandidate, startWord, wordQuery } from "./pane-word";
 import { usePressable } from "./pressable";
-import { type Modifier, type QwertyKey, QWERTY_ROWS } from "./qwerty";
-import { type Modifiers, keySequence } from "./terminal-keys";
+import {
+	type Latch,
+	activeModifiers,
+	afterKey,
+	modifierDown,
+	modifierUp,
+	noLatches,
+} from "./latches";
+import { type QwertyKey, QWERTY_ROWS } from "./qwerty";
+import { keySequence } from "./terminal-keys";
 import type { WordCandidate, WordSource } from "./word-candidates";
 
 export type DockedMode = "keyboard" | "input";
-
-/** Off, for the next key only, or held until pressed again. */
-type Latch = "off" | "once" | "locked";
-
-const NEXT_LATCH: Record<Latch, Latch> = { off: "once", once: "locked", locked: "off" };
 
 interface DockedKeyboardProps {
 	onSend: (data: string) => boolean | undefined;
@@ -34,7 +37,7 @@ interface DockedKeyboardProps {
 }
 
 const CHIP =
-	"shrink-0 h-11 px-3 rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft font-mono text-[12.5px] font-medium whitespace-nowrap select-none touch-none";
+	"shrink-0 h-[44px] min-w-[44px] px-3 rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft font-mono text-[12.5px] font-medium whitespace-nowrap select-none touch-none";
 const KEY =
 	"relative min-w-0 h-[46px] rounded-[7px] grid place-items-center select-none touch-none shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors";
 const KEY_CHAR = "bg-th-surface-active text-th-text font-mono text-[17px] font-medium";
@@ -78,15 +81,17 @@ function Key({
 	shift,
 	latch,
 	onPress,
+	onDown,
 }: {
 	k: QwertyKey;
 	shift: boolean;
 	latch?: Latch;
 	onPress: () => void;
+	onDown?: () => void;
 }) {
 	const { t } = useTranslation();
 	// A finger that slides while typing still means the key it went down on.
-	const { down, handlers } = usePressable(() => onPress(), undefined, !!k.repeat);
+	const { down, handlers } = usePressable(() => onPress(), undefined, !!k.repeat, onDown);
 	const isChar = !!k.char;
 	const label = isChar
 		? shift
@@ -112,7 +117,7 @@ function Key({
 			type="button"
 			tabIndex={-1}
 			aria-label={aria}
-			aria-pressed={latch ? latch !== "off" : undefined}
+			aria-pressed={latch ? (latch === "locked" ? true : latch === "once" ? "mixed" : false) : undefined}
 			data-key={k.id}
 			className={`${KEY} ${isChar ? KEY_CHAR : KEY_FN} ${down ? "brightness-125" : ""} ${
 				latch === "locked" ? "!bg-th-surface-active !text-th-text" : ""
@@ -127,12 +132,19 @@ function Key({
 				</small>
 			)}
 			{latch && (
-				<span
-					aria-hidden
-					className={`absolute top-[5px] left-1/2 -ml-[7px] w-3.5 h-[3px] -skew-x-[14deg] ${
-						latch === "off" ? "bg-th-text/20" : "bg-th-text shadow-[0_0_6px_var(--color-text)]"
-					}`}
-				/>
+				// One lamp lit is the next key only; both lit, kept until pressed again.
+				<span aria-hidden className="absolute top-[5px] left-1/2 -translate-x-1/2 flex gap-[3px]">
+					{[0, 1].map((i) => (
+						<span
+							key={i}
+							className={`w-3 h-[3px] -skew-x-[14deg] ${
+								latch === "locked" || (latch === "once" && i === 0)
+									? "bg-th-text shadow-[0_0_6px_var(--color-text)]"
+									: "bg-th-text/20"
+							}`}
+						/>
+					))}
+				</span>
 			)}
 		</button>
 	);
@@ -140,9 +152,9 @@ function Key({
 
 /**
  * The tablet's keyboard under the panes: a full QWERTY whose keys go straight
- * to the focused pane, with Ctrl, Alt and Shift held by a tap. One tap holds a
- * modifier for the next key, a second keeps it, a third lets it go; the lamp
- * on the key says which.
+ * to the focused pane. Ctrl, Alt and Shift apply while held, as on a laptop,
+ * and a tap holds one for the next key, a second keeps it, a third lets it
+ * go; one lamp lit or two says which.
  */
 export function DockedKeyboard({
 	onSend,
@@ -159,11 +171,7 @@ export function DockedKeyboard({
 	raised,
 }: DockedKeyboardProps) {
 	const { t } = useTranslation();
-	const [latches, setLatches] = useState<Record<Modifier, Latch>>({
-		ctrl: "off",
-		alt: "off",
-		shift: "off",
-	});
+	const [latches, setLatches] = useState(noLatches);
 	const [word, setWord] = useState<PaneWord | null>(null);
 	const [candidates, setCandidates] = useState<WordCandidate[]>([]);
 
@@ -186,8 +194,17 @@ export function DockedKeyboard({
 		};
 	}, [word, words]);
 
+	// Another pane is another line, and a modifier kept for one shell must not
+	// reach an agent as Ctrl+C.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
-	useEffect(() => setWord(null), [resetKey]);
+	useEffect(() => {
+		setWord(null);
+		setLatches(noLatches());
+	}, [resetKey]);
+
+	// Text sent from the field does not go through the word: it ends there.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the mode changing is the trigger
+	useEffect(() => setWord(null), [mode]);
 
 	const send = (data: string) => {
 		if (!data) return;
@@ -198,21 +215,18 @@ export function DockedKeyboard({
 	const press = (k: QwertyKey) => {
 		if (k.modifier) {
 			const m = k.modifier;
-			setLatches((l) => ({ ...l, [m]: NEXT_LATCH[l[m]] }));
+			setLatches((l) => modifierUp(l, m));
 			return;
 		}
-		const mods: Modifiers = {
-			ctrl: latches.ctrl !== "off",
-			alt: latches.alt !== "off",
-			shift: latches.shift !== "off",
-		};
 		const key = k.named ? { named: k.named } : { char: k.char ?? "", shifted: k.shifted };
-		send(keySequence(key, mods));
-		setLatches((l) => ({
-			ctrl: l.ctrl === "once" ? "off" : l.ctrl,
-			alt: l.alt === "once" ? "off" : l.alt,
-			shift: l.shift === "once" ? "off" : l.shift,
-		}));
+		send(keySequence(key, activeModifiers(latches)));
+		setLatches(afterKey);
+	};
+
+	/** A bar key sends its own sequence, and still spends a modifier held for the next key. */
+	const sendChip = (data: string) => {
+		send(data);
+		setLatches(afterKey);
 	};
 
 	const begin = (kind: PaneWord["kind"]) => {
@@ -228,7 +242,7 @@ export function DockedKeyboard({
 		setWord(picked.word);
 	};
 
-	const shift = latches.shift !== "off";
+	const shift = latches.shift.latch !== "off";
 
 	return (
 		<div
@@ -258,12 +272,12 @@ export function DockedKeyboard({
 									{t("softKeyboard.to", { name: target })}
 								</span>
 							)}
-							<Chip onPress={() => send("\x1b[Z")}>⇧Tab {t("softKeyboard.modeChip")}</Chip>
-							<Chip danger onPress={() => send("\x03")}>
+							<Chip onPress={() => sendChip("\x1b[Z")}>⇧Tab {t("softKeyboard.modeChip")}</Chip>
+							<Chip danger onPress={() => sendChip("\x03")}>
 								^C
 							</Chip>
-							<Chip onPress={() => send("\x12")}>^R</Chip>
-							<Chip onPress={() => send("\x0f")}>^O</Chip>
+							<Chip onPress={() => sendChip("\x12")}>^R</Chip>
+							<Chip onPress={() => sendChip("\x0f")}>^O</Chip>
 							{words?.slash && mode === "keyboard" && (
 								<Chip onPress={() => begin("slash")}>/ {t("softKeyboard.commands")}</Chip>
 							)}
@@ -271,7 +285,14 @@ export function DockedKeyboard({
 								<Chip onPress={() => begin("at")}>@ {t("softKeyboard.file")}</Chip>
 							)}
 							{onImage && (
-								<Chip onPress={() => !uploading && onImage()}>
+								<Chip
+									onPress={() => {
+										if (uploading) return;
+										// The path goes in as a paste the word does not follow.
+										setWord(null);
+										onImage();
+									}}
+								>
 									{uploading ? "…" : `+ ${t("softKeyboard.image")}`}
 								</Chip>
 							)}
@@ -298,8 +319,16 @@ export function DockedKeyboard({
 									key={k.id}
 									k={k}
 									shift={shift}
-									latch={k.modifier ? latches[k.modifier] : undefined}
+									latch={k.modifier ? latches[k.modifier].latch : undefined}
 									onPress={() => press(k)}
+									onDown={
+										k.modifier
+											? () => {
+													const m = k.modifier;
+													if (m) setLatches((l) => modifierDown(l, m));
+												}
+											: undefined
+									}
 								/>
 							))}
 						</div>
