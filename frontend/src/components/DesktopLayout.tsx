@@ -556,9 +556,10 @@ export function DesktopLayout({
 
 	const desktopStateRef = useRef(desktopState);
 	desktopStateRef.current = desktopState;
-	// The pane the header's controls act on. While a pane is zoomed it is the
-	// one on screen: zoom is the server's, another device can change it, and
-	// the selection can then name a pane that is not shown.
+	// The pane the header's controls, the shortcuts and the keyboard act on.
+	// While a pane is zoomed it is the one on screen: zoom is the server's,
+	// another device or Alt+arrow can change the selection, and the selection
+	// can then name a pane that is not shown.
 	const headerBlockId =
 		!isMobile && zoomedPaneId && getAllPaneIds(desktopState.root).includes(zoomedPaneId)
 			? zoomedPaneId
@@ -1021,7 +1022,7 @@ export function DesktopLayout({
 		onCopyPrompt: (text: string) => {
 			// A pane showing its chat has no terminal input on screen: the text
 			// goes to the chat's composer, where it will be sent from.
-			const pane = activePaneRef.current;
+			const pane = headerBlockIdRef.current;
 			if (chatOpenPanes.has(pane)) {
 				chatInsertIdRef.current += 1;
 				setChatInsert({ blockId: pane, text, id: chatInsertIdRef.current });
@@ -1143,14 +1144,14 @@ export function DesktopLayout({
 	const handleSplit = useCallback((direction: "horizontal" | "vertical") => {
 		// The shortcut reaches here with the buttons hidden on the main.
 		if (activeIsMainRef.current) return;
-		const activeId = activePaneRef.current;
+		const activeId = headerBlockIdRef.current;
 		const dir = direction === "horizontal" ? "h" : "v";
 		controlTerminalRef.current.splitPane(activeId, dir);
 		// The server responds with a layout message
 	}, []);
 
 	const handleClosePane = useCallback((blockId?: string) => {
-		const targetId = blockId || activePaneRef.current;
+		const targetId = blockId || headerBlockIdRef.current;
 		controlTerminalRef.current.closePane(targetId);
 		// The server responds with a layout message
 	}, []);
@@ -1159,7 +1160,7 @@ export function DesktopLayout({
 	const handlePaste = useCallback(async () => {
 		const pasteText = async (text: string) => {
 			if (text) {
-				const ref = terminalRefs.current?.get(activePaneRef.current);
+				const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 				ref?.sendInput(text);
 			}
 		};
@@ -1179,7 +1180,7 @@ export function DesktopLayout({
 						"clipboard-image.png",
 					);
 					if (result.ok && result.path) {
-						const ref = terminalRefs.current?.get(activePaneRef.current);
+						const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 						ref?.sendInput(imagePastePayload(result.path));
 					} else {
 						console.error("Upload failed:", result.error);
@@ -1244,7 +1245,7 @@ export function DesktopLayout({
 			if (shortcut.kind === "move-block" && isWriting(e.target)) return;
 			e.preventDefault();
 			const activeTerminal = () =>
-				terminalRefs.current?.get(activePaneRef.current);
+				terminalRefs.current?.get(headerBlockIdRef.current);
 
 			switch (shortcut.kind) {
 				case "focus-pane":
@@ -1254,7 +1255,7 @@ export function DesktopLayout({
 					moveByKey(shortcut.side);
 					return;
 				case "move-sheet":
-					openMenuFor(activePaneRef.current);
+					openMenuFor(headerBlockIdRef.current);
 					return;
 				case "undo-move":
 					void undoMove();
@@ -1345,7 +1346,7 @@ export function DesktopLayout({
 	// Floating keyboard handlers (for tablet mode)
 	const handleKeyboardSend = useCallback((char: string): boolean => {
 		if (!controlTerminalRef.current.isConnected) return false;
-		const ref = terminalRefs.current?.get(activePaneRef.current);
+		const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 		if (!ref) return false;
 		ref.sendInput(char);
 		return true;
@@ -1366,7 +1367,7 @@ export function DesktopLayout({
 			try {
 				const result = await uploadImage(file, getActivePeerId());
 				if (result.ok && result.path) {
-					const ref = terminalRefs.current?.get(activePaneRef.current);
+					const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 					ref?.sendInput(imagePastePayload(result.path));
 				} else {
 					console.error("Upload failed:", result.error);
