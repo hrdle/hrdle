@@ -542,6 +542,7 @@
     "questionSubmit": "回答を送る",
     "questionFailed": "回答できませんでした: {{reason}}",
     "questionWriteAnswer": "ほかの答えを書く",
+    "questionAnswerInWords": "選ばずに、言葉で答える",
     "permissionWaiting": "Claude が許可を求めています",
     "permissionWaitingCodex": "Codex が許可を求めています",
     "permissionWaitingSakana": "Sakana Code が許可を求めています",

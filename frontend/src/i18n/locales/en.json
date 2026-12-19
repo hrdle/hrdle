@@ -546,6 +546,7 @@
     "questionSubmit": "Send answer",
     "questionFailed": "Not answered: {{reason}}",
     "questionWriteAnswer": "Write a different answer",
+    "questionAnswerInWords": "Or answer in your own words",
     "permissionWaiting": "Claude is asking for permission",
     "permissionWaitingCodex": "Codex is asking for permission",
     "permissionWaitingSakana": "Sakana Code is asking for permission",

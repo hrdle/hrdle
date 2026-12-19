@@ -273,7 +273,7 @@ function SentVideo(props: FileProps) {
 						className={`flex h-full w-full flex-col items-center justify-center gap-2 px-3 text-cv-text-muted transition-colors hover:bg-cv-surface-hover ${META}`}
 					>
 						<span
-							className={`flex h-14 w-14 items-center justify-center rounded-full bg-cv-accent text-white ${
+							className={`flex h-14 w-14 items-center justify-center rounded-full bg-key text-key-text ${
 								probe?.state === "ready" && !player.starting ? "" : "opacity-40"
 							}`}
 						>
@@ -315,7 +315,7 @@ function SentAudio(props: FileProps) {
 							onClick={() => void player.start()}
 							disabled={probe?.state !== "ready" || player.starting}
 							aria-label={t("conversation.sentFilePlay", { name })}
-							className="flex h-11 w-11 items-center justify-center rounded-full bg-cv-accent text-white disabled:opacity-40"
+							className="flex h-11 w-11 items-center justify-center rounded-full bg-key text-key-text disabled:opacity-40"
 						>
 							<Play className="ml-0.5 h-5 w-5 fill-current" />
 						</button>

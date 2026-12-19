@@ -716,15 +716,15 @@ export function ChatComposer({
 		>
 			{progress && !question && !expanded && (
 				<div
-					className="mx-auto mb-2 flex max-w-3xl items-center gap-2 text-sm"
+					className="mx-auto mb-2 flex max-w-3xl items-center gap-2.5 px-1 text-[14px]"
 					aria-live="polite"
 					data-testid="chat-progress"
 				>
-					<Lamp variant="single" size="sm" state="working" />
-					<span className="min-w-0 truncate text-cv-text-secondary">
+					<Lamp size="sm" state="working" />
+					<span className="min-w-0 truncate text-cv-text">
 						{progress.label}
 						{progress.detail && (
-							<span className="ml-2 text-cv-text-muted">{progress.detail}</span>
+							<span className="ml-2 font-mono text-[12.5px] text-cv-text-muted">{progress.detail}</span>
 						)}
 					</span>
 				</div>
@@ -833,7 +833,7 @@ export function ChatComposer({
 							)}
 							{a.error && (
 								<span
-									className="absolute inset-x-0 bottom-0 bg-red-600/90 px-1 text-center text-[10px] text-white"
+									className="absolute inset-x-0 bottom-0 bg-cv-bg/90 px-1 text-center text-[10px] text-danger"
 									title={a.error}
 								>
 									{t("conversation.composerUploadFailed")}
@@ -873,7 +873,7 @@ export function ChatComposer({
 				}}
 			/>
 			<div
-				className={`mx-auto flex max-w-3xl flex-col gap-1 rounded-2xl border border-cv-border bg-cv-surface pt-2 pr-2 pb-2 pl-3.5 focus-within:border-cv-text-muted/60 ${
+				className={`mx-auto flex max-w-3xl flex-col gap-1 rounded-sheet border border-cv-border bg-cv-surface pt-2 pr-2 pb-2 pl-3.5 focus-within:border-cv-text-muted/60 ${
 					expanded ? "min-h-0 w-full flex-1" : ""
 				}`}
 			>
@@ -919,7 +919,7 @@ export function ChatComposer({
 							freeTextOption?.textOptional
 								? "conversation.permissionWriteDeny"
 								: freeTextOption
-									? "conversation.questionWriteAnswer"
+									? "conversation.questionAnswerInWords"
 									: softKeyboard.active
 										? "softKeyboard.placeholder"
 										: "conversation.composerPlaceholder",
@@ -1159,9 +1159,9 @@ export function ChatComposer({
 							onClick={() => void stop()}
 							disabled={stopping}
 							aria-label={t("conversation.composerStop")}
-							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cv-text disabled:opacity-50"
+							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-key disabled:opacity-50"
 						>
-							<span className="h-3 w-3 rounded-[2px] bg-cv-bg" />
+							<span className="h-3 w-3 rounded-[3px] bg-key-text" />
 						</button>
 					) : (
 						<button
@@ -1169,7 +1169,7 @@ export function ChatComposer({
 							onClick={() => void send(text)}
 							disabled={!canSend}
 							aria-label={t("conversation.composerSend")}
-							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cv-accent text-white disabled:opacity-40"
+							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-key text-key-text disabled:opacity-40"
 						>
 							<svg
 								className="h-4 w-4"
@@ -1194,7 +1194,7 @@ export function ChatComposer({
 					className={`mx-auto mt-1.5 flex max-w-3xl items-center gap-2 text-xs ${
 						QUIET_NOTICES.has(voiceNotice)
 							? "text-cv-text-secondary"
-							: "text-red-400 light:text-red-700"
+							: "text-danger"
 					}`}
 					role="alert"
 					data-testid="voice-notice"
@@ -1247,7 +1247,7 @@ export function ChatComposer({
 				</div>
 			)}
 			{error && (
-				<div className="mx-auto mt-1.5 max-w-3xl text-xs text-red-400 light:text-red-700" role="alert">
+				<div className="mx-auto mt-1.5 max-w-3xl text-danger text-xs" role="alert">
 					{error}
 				</div>
 			)}
