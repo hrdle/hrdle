@@ -58,6 +58,8 @@ import {
 } from "../utils/desktop-shortcuts";
 import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
+import { boardGroupOf } from "../../../shared/board-groups";
+import { Lamp } from "./Lamp";
 
 const DESKTOP_STATE_KEY = storageKey("desktop-state");
 interface DesktopState {
@@ -1745,17 +1747,9 @@ export function DesktopLayout({
 								className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 								data-onboarding="session-list"
 							>
-								<div
-									className={`w-2 h-2 rounded-full ${
-										activeSession?.state === "working"
-											? "bg-blue-500"
-											: (
-														activeSession?.state === "waiting_input" ||
-															activeSession?.state === "waiting_permission"
-													)
-												? "bg-amber-400 animate-pulse"
-												: "bg-th-text-faint"
-									}`}
+								<Lamp
+									state={activeSession ? boardGroupOf(activeSession) : "idle"}
+									label={t(`board.${activeSession ? boardGroupOf(activeSession) : "idle"}`)}
 								/>
 								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
 									{activeSession ? sessionTitle(activeSession, t) : "Hrdle"}
@@ -1878,7 +1872,7 @@ export function DesktopLayout({
 						controlModeContext.onShowSessions?.();
 					}}
 					sessionName={activeSession ? sessionTitle(activeSession, t) : undefined}
-					sessionStatus={activeSession?.state}
+					sessionLamp={activeSession ? boardGroupOf(activeSession) : undefined}
 					onShowConversation={
 						activeChatPane
 							? () => requestPaneChat(activeChatPane, true)
