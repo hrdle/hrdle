@@ -207,7 +207,9 @@ describe("candidates for a word", () => {
 
 	test("a mention starts at its @, even mid-sentence", () => {
 		expect(atWord("バグは@src/ro")).toBe("@src/ro");
-		expect(atWord("mail a@b@c")).toBe("@c");
+		expect(atWord("これ@app/@modal/pa")).toBe("@app/@modal/pa");
+		expect(atWord("@node_modules/@types/")).toBe("@node_modules/@types/");
+		expect(atWord("mail a@b")).toBeNull();
 		expect(atWord("no mention")).toBeNull();
 		expect(atWord("@a done ")).toBeNull();
 	});

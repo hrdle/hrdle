@@ -239,14 +239,17 @@ export function currentWord(beforeCaret: string): string {
 }
 
 /**
- * The `@` mention the caret is at the end of, from its `@`. Taken from the
- * last `@` rather than the last space: Japanese has no spaces, and
- * `バグは@src/a` mentions `src/a`.
+ * The `@` mention the caret is at the end of, from the `@` that starts it: the
+ * first one at the start of the word or right after a character a path does
+ * not use. So `バグは@src/a` mentions `src/a`, while the `@` of a folder named
+ * `@types` (`@node_modules/@types/`) is part of the path.
  */
 export function atWord(beforeCaret: string): string | null {
 	const word = currentWord(beforeCaret);
-	const at = word.lastIndexOf("@");
-	return at < 0 ? null : word.slice(at);
+	for (let i = word.indexOf("@"); i >= 0; i = word.indexOf("@", i + 1)) {
+		if (i === 0 || !/[\w.\-/~@]/.test(word[i - 1])) return word.slice(i);
+	}
+	return null;
 }
 
 /**
