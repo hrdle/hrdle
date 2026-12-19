@@ -49,6 +49,8 @@ import { FileContentView } from "./FileContentView";
 import { FileEditor } from "./FileEditor";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
+import type { BoardGroup } from "../../../../shared/board-groups";
+import { Lamp } from "../Lamp";
 import {
 	getFileName,
 	isHtmlFile,
@@ -73,13 +75,8 @@ interface FileViewerProps {
 	onShowSessions?: () => void;
 	// Terminal-style toolbar props
 	sessionName?: string;
-	sessionStatus?:
-		| "working"
-		| "waiting_input"
-		| "waiting_permission"
-		| "idle"
-		| "disconnected"
-		| "lost";
+	/** The open session's state, for its lamp beside the name. */
+	sessionLamp?: BoardGroup;
 	onShowConversation?: () => void;
 	onShowDashboard?: () => void;
 	/** The other sessions' directories on the same machine, offered as places to go. */
@@ -124,7 +121,7 @@ export function FileViewer({
 	hidden,
 	onShowSessions,
 	sessionName,
-	sessionStatus,
+	sessionLamp,
 	onShowConversation,
 	onShowDashboard,
 	sessionPlaces = [],
@@ -758,18 +755,7 @@ export function FileViewer({
 								onClick={onShowSessions}
 								className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 							>
-								<div
-									className={`w-2 h-2 rounded-full ${
-										sessionStatus === "working"
-											? "bg-blue-500"
-											: (
-														sessionStatus === "waiting_input" ||
-															sessionStatus === "waiting_permission"
-													)
-												? "bg-amber-400 animate-pulse"
-												: "bg-th-text-faint"
-									}`}
-								/>
+								<Lamp state={sessionLamp ?? "idle"} />
 								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
 									{sessionName || "-"}
 								</span>
@@ -1283,18 +1269,7 @@ export function FileViewer({
 							onClick={onShowSessions}
 							className="flex items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
 						>
-							<div
-								className={`w-2 h-2 rounded-full ${
-									sessionStatus === "working"
-										? "bg-blue-500"
-										: (
-													sessionStatus === "waiting_input" ||
-														sessionStatus === "waiting_permission"
-												)
-											? "bg-amber-400 animate-pulse"
-											: "bg-th-text-faint"
-								}`}
-							/>
+							<Lamp state={sessionLamp ?? "idle"} />
 							<span className="text-[13px] font-medium text-th-text truncate max-w-[140px]">
 								{sessionName || "-"}
 							</span>

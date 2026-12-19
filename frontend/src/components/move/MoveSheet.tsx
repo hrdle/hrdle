@@ -18,7 +18,7 @@ import {
 	windowsOf,
 	windowTitle,
 } from "../../utils/block-move";
-import { BOARD_TONE } from "../../utils/board-tone";
+import { Lamp } from "../Lamp";
 import { sessionTitle } from "../../utils/main-session";
 import { Sheet } from "../ui/Sheet";
 import { SplitMap } from "./SplitMap";
@@ -131,7 +131,7 @@ export function MoveSheet({
 							value={s.id}
 							checked={picked.sessionId === s.id}
 							onPick={() => pickSession(s.id)}
-							icon={<span className={`h-2 w-2 shrink-0 rounded-full ${BOARD_TONE[boardGroupOf(s)].dot}`} />}
+							icon={<Lamp variant="single" state={boardGroupOf(s)} />}
 							label={sessionTitle(s, t)}
 							note={s.id === from.id ? t("move.here") : undefined}
 						/>

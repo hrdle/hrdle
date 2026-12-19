@@ -13,7 +13,7 @@ import {
 	refusal,
 	windowsOf,
 } from "../../utils/block-move";
-import { BOARD_TONE } from "../../utils/board-tone";
+import { Lamp } from "../Lamp";
 import { sessionTitle } from "../../utils/main-session";
 import { sessionKeyOf } from "../../utils/sessionKey";
 import { DwellLine } from "./DwellLine";
@@ -147,7 +147,7 @@ function Overlay({
 								>
 									<p className="flex items-center gap-2 font-semibold text-th-text">
 										{block && (block.agent || block.program) && (
-											<span className={`h-2.5 w-2.5 shrink-0 rounded-full ${BOARD_TONE[boardGroupOfPane(block)].dot}`} />
+											<Lamp variant="single" state={boardGroupOfPane(block)} />
 										)}
 										<span className="truncate">{names.get(id)}</span>
 									</p>
@@ -230,7 +230,7 @@ function Rail({
 						{locked ? (
 							<Lock className="h-3.5 w-3.5 shrink-0 text-th-text-muted" />
 						) : (
-							<span className={`h-2 w-2 shrink-0 rounded-full ${BOARD_TONE[boardGroupOf(s)].dot}`} />
+							<Lamp variant="single" state={boardGroupOf(s)} />
 						)}
 						<span className="min-w-0 flex-1">
 							<span className="line-clamp-2 text-[14px] leading-tight text-th-text">{sessionTitle(s, t)}</span>
