@@ -4,6 +4,7 @@ import { GlView, sharedGl } from "./gl";
 import type { CursorMode, Selection, ViewState } from "./instances";
 import { encodeKey } from "./keys";
 import { gridFor, watchGrid } from "./registry";
+import { currentTone } from "../utils/terminal-tone";
 import { ColorResolver, type TerminalTheme } from "./theme";
 
 type Disposable = { dispose(): void };
@@ -90,11 +91,14 @@ export class CellTerm {
 		const t = this.options.theme;
 		const ansi: TerminalTheme["ansi"] = {};
 		for (const k of ANSI_KEYS) if (t[k]) ansi[k] = t[k];
+		const tone = currentTone();
 		return new ColorResolver({
 			background: t.background,
 			foreground: t.foreground,
 			ansi,
-			light: (this.options.minimumContrastRatio ?? 1) > 1,
+			// The toned looks hold contrast too, without light mode's turning.
+			light: !tone && (this.options.minimumContrastRatio ?? 1) > 1,
+			tone,
 		});
 	}
 

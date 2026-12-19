@@ -2,6 +2,7 @@
 import type { Terminal } from "@xterm/xterm";
 import { memo } from "react";
 import type { SelectionRange } from "../hooks/useSelectionMode";
+import { Button } from "./ui/Button";
 
 interface SelectionOverlayProps {
 	terminalRef: React.RefObject<Terminal | null>;
@@ -194,7 +195,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 				return (
 					<>
 						<div
-							className="absolute left-2 z-40 bg-blue-600/80 px-2 py-1 rounded text-xs text-white pointer-events-none"
+							className="absolute left-2 z-40 rounded-chip border border-th-border bg-th-surface/90 px-2 py-1 text-caption font-medium text-th-text pointer-events-none shadow-float"
 							style={{ top: badgeTop }}
 						>
 							Selection Mode
@@ -202,19 +203,18 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 						{sel && (
 							<div
 								data-selection-control
-								className="absolute left-2 right-2 z-40 bg-th-bg/90 border border-blue-500/50 rounded-lg px-3 py-2 shadow-xl max-h-[40vh] overflow-auto select-none"
+								className="absolute left-2 right-2 z-40 bg-th-bg/90 border border-th-border rounded-card px-3 py-2 shadow-sheet max-h-[40vh] overflow-auto select-none"
 								style={{ top: panelTop, WebkitTouchCallout: "none" }}
 								onMouseDown={(e) => e.stopPropagation()}
 								onContextMenu={(e) => e.preventDefault()}
 							>
-								<pre className="text-blue-200 light:text-blue-800 font-mono text-xs whitespace-pre-wrap break-all mb-2">
+								<pre className="text-th-text-soft font-mono text-caption whitespace-pre-wrap break-all mb-2">
 									{sel}
 								</pre>
 								<div className="flex gap-2">
-									<button
-										type="button"
+									<Button
+										variant="primary"
 										data-selection-control
-										className="px-4 py-1.5 bg-blue-600 active:bg-blue-700 text-white rounded text-sm font-medium"
 										onTouchEnd={(e) => {
 											e.preventDefault();
 											e.stopPropagation();
@@ -223,11 +223,10 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 										onClick={onCopy}
 									>
 										Copy
-									</button>
-									<button
-										type="button"
+									</Button>
+									<Button
+										variant="secondary"
 										data-selection-control
-										className="px-4 py-1.5 bg-th-surface-active active:bg-th-surface-hover text-th-text rounded text-sm font-medium"
 										onTouchEnd={(e) => {
 											e.preventDefault();
 											e.stopPropagation();
@@ -236,7 +235,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 										onClick={onCancel}
 									>
 										Cancel
-									</button>
+									</Button>
 								</div>
 							</div>
 						)}
@@ -246,7 +245,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 
 			{/* Copy feedback toast */}
 			{copyFeedback && (
-				<div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 bg-blue-600 px-3 py-1.5 rounded-lg text-sm text-white font-medium shadow-lg pointer-events-none">
+				<div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 rounded-control border border-th-border bg-th-surface-active px-3 py-2 text-body font-medium text-th-text shadow-float pointer-events-none">
 					{copyFeedback}
 				</div>
 			)}

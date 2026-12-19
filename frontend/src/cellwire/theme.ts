@@ -1,5 +1,6 @@
 import { COLOR_RGB, type CellStyle, ATTR_FAINT, ATTR_INVERSE } from "../../../shared/cellwire";
 import { lightBackground, lightForeground, xterm256 } from "../utils/light-truecolor";
+import { type TerminalTone, toneRgb } from "../utils/terminal-tone";
 
 /** xterm.js's default 16 colors, which the dark theme leaves in place. */
 const XTERM_ANSI = [
@@ -19,6 +20,8 @@ export interface TerminalTheme {
 	ansi?: Partial<Record<(typeof ANSI_NAMES)[number], string>>;
 	/** Light mode: colors fixed for a dark terminal are turned, and text kept readable. */
 	light: boolean;
+	/** Mono or Phosphor: every fixed color is turned into the tone (utils/terminal-tone), and text kept readable. */
+	tone?: TerminalTone | null;
 }
 
 const hex = (css: string): number => Number.parseInt(css.replace("#", "").slice(0, 6), 16);
@@ -93,13 +96,17 @@ export class ColorResolver {
 
 	private color(code: number, isFg: boolean): number {
 		if (code === 0) return isFg ? this.fg : this.bg;
+		const tone = this.theme.tone;
 		if (code < COLOR_RGB) {
 			const index = code - 1;
 			const c = this.palette[index];
-			if (!this.theme.light || index < 16) return c;
+			if (index < 16) return c;
+			if (tone) return ofRgb(toneRgb(rgbOf(c), tone));
+			if (!this.theme.light) return c;
 			return ofRgb(isFg ? lightForeground(rgbOf(c)) : lightBackground(rgbOf(c)));
 		}
 		const c = code - COLOR_RGB;
+		if (tone) return ofRgb(toneRgb(rgbOf(c), tone));
 		if (!this.theme.light) return c;
 		return ofRgb(isFg ? lightForeground(rgbOf(c)) : lightBackground(rgbOf(c)));
 	}
@@ -109,7 +116,7 @@ export class ColorResolver {
 		let fg = this.color(style.fg, true);
 		let bg = this.color(style.bg, false);
 		if (style.attrs & ATTR_INVERSE) [fg, bg] = [bg, fg];
-		if (this.theme.light) {
+		if (this.theme.light || this.theme.tone) {
 			const key = fg * 0x1000000 + bg;
 			let adjusted = this.cache.get(key);
 			if (adjusted === undefined) {

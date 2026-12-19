@@ -124,7 +124,7 @@ export function HistoryRowV2({
 						else onResume();
 					}}
 					disabled={isResuming}
-					className="shrink-0 rounded-lg px-2.5 py-1 text-[11.5px] font-medium text-cv-text-muted transition-colors hover:bg-cv-surface-hover hover:text-cv-text disabled:opacity-50"
+					className="min-h-tap shrink-0 rounded-control px-3 text-caption font-medium text-cv-text-muted transition-colors hover:bg-cv-surface-hover hover:text-cv-text disabled:opacity-50"
 				>
 					{isActive
 						? t("session.navigate")

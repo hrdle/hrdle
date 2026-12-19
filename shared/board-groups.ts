@@ -50,7 +50,9 @@ export function reportingPanes(session: Pick<ExtendedSessionResponse, "blocks">)
  * Panes of every tab count. The card's own indicator reads the tab on screen,
  * but a board is for finding the pane that is not on screen.
  */
-export function boardGroupOf(session: ExtendedSessionResponse): BoardGroup {
+export function boardGroupOf(
+	session: Pick<ExtendedSessionResponse, "blocks" | "indicatorState" | "unseen">,
+): BoardGroup {
 	const panes = reportingPanes(session);
 	if (panes.length === 0) {
 		return groupOf(session.indicatorState, session.unseen);
