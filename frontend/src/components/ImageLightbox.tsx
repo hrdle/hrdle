@@ -276,7 +276,7 @@ export function ImageLightbox({
 	const zoomed = isZoomed(zoom);
 	const stop = (e: React.SyntheticEvent) => e.stopPropagation();
 	const buttonClass =
-		"flex h-10 w-10 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70";
+		"flex h-tap w-tap items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70";
 
 	return createPortal(
 		// biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a gesture surface; the keyboard has Escape and the buttons
