@@ -423,6 +423,7 @@
     "news": "From hrdle: other sessions",
     "title": "Conversation",
     "history": "Conversation History",
+    "loadingOlder": "Loading earlier messages...",
     "you": "You",
     "claude": "Claude",
     "codex": "Codex",

@@ -15,7 +15,7 @@ import {
   logFocusClaim,
 } from './mux/client-focus';
 import { activeMuxConnections, type MuxData, type MuxSubscription } from './mux/connections';
-import { handleSubscribeConversation, handleUnsubscribeConversation } from './mux/conversation';
+import { handleLoadOlderConversation, handleSubscribeConversation, handleUnsubscribeConversation } from './mux/conversation';
 import { publishGlassesScreen, releaseGlassesScreen, watchGlassesScreen } from './mux/glasses-screen';
 import {
   maybePushFocus,
@@ -89,6 +89,11 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
 
   if (msg.type === 'subscribe-conversation') {
     await handleSubscribeConversation(ws, msg.sessionId, msg.agentSessionId);
+    return;
+  }
+
+  if (msg.type === 'load-older-conversation') {
+    await handleLoadOlderConversation(ws, msg.sessionId, msg.agentSessionId, msg.cursor);
     return;
   }
 

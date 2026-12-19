@@ -1287,6 +1287,9 @@ function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string })
 /** How long after the last touch or wheel the list may still be moving on its own. */
 const FLING_MS = 1200;
 
+/** How near the top, in screens, the page above is asked for: a fling should not reach the end of what is held. */
+const OLDER_WITHIN_SCREENS = 2;
+
 /** How long after a tap a resize of the list is still the tap's doing. */
 const READER_RESIZE_MS = 1000;
 
@@ -1416,6 +1419,11 @@ interface ConversationViewerProps {
 	peerId?: string;
 	/** The directory the conversation ran in, for Codex's relative file links. */
 	workingDir?: string;
+	/** Messages precede the first one given, read in with `onLoadOlder`. */
+	hasOlder?: boolean;
+	loadingOlder?: boolean;
+	/** Called as the reader nears the top while `hasOlder`. */
+	onLoadOlder?: () => void;
 }
 
 export function ConversationViewer({
@@ -1437,6 +1445,9 @@ export function ConversationViewer({
 	agent,
 	peerId,
 	workingDir,
+	hasOlder = false,
+	loadingOlder = false,
+	onLoadOlder,
 }: ConversationViewerProps) {
 	const { t } = useTranslation();
 	const { peers } = usePeers();
@@ -1566,10 +1577,12 @@ export function ConversationViewer({
 		let lastTop = el.scrollTop;
 		const onScroll = () => {
 			const top = el.scrollTop;
-			const movedUpByHand = userScrolling() && top < lastTop - 1;
+			const movedUp = top < lastTop - 1;
+			const movedUpByHand = userScrolling() && movedUp;
 			lastTop = top;
 			applyEdge(afterScroll(edgeState(), el, movedUpByHand, CV_BOTTOM_SPACE));
 			settleRef.current();
+			if (movedUp && top < el.clientHeight * OLDER_WITHIN_SCREENS) loadOlderRef.current();
 		};
 		el.addEventListener("scroll", onScroll, { passive: true });
 		return () => el.removeEventListener("scroll", onScroll);
@@ -1635,7 +1648,35 @@ export function ConversationViewer({
 		[keptRows],
 	);
 
+	// Read in what precedes the first row: as the reader nears the top, and at
+	// once when the rows do not fill the screen, since then nothing scrolls.
+	const loadOlderRef = useRef(() => {});
+	loadOlderRef.current = () => {
+		if (hasOlder && !loadingOlder) onLoadOlder?.();
+	};
+	useEffect(() => {
+		const el = parentRef.current;
+		if (el && rows.length > 0 && el.scrollHeight <= el.clientHeight) loadOlderRef.current();
+	}, [rows, hasOlder, loadingOlder]);
+
+	// Rows read in above the first keep the ones on screen where they were.
+	// The virtualizer does that itself for a render whose edge rows changed
+	// with `anchorTo: "end"`, before it lays out a single row: moving the
+	// scroll position afterwards left it measuring the new rows against the
+	// old position, and the reader was carried a screen away. Only for that
+	// render, since "end" also pins a list sitting at its end as rows grow.
+	const firstRowKeyRef = useRef<string | undefined>(undefined);
+	const prevFirst = firstRowKeyRef.current;
+	const prepended =
+		prevFirst !== undefined &&
+		rows[0]?.msg.id !== prevFirst &&
+		rows.some((r, i) => i > 0 && r.msg.id === prevFirst);
+	useEffect(() => {
+		firstRowKeyRef.current = rows[0]?.msg.id;
+	}, [rows]);
+
 	const virtualizer = useVirtualizer({
+		anchorTo: prepended ? "end" : "start",
 		rangeExtractor,
 		count: rows.length,
 		// Measured heights belong to a message, not to a position: a row that
@@ -1665,9 +1706,14 @@ export function ConversationViewer({
 		}
 	}, [virtualizer, rows.length]);
 
+	// Only rows added at the end are new to the reader; rows read in above are not.
+	const lastRowKeyRef = useRef<unknown>(undefined);
 	useEffect(() => {
 		if (scrollToBottom && rows.length > 0 && !isLoading) {
-			if (rows.length > prevRowCount) {
+			const lastKey = rows[rows.length - 1]?.msg.id ?? rows.length;
+			const appended = lastKey !== lastRowKeyRef.current;
+			lastRowKeyRef.current = lastKey;
+			if (rows.length > prevRowCount && (appended || prevRowCount === 0)) {
 				if (atBottomRef.current && parentRef.current && watchingVideo(parentRef.current)) {
 					setUnseen(true);
 				} else if (atBottomRef.current) {
@@ -1813,6 +1859,15 @@ export function ConversationViewer({
 							{fontSize}px
 						</div>
 					</div>
+				</div>
+			)}
+
+			{loadingOlder && (
+				<div
+					className="pointer-events-none absolute left-1/2 top-2 z-20 -translate-x-1/2 rounded-full bg-cv-surface px-3 py-1 text-[11px] text-cv-text-muted shadow"
+					data-testid="conversation-loading-older"
+				>
+					{t("conversation.loadingOlder")}
 				</div>
 			)}
 

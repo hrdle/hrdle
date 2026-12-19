@@ -1,12 +1,12 @@
 import { watch, type FSWatcher } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { createConversationLineParser } from './session-history';
 import { ClaudeCodeService } from './claude-code';
 import type { ConversationMessage } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
-import { readCompleteLines } from '../utils/jsonl-tail';
+import { readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
 
 type ConversationListener = (newMessages: ConversationMessage[]) => void;
 type FoundListener = (ccSessionId: string) => void;
@@ -22,8 +22,41 @@ const AWAIT_TRANSCRIPT_FOR_MS = 10 * 60_000;
  */
 const READ_AFTER_WRITE_MS = 50;
 
+/**
+ * How many messages a page of the conversation holds: the first one sent and
+ * each one read in above it. A long session's transcript runs to tens of
+ * megabytes and four thousand messages, which a phone on mobile data took
+ * seconds to receive before it drew anything; the reader is looking at the end.
+ */
+const PAGE_MESSAGES = 150;
+/**
+ * How far past a page's size its top is moved to reach the start of a turn,
+ * so a tool's result does not open the page without the call it answers.
+ */
+const PAGE_MESSAGES_TO_TURN = 600;
+
+/** Messages and, when there are more above them, where to read them from. */
+export interface ConversationPage {
+  messages: ConversationMessage[];
+  /** The byte offset the page starts at; absent when it starts the conversation. */
+  olderCursor?: number;
+}
+
+const startsTurn = (m: ConversationMessage) => m.role === 'user' && !m.toolResult?.length;
+
 const defaultProjectsDir = join(homedir(), '.claude', 'projects');
 const defaultClaudeCode = new ClaudeCodeService();
+
+async function endsLine(filePath: string, offset: number): Promise<boolean> {
+  const handle = await open(filePath, 'r');
+  try {
+    const byte = new Uint8Array(1);
+    const { bytesRead } = await handle.read(byte, 0, 1, offset - 1);
+    return bytesRead === 1 && byte[0] === 0x0a;
+  } finally {
+    await handle.close();
+  }
+}
 
 function pathToProjectName(path: string): string {
   return claudeProjectDirName(path);
@@ -50,6 +83,8 @@ export class ConversationWatcher {
   private awaitTimer: ReturnType<typeof setInterval> | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
   private reading = false;
+  /** Where the messages sent at the start begin, when there are more above. */
+  private olderCursor: number | undefined;
   private pendingRead = false;
 
   /**
@@ -63,9 +98,9 @@ export class ConversationWatcher {
    * the lookup already searches every project, so anything else it could find
    * would be another pane's conversation presented as this one's.
    *
-   * Returns the initial set of conversation messages (empty when there is no
-   * id or no transcript; `getCcSessionId()` tells those apart from an empty
-   * transcript).
+   * Returns the end of the conversation (empty when there is no id or no
+   * transcript; `getCcSessionId()` tells those apart from an empty
+   * transcript). What precedes it is read with `readOlder`.
    */
   async start(workingDir: string, agentSessionId?: string): Promise<ConversationMessage[]> {
     // Re-entrant start: close any previous fs.watch before re-initialising.
@@ -101,9 +136,18 @@ export class ConversationWatcher {
     this.filePath = filePath;
     this.ccSessionId = session.sessionId;
 
-    this.offset = 0;
     this.parseLine = createConversationLineParser();
-    const messages = await this.readNewMessages();
+    let messages: ConversationMessage[] = [];
+    try {
+      const { size } = await stat(filePath);
+      const top = await this.pageTop(filePath, size);
+      this.offset = top.start;
+      this.olderCursor = top.hasOlder ? top.start : undefined;
+      messages = await this.readNewMessages();
+    } catch {
+      this.offset = 0;
+      this.olderCursor = undefined;
+    }
 
     try {
       this.watcher = watch(filePath, { persistent: false }, () => this.onChange());
@@ -208,6 +252,68 @@ export class ConversationWatcher {
     return messages;
   }
 
+  /**
+   * Where a page that ends at `end` starts: far enough back for
+   * `PAGE_MESSAGES`, then on to the start of a turn. Lines are parsed out of
+   * order here, so only to count them; the page itself is parsed forwards.
+   */
+  private async pageTop(filePath: string, end: number): Promise<{ start: number; hasOlder: boolean }> {
+    const parse = createConversationLineParser();
+    let count = 0;
+    let start = 0;
+    let top: ConversationMessage | null = null;
+    let hasOlder = false;
+    await readLinesBackward(filePath, end, (line, lineStart) => {
+      const message = parse(line);
+      if (!message) return false;
+      if (top && count >= PAGE_MESSAGES) {
+        const settled = startsTurn(top) || (count >= PAGE_MESSAGES_TO_TURN && !top.toolResult?.length);
+        if (settled) {
+          hasOlder = true;
+          return true;
+        }
+      }
+      count++;
+      top = message;
+      start = lineStart;
+      return false;
+    });
+    return { start: hasOlder ? start : 0, hasOlder };
+  }
+
+  /** Where the first messages sent begin, for `readOlder`; absent when they start the conversation. */
+  getOlderCursor(): number | undefined {
+    return this.olderCursor;
+  }
+
+  /**
+   * The page of messages that ends where `cursor` says a page begins. A cursor
+   * that is not a line start in the watched file (the file was replaced) reads
+   * as the start of the conversation rather than as half a line.
+   */
+  async readOlder(cursor: number): Promise<ConversationPage> {
+    const filePath = this.filePath;
+    if (!filePath || cursor <= 0 || cursor > this.offset) return { messages: [] };
+    try {
+      if (!(await endsLine(filePath, cursor))) return { messages: [] };
+      const top = await this.pageTop(filePath, cursor);
+      const parse = createConversationLineParser();
+      const messages: ConversationMessage[] = [];
+      await readCompleteLines(
+        filePath,
+        top.start,
+        (line) => {
+          const message = parse(line);
+          if (message) messages.push(message);
+        },
+        cursor,
+      );
+      return top.hasOlder ? { messages, olderCursor: top.start } : { messages };
+    } catch {
+      return { messages: [] };
+    }
+  }
+
   private async readAndNotify(): Promise<void> {
     if (!this.filePath || !this.ccSessionId) return;
     if (this.reading) {
@@ -258,6 +364,7 @@ export class ConversationWatcher {
     this.filePath = null;
     this.ccSessionId = null;
     this.offset = 0;
+    this.olderCursor = undefined;
   }
 
   getCcSessionId(): string | null {

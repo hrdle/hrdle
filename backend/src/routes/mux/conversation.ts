@@ -138,6 +138,33 @@ export async function handleSubscribeConversation(
       sessionId,
       agentSessionId,
       messages: externalizeImages(initialMessages),
+      olderCursor: watcher.getOlderCursor(),
+    }));
+  } catch { /* disconnected */ }
+}
+
+/**
+ * The page of a subscribed conversation above `cursor`. Answered whatever
+ * happens, so the page never waits on a read that is not coming: with no
+ * watcher (unsubscribed meanwhile) the answer is an empty page with nothing
+ * above it.
+ */
+export async function handleLoadOlderConversation(
+  ws: ServerWebSocket<MuxData>,
+  sessionId: string,
+  agentSessionId: string | undefined,
+  cursor: number,
+) {
+  const watcher = ws.data.conversationWatchers.get(conversationKey(sessionId, agentSessionId));
+  const page = watcher ? await watcher.readOlder(cursor) : { messages: [] };
+  try {
+    ws.send(JSON.stringify({
+      type: 'older-conversation',
+      sessionId,
+      agentSessionId,
+      cursor,
+      messages: externalizeImages(page.messages),
+      olderCursor: page.olderCursor,
     }));
   } catch { /* disconnected */ }
 }

@@ -1935,6 +1935,9 @@ export type MuxClientMessage =
   // the workspace by, which is not the one on screen.
   | { type: 'subscribe-conversation'; sessionId: string; agentSessionId?: string }
   | { type: 'unsubscribe-conversation'; sessionId: string; agentSessionId?: string }
+  // The page of a subscribed conversation above `cursor`, the `olderCursor`
+  // the last page carried.
+  | { type: 'load-older-conversation'; sessionId: string; agentSessionId?: string; cursor: number }
   // Glasses relay presence subscription. No sessionId: it marks the
   // whole connection as "glasses present", which gates relay assembly/send.
   //
@@ -2063,6 +2066,12 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
     agentSessionId: z.string().min(1).optional(),
   }),
   z.object({
+    type: z.literal('load-older-conversation'),
+    sessionId: z.string().min(1),
+    agentSessionId: z.string().min(1).optional(),
+    cursor: z.number().int().min(0),
+  }),
+  z.object({
     type: z.literal('subscribe-glasses-relay'),
     onDevice: z.boolean().optional(),
     instanceId: z.string().min(1).max(64).optional(),
@@ -2143,7 +2152,10 @@ export type MuxServerMessage =
   // showing two panes of one workspace can tell whose conversation arrived.
   | { type: 'conversation-subscribed'; sessionId: string; agentSessionId?: string; ccSessionId: string | null }
   | { type: 'conversation-unsubscribed'; sessionId: string; agentSessionId?: string }
-  | { type: 'initial-conversation'; sessionId: string; agentSessionId?: string; messages: ConversationMessage[] }
+  // The end of the conversation. `olderCursor` is present when more precedes
+  // it, and is what `load-older-conversation` sends back to read it.
+  | { type: 'initial-conversation'; sessionId: string; agentSessionId?: string; messages: ConversationMessage[]; olderCursor?: number }
+  | { type: 'older-conversation'; sessionId: string; agentSessionId?: string; cursor: number; messages: ConversationMessage[]; olderCursor?: number }
   | { type: 'conversation-update'; sessionId: string; agentSessionId?: string; messages: ConversationMessage[] }
   // Glasses relay. Sent only to connections subscribed via
   // `subscribe-glasses-relay` — never broadcast to ordinary mux clients.

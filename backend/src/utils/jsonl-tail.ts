@@ -1,11 +1,13 @@
 import { open } from 'node:fs/promises';
 
 const CHUNK_BYTES = 4 * 1024 * 1024;
+const BACKWARD_CHUNK_BYTES = 256 * 1024;
 const NEWLINE = 0x0a;
 
 /**
- * Hands every complete line from byte `from` to the end of the file to
- * `onLine`, and returns the offset just past the last newline. A line still
+ * Hands every complete line from byte `from` to the end of the file (or to
+ * `to`, a line boundary) to `onLine`, and returns the offset just past the
+ * last newline. A line still
  * being written has no newline yet, so it is left for the next call rather
  * than parsed in halves. Splitting on the newline byte is safe for UTF-8: 0x0a
  * never occurs inside a multi-byte sequence.
@@ -17,11 +19,13 @@ export async function readCompleteLines(
   filePath: string,
   from: number,
   onLine: (line: string) => void,
+  to?: number,
 ): Promise<number | null> {
   const handle = await open(filePath, 'r');
   try {
-    const { size } = await handle.stat();
-    if (size < from) return null;
+    const { size: fileSize } = await handle.stat();
+    if (fileSize < from) return null;
+    const size = to === undefined ? fileSize : Math.min(fileSize, to);
 
     const decoder = new TextDecoder();
     let position = from;
@@ -52,6 +56,56 @@ export async function readCompleteLines(
     }
 
     return lineStart;
+  } finally {
+    await handle.close();
+  }
+}
+
+/**
+ * Hands the complete lines before byte `end` to `onLine`, last first, with the
+ * offset each starts at, until `onLine` returns true or the file's start is
+ * reached. Bytes between the last newline and `end` are a line still being
+ * written and are skipped. Reads only as far back as it is asked to go, so
+ * the end of a transcript costs the size of the end and not of the file.
+ */
+export async function readLinesBackward(
+  filePath: string,
+  end: number,
+  onLine: (line: string, start: number) => boolean | void,
+): Promise<void> {
+  const handle = await open(filePath, 'r');
+  try {
+    const { size } = await handle.stat();
+    const decoder = new TextDecoder();
+    let position = Math.min(end, size);
+    // The bytes not yet handed over, from `position`; they end just before a
+    // newline once `terminated` is set.
+    let pending = new Uint8Array(0);
+    let terminated = false;
+
+    while (position > 0) {
+      const length = Math.min(BACKWARD_CHUNK_BYTES, position);
+      position -= length;
+      const chunk = new Uint8Array(length + pending.length);
+      const { bytesRead } = await handle.read(chunk, 0, length, position);
+      if (bytesRead < length) return;
+      chunk.set(pending, length);
+      pending = chunk;
+
+      if (!terminated) {
+        const last = pending.lastIndexOf(NEWLINE);
+        if (last === -1) continue;
+        pending = pending.subarray(0, last);
+        terminated = true;
+      }
+      for (let nl = pending.lastIndexOf(NEWLINE); nl !== -1; nl = pending.lastIndexOf(NEWLINE)) {
+        if (nl + 1 < pending.length && onLine(decoder.decode(pending.subarray(nl + 1)), position + nl + 1)) return;
+        pending = pending.subarray(0, nl);
+      }
+      // Copy out of the chunk so the next read does not keep it alive whole.
+      pending = pending.slice();
+    }
+    if (terminated && pending.length > 0) onLine(decoder.decode(pending), 0);
   } finally {
     await handle.close();
   }
