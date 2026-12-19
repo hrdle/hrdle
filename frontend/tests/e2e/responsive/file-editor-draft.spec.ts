@@ -27,10 +27,12 @@ interface Disk {
   /** Held reads and writes wait for this before they are answered. */
   holdReads: Promise<void> | null;
   holdWrites: Promise<void> | null;
+  /** Writes answer 500 and change nothing. */
+  failWrites: boolean;
 }
 
 function newDisk(): Disk {
-  return { content: ON_DISK, hash: 'h0', reads: 0, writes: 0, holdReads: null, holdWrites: null };
+  return { content: ON_DISK, hash: 'h0', reads: 0, writes: 0, holdReads: null, holdWrites: null, failWrites: false };
 }
 
 async function stubFiles(page: Page, disk: Disk): Promise<void> {
@@ -74,7 +76,10 @@ async function stubFiles(page: Page, disk: Disk): Promise<void> {
     } else if (endpoint === 'write') {
       disk.writes++;
       const req = route.request().postDataJSON() as { content: string; expectedHash: string | null };
-      if (req.expectedHash !== disk.hash) {
+      if (disk.failWrites) {
+        status = 500;
+        body = { error: 'disk full' };
+      } else if (req.expectedHash !== disk.hash) {
         status = 409;
         body = { currentHash: disk.hash };
       } else {
@@ -168,9 +173,11 @@ test('a poll the save overtook is not shown as a conflict', async ({ page }) => 
 
   poll.release();
   await page.waitForTimeout(500);
-  await expect(page.getByTestId('file-editor-conflict')).toHaveCount(0);
-  await expect(text).toHaveValue(ON_DISK + TYPED);
-  await expect(editor.getByText('Saved', { exact: true })).toBeVisible();
+  // Counted once rather than awaited: the next poll, a few seconds on, would
+  // clear a wrong banner and let a retrying assertion pass anyway.
+  expect(await page.getByTestId('file-editor-conflict').count()).toBe(0);
+  expect(await text.inputValue()).toBe(ON_DISK + TYPED);
+  expect(await editor.getByText('Saved', { exact: true }).count()).toBe(1);
 });
 
 test('a save in flight is still in flight after crossing', async ({ page }) => {
@@ -191,4 +198,22 @@ test('a save in flight is still in flight after crossing', async ({ page }) => {
   await expect(editor.getByText('Saved', { exact: true })).toBeVisible();
   expect(disk.writes).toBe(1);
   expect(disk.content).toBe(ON_DISK + TYPED);
+});
+
+test('a save that fails after crossing says so', async ({ page }) => {
+  const disk = newDisk();
+  const { editor, text, save } = await openEditor(page, disk, 1024);
+
+  const write = hold();
+  disk.holdWrites = write.promise;
+  disk.failWrites = true;
+  await press(save);
+  await expect(editor.getByText('Saving…')).toBeVisible();
+
+  await setWidth(page, 700);
+  write.release();
+  await expect(editor.getByText(/disk full/)).toBeVisible();
+  await expect(editor.getByText('Unsaved changes')).toBeVisible();
+  await expect(save).toBeEnabled();
+  await expect(text).toHaveValue(ON_DISK + TYPED);
 });

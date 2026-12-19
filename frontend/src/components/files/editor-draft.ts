@@ -26,6 +26,8 @@ export interface EditorDraft {
 	/** The file on disk, when it has moved on from `baseHash`. */
 	disk: DiskVersion | null;
 	saving: boolean;
+	/** Why the last save failed, when it did. */
+	saveError: string | null;
 }
 
 let nextSession = 1;
@@ -39,6 +41,7 @@ export function draftFromFile(file: FileContent): EditorDraft {
 		content: file.content,
 		disk: null,
 		saving: false,
+		saveError: null,
 	};
 }
 

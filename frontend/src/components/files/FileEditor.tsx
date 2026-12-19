@@ -74,7 +74,7 @@ export function FileEditor(props: FileEditorProps) {
 
 function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) {
 	const { t } = useTranslation();
-	const { session, path, content, baseHash, disk, saving } = draft;
+	const { session, path, content, baseHash, disk, saving, saveError } = draft;
 	const update = useCallback(
 		(fn: (d: EditorDraft) => EditorDraft) => store.update(session, fn),
 		[store, session],
@@ -83,7 +83,6 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 	const { fontSize, wordWrap } = useViewerSettings(fileName);
 	const [caretLine, setCaretLine] = useState(0);
 	const [showDiff, setShowDiff] = useState(false);
-	const [saveError, setSaveError] = useState<string | null>(null);
 	const [confirmDiscard, setConfirmDiscard] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const coarse = useMemo(isCoarsePointer, []);
@@ -125,8 +124,7 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 
 	const save = useCallback(
 		async (expectedHash: string | null) => {
-			update((d) => ({ ...d, saving: true }));
-			setSaveError(null);
+			update((d) => ({ ...d, saving: true, saveError: null }));
 			try {
 				const res = await authFetch(`${filesApiBase}/write`, {
 					method: "POST",
@@ -140,14 +138,16 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 				}
 				if (!res.ok) {
 					const data = await res.json().catch(() => ({}));
-					setSaveError(data.error || res.statusText);
+					const error: string = data.error || res.statusText;
+					update((d) => ({ ...d, saveError: error }));
 					return;
 				}
 				const data = (await res.json()) as { hash: string };
 				update((d) => withSaved(d, content, data.hash));
 				setShowDiff(false);
 			} catch (err) {
-				setSaveError(err instanceof Error ? err.message : String(err));
+				const error = err instanceof Error ? err.message : String(err);
+				update((d) => ({ ...d, saveError: error }));
 			} finally {
 				update((d) => (d.saving ? { ...d, saving: false } : d));
 			}
