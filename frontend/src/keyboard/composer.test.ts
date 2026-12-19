@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import {
+	atWord,
+	complete,
+	currentWord,
 	backspace,
 	commit,
 	dakuten,
@@ -178,5 +181,49 @@ describe("layouts", () => {
 		expect(nextDakuten("つ")).toBe("っ");
 		expect(nextDakuten("ん")).toBeNull();
 		expect(toKatakana("きょうは")).toBe("キョウハ");
+	});
+});
+
+describe("candidates for a word", () => {
+	test("takes the word the caret ends", () => {
+		expect(currentWord("hello /rev")).toBe("/rev");
+		expect(currentWord("see @src/ro")).toBe("@src/ro");
+		expect(currentWord("ends with space ")).toBe("");
+		expect(currentWord("")).toBe("");
+	});
+
+	test("replaces the word and returns to the line's mode", () => {
+		const typed = typeChar(initialState("kana"), "/", { beforeCaret: "" });
+		expect(typed.state.auto).toBe("slash");
+		const done = complete(typed.state, 3, "/review");
+		expect(done.state).toMatchObject({ mode: "kana", auto: null });
+		expect(done.effects).toEqual([
+			{ type: "delete" },
+			{ type: "delete" },
+			{ type: "delete" },
+			{ type: "insert", text: "/review " },
+		]);
+	});
+
+	test("a mention starts at its @, even mid-sentence", () => {
+		expect(atWord("バグは@src/ro")).toBe("@src/ro");
+		expect(atWord("これ@app/@modal/pa")).toBe("@app/@modal/pa");
+		expect(atWord("@node_modules/@types/")).toBe("@node_modules/@types/");
+		expect(atWord("mail a@b")).toBeNull();
+		expect(atWord("no mention")).toBeNull();
+		expect(atWord("@a done ")).toBeNull();
+	});
+
+	test("a candidate returns to the mode chosen by hand", () => {
+		const alpha = setMode(initialState("kana"), "alpha").state;
+		const slash = typeChar(alpha, "/", { beforeCaret: "" }).state;
+		expect(complete(slash, 1, "/status").state.mode).toBe("alpha");
+	});
+
+	test("a folder keeps the word going", () => {
+		const typed = typeChar(initialState("kana"), "@", { beforeCaret: "" });
+		const done = complete(typed.state, 0, "src/", true);
+		expect(done.state.auto).toBe("at");
+		expect(done.effects).toEqual([{ type: "insert", text: "src/" }]);
 	});
 });
