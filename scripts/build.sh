@@ -52,7 +52,9 @@ bun run scripts/generate-static-assets.ts
 # Build backend binary with embedded assets
 echo "Building backend binary (with embedded assets)..."
 cd backend
-bun build src/index.ts --compile --outfile "../dist/$BINARY_NAME"
+# The conversion worker is an entry point of its own: a worker inside a
+# compiled binary is found only among the entry points it was built with.
+bun build src/index.ts src/services/keyboard/engine-worker.ts --compile --outfile "../dist/$BINARY_NAME"
 cd ..
 
 # Clean up generated file

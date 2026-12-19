@@ -2,6 +2,9 @@ import { Settings as SettingsIcon, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { setTerminalRenderer, useTerminalRendererSetting } from "../../cellwire/setting";
 import { useTranslation } from "react-i18next";
+import { setKeyboardChoice, useKeyboardChoice } from "../../keyboard/setting";
+import { useEngineState } from "../../keyboard/kana-kanji";
+import { KANA_KANJI_MODEL } from "../../../../shared/kana-kanji";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
 import { useTheme } from "../../hooks/useTheme";
 import { NOISES, THEMES } from "../../utils/theme";
@@ -45,6 +48,8 @@ function SettingsContent() {
 	const { theme, setTheme, noise, setNoise } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
 	const renderer = useTerminalRendererSetting();
+	const keyboard = useKeyboardChoice();
+	const engine = useEngineState();
 	const {
 		fontSize: chatFontSize,
 		changeFontSize: changeChatFontSize,
@@ -137,6 +142,40 @@ function SettingsContent() {
 							resubscribeForRenderer();
 						}}
 					/>
+				</Row>
+				<Row label={t("softKeyboard.setting")} hint={t("softKeyboard.settingHint")}>
+					<Segmented
+						label={t("softKeyboard.setting")}
+						value={keyboard}
+						options={[
+							{ value: "own", label: t("softKeyboard.settingOwn") },
+							{ value: "system", label: t("softKeyboard.settingSystem") },
+						]}
+						onChange={setKeyboardChoice}
+					/>
+				</Row>
+				<Row
+					label={t("softKeyboard.conversion")}
+					hint={
+						<>
+							{t("softKeyboard.modelCredit", {
+								name: KANA_KANJI_MODEL.name,
+								author: KANA_KANJI_MODEL.author,
+								license: KANA_KANJI_MODEL.license,
+							})}{" "}
+							<a href={KANA_KANJI_MODEL.source} target="_blank" rel="noreferrer" className="underline">
+								Hugging Face
+							</a>
+							{" · "}
+							<a href={KANA_KANJI_MODEL.licenseUrl} target="_blank" rel="noreferrer" className="underline">
+								{KANA_KANJI_MODEL.license}
+							</a>
+						</>
+					}
+				>
+					<span className="text-sm text-th-text-secondary">
+						{t(`softKeyboard.engine${engine[0].toUpperCase()}${engine.slice(1)}`)}
+					</span>
 				</Row>
 				{/* Separate from the UI scale on purpose: that is how big this device
 				    draws everything, this is how big the text being read is, and a

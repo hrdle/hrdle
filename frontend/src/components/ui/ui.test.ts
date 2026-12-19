@@ -11,6 +11,7 @@ import { ICON_BUTTON_CLASS, IconButton } from "./IconButton";
 import { MenuItem } from "./MenuItem";
 import { Segmented } from "./Segmented";
 import { isTopModal, nextFocusStop, opensSoftKeyboard, pushModal, Sheet } from "./Sheet";
+import { Spinner } from "./Spinner";
 import { Switch } from "./Switch";
 
 // Each component's own props are checked where it is used; here the markup is the subject.
@@ -306,5 +307,25 @@ describe("toast store", () => {
 		showToast({ text: "b" });
 		dismissToast(id);
 		expect(getToasts().map((t) => t.text)).toEqual(["b"]);
+	});
+});
+
+describe("Spinner", () => {
+	it("is the lamp's grey sweep, never the agent's red", () => {
+		const out = html(Spinner, { label: "Loading history" });
+		// The waiting region announces; a spinner that appears with its words is not read.
+		expect(out).not.toContain("role=");
+		expect(out).toContain('data-lamp="working"');
+		// Counting agents at work ([data-lamp=working][data-scan=lamp]) leaves it out.
+		expect(out).toContain('data-scan="idle"');
+		expect(out).toContain("var(--lamp-idle)");
+		expect(out).not.toContain("var(--lamp)");
+		expect(out).toContain(">Loading history<");
+	});
+
+	it("keeps the label for a screen reader when other words are shown", () => {
+		const out = html(Spinner, { label: "Loading history" }, "12 / 214");
+		expect(out).toContain(">12 / 214<");
+		expect(out).toMatch(/sr-only[^>]*>Loading history</);
 	});
 });

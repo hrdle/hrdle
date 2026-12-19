@@ -13,6 +13,8 @@ import { ChatComposer } from "./ChatComposer";
 
 interface ChatViewProps {
 	sessionId: string;
+	/** The pane's directory, where `@` on Hrdle's keyboard looks for files. */
+	cwd?: string;
 	title?: string;
 	subtitle?: string;
 	/** Provider for the active session. Codex sessions skip the WebSocket stream
@@ -155,6 +157,7 @@ const ANTIGRAVITY_BEFORE_FIRST_PROMPT = {
  */
 export function ChatView({
 	sessionId,
+	cwd,
 	title,
 	subtitle,
 	agent,
@@ -265,6 +268,7 @@ export function ChatView({
 			{canPrompt && blockId && (
 				<ChatComposer
 					sessionId={sessionId}
+					cwd={cwd ?? workingDir}
 					active={active}
 					blockId={blockId}
 					peerId={peerId}
