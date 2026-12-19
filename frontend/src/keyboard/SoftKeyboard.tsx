@@ -32,6 +32,7 @@ import {
 } from "./composer";
 import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "./field";
 import { useKanaKanji } from "./kana-kanji";
+import { type Pop, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
 import {
 	ALPHA_LAYOUT,
@@ -39,7 +40,6 @@ import {
 	DAKUTEN_KEY,
 	type FlickKey,
 	KANA_LAYOUT,
-	flickDirection,
 } from "./layouts";
 
 /** A key in the row above the letters, supplied by whoever hosts the keyboard. */
@@ -78,13 +78,8 @@ interface SoftKeyboardProps {
 	className?: string;
 }
 
-function vibrate(ms = 6) {
-	try {
-		navigator.vibrate?.(ms);
-	} catch {
-		// Not every browser lets a page vibrate.
-	}
-}
+/** The longest Enter waits for a conversion before committing what it has. */
+const ENTER_WAIT_MS = 800;
 
 /** Pop-up slot positions around the key's center, in px, for [center, left, up, right, down]. */
 const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -94,126 +89,6 @@ const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 	[52, 0],
 	[0, 52],
 ];
-
-interface Pop {
-	x: number;
-	y: number;
-	chars: readonly string[];
-	dir: number;
-}
-
-/**
- * Pointer handling shared by every key that can be flicked: the direction the
- * finger went decides which of the key's slots it meant, and the slot is
- * reported on release. Keys with one action report slot 0.
- */
-const REPEAT_AFTER_MS = 420;
-/** The longest Enter waits for a conversion before committing what it has. */
-const ENTER_WAIT_MS = 800;
-const REPEAT_EVERY_MS = 70;
-
-function usePressable(
-	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void,
-	pop?: { chars: readonly string[]; show: (p: Pop | null) => void },
-	repeat = false,
-) {
-	const start = useRef<{
-		x: number;
-		y: number;
-		id: number;
-		cx: number;
-		cy: number;
-	} | null>(null);
-	const dir = useRef<0 | 1 | 2 | 3 | 4>(0);
-	const [down, setDown] = useState(false);
-	const timer = useRef<number | null>(null);
-	const repeated = useRef(false);
-	/** When a pointer last fired: the click that follows a tap is the same press. */
-	const firedAt = useRef(0);
-	const release = useRef(onRelease);
-	release.current = onRelease;
-
-	const stopRepeat = () => {
-		if (timer.current !== null) window.clearTimeout(timer.current);
-		timer.current = null;
-	};
-	useEffect(
-		() => () => {
-			if (timer.current !== null) window.clearTimeout(timer.current);
-		},
-		[],
-	);
-
-	const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-		// Keeps the field focused, so the caret and its selection stay put.
-		e.preventDefault();
-		try {
-			e.currentTarget.setPointerCapture(e.pointerId);
-		} catch {
-			// A synthetic pointer cannot be captured.
-		}
-		const r = e.currentTarget.getBoundingClientRect();
-		start.current = {
-			x: e.clientX,
-			y: e.clientY,
-			id: e.pointerId,
-			cx: r.left + r.width / 2,
-			cy: r.top + r.height / 2,
-		};
-		dir.current = 0;
-		setDown(true);
-		vibrate();
-		repeated.current = false;
-		if (repeat) {
-			// Held down, the key goes on firing, as the system's backspace does.
-			const tick = (delay: number) => {
-				timer.current = window.setTimeout(() => {
-					repeated.current = true;
-					release.current(0);
-					tick(REPEAT_EVERY_MS);
-				}, delay);
-			};
-			tick(REPEAT_AFTER_MS);
-		}
-	};
-	const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
-		const s = start.current;
-		if (!s || s.id !== e.pointerId) return;
-		const d = flickDirection(e.clientX - s.x, e.clientY - s.y);
-		if (d === dir.current) return;
-		dir.current = d;
-		if (d) stopRepeat();
-		if (d) vibrate(4);
-		if (pop) {
-			const shown = pop.chars[d] ? d : 0;
-			pop.show({ x: s.cx, y: s.cy, chars: pop.chars, dir: shown });
-		}
-	};
-	const finish = (e: React.PointerEvent<HTMLElement>, fire: boolean) => {
-		const s = start.current;
-		if (!s || s.id !== e.pointerId) return;
-		start.current = null;
-		setDown(false);
-		stopRepeat();
-		pop?.show(null);
-		firedAt.current = performance.now();
-		if (fire && !repeated.current) onRelease(dir.current);
-	};
-	return {
-		down,
-		handlers: {
-			// Assistive technology that only clicks still presses the key.
-			onClick: () => {
-				if (performance.now() - firedAt.current < 1000) return;
-				onRelease(0);
-			},
-			onPointerDown,
-			onPointerMove,
-			onPointerUp: (e: React.PointerEvent<HTMLElement>) => finish(e, true),
-			onPointerCancel: (e: React.PointerEvent<HTMLElement>) => finish(e, false),
-		},
-	};
-}
 
 /**
  * A key of the host's row. It fires on release, and a finger slid off it
