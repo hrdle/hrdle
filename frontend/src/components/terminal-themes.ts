@@ -31,7 +31,9 @@ function buildThemes(mode: ColorMode): Record<SessionTheme | "default", Terminal
 
 /**
  * Mono and Phosphor: the session's tint is laid on the tone's ground and the
- * result turned into the tone, so sessions stay apart by brightness alone.
+ * result turned into the tone. A coloured session's ground is a step brighter
+ * than an uncoloured one; coloured sessions are hardly told apart from each
+ * other, which is left to their names in a look that has given up hue.
  */
 function buildToneThemes(tone: TerminalTone): Record<SessionTheme | "default", TerminalColors> {
 	const { background, foreground } = TONE_BASE[tone];
@@ -101,6 +103,15 @@ export function terminalTheme(theme: string | undefined | null) {
 				: "rgba(255, 255, 255, 0.3)",
 		...(tone ? TONE_ANSI[tone] : light ? LIGHT_ANSI_COLORS : {}),
 	};
+}
+
+/**
+ * The contrast every cell's text is held to: light mode, because colours
+ * chosen for a dark terminal land on paper, and the toned looks, because
+ * hues that differed become greys that may not.
+ */
+export function terminalContrast(): number {
+	return isLightMode() || currentTone() ? 4.5 : 1;
 }
 
 /** How a viewport's fixed colours are turned before they are drawn. */

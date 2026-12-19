@@ -13,7 +13,7 @@ import { useTheme } from "./useTheme";
  * rather than repeated here; `--color-conv-*` is where they are defined.
  *
  * In Mono and Phosphor the tinted surface is turned into the tone, as the
- * terminal's is: sessions stay apart by brightness, with no hue.
+ * terminal's is: a coloured session's chat is a step brighter, with no hue.
  */
 export function useChatTint(theme: SessionTheme | undefined): CSSProperties | undefined {
 	const { theme: look, scheme } = useTheme();

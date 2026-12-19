@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { toneAnsi, toneAt, toneHex, toneLevel, toneLine, toneRgb } from "./terminal-tone";
+import { toneAnsi, toneAt, toneHex, toneLevel, toneLine, toneRgb, toneTextOnGround } from "./terminal-tone";
 
 const isGrey = ([r, g, b]: number[]) => r === g && g === b;
 
@@ -59,6 +59,14 @@ describe("toneAnsi", () => {
 			const bright = `bright${name[0].toUpperCase()}${name.slice(1)}` as keyof typeof ansi;
 			expect(level(bright)).toBeGreaterThan(level(name));
 		}
+		const levels = Object.keys(ansi).map((k) => level(k as keyof typeof ansi));
+		expect(new Set(levels).size).toBe(levels.length);
+	});
+
+	test("chat text on the tone's ground keeps a pure red above the ground", () => {
+		const [grey] = toneTextOnGround([255, 0, 0], "mono");
+		expect(grey).toBeGreaterThan(toneRgb([255, 0, 0], "mono")[0]);
+		expect(grey).toBeGreaterThan(90);
 	});
 });
 

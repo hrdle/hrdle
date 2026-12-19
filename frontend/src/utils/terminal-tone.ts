@@ -62,16 +62,28 @@ export function toneLevel([r, g, b]: Rgb): number {
 }
 
 /**
- * Where text starts. A pure red or blue has hardly any brightness of its own,
- * and dark on the tone's dark ground it would vanish, so text is squeezed into
- * the upper part of the ramp, keeping its order. Backgrounds keep the whole
- * ramp: a diff row is meant to be a dark bar.
+ * A colour in the tone, foreground or background alike. Whether text reads on
+ * the cell under it is not decided here: the terminal holds every cell to a
+ * 4.5 contrast ratio in these looks (`terminalContrast`), as it does in light
+ * mode, because only the renderer knows which background a run of text sits
+ * on - and a 16-colour background shares its palette entry with the same
+ * colour as text, so no table chosen here could suit both.
+ */
+export function toneRgb(rgb: Rgb, tone: TerminalTone): Rgb {
+	return toneAt(toneLevel(rgb), tone);
+}
+
+/**
+ * Where text on the chat's own ground starts. There is no cell background to
+ * hold it against, and a pure red or blue has hardly any brightness of its
+ * own, so the text is squeezed into the upper part of the ramp, keeping its
+ * order.
  */
 const TEXT_FLOOR = 0.4;
 
-export function toneRgb(rgb: Rgb, tone: TerminalTone, bg = false): Rgb {
+export function toneTextOnGround(rgb: Rgb, tone: TerminalTone): Rgb {
 	const level = Math.min(1, Math.max(0, toneLevel(rgb)));
-	return toneAt(bg ? level : TEXT_FLOOR + (1 - TEXT_FLOOR) * level, tone);
+	return toneAt(TEXT_FLOOR + (1 - TEXT_FLOOR) * level, tone);
 }
 
 const hexOf = (rgb: Rgb) => `#${rgb.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
@@ -80,7 +92,7 @@ const hexOf = (rgb: Rgb) => `#${rgb.map((c) => c.toString(16).padStart(2, "0")).
 export function toneHex(hex: string, tone: TerminalTone): string {
 	const n = Number.parseInt(hex.replace("#", "").slice(0, 6), 16);
 	if (!Number.isFinite(n)) return hex;
-	return hexOf(toneRgb([(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff], tone, true));
+	return hexOf(toneRgb([(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff], tone));
 }
 
 type AnsiName =
@@ -111,17 +123,17 @@ const ANSI_LEVELS: Record<AnsiName, number> = {
 	red: 0.45,
 	blue: 0.53,
 	magenta: 0.61,
-	white: 0.7,
+	white: 0.72,
 	green: 0.78,
 	cyan: 0.85,
-	yellow: 0.92,
+	yellow: 0.93,
 	brightBlack: 0.36,
 	brightRed: 0.55,
 	brightBlue: 0.63,
-	brightMagenta: 0.7,
+	brightMagenta: 0.67,
 	brightWhite: 1,
 	brightGreen: 0.86,
-	brightCyan: 0.92,
+	brightCyan: 0.9,
 	brightYellow: 0.97,
 };
 
@@ -148,6 +160,6 @@ export const TONE_BASE: Record<
 
 /** One rendered line with every fixed colour turned into the tone. */
 export function toneLine(line: string, tone: TerminalTone): string {
-	const map: ColorMap = (rgb, bg) => toneRgb(rgb, tone, bg);
+	const map: ColorMap = (rgb) => toneRgb(rgb, tone);
 	return rewriteLineColors(line, map);
 }

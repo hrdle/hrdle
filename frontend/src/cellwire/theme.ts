@@ -20,7 +20,7 @@ export interface TerminalTheme {
 	ansi?: Partial<Record<(typeof ANSI_NAMES)[number], string>>;
 	/** Light mode: colors fixed for a dark terminal are turned, and text kept readable. */
 	light: boolean;
-	/** Mono or Phosphor: every fixed color is turned into the tone (utils/terminal-tone). */
+	/** Mono or Phosphor: every fixed color is turned into the tone (utils/terminal-tone), and text kept readable. */
 	tone?: TerminalTone | null;
 }
 
@@ -101,12 +101,12 @@ export class ColorResolver {
 			const index = code - 1;
 			const c = this.palette[index];
 			if (index < 16) return c;
-			if (tone) return ofRgb(toneRgb(rgbOf(c), tone, !isFg));
+			if (tone) return ofRgb(toneRgb(rgbOf(c), tone));
 			if (!this.theme.light) return c;
 			return ofRgb(isFg ? lightForeground(rgbOf(c)) : lightBackground(rgbOf(c)));
 		}
 		const c = code - COLOR_RGB;
-		if (tone) return ofRgb(toneRgb(rgbOf(c), tone, !isFg));
+		if (tone) return ofRgb(toneRgb(rgbOf(c), tone));
 		if (!this.theme.light) return c;
 		return ofRgb(isFg ? lightForeground(rgbOf(c)) : lightBackground(rgbOf(c)));
 	}
@@ -116,7 +116,7 @@ export class ColorResolver {
 		let fg = this.color(style.fg, true);
 		let bg = this.color(style.bg, false);
 		if (style.attrs & ATTR_INVERSE) [fg, bg] = [bg, fg];
-		if (this.theme.light) {
+		if (this.theme.light || this.theme.tone) {
 			const key = fg * 0x1000000 + bg;
 			let adjusted = this.cache.get(key);
 			if (adjusted === undefined) {

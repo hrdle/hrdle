@@ -34,6 +34,7 @@ import { fitInParent } from "../utils/terminal-fit";
 import {
 	DEFAULT_FONT_SIZE,
 	terminalColors,
+	terminalContrast,
 	terminalRenderOptions,
 	terminalTheme,
 	isLightMode,
@@ -400,7 +401,7 @@ export const TerminalComponent = memo(
 				smoothScrollDuration: 0,
 				scrollSensitivity: 3,
 				allowProposedApi: true,
-				minimumContrastRatio: isLightMode() ? 4.5 : 1,
+				minimumContrastRatio: terminalContrast(),
 				rescaleOverlappingGlyphs: true,
 				drawBoldTextInBrightColors: false,
 				convertEol: false,
@@ -1415,8 +1416,7 @@ export const TerminalComponent = memo(
 
 			const applyTerminalTheme = () => {
 				const themeColors = terminalColors(sessionTheme);
-				const light = isLightMode();
-				term.options.minimumContrastRatio = light ? 4.5 : 1;
+				term.options.minimumContrastRatio = terminalContrast();
 				term.options.theme = terminalTheme(sessionTheme);
 				const viewport = container.querySelector(
 					".xterm-viewport",

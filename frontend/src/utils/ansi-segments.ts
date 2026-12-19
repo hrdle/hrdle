@@ -1,5 +1,5 @@
 import { lightForeground } from "./light-truecolor";
-import { toneRgb } from "./terminal-tone";
+import { toneTextOnGround } from "./terminal-tone";
 
 export interface AnsiSegment {
 	text: string;
@@ -50,8 +50,8 @@ const css = ([r, g, b]: Rgb) => `rgb(${r} ${g} ${b})`;
 const colorOf = (rgb: Rgb) => ({
 	dark: css(rgb),
 	light: css(lightForeground(rgb)),
-	mono: css(toneRgb(rgb, "mono")),
-	phosphor: css(toneRgb(rgb, "phosphor")),
+	mono: css(toneTextOnGround(rgb, "mono")),
+	phosphor: css(toneTextOnGround(rgb, "phosphor")),
 });
 
 // biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are the input

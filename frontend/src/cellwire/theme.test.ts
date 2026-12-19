@@ -47,18 +47,36 @@ describe("ColorResolver with a tone", () => {
 	const mono = new ColorResolver({
 		background: "#0a0a0a",
 		foreground: "#f2f2f2",
-		ansi: { red: "#737373" },
+		ansi: { green: "#c7c7c7", white: "#b8b8b8", blue: "#878787" },
 		light: false,
 		tone: "mono",
 	});
 	const isGrey = (c: number) => ((c >> 16) & 0xff) === ((c >> 8) & 0xff) && ((c >> 8) & 0xff) === (c & 0xff);
+	const lum = (c: number) => {
+		const ch = (v: number) => {
+			const s = v / 255;
+			return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+		};
+		return ch((c >> 16) & 0xff) * 0.2126 + ch((c >> 8) & 0xff) * 0.7152 + ch(c & 0xff) * 0.0722;
+	};
+	const contrast = ([fg, bg]: [number, number]) => {
+		const [a, b] = [lum(fg), lum(bg)].sort((x, y) => x - y);
+		return (b + 0.05) / (a + 0.05);
+	};
 
-	test("the 16 stay the theme's, already in the tone", () => {
-		expect(mono.resolve({ fg: paletteColor(1), bg: 0, attrs: 0 })[0]).toBe(0x737373);
+	test("the 16 stay the theme's where they already read", () => {
+		expect(mono.resolve({ fg: paletteColor(2), bg: 0, attrs: 0 })[0]).toBe(0xc7c7c7);
 	});
 
 	test("the 256-colour cube and truecolour are turned grey", () => {
 		expect(isGrey(mono.resolve({ fg: paletteColor(196), bg: 0, attrs: 0 })[0])).toBe(true);
 		expect(isGrey(mono.resolve({ fg: COLOR_RGB + 0x22aa44, bg: COLOR_RGB + 0x7a2936, attrs: 0 })[1])).toBe(true);
+	});
+
+	test("text on a coloured background stays readable", () => {
+		// Black on orange, ANSI white on ANSI blue, the default on ANSI green.
+		expect(contrast(mono.resolve({ fg: COLOR_RGB, bg: COLOR_RGB + 0xd77757, attrs: 0 }))).toBeGreaterThanOrEqual(4.4);
+		expect(contrast(mono.resolve({ fg: paletteColor(7), bg: paletteColor(4), attrs: 0 }))).toBeGreaterThanOrEqual(4.4);
+		expect(contrast(mono.resolve({ fg: 0, bg: paletteColor(2), attrs: 0 }))).toBeGreaterThanOrEqual(4.4);
 	});
 });
