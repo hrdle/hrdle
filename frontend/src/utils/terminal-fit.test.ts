@@ -19,4 +19,12 @@ describe("fitCells", () => {
 		const s = style({ "box-sizing": "border-box", width: "599.998px", height: "150px" });
 		expect(fitCells(s, { width: 6, height: 15 })).toEqual({ cols: 100, rows: 10 });
 	});
+
+	it("measures nothing for a parent that is not laid out", () => {
+		// display: none computes width and height as "auto".
+		const hidden = style({ "box-sizing": "border-box", width: "auto", height: "auto", "padding-left": "3.5px" });
+		expect(fitCells(hidden, { width: 6, height: 15 })).toBeUndefined();
+		const collapsed = style({ "box-sizing": "border-box", width: "0px", height: "300px" });
+		expect(fitCells(collapsed, { width: 6, height: 15 })).toBeUndefined();
+	});
 });
