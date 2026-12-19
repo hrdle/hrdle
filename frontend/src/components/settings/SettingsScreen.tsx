@@ -7,6 +7,7 @@ import { useEngineState } from "../../keyboard/kana-kanji";
 import { KANA_KANJI_MODEL } from "../../../../shared/kana-kanji";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
 import { useTheme } from "../../hooks/useTheme";
+import { NOISES, THEMES } from "../../utils/theme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { storageKey } from "../../utils/app-storage";
 import { nukeClientCache } from "../../utils/nuke-cache";
@@ -44,7 +45,7 @@ function useServerVersion(): string | null {
 
 function SettingsContent() {
 	const { t, i18n } = useTranslation();
-	const { theme, toggleTheme } = useTheme();
+	const { theme, setTheme, noise, setNoise } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
 	const renderer = useTerminalRendererSetting();
 	const keyboard = useKeyboardChoice();
@@ -92,15 +93,20 @@ function SettingsContent() {
 					<Segmented
 						label={t("settings.theme")}
 						value={theme}
-						options={[
-							{ value: "light", label: t("appearance.light") },
-							{ value: "dark", label: t("appearance.dark") },
-						]}
-						onChange={(next) => {
-							if (next !== theme) toggleTheme();
-						}}
+						options={THEMES.map((value) => ({ value, label: t(`appearance.themes.${value}`) }))}
+						onChange={setTheme}
 					/>
 				</Row>
+				{noise && (
+					<Row label={t("appearance.noise")}>
+						<Segmented
+							label={t("appearance.noise")}
+							value={noise}
+							options={NOISES.map((value) => ({ value, label: t(`appearance.noises.${value}`) }))}
+							onChange={setNoise}
+						/>
+					</Row>
+				)}
 				<Row label={t("settings.language")}>
 					<Segmented
 						label={t("settings.language")}

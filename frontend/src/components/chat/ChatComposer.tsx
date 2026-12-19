@@ -30,10 +30,12 @@ import { ConversationStrip } from "./ConversationStrip";
 import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment } from "../../services/chat-drafts";
 import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
+import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
 import { moveCaret } from "../../keyboard/field";
 import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
+import { Lamp } from "../Lamp";
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
 
@@ -87,6 +89,9 @@ interface ChatComposerProps {
 	/** Said once the text is in, so it is not added again on a remount. */
 	onInsertApplied?: (id: number) => void;
 }
+
+/** How long the lamp takes to reach the send button once a dictated prompt has gone. */
+const SENT_LAMP_MS = 900;
 
 const VOICE_NOTICE_KEYS: Record<VoiceNotice, string> = {
 	insecure: "conversation.voiceInsecure",
@@ -268,6 +273,8 @@ export function ChatComposer({
 	);
 	const autoSendStatus = useSyncExternalStore(autoSend.subscribe, autoSend.getStatus);
 	const autoSending = autoSendStatus !== "idle";
+	/** Counts the dictated prompts that went, so each runs its own lamp to the button. */
+	const [sentRun, setSentRun] = useState(0);
 
 	// A layout effect: the timer must not get in between the pane changing on
 	// screen and the count for the one before it being stopped.
@@ -276,6 +283,7 @@ export function ChatComposer({
 		() => () => {
 			autoSend.stop();
 			setAutoSendRefused(false);
+			setSentRun(0);
 		},
 		[autoSend, target],
 	);
@@ -597,8 +605,17 @@ export function ChatComposer({
 		canSend && !composingRef.current && document.visibilityState !== "hidden" ? text : null;
 	latest.current.takesPrompt = async () =>
 		!mayBeAsking && (await takesPrompt(sessionId, blockId, peerId, panelAgent !== undefined));
-	latest.current.send = (draft) =>
-		void send(draft).then((sent) => (sent ? voice.resume() : voice.takeOver(null)));
+	// Only once the server has taken it: a failed send keeps its words and shows no light.
+	// The composer outlives a switch of pane, and the light must not run over one
+	// that was never sent anything.
+	latest.current.send = (draft) => {
+		const sentTo = latest.current.target;
+		void send(draft).then((sent) => {
+			if (!sent) return voice.takeOver(null);
+			if (latest.current.target === sentTo) setSentRun((n) => n + 1);
+			voice.resume();
+		});
+	};
 
 	const submitFromKeyboard = () => {
 		if (paletteOpen) {
@@ -693,13 +710,11 @@ export function ChatComposer({
 		>
 			{progress && !question && !expanded && (
 				<div
-					className="mx-auto mb-2 flex max-w-3xl items-baseline gap-2 text-sm"
+					className="mx-auto mb-2 flex max-w-3xl items-center gap-2 text-sm"
 					aria-live="polite"
 					data-testid="chat-progress"
 				>
-					<span className="shrink-0 animate-pulse text-cv-accent" aria-hidden="true">
-						{progress.glyph}
-					</span>
+					<Lamp variant="single" size="sm" state="working" />
 					<span className="min-w-0 truncate text-cv-text-secondary">
 						{progress.label}
 						{progress.detail && (
@@ -725,7 +740,7 @@ export function ChatComposer({
 						className="flex items-center gap-2 rounded-full border border-cv-border px-3 py-1 text-cv-text-secondary text-xs hover:bg-cv-surface-hover"
 						data-testid="chat-background"
 					>
-						<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
+						<Lamp variant="single" size="sm" state="working" scan="idle" />
 						{t("conversation.backgroundRunning", { what: background.join(", ") })}
 						<span aria-hidden="true">›</span>
 					</button>
@@ -981,12 +996,23 @@ export function ChatComposer({
 						onCovered={() => void voice.finish("ended-hidden")}
 					/>
 				)}
+				<div className="relative">
+				{sentRun > 0 && (
+					<VoiceWave
+						key={sentRun}
+						stage="sent"
+						durationMs={SENT_LAMP_MS}
+						onDone={() => setSentRun(0)}
+						className="pointer-events-none absolute inset-0 z-10 flex"
+					/>
+				)}
 				{autoSending ? (
 					<AutoSendBar status={autoSendStatus} onStop={autoSend.stop} />
 				) : voiceStatus !== "idle" ? (
 					<VoiceBar
 						voice={voice}
 						status={voiceStatus}
+						notice={voiceNotice}
 						continuous={continuous}
 						sendsItself={voice.sendsItself()}
 					/>
@@ -1155,6 +1181,7 @@ export function ChatComposer({
 					)}
 				</div>
 				)}
+				</div>
 			</div>
 			{voiceNotice && (
 				<div
