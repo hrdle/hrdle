@@ -47,6 +47,7 @@ import { FileActionsSheet } from "./FileActionsSheet";
 import { type ChangeKind, FileBrowser } from "./FileBrowser";
 import { FileContentView } from "./FileContentView";
 import { FileEditor } from "./FileEditor";
+import { type EditorDraft, draftFor, isDirty } from "./editor-draft";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
 import {
@@ -407,7 +408,19 @@ export function FileViewer({
 		return sessionPlaces.filter((p) => !seen.has(p.path) && seen.add(p.path));
 	}, [sessionPlaces]);
 	const [editing, setEditing] = useState(false);
-	const editorDirtyRef = useRef(false);
+	// Held here, not in the editor: the editor is drawn in a different place
+	// on each side of the two-pane breakpoint and is remounted crossing it.
+	const [heldDraft, setHeldDraft] = useState<EditorDraft | null>(null);
+	const draft = draftFor(heldDraft, selectedFile, editing && isEditable(selectedFile));
+	if (draft !== heldDraft) setHeldDraft(draft);
+	const editorDirty = isDirty(draft);
+	// Keyed by path, so a save or a poll that lands after another file was
+	// opened does not write into that file's draft.
+	const updateDraft = useCallback(
+		(path: string, update: (d: EditorDraft) => EditorDraft) =>
+			setHeldDraft((d) => (d && d.path === path ? update(d) : d)),
+		[],
+	);
 	const [jumpOpen, setJumpOpen] = useState(false);
 	const [menuTarget, setMenuTarget] = useState<FileInfo | null>(null);
 	const [bookmarks, setBookmarks] = useState(getBookmarks);
@@ -523,7 +536,6 @@ export function FileViewer({
 
 	const closeEditor = useCallback(() => {
 		setEditing(false);
-		editorDirtyRef.current = false;
 		if (selectedFile) void readFile(selectedFile.path);
 	}, [selectedFile, readFile]);
 
@@ -553,7 +565,7 @@ export function FileViewer({
 	const handleSelectFile = useCallback(
 		async (file: FileInfo) => {
 			if (editing) {
-				if (editorDirtyRef.current) {
+				if (editorDirty) {
 					showNotice(t("files.saveFirst"), true);
 					return;
 				}
@@ -572,6 +584,7 @@ export function FileViewer({
 			selectedChange,
 			selectedGitDiff,
 			editing,
+			editorDirty,
 			showNotice,
 			t,
 		],
@@ -701,7 +714,7 @@ export function FileViewer({
 	// Check if content is showing
 	const hasContent = viewMode === "file" || viewMode === "diff";
 
-	const editingNow = editing && isEditable(selectedFile);
+	const editingNow = draft !== null;
 
 	const sheets = (
 		<>
@@ -952,14 +965,12 @@ export function FileViewer({
 
 						{/* Right pane: Content */}
 						<div className="flex-1 overflow-hidden flex flex-col">
-							{editing && isEditable(selectedFile) ? (
+							{draft ? (
 								<FileEditor
-									key={selectedFile.path}
-									file={selectedFile}
+									key={draft.path}
+									draft={draft}
+									onDraftChange={updateDraft}
 									filesApiBase={filesApiBase}
-									onDirtyChange={(dirty) => {
-										editorDirtyRef.current = dirty;
-									}}
 									onClose={closeEditor}
 								/>
 							) : hasContent ? (
@@ -1084,14 +1095,12 @@ export function FileViewer({
 
 				{/* Content */}
 				<div className="flex-1 overflow-hidden">
-					{editingNow && (
+					{draft && (
 						<FileEditor
-							key={selectedFile.path}
-							file={selectedFile}
+							key={draft.path}
+							draft={draft}
+							onDraftChange={updateDraft}
 							filesApiBase={filesApiBase}
-							onDirtyChange={(dirty) => {
-								editorDirtyRef.current = dirty;
-							}}
 							onClose={closeEditor}
 						/>
 					)}
