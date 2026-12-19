@@ -28,6 +28,7 @@ import {
 	typeChar,
 } from "./composer";
 import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "./field";
+import { useKanaKanji } from "./kana-kanji";
 import {
 	ALPHA_LAYOUT,
 	CASE_KEY,
@@ -64,6 +65,7 @@ interface SoftKeyboardProps {
 	onEmptyBackspace?: () => void;
 	defaultMode?: KeyboardMode;
 	rowKeys?: RowKey[];
+	/** Defaults to the page's kana-kanji conversion. */
 	converter?: Converter;
 	className?: string;
 }
@@ -277,10 +279,12 @@ export function SoftKeyboard({
 	onEmptyBackspace,
 	defaultMode = "kana",
 	rowKeys = [],
-	converter,
+	converter: given,
 	className = "",
 }: SoftKeyboardProps) {
 	const { t } = useTranslation();
+	const pageConverter = useKanaKanji();
+	const converter = given ?? pageConverter;
 	const stateRef = useRef<ComposerState>(initialState(defaultMode));
 	const [state, setState] = useState<ComposerState>(stateRef.current);
 	const [pop, setPop] = useState<Pop | null>(null);
