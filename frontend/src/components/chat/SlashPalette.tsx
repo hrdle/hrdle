@@ -101,9 +101,11 @@ interface SlashPaletteProps {
 	active: number;
 	onPick: (entry: PaletteEntry) => void;
 	onHover: (index: number) => void;
+	/** Hrdle's keyboard is up under the composer and takes the height it would use. */
+	short?: boolean;
 }
 
-export function SlashPalette({ entries, active, onPick, onHover }: SlashPaletteProps) {
+export function SlashPalette({ entries, active, onPick, onHover, short }: SlashPaletteProps) {
 	const { t } = useTranslation();
 	const listRef = useRef<HTMLDivElement>(null);
 
@@ -119,7 +121,7 @@ export function SlashPalette({ entries, active, onPick, onHover }: SlashPaletteP
 			ref={listRef}
 			role="listbox"
 			aria-label={t("conversation.slashTitle")}
-			className="mx-auto mb-2 max-h-[45vh] max-w-3xl overflow-y-auto rounded-2xl border border-cv-border bg-cv-surface shadow-black/30 shadow-lg"
+			className={`mx-auto mb-2 ${short ? "max-h-[22vh]" : "max-h-[45vh]"} max-w-3xl overflow-y-auto rounded-2xl border border-cv-border bg-cv-surface shadow-black/30 shadow-lg`}
 			data-testid="chat-slash-palette"
 		>
 			{entries.map((entry, i) => (
