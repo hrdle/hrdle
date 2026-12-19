@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.35] - 2026-12-19
+
+### Fixed
+- The chat opens quickly on a long conversation. It received the whole
+  conversation before drawing anything, 4.7MB for the longest one, which took
+  seconds over mobile data; it now receives the latest messages and reads
+  earlier ones as you scroll up.
+
 ## [0.4.34] - 2026-12-19
 
 ### Fixed
