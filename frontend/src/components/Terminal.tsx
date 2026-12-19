@@ -29,6 +29,7 @@ import { handleExternalLinkClick } from "../utils/link-menu";
 import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
+import type { KeyboardPane } from "../keyboard/word-candidates";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { fitInParent } from "../utils/terminal-fit";
 import {
@@ -91,6 +92,8 @@ interface TerminalProps {
 	/** Peer this session belongs to. Routes image uploads to the right host
 	 *  so the Claude Code instance can actually read the file. */
 	peerId?: string;
+	/** The pane the input bar types into, for Hrdle's keyboard. */
+	keyboardPane?: KeyboardPane;
 	onConnect?: () => void;
 	onDisconnect?: () => void;
 	onError?: (error: string) => void;
@@ -140,6 +143,7 @@ export const TerminalComponent = memo(
 		{
 			sessionId,
 			peerId,
+			keyboardPane,
 			onConnect,
 			onDisconnect,
 			onError,
@@ -1685,6 +1689,8 @@ export const TerminalComponent = memo(
 					showOverlay={showOverlay}
 					hideKeyboard={hideKeyboard}
 					peerId={peerId}
+					sessionId={sessionId}
+					pane={keyboardPane}
 				/>
 
 				{/* Bottom overlay when keyboard is hidden (mobile only) */}

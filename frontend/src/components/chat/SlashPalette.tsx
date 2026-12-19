@@ -48,20 +48,30 @@ export function usePaneCommands(
 	peerId: string | undefined,
 	wanted: boolean,
 	claude: boolean,
+	/** The pane's agent, where it can change under the same pane: another agent has other commands. */
+	agent?: string,
 ): PaletteEntry[] {
 	const { t } = useTranslation();
 	const [custom, setCustom] = useState<PaletteEntry[]>([]);
 	const loadedFor = useRef<string | null>(null);
 
 	useEffect(() => {
-		const key = `${peerId ?? ""}:${sessionId}:${blockId}`;
+		const key = `${peerId ?? ""}:${sessionId}:${blockId}:${agent ?? ""}`;
 		if (!wanted || loadedFor.current === key) return;
 		loadedFor.current = key;
+		// A failed read is not remembered, so the next `/` asks again.
+		const forget = () => {
+			if (loadedFor.current === key) loadedFor.current = null;
+			setCustom([]);
+		};
 		void authFetch(paneUrl(sessionId, blockId, peerId, "commands"))
-			.then((res) => (res.ok ? res.json() : { commands: [] }))
+			.then((res) => {
+				if (!res.ok) throw new Error(`commands: ${res.status}`);
+				return res.json();
+			})
 			.then((data: { commands?: PaletteEntry[] }) => setCustom(data.commands ?? []))
-			.catch(() => setCustom([]));
-	}, [sessionId, blockId, peerId, wanted]);
+			.catch(forget);
+	}, [sessionId, blockId, peerId, wanted, agent]);
 
 	// Another agent's commands are its built-ins: no badge, as Claude's own have none.
 	if (!claude) return custom.map((c) => (c.kind === "command" ? { ...c, kind: "builtin" } : c));

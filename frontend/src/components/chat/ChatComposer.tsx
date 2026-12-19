@@ -34,6 +34,7 @@ import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
 import { moveCaret } from "../../keyboard/field";
 import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
+import { usePaneWordSource } from "../../keyboard/word-candidates";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
 import { Lamp } from "../Lamp";
 
@@ -51,6 +52,8 @@ interface ChatComposerProps {
 	sessionId: string;
 	blockId: string;
 	peerId?: string;
+	/** The conversation's directory, where `@` looks for files on Hrdle's keyboard. */
+	cwd?: string;
 	/** False while another pane beside this one is the one in use. */
 	active?: boolean;
 	/** The pane's agent is mid-turn. */
@@ -139,6 +142,7 @@ const STOP_PENDING_MS = 4000;
  */
 export function ChatComposer({
 	sessionId,
+	cwd,
 	blockId,
 	peerId,
 	active = true,
@@ -174,6 +178,8 @@ export function ChatComposer({
 	const [showHistory, setShowHistory] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const softKeyboard = useSoftKeyboard(textareaRef);
+	// `/` is the palette's here; the band offers only files.
+	const words = usePaneWordSource({ sessionId, blockId, peerId, cwd, slash: false, quick: false });
 	// Hrdle's keyboard stands where the system's would, so it is up only while
 	// the box has the focus, as the system's is.
 	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur } = useFieldFocus(textareaRef);
@@ -1252,6 +1258,7 @@ export function ChatComposer({
 					onSubmit={submitFromKeyboard}
 					onSystemKeyboard={softKeyboard.toSystem}
 					rowKeys={keyboardRow}
+					words={words}
 				/>
 			)}
 			{fieldFocused && softKeyboard.standingIn && <OwnKeyboardReturn onReturn={softKeyboard.toOwn} />}

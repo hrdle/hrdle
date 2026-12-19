@@ -232,3 +232,41 @@ export function receiveCandidates(
 		selected: Math.min(selected, candidates.length - 1),
 	};
 }
+
+/** The word the caret is at the end of: what a `/` candidate is matched against. */
+export function currentWord(beforeCaret: string): string {
+	return /[^\s]*$/.exec(beforeCaret)?.[0] ?? "";
+}
+
+/**
+ * The `@` mention the caret is at the end of, from the `@` that starts it: the
+ * first one at the start of the word or right after a character a path does
+ * not use. So `バグは@src/a` mentions `src/a`, while the `@` of a folder named
+ * `@types` (`@node_modules/@types/`) is part of the path.
+ */
+export function atWord(beforeCaret: string): string | null {
+	const word = currentWord(beforeCaret);
+	for (let i = word.indexOf("@"); i >= 0; i = word.indexOf("@", i + 1)) {
+		if (i === 0 || !/[\w.\-/~@]/.test(word[i - 1])) return word.slice(i);
+	}
+	return null;
+}
+
+/**
+ * A `/` or `@` candidate chosen: the last `replace` characters of the field
+ * become `text` and a space, and the word that switched the mode is over. A
+ * folder (`open`) keeps the word going, so the next level can be picked.
+ */
+export function complete(
+	state: ComposerState,
+	replace: number,
+	text: string,
+	open = false,
+): Step {
+	const deletes = Array.from({ length: replace }, (): Effect => ({ type: "delete" }));
+	if (open) return { state, effects: [...deletes, { type: "insert", text }] };
+	return {
+		state: endAuto(state),
+		effects: [...deletes, { type: "insert", text: `${text} ` }],
+	};
+}

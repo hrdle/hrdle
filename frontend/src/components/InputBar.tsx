@@ -25,6 +25,7 @@ import { type RowKey, OwnKeyboardReturn, SoftKeyboard } from "../keyboard/SoftKe
 import { moveCaret } from "../keyboard/field";
 import { useTranslation } from "react-i18next";
 import { useSoftKeyboard } from "../keyboard/setting";
+import { type KeyboardPane, usePaneWordSource } from "../keyboard/word-candidates";
 import { loadInputHistory, pushInputHistory } from "../utils/input-history";
 
 export type InputMode = "hidden" | "shortcuts" | "input";
@@ -44,6 +45,9 @@ interface InputBarProps {
 	showOverlay?: boolean;
 	hideKeyboard?: boolean;
 	/** Peer this terminal targets; used to route image uploads. Unset = local. */
+	/** Which session and pane it types into: decides the keyboard's first mode and its candidates. */
+	sessionId?: string;
+	pane?: KeyboardPane;
 	peerId?: string;
 }
 
@@ -60,6 +64,8 @@ export const InputBar = memo(
 			showOverlay = true,
 			hideKeyboard,
 			peerId,
+			sessionId,
+			pane,
 		},
 		ref,
 	) {
@@ -69,6 +75,15 @@ export const InputBar = memo(
 		const [showInputHistory, setShowInputHistory] = useState(false);
 		const softKeyboard = useSoftKeyboard(inputRef);
 		const { t } = useTranslation();
+		const words = usePaneWordSource({
+			sessionId: sessionId ?? "",
+			blockId: pane?.blockId,
+			peerId,
+			agent: pane?.agent,
+			cwd: pane?.cwd,
+			// Until the session list says which pane this is, it is not taken for a shell.
+			quick: !!pane,
+		});
 
 		useImperativeHandle(
 			ref,
@@ -637,6 +652,10 @@ export const InputBar = memo(
 								// As with the system keyboard: an empty field deletes in the pane.
 								onEmptyBackspace={() => sendRef.current("\x7f")}
 								rowKeys={rowKeys}
+								// A shell takes commands and paths, an agent sentences.
+								defaultMode={pane && !pane.agent ? "alpha" : "kana"}
+								words={words}
+								resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}`}
 							/>
 						)}
 						{softKeyboard.standingIn && (
