@@ -660,8 +660,17 @@
     "hoursMinutes": "{{hours}}h {{minutes}}m"
   },
   "appearance": {
-    "dark": "Dark",
-    "light": "Light",
+    "themes": {
+      "night": "Night",
+      "day": "Day",
+      "mono": "Mono",
+      "phosphor": "Phosphor"
+    },
+    "noise": "Noise",
+    "noises": {
+      "film": "Film",
+      "interference": "Interference"
+    },
     "uiScale": "UI Scale",
     "chatFontSize": "Chat text",
     "chatFontSmaller": "Smaller chat text",

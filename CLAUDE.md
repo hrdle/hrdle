@@ -411,7 +411,7 @@ The three that take `dir` answer only for a live session's directory or one belo
 - **useDashboard.ts** - Dashboard data fetching
 - **useFileViewer.ts** - File viewing state
 - **useAuth.ts** - Authentication state management
-- **useTheme.ts** - Dark/light theme management
+- **useTheme.ts** - The theme (Night / Day / Mono / Phosphor, `utils/theme.ts`) and the noise Mono and Phosphor draw, one store for the page. It stamps `data-palette` and `data-noise` on `<html>`; `data-theme` stays the light/dark scheme alone, so code that only asks whether the ground is pale keeps reading it. The colours are tokens in `index.css` keyed by `data-palette` (the lamps `--lamp`, `--lamp-amber`, `--key`, `--lamp-idle`, the wave's `--neon-*` / `--wave-*`), and the grain and noise layers are `ThemeEffects.tsx`, drawn into `<body>` so their blend reaches the page
 - **useUiScale.ts** - Persists and applies the global UI scale factor
 - **useNetworkLatency.ts** - WebSocket latency tracking
 - **useLineSelection.ts** - Text line selection utilities
