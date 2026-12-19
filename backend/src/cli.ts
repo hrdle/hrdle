@@ -21,7 +21,7 @@ const VERSION = pkg.version;
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'migrate-rex' | 'cleanup-herdr';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'location' | 'migrate-rex' | 'cleanup-herdr';
   port: number;
   host: string;
   password?: string;
@@ -47,6 +47,8 @@ interface CliOptions {
   migrateApply?: boolean;
   migrateFrom?: string;
   migrateForce?: boolean;
+  /** `--json`, for `location`. */
+  json?: boolean;
 }
 
 function printHelp(): void {
@@ -83,6 +85,9 @@ ${t('cli.usage')}
                             carry how it is said, "Hrdle=ハードル", which the
                             engine installed on this machine needs
                             [--session <id>] [--replace] [--glossary|--no-glossary]
+  ${IDENTITY.binaryName} location            Where the phone last was, as the glasses app sends
+                            it while open with location sharing on: position,
+                            accuracy and age [--json]
   ${IDENTITY.binaryName} debug <sub>         Toggle Bun inspector mode on the running service
                             sub: enable | disable | profile | status
 
@@ -141,6 +146,12 @@ export function parseArgs(args: string[]): CliOptions {
         break;
       case 'address':
         options.command = 'address';
+        break;
+      case 'location':
+        options.command = 'location';
+        break;
+      case '--json':
+        options.json = true;
         break;
       case 'migrate-rex':
         options.command = 'migrate-rex';
@@ -370,6 +381,12 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
     case 'stt-prompt':
       await runSttPromptCommand(options);
       return 'exit';
+
+    case 'location': {
+      const { runLocation } = await import('./commands/location');
+      await runLocation({ port: options.port, json: options.json });
+      return 'exit';
+    }
 
     case 'debug':
       await runDebug(options);

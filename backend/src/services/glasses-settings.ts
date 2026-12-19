@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { atomicWriteFile, createMutationLock, ensureDataDir, getDataDir } from '../utils/storage';
 import { envVar } from '../../../shared/identity';
 import { STT_MODELS, STT_PROVIDERS, type SttModel, type SttProvider } from '../../../shared/types';
+import { phoneLocation } from './phone-location';
 
 /** `auto` sends no language at all and lets Whisper detect it. */
 export type SttLang = 'auto' | string;
@@ -77,6 +78,11 @@ export interface GlassesSettings {
   /** Whether to switch to another transcriber when the chosen one fails.
    *  Absent means yes - the safe default is speech that keeps working. */
   sttFallback?: 'on' | 'off';
+  /**
+   * Whether the glasses app sends the phone's position here, for the main to
+   * read. Absent means no: where somebody is goes nowhere until they say so.
+   */
+  shareLocation?: boolean;
 }
 
 /**
@@ -155,6 +161,12 @@ export interface GlassesSettingsView {
   /** Seconds before the glasses blank their panel; `0` = never. */
   screenOffSeconds: number;
   screenOffSecondsSource: 'setting' | 'default';
+  /** Whether the glasses app sends the phone's position. */
+  shareLocation: boolean;
+  /** When the last position arrived (Unix ms), and how close it was, so the
+   *  screen that switches sharing on can show that it works. Never the
+   *  coordinates: this view is not where they are read. */
+  lastLocation: { receivedAt: number; accuracy?: number } | null;
 }
 
 export const DEFAULT_STT_LANG = 'ja';
@@ -210,6 +222,7 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
         parsed.sttFallback === 'on' || parsed.sttFallback === 'off'
           ? parsed.sttFallback
           : undefined,
+      shareLocation: parsed.shareLocation === true ? true : undefined,
     };
   } catch {
     cache = {};
@@ -250,6 +263,7 @@ export async function updateGlassesSettings(patch: {
   sttEndpointModel?: string | null;
   sttProvider?: SttProvider | null;
   sttFallback?: 'on' | 'off' | null;
+  shareLocation?: boolean | null;
 }): Promise<GlassesSettings> {
   return withLock(async () => {
     const current = await loadGlassesSettings();
@@ -282,6 +296,11 @@ export async function updateGlassesSettings(patch: {
     if (patch.sttFallback !== undefined) {
       if (patch.sttFallback === null) delete next.sttFallback;
       else next.sttFallback = patch.sttFallback;
+    }
+
+    if (patch.shareLocation !== undefined) {
+      if (patch.shareLocation === true) next.shareLocation = true;
+      else delete next.shareLocation;
     }
 
     // The URL was validated at the route; a value that still fails to parse
@@ -373,7 +392,20 @@ export async function glassesSettingsView(): Promise<GlassesSettingsView> {
     sttModels: STT_MODELS,
     screenOffSeconds: storedScreenOff ?? DEFAULT_SCREEN_OFF_SECONDS,
     screenOffSecondsSource: storedScreenOff === undefined ? 'default' : 'setting',
+    shareLocation: stored.shareLocation === true,
+    lastLocation: lastLocationSummary(),
   };
+}
+
+function lastLocationSummary(): GlassesSettingsView['lastLocation'] {
+  const fix = phoneLocation.latest();
+  if (!fix) return null;
+  return { receivedAt: fix.receivedAt, ...(fix.accuracy !== undefined ? { accuracy: fix.accuracy } : {}) };
+}
+
+/** Whether the glasses app may send the phone's position. */
+export async function locationSharingEnabled(): Promise<boolean> {
+  return (await loadGlassesSettings()).shareLocation === true;
 }
 
 /** Drop the memoized settings (tests, and after an external edit). */

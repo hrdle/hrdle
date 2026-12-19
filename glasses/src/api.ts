@@ -201,6 +201,11 @@ export interface GlassesSettingsView {
   /** Seconds before this app blanks its panel; `0` = never. */
   screenOffSeconds: number
   screenOffSecondsSource: 'setting' | 'default'
+  /** Whether this app sends the phone's position. Absent from a server that
+   *  cannot take one, which the screen reads as "not offered". */
+  shareLocation?: boolean
+  /** When the last position arrived, never where it was. */
+  lastLocation?: { receivedAt: number; accuracy?: number } | null
   /** Where transcription goes, and where that was decided. */
   sttEndpoint: {
     url: string | null
@@ -272,6 +277,7 @@ export async function putGlassesSettings(patch: {
   sttEndpointModel?: string | null
   sttProvider?: SttProvider | null
   sttFallback?: 'on' | 'off' | null
+  shareLocation?: boolean | null
 }): Promise<GlassesSettingsView> {
   const res = await fetch(`${baseUrl}/api/glasses/settings`, {
     method: 'PUT',
@@ -283,4 +289,20 @@ export async function putGlassesSettings(patch: {
     throw new Error(detail.error || `settings ${res.status}`)
   }
   return res.json() as Promise<GlassesSettingsView>
+}
+
+/** Hand the server the phone's latest position. The answer carries nothing
+ *  back but whether it was taken. */
+export async function putLocation(fix: {
+  latitude: number
+  longitude: number
+  accuracy?: number
+  capturedAt?: number
+}): Promise<void> {
+  const res = await fetch(`${baseUrl}/api/location`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(fix),
+  })
+  if (!res.ok) throw new Error(`location ${res.status}`)
 }
