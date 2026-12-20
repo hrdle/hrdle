@@ -5,40 +5,10 @@ import {
 	useSyncExternalStore,
 	type RefObject,
 } from "react";
-import { storageKey } from "../utils/app-storage";
 import { isTouchDevice } from "../utils/touch-device";
 import type { Field } from "./field";
 
-export type KeyboardChoice = "own" | "system";
-
-const KEY = storageKey("soft-keyboard");
 const listeners = new Set<() => void>();
-let current: KeyboardChoice | null = null;
-
-function load(): KeyboardChoice {
-	try {
-		const forced = new URLSearchParams(window.location.search).get("keyboard");
-		if (forced === "own" || forced === "system") return forced;
-		return localStorage.getItem(KEY) === "own" ? "own" : "system";
-	} catch {
-		return "system";
-	}
-}
-
-export function keyboardChoice(): KeyboardChoice {
-	current ??= load();
-	return current;
-}
-
-export function setKeyboardChoice(next: KeyboardChoice): void {
-	current = next;
-	try {
-		localStorage.setItem(KEY, next);
-	} catch {
-		// Kept for this page at least.
-	}
-	for (const l of listeners) l();
-}
 
 function subscribe(listener: () => void) {
 	listeners.add(listener);
@@ -59,24 +29,15 @@ function setHardware(next: boolean) {
 	for (const l of listeners) l();
 }
 
-export function useKeyboardChoice(): KeyboardChoice {
-	return useSyncExternalStore(
-		subscribe,
-		keyboardChoice,
-		() => "system" as const,
-	);
-}
-
 /**
- * Whether a field shows Hrdle's keyboard or the system's, with the switch the
- * system key makes. The switch is per field and per visit: password managers
- * and screen readers need the system keyboard now and then, which is not a
- * reason to give up the other for good.
+ * Whether a field shows Hrdle's keyboard or the system's. A touch screen
+ * always starts with Hrdle's; the system key switches one field for this
+ * visit, because password managers, screen readers and other languages need
+ * the system keyboard now and then.
  */
 export function useSoftKeyboard(target: RefObject<Field | null>) {
-	const choice = useKeyboardChoice();
 	const [system, setSystem] = useState(false);
-	const available = choice === "own" && isTouchDevice();
+	const available = isTouchDevice();
 	const hardwareUsed = useSyncExternalStore(subscribe, () => hardware, () => false);
 	const active = available && !system && !hardwareUsed;
 

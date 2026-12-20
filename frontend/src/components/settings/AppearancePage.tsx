@@ -8,7 +8,6 @@ import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { useEngineState } from "../../keyboard/kana-kanji";
-import { setKeyboardChoice, useKeyboardChoice } from "../../keyboard/setting";
 import { resubscribeForRenderer } from "../../services/mux-connection";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
 import { Lamp } from "../Lamp";
@@ -155,7 +154,6 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const { noise, setNoise } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
 	const renderer = useTerminalRendererSetting();
-	const keyboard = useKeyboardChoice();
 	const engine = useEngineState();
 	const { fontSize: chatFontSize, changeFontSize, resetFontSize } = useChatFontSize();
 
@@ -233,17 +231,6 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 			</Group>
 
 			<Group title={t("softKeyboard.setting")} scope="device">
-				<Row label={t("softKeyboard.setting")} hint={t("softKeyboard.settingHint")}>
-					<Segmented
-						label={t("softKeyboard.setting")}
-						value={keyboard}
-						options={[
-							{ value: "own", label: t("softKeyboard.settingOwn") },
-							{ value: "system", label: t("softKeyboard.settingSystem") },
-						]}
-						onChange={setKeyboardChoice}
-					/>
-				</Row>
 				<Row
 					label={t("softKeyboard.conversion")}
 					hint={
