@@ -1,62 +1,105 @@
-import { Move, Undo2 } from "lucide-react";
+import { FolderOpen, MessageSquare, Move, SquareTerminal, Undo2, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import type { ExtendedSessionResponse } from "../../../../shared/types";
+import { useServerReachable } from "../../hooks/usePeers";
+import { boardGroupOfPane } from "../../../../shared/board-groups";
 import { lastMove, openMoveSheet, undoMove } from "../../services/block-moves";
-import { blockNameIn } from "../../utils/block-move";
+import { blockNameIn, blockOf, type MoveSession } from "../../utils/block-move";
 import { sessionTitle } from "../../utils/main-session";
+import { toHomeShortPath } from "../../utils/path";
 import { sessionKeyOf } from "../../utils/sessionKey";
+import { Lamp } from "../Lamp";
+import { MenuItem } from "../ui/MenuItem";
 import { Sheet } from "../ui/Sheet";
 
-const ROW =
-	"flex min-h-12 w-full items-center gap-3 rounded-lg bg-th-surface-active px-4 text-left font-semibold hover:bg-th-surface-hover";
+export interface BlockMenuActions {
+	/** Whether the block shows its chat, and the way to change it; absent where it has none. */
+	chat?: { open: boolean; onChange: (open: boolean) => void };
+	onFiles?: () => void;
+	/** Absent for a window's last block. */
+	onCloseBlock?: () => void;
+	/** Its size in cells, as `cols×rows`. */
+	size?: string;
+}
 
-/** What can be done with one block, opened from the phone's bar or its block tabs. */
+/** What can be done with one block on a phone, opened by holding its tab or from the bar's menu. */
 export function BlockMenu({
 	session,
 	blockId,
-	phone,
+	actions,
 	onClose,
 }: {
-	session: ExtendedSessionResponse;
+	session: MoveSession;
 	blockId: string;
-	phone: boolean;
+	actions: BlockMenuActions;
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
+	const still = useServerReachable() === false;
 	const name = blockNameIn(session, blockId, t);
+	const block = blockOf(session, blockId);
+	const state = block ? boardGroupOfPane(block) : "idle";
+	const dir = block?.currentPath ? toHomeShortPath(block.currentPath) : undefined;
 	const undoable = lastMove();
+	const run = (action: () => void) => () => {
+		onClose();
+		action();
+	};
+	const { chat, onFiles, onCloseBlock, size } = actions;
+
 	return (
-		<Sheet label={name} phone={phone} onClose={onClose}>
-			<h2 className="truncate text-lg font-bold">{name}</h2>
-			<p className="mb-3 truncate text-[13px] text-th-text-muted">{sessionTitle(session, t)}</p>
-			<div className="flex flex-col gap-2">
-				<button
-					type="button"
-					className={ROW}
-					data-testid="menu-move"
-					onClick={() => openMoveSheet({ sessionKey: sessionKeyOf(session), blockId })}
-				>
-					<Move className="h-5 w-5" />
-					{t("move.action")}
-				</button>
-				{undoable && (
-					<button
-						type="button"
-						className={ROW}
-						data-testid="menu-undo"
-						onClick={() => {
-							onClose();
-							void undoMove(undoable);
-						}}
+		<Sheet label={name} phone onClose={onClose}>
+			<div className="mb-2 flex items-center gap-2.5 px-1">
+				<Lamp variant="single" still={still} state={state} />
+				<div className="min-w-0 flex-1">
+					<h2 className="truncate text-heading font-bold">{name}</h2>
+					<p className="truncate text-caption text-th-text-muted">
+						{/* The state in words: in Mono a lone lamp is told only by how bright it is. */}
+						{[t(`board.${state}`), dir].filter(Boolean).join(" · ")}
+						{size && <span className="instrument"> · {size}</span>}
+					</p>
+				</div>
+			</div>
+			<div className="flex flex-col">
+				{chat ? (
+					<MenuItem
+						icon={chat.open ? <SquareTerminal /> : <MessageSquare />}
+						onClick={run(() => chat.onChange(!chat.open))}
 					>
-						<Undo2 className="h-5 w-5" />
-						{t("move.undoLast")}
-					</button>
+						{t(chat.open ? "move.menu.terminal" : "move.menu.chat")}
+					</MenuItem>
+				) : (
+					<MenuItem icon={<MessageSquare />} hint={t("conversation.reasonMissingAgentTitle")} disabled onClick={() => {}}>
+						{t("move.menu.chat")}
+					</MenuItem>
 				)}
-				<button type="button" className={ROW} onClick={onClose}>
-					<span className="w-5" />
-					{t("common.cancel")}
-				</button>
+				<span data-testid="menu-move" className="contents">
+					<MenuItem
+						icon={<Move />}
+						hint={t("move.menu.moveHint")}
+						onClick={() => openMoveSheet({ sessionKey: sessionKeyOf(session), blockId })}
+					>
+						{t("move.menu.move")}
+					</MenuItem>
+				</span>
+				{undoable && (
+					<span data-testid="menu-undo" className="contents">
+						<MenuItem icon={<Undo2 />} onClick={run(() => void undoMove(undoable))}>
+							{t("move.undoLast")}
+						</MenuItem>
+					</span>
+				)}
+				{onFiles && (
+					<MenuItem icon={<FolderOpen />} hint={dir ?? sessionTitle(session, t)} onClick={run(onFiles)}>
+						{t("move.menu.files")}
+					</MenuItem>
+				)}
+				{onCloseBlock && (
+					<span data-testid="menu-close" className="contents">
+						<MenuItem icon={<X />} danger hint={t("move.menu.closeHint")} onClick={run(onCloseBlock)}>
+							{t("pane.closeAction")}
+						</MenuItem>
+					</span>
+				)}
 			</div>
 		</Sheet>
 	);

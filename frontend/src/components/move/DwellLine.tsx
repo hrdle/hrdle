@@ -5,7 +5,7 @@ export function DwellLine() {
 	return (
 		<span
 			aria-hidden="true"
-			className="move-dwell absolute inset-x-0 bottom-0 h-[3px] origin-left bg-blue-500"
+			className="move-dwell absolute inset-x-0 bottom-0 h-[3px] origin-left bg-key"
 			style={{ animationDuration: `${DWELL_MS}ms` }}
 		/>
 	);

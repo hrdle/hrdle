@@ -5,11 +5,13 @@ import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { closeMoveUi, configureMoves, getMoveUi, subscribeMoveUi } from "../../services/block-moves";
 import { blockOf } from "../../utils/block-move";
 import { sessionKeyOf } from "../../utils/sessionKey";
-import { BlockMenu } from "./BlockMenu";
 import { MoveSheet } from "./MoveSheet";
 import { MoveToastView } from "./MoveToastView";
 
-/** The move sheet, the block menu and the toast, over whatever screen is up. */
+/**
+ * The move sheet and the toast, over whatever screen is up. The phone's block
+ * menu is the layout's, which holds what its rows act on.
+ */
 export function MoveUi({ phone }: { phone: boolean }) {
 	const { t } = useTranslation();
 	const { peers } = usePeers();
@@ -38,7 +40,6 @@ export function MoveUi({ phone }: { phone: boolean }) {
 					onClose={closeMoveUi}
 				/>
 			)}
-			{there && menu && <BlockMenu session={session} blockId={menu.blockId} phone={phone} onClose={closeMoveUi} />}
 			{toast && <MoveToastView key={toast.id} toast={toast} phone={phone} />}
 		</>
 	);

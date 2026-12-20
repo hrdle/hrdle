@@ -49,6 +49,10 @@ export interface DragState {
 	preview?: Rect;
 	/** A swap also shows where the other block goes. */
 	previewBack?: Rect;
+	/** Where the lifted block is, while the window it is in is the one on the stage. */
+	hole?: Rect;
+	/** Held by a finger: Escape is out of reach, and a ghost under it would be covered. */
+	touch: boolean;
 	/** The window a dragged one would go before; `null` is after the last. */
 	caret?: string | null;
 }
@@ -159,12 +163,17 @@ export class MoveDrag {
 		const menu = (event: Event) => {
 			if (this.state || held) event.preventDefault();
 		};
+		// A second finger is how a touch says never mind: it has no Escape.
+		const second = (event: PointerEvent) => {
+			if (this.state && event.pointerId !== pointerId) cancel();
+		};
 		window.addEventListener("pointermove", move);
 		window.addEventListener("pointerup", up);
 		window.addEventListener("pointercancel", cancel);
 		window.addEventListener("blur", cancel);
 		window.addEventListener("keydown", key, true);
 		window.addEventListener("contextmenu", menu);
+		window.addEventListener("pointerdown", second, true);
 		this.stop = () => {
 			this.stop = null;
 			window.clearTimeout(timer);
@@ -174,6 +183,7 @@ export class MoveDrag {
 			window.removeEventListener("blur", cancel);
 			window.removeEventListener("keydown", key, true);
 			window.removeEventListener("contextmenu", menu);
+			window.removeEventListener("pointerdown", second, true);
 		};
 	}
 
@@ -198,6 +208,7 @@ export class MoveDrag {
 			goal: null,
 			verdict: { ok: false, text: t("move.drag.hint") },
 			aim: null,
+			touch,
 		});
 		const scroll = () => {
 			this.scrollNearEdge();
@@ -249,10 +260,17 @@ export class MoveDrag {
 			aim: null,
 			preview: undefined,
 			previewBack: undefined,
+			hole: undefined,
 			caret: undefined,
 			verdict: { ok: false, text: t("move.drag.hint") },
 		};
-		if (viewed) this.aim(next, viewed, over, sessions);
+		if (viewed) {
+			this.aim(next, viewed, over, sessions);
+			const { subject } = state;
+			if (subject.kind === "block" && blockOf(viewed, subject.blockId)?.windowId === state.view.windowId) {
+				next.hole = this.boxes(state.view, viewed)?.rects.get(subject.blockId);
+			}
+		}
 		if (next.goal) next.verdict = judge(state.subject, next.goal, t);
 		if (!next.verdict.ok) {
 			next.preview = undefined;
@@ -419,7 +437,7 @@ function split(over: string | null): [string, string] {
 
 function differs(a: DragState, b: DragState): boolean {
 	const shown = (s: DragState) =>
-		JSON.stringify([s.view, s.over, s.dwelling, s.verdict, s.aim, s.preview, s.previewBack, s.caret]);
+		JSON.stringify([s.view, s.over, s.dwelling, s.verdict, s.aim, s.preview, s.previewBack, s.hole, s.caret]);
 	return shown(a) !== shown(b);
 }
 

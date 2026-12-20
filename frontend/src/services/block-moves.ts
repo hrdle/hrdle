@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { BlockMoveResult, MoveErrorCode, PeerClientView } from "../../../shared/types";
+import { type BlockMoveResult, MOVE_UNDO_MS, type MoveErrorCode, type PeerClientView } from "../../../shared/types";
 import {
 	blockNameIn,
 	type MoveGoal,
@@ -21,7 +21,10 @@ import { sessionFetch } from "./peer-fetch";
  * outlives whichever of those asked.
  */
 
-interface MoveRecord {
+/** What the sheet promises; a move's own record carries what the server granted. */
+export const UNDO_SECONDS = MOVE_UNDO_MS / 1000;
+
+export interface MoveRecord {
 	moveId: string;
 	peerId: string;
 	fromSessionId: string;
@@ -144,9 +147,13 @@ function doneText(subject: MoveSubject, goal: MoveGoal, emptied: boolean, t: TFu
 			? t("move.done.toNewSession", { name })
 			: goal.kind === "swap"
 				? t("move.done.swapped", { name, other: blockNameIn(goal.session, goal.blockId, t) })
-				: goal.session.id === from.id
-					? t("move.done.moved", { name })
-					: t("move.done.toSession", { name, session: sessionTitle(goal.session, t) });
+				: goal.session.id !== from.id
+					? t("move.done.toSession", { name, session: sessionTitle(goal.session, t) })
+					: goal.kind === "beside"
+						? t(`move.done.beside.${goal.side}`, { name, other: blockNameIn(goal.session, goal.blockId, t) })
+						: goal.kind === "edge"
+							? t(`move.done.edge.${goal.side}`, { name })
+							: t("move.done.moved", { name });
 	return emptied ? `${said} ${t("move.done.closed", { session: sessionTitle(from, t) })}` : said;
 }
 
