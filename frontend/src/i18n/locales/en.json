@@ -671,6 +671,10 @@
     "engineBrowser": "In this browser",
     "engineServer": "On the server",
     "engineNone": "Unavailable: kana only",
+    "engineDownloading": "Loading ({{percent}}%)",
+    "engineStarting": "Starting",
+    "engineServerWhileDownloading": "On the server, while this browser's loads ({{percent}}%)",
+    "engineServerWhileStarting": "On the server, while this browser's starts",
     "modelCredit": "Model: {{name}} by {{author}}, under {{license}}. The server fetches it from its publisher the first time it is used, and renames its pre-tokenizer so llama.cpp can load it; nothing else is changed."
   },
   "terminal": {
