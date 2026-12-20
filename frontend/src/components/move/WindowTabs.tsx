@@ -114,11 +114,16 @@ export function WindowTabs({
 						onClick={onCreate}
 						aria-label={t("session.newTab")}
 						title={t("session.newTab")}
-						className={`flex h-10 min-w-10 items-center justify-center rounded-md text-th-text-muted hover:bg-th-tint/[0.06] hover:text-th-text ${
-							state?.over === "new-window" ? "ring-2 ring-inset ring-blue-500 text-th-text" : ""
-						}`}
+						className="group flex h-[44px] min-w-[44px] items-center justify-center"
 					>
-						<Plus className="h-[18px] w-[18px]" />
+						{/* Drawn like the tabs; the button around it is 44px, in px since rem scales. */}
+						<span
+							className={`flex h-10 min-w-10 items-center justify-center rounded-md text-th-text-muted group-hover:bg-th-tint/[0.06] group-hover:text-th-text ${
+								state?.over === "new-window" ? "ring-2 ring-inset ring-blue-500 text-th-text" : ""
+							}`}
+						>
+							<Plus className="h-[18px] w-[18px]" />
+						</span>
 					</button>
 				</div>
 			)}

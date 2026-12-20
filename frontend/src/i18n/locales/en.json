@@ -38,7 +38,9 @@
     "showKeyboard": "Show keyboard",
     "hideKeyboard": "Hide keyboard",
     "move": "Move",
-    "blockMenu": "Block actions"
+    "blockMenu": "Block actions",
+    "splitRight": "Split right",
+    "splitDown": "Split below"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -680,9 +682,14 @@
     "focus": "Focus",
     "closePaneConfirm": "Close this block?",
     "active": "Active",
-    "confirmClose": "Close?",
     "cannotCloseLast": "Cannot close the last block",
-    "paneTab": "Block {{id}}"
+    "paneTab": "Block {{id}}",
+    "chat": "Chat",
+    "terminal": "Terminal",
+    "view": "Show this block as",
+    "closeMessage": "Whatever is running in it ends. This cannot be undone.",
+    "closeAction": "Close block…",
+    "moveAction": "Move…"
   },
   "url": {
     "copy": "Copy",
@@ -763,7 +770,7 @@
     "step7Title": "Reload",
     "step7Description": "If the terminal display gets corrupted, tap this button to reset and fix the display.",
     "moveBlockTitle": "Move and arrange blocks",
-    "moveBlockDescription": "Drag these dots to move a block to another place, window or session. To put two side by side, make a window with + at the top and drag its block beside the other. With a keyboard, Ctrl+Shift+E or D splits the block.",
+    "moveBlockDescription": "Drag a block by its header strip to move it to another place, window or session. ⊞ at the top splits the selected block; with a keyboard, Ctrl+Shift+E or D. To resize, drag the line between two blocks.",
     "sessionItemTitle": "Session Card",
     "sessionItemDescription": "Tap to open the pane that needs you most. The arrow on the right lists every pane. Long press to rename, change the color or delete.",
     "newSessionTitle": "New Session",

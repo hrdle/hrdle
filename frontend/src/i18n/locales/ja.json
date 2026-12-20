@@ -38,7 +38,9 @@
     "showKeyboard": "キーボードを表示",
     "hideKeyboard": "キーボードを隠す",
     "move": "移動",
-    "blockMenu": "このブロックの操作"
+    "blockMenu": "このブロックの操作",
+    "splitRight": "右に分割",
+    "splitDown": "下に分割"
   },
   "board": {
     "background": "bg: {{what}}",
@@ -676,9 +678,14 @@
     "focus": "フォーカス",
     "closePaneConfirm": "このブロックを閉じますか？",
     "active": "アクティブ",
-    "confirmClose": "閉じる?",
     "cannotCloseLast": "最後のブロックは閉じられません",
-    "paneTab": "ブロック {{id}}"
+    "paneTab": "ブロック {{id}}",
+    "chat": "Chat",
+    "terminal": "Terminal",
+    "view": "このブロックの表示",
+    "closeMessage": "中で動いているプログラムは終了します。元には戻せません。",
+    "closeAction": "ブロックを閉じる…",
+    "moveAction": "移動…"
   },
   "url": {
     "copy": "コピー",
@@ -759,7 +766,7 @@
     "step7Title": "リロード",
     "step7Description": "ターミナルの表示が乱れた時、このボタンで表示をリセットできます。",
     "moveBlockTitle": "ブロックの移動と並べ方",
-    "moveBlockDescription": "この点をドラッグすると、ブロックを別の場所、ウィンドウ、セッションへ移動できます。2 つを並べるには、上の + でウィンドウを作り、そのブロックをもう一方の横へドラッグします。キーボードなら Ctrl+Shift+E か D で分割できます。",
+    "moveBlockDescription": "ブロックの見出しの帯をドラッグすると、別の場所、ウィンドウ、セッションへ移動できます。上の ⊞ で選択中のブロックを分割します（キーボードなら Ctrl+Shift+E か D）。大きさは、ブロックの間の線をドラッグして変えます。",
     "sessionItemTitle": "セッションカード",
     "sessionItemDescription": "タップで、いちばん対応が必要な画面を開きます。右の矢印で、中の画面がすべて並びます。長押しで名前や色の変更、削除ができます。",
     "newSessionTitle": "新規セッション",

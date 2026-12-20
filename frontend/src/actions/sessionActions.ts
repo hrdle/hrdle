@@ -1,5 +1,6 @@
 import {
 	BarChart3,
+	Columns2,
 	ExternalLink,
 	FileText,
 	GripVertical,
@@ -25,11 +26,13 @@ export type LayoutVariant = "mobile" | "tablet";
  * Which of a layout's two surfaces draws a control.
  *
  * `bar` is the session bar - the phone's at the bottom, the tablet's at the
- * top. `pane` is the header on a pane itself, which a phone
- * does not draw at all.
+ * top. `pane` is the tablet's group for the selected pane, also in its header
+ * and drawn once rather than over each pane, where it hid the terminal's text:
+ * the pane's name, chat or terminal, split, zoom, and a menu holding the rest
+ * (`move`, `claude-app`, `close-block`). A phone has no such group.
  *
  * No action is on both surfaces of one layout: the phone carries in its bar
- * what the tablet carries on the pane. That is why one value per layout is
+ * what the tablet carries for the pane. That is why one value per layout is
  * enough, and it is worth knowing - the two surfaces look like duplicates of
  * each other and are not.
  */
@@ -102,6 +105,13 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		surface: BAR_EVERYWHERE,
 	},
 	{
+		id: "split",
+		icon: Columns2,
+		labelKey: "action.splitRight",
+		labelKeyActive: "action.splitDown",
+		surface: { mobile: null, tablet: "pane" },
+	},
+	{
 		id: "zoom",
 		icon: Maximize2,
 		labelKey: "action.zoom",
@@ -139,7 +149,7 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		id: "block-menu",
 		icon: MoreVertical,
 		labelKey: "action.blockMenu",
-		surface: { mobile: "bar", tablet: null },
+		surface: { mobile: "bar", tablet: "pane" },
 	},
 ] as const;
 
