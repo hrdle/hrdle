@@ -1,7 +1,6 @@
 import { CornerDownLeft, Delete } from "lucide-react";
 import {
 	type ReactNode,
-	type RefObject,
 	useCallback,
 	useEffect,
 	useLayoutEffect,
@@ -30,10 +29,11 @@ import {
 	toggleUpper,
 	typeChar,
 } from "./composer";
-import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "./field";
 import { useKanaKanji } from "./kana-kanji";
+import type { KeyTarget } from "./key-target";
 import { type Pop, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
+import { controlCode } from "./terminal-keys";
 import {
 	ALPHA_LAYOUT,
 	CASE_KEY,
@@ -48,6 +48,8 @@ export interface RowKey {
 	label: ReactNode;
 	onPress: () => void;
 	tone?: "danger";
+	/** Latched: the key's effect waits on the next one. */
+	active?: boolean;
 }
 
 /**
@@ -60,7 +62,7 @@ export interface Converter {
 }
 
 interface SoftKeyboardProps {
-	target: RefObject<Field | null>;
+	target: KeyTarget;
 	/** A bare Enter: the host sends what the field holds. */
 	onSubmit: () => void;
 	/** The system key: the host hands the field to the system keyboard. */
@@ -69,12 +71,21 @@ interface SoftKeyboardProps {
 	onEmptyBackspace?: () => void;
 	defaultMode?: KeyboardMode;
 	rowKeys?: RowKey[];
+	/** Chips in the band while nothing is being composed, beside paste. */
+	bandKeys?: RowKey[];
 	/** Defaults to the page's kana-kanji conversion. */
 	converter?: Converter;
 	/** Candidates for a `/` or `@` word, and text to offer with nothing typed. */
 	words?: WordSource;
 	/** Changes when the keyboard types into another pane: everything starts over. */
 	resetKey?: string;
+	/** The word being composed, for a host that shows it where the text will land. */
+	onReading?: (reading: string) => void;
+	/**
+	 * Offers Ctrl: latched by its key, the next letter goes out as its control
+	 * character. Only where keys reach a program, so only with a pane.
+	 */
+	onControl?: (code: string) => void;
 	className?: string;
 }
 
@@ -102,9 +113,10 @@ function RowButton({ rowKey: k }: { rowKey: RowKey }) {
 		<button
 			type="button"
 			tabIndex={-1}
+			aria-pressed={k.active ?? undefined}
 			className={`flex-1 min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono text-[12.5px] font-medium select-none touch-none ${
 				down ? KEY_DOWN : ""
-			} ${k.tone === "danger" ? "text-th-error border-th-error/40" : "text-th-text-soft border-th-border"}`}
+			} ${k.active ? "ring-2 ring-inset ring-th-text text-th-text" : ""} ${k.tone === "danger" ? "text-th-error border-th-error/40" : "text-th-text-soft border-th-border"}`}
 			{...handlers}
 		>
 			{k.label}
@@ -167,9 +179,12 @@ export function SoftKeyboard({
 	onEmptyBackspace,
 	defaultMode = "kana",
 	rowKeys = [],
+	bandKeys = [],
 	converter: given,
 	words,
 	resetKey,
+	onReading,
+	onControl,
 	className = "",
 }: SoftKeyboardProps) {
 	const { t } = useTranslation();
@@ -184,6 +199,16 @@ export function SoftKeyboard({
 	const [fieldEmpty, setFieldEmpty] = useState(true);
 	const [word, setWord] = useState("");
 	const [wordCandidates, setWordCandidates] = useState<WordCandidate[]>([]);
+	const [ctrl, setCtrl] = useState(false);
+	const ctrlRef = useRef(false);
+	const armCtrl = (on: boolean) => {
+		ctrlRef.current = on;
+		setCtrl(on);
+	};
+	const readingRef = useRef(onReading);
+	readingRef.current = onReading;
+	useEffect(() => readingRef.current?.(state.reading), [state.reading]);
+	useEffect(() => () => readingRef.current?.(""), []);
 
 	const update = useCallback((next: ComposerState) => {
 		stateRef.current = next;
@@ -210,29 +235,25 @@ export function SoftKeyboard({
 	}, [defaultMode, update]);
 
 	useEffect(() => {
-		const el = target.current;
-		if (!el) return;
 		const sync = () => {
-			setFieldEmpty(el.value === "");
-			setWord(currentWord(beforeCaret(el)));
+			setFieldEmpty(target.isEmpty());
+			setWord(currentWord(target.beforeCaret()));
 		};
 		sync();
-		el.addEventListener("input", sync);
-		// A word being composed stays in the field when it loses focus, as the
-		// system's IME leaves it, rather than going with the keyboard.
+		const unwatch = target.watch(sync);
+		// A word being composed stays where it was going when the keyboard goes,
+		// as the system's IME leaves it, rather than going with the keyboard.
 		const keep = () => {
 			const state = stateRef.current;
 			if (!state.reading) return;
-			placeText(el, state.reading);
+			target.keep(state.reading);
 			update(commit(state, "").state);
 		};
-		el.addEventListener("blur", keep);
-		// The caret moved by a tap or an arrow key changes the word too.
-		document.addEventListener("selectionchange", sync);
+		const field = target.blurTarget?.();
+		field?.addEventListener("blur", keep);
 		return () => {
-			el.removeEventListener("input", sync);
-			el.removeEventListener("blur", keep);
-			document.removeEventListener("selectionchange", sync);
+			unwatch();
+			field?.removeEventListener("blur", keep);
 			keep();
 		};
 	}, [target, update]);
@@ -240,10 +261,8 @@ export function SoftKeyboard({
 	// The host empties the field itself (sending, history, the clear button)
 	// without an input event; the field is read again after each render.
 	useLayoutEffect(() => {
-		const el = target.current;
-		if (!el) return;
-		setFieldEmpty(el.value === "");
-		setWord(currentWord(beforeCaret(el)));
+		setFieldEmpty(target.isEmpty());
+		setWord(currentWord(target.beforeCaret()));
 	});
 
 	const toastTimer = useRef<number | null>(null);
@@ -284,7 +303,7 @@ export function SoftKeyboard({
 	const ask = useCallback(
 		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
 			if (!converter) return;
-			const before = target.current ? beforeCaret(target.current) : "";
+			const before = target.beforeCaret();
 			const call =
 				effect.type === "convert"
 					? converter.convert(effect.reading, before)
@@ -316,14 +335,13 @@ export function SoftKeyboard({
 	const run = useCallback(
 		(step: Step) => {
 			update(step.state);
-			const el = target.current;
 			for (const effect of step.effects) {
 				switch (effect.type) {
 					case "insert":
-						if (el) insertText(el, effect.text);
+						target.insert(effect.text);
 						break;
 					case "delete":
-						if (el) deleteBackward(el);
+						target.deleteBackward();
 						break;
 					case "submit":
 						onSubmit();
@@ -334,15 +352,11 @@ export function SoftKeyboard({
 						break;
 				}
 			}
-			if (el) {
-				setFieldEmpty(el.value === "");
-				setWord(currentWord(beforeCaret(el)));
-			}
+			setFieldEmpty(target.isEmpty());
+			setWord(currentWord(target.beforeCaret()));
 			// Sending empties the field on the host's next render.
 			if (step.effects.some((e) => e.type === "submit")) {
-				requestAnimationFrame(() => {
-					if (target.current) setFieldEmpty(target.current.value === "");
-				});
+				requestAnimationFrame(() => setFieldEmpty(target.isEmpty()));
 			}
 		},
 		[ask, onSubmit, target, update],
@@ -365,9 +379,7 @@ export function SoftKeyboard({
 		});
 	};
 
-	const field = () => ({
-		beforeCaret: target.current ? beforeCaret(target.current) : "",
-	});
+	const field = () => ({ beforeCaret: target.beforeCaret() });
 
 	const showToast = (text: string) => {
 		setToast(text);
@@ -376,19 +388,19 @@ export function SoftKeyboard({
 	};
 
 	const paste = async () => {
-		const el = target.current;
-		if (!el) return;
 		try {
 			const text = await navigator.clipboard.readText();
-			if (text) insertText(el, text);
-			setFieldEmpty(el.value === "");
+			if (text) target.insert(text);
+			setFieldEmpty(target.isEmpty());
 		} catch (err) {
 			showToast(t("softKeyboard.pasteFailed"));
 			console.warn("keyboard: clipboard read failed", err);
 		}
 	};
 
-	const layout = state.mode === "kana" ? KANA_LAYOUT : ALPHA_LAYOUT;
+	// Ctrl takes a letter, so its latch shows the letters.
+	const alpha = state.mode === "alpha" || ctrl;
+	const layout = alpha ? ALPHA_LAYOUT : KANA_LAYOUT;
 	const popTarget = { show: setPop };
 
 	const charKey = (f: FlickKey, i: number) => {
@@ -419,23 +431,30 @@ export function SoftKeyboard({
 		}
 		const chars = state.upper ? f.map((c) => c.toUpperCase()) : f;
 		const letters = f.filter((c) => /^[a-z]$/.test(c)).join("");
-		const face = state.mode === "alpha" && letters ? letters : f[0];
+		const face = alpha && letters ? letters : f[0];
 		return (
 			<Key
 				key={i}
-				className={`${KEY_CHAR} ${state.mode === "alpha" ? "!text-[17px]" : ""}`}
-				sub={state.mode === "alpha" ? f[4] : undefined}
+				className={`${KEY_CHAR} ${alpha ? "!text-[17px]" : ""}`}
+				sub={alpha ? f[4] : undefined}
 				pop={{ chars, ...popTarget }}
-				onRelease={(d) =>
-					run(typeChar(stateRef.current, f[d] || f[0], field()))
-				}
+				onRelease={(d) => {
+					const c = f[d] || f[0];
+					if (ctrlRef.current && onControl) {
+						armCtrl(false);
+						const code = controlCode(c);
+						if (code) onControl(code);
+						return;
+					}
+					run(typeChar(stateRef.current, c, field()));
+				}}
 			>
 				{state.upper ? face.toUpperCase() : face}
 			</Key>
 		);
 	};
 
-	const modeLabel = state.mode === "kana" ? "あ" : state.upper ? "ABC" : "abc";
+	const modeLabel = ctrl ? "Ctrl" : state.mode === "kana" ? "あ" : state.upper ? "ABC" : "abc";
 	const autoLabel =
 		state.auto === "slash"
 			? t("softKeyboard.afterSlash")
@@ -516,16 +535,25 @@ export function SoftKeyboard({
 											{t("softKeyboard.paste")}
 										</button>
 									)}
+									{bandKeys.map((k) => (
+										<button
+											type="button"
+											key={k.id}
+											onPointerDown={(e) => e.preventDefault()}
+											onClick={k.onPress}
+											className={CHIP}
+										>
+											{k.label}
+										</button>
+									))}
 									{words?.quick?.map((q) => (
 										<button
 											type="button"
 											key={q}
 											onPointerDown={(e) => e.preventDefault()}
 											onClick={() => {
-												const el = target.current;
-												if (!el) return;
-												insertText(el, q);
-												setFieldEmpty(el.value === "");
+												target.insert(q);
+												setFieldEmpty(target.isEmpty());
 											}}
 											className={CHIP_MONO}
 										>
@@ -536,8 +564,18 @@ export function SoftKeyboard({
 							)}
 				</div>
 
-				{rowKeys.length > 0 && (
+				{(rowKeys.length > 0 || onControl) && (
 					<div className="flex gap-[5px] px-1.5 pb-1.5">
+						{onControl && (
+							<RowButton
+								rowKey={{
+									id: "ctrl",
+									label: "Ctrl",
+									active: ctrl,
+									onPress: () => armCtrl(!ctrlRef.current),
+								}}
+							/>
+						)}
 						{rowKeys.map((k) => (
 							<RowButton key={k.id} rowKey={k} />
 						))}
@@ -566,8 +604,7 @@ export function SoftKeyboard({
 						label={t("softKeyboard.backspace")}
 						repeat
 						onRelease={() => {
-							const el = target.current;
-							if (onEmptyBackspace && !stateRef.current.reading && el?.value === "") {
+							if (onEmptyBackspace && !stateRef.current.reading && target.isEmpty()) {
 								onEmptyBackspace();
 								return;
 							}
