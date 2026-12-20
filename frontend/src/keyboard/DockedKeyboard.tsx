@@ -33,15 +33,10 @@ interface DockedKeyboardProps {
 	textInput: ReactNode;
 	/** Changes with the pane or its agent: a word typed on the last line is not on this one. */
 	resetKey?: string;
-	/** Above the walkthrough's overlay, while it is showing the keyboard. */
-	raised?: boolean;
-	containerRef?: (el: HTMLDivElement | null) => void;
-	/** Drawn at the right under the panes: the band is shortened to its width. */
+	/** Drawn at the right (see DockedSlot): the band is shortened to its width. */
 	side?: boolean;
 	/** The right placement is chosen, whether or not it could be drawn as one. */
 	sideChosen?: boolean;
-	/** The width at the right, when the layout has measured one. */
-	sideWidth?: number;
 	onSide?: () => void;
 }
 
@@ -189,11 +184,8 @@ export function DockedKeyboard({
 	onHide,
 	textInput,
 	resetKey,
-	raised,
-	containerRef,
 	side,
 	sideChosen,
-	sideWidth,
 	onSide,
 }: DockedKeyboardProps) {
 	const { t } = useTranslation();
@@ -376,19 +368,7 @@ export function DockedKeyboard({
 	);
 
 	return (
-		<div
-			ref={containerRef}
-			data-docked-keyboard={side ? "right" : "full"}
-			className={`shrink-0 border-t border-th-border bg-th-bg px-2.5 pt-1.5 pb-2.5 ${
-				side
-					? `absolute right-0 bottom-0 border-l rounded-tl-lg ${raised ? "z-[10002]" : "z-20"}`
-					: raised
-						? "relative z-[10002]"
-						: ""
-			}`}
-			// Until the column is measured, the same rule as rightKeyboardWidth.
-			style={side ? { width: sideWidth ?? "max(560px, 50%)", maxWidth: "100%" } : undefined}
-		>
+		<>
 			{band}
 			{mode === "input" ? (
 				<div className="max-w-[1000px] mx-auto">{textInput}</div>
@@ -425,6 +405,6 @@ export function DockedKeyboard({
 					))}
 				</div>
 			)}
-		</div>
+		</>
 	);
 }

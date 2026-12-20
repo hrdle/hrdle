@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { useTranslation } from "react-i18next";
 import { AGENT_PROVIDERS } from "../../../shared/types";
 import { DockedKeyboard } from "../keyboard/DockedKeyboard";
+import { DockedSlot } from "../keyboard/DockedSlot";
 import { type KeyboardPane, usePaneWordSource } from "../keyboard/word-candidates";
 import { storageKey } from "../utils/app-storage";
 import { FloatingKeyboard, type TabletInputMode } from "./FloatingKeyboard";
@@ -193,35 +194,35 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 				: t("softKeyboard.shell")
 			: undefined;
 
+		const right = placement === "right" && rightFits;
 		return (
-			<DockedKeyboard
-				containerRef={dockedRef}
-				side={placement === "right" && rightFits}
-				sideChosen={placement === "right"}
-				sideWidth={rightWidth}
-				onSide={() => onPlacementChange(placement === "right" ? "docked" : "right")}
-				onSend={onSend}
-				target={target}
-				words={words}
-				onImage={onFilePicker}
-				uploading={isUploading}
-				mode={mode}
-				onModeChange={changeMode}
-				onFloat={() => onPlacementChange("floating")}
-				onHide={onClose}
-				raised={elevated}
-				resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}:${pane?.agent ?? ""}`}
-				textInput={
-					<TerminalTextInput
-						value={text}
-						onChange={setText}
-						onSend={onSend}
-						onFilePicker={onFilePicker}
-						inputRef={inputRef}
-						maxRows={4}
-					/>
-				}
-			/>
+			<DockedSlot right={right} width={rightWidth} raised={elevated} containerRef={dockedRef}>
+				<DockedKeyboard
+					side={right}
+					sideChosen={placement === "right"}
+					onSide={() => onPlacementChange(placement === "right" ? "docked" : "right")}
+					onSend={onSend}
+					target={target}
+					words={words}
+					onImage={onFilePicker}
+					uploading={isUploading}
+					mode={mode}
+					onModeChange={changeMode}
+					onFloat={() => onPlacementChange("floating")}
+					onHide={onClose}
+					resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}:${pane?.agent ?? ""}`}
+					textInput={
+						<TerminalTextInput
+							value={text}
+							onChange={setText}
+							onSend={onSend}
+							onFilePicker={onFilePicker}
+							inputRef={inputRef}
+							maxRows={4}
+						/>
+					}
+				/>
+			</DockedSlot>
 		);
 	},
 );
