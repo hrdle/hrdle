@@ -1,6 +1,5 @@
 import { CornerDownLeft, Delete, ImagePlus, Keyboard, KeyboardOff, PanelBottom, PictureInPicture2, TextCursorInput, X } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { type PaneWord, followKey, pickCandidate, startWord, wordQuery } from "./pane-word";
 import { usePressable } from "./pressable";
@@ -44,10 +43,6 @@ interface DockedKeyboardProps {
 	/** The width at the right, when the layout has measured one. */
 	sideWidth?: number;
 	onSide?: () => void;
-	/** PROTOTYPE (#978): draw the band here, beside the keys, instead of above them. */
-	bandTarget?: HTMLElement | null;
-	/** PROTOTYPE (#978): the column's whole height, with the text field above the band. */
-	tall?: boolean;
 }
 
 // The band at the right is narrower than the keys need it to be at full size.
@@ -200,8 +195,6 @@ export function DockedKeyboard({
 	sideChosen,
 	sideWidth,
 	onSide,
-	bandTarget,
-	tall,
 }: DockedKeyboardProps) {
 	const { t } = useTranslation();
 	const [latches, setLatches] = useState(noLatches);
@@ -278,12 +271,12 @@ export function DockedKeyboard({
 	const shift = latches.shift.latch !== "off";
 
 	// Short labels where the band shares the keys' width.
-	const compact = !!side && !bandTarget;
+	const compact = !!side;
 	const gap = compact ? "gap-1" : "gap-1.5";
 	const band = (
 		<CompactBand.Provider value={compact}>
-		<div className={bandTarget ? "flex flex-wrap content-start items-center gap-2 min-w-0" : `flex items-center ${gap} mb-1.5 min-w-0`}>
-			<div className={bandTarget ? "flex flex-wrap items-center gap-2 w-full" : `flex items-center ${gap} flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]`}>
+		<div className={`flex items-center ${gap} mb-1.5 min-w-0`}>
+			<div className={`flex items-center ${gap} flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]`}>
 				{word ? (
 					<>
 						<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
@@ -388,9 +381,7 @@ export function DockedKeyboard({
 			data-docked-keyboard={side ? "right" : "full"}
 			className={`shrink-0 border-t border-th-border bg-th-bg px-2.5 pt-1.5 pb-2.5 ${
 				side
-					? `absolute right-0 bottom-0 border-l rounded-tl-lg ${raised ? "z-[10002]" : "z-20"} ${
-							tall ? "top-0 flex flex-col justify-end border-t-0 rounded-none" : ""
-						}`
+					? `absolute right-0 bottom-0 border-l rounded-tl-lg ${raised ? "z-[10002]" : "z-20"}`
 					: raised
 						? "relative z-[10002]"
 						: ""
@@ -398,12 +389,11 @@ export function DockedKeyboard({
 			// Until the column is measured, the same rule as rightKeyboardWidth.
 			style={side ? { width: sideWidth ?? "max(560px, 50%)", maxWidth: "100%" } : undefined}
 		>
-			{tall && mode === "keyboard" && <div className="flex-1 min-h-0 flex flex-col justify-end pb-2">{textInput}</div>}
-			{bandTarget ? createPortal(band, bandTarget) : band}
+			{band}
 			{mode === "input" ? (
-				<div className="w-full max-w-[1000px] mx-auto">{textInput}</div>
+				<div className="max-w-[1000px] mx-auto">{textInput}</div>
 			) : (
-				<div className="flex flex-col gap-1.5 w-full max-w-[1000px] mx-auto">
+				<div className="flex flex-col gap-1.5 max-w-[1000px] mx-auto">
 					{QWERTY_ROWS.map((row) => (
 						<div key={row[0].id} className="flex gap-1.5">
 							{row.map((k) => (

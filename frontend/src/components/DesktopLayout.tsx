@@ -30,19 +30,6 @@ import {
 	type TabletKeyboardRef,
 } from "./TabletKeyboard";
 import { keyboardFitsBeside, rightKeyboardLeft } from "../utils/keyboard-cover";
-
-/** A cover made of two elements, as one rect. */
-function unionBox(a: HTMLElement, b: HTMLElement): { getBoundingClientRect: () => DOMRect } {
-	return {
-		getBoundingClientRect: () => {
-			const ra = a.getBoundingClientRect();
-			const rb = b.getBoundingClientRect();
-			const left = Math.min(ra.left, rb.left);
-			const top = Math.min(ra.top, rb.top);
-			return new DOMRect(left, top, Math.max(ra.right, rb.right) - left, Math.max(ra.bottom, rb.bottom) - top);
-		},
-	};
-}
 import { FileViewer } from "./files/FileViewer";
 import {
 	type ChatInsert,
@@ -1783,10 +1770,7 @@ export function DesktopLayout({
 	// them all at full width: a few rows of a shell are not a pane.
 	const rightKeyboardFits = useMemo(
 		() =>
-			// PROTOTYPE (#978): the tall keyboard measures the whole column.
-			localStorage.getItem("hrdle-kbd-single-proto") === "column" && displayRoot.type === "terminal"
-				? true
-				: keyboardGeometry
+			keyboardGeometry
 				? keyboardFitsBeside(
 						displayRoot,
 						{ width: keyboardGeometry.width, height: keyboardGeometry.height },
@@ -1798,24 +1782,7 @@ export function DesktopLayout({
 	);
 	const keyboardOnRight =
 		keyboardDocked && keyboardPlacement === "right" && rightKeyboardFits && layoutCutsApplied;
-	// PROTOTYPE (#978): how one pane uses the room left of the keyboard.
-	const [singleProto] = useState(() => {
-		try {
-			return localStorage.getItem("hrdle-kbd-single-proto");
-		} catch {
-			return null;
-		}
-	});
-	const singleLayout =
-		keyboardOnRight && displayRoot.type === "terminal" && (singleProto === "band" || singleProto === "column")
-			? singleProto
-			: null;
-	const [bandTarget, setBandTarget] = useState<HTMLDivElement | null>(null);
-	keyboardCoverRef.current = keyboardOnRight
-		? singleLayout === "band" && bandTarget && keyboardElRef.current
-			? unionBox(keyboardElRef.current, bandTarget)
-			: keyboardElRef.current
-		: null;
+	keyboardCoverRef.current = keyboardOnRight ? keyboardElRef.current : null;
 	// Going to or from the right leaves the panes' boxes as they are when the
 	// keyboard was not under them at all, so nothing else would report the rows
 	// it now covers. The keyboard's own height changes (the text field, a
@@ -2139,22 +2106,8 @@ export function DesktopLayout({
 			<div
 				ref={paneColumnRef}
 				className="relative flex-1 flex flex-col"
-				style={{
-					minWidth: `min(${PANES_MIN_PX}px, 100%)`,
-					paddingRight:
-						singleLayout === "column" ? keyboardRightWidth : undefined,
-				}}
+				style={{ minWidth: `min(${PANES_MIN_PX}px, 100%)` }}
 			>
-				{singleLayout === "band" && keyboardGeometry && (
-					<div
-						ref={setBandTarget}
-						className="absolute left-0 bottom-0 z-20 border-t border-th-border bg-th-bg p-2.5"
-						style={{
-							right: keyboardRightWidth,
-							height: keyboardGeometry.keyboard,
-						}}
-					/>
-				)}
 				{/* Pane container */}
 				<MoveStage
 					drag={moveDrag}
@@ -2198,8 +2151,6 @@ export function DesktopLayout({
 							onPlacementChange={setKeyboardPlacement}
 							rightFits={rightKeyboardFits && layoutCutsApplied}
 							rightWidth={keyboardRightWidth}
-							bandTarget={singleLayout === "band" ? bandTarget : null}
-							tall={singleLayout === "column"}
 							dockedRef={(el) => {
 								keyboardElRef.current = el;
 							}}

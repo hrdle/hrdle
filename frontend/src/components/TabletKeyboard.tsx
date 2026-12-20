@@ -79,10 +79,6 @@ interface TabletKeyboardProps {
 	rightWidth?: number;
 	/** The keyboard's element while it sits under the panes, for measuring it. */
 	dockedRef?: (el: HTMLDivElement | null) => void;
-	/** PROTOTYPE (#978): where the band goes instead of above the keys. */
-	bandTarget?: HTMLElement | null;
-	/** PROTOTYPE (#978): the keyboard takes the column's whole height. */
-	tall?: boolean;
 }
 
 /**
@@ -107,8 +103,6 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 			rightFits = true,
 			rightWidth,
 			dockedRef,
-			bandTarget,
-			tall,
 		},
 		ref,
 	) {
@@ -205,8 +199,6 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 				side={placement === "right" && rightFits}
 				sideChosen={placement === "right"}
 				sideWidth={rightWidth}
-				bandTarget={bandTarget}
-				tall={tall}
 				onSide={() => onPlacementChange(placement === "right" ? "docked" : "right")}
 				onSend={onSend}
 				target={target}
