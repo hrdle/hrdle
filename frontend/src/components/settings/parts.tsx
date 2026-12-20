@@ -75,7 +75,8 @@ export function Row({
 				stack ? "flex-col justify-center" : "flex-wrap items-center"
 			}`}
 		>
-			<div className="min-w-0 flex-1 basis-48">
+			{/* basis is a width only in a row; stacked it would be a height. */}
+			<div className={stack ? "min-w-0" : "min-w-0 flex-1 basis-48"}>
 				<div className="text-title text-th-text">{label}</div>
 				{hint && <div className="mt-0.5 text-body text-th-text-muted">{hint}</div>}
 			</div>
@@ -94,4 +95,4 @@ export function Note({ children, role }: { children: ReactNode; role?: "alert" |
 }
 
 export const fieldClass =
-	"w-full rounded-chip border border-th-border bg-th-bg px-3 py-2 text-body text-th-text placeholder-th-text-faint focus:border-th-text-muted focus:outline-none";
+	"min-h-tap w-full rounded-chip border border-th-border bg-th-bg px-3 py-2 text-body text-th-text placeholder-th-text-faint focus:border-th-text-muted focus:outline-none";

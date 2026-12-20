@@ -37,4 +37,10 @@ describe("sttOrder", () => {
 	it("does not count Groq without a key", () => {
 		expect(sttOrder(endpoint({ provider: "custom" }), false).tried).toEqual(["custom", "local"]);
 	});
+
+	it("leads with Groq when a custom server is chosen with no URL, as the server sends", () => {
+		expect(
+			sttOrder(endpoint({ provider: "custom", providers: ["groq", "custom"], url: null }), true).order[0],
+		).toBe("groq");
+	});
 });

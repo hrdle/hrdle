@@ -853,7 +853,8 @@
     "clearCacheVerb": "消して読み込み直す",
     "resetAsk": "表示…",
     "resetTutorialTitle": "チュートリアルをもう一度表示しますか？",
-    "resetVerb": "表示する"
+    "resetVerb": "表示する",
+    "latestUnknown": "最新版を確かめられません"
   },
   "main": {
     "name": "メイン",

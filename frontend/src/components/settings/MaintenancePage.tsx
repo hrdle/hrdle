@@ -76,7 +76,12 @@ function RexRow({ rex, onApplied }: { rex: RexVersionStatus | undefined; onAppli
 			</span>
 		);
 	} else if (rex) {
-		control = <span className="font-mono text-body text-th-text-muted">{t("settings.upToDate")}</span>;
+		// No answer from the release feed is not the same as nothing newer.
+		control = (
+			<span className="font-mono text-body text-th-text-muted">
+				{t(rex.updateAvailable === false ? "settings.upToDate" : "settings.latestUnknown")}
+			</span>
+		);
 	}
 
 	return (
@@ -138,13 +143,15 @@ export function MaintenancePage({
 		? t("settings.hrdleManual", { version: hrdle.latestVersion, command: `${IDENTITY.binaryName} update` })
 		: hrdle?.updateAvailable
 			? t("settings.hrdleNewer", { version: hrdle.latestVersion })
-			: hrdle
+			: hrdle?.updateAvailable === false
 				? t("settings.upToDate")
-				: null;
+				: hrdle
+					? t("settings.latestUnknown")
+					: null;
 
 	return (
 		<>
-			<Group title={t("settings.versions")} scope="server">
+			<Group title={t("settings.versions")}>
 				<Row
 					label={IDENTITY.productName}
 					hint={t("settings.hrdleVersions", {

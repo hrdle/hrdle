@@ -13,7 +13,7 @@ import { useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
 import { SETTINGS_PAGES, type SettingsPage } from "../../utils/settings-open";
 import { PeerManager } from "../PeerManager";
 import { IconButton } from "../ui/IconButton";
-import { isTopModal, pushModal } from "../ui/Sheet";
+import { useModalKeys } from "../ui/Sheet";
 import { AppearancePage } from "./AppearancePage";
 import { batteryLine, GlassesPage } from "./GlassesPage";
 import { MainPage } from "./MainPage";
@@ -32,38 +32,6 @@ const SCOPE: Record<SettingsPage, SettingScope> = {
 
 /** The phone's list, in boxes: what this device looks like, what the server runs, upkeep. */
 const PHONE_GROUPS: SettingsPage[][] = [["appearance", "voice"], ["main", "glasses", "machines"], ["maintenance"]];
-
-/**
- * Escape steps out of what is open, and only when nothing is laid over
- * Settings: a Dialog opened from a page takes Escape first.
- */
-function useEscape(root: React.RefObject<HTMLElement | null>, onEscape: () => void) {
-	const handler = useRef(onEscape);
-	handler.current = onEscape;
-	useEffect(() => {
-		const el = root.current;
-		const token = {
-			el,
-			contains: (other: unknown) => {
-				const otherEl = (other as { el?: HTMLElement | null }).el;
-				return !!el && !!otherEl && el !== otherEl && el.contains(otherEl);
-			},
-		};
-		const pop = pushModal(token);
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== "Escape" || !isTopModal(token)) return;
-			e.preventDefault();
-			e.stopPropagation();
-			handler.current();
-		};
-		// Capture, so Escape closes this before the session modal under it.
-		window.addEventListener("keydown", onKey, true);
-		return () => {
-			pop();
-			window.removeEventListener("keydown", onKey, true);
-		};
-	}, [root]);
-}
 
 interface Summaries {
 	line: Record<SettingsPage, string | null>;
@@ -201,7 +169,9 @@ export function SettingsScreen({ onClose, initialPage, phone }: SettingsScreenPr
 	const [page, setPage] = useState<SettingsPage | null>(initialPage ?? (phone ? null : "appearance"));
 	const title = (p: SettingsPage) => t(`settings.pages.${p}`);
 
-	useEscape(root, () => {
+	// A full-screen modal like any Sheet: focus moves in, Tab stays inside,
+	// and a Dialog opened from a page takes Escape first.
+	useModalKeys(root, () => {
 		if (phone && page) setPage(null);
 		else onClose();
 	});
@@ -218,6 +188,7 @@ export function SettingsScreen({ onClose, initialPage, phone }: SettingsScreenPr
 				ref={root}
 				role="dialog"
 				aria-modal="true"
+				tabIndex={-1}
 				aria-label={page ? title(page) : t("settings.title")}
 				className="fixed inset-0 z-[70] flex flex-col bg-th-bg animate-modal-in"
 			>
@@ -285,6 +256,7 @@ export function SettingsScreen({ onClose, initialPage, phone }: SettingsScreenPr
 			ref={root}
 			role="dialog"
 			aria-modal="true"
+			tabIndex={-1}
 			aria-label={t("settings.title")}
 			className="fixed inset-0 z-[70] grid grid-cols-[minmax(220px,268px)_minmax(0,1fr)] bg-th-bg animate-modal-in"
 		>

@@ -96,7 +96,9 @@ export function sttOrder(
 	endpoint: SttEndpoint,
 	hasGroqKey: boolean,
 ): { order: SttProvider[]; tried: SttProvider[] } {
-	const first = endpoint.provider;
+	// `provider` is the stored choice; a custom server chosen before its URL
+	// was typed sends to Groq, so that is what leads here.
+	const first = endpoint.provider === "custom" && !endpoint.url ? "groq" : endpoint.provider;
 	// `providers` always names Groq and a custom server; the server counts a
 	// custom server as a stand-in only once it has a URL.
 	const setUp = (p: SttProvider) =>

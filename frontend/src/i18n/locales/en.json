@@ -746,7 +746,7 @@
     "skip": "Skip",
     "next": "Next",
     "start": "Get Started",
-    "resetTutorial": "Show Tutorial Again",
+    "resetTutorial": "Show the tutorial again",
     "resetConfirm": "This will reset the tutorial and reload the page.",
     "step1Title": "Terminal",
     "step1Description": "Control your coding agents remotely. Access anytime from your tablet or smartphone.",
@@ -858,7 +858,8 @@
     "clearCacheVerb": "Clear and reload",
     "resetAsk": "Show…",
     "resetTutorialTitle": "Show the tutorial again?",
-    "resetVerb": "Show it"
+    "resetVerb": "Show it",
+    "latestUnknown": "could not check for newer"
   },
   "main": {
     "name": "Main",

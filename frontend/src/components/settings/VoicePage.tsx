@@ -192,11 +192,11 @@ function CustomServerSheet({
 				)}
 				<div className="flex justify-end gap-2 pt-1">
 					{endpoint.url && (
-						<Button variant="danger" onClick={remove} aria-disabled={saving || undefined} className="mr-auto">
+						<Button variant="danger" onClick={remove} disabled={saving} className="mr-auto">
 							{t("speech.remove")}
 						</Button>
 					)}
-					<Button variant="quiet" onClick={onClose}>
+					<Button variant="quiet" onClick={onClose} disabled={saving}>
 						{t("common.cancel")}
 					</Button>
 					<Button type="submit" variant="primary" disabled={saving || !changed}>
@@ -279,7 +279,9 @@ function TranscriptionGroup() {
 	// somehow the one chosen and has to be seen to be moved off.
 	const order = all.filter((p) => p !== "local" || local.supported || p === endpoint.provider);
 	const setUp: Record<SttProvider, boolean> = {
-		groq: true,
+		// Groq without a key sends nothing. It stays choosable only where it is
+		// the sole way out, so a tap cannot leave a working server silent.
+		groq: settings.hasApiKey || !endpoint.url,
 		custom: !!endpoint.url,
 		local: local.installed,
 	};
