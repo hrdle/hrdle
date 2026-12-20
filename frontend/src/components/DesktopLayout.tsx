@@ -58,10 +58,8 @@ import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-
 import { layoutCells, shareForCells } from "../utils/pane-cells";
 import { Dialog } from "./ui/Dialog";
 import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneSizes, firstLeafId, getAllPaneIds, tmuxLayoutToPaneNode, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
-import {
-	DEFAULT_FONT_SIZE,
-	matchDesktopShortcut,
-} from "../utils/desktop-shortcuts";
+import { matchDesktopShortcut } from "../utils/desktop-shortcuts";
+import { loadDefaultFontSize } from "./terminal-themes";
 import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
@@ -1293,7 +1291,7 @@ export function DesktopLayout({
 					return;
 				case "font-size-reset": {
 					const ref = activeTerminal();
-					if (ref) ref.changeFontSize(DEFAULT_FONT_SIZE - ref.getFontSize());
+					if (ref) ref.changeFontSize(loadDefaultFontSize() - ref.getFontSize());
 					return;
 				}
 				case "toggle-session-modal":

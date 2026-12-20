@@ -10,6 +10,8 @@ import type {
 } from "../../../../shared/types";
 import { IDENTITY } from "../../../../shared/identity";
 import { useIsLightMode } from "../../hooks/useIsLightMode";
+import { useRexApply } from "../../hooks/useRexApply";
+import { RexUpdateDialog } from "../RexUpdateDialog";
 import { authFetch } from "../../services/api";
 import { storageKey } from "../../utils/app-storage";
 import { copyText } from "../../utils/clipboard";
@@ -538,30 +540,10 @@ function CopyCommand({ command }: { command: string }) {
 }
 
 // ─── Main component ───
-const REX_APPLY_POLL_MS = 2000;
-/** Long enough for the installer on a slow link; short of forever. */
-const REX_APPLY_POLL_LIMIT_MS = 15 * 60 * 1000;
-
-/** Asked for rather than pushed, so a reload mid-update can still find out how it went. */
-async function waitForRexApply(): Promise<string | null> {
-	const deadline = Date.now() + REX_APPLY_POLL_LIMIT_MS;
-	while (Date.now() < deadline) {
-		await new Promise((resolve) => setTimeout(resolve, REX_APPLY_POLL_MS));
-		try {
-			const res = await authFetch(`${API_BASE}/api/rex/apply-status`);
-			if (!res.ok) continue;
-			const body = await res.json();
-			if (!body.applying) return (body.error as string | null) ?? null;
-		} catch {
-			// The restart can drop the connection for a moment; keep asking.
-		}
-	}
-	return null;
-}
 
 /**
  * A newer Rex, or one installed but not yet running. Applying restarts the Rex
- * server, which ends every pane's program, so it waits for the button.
+ * server, which ends every pane's program, so the button asks first.
  */
 function RexUpdateNotice({
 	status,
@@ -573,28 +555,9 @@ function RexUpdateNotice({
 	onApplied?: () => void;
 }) {
 	const { t } = useTranslation();
-	const [applying, setApplying] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const { apply, applying, error } = useRexApply(onApplied);
+	const [confirming, setConfirming] = useState(false);
 	const isNewRelease = status.updateAvailable === true;
-
-	const apply = useCallback(async () => {
-		setApplying(true);
-		setError(null);
-		try {
-			const res = await authFetch(`${API_BASE}/api/rex/apply-update`, { method: "POST" });
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({}));
-				throw new Error(body.error || `HTTP ${res.status}`);
-			}
-			const failure = await waitForRexApply();
-			if (failure) throw new Error(failure);
-			onApplied?.();
-		} catch (err) {
-			setError(err instanceof Error ? err.message : "Unknown error");
-		} finally {
-			setApplying(false);
-		}
-	}, [onApplied]);
 
 	const hint =
 		status.install === "app"
@@ -624,7 +587,7 @@ function RexUpdateNotice({
 			{allowApply && status.canApply ? (
 				<button
 					type="button"
-					onClick={apply}
+					onClick={() => setConfirming(true)}
 					disabled={applying}
 					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
@@ -641,6 +604,17 @@ function RexUpdateNotice({
 				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
 					{t("dashboard.rexUpdateFailed", { error })}
 				</p>
+			)}
+			{confirming && (
+				<RexUpdateDialog
+					status={status}
+					busy={applying}
+					onConfirm={() => {
+						setConfirming(false);
+						void apply();
+					}}
+					onClose={() => setConfirming(false)}
+				/>
 			)}
 		</div>
 	);

@@ -7,7 +7,7 @@ import type {
 	UsageSnapshot,
 } from "../../../../shared/types";
 import { Card, CardTitle } from "./Card";
-import { type UsageChartOverlay, UsageChart } from "./UsageChart";
+import { type UsageChartOverlay, UsageChart, UsageChartLegend } from "./UsageChart";
 
 interface UsageLimitsData {
 	fiveHour?: UsageCycleInfo;
@@ -15,18 +15,24 @@ interface UsageLimitsData {
 	scopedLimits?: UsageScopedLimit[];
 }
 
-// Hues chosen to stay distinct from the cycle line, which is already green /
-// yellow / red depending on status.
-const OVERLAY_COLORS = ["#a855f7", "#06b6d4", "#f472b6", "#facc15"];
+/**
+ * Per-model lines are told apart by their dash, not by a hue: the usage line
+ * is the chart's one colour, and a model's limit is a quantity, not a state.
+ * None is solid, since the usage line is and its faded start is as grey as
+ * these; dash-dot first, because the projection is a plain dash and the even
+ * pace a dot.
+ */
+const OVERLAY_DASHES = ["6 2 1 2", "2 2", "8 2 2 2 2 2", "1 2", "4 2"];
 
 function toOverlays(
 	scopedLimits: UsageScopedLimit[] | undefined,
 	group: "session" | "weekly",
 ): UsageChartOverlay[] {
 	if (!scopedLimits?.length) return [];
-	// Index the palette within the whole set rather than per group, so a model
-	// keeps one colour across both charts.
-	return scopedLimits.flatMap((limit, i) =>
+	// Dashed by the model's name, so a model scoped in both cycles is drawn
+	// the same way in both charts.
+	const names = [...new Set(scopedLimits.map((limit) => limit.name))];
+	return scopedLimits.flatMap((limit) =>
 		limit.group === group
 			? [
 					{
@@ -34,8 +40,7 @@ function toOverlays(
 						name: limit.name,
 						utilization: limit.utilization,
 						isActive: limit.isActive,
-						severity: limit.severity,
-						color: OVERLAY_COLORS[i % OVERLAY_COLORS.length],
+						dash: OVERLAY_DASHES[names.indexOf(limit.name) % OVERLAY_DASHES.length],
 					},
 				]
 			: [],
@@ -95,10 +100,10 @@ function ErrorMessage({ status }: { status: UsageLimitsStatus }) {
 	const isRateLimited = status.errorReason === "rate-limited";
 
 	return (
-		<div className="text-[11px] text-amber-400/90 light:text-amber-700 mb-2 leading-relaxed">
+		<div className="mb-2 text-caption text-cv-text-secondary">
 			<div>{message}</div>
 			{isRateLimited && (
-				<div className="text-th-text-muted mt-0.5">
+				<div className="mt-0.5 text-cv-text-muted">
 					{t("dashboard.usageErrorRateLimitedDetail")}
 					{status.rateLimitedUntil && (
 						<span>
@@ -127,29 +132,6 @@ function StaleLabel({ lastSuccessAt }: { lastSuccessAt?: string }) {
 	);
 }
 
-// Generate translated status message based on status
-function getStatusMessage(
-	t: (key: string, options?: Record<string, unknown>) => string,
-	status: "safe" | "warning" | "danger" | "exceeded" | undefined,
-	timeRemaining: string,
-	estimatedHitTime?: string,
-): string {
-	switch (status) {
-		case "exceeded":
-			return t("dashboard.statusExceeded", { time: timeRemaining });
-		case "danger":
-			return t("dashboard.statusDanger", {
-				time: estimatedHitTime || timeRemaining,
-				resetTime: timeRemaining,
-			});
-		case "warning":
-			return t("dashboard.statusWarning", { time: timeRemaining });
-		default:
-			// For 'safe' status, check utilization to decide between safe and normal
-			return t("dashboard.statusSafe", { time: timeRemaining });
-	}
-}
-
 function MissingCyclePlaceholder({
 	label,
 	message,
@@ -158,12 +140,10 @@ function MissingCyclePlaceholder({
 	message: string;
 }) {
 	return (
-		<div className="mb-3">
-			<div className="flex justify-between text-xs mb-1">
-				<span className="text-th-text-secondary">{label}</span>
-				<span className="text-th-text-muted">—</span>
-			</div>
-			<div className="text-[10px] text-th-text-muted">{message}</div>
+		<div className="mt-3 flex items-center gap-2 first:mt-0">
+			<span className="instrument w-5 text-caption text-cv-text-secondary">{label}</span>
+			<span className="instrument text-[22px] font-medium leading-tight text-cv-text-muted">—</span>
+			<span className="text-caption text-cv-text-muted">{message}</span>
 		</div>
 	);
 }
@@ -173,14 +153,15 @@ function Banner({
 }: {
 	banner: NonNullable<UsageLimitsProps["banner"]>;
 }) {
+	// Words carry the tone: a hue on a notice would be a fifth state colour.
 	const toneClass =
 		banner.tone === "danger"
-			? "border-red-500/40 bg-red-500/10 text-red-300 light:text-red-700"
-			: banner.tone === "warning"
-				? "border-amber-500/40 bg-amber-500/10 text-amber-300 light:text-amber-700"
-				: "border-blue-500/40 bg-blue-500/10 text-blue-300 light:text-blue-700";
+			? "text-danger mono:font-semibold phosphor:font-semibold"
+			: "text-cv-text-secondary";
 	return (
-		<div className={`text-[11px] mb-2 px-2 py-1.5 rounded border ${toneClass}`}>
+		<div
+			className={`mb-2 rounded-chip border border-cv-border px-2.5 py-1.5 text-caption ${toneClass}`}
+		>
 			{banner.message}
 		</div>
 	);
@@ -202,7 +183,7 @@ export function UsageLimits({
 		<div className="flex items-center gap-2 min-w-0">
 			<CardTitle>{heading}</CardTitle>
 			{badge && (
-				<span className="text-[10px] text-th-text-muted uppercase tracking-wide px-1.5 py-0.5 bg-th-tint/[0.06] rounded shrink-0">
+				<span className="shrink-0 text-caption text-cv-text-muted">
 					{badge}
 				</span>
 			)}
@@ -215,7 +196,7 @@ export function UsageLimits({
 				{status?.errorReason ? (
 					<ErrorMessage status={status} />
 				) : (
-					<div className="text-th-text-muted text-xs">
+					<div className="text-caption text-cv-text-muted">
 						{t("dashboard.usageDataUnavailable")}
 					</div>
 				)}
@@ -225,69 +206,46 @@ export function UsageLimits({
 
 	const missingMessage = t("dashboard.cycleNotInPlan");
 
+	const sessionOverlays = toOverlays(data.scopedLimits, "session");
+	const weeklyOverlays = toOverlays(data.scopedLimits, "weekly");
+
 	const fiveHourNode = data.fiveHour ? (
 		<UsageChart
-			label={t("dashboard.fiveHourCycle")}
 			field="fiveHour"
+			label={t("dashboard.fiveHourCycle")}
 			snapshots={history}
 			currentUtilization={data.fiveHour.utilization}
 			resetsAt={data.fiveHour.resetsAt}
-			status={data.fiveHour.status || "safe"}
-			statusMessage={getStatusMessage(
-				t,
-				data.fiveHour.status,
-				data.fiveHour.timeRemaining,
-				data.fiveHour.estimatedHitTime,
-			)}
-			overlays={toOverlays(data.scopedLimits, "session")}
+			overlays={sessionOverlays}
 		/>
 	) : showMissingCycles ? (
-		<MissingCyclePlaceholder
-			label={t("dashboard.fiveHourCycle")}
-			message={missingMessage}
-		/>
+		<MissingCyclePlaceholder label={t("dashboard.fiveHourCycle")} message={missingMessage} />
 	) : null;
 
 	const sevenDayNode = data.sevenDay ? (
 		<UsageChart
-			label={t("dashboard.sevenDayCycle")}
 			field="sevenDay"
+			label={t("dashboard.sevenDayCycle")}
 			snapshots={history}
 			currentUtilization={data.sevenDay.utilization}
 			resetsAt={data.sevenDay.resetsAt}
-			status={data.sevenDay.status || "safe"}
-			statusMessage={getStatusMessage(
-				t,
-				data.sevenDay.status,
-				data.sevenDay.timeRemaining,
-				data.sevenDay.estimatedHitTime,
-			)}
-			overlays={toOverlays(data.scopedLimits, "weekly")}
+			overlays={weeklyOverlays}
 		/>
 	) : showMissingCycles ? (
-		<MissingCyclePlaceholder
-			label={t("dashboard.sevenDayCycle")}
-			message={missingMessage}
-		/>
+		<MissingCyclePlaceholder label={t("dashboard.sevenDayCycle")} message={missingMessage} />
 	) : null;
 
-	// Side by side once the card itself is wide enough — a container query, not a
-	// viewport one, because the same card also renders in the narrow side panel.
-	// The threshold is 20rem rather than something roomier because a phone in
-	// portrait is the case this buys the most: two half-width charts turn a card
-	// that cost most of a screen into one that costs a third of it. UsageChart
-	// swaps to a narrower viewBox under 220px, so the axis labels survive the
-	// halving instead of shrinking with it. In rem on purpose - the UI scale
-	// setting moves the root font size, so a reader who asked for larger text
-	// gets the split later, when the card is correspondingly wider.
-	const sideBySide = !!fiveHourNode && !!sevenDayNode;
+	const legend = [
+		...sessionOverlays.map((o) => ({ ...o, cycle: t("dashboard.fiveHourCycle") })),
+		...weeklyOverlays.map((o) => ({ ...o, cycle: t("dashboard.sevenDayCycle") })),
+	];
 
 	return (
 		<Card
 			title={headingNode}
 			aside={
 				status?.isStale ? (
-					<span className="text-[10px] text-th-text-muted shrink-0">
+					<span className="shrink-0 text-caption text-cv-text-muted">
 						<StaleLabel lastSuccessAt={status.lastSuccessAt} />
 					</span>
 				) : undefined
@@ -297,18 +255,9 @@ export function UsageLimits({
 			{status?.errorReason && <ErrorMessage status={status} />}
 			{banner && <Banner banner={banner} />}
 
-			<div className={sideBySide ? "@container" : undefined}>
-				<div
-					className={
-						sideBySide
-							? "grid gap-x-2 gap-y-3 @lg:gap-x-4 @xs:grid-cols-2 [&>*]:mb-0 items-start"
-							: undefined
-					}
-				>
-					{fiveHourNode}
-					{sevenDayNode}
-				</div>
-			</div>
+			{fiveHourNode}
+			{sevenDayNode}
+			<UsageChartLegend overlays={legend} />
 		</Card>
 	);
 }

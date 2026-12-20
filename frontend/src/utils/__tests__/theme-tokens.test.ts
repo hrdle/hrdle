@@ -29,7 +29,6 @@ const FIXED: Record<string, string[]> = {
 	"components/dashboard/ModelUsageChart.tsx": ["bg-slate", "bg-zinc"],
 	"components/files/HtmlViewer.tsx": ["bg-white"],
 	"components/files/ViewerSettingsMenu.tsx": ["after:bg-white"],
-	"components/settings/MainSection.tsx": ["bg-white"],
 };
 
 const NEUTRAL =

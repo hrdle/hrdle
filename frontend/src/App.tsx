@@ -10,6 +10,7 @@ import {
 } from "../../shared/types";
 import { MobileDashboard } from "./components/dashboard/MobileDashboard";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
+import { OPEN_SETTINGS_EVENT, type OpenSettingsDetail, requestOpenSettings } from "./utils/settings-open";
 import { MoveUi } from "./components/move/MoveUi";
 import { SpacesOverlay } from "./components/spaces/SpacesOverlay";
 import { DesktopLayout } from "./components/DesktopLayout";
@@ -230,7 +231,22 @@ export function App() {
 	// The dashboard reached from the session list's own header. The one the
 	// session bar opens belongs to the layout.
 	const [listDashboardOpen, setListDashboardOpen] = useState(false);
-	const [listSettingsOpen, setListSettingsOpen] = useState(false);
+	// Settings, over everything, opened from wherever requestOpenSettings() is
+	// called: the list's gear, the tablet header's menu, a pane's menu.
+	const [settingsRequest, setSettingsRequest] = useState<
+		(OpenSettingsDetail & { seq: number }) | null
+	>(null);
+	useEffect(() => {
+		// A new seq remounts the screen, so asking for a page while it is
+		// already open goes to that page.
+		const open = (e: Event) =>
+			setSettingsRequest((previous) => ({
+				...((e as CustomEvent<OpenSettingsDetail>).detail ?? {}),
+				seq: (previous?.seq ?? 0) + 1,
+			}));
+		window.addEventListener(OPEN_SETTINGS_EVENT, open);
+		return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+	}, []);
 
 	// The session list can name a pane, not just a workspace. The layout owns
 	// which pane is in front, so this is a request rather than a value.
@@ -704,7 +720,7 @@ export function App() {
 				sessionKey: key,
 				requestId: ++notificationRequestIdRef.current,
 			});
-			setListSettingsOpen(false);
+			setSettingsRequest(null);
 			setShowSessionList(false);
 		};
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
@@ -816,14 +832,10 @@ export function App() {
 					isOnboarding={showSessionListOnboarding}
 					onToggleDashboard={() => setListDashboardOpen((v) => !v)}
 					dashboardOpen={listDashboardOpen}
-					onOpenSettings={() => setListSettingsOpen(true)}
-					settingsOpen={listSettingsOpen}
+					onOpenSettings={() => requestOpenSettings()}
 				/>
 				{listDashboardOpen && (
 					<MobileDashboard onClose={() => setListDashboardOpen(false)} />
-				)}
-				{listSettingsOpen && (
-					<SettingsScreen variant="full" onClose={() => setListSettingsOpen(false)} />
 				)}
 				{showSessionListOnboarding && (
 					<Onboarding
@@ -862,6 +874,15 @@ export function App() {
 			<SpacesOverlay />
 
 			<MoveUi phone={deviceType === "mobile"} />
+
+			{settingsRequest && (
+				<SettingsScreen
+					key={settingsRequest.seq}
+					phone={deviceType === "mobile"}
+					initialPage={settingsRequest.page}
+					onClose={() => setSettingsRequest(null)}
+				/>
+			)}
 
 			{terminalTour && !sessionModalOpen && (
 				<Onboarding

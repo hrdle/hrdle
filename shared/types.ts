@@ -753,7 +753,8 @@ export interface ModelUsage {
 // Usage limits from Anthropic API
 export interface UsageCycleInfo {
   utilization: number;
-  resetsAt: string;
+  /** Null while no cycle is running: Anthropic reports none once the account has been idle past the window. */
+  resetsAt: string | null;
   timeRemaining: string;
   estimatedHitTime?: string; // When limit will be hit at current rate
   status?: 'safe' | 'warning' | 'danger' | 'exceeded'; // Overall status
