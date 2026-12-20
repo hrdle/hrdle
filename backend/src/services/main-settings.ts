@@ -114,3 +114,10 @@ export function resolveMainFolder(folder: string, home: string = homedir()): str
   if (rel === '.claude' || rel.startsWith('.claude/')) return null;
   return abs;
 }
+
+/** The main's folder while the main is switched on, else null. */
+export async function enabledMainFolder(): Promise<string | null> {
+  if (!mainAvailable()) return null;
+  const settings = await loadMainSettings();
+  return settings.enabled ? resolveMainFolder(settings.folder) : null;
+}

@@ -21,6 +21,7 @@ import type {
 } from "../../../../shared/types";
 import { useAuthBlobUrl } from "../../hooks/useAuthBlobUrl";
 import { useFileViewer } from "../../hooks/useFileViewer";
+import { useFileViewers } from "../../hooks/useFileViewers";
 import {
 	type ListMode,
 	type SelectedGitDiff,
@@ -38,7 +39,9 @@ import {
 	promptPathFor,
 	toggleBookmark,
 } from "../../utils/file-places";
+import { rememberedViewer, rememberViewer, viewersFor } from "../../utils/file-viewers";
 import { toHomeShortPath } from "../../utils/path";
+import { isSensitivePath } from "../../utils/sensitive-files";
 import { ChangesView } from "./ChangesView";
 import { CreateMenu } from "./CreateMenu";
 import { FileActionsSheet } from "./FileActionsSheet";
@@ -50,6 +53,7 @@ import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
 import { changeStats } from "./DiffViewer";
 import { AgentChangeStrip, FileHeader, FileListBar, type FileMode, FileModeBar } from "./FileScreenBars";
+import { ExternalViewer } from "./ExternalViewer";
 import { OpenWithMenu } from "./OpenWithMenu";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
@@ -165,6 +169,17 @@ export function FileViewer({
 	// already-expanded subtrees (whose contents are otherwise cached forever).
 	const [browserRefresh, setBrowserRefresh] = useState(0);
 	const [previewMode, setPreviewMode] = useState(false);
+	// The pick made while this file is open. For a file that may hold a secret
+	// it is the only record, so it goes when another file is opened.
+	const [pickedViewer, setPickedViewer] = useState<{ path: string; name: string | null } | null>(null);
+	// Source asked for while a viewer is chosen; the viewer is the file's preview otherwise.
+	const [sourceOverViewer, setSourceOverViewer] = useState(false);
+	const { viewers, reload: reloadViewers } = useFileViewers();
+	const openPath = selectedFile?.path;
+	useEffect(() => {
+		setSourceOverViewer(false);
+		setPickedViewer((p) => (p?.path === openPath ? p : null));
+	}, [openPath]);
 	// The open file shown as the agent's change to it (the Diff segment).
 	const [agentDiff, setAgentDiff] = useState(false);
 	const [showHidden, setShowHidden] = useState(false);
@@ -792,6 +807,28 @@ export function FileViewer({
 				: undefined,
 		[fileChange],
 	);
+	const fileViewers = useMemo(
+		() => (selectedFile ? viewersFor(selectedFile.path, selectedFile.mimeType, viewers) : []),
+		[selectedFile, viewers],
+	);
+	const sensitive = !!selectedFile && isSensitivePath(selectedFile.path);
+	const chosenViewerName = !selectedFile
+		? null
+		: pickedViewer?.path === selectedFile.path
+			? pickedViewer.name
+			: rememberedViewer(selectedFile.path);
+	const externalViewer = fileViewers.find((v) => v.name === chosenViewerName) ?? null;
+	const chooseViewer = (name: string | null) => {
+		if (!selectedFile) return;
+		const path = selectedFile.path;
+		rememberViewer(path, name);
+		setPickedViewer({ path, name });
+		if (name)
+			leaveEditorThen(() => {
+				setAgentDiff(false);
+				setSourceOverViewer(false);
+			});
+	};
 	const previewable =
 		!!selectedFile && (isMarkdownFile(selectedFile.path) || isHtmlFile(selectedFile.path));
 	const isText =
@@ -802,17 +839,17 @@ export function FileViewer({
 	const fileModes = useMemo(() => {
 		const modes: FileMode[] = [];
 		// An image, a video or a model is its own preview.
-		if (previewable || !isText) modes.push("preview");
+		if (previewable || !isText || externalViewer) modes.push("preview");
 		if (isText) modes.push("source");
 		if (isEditable(selectedFile)) modes.push("edit");
 		if (fileChange) modes.push("diff");
 		return modes;
-	}, [previewable, isText, selectedFile, fileChange]);
+	}, [previewable, isText, selectedFile, fileChange, externalViewer]);
 	const fileMode: FileMode = editingNow
 		? "edit"
 		: agentDiff && fileChange
 			? "diff"
-			: !isText || (previewable && previewMode)
+			: (externalViewer && !sourceOverViewer) || !isText || (previewable && previewMode)
 				? "preview"
 				: "source";
 	const selectMode = useCallback(
@@ -825,6 +862,7 @@ export function FileViewer({
 			leaveEditorThen(() => {
 				setAgentDiff(mode === "diff");
 				if (mode !== "diff") setPreviewMode(mode === "preview");
+				if (mode !== "diff") setSourceOverViewer(mode === "source");
 			});
 		},
 		[fileMode, leaveEditorThen],
@@ -939,7 +977,16 @@ export function FileViewer({
 					name={getFileName(selectedFile.path)}
 					onBack={withBack ? goBack : undefined}
 				>
-					<OpenWithMenu path={selectedFile.path} peerId={peerId} onLeave={onClose} />
+					<OpenWithMenu
+						path={selectedFile.path}
+						peerId={peerId}
+						viewers={fileViewers}
+						chosen={externalViewer?.name ?? null}
+						sensitive={sensitive}
+						onChoose={chooseViewer}
+						onOpen={reloadViewers}
+						onLeave={onClose}
+					/>
 					<IconButton
 						label={t("files.moreActions")}
 						icon={<MoreHorizontal />}
@@ -960,6 +1007,13 @@ export function FileViewer({
 				<div className="min-h-0 flex-1 overflow-hidden border-t border-th-border-dim">
 					{draft ? (
 						<FileEditor key={draft.session} store={draftStore} filesApiBase={filesApiBase} />
+					) : externalViewer && fileMode === "preview" ? (
+						<ExternalViewer
+							viewer={externalViewer}
+							file={selectedFile}
+							filesApiBase={filesApiBase}
+							sessionWorkingDir={sessionWorkingDir}
+						/>
 					) : (
 						contentView(fileMode === "diff")
 					)}
