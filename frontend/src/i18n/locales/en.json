@@ -443,6 +443,7 @@
     "modeSource": "Source",
     "modeEdit": "Edit",
     "modeDiff": "Diff",
+    "backToSession": "Back to the session",
     "showChat": "Chat"
   },
   "conversation": {

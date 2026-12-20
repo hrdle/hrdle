@@ -1,4 +1,4 @@
-import { ArrowLeft, X } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { FileChange } from "../../../../shared/types";
@@ -29,7 +29,7 @@ export function FileHeader({
 			className={`flex shrink-0 items-center gap-1 border-b border-th-border-dim py-1 pr-1 ${onBack ? "pl-1" : "pl-3"}`}
 			data-testid="file-header"
 		>
-			{onBack && <IconButton label={t("common.back")} icon={<ArrowLeft />} onClick={onBack} />}
+			{onBack && <IconButton label={t("common.back")} icon={<ChevronLeft />} onClick={onBack} />}
 			<div className="min-w-0 flex-1">
 				{dir && (
 					// The end of a path says where the file is, so the start is
@@ -160,13 +160,14 @@ export function FileListBar({
 	onBack?: () => void;
 	/** Create, hidden files: only for the folder. */
 	children?: ReactNode;
-	onClose: () => void;
+	/** Absent where the screen's header already leads out (a phone). */
+	onClose?: () => void;
 }) {
 	const { t } = useTranslation();
 	const changes = changesCount > 0 ? `${t("files.changes")} ${changesCount}` : t("files.changes");
 	return (
 		<div className="flex shrink-0 items-center gap-1 px-1 py-1" data-testid="file-list-bar">
-			{onBack && <IconButton label={t("common.back")} icon={<ArrowLeft />} onClick={onBack} />}
+			{onBack && <IconButton label={t("common.back")} icon={<ChevronLeft />} onClick={onBack} />}
 			<Segmented
 				label={t("files.title")}
 				value={listMode}
@@ -179,7 +180,7 @@ export function FileListBar({
 			/>
 			<span className="flex-1" />
 			{children}
-			<IconButton label={t("common.close")} icon={<X />} onClick={onClose} />
+			{onClose && <IconButton label={t("common.close")} icon={<X />} onClick={onClose} />}
 		</div>
 	);
 }

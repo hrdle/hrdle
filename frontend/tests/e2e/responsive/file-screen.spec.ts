@@ -127,7 +127,12 @@ async function openReadme(page: Page, withMain = false, name = 'README.md') {
     await page.reload();
     await page.locator('#root > *').first().waitFor({ state: 'attached' });
   }
-  await press(page.getByTestId(actionTestId('files')).first());
+  // A phone keeps Files in the block menu; the tablet's header (768px and
+  // wider, a phone's project included) has it out.
+  const files = page.getByTestId(actionTestId('files')).first();
+  await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
+  if (!(await files.isVisible())) await press(page.getByTestId(actionTestId('block-menu')).first());
+  await press(files);
   await press(page.getByText(name, { exact: true }).first());
   const modes = page.getByRole('group', { name: 'Show as', exact: true });
   await expect(modes).toBeVisible();
@@ -230,6 +235,19 @@ test.describe('a phone on its side, the list beside the file', () => {
     await expect(page.getByTestId('file-header')).toBeVisible();
     await expect(text).toHaveValue(`${ON_DISK}typed`);
   });
+});
+
+test("a phone's list has where it is at the top and what to do at the bottom", async ({ page }) => {
+  test.skip(test.info().project.name !== 'responsive-mobile', 'the phone layout');
+  await openReadme(page);
+  await press(page.getByTestId('file-header').getByRole('button', { name: 'Back' }));
+  const back = await page.getByRole('button', { name: 'Back to the session' }).boundingBox();
+  const list = await page.getByRole('group', { name: 'File Browser' }).boundingBox();
+  const height = page.viewportSize()?.height ?? 0;
+  expect(back?.y ?? height).toBeLessThan(60);
+  expect(list?.y ?? 0).toBeGreaterThan(height - 120);
+  await press(page.getByRole('button', { name: 'Back to the session' }));
+  await expect(page.getByTestId('file-list-bar')).toBeHidden();
 });
 
 test('the file being edited is not renamed from under unsaved text', async ({ page }) => {

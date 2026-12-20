@@ -438,6 +438,7 @@
     "modeSource": "ソース",
     "modeEdit": "編集",
     "modeDiff": "差分",
+    "backToSession": "セッションに戻る",
     "showChat": "チャット"
   },
   "conversation": {

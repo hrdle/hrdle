@@ -3,6 +3,7 @@
 import {
 	BarChart3,
 	ChevronDown,
+	ChevronLeft,
 	Eye,
 	EyeOff,
 	FileText,
@@ -969,18 +970,36 @@ export function FileViewer({
 
 	const listView = viewMode === "browser" || viewMode === "changes";
 
-	const listBar = (placement: "up" | "down", withBack: boolean, withReload: boolean) => (
+	const listBar = (placement: "up" | "down", withBack: boolean, withReload: boolean, withClose = true) => (
 		<FileListBar
 			listMode={twoPane ? listMode : viewMode === "changes" ? "changes" : "browser"}
 			onShowBrowser={handleShowBrowser}
 			onShowChanges={handleShowChanges}
 			changesCount={latestChange.size}
 			onBack={withBack ? goBack : undefined}
-			onClose={onClose}
+			onClose={withClose ? onClose : undefined}
 		>
 			{(twoPane ? listMode === "browser" : viewMode === "browser") && folderTools(placement)}
 			{withReload && <IconButton label={t("files.reload")} icon={<RotateCw />} onClick={refresh} />}
 		</FileListBar>
+	);
+
+	/** A phone's header over the list, as a pane's is: where this is, and back
+	 *  out of it. What to do with the list is at the bottom, under the thumb. */
+	const phoneHeader = (
+		<div className="flex min-h-[52px] shrink-0 items-center gap-1 border-b border-th-border bg-th-bg px-1.5">
+			<IconButton label={t("files.backToSession")} icon={<ChevronLeft />} onClick={onClose} />
+			<Lamp variant="single" state={sessionLamp ?? "idle"} />
+			<div className="min-w-0 flex-1 pl-1">
+				<div className="truncate text-title font-semibold leading-tight text-th-text">{sessionName || "-"}</div>
+				<div className="truncate text-caption leading-tight text-th-text-muted">
+					{[t("files.title"), t(`board.${sessionLamp ?? "idle"}`)].join(" · ")}
+				</div>
+			</div>
+			{onShowConversation && (
+				<IconButton label={t("files.showChat")} icon={<MessageSquare />} onClick={onShowConversation} />
+			)}
+		</div>
 	);
 
 	/** The open session and the other screens, as the terminal's toolbar has them. */
@@ -1119,6 +1138,7 @@ export function FileViewer({
 		>
 			<div className="flex h-full w-full flex-col overflow-hidden bg-th-bg">
 				{docked && listView && <div className="border-b border-th-border-dim">{listBar("down", false, true)}</div>}
+				{!docked && listView && phoneHeader}
 				{notices}
 				{uploadInput}
 				<div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -1128,11 +1148,8 @@ export function FileViewer({
 					{viewMode === "changes" && changesView(false)}
 					{fileScreen(true)}
 				</div>
-				{!docked && !editingNow && (
-					<div className="border-t border-th-border-dim bg-th-bg">
-						{listView && <div className="border-b border-th-border-dim">{listBar("up", true, false)}</div>}
-						{sessionBar}
-					</div>
+				{!docked && listView && (
+					<div className="border-t border-th-border-dim bg-th-bg">{listBar("up", false, true, false)}</div>
 				)}
 			</div>
 			{sheets}
