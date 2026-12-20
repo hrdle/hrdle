@@ -39,8 +39,14 @@ export function percentOf(p: Extract<LoadProgress, { phase: "download" }>): numb
 	return p.total ? Math.floor((p.loaded / p.total) * 100) : 0;
 }
 
+/**
+ * A download that has stopped arriving is given up, so that the page's engine
+ * can be loaded again later: a fetch whose body never ends never fails.
+ */
+const STALL_MS = 30_000;
+
 /** The body, reporting each piece as it arrives. */
-async function readBody(res: Response, onBytes: (n: number) => void): Promise<Blob> {
+export async function readBody(res: Response, onBytes: (n: number) => void, stallMs = STALL_MS): Promise<Blob> {
 	if (!res.body) {
 		const blob = await res.blob();
 		onBytes(blob.size);
@@ -49,7 +55,16 @@ async function readBody(res: Response, onBytes: (n: number) => void): Promise<Bl
 	const reader = res.body.getReader();
 	const parts: Uint8Array[] = [];
 	for (;;) {
-		const { done, value } = await reader.read();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const stalled = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new Error(`download: nothing for ${stallMs}ms`)), stallMs);
+		});
+		const { done, value } = await Promise.race([reader.read(), stalled])
+			.catch((err) => {
+				void reader.cancel().catch(() => {});
+				throw err;
+			})
+			.finally(() => clearTimeout(timer));
 		if (done) break;
 		parts.push(value);
 		onBytes(value.byteLength);
@@ -57,7 +72,7 @@ async function readBody(res: Response, onBytes: (n: number) => void): Promise<Bl
 	return new Blob(parts as BlobPart[]);
 }
 
-/** After conversion was found unavailable, the next keyboard shown tries again once this has passed. */
+/** A page engine that failed is loaded again no sooner than this: it is 31MB. */
 const RETRY_AFTER_MS = 60_000;
 
 /** The model, from this browser's cache when it has been fetched before. */
@@ -153,16 +168,26 @@ export interface EngineSources {
 	graceMs: number;
 	/** Skip the page's engine. */
 	serverOnly: () => boolean;
+	/** After the server failed, how long until it is asked again. */
+	serverRetryMs?: number;
+	/** After the page's engine failed, how long until another is loaded. */
+	browserRetryMs?: number;
 }
+
+/** A server that failed is asked again this soon: on a phone it is usually the connection, back in seconds. */
+const SERVER_RETRY_MS = 5_000;
 
 /**
  * The page's one converter. A request made while another runs replaces any
  * still waiting, since the keyboard only wants candidates for the reading as
  * it now stands; the replaced one answers empty.
  *
- * The page's engine is preferred, but never waited on for longer than the
- * grace, or at all once a reading needs converting: the server converts
- * until the page's engine is ready, and the page's takes over when it is.
+ * Two engines, each tracked on its own. The page's is loaded once at a time
+ * and preferred once it has passed its self-test. The server converts in the
+ * meantime: never waited on past the grace, or at all once a reading is
+ * waiting, and asked again a few seconds after it fails rather than written
+ * off, since what failed it is usually the same connection that stalled the
+ * page's download.
  */
 export class KanaKanji implements Converter {
 	state: EngineState = "idle";
@@ -170,13 +195,16 @@ export class KanaKanji implements Converter {
 	progress: LoadProgress | null = null;
 	private readonly listeners = new Set<() => void>();
 	private complete: Complete | null = null;
+	private browserLoad: Promise<Complete | null> | null = null;
+	private browserFailedAt = 0;
+	private serverOk = false;
+	private serverCheck: Promise<boolean> | null = null;
+	private serverFailedAt = 0;
 	private started: Promise<void> | null = null;
-	/** When conversion was last found unavailable. */
-	private failedAt = 0;
+	private graceOver = false;
+	private endGrace: () => void = () => {};
 	private running = false;
 	private waiting: Job | null = null;
-	/** Ends the wait for the page's engine early, when a reading is waiting to be converted. */
-	private hurry: (() => void) | null = null;
 
 	constructor(private readonly sources: EngineSources) {}
 
@@ -189,24 +217,75 @@ export class KanaKanji implements Converter {
 		for (const l of this.listeners) l();
 	}
 
-	private set(state: EngineState) {
-		this.state = state;
+	/** The state follows from the two engines; nothing sets it directly. */
+	private update() {
+		let next: EngineState;
+		if (this.complete) next = "browser";
+		else if (this.serverOk && (this.graceOver || !this.browserLoad)) next = "server";
+		else if (this.browserLoad || this.serverCheck) next = "loading";
+		else next = this.started ? "none" : "idle";
+		if (next === this.state) return;
+		this.state = next;
 		this.notify();
 	}
 
+	/**
+	 * Starts loading the page's engine and resolves once there is a first
+	 * answer: the page's engine within the grace, or else the server's check.
+	 */
 	start(): Promise<void> {
-		if (this.state === "none" && Date.now() - this.failedAt > RETRY_AFTER_MS) this.started = null;
-		this.started ??= this.choose();
+		this.loadBrowser();
+		if (!this.started) {
+			const grace = new Promise<void>((resolve) => {
+				const timer = setTimeout(() => this.endGrace(), this.sources.graceMs);
+				this.endGrace = () => {
+					clearTimeout(timer);
+					if (this.graceOver) return;
+					this.graceOver = true;
+					resolve();
+					this.update();
+				};
+			});
+			const browser = this.browserLoad;
+			this.started = (async () => {
+				const loaded = await Promise.race([browser ?? Promise.resolve(null), grace.then(() => null)]);
+				if (!loaded) await this.checkServer();
+			})();
+			this.update();
+		}
 		return this.started;
 	}
 
-	/** The engine in use stopped answering: kana until the next attempt to start one. */
-	private fail(err: unknown): never {
-		console.warn("keyboard: conversion stopped working:", err);
-		this.complete = null;
-		this.failedAt = Date.now();
-		this.set("none");
-		throw err;
+	/** One load at a time, and another only a while after one failed. */
+	private loadBrowser() {
+		if (this.complete || this.browserLoad || this.sources.serverOnly()) return;
+		const retryMs = this.sources.browserRetryMs ?? RETRY_AFTER_MS;
+		if (this.browserFailedAt && Date.now() - this.browserFailedAt < retryMs) return;
+		this.browserLoad = this.tryBrowser().then((complete) => {
+			this.browserLoad = null;
+			if (complete) this.complete = complete;
+			else this.browserFailedAt = Date.now();
+			this.update();
+			return complete;
+		});
+	}
+
+	/** Whether the server converts; asked again once it has been down a while. */
+	private checkServer(): Promise<boolean> {
+		if (this.serverOk) return Promise.resolve(true);
+		if (this.serverCheck) return this.serverCheck;
+		const retryMs = this.sources.serverRetryMs ?? SERVER_RETRY_MS;
+		if (this.serverFailedAt && Date.now() - this.serverFailedAt < retryMs) return Promise.resolve(false);
+		this.serverCheck = this.serverPasses().then((ok) => {
+			this.serverCheck = null;
+			this.serverOk = ok;
+			if (ok) console.log("keyboard: conversion on the server");
+			else this.serverFailedAt = Date.now();
+			this.update();
+			return ok;
+		});
+		this.update();
+		return this.serverCheck;
 	}
 
 	/** The page's engine, or null when it did not start or answered wrongly. Never rejects. */
@@ -248,77 +327,62 @@ export class KanaKanji implements Converter {
 		return false;
 	}
 
-	private useBrowser(complete: Complete) {
-		this.complete = complete;
-		this.set("browser");
-	}
-
-	private unavailable() {
-		this.failedAt = Date.now();
-		this.set("none");
-	}
-
-	private async choose(): Promise<void> {
-		this.set("loading");
-		if (this.sources.serverOnly()) {
-			if (await this.serverPasses()) {
-				console.log("keyboard: conversion on the server");
-				this.set("server");
-			} else this.unavailable();
-			return;
-		}
-		const browser = this.tryBrowser();
-		let timer: ReturnType<typeof setTimeout> | undefined;
-		const late = new Promise<"late">((resolve) => {
-			this.hurry = () => resolve("late");
-			timer = setTimeout(() => resolve("late"), this.sources.graceMs);
-			// Started by a reading to convert (pump), not by a keyboard being shown.
-			if (this.running || this.waiting) resolve("late");
-		});
-		const first = await Promise.race([browser, late]);
-		clearTimeout(timer);
-		this.hurry = null;
-		if (first !== "late") {
-			if (first) this.useBrowser(first);
-			else if (await this.serverPasses()) {
-				console.log("keyboard: conversion on the server");
-				this.set("server");
-			} else this.unavailable();
-			return;
-		}
-
-		console.log("keyboard: the browser's conversion is still loading; converting on the server meanwhile");
-		const server = await this.serverPasses();
-		if (server && this.state === "loading") this.set("server");
-		void browser.then((complete) => {
-			// The server's engine may have failed since; the page's still replaces it.
-			if (complete) this.useBrowser(complete);
-			else if (!server && this.state === "loading") this.unavailable();
-		});
-	}
-
-	private async run(job: Job): Promise<string[]> {
+	private async inBrowser(complete: Complete, job: Job): Promise<string[]> {
 		try {
-			if (this.state === "browser" && this.complete) {
-				return await (job.more
-					? moreCandidates(this.complete, job.reading, job.before)
-					: convertReading(this.complete, job.reading, job.before));
-			}
-			if (this.state === "server") return await this.sources.server(job.reading, job.before, job.more);
+			return await (job.more
+				? moreCandidates(complete, job.reading, job.before)
+				: convertReading(complete, job.reading, job.before));
 		} catch (err) {
-			this.fail(err);
+			console.warn("keyboard: the browser's conversion stopped working:", err);
+			this.complete = null;
+			this.browserFailedAt = Date.now();
+			this.update();
+			return [];
 		}
-		return [];
+	}
+
+	private async onServer(job: Job): Promise<string[]> {
+		try {
+			return await this.sources.server(job.reading, job.before, job.more);
+		} catch (err) {
+			console.warn("keyboard: the server's conversion failed:", err);
+			this.serverOk = false;
+			this.serverFailedAt = Date.now();
+			this.update();
+			return [];
+		}
+	}
+
+	/**
+	 * Whichever engine answers first: the page's when it is ready, else the
+	 * server's, without waiting on a page engine that may never finish. With
+	 * neither, the reading commits as kana.
+	 */
+	private async run(job: Job): Promise<string[]> {
+		if (this.complete) return this.inBrowser(this.complete, job);
+		const server = this.checkServer();
+		const browser = this.browserLoad;
+		if (browser) {
+			const first = await Promise.race([
+				browser.then((complete) => ({ complete, ok: false })),
+				server.then((ok) => ({ complete: null, ok })),
+			]);
+			if (first.complete) return this.inBrowser(first.complete, job);
+			if (first.ok) return this.onServer(job);
+			// The page's engine failed first: the server's answer decides.
+			return (await server) ? this.onServer(job) : [];
+		}
+		return (await server) ? this.onServer(job) : [];
 	}
 
 	private pump() {
 		if (this.running || !this.waiting) return;
-		this.hurry?.();
 		const job = this.waiting;
 		this.waiting = null;
 		this.running = true;
-		this.start()
-			.then(() => this.run(job))
+		void this.start();
+		this.endGrace();
+		this.run(job)
 			.then(job.resolve, job.reject)
 			.finally(() => {
 				this.running = false;

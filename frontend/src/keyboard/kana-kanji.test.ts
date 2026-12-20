@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Complete, SELF_TEST } from "../../../shared/kana-kanji";
-import { type EngineSources, KanaKanji, type LoadProgress } from "./kana-kanji";
+import { type EngineSources, KanaKanji, type LoadProgress, readBody } from "./kana-kanji";
 
 /** An engine that answers every reading with what the self-test expects, tagged. */
 const engine =
@@ -158,5 +158,117 @@ describe("load progress", () => {
 		await tick();
 		expect(kk.progress).toBeNull();
 		expect(kk.state).toBe("browser");
+	});
+});
+
+describe("recovering (review of #984)", () => {
+	test("a server down with the connection is asked again once it is back, while the page's engine never settles", async () => {
+		let up = false;
+		let calls = 0;
+		const kk = converter({
+			browser: stalled,
+			server: async (reading) => {
+				calls++;
+				if (!up) throw new Error("convert: aborted");
+				return server()(reading, "", false);
+			},
+			serverRetryMs: 20,
+		});
+		await kk.start();
+		expect(kk.state).toBe("loading");
+		expect(await kk.convert("かんじ", "")).toEqual([]);
+		up = true;
+		await tick(30);
+		expect(await kk.convert("かんじ", "")).toEqual(["server:かんじ"]);
+		expect(kk.state).toBe("server");
+		expect(calls).toBeGreaterThan(1);
+	});
+
+	test("a server conversion that fails once does not load a second page engine", async () => {
+		let loads = 0;
+		let fail = false;
+		const kk = converter({
+			browser: (progress) => {
+				loads++;
+				return stalled(progress);
+			},
+			server: async (reading, before, more) => {
+				if (fail && reading !== SELF_TEST.reading) {
+					fail = false;
+					throw new Error("convert: 502");
+				}
+				return server()(reading, before, more);
+			},
+			serverRetryMs: 0,
+			browserRetryMs: 0,
+		});
+		expect(await kk.convert("かんじ", "")).toEqual(["server:かんじ"]);
+		fail = true;
+		expect(await kk.convert("かんじ", "")).toEqual([]);
+		// The next reading goes to the server again rather than waiting out a minute as kana.
+		expect(await kk.convert("かんじ", "")).toEqual(["server:かんじ"]);
+		expect(loads).toBe(1);
+	});
+
+	test("a page engine ready before the server's check answers is used at once", async () => {
+		const kk = converter({
+			browser: async () => {
+				await tick(20);
+				return engine("browser");
+			},
+			server: async (reading, before, more) => {
+				await tick(800);
+				return server()(reading, before, more);
+			},
+			graceMs: 60_000,
+		});
+		const t0 = performance.now();
+		expect(await kk.convert("かんじ", "")).toEqual(["browser"]);
+		expect(performance.now() - t0).toBeLessThan(400);
+	});
+
+	test("a page engine that failed is loaded again after the wait, never beside one loading", async () => {
+		let loads = 0;
+		const kk = converter({
+			browser: async () => {
+				loads++;
+				throw new Error("model: 503");
+			},
+			browserRetryMs: 20,
+		});
+		await kk.start();
+		expect(loads).toBe(1);
+		await kk.convert("かんじ", "");
+		expect(loads).toBe(1);
+		await tick(30);
+		await kk.convert("かんじ", "");
+		expect(loads).toBe(2);
+	});
+});
+
+describe("readBody", () => {
+	test("gives up on a body that stops arriving, and counts what came", async () => {
+		const body = new ReadableStream<Uint8Array>({
+			start(controller) {
+				controller.enqueue(new Uint8Array(1_000));
+			},
+		});
+		let got = 0;
+		await expect(readBody(new Response(body), (n) => (got += n), 30)).rejects.toThrow("download: nothing for 30ms");
+		expect(got).toBe(1_000);
+	});
+
+	test("reads a body that keeps arriving, however slowly in all", async () => {
+		const body = new ReadableStream<Uint8Array>({
+			async start(controller) {
+				for (let i = 0; i < 5; i++) {
+					await tick(10);
+					controller.enqueue(new Uint8Array(100));
+				}
+				controller.close();
+			},
+		});
+		const blob = await readBody(new Response(body), () => {}, 30);
+		expect(blob.size).toBe(500);
 	});
 });
