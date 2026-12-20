@@ -1,12 +1,5 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import {
-	ChevronLeft,
-	ChevronRight,
-	FileText,
-	Minus,
-	Plus,
-	WrapText,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Minus, Plus, WrapText } from "lucide-react";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import "highlight.js/styles/github-dark.css";
@@ -18,6 +11,8 @@ import {
 	useViewerSettings,
 } from "../../hooks/useViewerSettings";
 import { highlightCode } from "../../utils/highlight";
+import { buttonClass } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
 import { getLanguageFromPath } from "./language-detect";
 import { PromptComposer } from "./PromptComposer";
 
@@ -211,6 +206,34 @@ function parseUnifiedDiff(diff: string): DiffLine[] {
 	return result;
 }
 
+function changeLines(
+	oldContent: string | undefined,
+	newContent: string | undefined,
+	toolName: DiffViewerProps["toolName"],
+): DiffLine[] {
+	if (toolName === "Write") {
+		return (newContent || "").split("\n").map(
+			(content, i): DiffLine => ({ type: "add", content, newLineNum: i + 1 }),
+		);
+	}
+	return computeDiff(oldContent || "", newContent || "");
+}
+
+/** Lines an agent's change added and removed, as its diff counts them. */
+export function changeStats(
+	oldContent: string | undefined,
+	newContent: string | undefined,
+	toolName: "Write" | "Edit",
+): { added: number; removed: number } {
+	let added = 0;
+	let removed = 0;
+	for (const l of changeLines(oldContent, newContent, toolName)) {
+		if (l.type === "add") added++;
+		else if (l.type === "remove") removed++;
+	}
+	return { added, removed };
+}
+
 export function DiffViewer({
 	oldContent,
 	newContent,
@@ -264,18 +287,7 @@ export function DiffViewer({
 			return parseUnifiedDiff(unifiedDiff);
 		}
 
-		if (toolName === "Write") {
-			const lines = (newContent || "").split("\n");
-			return lines.map(
-				(content, i): DiffLine => ({
-					type: "add",
-					content,
-					newLineNum: i + 1,
-				}),
-			);
-		}
-
-		return computeDiff(oldContent || "", newContent || "");
+		return changeLines(oldContent, newContent, toolName);
 	}, [oldContent, newContent, toolName, unifiedDiff]);
 
 	// Build highlighted line map from diff lines
@@ -334,77 +346,45 @@ export function DiffViewer({
 
 	return (
 		<div className="flex flex-col h-full bg-th-bg text-th-text font-mono text-sm">
-			{/* Header */}
-			<div className="flex items-center gap-2 px-3 py-2 border-b border-th-border bg-th-surface">
-				<FileText className="w-4 h-4 text-yellow-400 light:text-yellow-700 shrink-0" />
-				{fileName && (
-					<span className="text-sm text-th-text-secondary truncate flex-1">
-						{fileName}
-					</span>
-				)}
-				{toolName !== "git" && (
-					<span
-						className={`text-xs px-1.5 py-0.5 rounded ${
-							toolName === "Write"
-								? "bg-green-900 text-green-300 light:text-green-700"
-								: "bg-yellow-900 text-yellow-300 light:text-yellow-700"
-						}`}
-					>
+			{/* One bar: what the change is, then how it is drawn. The file's
+			    name is in the screen's own header above. */}
+			<div className="flex min-h-tap shrink-0 items-center gap-3 border-b border-th-border bg-th-surface pr-1 pl-3 font-sans text-body">
+				{toolName && toolName !== "git" && (
+					<span className="shrink-0 rounded-chip bg-th-surface-active px-2 py-0.5 text-caption font-medium text-th-text-soft">
 						{toolName === "Write" ? t("files.newFile") : t("files.edited")}
 					</span>
 				)}
-			</div>
-
-			{/* Stats */}
-			<div className="flex items-center gap-4 px-3 py-1.5 border-b border-th-border bg-th-surface/50 text-xs">
-				<span className="text-green-400 light:text-green-700 flex items-center gap-0.5">
-					<Plus className="w-3 h-3" />
-					{stats.added} {t("files.added")}
+				<span className="instrument flex shrink-0 items-center gap-0.5 text-th-text" title={t("files.added")}>
+					<Plus className="h-3 w-3" aria-hidden="true" />
+					{stats.added}
+					<span className="sr-only"> {t("files.added")}</span>
 				</span>
-				<span className="text-red-400 light:text-red-700 flex items-center gap-0.5">
-					<Minus className="w-3 h-3" />
-					{stats.removed} {t("files.removed")}
+				<span className="instrument flex shrink-0 items-center gap-0.5 text-th-text-muted" title={t("files.removed")}>
+					<Minus className="h-3 w-3" aria-hidden="true" />
+					{stats.removed}
+					<span className="sr-only"> {t("files.removed")}</span>
 				</span>
-				<div className="flex items-center gap-1 ml-auto">
-					{/* Scroll buttons */}
+				<div className="ml-auto flex items-center">
 					{!wordWrap && (
 						<>
-							<button
-								type="button"
-								onClick={scrollLeft}
-								className="p-1 rounded text-th-text-secondary hover:text-th-text hover:bg-th-surface-hover transition-colors"
-								title={t("files.scrollLeft")}
-							>
-								<ChevronLeft className="w-4 h-4" />
-							</button>
-							<button
-								type="button"
-								onClick={scrollRight}
-								className="p-1 rounded text-th-text-secondary hover:text-th-text hover:bg-th-surface-hover transition-colors"
-								title={t("files.scrollRight")}
-							>
-								<ChevronRight className="w-4 h-4" />
-							</button>
+							<IconButton label={t("files.scrollLeft")} icon={<ChevronLeft />} onClick={scrollLeft} />
+							<IconButton label={t("files.scrollRight")} icon={<ChevronRight />} onClick={scrollRight} />
 						</>
 					)}
-					{/* Font size reset */}
 					<button
 						type="button"
 						onClick={resetFontSize}
-						className="px-1.5 py-0.5 rounded text-th-text-secondary hover:text-th-text hover:bg-th-surface-hover transition-colors"
+						className={`${buttonClass("quiet")} instrument px-2 font-mono font-normal`}
 						title={t("files.resetFontSizeHint")}
 					>
 						{fontSize}px
 					</button>
-					{/* Word wrap toggle */}
-					<button
-						type="button"
+					<IconButton
+						label={wordWrap ? t("files.wrapOff") : t("files.wrapOn")}
+						icon={<WrapText />}
+						active={wordWrap}
 						onClick={toggleWordWrap}
-						className={`p-1 rounded transition-colors ${wordWrap ? "bg-blue-600 text-th-text" : "text-th-text-secondary hover:text-th-text hover:bg-th-surface-hover"}`}
-						title={wordWrap ? t("files.wrapOff") : t("files.wrapOn")}
-					>
-						<WrapText className="w-4 h-4" />
-					</button>
+					/>
 				</div>
 			</div>
 

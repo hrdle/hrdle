@@ -424,7 +424,27 @@
     "rename": "Rename or move",
     "renameLabel": "New name (a path moves it)",
     "renameApply": "Rename",
-    "saveFirst": "Save or close the file you are editing first"
+    "saveFirst": "Save or close the file you are editing first",
+    "openWith": "Open with",
+    "builtIn": "built-in",
+    "viewers": {
+      "markdown": "Markdown",
+      "html": "HTML",
+      "image": "Image",
+      "video": "Video",
+      "audio": "Audio",
+      "model": "3D model",
+      "text": "Text"
+    },
+    "askMainForViewer": "Ask Main for a viewer…",
+    "askViewerPrompt": "Make a viewer for files like {{path}}: ",
+    "modeLabel": "Show as",
+    "modePreview": "Preview",
+    "modeSource": "Source",
+    "modeEdit": "Edit",
+    "modeDiff": "Diff",
+    "backToSession": "Back to the session",
+    "showChat": "Chat"
   },
   "conversation": {
     "news": "From hrdle: other sessions",

@@ -1,6 +1,7 @@
 import { Clock, Folder, Home, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../ui/Button";
 import type { FileInfo } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
 import { expandPath } from "../../utils/file-places";
@@ -183,12 +184,9 @@ export function JumpSheet({
 								spellCheck={false}
 								className="min-w-0 flex-1 bg-transparent font-mono text-[15px] text-th-text outline-none"
 							/>
-							<button
-								type="submit"
-								className="h-8 shrink-0 rounded-lg bg-blue-600 px-3 text-[13px] text-white"
-							>
+							<Button type="submit" variant="primary" className="px-3.5">
 								{t("files.jumpOpen")}
-							</button>
+							</Button>
 						</div>
 						{error && <div className="ml-1 mt-1.5 text-xs text-red-400 light:text-red-700">{error}</div>}
 						{suggestions.length > 0 && (

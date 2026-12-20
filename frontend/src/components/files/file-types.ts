@@ -72,3 +72,16 @@ export function isMediaFile(path: string): boolean {
 export function getFileName(path: string): string {
 	return path.split("/").pop() || path;
 }
+
+/** Which of the built-in viewers draws a file. */
+export type BuiltInViewer = "markdown" | "html" | "image" | "video" | "audio" | "model" | "text";
+
+export function builtInViewerOf(path: string): BuiltInViewer {
+	if (isMarkdownFile(path)) return "markdown";
+	if (isHtmlFile(path)) return "html";
+	if (isImageFile(path)) return "image";
+	if (isVideoFile(path)) return "video";
+	if (isAudioFile(path)) return "audio";
+	if (isModelFile(path)) return "model";
+	return "text";
+}

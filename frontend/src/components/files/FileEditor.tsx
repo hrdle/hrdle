@@ -14,13 +14,14 @@ import {
 	withDiskTaken,
 	withSaved,
 } from "./editor-draft";
+import { Button } from "../ui/Button";
+import { ErrorBanner } from "../ui/ErrorBanner";
 import { getFileName } from "./file-types";
 
 interface FileEditorProps {
 	/** The edit in progress, held by the viewer so it outlives this editor. */
 	store: DraftStore;
 	filesApiBase: string;
-	onClose: () => void;
 }
 
 interface DraftEditorProps extends FileEditorProps {
@@ -31,6 +32,10 @@ const POLL_MS = 4000;
 
 /** Keys a phone keyboard buries behind two or three shifts. */
 const KEY_ROW = ["\t", "{", "}", "(", ")", "[", "]", "<", ">", ";", ":", "=", '"', "'", "`", "/", "\\", "|", "&", "!", "-", "_", "$", "#"];
+
+/** One key of the row: what a phone keyboard buries, at a finger's size. */
+const KEY_CLASS =
+	"flex h-tap min-w-tap shrink-0 items-center justify-center rounded-control border border-th-border bg-th-bg text-th-text active:bg-th-surface-active";
 
 function isCoarsePointer(): boolean {
 	try {
@@ -72,7 +77,7 @@ export function FileEditor(props: FileEditorProps) {
 	return draft ? <DraftEditor {...props} draft={draft} /> : null;
 }
 
-function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) {
+function DraftEditor({ store, draft, filesApiBase }: DraftEditorProps) {
 	const { t } = useTranslation();
 	const { session, path, content, baseHash, disk, saving, saveError } = draft;
 	const update = useCallback(
@@ -83,7 +88,6 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 	const { fontSize, wordWrap } = useViewerSettings(fileName);
 	const [caretLine, setCaretLine] = useState(0);
 	const [showDiff, setShowDiff] = useState(false);
-	const [confirmDiscard, setConfirmDiscard] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const coarse = useMemo(isCoarsePointer, []);
 
@@ -160,11 +164,6 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 		setShowDiff(false);
 	}, [update]);
 
-	const requestClose = useCallback(() => {
-		if (dirty) setConfirmDiscard(true);
-		else onClose();
-	}, [dirty, onClose]);
-
 	// execCommand keeps the textarea's own undo stack, which setting the value
 	// from React would throw away.
 	const insert = useCallback((text: string) => {
@@ -196,102 +195,36 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 
 	return (
 		<div className="flex h-full flex-col bg-th-bg" data-testid="file-editor">
-			<div className="flex h-[52px] shrink-0 items-center gap-2 border-b border-th-border bg-th-surface px-2">
-				<button
-					type="button"
-					onClick={requestClose}
-					className="h-9 rounded-lg px-3 text-sm text-th-text-secondary active:bg-th-surface-hover"
-				>
-					{t("files.editCancel")}
-				</button>
-				<div className="flex min-w-0 flex-1 flex-col items-center">
-					<span className="flex max-w-full items-center gap-1.5 truncate text-sm font-semibold text-th-text">
-						<span className="truncate">{fileName}</span>
-						{dirty && <span className="h-[7px] w-[7px] shrink-0 rounded-full bg-th-text" />}
-					</span>
-					<span className="text-[11px] text-th-text-muted">
-						{saving
-							? t("files.editSaving")
-							: dirty
-								? t("files.editUnsaved")
-								: t("files.editSaved")}
-					</span>
-				</div>
-				<button
-					type="button"
-					onClick={() => void save(baseHash)}
-					disabled={!dirty || saving}
-					className="h-9 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white disabled:opacity-40"
-				>
-					{t("files.editSave")}
-				</button>
-			</div>
-
-			{confirmDiscard && (
-				<div className="flex flex-wrap items-center gap-2 border-b border-th-border bg-th-surface px-3 py-2 text-sm">
-					<span className="flex-1 text-th-text">{t("files.editDiscardAsk")}</span>
-					<button
-						type="button"
-						onClick={() => setConfirmDiscard(false)}
-						className="h-8 rounded-lg border border-th-border px-3 text-xs text-th-text-secondary"
-					>
-						{t("files.editKeepEditing")}
-					</button>
-					<button
-						type="button"
-						onClick={onClose}
-						className="h-8 rounded-lg bg-red-600 px-3 text-xs text-white"
-					>
-						{t("files.editDiscard")}
-					</button>
-				</div>
-			)}
-
 			{disk && (
 				<div
-					className="flex flex-wrap items-center gap-2 border-b border-amber-500/25 bg-amber-500/10 px-3 py-2"
+					className="flex flex-wrap items-center gap-2 border-b border-th-border bg-th-surface px-3 py-1.5"
 					data-testid="file-editor-conflict"
 				>
-					<AlertTriangle className="h-4 w-4 shrink-0 text-amber-400 light:text-amber-700" />
-					<span className="min-w-[12rem] flex-1 text-[13px] font-semibold text-amber-200 light:text-amber-800">
+					<AlertTriangle className="h-4 w-4 shrink-0 text-th-text" aria-hidden="true" />
+					<span className="min-w-[12rem] flex-1 py-1 text-body font-semibold text-th-text">
 						{disk.hash === null
 							? t("files.editConflictDeleted")
 							: t("files.editConflict")}
 					</span>
 					<div className="flex flex-wrap gap-2">
 						{disk.hash !== null && (
-							<button
-								type="button"
-								onClick={() => setShowDiff((v) => !v)}
-								className="h-8 rounded-lg border border-amber-500/25 px-3 text-xs text-amber-300 light:text-amber-700"
-							>
+							<Button aria-pressed={showDiff} onClick={() => setShowDiff((v) => !v)}>
 								{showDiff ? t("files.editHideDiff") : t("files.editShowDiff")}
-							</button>
+							</Button>
 						)}
-						{disk.hash !== null && (
-							<button
-								type="button"
-								onClick={takeDisk}
-								className="h-8 rounded-lg border border-amber-500/25 px-3 text-xs text-amber-300 light:text-amber-700"
-							>
-								{t("files.editTakeDisk")}
-							</button>
-						)}
-						<button
-							type="button"
-							onClick={() => void save(disk.hash)}
-							className="h-8 rounded-lg border border-th-border px-3 text-xs text-th-text-secondary"
-						>
+						{disk.hash !== null && <Button onClick={takeDisk}>{t("files.editTakeDisk")}</Button>}
+						<Button variant="danger" onClick={() => void save(disk.hash)}>
 							{t("files.editOverwrite")}
-						</button>
+						</Button>
 					</div>
 				</div>
 			)}
 
 			{saveError && (
-				<div className="border-b border-red-800 bg-red-900/50 light:bg-red-500/10 px-3 py-2 text-sm text-red-300 light:text-red-700">
-					{t("files.editSaveFailed", { error: saveError })}
-				</div>
+				<ErrorBanner
+					title={t("files.editSaveFailed", { error: saveError })}
+					className="mx-3 my-2 shrink-0"
+				/>
 			)}
 
 			{showDiff && disk ? (
@@ -321,7 +254,7 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 										style={{
 											...textStyle,
 											minHeight: `${lineHeight}px`,
-											background: i === caretLine ? "#13233d" : undefined,
+											background: i === caretLine ? "var(--color-surface-hover)" : undefined,
 										}}
 									>
 										<span
@@ -329,7 +262,7 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 											style={{
 												right: "100%",
 												width: gutterWidth,
-												color: i === caretLine ? "#a1a1aa" : "#52525b",
+												color: i === caretLine ? "var(--color-text-secondary)" : "var(--color-text-faint)",
 												fontSize: `${Math.max(10, fontSize - 2)}px`,
 											}}
 										>
@@ -354,7 +287,7 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 								autoCorrect="off"
 								autoComplete="off"
 								aria-label={fileName}
-								className="absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent px-2 font-mono text-th-text caret-blue-500 outline-none"
+								className="absolute inset-0 h-full w-full resize-none overflow-hidden bg-transparent px-2 font-mono text-th-text caret-th-text outline-none"
 								style={textStyle}
 							/>
 						</div>
@@ -363,30 +296,32 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 			)}
 
 			{coarse && !showDiff && (
-				<div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-th-border bg-th-surface px-2 py-1.5">
+				<div className="flex shrink-0 gap-1.5 overflow-x-auto border-t border-th-border bg-th-surface px-2 py-2">
 					<button
 						type="button"
 						aria-label={t("files.editUndo")}
+						title={t("files.editUndo")}
 						onPointerDown={(e) => e.preventDefault()}
 						onClick={() => {
 							textareaRef.current?.focus();
 							document.execCommand("undo");
 						}}
-						className="flex h-9 min-w-10 shrink-0 items-center justify-center rounded-lg border border-th-border bg-th-surface-hover text-th-text"
+						className={KEY_CLASS}
 					>
-						<Undo2 className="h-4 w-4" />
+						<Undo2 className="h-[18px] w-[18px]" />
 					</button>
 					<button
 						type="button"
 						aria-label={t("files.editRedo")}
+						title={t("files.editRedo")}
 						onPointerDown={(e) => e.preventDefault()}
 						onClick={() => {
 							textareaRef.current?.focus();
 							document.execCommand("redo");
 						}}
-						className="flex h-9 min-w-10 shrink-0 items-center justify-center rounded-lg border border-th-border bg-th-surface-hover text-th-text"
+						className={KEY_CLASS}
 					>
-						<Redo2 className="h-4 w-4" />
+						<Redo2 className="h-[18px] w-[18px]" />
 					</button>
 					{KEY_ROW.map((k) => (
 						<button
@@ -394,13 +329,36 @@ function DraftEditor({ store, draft, filesApiBase, onClose }: DraftEditorProps) 
 							type="button"
 							onPointerDown={(e) => e.preventDefault()}
 							onClick={() => insert(k)}
-							className="h-9 min-w-10 shrink-0 rounded-lg border border-th-border bg-th-surface-hover px-2 font-mono text-sm text-th-text"
+							className={`${KEY_CLASS} px-2.5 font-mono text-body`}
 						>
 							{k === "\t" ? "Tab" : k}
 						</button>
 					))}
 				</div>
 			)}
+
+			<div
+				className={`flex shrink-0 items-center gap-3 bg-th-surface py-2 pr-2 pl-4 ${coarse && !showDiff ? "" : "border-t border-th-border"}`}
+			>
+				<span className="flex min-w-0 flex-1 items-center gap-2 text-body text-th-text-secondary" aria-live="polite">
+					{dirty && !saving && <span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-th-text" />}
+					<span className="truncate">
+						{saving
+							? t("files.editSaving")
+							: dirty
+								? t("files.editUnsaved")
+								: t("files.editSaved")}
+					</span>
+				</span>
+				<Button
+					variant="primary"
+					onClick={() => void save(baseHash)}
+					disabled={!dirty || saving}
+					className="px-6"
+				>
+					{t("files.editSave")}
+				</Button>
+			</div>
 		</div>
 	);
 }

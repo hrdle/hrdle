@@ -1,6 +1,7 @@
 import { Copy, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../ui/Button";
 
 interface PromptComposerProps {
 	filePath: string;
@@ -80,21 +81,12 @@ export function PromptComposer({
 
 				{/* Actions */}
 				<div className="flex justify-end gap-2 mt-2">
-					<button
-						type="button"
-						onClick={onClose}
-						className="px-3 py-1.5 text-sm text-th-text-secondary hover:text-th-text rounded transition-colors"
-					>
+					<Button variant="quiet" onClick={onClose}>
 						{t("common.cancel")}
-					</button>
-					<button
-						type="button"
-						onClick={handleSubmit}
-						className="flex items-center gap-1.5 px-3 py-1.5 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-md font-medium transition-colors"
-					>
-						<Copy className="w-3.5 h-3.5" />
+					</Button>
+					<Button variant="primary" onClick={handleSubmit} icon={<Copy className="h-4 w-4" />}>
 						{t("files.copyPrompt")}
-					</button>
+					</Button>
 				</div>
 			</div>
 		</div>

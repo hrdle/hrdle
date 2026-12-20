@@ -126,7 +126,12 @@ async function openEditor(page: Page, disk: Disk, width: number) {
   await stubFiles(page, disk);
   await setWidth(page, width);
 
-  await press(page.getByTestId(actionTestId('files')).first());
+  // A phone keeps Files in the block menu; the tablet's header (768px and
+  // wider, a phone's project included) has it out.
+  const files = page.getByTestId(actionTestId('files')).first();
+  await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
+  if (!(await files.isVisible())) await press(page.getByTestId(actionTestId('block-menu')).first());
+  await press(files);
   await press(page.getByText('notes.txt', { exact: true }).first());
   await press(page.getByRole('button', { name: 'Edit', exact: true }));
 

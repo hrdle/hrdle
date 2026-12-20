@@ -419,7 +419,27 @@
     "rename": "名前を変更・移動",
     "renameLabel": "新しい名前（パスにすると移動）",
     "renameApply": "変更",
-    "saveFirst": "編集中のファイルを保存するか閉じてください"
+    "saveFirst": "編集中のファイルを保存するか閉じてください",
+    "openWith": "Open with",
+    "builtIn": "内蔵",
+    "viewers": {
+      "markdown": "Markdown",
+      "html": "HTML",
+      "image": "画像",
+      "video": "動画",
+      "audio": "音声",
+      "model": "3D モデル",
+      "text": "テキスト"
+    },
+    "askMainForViewer": "Main にビューアを頼む…",
+    "askViewerPrompt": "{{path}} のようなファイルを見るビューアを作って: ",
+    "modeLabel": "ファイルの表示",
+    "modePreview": "プレビュー",
+    "modeSource": "ソース",
+    "modeEdit": "編集",
+    "modeDiff": "差分",
+    "backToSession": "セッションに戻る",
+    "showChat": "チャット"
   },
   "conversation": {
     "news": "hrdle から: ほかのセッション",
