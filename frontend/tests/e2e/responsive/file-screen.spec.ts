@@ -297,7 +297,7 @@ test('Open with asks the main for a viewer, in its composer', async ({ page }) =
     window.addEventListener('hrdle-main-chat-insert', (e: Event) => w.asked.push((e as CustomEvent).detail));
   });
   await press(page.getByTestId('open-with'));
-  await press(page.getByRole('menuitem', { name: 'Ask the main for a viewer…' }));
+  await press(page.getByRole('menuitem', { name: 'Ask Main for a viewer…' }));
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked))
     .toEqual([{ workspaceId: 'main-1', text: `Make a viewer for files like ${PATH}: ` }]);

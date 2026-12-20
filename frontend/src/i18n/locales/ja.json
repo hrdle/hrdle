@@ -431,7 +431,7 @@
       "model": "3D モデル",
       "text": "テキスト"
     },
-    "askMainForViewer": "メインにビューアを頼む…",
+    "askMainForViewer": "Main にビューアを頼む…",
     "askViewerPrompt": "{{path}} のようなファイルを見るビューアを作って: ",
     "modeLabel": "ファイルの表示",
     "modePreview": "プレビュー",

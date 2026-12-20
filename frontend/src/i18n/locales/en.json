@@ -436,7 +436,7 @@
       "model": "3D model",
       "text": "Text"
     },
-    "askMainForViewer": "Ask the main for a viewer…",
+    "askMainForViewer": "Ask Main for a viewer…",
     "askViewerPrompt": "Make a viewer for files like {{path}}: ",
     "modeLabel": "Show as",
     "modePreview": "Preview",
