@@ -1,10 +1,5 @@
 import { useTranslation } from "react-i18next";
-import {
-	CHAT_ACTIVE_ICON,
-	type LayoutVariant,
-	actionTestId,
-	actionsFor,
-} from "../actions/sessionActions";
+import { CHAT_ACTIVE_ICON, actionTestId, actionsFor } from "../actions/sessionActions";
 
 /** What a layout supplies for one action: what it does, and whether it is on. */
 export interface SessionActionHandler {
@@ -17,35 +12,23 @@ export interface SessionActionHandler {
 }
 
 interface SessionActionBarProps {
-	variant: LayoutVariant;
+	/** The phone's header is drawn by the pane, with its menu holding the rest. */
+	variant: "tablet";
 	handlers: Record<string, SessionActionHandler | undefined>;
 	className?: string;
 }
 
 /**
- * Per-variant chrome: a phone's controls are finger-sized and light on a dark
- * bar, a tablet's smaller and blue when on.
+ * Drawn small, 44px to a finger: a square that size centred on it is the button
+ * too, and the margin keeps neighbouring squares apart. In px, since the rem the
+ * padding is in scales.
  */
-const CHROME: Record<
-	LayoutVariant,
-	{ button: string; idle: string; on: string; icon: string }
-> = {
-	mobile: {
-		button: "p-3 transition-colors",
-		idle: "text-th-text-soft hover:text-th-text active:text-th-text",
-		on: "text-th-text-soft hover:text-th-text active:text-th-text",
-		icon: "w-5 h-5",
-	},
-	tablet: {
-		// Drawn small, 44px to a finger: a square that size centred on it is
-		// the button too, and the margin keeps neighbouring squares apart. In
-		// px, since the rem the padding is in scales.
-		button:
-			"relative mx-[6px] p-2 transition-colors before:absolute before:top-1/2 before:left-1/2 before:h-[44px] before:w-[44px] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']",
-		idle: "text-th-text-muted hover:text-th-text-soft active:text-th-text",
-		on: "text-blue-400 light:text-blue-700",
-		icon: "w-[18px] h-[18px]",
-	},
+const CHROME = {
+	button:
+		"relative mx-[6px] p-2 transition-colors before:absolute before:top-1/2 before:left-1/2 before:h-[44px] before:w-[44px] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']",
+	idle: "text-th-text-muted hover:text-th-text-soft active:text-th-text",
+	on: "text-blue-400 light:text-blue-700",
+	icon: "w-[18px] h-[18px]",
 };
 
 const TONES: Record<string, { idle: string; on: string }> = {
@@ -70,7 +53,7 @@ export function SessionActionBar({
 	className,
 }: SessionActionBarProps) {
 	const { t } = useTranslation();
-	const chrome = CHROME[variant];
+	const chrome = CHROME;
 
 	return (
 		<div className={className ?? "flex items-center gap-1 shrink-0"}>

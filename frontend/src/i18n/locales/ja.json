@@ -676,7 +676,9 @@
     "view": "このブロックの表示",
     "closeMessage": "中で動いているプログラムは終了します。元には戻せません。",
     "closeAction": "ブロックを閉じる…",
-    "moveAction": "移動…"
+    "moveAction": "移動…",
+    "backToSessions": "セッション一覧へ戻る",
+    "terminalShort": "Term"
   },
   "url": {
     "copy": "コピー",
@@ -756,6 +758,8 @@
     "step6Description": "ターミナル画面をタップするとキーボードが起動します。日本語入力対応、📁で画像送信も可能です。",
     "step7Title": "リロード",
     "step7Description": "ターミナルの表示が乱れた時、このボタンで表示をリセットできます。",
+    "phoneMenuTitle": "ブロックのメニュー",
+    "phoneMenuDescription": "ファイル、表示の再読み込み、ダッシュボード、ブロックをほかの場所へ移す操作はここにあります。下のタブを長押ししても開きます。",
     "moveBlockTitle": "ブロックの移動と並べ方",
     "moveBlockDescription": "ブロックの見出しの帯をドラッグすると、別の場所、ウィンドウ、セッションへ移動できます。上の ⊞ で選択中のブロックを分割します（キーボードなら Ctrl+Shift+E か D）。大きさは、ブロックの間の線をドラッグして変えます。",
     "sessionItemTitle": "セッションカード",

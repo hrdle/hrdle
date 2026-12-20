@@ -1,9 +1,9 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import { ChevronDown, Menu } from "lucide-react";
+import { ChevronLeft, Menu, MoreVertical } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { LayoutVariant } from "../actions/sessionActions";
+import { actionTestId, type LayoutVariant } from "../actions/sessionActions";
 import { storageKey } from "../utils/app-storage";
 import {
 	type AgentProvider,
@@ -13,11 +13,12 @@ import {
 	type SessionState,
 	type SessionTheme,
 } from "../../../shared/types";
-import { openClaudeAppSession } from "../utils/claude-app";
 import { makeSessionKey, parseSessionKey } from "../utils/sessionKey";
 import { toHomeShortPath } from "../utils/path";
 import { ChatView } from "./chat/ChatView";
-import { SessionActionBar } from "./SessionActionBar";
+import { IconButton } from "./ui/IconButton";
+import { Segmented } from "./ui/Segmented";
+import { useServerReachable } from "../hooks/usePeers";
 import { useSpacesAvailable } from "../hooks/useMainSettings";
 import { remotePeerId, requestOpenSpaces } from "../utils/spaces";
 import { SpacesMenu } from "./spaces/SpacesOverlay";
@@ -27,7 +28,7 @@ import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
-import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
+import { boardGroupOf } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
 import { PaneRail } from "./pane/PaneRail";
 import { SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
@@ -252,6 +253,7 @@ function TerminalPane({
 	controlModeContext,
 }: TerminalPaneProps) {
 	const { t } = useTranslation();
+	const serverDown = useServerReachable() === false;
 	const isTablet = variant === "tablet";
 	const isMobile = variant === "mobile";
 
@@ -272,13 +274,6 @@ function TerminalPane({
 		session?.blocks?.find((p) => p.blockId === controlledPaneId) ??
 		session?.blocks?.find((p) => p.isActive) ??
 		soleVisiblePane(session);
-	// The pane the chat shows is being read, so its own "unseen" is not news.
-	const chatGroup = activeTmuxPane
-		? boardGroupOfPane(activeTmuxPane)
-		: session
-			? boardGroupOf(session)
-			: "idle";
-	const chatLamp = chatGroup === "unseen" ? "idle" : chatGroup;
 	// Persist chat-mode state per block so it survives remounts, session switches
 	// and the block being moved to another session. Keyed by the block the server
 	// names, not by this tree node's id: until the server's layout arrives the
@@ -318,28 +313,11 @@ function TerminalPane({
 		},
 		[conversationModeKey],
 	);
-	const [reloadKey, setReloadKey] = useState(0);
 	const paneSize = controlModeContext.paneSize?.(blockId);
 	// While a divider beside this pane is dragged, `paneSize` is the size it
 	// will have once released, worked out the way the server will.
 	const sizing = useContext(PaneSizingContext);
 	const sizingChip = sizing && !showConversation ? paneSize : undefined;
-
-	// Refresh terminal display (force a viewport refresh without remounting)
-	const reloadTerminal = useCallback(() => {
-		if (terminalRef.current?.refreshTerminal) {
-			terminalRef.current.refreshTerminal();
-		} else {
-			// Fallback: remount terminal
-			setReloadKey((prev) => prev + 1);
-		}
-	}, []);
-
-	// Open file viewer (hide keyboard while open)
-	const openFileViewer = useCallback(() => {
-		controlModeContext.onOpenFileViewer?.(session);
-		controlModeContext.setKeyboardVisible?.(false);
-	}, [controlModeContext, session]);
 
 	// Register terminal ref
 	useEffect(() => {
@@ -391,10 +369,6 @@ function TerminalPane({
 		);
 	}, [conversationAvailable, panesLoaded, conversationModeKey, isMain, legacyModeKey]);
 
-	const handleToggleConversation = useCallback(() => {
-		setShowConversation((prev) => !prev);
-	}, [setShowConversation]);
-
 	const { chatRequest, onChatOpenChange } = controlModeContext;
 	// A request is for the pane on screen when it was made. Pane ids repeat
 	// across workspaces (`%1` is in most of them), so one replayed on mount
@@ -441,99 +415,68 @@ function TerminalPane({
 	// they sit under the thumb, and a strip at the top would cost rows on the
 	// smallest screen there is. `TerminalComponent` places it, so it stays put
 	// while the soft keyboard comes and goes.
-	const bottomBar = isMobile ? (
-		<div className="flex items-center gap-2 px-3 py-1.5 bg-th-bg border-b border-th-tint/[0.06]">
-			{/* Session selector. Takes the bar's free space so the name gets every
-			    pixel the action buttons don't need - a fixed cap truncated names
-			    while the bar sat half empty. The action group is shrink-0, so this
-			    only ever grows into real slack. */}
-			<button
-				type="button"
-				onClick={() => controlModeContext.onShowSessions?.()}
-				className="flex flex-1 min-w-0 min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
+	// The phone's header: where it is (back to the list, the session, its state)
+	// at the top, what to do with it (typing) left to the thumb at the bottom.
+	const mobileState = session ? boardGroupOf(session) : "idle";
+	const mobileHeader = isMobile ? (
+		<div className="flex h-[52px] shrink-0 items-center gap-1 border-b border-th-border bg-th-bg px-1.5">
+			<IconButton
 				data-onboarding="session-list"
-			>
-				{/* One lamp: the bar is a row of buttons with the name between them, and
-				    eleven took the name's room in the chat view's six-button bar. */}
-				<Lamp
-					variant="single"
-					state={session ? boardGroupOf(session) : "idle"}
-					label={t(`board.${session ? boardGroupOf(session) : "idle"}`)}
-				/>
-				<span className="text-[13px] font-medium text-th-text truncate min-w-0">
-					{session ? sessionTitle(session, t) : "-"}
-				</span>
-				<ChevronDown className="w-3 h-3 text-th-text-muted shrink-0" />
-			</button>
-
-			<SessionActionBar
-				variant="mobile"
-				handlers={{
-					chat: {
-						hidden: !conversationAvailable,
-						active: showConversation,
-						onSelect: handleToggleConversation,
-					},
-					"claude-app": {
-						hidden: !activeTmuxPane?.bridgeSessionId,
-						onSelect: () => {
-							const id = activeTmuxPane?.bridgeSessionId;
-							if (id) openClaudeAppSession(id);
-						},
-					},
-					files: { onSelect: openFileViewer },
-					dashboard: {
-						onSelect: () => controlModeContext.onShowDashboard?.(),
-					},
-					reload: { onSelect: reloadTerminal },
-					"block-menu": {
-						hidden: isMain || !activeTmuxPane || !controlModeContext.onBlockMenu,
-						onSelect: () => activeTmuxPane && controlModeContext.onBlockMenu?.(activeTmuxPane.blockId),
-					},
-				}}
+				label={t("pane.backToSessions")}
+				icon={<ChevronLeft />}
+				onClick={() => controlModeContext.onShowSessions?.()}
 			/>
+			{/* The main's spaces open from its corner, as a chat app's list does. */}
+			{isMain && spacesAvailable && (
+				<IconButton
+					data-onboarding="spaces"
+					label={t("spaces.openMenu")}
+					icon={<Menu />}
+					onClick={() => requestOpenSpaces(undefined, spacesPeerId)}
+				/>
+			)}
+			<Lamp variant="single" state={mobileState} still={serverDown} />
+			<div className="min-w-0 flex-1 pl-1">
+				<div className="truncate text-title font-semibold leading-tight text-th-text">
+					{session ? sessionTitle(session, t) : "-"}
+				</div>
+				{/* The state in words: in Mono a lone lamp is told only by how bright it is. */}
+				<div className="truncate text-caption leading-tight text-th-text-muted">
+					{[t(`board.${mobileState}`), session?.currentPath && toHomeShortPath(session.currentPath)]
+						.filter(Boolean)
+						.join(" · ")}
+				</div>
+			</div>
+			{conversationAvailable && (
+				<span data-testid={actionTestId("chat")} data-onboarding="conversation" className="shrink-0">
+					<Segmented
+						label={t("pane.view")}
+						value={showConversation ? "chat" : "terminal"}
+						options={[
+							{ value: "chat", label: t("pane.chat") },
+							{ value: "terminal", label: t("pane.terminalShort") },
+						]}
+						onChange={(v) => setShowConversation(v === "chat")}
+					/>
+				</span>
+			)}
+			{activeTmuxPane && controlModeContext.onBlockMenu && (
+				<IconButton
+					data-testid={actionTestId("block-menu")}
+					data-onboarding="phone-menu"
+					label={t("action.blockMenu")}
+					icon={<MoreVertical />}
+					onClick={() => controlModeContext.onBlockMenu?.(activeTmuxPane.blockId)}
+				/>
+			)}
 		</div>
 	) : null;
 
-	// The transcript, with the header `ConversationViewer` does not draw when it
-	// is inline: on a phone this replaces the whole screen, so what session is
-	// being read and whether its agent is busy have nowhere else to appear.
+	// The transcript in place of the terminal; the phone's header above it says
+	// which session is being read and what its agent is doing.
 	const mobileChat =
 		isMobile && sessionTarget && conversationAvailable ? (
 			<div className="h-full flex flex-col bg-cv-bg" style={chatTint} data-onboarding={isMain ? "main-chat" : undefined}>
-				<div className="flex items-center gap-2 px-3 py-2 border-b border-cv-border shrink-0">
-					{/* The main's corner opens its spaces, as a chat app's opens its
-					    list. Elsewhere it stays empty: the bar below has the terminal. */}
-					{isMain && spacesAvailable && (
-						<button
-							type="button"
-							data-onboarding="spaces"
-							onClick={() => requestOpenSpaces(undefined, spacesPeerId)}
-							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
-							aria-label={t("spaces.openMenu")}
-							title={t("spaces.openMenu")}
-						>
-							<Menu className="w-5 h-5" />
-						</button>
-					)}
-					<div className="flex-1 min-w-0">
-						<div className="flex items-center gap-2">
-							<h2 className="text-[13px] font-medium text-cv-text truncate">
-								{session ? sessionTitle(session, t) : "Conversation"}
-							</h2>
-							{chatLamp !== "idle" && (
-								<span className="inline-flex items-center gap-1.5 text-[11px] text-cv-text-secondary shrink-0">
-									<Lamp state={chatLamp} size="sm" />
-									{t(`board.${chatLamp}`)}
-								</span>
-							)}
-						</div>
-						<p className="text-[11px] text-cv-text-muted truncate">
-							{session?.currentPath ? toHomeShortPath(session.currentPath) : ""}
-						</p>
-					</div>
-				</div>
-
 				<div className="flex-1 min-h-0">
 					<ChatView
 						sessionId={sessionTarget.id}
@@ -571,9 +514,15 @@ function TerminalPane({
 			className="h-full flex flex-col bg-th-bg relative select-none"
 			onMouseDown={onFocus}
 		>
-			{/* The pane's header: one 18px strip. A phone has none - its
-			    controls are in the bottom bar, and the selected pane's controls
-			    on a tablet are the app header's. */}
+			{/* A phone's header and its block tabs; elsewhere the pane's header is
+			    one 18px strip, and the selected pane's controls on a tablet are
+			    the app header's. */}
+			{isMobile && (
+				<>
+					{mobileHeader}
+					{paneTabs}
+				</>
+			)}
 			{!isMobile && (
 				<PaneRail
 					blocks={session?.blocks}
@@ -654,7 +603,7 @@ function TerminalPane({
 				{sessionTarget ? (
 					<div className={showConversation && !isMobile ? "hidden" : "h-full"}>
 						<TerminalComponent
-							key={`${sessionKey}-${session?.instanceId ?? "legacy"}-${reloadKey}-${globalReloadKey}`}
+							key={`${sessionKey}-${session?.instanceId ?? "legacy"}-${globalReloadKey}`}
 							ref={terminalRef}
 							sessionId={sessionTarget.id}
 							peerId={sessionTarget.peerId}
@@ -672,14 +621,6 @@ function TerminalPane({
 							hideKeyboard={!isMobile}
 							// The chat has its own composer, written with the OS keyboard.
 							lockInputHidden={isMobile && showConversation}
-							overlayContent={
-								bottomBar ? (
-									<>
-										{paneTabs}
-										{bottomBar}
-									</>
-								) : undefined
-							}
 							onConnect={handleConnect}
 							onDisconnect={handleDisconnect}
 							theme={session?.theme}

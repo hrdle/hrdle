@@ -13,6 +13,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import "@xterm/xterm/css/xterm.css";
 import { CellTerm } from "../cellwire/cell-term";
 import { useCellRenderer } from "../cellwire/setting";
@@ -182,6 +183,7 @@ export const TerminalComponent = memo(
 			if (lockInputHidden) setInputMode("hidden");
 		}, [lockInputHidden]);
 		const effectiveInputMode: InputMode = lockInputHidden ? "hidden" : inputMode;
+		const { t } = useTranslation();
 		const [fontSize, setFontSize] = useState(() => loadFontSize(sessionId));
 		const [keyboardOffset, setKeyboardOffset] = useState(0);
 		/** How tall the fixed bottom bar is, so an overlay can leave room for it.
@@ -1712,10 +1714,14 @@ export const TerminalComponent = memo(
 					</div>
 				)}
 
-				{/* Tap area at bottom when keyboard hidden */}
-				{!hideKeyboard && effectiveInputMode === "hidden" && !overlayContent && (
-					<div
-						className="fixed bottom-0 left-0 right-0 h-8 z-40 bg-[var(--color-overlay)] light:bg-th-surface flex items-center justify-center"
+				{/* With the keyboard put away, the strip that brings it back. In the
+				    column rather than fixed over it, so the terminal's last row is
+				    not under it; the chat has a composer of its own. */}
+				{!hideKeyboard && effectiveInputMode === "hidden" && !overlayContent && !lockInputHidden && (
+					<button
+						type="button"
+						aria-label={t("action.showKeyboard")}
+						className="h-tap w-full shrink-0 border-t border-th-border bg-th-bg flex items-center justify-center"
 						onClick={handleShowKeyboard}
 					>
 						<svg
@@ -1729,7 +1735,7 @@ export const TerminalComponent = memo(
 							<rect x="2" y="6" width="20" height="12" rx="2" />
 							<path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
 						</svg>
-					</div>
+					</button>
 				)}
 			</div>
 		);

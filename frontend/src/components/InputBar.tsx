@@ -312,7 +312,9 @@ export const InputBar = memo(
 					onChange={handleFileSelect}
 				/>
 
-				{!overlayContent && (
+				{/* The tablet's handle for which side the keyboard docks on; a phone has
+				    no side to choose. */}
+				{!overlayContent && isTablet && (
 					<div
 						className={`bg-th-surface flex justify-between items-center overflow-hidden transition-all duration-300 ${
 							isTablet

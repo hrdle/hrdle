@@ -1,4 +1,5 @@
-import { FolderOpen, MessageSquare, Move, SquareTerminal, Undo2, X } from "lucide-react";
+import { BarChart3, ExternalLink, FolderOpen, MessageSquare, Move, RefreshCw, SquareTerminal, Undo2, X } from "lucide-react";
+import { actionTestId } from "../../actions/sessionActions";
 import { useTranslation } from "react-i18next";
 import { useServerReachable } from "../../hooks/usePeers";
 import { boardGroupOfPane } from "../../../../shared/board-groups";
@@ -14,14 +15,19 @@ import { Sheet } from "../ui/Sheet";
 export interface BlockMenuActions {
 	/** Whether the block shows its chat, and the way to change it; absent where it has none. */
 	chat?: { open: boolean; onChange: (open: boolean) => void };
+	/** Absent where the block cannot be moved: the main's. */
+	movable?: boolean;
 	onFiles?: () => void;
+	onOpenClaudeApp?: () => void;
+	onReload?: () => void;
+	onDashboard?: () => void;
 	/** Absent for a window's last block. */
 	onCloseBlock?: () => void;
 	/** Its size in cells, as `cols×rows`. */
 	size?: string;
 }
 
-/** What can be done with one block on a phone, opened by holding its tab or from the bar's menu. */
+/** What can be done with one block on a phone, opened by holding its tab or from the header's menu. */
 export function BlockMenu({
 	session,
 	blockId,
@@ -44,7 +50,7 @@ export function BlockMenu({
 		onClose();
 		action();
 	};
-	const { chat, onFiles, onCloseBlock, size } = actions;
+	const { chat, movable, onFiles, onOpenClaudeApp, onReload, onDashboard, onCloseBlock, size } = actions;
 
 	return (
 		<Sheet label={name} phone onClose={onClose}>
@@ -72,16 +78,18 @@ export function BlockMenu({
 						{t("move.menu.chat")}
 					</MenuItem>
 				)}
-				<span data-testid="menu-move" className="contents">
-					<MenuItem
-						icon={<Move />}
-						hint={t("move.menu.moveHint")}
-						onClick={() => openMoveSheet({ sessionKey: sessionKeyOf(session), blockId })}
-					>
-						{t("move.menu.move")}
-					</MenuItem>
-				</span>
-				{undoable && (
+				{movable && (
+					<span data-testid="menu-move" className="contents">
+						<MenuItem
+							icon={<Move />}
+							hint={t("move.menu.moveHint")}
+							onClick={() => openMoveSheet({ sessionKey: sessionKeyOf(session), blockId })}
+						>
+							{t("move.menu.move")}
+						</MenuItem>
+					</span>
+				)}
+				{movable && undoable && (
 					<span data-testid="menu-undo" className="contents">
 						<MenuItem icon={<Undo2 />} onClick={run(() => void undoMove(undoable))}>
 							{t("move.undoLast")}
@@ -89,9 +97,32 @@ export function BlockMenu({
 					</span>
 				)}
 				{onFiles && (
-					<MenuItem icon={<FolderOpen />} hint={dir ?? sessionTitle(session, t)} onClick={run(onFiles)}>
-						{t("move.menu.files")}
-					</MenuItem>
+					<span data-testid={actionTestId("files")} data-onboarding="file-browser" className="contents">
+						<MenuItem icon={<FolderOpen />} hint={dir ?? sessionTitle(session, t)} onClick={run(onFiles)}>
+							{t("move.menu.files")}
+						</MenuItem>
+					</span>
+				)}
+				{onOpenClaudeApp && (
+					<span data-testid={actionTestId("claude-app")} className="contents">
+						<MenuItem icon={<ExternalLink />} onClick={run(onOpenClaudeApp)}>
+							{t("session.openInClaudeApp")}
+						</MenuItem>
+					</span>
+				)}
+				{onReload && (
+					<span data-testid={actionTestId("reload")} data-onboarding="reload" className="contents">
+						<MenuItem icon={<RefreshCw />} onClick={run(onReload)}>
+							{t("action.reload")}
+						</MenuItem>
+					</span>
+				)}
+				{onDashboard && (
+					<span data-testid={actionTestId("dashboard")} className="contents">
+						<MenuItem icon={<BarChart3 />} onClick={run(onDashboard)}>
+							{t("action.dashboard")}
+						</MenuItem>
+					</span>
 				)}
 				{onCloseBlock && (
 					<span data-testid="menu-close" className="contents">

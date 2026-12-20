@@ -1093,7 +1093,12 @@ export function DesktopLayout({
 		if (!key || moveEnvRef.current.session?.main) return;
 		(isMobileRef.current ? openBlockMenu : openMoveSheet)({ sessionKey: key, blockId });
 	}, []);
-	controlModeContext.onBlockMenu = openMenuFor;
+	// A phone's menu is for the session on screen, the main's included: it holds
+	// the files, the dashboard and the reload as well as the block's own rows.
+	const openPhoneMenu = (blockId: string) => {
+		if (activeSession) openBlockMenu({ sessionKey: sessionKeyOf(activeSession), blockId });
+	};
+	controlModeContext.onBlockMenu = isMobile ? openPhoneMenu : openMenuFor;
 	controlModeContext.onGripPress = (e, blockId) => {
 		const { session } = moveEnvRef.current;
 		if (session && !session.main) moveDrag.press(e, { kind: "block", session, blockId });
@@ -1834,7 +1839,7 @@ export function DesktopLayout({
 									? undefined
 									: () => {
 											if (!isActive) handleFocusPane(blockId);
-											if (activeSession) openBlockMenu({ sessionKey: sessionKeyOf(activeSession), blockId });
+											openPhoneMenu(blockId);
 										}
 							}
 							className={`flex h-tap shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 text-body transition-colors ${
@@ -2118,6 +2123,12 @@ export function DesktopLayout({
 							menuBlock.currentPath
 								? openFileViewer(menuBlock.currentPath, activeSession.peerId)
 								: void openSessionFiles(activeSession),
+						movable: !activeSession.main,
+						onOpenClaudeApp: menuBlock.bridgeSessionId
+							? () => openClaudeAppSession(menuBlock.bridgeSessionId as string)
+							: undefined,
+						onReload: () => terminalRefs.current.get(menuBlock.blockId)?.refreshTerminal(),
+						onDashboard: () => setShowDashboard(true),
 						onCloseBlock: visibleCount > 1 ? () => setCloseRequest(menuBlock.blockId) : undefined,
 						size: menuSize ? `${menuSize.cols}×${menuSize.rows}` : undefined,
 					}}
