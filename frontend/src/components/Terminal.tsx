@@ -240,7 +240,6 @@ export const TerminalComponent = memo(
 			const hasCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
 			return hasTouch && hasCoarsePointer;
 		});
-		const [isTablet, setIsTablet] = useState(() => window.innerWidth >= 640);
 		const fontSizeTimeoutRef = useRef<number | null>(null);
 
 		// Use refs to avoid recreating callbacks
@@ -255,13 +254,6 @@ export const TerminalComponent = memo(
 			onErrorRef.current = onError;
 			onReadyRef.current = onReady;
 		});
-
-		// Update tablet detection on resize
-		useEffect(() => {
-			const handleResize = () => setIsTablet(window.innerWidth >= 640);
-			window.addEventListener("resize", handleResize);
-			return () => window.removeEventListener("resize", handleResize);
-		}, []);
 
 		const controlCleanupRef = useRef<(() => void) | null>(null);
 		const controlModeRef = useRef(controlMode);
