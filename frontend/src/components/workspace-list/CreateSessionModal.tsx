@@ -2,10 +2,11 @@
 import { Check, Copy, ExternalLink, Folder, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDER_IDS, AGENT_PROVIDERS, type AgentAvailabilityResponse, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView, PLAIN_SHELL, type SessionLaunch } from "../../../../shared/types";
+import { AGENT_PROVIDERS, type AgentAvailabilityResponse, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView, PLAIN_SHELL, type SessionLaunch } from "../../../../shared/types";
 import { toHomeShortPath } from "../../utils/path";
 import { authFetch } from "../../services/api";
 import { copyText } from "../../utils/clipboard";
+import { AgentPicker } from "./AgentPicker";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -289,33 +290,11 @@ export function CreateSessionModal({
 					/>
 				</label>
 
-				{/*
-				 * Agent provider. A row of buttons until there were five of them,
-				 * at which point the grid wrapped and the odd one sat alone on a
-				 * second line - and the list only grows as agents are added. A
-				 * select costs one tap more and stays one line however many there
-				 * are, which on a phone is the trade worth making.
-				 */}
-				<label className="mb-3 block">
+				<div className="mb-3">
 					<span className="text-xs text-th-text-secondary mb-1 block">
 						{t("session.agent")}
 					</span>
-					<select
-						value={agent}
-						onChange={(e) => setAgent(e.target.value as SessionLaunch)}
-						className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text focus:outline-none focus:border-th-text-muted text-sm"
-					>
-						{AGENT_PROVIDER_IDS.map((option) => (
-							<option key={option} value={option}>
-								{isMissing(option)
-									? t("session.agentOptionNotInstalled", {
-											agent: t(AGENT_PROVIDERS[option].labelKey),
-										})
-									: t(AGENT_PROVIDERS[option].labelKey)}
-							</option>
-						))}
-						<option value={PLAIN_SHELL}>{t("session.plainShell")}</option>
-					</select>
+					<AgentPicker value={agent} onChange={setAgent} isMissing={isMissing} />
 					{missingAgent && <InstallHint agent={missingAgent} />}
 					{agent === PLAIN_SHELL && (
 						<p
@@ -325,7 +304,7 @@ export function CreateSessionModal({
 							{t("session.plainShellHint")}
 						</p>
 					)}
-				</label>
+				</div>
 
 				{/* Server (peer) selector - hidden when there is only one */}
 				{peers.length > 1 && (
