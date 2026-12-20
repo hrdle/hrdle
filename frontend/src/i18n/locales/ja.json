@@ -671,6 +671,10 @@
     "engineBrowser": "このブラウザで変換",
     "engineServer": "サーバーで変換",
     "engineNone": "使えません（かなのまま確定）",
+    "engineDownloading": "読み込み中（{{percent}}%）",
+    "engineStarting": "起動中",
+    "engineServerWhileDownloading": "サーバーで変換（このブラウザ用を読み込み中 {{percent}}%）",
+    "engineServerWhileStarting": "サーバーで変換（このブラウザ用を起動中）",
     "modelCredit": "モデル: {{name}}（作者 {{author}}、{{license}}）。初めて使うときにサーバーが配布元から取得し、llama.cpp で読めるようトークナイザーの名前を 1 か所だけ書き換えて使います。"
   },
   "terminal": {

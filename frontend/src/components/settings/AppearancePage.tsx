@@ -1,5 +1,6 @@
 import { Minus, Plus } from "lucide-react";
 import { useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { KANA_KANJI_MODEL } from "../../../../shared/kana-kanji";
 import { setTerminalRenderer, useTerminalRendererSetting } from "../../cellwire/setting";
@@ -7,7 +8,7 @@ import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize"
 import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
-import { useEngineState } from "../../keyboard/kana-kanji";
+import { type EngineState, type LoadProgress, percentOf, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { setKeyboardChoice, useKeyboardChoice } from "../../keyboard/setting";
 import { resubscribeForRenderer } from "../../services/mux-connection";
@@ -151,6 +152,18 @@ function ThemeCards({ phone }: { phone: boolean }) {
 	);
 }
 
+/** Where conversion runs, and how far the page's own engine has got while it loads. */
+function engineLabel(t: TFunction, engine: EngineState, progress: LoadProgress | null): string {
+	if (progress && (engine === "loading" || engine === "server")) {
+		const server = engine === "server";
+		if (progress.phase === "start") return t(server ? "softKeyboard.engineServerWhileStarting" : "softKeyboard.engineStarting");
+		return t(server ? "softKeyboard.engineServerWhileDownloading" : "softKeyboard.engineDownloading", {
+			percent: percentOf(progress),
+		});
+	}
+	return t(`softKeyboard.engine${engine[0].toUpperCase()}${engine.slice(1)}`);
+}
+
 export function AppearancePage({ phone }: { phone: boolean }) {
 	const { t, i18n } = useTranslation();
 	const { noise, setNoise } = useTheme();
@@ -159,6 +172,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const keyboard = useKeyboardChoice();
 	const keyboardSize = useKeyboardSize();
 	const engine = useEngineState();
+	const engineProgress = useEngineProgress();
 	const { fontSize: chatFontSize, changeFontSize, resetFontSize } = useChatFontSize();
 
 	const activeScale = scaleOptions.find((opt) => Math.abs(scale - opt) < 0.001) ?? scale;
@@ -266,7 +280,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 					}
 				>
 					<span className="text-body text-th-text-secondary">
-						{t(`softKeyboard.engine${engine[0].toUpperCase()}${engine.slice(1)}`)}
+						{engineLabel(t, engine, engineProgress)}
 					</span>
 				</Row>
 				<Row label={t("softKeyboard.size")} hint={t("softKeyboard.sizeHint")}>
