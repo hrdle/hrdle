@@ -10,7 +10,6 @@ import {
   VIEWER_FRAME_PREFIX,
   viewerCsp,
   viewerFramePath,
-  withPrelude,
   wrapperCsp,
 } from '../viewer-frame';
 import { listViewers, parseViewerManifest } from '../viewer-list';
@@ -55,10 +54,6 @@ describe('CSP', () => {
     expect(csp).toContain("default-src 'none'");
   });
 
-  test('the prelude goes after the doctype, or first when there is none', () => {
-    expect(withPrelude('<!DOCTYPE html><p>x')).toMatch(/^<!DOCTYPE html><script>.*RTCPeerConnection.*<\/script><p>x$/);
-    expect(withPrelude('<p>x')).toMatch(/^<script>.*<\/script><p>x$/);
-  });
 });
 
 describe('viewer manifest', () => {
@@ -124,7 +119,7 @@ describe('viewer frame route', () => {
     expect(page.status).toBe(200);
     expect(page.headers.get('content-security-policy')).toBe(viewerCsp(ORIGIN, token, 'slides'));
     expect(page.headers.get('referrer-policy')).toBe('no-referrer');
-    expect(await page.text()).toMatch(/^<!doctype html><script>.*RTCPeerConnection/);
+    expect(await page.text()).toBe('<!doctype html><h1>slides</h1>');
 
     const script = await app.request(url('slides', 'v/lib/app.js', token));
     expect(script.status).toBe(200);

@@ -1,9 +1,16 @@
 /**
- * How a viewer page is put in front of a file without the file leaving.
+ * How a viewer page is put in front of a file.
  *
- * A viewer is code the main wrote, handed a file the person opened, which
- * the main never saw and may hold anything. So the page runs where it can
- * reach nothing:
+ * What this guards against: accidents. A viewer is code the main wrote,
+ * trusted as a space is - the main already reads every file with its own
+ * shell, and a space reaches the network freely, so a frame cannot keep a
+ * hostile main from anything. What it does stop is a file leaving by
+ * mistake: an image URL inside the file a renderer follows, a library that
+ * loads from a CDN or reports home, a viewer that fetches something it
+ * should not. It does not stop a viewer written to leak, and nothing here
+ * should be read as if it did. If viewers ever come from anywhere but the
+ * main (a store, another person, a package), this premise has to be
+ * revisited before they are offered.
  *
  * - The app frames a wrapper page, and the wrapper frames the viewer. Both
  *   carry `sandbox allow-scripts` in their CSP header, so they have an opaque
@@ -13,16 +20,15 @@
  *   its own folder, `blob:` and `data:`.
  * - A sandboxed frame may still navigate itself, and the URL it navigates to
  *   is a request carrying whatever it put in it. Its own CSP has no say over
- *   that; the frame-src of the document around it does, which is the whole
- *   reason for the wrapper: it lets the frame hold the viewer's page and
- *   nothing else.
- * - CSP has no directive Chromium enforces over WebRTC (`webrtc 'block'` is
- *   reported as unrecognised), and a data channel's ICE reaches any STUN
- *   server named. The page is served with a first script that deletes the
- *   constructors; the frame cannot reach a fresh copy, since frame-src
- *   'none' keeps it from making a child window. That is a script, not a
- *   browser guarantee, which is why a file that may hold secrets is never
- *   handed to a viewer unless the person picks one for it.
+ *   that; the frame-src of the document around it does, which is the reason
+ *   for the wrapper.
+ *
+ * Measured in Chromium and not stopped by any of this: WebRTC (CSP has no
+ * directive Chromium enforces over it), `<link rel=prerender>`
+ * (NoStatePrefetch ignores `default-src`), and `postMessage` to the other
+ * frames on the page (a space, a chat card), which may reach the network.
+ * A file that may hold a secret is therefore never handed to a viewer
+ * unless the person picks one for that file.
  *
  * Nothing here imports the server, so the browser tests serve these exact
  * headers and documents.
@@ -139,14 +145,6 @@ export function wrapperDocument(title: string): string {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>html,body{margin:0;height:100%;background:transparent}iframe{display:block;border:0;width:100%;height:100%}</style></head><body><iframe sandbox="allow-scripts" src="v/index.html" title="${escapeHtml(title)}"></iframe></body></html>`;
 }
 
-const PRELUDE = `<script>for(const k of ["RTCPeerConnection","webkitRTCPeerConnection"]){try{delete window[k]}catch{}}</script>`;
-
-/** The viewer's page with the prelude first: after its doctype, so it stays in standards mode. */
-export function withPrelude(html: string): string {
-  const doctype = /^\s*<!doctype[^>]*>/i.exec(html);
-  if (!doctype) return PRELUDE + html;
-  return doctype[0] + PRELUDE + html.slice(doctype[0].length);
-}
 
 /**
  * What a viewer's folder may serve: a page and what a page loads. Anything

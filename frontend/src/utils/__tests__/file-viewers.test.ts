@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { IDENTITY } from "../../../../shared/identity";
 import type { ViewerSummary } from "../../../../shared/types";
 import { fileTypeKey, rememberedViewer, rememberViewer, viewersFor } from "../file-viewers";
 import { isSensitivePath } from "../sensitive-files";
@@ -37,7 +38,7 @@ describe("isSensitivePath", () => {
 		"/home/u/.aws/credentials",
 		"/home/u/.config/gh/hosts.yml",
 		"/home/u/.netrc",
-		"/home/u/.hrdle/even-agent.json",
+		`/home/u/${IDENTITY.dataDirName}/even-agent.json`,
 		"/home/u/app/github_token.txt",
 		"/home/u/app/client_secret.json",
 		"/home/u/.claude/.credentials.json",

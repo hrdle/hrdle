@@ -2,10 +2,11 @@ import { IDENTITY } from "../../../shared/identity";
 
 /**
  * Files that may hold a secret: keys, tokens, passwords. They open in the
- * built-in viewer whatever viewer was chosen for their type, because a viewer
- * is code the main wrote and its frame cannot be proven to send nothing
- * (WebRTC is outside CSP). Picking a viewer for one such file still works,
- * once, and is not remembered.
+ * built-in viewer whatever viewer was chosen for their type. A viewer's frame
+ * stops accidents, not every way out (`services/viewers/viewer-frame.ts` on
+ * the server lists what it does not stop), so for these files this check is
+ * the guard. Picking a viewer for one such file still works, once, and is not
+ * remembered.
  *
  * Errs on the side of catching too much: a false match costs a tap, a miss
  * costs the secret.

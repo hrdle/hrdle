@@ -1,4 +1,3 @@
-import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
 import { getJwtSecret } from '../middleware/auth';
 import { enabledMainFolder } from '../services/main-settings';
@@ -8,7 +7,6 @@ import {
   VIEWER_NAME,
   viewerCsp,
   viewerHeaders,
-  withPrelude,
   wrapperCsp,
   wrapperDocument,
 } from '../services/viewers/viewer-frame';
@@ -64,7 +62,6 @@ export function createViewerFrame(
     const file = type ? await viewerFile(found.dir, rel) : null;
     if (!type || !file) return c.text('Not found', 404);
     const headers = { 'Content-Type': type, ...viewerHeaders(viewerCsp(found.origin, token, name)) };
-    if (type.startsWith('text/html')) return new Response(withPrelude(await readFile(file, 'utf-8')), { headers });
     return new Response(Bun.file(file), { headers });
   });
 

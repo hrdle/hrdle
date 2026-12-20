@@ -6,7 +6,6 @@ import {
   VIEWER_FRAME_PREFIX,
   viewerCsp,
   viewerHeaders,
-  withPrelude,
   wrapperCsp,
   wrapperDocument,
 } from '../../../../backend/src/services/viewers/viewer-frame';
@@ -160,7 +159,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     await route.fulfill({
       contentType: 'text/html',
       headers: viewerHeaders(viewerCsp(origin, TOKEN, 'probe')),
-      body: withPrelude(probePage(out)),
+      body: probePage(out),
     });
   });
   await page.route('**/api/files/**', async (route) => {
@@ -285,7 +284,7 @@ test.describe('what a viewer frame can reach', () => {
     }
   });
 
-  test('nothing leaves but what CSP cannot stop; no storage', async ({ page }) => {
+  test('no request, socket, form or navigation leaves; no storage', async ({ page }) => {
     const out = await listen();
     try {
       await boot(page, out);
@@ -301,15 +300,14 @@ test.describe('what a viewer frame can reach', () => {
       // Past the navigation attempt, and long enough for ICE to have sent.
       await page.waitForTimeout(3000);
 
-      // Out of CSP's and the sandbox's reach in Chromium: NoStatePrefetch, and
-      // WebRTC in a srcdoc child, whose global the first script never runs in.
-      // Recorded rather than asserted absent; what keeps a secret from them is
-      // that a file that may hold one is never handed to a viewer by default.
-      const open = (h: string) => h.startsWith('GET /prerender?') || h === 'child-stun';
+      // Out of CSP's and the sandbox's reach in Chromium: NoStatePrefetch and
+      // WebRTC. The frame guards against accidents, not a viewer written to
+      // leak (`viewer-frame.ts`), so these are recorded rather than asserted
+      // absent; a file that may hold a secret is not handed to a viewer.
+      const open = (h: string) => h.startsWith('GET /prerender?') || h === 'stun' || h === 'child-stun';
       test.info().annotations.push({ type: 'not stopped', description: [...new Set(out.hits.filter(open))].join(', ') || 'none' });
       expect(out.hits.filter((h) => !open(h))).toEqual([]);
       for (const key of ['localStorage', 'cookie', 'parent', 'top']) expect(report[key]).toMatch(/^threw SecurityError/);
-      expect(report.rtc).toBe('threw ReferenceError');
       expect(report.open).toBe('null');
     } finally {
       await out.close();
