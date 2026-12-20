@@ -56,6 +56,17 @@ test("a Claude question says how long it has waited and is cancelled with Esc", 
   await expect(card).toContainText(/3/);
   await card.getByRole('button', { name: /Esc/ }).click();
   await expect.poll(() => keys).toEqual([{ keys: ['esc'] }]);
+  // Until the next read takes the card down, a second Esc would reach whatever the pane does next.
+  await expect(card.getByRole('button', { name: /Esc/ })).toBeDisabled();
+});
+
+test('an Esc that fails says so in the card', async ({ page }) => {
+  await open(page, 'claude', 'waiting_input');
+  await page.route(/\/keys$/, (r) => r.fulfill({ status: 409, json: { error: 'boom' } }));
+  const card = page.getByTestId('chat-question');
+  await card.getByRole('button', { name: /Esc/ }).click();
+  await expect(card).toContainText(/(中断できませんでした|Not cancelled): .*boom/);
+  await expect(card.getByRole('button', { name: /Esc/ })).toBeEnabled();
 });
 
 test("another agent's question offers no Esc, and a working pane's time is not its wait", async ({ page }) => {

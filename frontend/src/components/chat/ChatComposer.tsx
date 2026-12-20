@@ -430,13 +430,21 @@ export function ChatComposer({
 		error: answerError,
 	} = usePaneQuestion(sessionId, blockId, peerId, waiting || mayAsk);
 	const [cancelling, setCancelling] = useState(false);
+	const [cancelError, setCancelError] = useState<string | null>(null);
+	// The card stays up until the next read after Esc; pressing again there
+	// would land on whatever the pane does next.
+	const [cancelledId, setCancelledId] = useState<string | null>(null);
+	const questionId = question?.questionId;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a failure belongs to the question it was pressed on
+	useEffect(() => setCancelError(null), [questionId]);
 	// Esc takes Claude Code's question or permission prompt down. Other agents'
 	// pickers are not known to close on it, so they get no button.
 	const cancelQuestion =
 		question?.agent === "claude"
 			? async () => {
+					const id = questionId ?? null;
 					setCancelling(true);
-					setError(null);
+					setCancelError(null);
 					try {
 						const res = await authFetch(paneUrl(sessionId, blockId, peerId, "keys"), {
 							method: "POST",
@@ -447,8 +455,13 @@ export function ChatComposer({
 							const data = await res.json().catch(() => ({}));
 							throw new Error(data.error || `status ${res.status}`);
 						}
+						setCancelledId(id);
 					} catch (err) {
-						setError(err instanceof Error ? err.message : String(err));
+						setCancelError(
+							t("conversation.questionCancelFailed", {
+								reason: err instanceof Error ? err.message : String(err),
+							}),
+						);
 					} finally {
 						setCancelling(false);
 					}
@@ -760,8 +773,8 @@ export function ChatComposer({
 			{question && !expanded && (
 				<QuestionCard
 					question={question}
-					busy={answering || cancelling}
-					error={answerError}
+					busy={answering || cancelling || cancelledId === question.questionId}
+					error={cancelError ?? answerError}
 					onAnswer={(choices, text) => void answer(choices, text)}
 					onWrite={() => textareaRef.current?.focus()}
 					// Hermes's clarify waits with the pane still `processing`, whose
