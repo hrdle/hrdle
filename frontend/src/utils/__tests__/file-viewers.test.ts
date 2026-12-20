@@ -65,6 +65,8 @@ describe("isSensitivePath", () => {
 		"/home/u/.config/rclone/rclone.conf",
 		"/home/u/site/wp-config.php",
 		"/home/u/app/.env~",
+		"/home/u/.claude/settings.json.bak",
+		"/home/u/app/.git/config.orig",
 	])("%s may hold a secret", (path) => {
 		expect(isSensitivePath(path)).toBe(true);
 	});

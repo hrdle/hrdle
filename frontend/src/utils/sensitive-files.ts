@@ -96,8 +96,8 @@ export function isSensitivePath(path: string): boolean {
 	if (dirs.some((d) => SECRET_DIRS.has(d))) return true;
 	const joined = `/${dirs.join("/")}/`;
 	if (SECRET_SUBDIRS.some((sub) => joined.includes(`/${sub}/`))) return true;
-	if (SECRET_SUFFIXES.some((suffix) => `${joined}${name}`.endsWith(`/${suffix}`))) return true;
 	while (BACKUP.test(name)) name = name.replace(BACKUP, "");
+	if (SECRET_SUFFIXES.some((suffix) => `${joined}${name}`.endsWith(`/${suffix}`))) return true;
 	if (name.startsWith(".env") || name.endsWith(".env") || name.includes(".env.")) return true;
 	if (SECRET_NAMES.has(name)) return true;
 	if (/^id_(rsa|dsa|ecdsa|ed25519)/.test(name) || /history$/.test(name)) return true;
