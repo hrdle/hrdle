@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { bootApp } from './fixtures';
+import { bootApp, openChatView } from './fixtures';
 
 const since = new Date(Date.now() - 3 * 60_000).toISOString();
 const at = '2026-01-01T00:00:00.000Z';
@@ -45,7 +45,7 @@ async function open(page: Page, agent: string, indicatorState: string) {
     keys.push(r.request().postDataJSON());
     await r.fulfill({ json: { ok: true } });
   });
-  await page.getByTestId('action-chat').first().click({ timeout: 3000 }).catch(() => {});
+  await openChatView(page, { timeout: 3000 }).catch(() => {});
   await expect(page.getByTestId('chat-question')).toBeVisible({ timeout: 10_000 });
   return keys;
 }
