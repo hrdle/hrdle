@@ -56,16 +56,6 @@
 	--color-conv-border: #3d3d39;
 	--color-conv-accent: #d97757;
 
-	/* The Even AI card: the G2's own green on black. In the light theme the
-	   same card would be the loudest thing on the page, so there it keeps the
-	   green only for the accents. */
-	--color-g2-bg: #050a06;
-	--color-g2-border: #1f3a26;
-	--color-g2-text: #5dff86;
-	--color-g2-accent: rgba(93, 255, 134, 0.6);
-	--color-g2-rule: rgba(93, 255, 134, 0.3);
-	--color-g2-glow: inset 0 0 24px rgba(93, 255, 134, 0.06);
-
 	/* Syntax tokens, warm to match the surface above. highlight.js ships its
 	   own themes; every one of them is a different room's lighting. */
 	--conv-tok-comment: #85837c;
@@ -169,13 +159,6 @@
 	--color-conv-border: #e2dfd4;
 	--color-conv-accent: #c96442;
 
-	--color-g2-bg: #f4f8f3;
-	--color-g2-border: rgba(21, 128, 61, 0.22);
-	--color-g2-text: #1f1e1d;
-	--color-g2-accent: #15803d;
-	--color-g2-rule: rgba(21, 128, 61, 0.25);
-	--color-g2-glow: none;
-
 	--conv-tok-comment: #8a8780;
 	--conv-tok-keyword: #a04a2a;
 	--conv-tok-string: #4f6b28;
@@ -255,13 +238,6 @@
 	--color-conv-border: #2a2a2a;
 	--color-conv-accent: #ffffff;
 
-	--color-g2-bg: #050505;
-	--color-g2-border: #2a2a2a;
-	--color-g2-text: #f2f2f2;
-	--color-g2-accent: rgba(255, 255, 255, 0.6);
-	--color-g2-rule: rgba(255, 255, 255, 0.25);
-	--color-g2-glow: none;
-
 	--conv-tok-comment: #7a7a7a;
 	--conv-tok-keyword: #ffffff;
 	--conv-tok-string: #bdbdbd;
@@ -328,12 +304,6 @@
 	--color-conv-text-muted: #4fa872;
 	--color-conv-border: #14402a;
 	--color-conv-accent: #d8ffe4;
-
-	--color-g2-bg: #04140a;
-	--color-g2-border: #14402a;
-	--color-g2-text: #5dff86;
-	--color-g2-accent: rgba(93, 255, 134, 0.6);
-	--color-g2-rule: rgba(93, 255, 134, 0.3);
 
 	--conv-tok-comment: #3f8a5c;
 	--conv-tok-keyword: #d8ffe4;
@@ -1041,4 +1011,73 @@ body {
 	.fx-tear {
 		display: none;
 	}
+}
+
+/* A palette set on an element below <html> (the Even AI card). @theme's
+   bridges are declared on :root and resolved there, so a utility such as
+   text-cv-text would still read the page's palette; they are declared again
+   where the palette changes. Keep in step with the @theme block above. */
+[data-palette]:not(:root) {
+	--color-th-bg: var(--color-bg);
+	--color-th-surface: var(--color-surface);
+	--color-th-surface-hover: var(--color-surface-hover);
+	--color-th-surface-active: var(--color-surface-active);
+	--color-th-text: var(--color-text);
+	--color-th-text-soft: var(--color-text-soft);
+	--color-th-text-secondary: var(--color-text-secondary);
+	--color-th-text-muted: var(--color-text-muted);
+	--color-th-text-faint: var(--color-text-faint);
+	--color-th-tint: var(--color-tint);
+	--color-th-border: var(--color-border);
+	--color-th-border-dim: var(--color-border-dim);
+	--color-th-brand: var(--color-brand);
+	--color-th-brand-dim: var(--color-brand-dim);
+	--color-th-success: var(--color-success);
+	--color-th-warning: var(--color-warning);
+	--color-th-error: var(--color-error);
+	--color-cv-bg: var(--color-conv-bg);
+	--color-cv-surface: var(--color-conv-surface);
+	--color-cv-surface-hover: var(--color-conv-surface-hover);
+	--color-cv-bubble: var(--color-conv-bubble);
+	--color-cv-text: var(--color-conv-text);
+	--color-cv-text-secondary: var(--color-conv-text-secondary);
+	--color-cv-text-muted: var(--color-conv-text-muted);
+	--color-cv-border: var(--color-conv-border);
+	--color-cv-accent: var(--color-conv-accent);
+	--color-lamp: var(--lamp);
+	--color-lamp-amber: var(--lamp-amber);
+	--color-key: var(--key);
+	--color-key-text: var(--key-text);
+	--color-lamp-idle: var(--lamp-idle);
+	--color-lamp-off: var(--lamp-off);
+	--color-neon-1: rgb(var(--neon-1));
+	--color-neon-2: rgb(var(--neon-2));
+	--color-neon-3: rgb(var(--neon-3));
+	--color-neon-4: rgb(var(--neon-4));
+	--color-neon-5: rgb(var(--neon-5));
+	--color-danger: var(--danger-text);
+}
+
+/* The Even AI card. Its element carries `data-palette="phosphor"` (except in
+   Mono), so these tokens are Phosphor's whatever the theme: the card is lit as
+   the G2 lights it, with the theme's scan lines over it. */
+.even-ai-card {
+	position: relative;
+	overflow: hidden;
+	background: var(--color-bg);
+	border: 1px solid color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+	color: var(--color-conv-text);
+	text-shadow: 0 0 6px var(--color-brand-glow);
+}
+
+.even-ai-card::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: repeating-linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--color-text) 6%, transparent) 0 1px,
+		transparent 1px 3px
+	);
 }
