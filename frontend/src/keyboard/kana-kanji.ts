@@ -40,6 +40,24 @@ export function percentOf(p: Extract<LoadProgress, { phase: "download" }>): numb
 }
 
 /**
+ * A download that did not arrive whole: the one failure of the page's engine
+ * worth trying again, since the next connection may well be better. An engine
+ * that would not start or answered wrongly does the same next time.
+ */
+export class DownloadError extends Error {}
+
+async function download(url: string, what: string): Promise<Response> {
+	let res: Response;
+	try {
+		res = await authFetch(url);
+	} catch (err) {
+		throw new DownloadError(`${what}: ${err instanceof Error ? err.message : String(err)}`);
+	}
+	if (!res.ok) throw new DownloadError(`${what}: ${res.status}`);
+	return res;
+}
+
+/**
  * A download that has stopped arriving is given up, so that the page's engine
  * can be loaded again later: a fetch whose body never ends never fails.
  */
@@ -57,7 +75,7 @@ export async function readBody(res: Response, onBytes: (n: number) => void, stal
 	for (;;) {
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const stalled = new Promise<never>((_, reject) => {
-			timer = setTimeout(() => reject(new Error(`download: nothing for ${stallMs}ms`)), stallMs);
+			timer = setTimeout(() => reject(new DownloadError(`download: nothing for ${stallMs}ms`)), stallMs);
 		});
 		const { done, value } = await Promise.race([reader.read(), stalled])
 			.catch((err) => {
@@ -72,7 +90,7 @@ export async function readBody(res: Response, onBytes: (n: number) => void, stal
 	return new Blob(parts as BlobPart[]);
 }
 
-/** A page engine that failed is loaded again no sooner than this: it is 31MB. */
+/** A page engine whose download failed is fetched again no sooner than this, then twice as long each time: it is 31MB. */
 const RETRY_AFTER_MS = 60_000;
 
 /** The model, from this browser's cache when it has been fetched before. */
@@ -85,9 +103,13 @@ async function modelBlob(onBytes: (n: number) => void): Promise<Blob> {
 		onBytes(blob.size);
 		return blob;
 	}
-	const res = await authFetch(url);
-	if (!res.ok) throw new Error(`model: ${res.status}`);
-	const blob = await readBody(res, onBytes);
+	const res = await download(url, "model");
+	const blob = await readBody(res, onBytes).catch((err) => {
+		throw err instanceof DownloadError ? err : new DownloadError(`model: ${err}`);
+	});
+	// A body cut short without an error is a download that failed, not a model to keep.
+	const expected = Number(res.headers.get("Content-Length")) || 0;
+	if (expected && blob.size !== expected) throw new DownloadError(`model: ${blob.size} of ${expected} bytes`);
 	if (cache) {
 		// A model pinned by an earlier version is 21MB nothing will read again.
 		for (const old of await cache.keys().catch(() => [] as readonly Request[])) {
@@ -98,9 +120,13 @@ async function modelBlob(onBytes: (n: number) => void): Promise<Blob> {
 	return blob;
 }
 
+/** A model that would not load or answered wrongly is not read from the cache again. */
+async function forgetModel(): Promise<void> {
+	await caches.delete(MODEL_CACHE).catch(() => {});
+}
+
 async function browserEngine(progress: (p: LoadProgress) => void): Promise<Complete> {
-	const wasm = await authFetch(`${API_BASE}/api/keyboard/engine.wasm`);
-	if (!wasm.ok) throw new Error(`engine: ${wasm.status}`);
+	const wasm = await download(`${API_BASE}/api/keyboard/engine.wasm`, "engine");
 	const total = (Number(wasm.headers.get("Content-Length")) || 0) + KANA_KANJI_MODEL.bytes;
 	let loaded = 0;
 	const onBytes = (n: number) => {
@@ -108,7 +134,11 @@ async function browserEngine(progress: (p: LoadProgress) => void): Promise<Compl
 		progress({ phase: "download", loaded: Math.min(loaded, total), total });
 	};
 	progress({ phase: "download", loaded, total });
-	const wasmUrl = URL.createObjectURL(await readBody(wasm, onBytes));
+	const wasmUrl = URL.createObjectURL(
+		await readBody(wasm, onBytes).catch((err) => {
+			throw err instanceof DownloadError ? err : new DownloadError(`engine: ${err}`);
+		}),
+	);
 	const { Wllama } = await import("@wllama/wllama");
 	const wllama = new Wllama(
 		{ default: wasmUrl },
@@ -170,8 +200,10 @@ export interface EngineSources {
 	serverOnly: () => boolean;
 	/** After the server failed, how long until it is asked again. */
 	serverRetryMs?: number;
-	/** After the page's engine failed, how long until another is loaded. */
+	/** After the page's engine failed to download, how long until it is tried again; doubled each time. */
 	browserRetryMs?: number;
+	/** Drops what the page's engine kept, after it would not start or answered wrongly. */
+	forget?: () => Promise<void>;
 }
 
 /** A server that failed is asked again this soon: on a phone it is usually the connection, back in seconds. */
@@ -197,6 +229,9 @@ export class KanaKanji implements Converter {
 	private complete: Complete | null = null;
 	private browserLoad: Promise<Complete | null> | null = null;
 	private browserFailedAt = 0;
+	private browserFailures = 0;
+	/** The page's engine would not start or answered wrongly: not tried again on this page. */
+	private browserBroken = false;
 	private serverOk = false;
 	private serverCheck: Promise<boolean> | null = null;
 	private serverFailedAt = 0;
@@ -258,13 +293,16 @@ export class KanaKanji implements Converter {
 
 	/** One load at a time, and another only a while after one failed. */
 	private loadBrowser() {
-		if (this.complete || this.browserLoad || this.sources.serverOnly()) return;
-		const retryMs = this.sources.browserRetryMs ?? RETRY_AFTER_MS;
-		if (this.browserFailedAt && Date.now() - this.browserFailedAt < retryMs) return;
+		if (this.complete || this.browserLoad || this.browserBroken || this.sources.serverOnly()) return;
+		const retryMs = (this.sources.browserRetryMs ?? RETRY_AFTER_MS) * 2 ** Math.max(0, this.browserFailures - 1);
+		if (this.browserFailures && Date.now() - this.browserFailedAt < retryMs) return;
 		this.browserLoad = this.tryBrowser().then((complete) => {
 			this.browserLoad = null;
 			if (complete) this.complete = complete;
-			else this.browserFailedAt = Date.now();
+			else {
+				this.browserFailedAt = Date.now();
+				this.browserFailures++;
+			}
 			this.update();
 			return complete;
 		});
@@ -307,13 +345,20 @@ export class KanaKanji implements Converter {
 				return complete;
 			}
 			console.warn("keyboard: the browser's conversion failed its self-test");
+			await this.giveUpBrowser();
 		} catch (err) {
 			console.warn("keyboard: the browser's conversion did not start:", err);
+			if (!(err instanceof DownloadError)) await this.giveUpBrowser();
 		} finally {
 			this.progress = null;
 			this.notify();
 		}
 		return null;
+	}
+
+	private async giveUpBrowser() {
+		this.browserBroken = true;
+		await this.sources.forget?.().catch(() => {});
 	}
 
 	private async serverPasses(): Promise<boolean> {
@@ -335,7 +380,7 @@ export class KanaKanji implements Converter {
 		} catch (err) {
 			console.warn("keyboard: the browser's conversion stopped working:", err);
 			this.complete = null;
-			this.browserFailedAt = Date.now();
+			this.browserBroken = true;
 			this.update();
 			return [];
 		}
@@ -411,6 +456,7 @@ export const kanaKanji = new KanaKanji({
 	browser: browserEngine,
 	server: serverConvert,
 	graceMs: BROWSER_GRACE_MS,
+	forget: forgetModel,
 	// `?kanaKanji=server` skips the page's engine, for checking the fallback on a device.
 	serverOnly: () => new URLSearchParams(window.location.search).get("kanaKanji") === "server",
 });

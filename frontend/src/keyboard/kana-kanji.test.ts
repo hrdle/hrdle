@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type Complete, SELF_TEST } from "../../../shared/kana-kanji";
-import { type EngineSources, KanaKanji, type LoadProgress, readBody } from "./kana-kanji";
+import { DownloadError, type EngineSources, KanaKanji, type LoadProgress, readBody } from "./kana-kanji";
 
 /** An engine that answers every reading with what the self-test expects, tagged. */
 const engine =
@@ -227,12 +227,12 @@ describe("recovering (review of #984)", () => {
 		expect(performance.now() - t0).toBeLessThan(400);
 	});
 
-	test("a page engine that failed is loaded again after the wait, never beside one loading", async () => {
+	test("a page engine whose download failed is fetched again after a wait that doubles", async () => {
 		let loads = 0;
 		const kk = converter({
 			browser: async () => {
 				loads++;
-				throw new Error("model: 503");
+				throw new DownloadError("model: 503");
 			},
 			browserRetryMs: 20,
 		});
@@ -243,6 +243,42 @@ describe("recovering (review of #984)", () => {
 		await tick(30);
 		await kk.convert("かんじ", "");
 		expect(loads).toBe(2);
+		await tick(30);
+		await kk.convert("かんじ", "");
+		expect(loads).toBe(2);
+		await tick(20);
+		await kk.convert("かんじ", "");
+		expect(loads).toBe(3);
+	});
+
+	test("a page engine that would not start, or answered wrongly, is not loaded again and its model is dropped", async () => {
+		for (const browser of [
+			async () => {
+				throw new Error("WllamaError: Failed to load model");
+			},
+			async (): Promise<Complete> => async () => ({ text: "wrong" }),
+		]) {
+			let loads = 0;
+			let forgot = 0;
+			const kk = converter({
+				browser: () => {
+					loads++;
+					return browser();
+				},
+				browserRetryMs: 0,
+				forget: async () => {
+					forgot++;
+				},
+			});
+			await kk.start();
+			for (let i = 0; i < 3; i++) {
+				await tick(5);
+				expect(await kk.convert("かんじ", "")).toEqual(["server:かんじ"]);
+			}
+			expect(loads).toBe(1);
+			expect(forgot).toBe(1);
+			expect(kk.state).toBe("server");
+		}
 	});
 });
 
