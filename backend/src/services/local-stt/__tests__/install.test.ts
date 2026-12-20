@@ -1,11 +1,12 @@
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { IDENTITY } from '../../../../../shared/identity';
 import type { LocalSttCatalog } from '../catalog';
 import { localSttCatalog } from '../catalog';
-import { LocalStt } from '../index';
+import { LocalStt, upgradeLocalSttAtStart } from '../index';
 import { LocalSttInstall } from '../install';
 import { FAKE_ENGINE, makeWav, makeZip } from './fake-engine';
 
@@ -34,7 +35,11 @@ afterAll(() => {
 
 const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 
-function setUp(engine = FAKE_ENGINE, change: (catalog: LocalSttCatalog) => void = () => {}) {
+function setUp(
+  engine = FAKE_ENGINE,
+  change: (catalog: LocalSttCatalog) => void = () => {},
+  root = join(base, crypto.randomUUID()),
+) {
   const zip = makeZip({ 'speech.h': 'header', speech: engine });
   served = { '/engine.zip': zip, '/model.gguf': model };
   const catalog: LocalSttCatalog = {
@@ -57,7 +62,6 @@ function setUp(engine = FAKE_ENGINE, change: (catalog: LocalSttCatalog) => void 
     memoryBytes: 1,
   };
   change(catalog);
-  const root = join(base, crypto.randomUUID());
   return { root, install: new LocalSttInstall(catalog, () => root) };
 }
 
@@ -158,6 +162,141 @@ it('transcribes with what was installed, and not after it is removed', async () 
   await stt.remove();
   expect(existsSync(root)).toBe(false);
   await expect(stt.transcribe(wav, [])).rejects.toThrow('not installed');
+});
+
+/** A release that pins another engine and model than the one `setUp` installed in `root`. */
+function nextRelease(root: string, engine = FAKE_ENGINE) {
+  return setUp(
+    engine,
+    (c) => {
+      c.engine.version = '2';
+      c.model.name = 'fake-2';
+    },
+    root,
+  ).install;
+}
+
+describe('LocalSttInstall.upgrade', () => {
+  it('replaces an install the catalog no longer pins, without showing it as an install', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+
+    stall = true;
+    const next = nextRelease(root);
+    await next.upgrade();
+    await Bun.sleep(100);
+    const during = await next.status();
+    expect(during.installed).toBe(true);
+    expect(during.installing).toBeUndefined();
+    expect(await new LocalSttInstall(null, () => root).installed()).toMatchObject({ name: 'fake' });
+
+    stall = false;
+    await next.remove();
+    expect(existsSync(root)).toBe(false);
+  });
+
+  it('ends with the pinned version in place', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+    const next = nextRelease(root);
+    await next.upgrade();
+    await next.settled();
+    expect(await next.installed()).toMatchObject({ name: 'fake-2', engineVersion: '2' });
+    expect(existsSync(`${root}.partial`)).toBe(false);
+  });
+
+  it('leaves a current install, and nothing installed, alone', async () => {
+    const { install, root } = setUp();
+    await install.upgrade();
+    await install.settled();
+    expect(existsSync(root)).toBe(false);
+    await install.start();
+    await install.settled();
+    served = {};
+    await install.upgrade();
+    await install.settled();
+    expect(await install.status()).toMatchObject({ installed: true });
+    expect((await install.status()).error).toBeUndefined();
+  });
+
+  it('keeps the old install when the new one fails, and does not report it', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+    const next = nextRelease(root);
+    served = {};
+    await next.upgrade();
+    await next.settled();
+    const status = await next.status();
+    expect(status).toMatchObject({ installed: true });
+    expect(status.error).toBeUndefined();
+    expect(await next.installed()).toMatchObject({ name: 'fake' });
+  });
+
+  it('is left alone by a server run from source on the shared data directory', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+    const next = nextRelease(root);
+    await upgradeLocalSttAtStart(next, { execPath: '/usr/bin/bun', ownDataDir: false });
+    await next.settled();
+    expect(await next.installed()).toMatchObject({ name: 'fake' });
+    await upgradeLocalSttAtStart(next, { execPath: '/usr/bin/bun', ownDataDir: true });
+    await next.settled();
+    expect(await next.installed()).toMatchObject({ name: 'fake-2' });
+  });
+
+  it('is done by the installed binary on the shared data directory', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+    const next = nextRelease(root);
+    await upgradeLocalSttAtStart(next, { execPath: `/usr/local/bin/${IDENTITY.binaryName}`, ownDataDir: false });
+    await next.settled();
+    expect(await next.installed()).toMatchObject({ name: 'fake-2' });
+  });
+
+  it('puts the old install back when a swap was cut off between its renames', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+    renameSync(root, `${root}.old`);
+    const later = nextRelease(root);
+    expect(await later.installed()).toMatchObject({ name: 'fake' });
+    expect(existsSync(`${root}.old`)).toBe(false);
+  });
+
+  it('deletes an old install left beside the new one, and never brings it back', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+    cpSync(root, `${root}.old`, { recursive: true });
+    await install.remove();
+    expect(await new LocalSttInstall(null, () => root).installed()).toBeNull();
+    expect(existsSync(`${root}.old`)).toBe(false);
+
+    await install.start();
+    await install.settled();
+    cpSync(root, `${root}.old`, { recursive: true });
+    expect(await new LocalSttInstall(null, () => root).installed()).toMatchObject({ name: 'fake' });
+    expect(existsSync(`${root}.old`)).toBe(false);
+  });
+});
+
+it('transcribes with the new install once an upgrade has put it in place', async () => {
+  const { install, root } = setUp();
+  await install.start();
+  await install.settled();
+  const next = nextRelease(root, FAKE_ENGINE.replace("'heard '", "'upgraded '"));
+  const stt = new LocalStt(next);
+  const wav = makeWav(new Int16Array(160));
+  expect(await stt.transcribe(wav, [])).toBe('heard 160 -');
+  await next.upgrade();
+  await next.settled();
+  expect(await stt.transcribe(wav, [])).toBe('upgraded 160 -');
+  await stt.remove();
 });
 
 describe('localSttCatalog', () => {

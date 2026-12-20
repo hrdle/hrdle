@@ -1,13 +1,16 @@
 /** Speech to text on this machine: what is installed, and an utterance through it. */
 
+import { basename } from 'node:path';
+import { IDENTITY } from '../../../../shared/identity';
 import { loudest, readWav, splitAtQuiet } from './audio';
 import { type Installed, LocalSttInstall } from './install';
 import { restoreOrdinaryPhrases } from './keywords';
 import { SttWorker } from './worker';
 
 /**
- * What the model writes into a recording with no speech in it. Dropped only
- * when the audio is quiet as well, because it is also a thing people say.
+ * What Haas-ja-v1.0 writes into a recording with no speech in it (v1.5 writes
+ * nothing), kept for an install whose upgrade has not gone through. Dropped
+ * only when the audio is quiet as well, because it is also a thing people say.
  */
 const WRITTEN_INTO_SILENCE = 'うん。';
 const QUIET = 0.01;
@@ -24,7 +27,10 @@ export class LocalStt {
   constructor(readonly install = new LocalSttInstall()) {}
 
   async transcribe(wav: Uint8Array, keywords: string[]): Promise<string> {
-    this.current = await this.install.installed();
+    const installed = await this.install.installed();
+    // The running worker holds the files it was started with, which an upgrade replaced.
+    if (this.current && installed && !sameInstall(this.current, installed)) this.worker.retire();
+    this.current = installed;
     const audio = readWav(wav);
     const parts: string[] = [];
     for (const samples of splitAtQuiet(audio)) {
@@ -41,4 +47,22 @@ export class LocalStt {
   }
 }
 
+function sameInstall(a: Installed, b: Installed): boolean {
+  return a.name === b.name && a.engineVersion === b.engineVersion;
+}
+
 export const localStt = new LocalStt();
+
+/**
+ * Replace an install the catalog no longer pins, in the background. A server
+ * run from source shares the installed one's data directory unless given its
+ * own, and would swap the engine under it for the one its checkout pins.
+ */
+export async function upgradeLocalSttAtStart(
+  install = localStt.install,
+  opts: { execPath?: string; ownDataDir?: boolean } = {},
+): Promise<void> {
+  const compiled = basename(opts.execPath ?? process.execPath).startsWith(IDENTITY.binaryName);
+  if (!compiled && !(opts.ownDataDir ?? !!process.env[IDENTITY.dataDirEnv])) return;
+  await install.upgrade().catch((err: unknown) => console.warn('warning: could not upgrade the local engine:', err));
+}
