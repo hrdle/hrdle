@@ -291,10 +291,7 @@ export function CreateSessionModal({
 				</label>
 
 				<div className="mb-3">
-					<span className="text-xs text-th-text-secondary mb-1 block">
-						{t("session.agent")}
-					</span>
-					<AgentPicker value={agent} onChange={setAgent} isMissing={isMissing} />
+					<AgentPicker label={t("session.agent")} value={agent} onChange={setAgent} isMissing={isMissing} />
 					{missingAgent && <InstallHint agent={missingAgent} />}
 					{agent === PLAIN_SHELL && (
 						<p
