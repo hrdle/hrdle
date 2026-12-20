@@ -186,6 +186,16 @@ test.describe('dictation that sends itself', () => {
     const server = await openChat(page);
     for (const where of ['send', 'draft', 'chat'] as const) {
       await draft(page).fill('');
+      // Measured with the field let go, as it is while speaking. On a touch
+      // screen a focused field keeps Hrdle's keyboard, or the row that brings it
+      // back, under the composer until the next tap, and the send button would
+      // be measured where it no longer is.
+      const field = await draft(page).boundingBox();
+      if (!field) throw new Error('not drawn');
+      await draft(page).blur();
+      await page.mouse.click(field.x + 40, field.y - 120);
+      await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Hrdle のキーボードに戻す' })).toHaveCount(0);
       const send = await page.getByTestId('chat-composer').getByRole('button', { name: '送信', exact: true }).boundingBox();
       await say(page);
       await expect(bar(page)).toBeVisible();
