@@ -409,7 +409,10 @@ function TranscriptionGroup() {
 				{first === "local" ? (
 					<Note>{t("speech.hint.local")}</Note>
 				) : (
-					<Row label={t("speech.fallback")} hint={t("speech.fallbackHint")}>
+					<Row
+						label={t("speech.fallback")}
+						hint={t(local.supported ? "speech.fallbackHint" : "speech.fallbackHintNoLocal")}
+					>
 						<Switch
 							label={t("speech.fallback")}
 							checked={endpoint.fallback}
@@ -434,7 +437,9 @@ function TranscriptionGroup() {
 			</Group>
 			<p className="px-1 text-body text-th-text-muted">
 				{/* Stand-ins may still carry speech, but every utterance first fails at Groq. */}
-				{first === "groq" && !settings.hasApiKey ? t("speech.hint.unset") : t("speech.orderHint")}
+				{first === "groq" && !settings.hasApiKey
+					? t(local.supported ? "speech.hint.unset" : "speech.hint.unsetNoLocal")
+					: t("speech.orderHint")}
 			</p>
 
 			{confirming && (

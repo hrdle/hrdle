@@ -215,7 +215,17 @@ test('no engine is offered where it does not run', async ({ page }) => {
   await stubSpeech(page, { supported: false });
   await openSettings(page);
   await expect(settings(page).getByRole('switch', { name: '話し終えたら自動で送信' })).toBeVisible();
-  await expect(destinations(page).getByText('Haas')).toHaveCount(0);
+  await expect(destinations(page).getByRole('listitem')).toHaveCount(2);
+  // Not in the list, and not in a sentence pointing at it either.
+  await expect(settings(page).getByText('Haas')).toHaveCount(0);
+});
+
+test('with no engine and no Groq key, the advice names only what can run', async ({ page }) => {
+  await bootApp(page);
+  await stubSpeech(page, { supported: false, groqKey: false });
+  await openSettings(page);
+  await expect(settings(page).getByText('Groq のキーが未設定です')).toBeVisible();
+  await expect(settings(page).getByText('Haas')).toHaveCount(0);
 });
 
 test('sending by itself is off until chosen, and is remembered', async ({ page }) => {

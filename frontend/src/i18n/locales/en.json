@@ -934,7 +934,8 @@
     },
     "hint": {
       "local": "Speech stays on this machine. Only Japanese can be written out.",
-      "unset": "No Groq key is set. Add one in the glasses app's settings, or use Haas or a custom server."
+      "unset": "No Groq key is set. Add one in the glasses app's settings, or use Haas or a custom server.",
+      "unsetNoLocal": "No Groq key is set. Add one in the glasses app's settings, or use a custom server."
     },
     "installed": "Installed, {{disk}}. Memory while in use: about {{memory}}.",
     "installConfirm": "Downloads {{download}} to this machine. Transcription stays as it is until you choose Haas.",
@@ -981,7 +982,8 @@
     "bias": "Tell Whisper which words to expect",
     "biasHint": "Leans recognition toward the session's words and the glossary.",
     "biasEnvOff": "Turned off by HRDLE_STT_PROMPT=off in the server's environment. It cannot be turned on here.",
-    "unreadable": "Could not read this server's transcription settings. The server may be older than this page."
+    "unreadable": "Could not read this server's transcription settings. The server may be older than this page.",
+    "fallbackHintNoLocal": "When one fails, the next number takes it."
   },
   "lightbox": {
     "fill": "Fill the screen",
