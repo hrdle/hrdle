@@ -31,7 +31,7 @@ const ARROW_FINAL: Partial<Record<NamedKey, string>> = {
 };
 
 /** The control code a character makes with Ctrl, as xterm sends it. */
-function controlCode(char: string): string | null {
+export function controlCode(char: string): string | null {
 	const c = char.toLowerCase();
 	if (c >= "a" && c <= "z") return String.fromCharCode(c.charCodeAt(0) - 96);
 	switch (c) {
