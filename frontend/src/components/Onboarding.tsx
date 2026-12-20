@@ -9,6 +9,9 @@ const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed"
 // finished the rest of the tutorial long ago.
 const ONBOARDING_MAIN_CARD_KEY = storageKey("onboarding-main-card-completed");
 const ONBOARDING_MAIN_CHAT_KEY = storageKey("onboarding-main-chat-completed");
+// Its own key for the same reason: the lamps and the themes arrived with the
+// rebuilt look, after most people had finished the tour.
+const ONBOARDING_LAMPS_KEY = storageKey("onboarding-lamps-completed");
 
 interface SpotlightStep {
 	// CSS selector for the target element
@@ -77,6 +80,21 @@ const mainSteps: SpotlightStep[] = [
 	},
 ];
 
+const lampsSteps: SpotlightStep[] = [
+	{
+		target: '[data-onboarding="session-item"]',
+		titleKey: "onboarding.lampsTitle",
+		descriptionKey: "onboarding.lampsDescription",
+		position: "bottom",
+	},
+	{
+		target: '[data-onboarding="settings"]',
+		titleKey: "onboarding.themesTitle",
+		descriptionKey: "onboarding.themesDescription",
+		position: "bottom",
+	},
+];
+
 // Session list screen steps
 const sessionListSteps: SpotlightStep[] = [
 	{
@@ -91,6 +109,7 @@ const sessionListSteps: SpotlightStep[] = [
 		descriptionKey: "onboarding.sessionItemDescription",
 		position: "left",
 	},
+	...lampsSteps,
 	{
 		target: '[data-onboarding="new-session"]',
 		titleKey: "onboarding.newSessionTitle",
@@ -152,12 +171,14 @@ const STEPS = {
 	sessionList: sessionListSteps,
 	mainCard: mainCardSteps,
 	mainChat: mainChatSteps,
+	lamps: lampsSteps,
 } as const;
 const COMPLETED_KEY = {
 	main: ONBOARDING_KEY,
 	sessionList: ONBOARDING_SESSIONLIST_KEY,
 	mainCard: ONBOARDING_MAIN_CARD_KEY,
 	mainChat: ONBOARDING_MAIN_CHAT_KEY,
+	lamps: ONBOARDING_LAMPS_KEY,
 } as const;
 
 interface SpotlightRect {
@@ -167,7 +188,7 @@ interface SpotlightRect {
 	height: number;
 }
 
-type OnboardingType = "main" | "sessionList" | "mainCard" | "mainChat";
+type OnboardingType = keyof typeof COMPLETED_KEY;
 
 interface OnboardingProps {
 	onComplete: () => void;
@@ -235,6 +256,8 @@ export function Onboarding({
 
 	const step = availableSteps[currentStep];
 	const isLastStep = currentStep === availableSteps.length - 1;
+	// Whichever tour comes first opens by saying why the terms are English.
+	const [firstTour] = useState(() => Object.values(COMPLETED_KEY).every((key) => !localStorage.getItem(key)));
 
 	// Save completion and cleanup
 	const handleComplete = useCallback(() => {
@@ -511,6 +534,9 @@ export function Onboarding({
 					<p className="text-th-text-secondary text-sm leading-relaxed">
 						{t(step.descriptionKey)}
 					</p>
+					{firstTour && currentStep === 0 && (
+						<p className="mt-2 text-th-text-muted text-sm leading-relaxed">{t("onboarding.termsNote")}</p>
+					)}
 				</div>
 
 				{/* Actions */}
@@ -570,12 +596,22 @@ export function useOnboarding() {
 		() => !skipParam && !localStorage.getItem(ONBOARDING_MAIN_CHAT_KEY),
 	);
 
-	// The list's tour shows the main's card as its first step, so finishing it
-	// is finishing that card's tour too.
+	const [showLampsOnboarding, setShowLampsOnboarding] = useState(
+		() => !skipParam && !localStorage.getItem(ONBOARDING_LAMPS_KEY),
+	);
+
+	// The list's tour shows the main's card and the lamps among its steps, so
+	// finishing it is finishing those tours too.
 	const completeSessionListOnboarding = useCallback(() => {
 		localStorage.setItem(ONBOARDING_MAIN_CARD_KEY, "true");
+		localStorage.setItem(ONBOARDING_LAMPS_KEY, "true");
 		setShowSessionListOnboarding(false);
 		setShowMainCardOnboarding(false);
+		setShowLampsOnboarding(false);
+	}, []);
+
+	const completeLampsOnboarding = useCallback(() => {
+		setShowLampsOnboarding(false);
 	}, []);
 
 	const completeMainChatOnboarding = useCallback(() => {
@@ -591,7 +627,9 @@ export function useOnboarding() {
 		localStorage.removeItem(ONBOARDING_SESSIONLIST_KEY);
 		localStorage.removeItem(ONBOARDING_MAIN_CARD_KEY);
 		localStorage.removeItem(ONBOARDING_MAIN_CHAT_KEY);
+		localStorage.removeItem(ONBOARDING_LAMPS_KEY);
 		setShowMainChatOnboarding(true);
+		setShowLampsOnboarding(true);
 		setShowOnboarding(true);
 		setShowSessionListOnboarding(true);
 		setShowMainCardOnboarding(true);
@@ -606,6 +644,8 @@ export function useOnboarding() {
 		completeMainCardOnboarding,
 		showMainChatOnboarding,
 		completeMainChatOnboarding,
+		showLampsOnboarding,
+		completeLampsOnboarding,
 		resetOnboarding,
 	};
 }

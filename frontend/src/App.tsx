@@ -154,6 +154,8 @@ export function App() {
 		completeMainCardOnboarding,
 		showMainChatOnboarding,
 		completeMainChatOnboarding,
+		showLampsOnboarding,
+		completeLampsOnboarding,
 	} = useOnboarding();
 	const mainOn = useSpacesAvailable();
 	const mainChatOnScreen = useMainChatOnScreen();
@@ -171,6 +173,12 @@ export function App() {
 		!showOnboarding &&
 		!showSessionListOnboarding &&
 		!mainChatTour;
+	const lampsTour =
+		showLampsOnboarding &&
+		!showOnboarding &&
+		!showSessionListOnboarding &&
+		!mainChatTour &&
+		!mainCardTour;
 	const [sessionModalRequest, setSessionModalRequest] = useState(0);
 	const [sessionModalOpen, setSessionModalOpen] = useState(false);
 
@@ -844,6 +852,7 @@ export function App() {
 					/>
 				)}
 				{mainCardTour && <Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />}
+				{lampsTour && <Onboarding type="lamps" onComplete={completeLampsOnboarding} />}
 			</div>
 		) : null;
 
@@ -902,6 +911,9 @@ export function App() {
 			)}
 			{mainCardTour && deviceType !== "mobile" && (
 				<Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />
+			)}
+			{lampsTour && deviceType !== "mobile" && (
+				<Onboarding type="lamps" onComplete={completeLampsOnboarding} />
 			)}
 		</>
 	);

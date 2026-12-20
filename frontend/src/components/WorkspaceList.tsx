@@ -718,6 +718,7 @@ export function WorkspaceList({
 							<button
 								type="button"
 								onClick={onOpenSettings}
+								data-onboarding="settings"
 								className="p-2 rounded-lg transition-colors text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
 								title={t("settings.title")}
 								aria-label={t("settings.title")}
