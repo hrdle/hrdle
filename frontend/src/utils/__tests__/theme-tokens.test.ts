@@ -88,10 +88,6 @@ const COLOUR_IS_THE_POINT: Record<string, number> = {
  * colours, never gain one; the entry goes when it reaches none.
  */
 const PENDING: Record<string, number> = {
-	"components/InputBar.tsx": 8,
-	"components/Onboarding.tsx": 5,
-	"components/SessionActionBar.tsx": 14,
-	"components/Terminal.tsx": 18,
 	"components/files/CreateMenu.tsx": 4,
 	"components/files/DiffViewer.tsx": 31,
 	"components/files/FileActionsSheet.tsx": 12,

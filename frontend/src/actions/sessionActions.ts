@@ -23,20 +23,22 @@ import type { LucideIcon } from "lucide-react";
 export type LayoutVariant = "mobile" | "tablet";
 
 /**
- * Which of a layout's two surfaces draws a control.
+ * Which of a layout's surfaces draws a control.
  *
- * `bar` is the session bar - the phone's at the bottom, the tablet's at the
- * top. `pane` is the tablet's group for the selected pane, also in its header
- * and drawn once rather than over each pane, where it hid the terminal's text:
- * the pane's name, chat or terminal, split, zoom, and a menu holding the rest
+ * `bar` is the session bar: the tablet's header, and on a phone the header at
+ * the top, which holds only chat or terminal and the menu beside where it is.
+ * `pane` is the tablet's group for the selected pane, also in its header and
+ * drawn once rather than over each pane, where it hid the terminal's text: the
+ * pane's name, chat or terminal, split, zoom, and a menu holding the rest
  * (`move`, `claude-app`, `close-block`). A phone has no such group.
+ * `menu` is the phone's block menu, opened from its header or by holding a
+ * block's tab: a phone's header has room for where it is and little else.
  *
- * No action is on both surfaces of one layout: the phone carries in its bar
- * what the tablet carries for the pane. That is why one value per layout is
- * enough, and it is worth knowing - the two surfaces look like duplicates of
+ * No action is on two surfaces of one layout. That is why one value per layout
+ * is enough, and it is worth knowing - the surfaces look like duplicates of
  * each other and are not.
  */
-export type ActionSurface = "bar" | "pane";
+export type ActionSurface = "bar" | "pane" | "menu";
 
 export interface SessionAction {
 	id: string;
@@ -50,15 +52,7 @@ export interface SessionAction {
 	/** Onboarding spotlights target the DOM, so the attribute has to travel
 	 *  with the action rather than with whichever bar used to carry it. */
 	onboarding?: string;
-	/** Not every control is neutral: the Claude app link carries its own colour. */
-	tone?: "violet";
 }
-
-/** Shorthands for the surface maps below, so the table stays readable. */
-const BAR_EVERYWHERE = {
-	mobile: "bar",
-	tablet: "bar",
-} as const;
 
 /**
  * Every control in a session bar, in one place.
@@ -88,21 +82,20 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		id: "claude-app",
 		icon: ExternalLink,
 		labelKey: "session.openInClaudeApp",
-		surface: { mobile: "bar", tablet: "pane" },
-		tone: "violet",
+		surface: { mobile: "menu", tablet: "pane" },
 	},
 	{
 		id: "files",
 		icon: FileText,
 		labelKey: "action.files",
-		surface: { mobile: "bar", tablet: "bar" },
+		surface: { mobile: "menu", tablet: "bar" },
 		onboarding: "file-browser",
 	},
 	{
 		id: "dashboard",
 		icon: BarChart3,
 		labelKey: "action.dashboard",
-		surface: BAR_EVERYWHERE,
+		surface: { mobile: "menu", tablet: "bar" },
 	},
 	{
 		id: "split",
@@ -128,7 +121,7 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		id: "reload",
 		icon: RefreshCw,
 		labelKey: "action.reload",
-		surface: { mobile: "bar", tablet: "bar" },
+		surface: { mobile: "menu", tablet: "bar" },
 		onboarding: "reload",
 	},
 	{

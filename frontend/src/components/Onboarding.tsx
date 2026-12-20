@@ -78,6 +78,14 @@ const mainSteps: SpotlightStep[] = [
 		position: "bottom",
 	},
 	{
+		// The phone's header keeps files, reload and the rest behind this, so the
+		// two steps above find nothing there and are skipped.
+		target: '[data-onboarding="phone-menu"]',
+		titleKey: "onboarding.phoneMenuTitle",
+		descriptionKey: "onboarding.phoneMenuDescription",
+		position: "bottom",
+	},
+	{
 		target: '[data-onboarding="move-block"]',
 		titleKey: "onboarding.moveBlockTitle",
 		descriptionKey: "onboarding.moveBlockDescription",
@@ -505,7 +513,7 @@ export function Onboarding({
 				{/* Highlight border around target */}
 				{targetRect && (
 					<div
-						className="absolute border-2 border-blue-400 rounded-md pointer-events-none animate-pulse"
+						className="absolute border-2 border-key rounded-md pointer-events-none animate-pulse"
 						style={{
 							top: targetRect.top - 4,
 							left: targetRect.left - 4,
@@ -530,9 +538,9 @@ export function Onboarding({
 							key={index}
 							className={`h-1 rounded-full transition-all ${
 								index === currentStep
-									? "w-6 bg-blue-500"
+									? "w-6 bg-key"
 									: index < currentStep
-										? "w-2 bg-blue-400"
+										? "w-2 bg-key/50"
 										: "w-2 bg-th-surface-active"
 							}`}
 						/>
@@ -564,7 +572,7 @@ export function Onboarding({
 					<button
 						type="button"
 						onClick={handleNext}
-						className="flex-1 py-2 bg-blue-600 hover:bg-blue-500 text-th-text rounded-md text-sm font-medium transition-colors"
+						className="flex-1 py-2 bg-key hover:opacity-90 text-key-text rounded-md text-sm font-medium transition-colors"
 					>
 						{isLastStep
 							? t(step.finalAction?.labelKey ?? "onboarding.start")

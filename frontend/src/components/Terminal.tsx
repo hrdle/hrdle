@@ -13,6 +13,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import "@xterm/xterm/css/xterm.css";
 import { CellTerm } from "../cellwire/cell-term";
 import { useCellRenderer } from "../cellwire/setting";
@@ -100,17 +101,12 @@ interface TerminalProps {
 	onReady?: (send: (data: string) => void) => void;
 	hideKeyboard?: boolean;
 	/**
-	 * Keep the pane's own input closed, without taking the bottom bar with it.
+	 * Keep the pane's own input closed, and the strip that opens it away.
 	 *
 	 * For an overlay that has a composer of its own: two places to type over one
-	 * pane, and the one on screen was not the one listening. `hideKeyboard`
-	 * cannot do this - it removes the bar as well, and the bar is how a phone
-	 * navigates.
+	 * pane, and the one on screen was not the one listening.
 	 */
 	lockInputHidden?: boolean;
-	overlayContent?: React.ReactNode;
-	onOverlayTap?: () => void;
-	showOverlay?: boolean;
 	theme?: SessionTheme;
 	controlMode?: ControlModeConfig;
 	/** When true, hides the xterm area but keeps the InputBar visible. */
@@ -150,9 +146,6 @@ export const TerminalComponent = memo(
 			onReady,
 			hideKeyboard,
 			lockInputHidden,
-			overlayContent,
-			onOverlayTap,
-			showOverlay = true,
 			theme: sessionTheme,
 			controlMode,
 			hideTerminalArea,
@@ -182,24 +175,9 @@ export const TerminalComponent = memo(
 			if (lockInputHidden) setInputMode("hidden");
 		}, [lockInputHidden]);
 		const effectiveInputMode: InputMode = lockInputHidden ? "hidden" : inputMode;
+		const { t } = useTranslation();
 		const [fontSize, setFontSize] = useState(() => loadFontSize(sessionId));
 		const [keyboardOffset, setKeyboardOffset] = useState(0);
-		/** How tall the fixed bottom bar is, so an overlay can leave room for it.
-		 *  Measured rather than assumed: what the bar holds varies with the
-		 *  session, and a fixed guess leaves a gap or clips the last row. */
-		const barRef = useRef<HTMLDivElement>(null);
-		const [barHeight, setBarHeight] = useState(0);
-		useEffect(() => {
-			const el = barRef.current;
-			if (!el) {
-				setBarHeight(0);
-				return;
-			}
-			const observer = new ResizeObserver(() => setBarHeight(el.offsetHeight));
-			observer.observe(el);
-			setBarHeight(el.offsetHeight);
-			return () => observer.disconnect();
-		});
 		const [showFontSizeIndicator, setShowFontSizeIndicator] = useState(false);
 		const [scrollIndicator, setScrollIndicator] = useState<{
 			text: string;
@@ -1533,12 +1511,6 @@ export const TerminalComponent = memo(
 							className="absolute inset-0 z-20 bg-th-bg"
 							style={{
 								display: hideTerminalArea ? "block" : "none",
-								// The bottom bar is fixed and floats over this. The xterm
-								// underneath has always lived with that - a row or two of
-								// scrollback behind the bar - but an overlay anchored to its
-								// own bottom puts the newest message there, and the control
-								// on it cannot be tapped.
-								paddingBottom: barHeight || undefined,
 							}}
 						>
 							{terminalAreaOverlay}
@@ -1553,9 +1525,9 @@ export const TerminalComponent = memo(
 					    mode keeps isConnected=false by design — no live subscription). */}
 					{!hideTerminalArea && (!isInitialized || !isConnected) && (
 						<div className="absolute top-2 left-2 z-30 pointer-events-none">
-							<div className="flex items-center gap-2 bg-yellow-900/80 light:bg-yellow-500/10 text-yellow-200 light:text-yellow-800 text-xs px-2.5 py-1 rounded-lg shadow">
-								<div className="w-3 h-3 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
-								{!isInitialized ? "Loading..." : "Connecting..."}
+							<div className="flex items-center gap-2 bg-[var(--color-overlay)] light:bg-th-surface-active text-th-text-secondary text-xs px-2.5 py-1 rounded-lg shadow">
+								<div className="w-3 h-3 border-2 border-th-text-muted border-t-transparent rounded-full animate-spin" />
+								{!isInitialized ? t("common.loading") : t("terminal.connecting")}
 							</div>
 						</div>
 					)}
@@ -1570,8 +1542,8 @@ export const TerminalComponent = memo(
 						<div
 							className={`absolute top-2 right-2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active px-2 py-1 rounded text-xs pointer-events-none font-mono ${
 								scrollIndicator.loading
-									? "text-blue-300/90 light:text-blue-700"
-									: "text-yellow-400/80 light:text-yellow-700 light:text-amber-700"
+									? "text-th-text-muted"
+									: "text-th-text-secondary"
 							}`}
 						>
 							{scrollIndicator.text}
@@ -1590,7 +1562,7 @@ export const TerminalComponent = memo(
 							<div className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2">
 								{urlsOpen && (
 									<div
-										className="w-full overflow-hidden rounded-lg border border-blue-500/50 bg-th-bg/90 shadow-xl"
+										className="w-full overflow-hidden rounded-lg border border-th-border bg-th-bg/90 shadow-xl"
 										onMouseDown={(e) => e.stopPropagation()}
 									>
 										{screenUrls.map((url) => (
@@ -1598,13 +1570,13 @@ export const TerminalComponent = memo(
 												key={url}
 												className="border-b border-th-tint/10 px-2.5 py-2 last:border-b-0"
 											>
-												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-blue-200 light:text-blue-800">
+												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-th-text">
 													{url}
 												</div>
 												<div className="mt-1.5 flex gap-2">
 													<button
 														type="button"
-														className="rounded bg-blue-600 px-3 py-1 text-xs font-medium text-white active:bg-blue-700"
+														className="rounded bg-key px-3 py-1 text-xs font-medium text-key-text active:opacity-80"
 														onTouchEnd={(e) => {
 															e.preventDefault();
 															e.stopPropagation();
@@ -1612,7 +1584,7 @@ export const TerminalComponent = memo(
 														}}
 														onClick={() => handleCopyUrl(url)}
 													>
-														{urlCopied === url ? "Copied!" : "Copy"}
+														{urlCopied === url ? t("url.copied") : t("url.copy")}
 													</button>
 													<a
 														href={url}
@@ -1624,7 +1596,7 @@ export const TerminalComponent = memo(
 															handleExternalLinkClick(e);
 														}}
 													>
-														Open
+														{t("url.open")}
 													</a>
 												</div>
 											</div>
@@ -1633,9 +1605,9 @@ export const TerminalComponent = memo(
 								)}
 								<button
 									type="button"
-									aria-label="URLs on screen"
+									aria-label={t("terminal.urlsOnScreen")}
 									aria-expanded={urlsOpen}
-									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] light:bg-th-surface-active px-2.5 py-1.5 text-xs text-blue-300/90 light:text-blue-700 active:bg-blue-700/60"
+									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] light:bg-th-surface-active px-2.5 py-1.5 text-xs text-th-text active:bg-th-surface-hover"
 									onTouchEnd={(e) => {
 										e.preventDefault();
 										e.stopPropagation();
@@ -1684,38 +1656,20 @@ export const TerminalComponent = memo(
 					sendRef={sendRef}
 					fitTerminal={fitTerminal}
 					isTablet={isTablet}
-					overlayContent={overlayContent}
-					onOverlayTap={onOverlayTap}
-					showOverlay={showOverlay}
 					hideKeyboard={hideKeyboard}
 					peerId={peerId}
 					sessionId={sessionId}
 					pane={keyboardPane}
 				/>
 
-				{/* Bottom overlay when keyboard is hidden (mobile only) */}
-				{/* No keyboard compensation here, and do not add one: `#root` is
-				    already exactly the visible area (`--vh` is the *visual*
-				    viewport's height, and its transform is what a fixed child is
-				    positioned against), so a second correction moved this bar up by
-				    a whole keyboard and parked it over the header. Measured on an
-				    Android phone in 0.3.148. */}
-				{!hideKeyboard && effectiveInputMode === "hidden" && overlayContent && (
-					<div
-						ref={barRef}
-						className="fixed bottom-0 left-0 right-0 z-40 bg-th-bg border-t border-th-border"
-					>
-						{overlayContent}
-						{!showOverlay && onOverlayTap && (
-							<div className="absolute inset-0 z-50" onClick={onOverlayTap} />
-						)}
-					</div>
-				)}
-
-				{/* Tap area at bottom when keyboard hidden */}
-				{!hideKeyboard && effectiveInputMode === "hidden" && !overlayContent && (
-					<div
-						className="fixed bottom-0 left-0 right-0 h-8 z-40 bg-[var(--color-overlay)] light:bg-th-surface flex items-center justify-center"
+				{/* With the keyboard put away, the strip that brings it back. In the
+				    column rather than fixed over it, so the terminal's last row is
+				    not under it; the chat has a composer of its own. */}
+				{!hideKeyboard && effectiveInputMode === "hidden" && !lockInputHidden && (
+					<button
+						type="button"
+						aria-label={t("action.showKeyboard")}
+						className="h-tap w-full shrink-0 border-t border-th-border bg-th-bg flex items-center justify-center"
 						onClick={handleShowKeyboard}
 					>
 						<svg
@@ -1729,7 +1683,7 @@ export const TerminalComponent = memo(
 							<rect x="2" y="6" width="20" height="12" rx="2" />
 							<path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
 						</svg>
-					</div>
+					</button>
 				)}
 			</div>
 		);

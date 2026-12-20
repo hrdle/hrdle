@@ -651,7 +651,8 @@
   "terminal": {
     "connecting": "接続中…",
     "disconnected": "切断されました",
-    "reconnect": "再接続"
+    "reconnect": "再接続",
+    "urlsOnScreen": "画面の URL"
   },
   "connection": {
     "unreachable": "サーバーに接続できません",
@@ -688,7 +689,9 @@
     "view": "このペインの表示",
     "closeMessage": "中で動いているプログラムは終了します。元には戻せません。",
     "closeAction": "ペインを閉じる…",
-    "moveAction": "移動…"
+    "moveAction": "移動…",
+    "backToSessions": "セッション一覧へ戻る",
+    "terminalShort": "Term"
   },
   "url": {
     "copy": "コピー",
@@ -762,7 +765,7 @@
     "step1Title": "ターミナル",
     "step1Description": "コーディングエージェントをリモートで操作できます。タブレットやスマホからいつでもアクセス可能です。",
     "step2Title": "セッション管理",
-    "step2Description": "複数のセッションを同時に動かせます。メニューボタンでセッション一覧を表示します。",
+    "step2Description": "複数のセッションを同時に動かせます。このボタンでセッション一覧を開きます。",
     "step3Title": "ダッシュボード",
     "step3Description": "使用量リミット、アクティビティ統計、コスト推定をリアルタイムで確認できます。",
     "step4Title": "ファイルブラウザ",
@@ -773,6 +776,8 @@
     "step6Description": "ターミナル画面をタップするとキーボードが起動します。日本語入力対応、📁で画像送信も可能です。",
     "step7Title": "リロード",
     "step7Description": "ターミナルの表示が乱れた時、このボタンで表示をリセットできます。",
+    "phoneMenuTitle": "ペインのメニュー",
+    "phoneMenuDescription": "ファイル、表示の再読み込み、ダッシュボード、設定、ペインをほかの場所へ移す操作はここにあります。ペインが複数あるときは、下のタブを長押ししても開きます。",
     "moveBlockTitle": "ペインの移動と並べ方",
     "moveBlockDescription": "ペインの見出しの帯をドラッグすると、別の場所、ウィンドウ、セッションへ移動できます。上の ⊞ で選択中のペインを分割します（キーボードなら Ctrl+Shift+E か D）。大きさは、ペインの間の線をドラッグして変えます。",
     "sessionItemTitle": "セッションカード",
