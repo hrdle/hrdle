@@ -89,11 +89,16 @@ function flushConversationPending() {
 
 export type MuxCallbacks = {
 	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
-	/** `coverApplied`: the server sizes a pane's PTY by the cover a resize carries. */
+	/**
+	 * `coverApplied`: the server sizes a pane's PTY by the cover a resize carries.
+	 * `keyboardBeside`: it laid the panes out with the keyboard above or below
+	 * them, the cover leaving a pane no usable part.
+	 */
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
 		coverApplied: boolean,
+		keyboardBeside: boolean,
 	) => void;
 	onHookEvent?: (
 		event: string,
@@ -415,6 +420,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 					msg.layout as TmuxLayoutNode,
 					(msg.zoomedPaneId as string | null | undefined) ?? null,
 					msg.coverApplied === true,
+					msg.keyboardBeside === true,
 				);
 				break;
 			}

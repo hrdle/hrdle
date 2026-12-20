@@ -590,7 +590,10 @@ function TerminalPane({
 			)}
 			{!isMobile && (
 				<div
-					className={railShift ? "relative z-10 shrink-0" : "shrink-0"}
+					// Above the grid only when moved down over the room left empty above
+					// it; moved in from a side it overlaps nothing, and raised it would
+					// take the divider above it from the finger.
+					className={railShift?.top ? "relative z-10 shrink-0" : "shrink-0"}
 					style={
 						railShift
 							? {

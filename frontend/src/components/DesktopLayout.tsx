@@ -23,15 +23,8 @@ import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
 import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
 import { coverFit } from "../../../shared/pane-cover";
-import { KEYBOARD_BASE_WIDTH, KEYBOARD_SIZES, useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
-import {
-	coverFromBoxes,
-	coverStillHolds,
-	keyboardLeavesRoom,
-	type PaneBoxCells,
-	sameCover,
-	spotLeft,
-} from "../utils/keyboard-cover";
+import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
+import { coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
 import { FileViewer } from "./files/FileViewer";
 import {
 	type ChatInsert,
@@ -192,8 +185,20 @@ function MobilePaneTab({
 	);
 }
 
-// What a pane spends outside its grid: its strip, and the grid's padding.
-const PANE_CHROME = { x: 8, y: 26 };
+
+// The grid each pane is drawn at for a layout. The tree is the whole split
+// tree even while a pane is zoomed; the zoomed pane's PTY fills the window
+// (or its fit), so it is sized to that rather than to its split rect. The zoom
+// is the one that came with the layout, as the state lags a render.
+function gridSizes(layout: TmuxLayoutNode, zoomedId: string | null | undefined): Map<string, { cols: number; rows: number }> {
+	const fits = extractPaneFits(layout);
+	const out = new Map<string, { cols: number; rows: number }>();
+	for (const [blockId, size] of extractPaneSizes(layout)) {
+		const fit = fits.get(blockId);
+		out.set(blockId, zoomedId && blockId === zoomedId ? { cols: fit?.cols ?? layout.width, rows: fit?.rows ?? layout.height } : size);
+	}
+	return out;
+}
 
 export function DesktopLayout({
 	sessions: propSessions,
@@ -634,8 +639,23 @@ export function DesktopLayout({
 		token: peerConn.token,
 		live: true,
 		onPaneViewport: (blockId, viewport) => viewports.receive(blockId, viewport),
-		onLayoutChange: (layout, serverZoomedPaneId, coverApplied) => {
+		onLayoutChange: (layout, serverZoomedPaneId, coverApplied, beside) => {
 			setControlLayout(layout);
+			// Only a layout laid out for what this device sent says where its
+			// keyboard goes: one a session sends before that is for another size,
+			// another keyboard, and following it would send a size twice.
+			const sentNow = lastSentSizeRef.current;
+			const answersUs =
+				!!sentNow &&
+				layout.width === sentNow.cols &&
+				layout.height === (beside && sentNow.cover ? sentNow.rows - sentNow.cover.rows : sentNow.rows);
+			if (answersUs) {
+				setKeyboardBeside(beside);
+				// Ahead of the render too, for what this layout's own resize sends.
+				const keyboardUp = keyboardOverPanesRef.current || keyboardBesideActiveRef.current;
+				keyboardBesideActiveRef.current = keyboardUp && coverApplied && beside;
+				keyboardOverPanesRef.current = keyboardUp && coverApplied && !beside;
+			}
 			// A session just opened answers first with the size it last had, from
 			// before it heard from this device: its panes are drawn as they will be
 			// once it has, rather than from the top of their boxes, under a
@@ -650,6 +670,7 @@ export function DesktopLayout({
 			// Ahead of the render: the frames this layout's resize sends arrive
 			// before it, and a pane without its fit would read as stuck.
 			paneFitsRef.current = extractPaneFits(shown);
+			paneSizesRef.current = gridSizes(shown, serverZoomedPaneId);
 			setLayoutCoverApplied(coverApplied);
 			setLayoutPanes({
 				sessionKey: controlSessionKey,
@@ -662,7 +683,10 @@ export function DesktopLayout({
 			// Clear lastSentSizeRef so the next user interaction re-sends our size.
 			// A size larger than ours by any amount is also someone else's: its
 			// last column or row would be cut off here.
-			const last = lastSentSizeRef.current;
+			const sent = lastSentSizeRef.current;
+			// Laid out with the keyboard beside the panes, the window is the one
+			// sent less the cover's rows.
+			const last = sent && beside && sent.cover ? { ...sent, rows: sent.rows - sent.cover.rows } : sent;
 			if (
 				last &&
 				(Math.abs(last.cols - layout.width) > 3 ||
@@ -689,24 +713,9 @@ export function DesktopLayout({
 			}
 			layoutSizeTimerRef.current = window.setTimeout(() => {
 				requestAnimationFrame(() => {
-					const sizes = extractPaneSizes(shown);
 					const fits = extractPaneFits(shown);
-					// The layout tree is always the full split tree now, even while a
-					// pane is zoomed. A zoomed pane's PTY fills the whole client, but
-					// its tree rect is still the normal (e.g. half-width) split rect —
-					// so size the zoomed pane to the full container to match its PTY.
-					// Use the zoom that came WITH this layout message, not the ref —
-					// the ref lags until React re-renders with the new state.
-					const zoomedId = serverZoomedPaneId;
-					for (const [blockId, size] of sizes) {
-						const ref = terminalRefs.current?.get(blockId);
-						if (!ref) continue;
-						const fit = fits.get(blockId);
-						if (zoomedId && blockId === zoomedId) {
-							ref.setExactSize(fit?.cols ?? shown.width, fit?.rows ?? shown.height, fit?.side);
-						} else {
-							ref.setExactSize(size.cols, size.rows, fit?.side);
-						}
+					for (const [blockId, size] of gridSizes(shown, serverZoomedPaneId)) {
+						terminalRefs.current?.get(blockId)?.setExactSize(size.cols, size.rows, fits.get(blockId)?.side);
 					}
 					// Re-enable sendControlResize but do NOT send one here.
 					// The layout message is the server's response to our resize — sending
@@ -850,39 +859,62 @@ export function DesktopLayout({
 			}),
 		[],
 	);
-	const [keyboardRoom, setKeyboardRoom] = useState(true);
-	const keyboardRoomRef = useRef(true);
-	const keyboardRegionRef = useRef<{ width: number; height: number; keyboard: number } | null>(null);
-	const keyboardSizeRef = useRef(keyboardSize);
-	keyboardSizeRef.current = keyboardSize;
-	const displayRootRef = useRef<PaneNode | null>(null);
-	// Whether the keyboard, over the panes as they are now, leaves each a usable
-	// part (`over`: whether it is over them now), or null when the panes cannot
-	// be measured yet.
-	const roomNow = useCallback((over: boolean): boolean | null => {
-		const region = keyboardRegionRef.current;
-		const root = displayRootRef.current;
-		const column = paneColumnRef.current;
-		if (!region || !root || !column) return null;
-		const firstPane = getAllPaneIds(root)[0];
+	// Whether the server laid the panes out with the keyboard above or below
+	// them (`keyboardBeside` on the layout): over them it would leave a pane no
+	// usable part. The server decides, from the size and cover each resize
+	// carries, so a tab or a split that changes it is laid out once.
+	const [keyboardBeside, setKeyboardBeside] = useState(false);
+	const keyboardBesideActiveRef = useRef(false);
+	// What a resize carries while the keyboard is above or below the panes:
+	// the window it would be with the keyboard over them, and the cover it
+	// would have there, so the server can tell when it fits again. The
+	// server takes the cover's rows back off, which leaves the panes the
+	// `rows` measured here whatever those rows come to.
+	const besideSize = useCallback((cols: number, rows: number): { cols: number; rows: number; cover?: PaneCover } => {
+		const kb = keyboardElRef.current?.getBoundingClientRect();
+		const column = paneColumnRef.current?.getBoundingClientRect();
+		const firstPane = getAllPaneIds(desktopStateRef.current.root)[0];
 		const cell = firstPane ? terminalRefs.current?.get(firstPane)?.getCellDimensions() : null;
-		if (!cell) return null;
-		const width = Math.round(
-			KEYBOARD_BASE_WIDTH * Math.min(KEYBOARD_SIZES[keyboardSizeRef.current], region.width / KEYBOARD_BASE_WIDTH),
-		);
-		const spot = keyboardSpotRef.current;
-		const stage = { width: column.clientWidth, height: column.clientHeight };
-		const left = spotLeft(spot, region.width, width);
-		const top = spot.edge === "top" ? 0 : stage.height - region.keyboard;
-		return keyboardLeavesRoom(
-			root,
-			stage,
-			{ left, top, right: left + width, bottom: top + region.keyboard },
-			cell,
-			PANE_CHROME,
-			over,
-		);
+		if (!kb || !column || !cell) return { cols, rows };
+		// The keyboard and the panes' column as they were when this device last
+		// sent a size (to this session or another): that cover stands, and the
+		// size too while the panes measure what the server left them. Rows
+		// added back from a fresh measurement would come to a row either way of
+		// the window over the panes, and a session it fits over would be sent a
+		// window a row off. A tree with another strip in it measures a row
+		// fewer, and gets that.
+		const last = deviceSizeRef.current;
+		if (last?.cover && last.cols === cols && sentWithKeyboardRef.current === keyboardKey()) {
+			return rows === last.rows - last.cover.rows ? last : { cols, rows: rows + last.cover.rows, cover: last.cover };
+		}
+		const edge = keyboardSpotRef.current.edge;
+		// A row and a column either side more than the keyboard spans, as the
+		// panes' own boxes put its edges a cell either way: the cover measured
+		// over the panes lies inside this one. So whatever leaves a pane no room
+		// here leaves none over them either, and going back over them sends
+		// nothing more (`coverStillHolds`). The panes, beside it, keep at least
+		// the rows the server leaves them.
+		const coverRows = Math.ceil(kb.height / cell.height) + 1;
+		const col0 = Math.max(0, Math.min(cols, Math.floor((kb.left - column.left) / cell.width) - 1));
+		const col1 = Math.max(col0, Math.min(cols, Math.ceil((kb.right - column.left) / cell.width) + 1));
+		return { cols, rows: rows + coverRows, cover: { edge, rows: coverRows, col0, col1 } };
 	}, []);
+	// Where the keyboard is and how large, for telling whether the cover last
+	// sent still describes it.
+	const sentWithKeyboardRef = useRef<string | null>(null);
+	const keyboardKey = useCallback((): string | null => {
+		const kb = keyboardElRef.current?.getBoundingClientRect();
+		const column = paneColumnRef.current?.getBoundingClientRect();
+		if (!kb || !column) return null;
+		const { edge, align } = keyboardSpotRef.current;
+		return `${edge}-${align} ${Math.round(kb.width)}x${Math.round(kb.height)} ${Math.round(column.width)}x${Math.round(column.height)}`;
+	}, []);
+	// The size and cover a resize of what measures `cols` x `rows` carries.
+	const sizeToSend = useCallback(
+		(cols: number, rows: number, shown: PaneNode): { cols: number; rows: number; cover?: PaneCover } =>
+			keyboardBesideActiveRef.current ? besideSize(cols, rows) : { cols, rows, cover: currentCover(cols, rows, shown) },
+		[besideSize, currentCover],
+	);
 	// Set while a divider is held: the drag moves the panes' boxes, and their
 	// proposed sizes then add up to a window a cell or two off the real one.
 	// Nothing is sent until the release, which sends ratios rather than a size.
@@ -906,14 +938,6 @@ export function DesktopLayout({
 				return;
 			}
 			if (dividerDragActiveRef.current) return;
-			// The keyboard is coming off the panes: the size is the one measured
-			// once it has, which the change sends.
-			if (keyboardOverPanesRef.current && roomNow(true) === false) {
-				keyboardRoomRef.current = false;
-				setKeyboardRoom(false);
-				console.log("[Resize] Deferred: the keyboard leaves a pane no room");
-				return;
-			}
 
 			// When zoomed, compute size from the zoomed pane only (it fills the screen).
 			// When not zoomed, compute from the full tree.
@@ -953,23 +977,30 @@ export function DesktopLayout({
 				// layout's tmux-convention cell rects) and CSS layout differences.
 				// Never tolerate fewer than were sent: the screen would then be cut
 				// off at the pane's edge.
+				// Beside the panes, what is sent is the window with the keyboard over
+				// them, which is what the tolerance compares.
+				const beside = keyboardBesideActiveRef.current ? besideSize(totalSize.cols, totalSize.rows) : null;
+				const target = beside ?? totalSize;
 				const withinTolerance =
 					last &&
-					totalSize.cols >= last.cols &&
-					totalSize.rows >= last.rows &&
-					totalSize.cols - last.cols <= 3 &&
-					totalSize.rows - last.rows <= 3;
-				const cover = withinTolerance && last
-					? currentCover(last.cols, last.rows, root)
-					: currentCover(totalSize.cols, totalSize.rows, root);
+					target.cols >= last.cols &&
+					target.rows >= last.rows &&
+					target.cols - last.cols <= 3 &&
+					target.rows - last.rows <= 3;
+				const cover = beside
+					? beside.cover
+					: withinTolerance && last
+						? currentCover(last.cols, last.rows, root)
+						: currentCover(target.cols, target.rows, root);
 				if (withinTolerance && sameCover(last.cover, cover)) {
 					return; // Within tolerance, skip
 				}
 				// Only the cover moved: the window keeps the size it has, or the
 				// rounding the tolerance absorbs would resize every pane with it.
-				const size = withinTolerance && last ? last : totalSize;
+				const size = withinTolerance && last ? last : target;
 				lastSentSizeRef.current = { cols: size.cols, rows: size.rows, cover };
 				deviceSizeRef.current = lastSentSizeRef.current;
+				sentWithKeyboardRef.current = keyboardKey();
 				console.log(
 					`[Resize] Sending: ${size.cols}x${size.rows}${cover ? ` cover ${cover.edge} ${cover.rows} ${cover.col0}-${cover.col1}` : ""}`,
 				);
@@ -1064,6 +1095,10 @@ export function DesktopLayout({
 	);
 	const paneFitsRef = useRef(paneFits);
 	paneFitsRef.current = paneFits;
+	// The grid each pane is given by the last layout, for a pane mounted after
+	// it was applied (a split remounts the one split) to keep, rather than
+	// whatever its box measures.
+	const paneSizesRef = useRef(new Map<string, { cols: number; rows: number }>());
 	// While a divider is held, the sizes the panes will have once it is let go,
 	// from the ratios on screen by the server's own rounding and what the
 	// keyboard's cover leaves of them, so what the drag shows is what the
@@ -1072,7 +1107,7 @@ export function DesktopLayout({
 	const predictedPaneSizes = useMemo(() => {
 		if (!dividerDragging || !controlLayout || zoomedPaneId) return null;
 		const { width, height } = controlLayout;
-		const cover = lastSentSizeRef.current?.cover;
+		const cover = keyboardBesideActiveRef.current ? undefined : lastSentSizeRef.current?.cover;
 		return new Map(
 			[...layoutCells(desktopState.root, width, height).rects].map(([id, r]) => {
 				const fit = coverFit({ x: r.x, y: r.y, width: r.cols, height: r.rows }, width, height, cover);
@@ -1140,11 +1175,12 @@ export function DesktopLayout({
 						sendControlResize();
 						return;
 					}
-					const cover = currentCover(cols, rows, desktopStateRef.current.root);
 					// `cols` x `rows` is what fits the pane; the cover comes off it on the server.
-					lastSentSizeRef.current = { cols, rows, cover };
-					deviceSizeRef.current = lastSentSizeRef.current;
-					controlTerminalRef.current.resize(cols, rows, undefined, cover);
+					const out = sizeToSend(cols, rows, desktopStateRef.current.root);
+					lastSentSizeRef.current = out;
+					deviceSizeRef.current = out;
+					sentWithKeyboardRef.current = keyboardKey();
+					controlTerminalRef.current.resize(out.cols, out.rows, undefined, out.cover);
 				},
 				scrollBy: (lines: number) => {
 					if (!controlTerminalRef.current.isConnected) return;
@@ -1172,6 +1208,7 @@ export function DesktopLayout({
 				}),
 				coveredBy: () => keyboardCoverRef.current?.getBoundingClientRect() ?? null,
 				fit: () => paneFitsRef.current.get(blockId),
+				size: () => paneSizesRef.current.get(blockId),
 			};
 		},
 		splitPane: (blockId: string, direction: "h" | "v") => {
@@ -1667,7 +1704,9 @@ export function DesktopLayout({
 			// boxes as let go goes with the ratios, or each pane it now reaches
 			// is resized twice: to the ratios, then to the cover.
 			const last = lastSentSizeRef.current;
-			const cover = last ? currentCover(last.cols, last.rows, root) : undefined;
+			// Beside the panes the keyboard has not moved, and the cover sent last
+			// is still the one it would have over them.
+			const cover = last ? (keyboardBesideActiveRef.current ? last.cover : currentCover(last.cols, last.rows, root)) : undefined;
 			const coverChanged = !!last && !sameCover(last.cover, cover);
 			if (coverChanged && last) lastSentSizeRef.current = { ...last, cover };
 			controlTerminalRef.current.setSplitRatios(entries.slice(0, 32), coverChanged ? (cover ?? null) : undefined);
@@ -1895,42 +1934,12 @@ export function DesktopLayout({
 		observer.observe(keyboard);
 		return () => observer.disconnect();
 	}, [keyboardShown, dashboardBeside]);
-	// Over the panes only while every pane it reaches keeps a usable part
-	// beside it; otherwise above or below them, the panes shrinking whole, as
-	// on a server without covers. Not decided while a divider is held: the
-	// boxes move under the finger, and the release settles the ratios.
-	keyboardRegionRef.current = keyboardRegion;
-	displayRootRef.current = displayRoot;
-	// A pane just mounted has no cells to measure until it has drawn, and the
-	// decision has to come before the resize that follows the layout.
-	const [roomRetry, setRoomRetry] = useState(0);
-	useLayoutEffect(() => {
-		if (!keyboardShown || !layoutCoverApplied || dividerDragging) return;
-		const room = roomNow(keyboardRoomRef.current);
-		if (room === null) {
-			if (roomRetry >= 30) return;
-			const frame = requestAnimationFrame(() => setRoomRetry((n) => n + 1));
-			return () => cancelAnimationFrame(frame);
-		}
-		keyboardRoomRef.current = room;
-		setKeyboardRoom(room);
-	}, [
-		keyboardShown,
-		layoutCoverApplied,
-		keyboardRegion,
-		dividerDragging,
-		displayRoot,
-		keyboardSize,
-		keyboardSpot,
-		roomRetry,
-		roomNow,
-	]);
-	useEffect(() => setRoomRetry(0), [displayRoot]);
-	const keyboardOverPanes = keyboardShown && layoutCoverApplied && keyboardRoom;
+	const keyboardOverPanes = keyboardShown && layoutCoverApplied && !keyboardBeside;
 	useLayoutEffect(() => {
 		keyboardOverPanesRef.current = keyboardOverPanes;
+		keyboardBesideActiveRef.current = keyboardShown && layoutCoverApplied && keyboardBeside;
 		keyboardCoverRef.current = keyboardOverPanes ? keyboardElRef.current : null;
-	}, [keyboardOverPanes]);
+	}, [keyboardOverPanes, keyboardShown, layoutCoverApplied, keyboardBeside]);
 	// Moving the keyboard, or a change of its size, leaves the panes' boxes as
 	// they are, so nothing else would send the new cover. A drag moves it only
 	// once let go. Late enough for a layout behind the change to have been
@@ -2306,7 +2315,7 @@ export function DesktopLayout({
 						<TabletKeyboard
 							ref={floatingKeyboardRef}
 							region={keyboardRegion}
-							inFlow={!layoutCoverApplied || !keyboardRoom}
+							inFlow={!layoutCoverApplied || keyboardBeside}
 							dockedRef={(el) => {
 								keyboardElRef.current = el;
 							}}

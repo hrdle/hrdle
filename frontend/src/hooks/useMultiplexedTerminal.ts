@@ -25,11 +25,16 @@ interface UseMultiplexedTerminalOptions {
 	// Defaults to the hub (window.location.host).
 	peerWsBase?: string | null;
 	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
-	/** `coverApplied`: the server sizes a pane's PTY by the cover a resize carries. */
+	/**
+	 * `coverApplied`: the server sizes a pane's PTY by the cover a resize carries.
+	 * `keyboardBeside`: it laid the panes out with the keyboard above or below
+	 * them, the cover leaving a pane no usable part.
+	 */
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
 		coverApplied: boolean,
+		keyboardBeside: boolean,
 	) => void;
 	onHookEvent?: (
 		event: string,
@@ -129,7 +134,7 @@ export function useMultiplexedTerminal(
 	useEffect(() => {
 		setMuxCallbacks({
 			onPaneViewport: (p, v) => onPaneViewportRef.current?.(p, v),
-			onLayoutChange: (l, z, c) => onLayoutChangeRef.current?.(l, z, c),
+			onLayoutChange: (l, z, c, b) => onLayoutChangeRef.current?.(l, z, c, b),
 			onHookEvent: (e, c, s, d, m, g) =>
 				onHookEventRef.current?.(e, c, s, d, m, g),
 			onConnect: () => onConnectRef.current?.(),

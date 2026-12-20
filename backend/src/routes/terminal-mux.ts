@@ -348,7 +348,16 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, 
     cleanupFns.push(
       controlSession.onLayoutChange((layout, zoomedPaneId) => {
         try {
-          ws.send(JSON.stringify({ type: 'layout', layout, zoomedPaneId, sessionId, coverApplied: true }));
+          ws.send(
+            JSON.stringify({
+              type: 'layout',
+              layout,
+              zoomedPaneId,
+              sessionId,
+              coverApplied: true,
+              keyboardBeside: controlSession?.keyboardBeside || undefined,
+            }),
+          );
         } catch { /* disconnected */ }
       })
     );
@@ -387,6 +396,7 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, 
             zoomedPaneId: controlSession.zoomedPaneId,
             sessionId,
             coverApplied: true,
+            keyboardBeside: controlSession.keyboardBeside || undefined,
           }),
         );
       }

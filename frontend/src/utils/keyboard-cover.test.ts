@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coverFromBoxes, coverStillHolds, keyboardLeavesRoom, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
+import { coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
 
 // Two panes side by side in a 1280x800 stage, 8x16 cells: the left pane is
 // columns 0-79 drawn from x 0, the right 81-159 drawn from x 648.
@@ -106,38 +106,4 @@ test("coverStillHolds: the last cover stands for one a cell inside it, never for
 	expect(coverStillHolds(prev, { ...prev, col0: 96 })).toBe(false);
 	expect(coverStillHolds(prev, { ...prev, edge: "top" })).toBe(false);
 	expect(coverStillHolds(undefined, prev)).toBe(false);
-});
-
-describe("keyboardLeavesRoom", () => {
-	const leaf = (id: string) => ({ type: "terminal", id });
-	const stage = { width: 1024, height: 712 };
-	const cellSize = { width: 8, height: 18 };
-	const chrome = { x: 12, y: 26 };
-	// Bottom right, 512 x 266.
-	const keyboard = { left: 512, top: 446, right: 1024, bottom: 712 };
-	const nested = (share: number) => ({
-		type: "split",
-		id: "s0",
-		direction: "horizontal" as const,
-		ratio: [50, 50],
-		children: [
-			leaf("%1"),
-			{ type: "split", id: "s1", direction: "vertical" as const, ratio: [share, 100 - share], children: [leaf("%2"), leaf("%3")] },
-		],
-	});
-
-	test("a pane under it whole leaves no room", () => {
-		expect(keyboardLeavesRoom(nested(76), stage, keyboard, cellSize, chrome, true)).toBe(false);
-	});
-
-	test("a pane with room above it is fine", () => {
-		expect(keyboardLeavesRoom(nested(40), stage, keyboard, cellSize, chrome, true)).toBe(true);
-	});
-
-	test("going back over the panes takes more room than staying", () => {
-		// The lower right pane starts at 712 * 0.44 = 313: (446 - 313 - 26) / 18 = 5 rows above the keyboard.
-		const share = 44;
-		expect(keyboardLeavesRoom(nested(share), stage, keyboard, cellSize, chrome, true)).toBe(true);
-		expect(keyboardLeavesRoom(nested(share), stage, keyboard, cellSize, chrome, false)).toBe(false);
-	});
 });

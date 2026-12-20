@@ -3,15 +3,15 @@ import type { PaneCover, PaneFit } from './types';
 /**
  * The least a pane beside the keyboard is left: fewer rows or columns than
  * this is not a terminal anyone can read, so a rectangle this size wins over a
- * larger one that is not, and the client takes the keyboard off the panes
- * when a pane would have none.
+ * larger one that is not, and when a pane would have none the keyboard goes
+ * above or below the panes instead (`coverLayout`).
  */
 export const MIN_PANE_ROWS = 5;
-export const MIN_PANE_COLS = 10;
+export const MIN_PANE_COLS = 30;
 
 /** Whether a part of `cols` x `rows` is one a pane can be left with. */
-export function usablePart(part: { cols: number; rows: number }, slack = 0): boolean {
-  return part.rows >= MIN_PANE_ROWS + slack && part.cols >= MIN_PANE_COLS + slack;
+export function usablePart(part: { cols: number; rows: number }): boolean {
+  return part.rows >= MIN_PANE_ROWS && part.cols >= MIN_PANE_COLS;
 }
 
 /** The part to leave a pane: the largest usable one, else the largest. */
@@ -45,10 +45,7 @@ export interface CellRect {
  * What `cover` leaves a pane at `rect` in a window `cols` x `rows`: of the
  * rectangles above, below, left and right of it, the largest that is usable
  * (`pickPart`), or null when it does
- * not reach the pane or leaves it nothing. A pane it would cover whole keeps
- * its rect, under the cover, rather than a PTY of one row: the client puts the
- * keyboard above or below the panes instead (`keyboardLeavesRoom`) once it sees
- * one, and a single row would have a full-screen program redraw itself into it.
+ * not reach the pane or leaves it nothing.
  */
 export function coverFit(rect: CellRect, cols: number, rows: number, cover: PaneCover | undefined): PaneFit | null {
   if (!cover || cover.rows <= 0 || cover.col1 <= cover.col0) return null;
@@ -65,4 +62,44 @@ export function coverFit(rect: CellRect, cols: number, rows: number, cover: Pane
     { side: 'right', cols: r.right - right, rows: rect.height },
   ];
   return pickPart(options);
+}
+
+/** Whether `cover` reaches a pane at `rect`. */
+function coverReaches(rect: CellRect, cols: number, rows: number, cover: PaneCover): boolean {
+  if (cover.rows <= 0 || cover.col1 <= cover.col0) return false;
+  const top = cover.edge === 'bottom' ? rows - cover.rows : 0;
+  const bottom = cover.edge === 'bottom' ? rows : Math.min(rows, cover.rows);
+  return (
+    Math.min(cols, cover.col1) > rect.x &&
+    Math.max(0, cover.col0) < rect.x + rect.width &&
+    bottom > rect.y &&
+    top < rect.y + rect.height
+  );
+}
+
+/**
+ * How panes at `rects` are laid out in a window `cols` x `rows` whose keyboard
+ * would cover `cover`: over them, each pane it reaches taking its part
+ * (`coverFit`), while every such pane has a usable one; otherwise above or
+ * below them, the window `cover.rows` shorter and no cover (`declined`), so no
+ * pane is hidden and none is given a few rows. It depends on nothing but its
+ * arguments; what keeps it from going back and forth is the client's side: the
+ * cover it sends with the keyboard beside the panes contains the one it
+ * measures over them.
+ */
+export function coverLayout(
+  rects: Iterable<CellRect>,
+  cols: number,
+  rows: number,
+  cover: PaneCover | undefined,
+): { cols: number; rows: number; cover?: PaneCover; declined: boolean } {
+  if (!cover) return { cols, rows, declined: false };
+  for (const rect of rects) {
+    if (!coverReaches(rect, cols, rows, cover)) continue;
+    const fit = coverFit(rect, cols, rows, cover);
+    if (!fit || !usablePart(fit)) {
+      return { cols, rows: Math.max(1, rows - cover.rows), declined: true };
+    }
+  }
+  return { cols, rows, cover, declined: false };
 }

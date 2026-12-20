@@ -92,6 +92,8 @@ export interface ControlModeConfig {
 	coveredBy?: () => Box | null;
 	/** The part of this pane the server's layout leaves it beside that cover. */
 	fit?: () => PaneFit | undefined;
+	/** The grid the server's last layout gives this pane. */
+	size?: () => { cols: number; rows: number } | undefined;
 }
 
 interface TerminalProps {
@@ -379,8 +381,9 @@ export const TerminalComponent = memo(
 				const dims = fit.proposeDimensions();
 				if (dims && dims.cols > 0 && dims.rows > 0) {
 					const fit = controlModeRef.current?.fit?.();
-					const cols = fit?.cols ?? dims.cols;
-					const rows = fit?.rows ?? dims.rows;
+					const given = controlModeRef.current?.size?.();
+					const cols = fit?.cols ?? given?.cols ?? dims.cols;
+					const rows = fit?.rows ?? given?.rows ?? dims.rows;
 					alignGrid(fit?.side);
 					if (term.cols !== cols || term.rows !== rows) {
 						term.resize(cols, rows);
@@ -552,14 +555,16 @@ export const TerminalComponent = memo(
 			});
 
 			fitAddon.fit();
-			// A pane mounted onto a layout that already names its fit (another tab,
-			// another session) starts in it, rather than drawn from the top of its
-			// box, under a keyboard there, until the layout is applied.
+			// A pane mounted onto a layout that already gives it a grid (another
+			// tab, another session, the pane a split remounts) starts in it, rather
+			// than in what its box measures, under a keyboard there or past its
+			// bottom, until the layout is applied.
 			const initialFit = controlModeRef.current?.fit?.();
-			if (initialFit) {
-				alignGrid(initialFit.side);
-				if (term.cols !== initialFit.cols || term.rows !== initialFit.rows) {
-					term.resize(initialFit.cols, initialFit.rows);
+			const initial = initialFit ?? controlModeRef.current?.size?.();
+			if (initial) {
+				alignGrid(initialFit?.side);
+				if (term.cols !== initial.cols || term.rows !== initial.rows) {
+					term.resize(initial.cols, initial.rows);
 				}
 			}
 

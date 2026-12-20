@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
 import type { ExportedLayoutNode } from '../backend/transport-types';
-import { coverFit } from '../../../../shared/pane-cover';
+import { coverFit, coverLayout } from '../../../../shared/pane-cover';
 import { exportedLayoutToNode, type LayoutNode, PaneLayoutTree, ptySizes } from '../pane-layout';
 
 /** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
@@ -446,10 +446,39 @@ describe('cover', () => {
   });
 
   test('a usable part wins over a larger one too short to read', () => {
-    // Above the keyboard: 78 x 4. Left of it: 15 x 19, smaller but usable.
-    const rect = { x: 79, y: 20, width: 78, height: 19 };
+    // Above the keyboard: 120 x 4. Left of it: 40 x 19, smaller but usable.
+    const rect = { x: 80, y: 20, width: 120, height: 19 };
+    const cover = { edge: 'bottom' as const, rows: 15, col0: 120, col1: 200 };
+    expect(coverFit(rect, 200, 39, cover)).toEqual({ side: 'left', cols: 40, rows: 19 });
+  });
+
+  describe('over the panes or beside them', () => {
+    const left = { x: 0, y: 0, width: 78, height: 39 };
+    const upper = { x: 79, y: 0, width: 78, height: 19 };
+    const lower = (y: number) => ({ x: 79, y, width: 78, height: 39 - y });
     const cover = { edge: 'bottom' as const, rows: 15, col0: 94, col1: 157 };
-    expect(coverFit(rect, 157, 39, cover)).toEqual({ side: 'left', cols: 15, rows: 19 });
+
+    test('over them while every pane it reaches keeps a usable part', () => {
+      expect(coverLayout([left, upper, lower(14)], 157, 39, cover)).toEqual({
+        cols: 157,
+        rows: 39,
+        cover,
+        declined: false,
+      });
+    });
+
+    test('beside them, the window its rows shorter, when one would not', () => {
+      // The lower pane keeps 4 rows above it and 15 columns beside it.
+      expect(coverLayout([left, upper, lower(20)], 157, 39, cover)).toEqual({
+        cols: 157,
+        rows: 24,
+        declined: true,
+      });
+    });
+
+    test('no cover is laid out as it is', () => {
+      expect(coverLayout([left], 157, 39, undefined)).toEqual({ cols: 157, rows: 39, declined: false });
+    });
   });
 
   test('a pane it covers whole keeps its rect rather than a row', () => {

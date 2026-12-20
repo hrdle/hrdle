@@ -1654,8 +1654,16 @@ export type ControlServerMessage =
   // single-pane one, so clients (esp. mobile) can render the full pane list /
   // tab bar from server truth instead of guessing.
   // `coverApplied`: this server honours a resize's `cover`. A server without it
-  // sizes every pane to its full rect.
-  | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null; coverApplied?: boolean }
+  // sizes every pane to its full rect. `keyboardBeside`: the cover would have
+  // left a pane no usable part, so the panes were laid out shorter by its rows,
+  // with the keyboard to go above or below them (`coverLayout`).
+  | {
+      type: 'layout';
+      layout: TmuxLayoutNode;
+      zoomedPaneId?: string | null;
+      coverApplied?: boolean;
+      keyboardBeside?: boolean;
+    }
   // Viewport payload. Sent in reply to `request-viewport` and pushed
   // unsolicited to live-mode (offset=0) subscribers when the pane emits output.
   | { type: 'viewport'; viewport: PaneViewport }

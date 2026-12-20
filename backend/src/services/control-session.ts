@@ -10,6 +10,7 @@
 
 import type { CellScreen } from './terminal-mirror/cells';
 import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCover, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
+import { coverLayout } from '../../../shared/pane-cover';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
 import type { ControlTransport, PaneStream, TransportPane, TransportScreen } from './backend/transport-types';
 import { rexTransport } from './backend/rex-transport';
@@ -220,6 +221,7 @@ export class ControlSession {
   // WITHOUT resizing so REST-only access never reflows a pane someone else
   // is using at a different geometry.
   private clientSize: ClientSize = { cols: 80, rows: 24 };
+  private coverDeclined = false;
   private clientSizeKnown = false;
   private resizeTimer: Timer | null = null;
   private lastClientSize: ClientSize | null = null;
@@ -700,9 +702,9 @@ export class ControlSession {
   private async applyLayout(): Promise<void> {
     if (this.destroyed) return;
     if (this.clientSizeKnown) {
-      const { cols, rows } = this.clientSize;
+      const { cols, rows, cover } = this.layoutSize();
       // Base sizes: today's tree/zoom geometry (unchanged when the flag is off).
-      const base = ptySizes(this.tree, cols, rows, this.clientSize.cover);
+      const base = ptySizes(this.tree, cols, rows, cover);
       // Per-client sizing only intervenes for a genuine multi-client conflict
       // (see resolveTargetSizes); a single client keeps the tree/zoom path.
       const targets = PER_CLIENT_SIZING
@@ -759,7 +761,25 @@ export class ControlSession {
   }
 
   getCurrentLayout(): TmuxLayoutNode | null {
-    return this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows, this.clientSize.cover);
+    const { cols, rows, cover } = this.layoutSize();
+    return this.tree.toTmuxLayout(cols, rows, cover);
+  }
+
+  /**
+   * The size the panes are laid out to: the client's, with its keyboard over
+   * them, or the panes shrunk whole when it would leave one no usable part
+   * (`coverLayout`).
+   */
+  private layoutSize(): { cols: number; rows: number; cover?: PaneCover } {
+    const { cols, rows, cover } = this.clientSize;
+    const out = coverLayout(this.tree.computeRects(cols, rows).values(), cols, rows, cover);
+    this.coverDeclined = out.declined;
+    return out;
+  }
+
+  /** Whether the layout sent last put the keyboard beside the panes rather than over them. */
+  get keyboardBeside(): boolean {
+    return this.coverDeclined;
   }
 
   /** Which pane is zoomed (tmux-style `%N`), or null. Sent alongside layout. */
@@ -835,9 +855,8 @@ export class ControlSession {
       // pane.split was issued with focus: true — the new pane is focused.
       this.activePaneId = newTmuxId;
       if (this.controllersEnabled) {
-        const size = this.clientSizeKnown
-          ? ptySizes(this.tree, this.clientSize.cols, this.clientSize.rows, this.clientSize.cover).get(newTmuxId)
-          : undefined;
+        const laid = this.layoutSize();
+        const size = this.clientSizeKnown ? ptySizes(this.tree, laid.cols, laid.rows, laid.cover).get(newTmuxId) : undefined;
         this.startController(newRef, size ?? null);
       }
       await this.applyLayout();
@@ -1127,7 +1146,8 @@ export class ControlSession {
   }
 
   async listPanes(): Promise<Array<{ blockId: string; width: number; height: number; isActive: boolean }>> {
-    const sizes = ptySizes(this.tree, this.clientSize.cols, this.clientSize.rows, this.clientSize.cover);
+    const laid = this.layoutSize();
+    const sizes = ptySizes(this.tree, laid.cols, laid.rows, laid.cover);
     const ids = this.tree.blockIds();
     const active = this.activePaneId && ids.includes(this.activePaneId) ? this.activePaneId : ids[0];
     return ids.map((blockId) => {
