@@ -397,13 +397,14 @@ The three that take `dir` answer only for a live session's directory or one belo
 - **PromptComposer.tsx** - Prompt text composition interface
 
 **Dashboard** (`components/dashboard/`):
-- **Dashboard.tsx** - Main dashboard container
+- **Dashboard.tsx** - Main dashboard container. The agents are a `Segmented` row; tabs that do not fit fold into `+N` (`fit-tabs.ts`, measured from the labels), the selected agent always kept in view
 - **DashboardPanel.tsx** - Dashboard side panel wrapper (Ctrl+Shift+B)
-- **UsageLimits.tsx** - 5-hour/7-day usage cycle display with progress bars
-- **DailyUsageChart.tsx** - Message and session count bar charts
-- **ModelUsageChart.tsx** - Opus/Sonnet token usage comparison
-- **HourlyHeatmap.tsx** - Activity heatmap by hour
-- **UsageChart.tsx** - Usage history line chart with real-time snapshots
+- **UsageLimits.tsx** - The 5h and 7d cycles in one card, one `UsageChart` each and one legend under both. Per-model limits are drawn as extra lines told apart by dash pattern, never by hue
+- **UsageChart.tsx** / **usage-pace.ts** - One cycle. The headline is where the cycle's **average** pace lands: an amber `100% at 14:01` (7d: weekday and time) when it reaches the limit before reset, otherwise `76% at reset`; the recent pace (last 15m / 10h) sits beside it, `—` when the window holds no reading at least half its length old - readings are only written while a dashboard is open. Neither average nor headline before 5% of the cycle has gone, since utilization arrives in whole percents. A null `resetsAt` (Anthropic's answer while no cycle is running) and a reading whose cycle has since reset (Codex's figures are its last turn's) are one line each, not a chart. The line is `--key`, fading from the cycle's start to now; the 7d axis labels each local midnight with the day it begins
+- **SegmentMeter.tsx** - A quantity as a row of slanted segments in `--key`; the segment the value ends in is lit by its share. Never a state colour
+- **DailyUsageChart.tsx** - The latest day in Claude Code's stats file (headed by its date when that is not today, since the file lags) over seven days of messages, a day with no record as 0. No tokens: the file does not keep them per day
+- **ModelUsageChart.tsx** - Each model's share of 30 days' tokens, one `SegmentMeter` row each
+- **HourlyHeatmap.tsx** - Claude Code's all-time count by hour of day, as bars with the current hour lit
 - **NetworkLatency.tsx** - WebSocket latency display
 - **ServerInfo.tsx** - Server information and system details
 

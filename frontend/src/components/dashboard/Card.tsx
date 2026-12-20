@@ -41,17 +41,17 @@ export function Card({
 	// reader's region list.
 	return (
 		<div
-			className={`bg-th-tint/[0.03] rounded-lg border border-th-tint/[0.06] p-3.5 ${className}`}
+			className={`rounded-card border border-cv-border bg-cv-bg px-3.5 py-3 text-cv-text ${className}`}
 		>
 			{(title || aside) && (
-				<div className="flex items-center justify-between gap-2 mb-2.5">
+				<div className="mb-2.5 flex items-baseline justify-between gap-2">
 					{typeof title === "string" ? <CardTitle>{title}</CardTitle> : title}
 					{aside}
 				</div>
 			)}
 			{children}
 			{footnote && (
-				<p className="mt-3 pt-2.5 border-t border-th-tint/[0.05] text-[10px] leading-relaxed text-th-text-muted">
+				<p className="mt-3 border-t border-cv-border pt-2.5 text-caption text-cv-text-muted">
 					{footnote}
 				</p>
 			)}
@@ -62,7 +62,7 @@ export function Card({
 /** The heading style, exported for titles that need extra elements beside them. */
 export function CardTitle({ children }: { children: ReactNode }) {
 	return (
-		<h3 className="text-[13px] font-medium text-th-text truncate">{children}</h3>
+		<h3 className="truncate text-title font-semibold text-cv-text">{children}</h3>
 	);
 }
 

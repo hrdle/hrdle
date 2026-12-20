@@ -41,7 +41,7 @@ export function AgentUsageCard({
 						</div>
 						{window?.costUsd !== undefined && (
 							<div className="mt-1.5 pt-1.5 border-t border-th-tint/[0.06]">
-								<span className="text-sm font-semibold text-emerald-300 light:text-emerald-700 tabular-nums">
+								<span className="instrument text-sm font-semibold text-cv-text">
 									{formatUsd(window.costUsd)}
 								</span>
 								{costLabel && (
@@ -66,7 +66,7 @@ export function AgentUsageCard({
 							<span className="shrink-0 tabular-nums">
 								{formatTokens(m.totalTokens)}
 								{m.costUsd !== undefined && (
-									<span className="ml-2 text-emerald-300 light:text-emerald-700">{formatUsd(m.costUsd)}</span>
+									<span className="ml-2 instrument text-cv-text">{formatUsd(m.costUsd)}</span>
 								)}
 							</span>
 						</div>
