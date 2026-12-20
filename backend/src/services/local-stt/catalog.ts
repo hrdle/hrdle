@@ -17,22 +17,22 @@ export interface LocalSttCatalog {
   model: Download & { name: string; label: string; /** Languages it recognizes. */ languages: string[] };
   /** What stays on disk, for the confirmation. */
   installedBytes: number;
-  /** Resident memory while it runs: 560MB was the most measured, after 400 utterances and two minutes of unbroken speech. */
+  /** Resident memory while it runs: 598MB was the most measured, after a 30s request (the longest `audio.ts` sends) and twenty more. */
   memoryBytes: number;
 }
 
-const ENGINE_VERSION = '0.18.2';
-const MODEL_REVISION = '8cd7a68b89e6e602a8dbad980d0e048cdd998169';
-const PROGRAM_BYTES = 10_748_184;
+const ENGINE_VERSION = '0.20.0';
+const MODEL_REVISION = 'ddee7137f2df76c246607664c136d2a29aba30a2';
+const PROGRAM_BYTES = 11_057_176;
 
-/** Q4_K: as accurate as Q8_0 on this product's speech, a third faster and half the size. */
+/** Q4_K: within 0.03 points of Q8_0's CER on asr-ja-bench (speech.cpp's docs/models/haas.md) at 55% of the size. */
 const MODEL: LocalSttCatalog['model'] = {
-  name: 'haas-ja-v1.0',
+  name: 'haas-ja-v1.5',
   label: 'Haas',
   languages: ['ja'],
-  url: `https://huggingface.co/sakasegawa/Haas-ja-v1.0-GGUF/resolve/${MODEL_REVISION}/Haas-616M-ja-v1.0-Q4_K.gguf`,
-  bytes: 351_901_216,
-  sha256: 'd24d53f29b75214a933ff482b0de1217e0a800f4118cca39ad6cf03609a89d6f',
+  url: `https://huggingface.co/sakasegawa/Haas-ja-v1.5-GGUF/resolve/${MODEL_REVISION}/Haas-629M-ja-v1.5-Q4_K.gguf`,
+  bytes: 379_360_544,
+  sha256: '7b3070e07c37450d1d66a9bf90d7edb7d753e653aa2f40038f57bb9fed594daf',
 };
 
 /** Per `platform-arch`. A platform is listed once the engine has been run on it. */
@@ -41,8 +41,8 @@ const ENGINES: Record<string, LocalSttCatalog['engine']> = {
     version: ENGINE_VERSION,
     program: 'speech',
     url: `https://github.com/nyosegawa/speech.cpp/releases/download/v${ENGINE_VERSION}/speech-${ENGINE_VERSION}-linux-x64-cpu.zip`,
-    bytes: 7_142_928,
-    sha256: 'b27c6e4806baeffd748b9dcc2a546e10031988c94a4e78578928cd4d83059443',
+    bytes: 7_381_692,
+    sha256: '656efca32843612ef119de566b90fbe0599b9d451b647144cdb102903b2ac7e9',
   },
 };
 
@@ -56,6 +56,6 @@ export function localSttCatalog(
     engine,
     model: MODEL,
     installedBytes: MODEL.bytes + PROGRAM_BYTES,
-    memoryBytes: 600_000_000,
+    memoryBytes: 650_000_000,
   };
 }
