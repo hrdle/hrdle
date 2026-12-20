@@ -108,7 +108,9 @@ export function MoveSheet({
 	const pickSession = (id: string | null) => {
 		const next = choices.find((s) => s.id === id);
 		const shown = next && others(next, next.activeWindowId ?? "").length > 0 ? next.activeWindowId : undefined;
-		setPicked({ ...picked, sessionId: id, windowId: shown ?? null, blockId: null });
+		// A phone starts every session it picks on a window of the block's own,
+		// as it does the first: picked again, a session must not mean somewhere else.
+		setPicked({ ...picked, sessionId: id, windowId: phone ? null : (shown ?? null), blockId: null });
 	};
 
 	const names = session ? blockNames(session, t) : undefined;

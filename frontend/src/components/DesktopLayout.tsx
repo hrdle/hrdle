@@ -1064,7 +1064,12 @@ export function DesktopLayout({
 	const [moveDrag] = useState(() => new MoveDrag(() => moveEnvRef.current));
 	useEffect(() => () => moveDrag.dispose(), [moveDrag]);
 	const moving = useSyncExternalStore(moveDrag.subscribe, () => moveDrag.get() !== null);
-	useEffect(() => setDisplayedSession(controlSessionKey), [controlSessionKey]);
+	useEffect(() => {
+		setDisplayedSession(controlSessionKey);
+		// A menu is for a block on screen: one left open while the session
+		// changed would come back over the next visit, about nothing in view.
+		if (getMoveUi().menu) closeMoveUi();
+	}, [controlSessionKey]);
 	// A zoomed block hides where the moved one went. The phone always zooms.
 	useEffect(
 		() =>
@@ -1842,14 +1847,22 @@ export function DesktopLayout({
 											openPhoneMenu(blockId);
 										}
 							}
-							className={`flex h-tap shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 text-body transition-colors ${
+							className={`flex h-tap max-w-[16rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 text-body transition-colors ${
 								isActive
 									? "bg-th-surface-active font-semibold text-th-text"
 									: "text-th-text-secondary hover:bg-th-surface-hover hover:text-th-text"
 							} ${held ? "outline-2 -outline-offset-2 outline-key" : ""}`}
 						>
 							<Lamp variant="single" state={state} label={t(`board.${state}`)} still={serverDown} />
-							{mobileTabNames?.get(blockId) ?? apiPane.currentCommand ?? blockId}
+							<span className="min-w-0 truncate">{mobileTabNames?.get(blockId) ?? apiPane.currentCommand ?? blockId}</span>
+							{/* Where every lamp is one colour, a lone one cannot say which
+							    state it is: the name gives way before the state does. */}
+							<span
+								aria-hidden="true"
+								className="hidden shrink-0 text-caption font-normal text-th-text-muted mono:inline phosphor:inline"
+							>
+								{t(`board.${state}`)}
+							</span>
 						</MobilePaneTab>
 					);
 				})}

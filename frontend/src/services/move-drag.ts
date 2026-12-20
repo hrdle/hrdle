@@ -160,12 +160,24 @@ export class MoveDrag {
 			swallowClick();
 			cancel();
 		};
+		// Nothing pressed in the middle of a drag is meant either, whichever
+		// finger it came from.
+		const click = (event: Event) => {
+			if (!this.state) return;
+			event.preventDefault();
+			event.stopPropagation();
+		};
 		const menu = (event: Event) => {
 			if (this.state || held) event.preventDefault();
 		};
-		// A second finger is how a touch says never mind: it has no Escape.
+		// A second finger is how a touch says never mind: it has no Escape. It
+		// lands wherever it lands, so what it touches must not be pressed.
 		const second = (event: PointerEvent) => {
-			if (this.state && event.pointerId !== pointerId) cancel();
+			if (!this.state || event.pointerId === pointerId) return;
+			event.preventDefault();
+			event.stopPropagation();
+			swallowClicksUntilLifted([pointerId, event.pointerId]);
+			cancel();
 		};
 		window.addEventListener("pointermove", move);
 		window.addEventListener("pointerup", up);
@@ -174,6 +186,7 @@ export class MoveDrag {
 		window.addEventListener("keydown", key, true);
 		window.addEventListener("contextmenu", menu);
 		window.addEventListener("pointerdown", second, true);
+		window.addEventListener("click", click, true);
 		this.stop = () => {
 			this.stop = null;
 			window.clearTimeout(timer);
@@ -184,6 +197,7 @@ export class MoveDrag {
 			window.removeEventListener("keydown", key, true);
 			window.removeEventListener("contextmenu", menu);
 			window.removeEventListener("pointerdown", second, true);
+			window.removeEventListener("click", click, true);
 		};
 	}
 
@@ -456,6 +470,32 @@ export function paneRects(stage: HTMLElement): Map<string, Rect> {
 		});
 	}
 	return out;
+}
+
+/**
+ * Clicks are swallowed until every one of these pointers has lifted: a finger
+ * can rest for seconds before the click it makes on lifting. Bounded, in case
+ * a lift is never reported.
+ */
+function swallowClicksUntilLifted(ids: number[]): void {
+	const down = new Set(ids);
+	const swallow = (e: Event) => {
+		e.preventDefault();
+		e.stopPropagation();
+	};
+	const release = () => {
+		window.clearTimeout(limit);
+		window.removeEventListener("pointerup", lifted, true);
+		window.removeEventListener("pointercancel", lifted, true);
+		window.setTimeout(() => window.removeEventListener("click", swallow, true), 80);
+	};
+	const lifted = (e: PointerEvent) => {
+		if (down.delete(e.pointerId) && down.size === 0) release();
+	};
+	const limit = window.setTimeout(release, 10_000);
+	window.addEventListener("click", swallow, true);
+	window.addEventListener("pointerup", lifted, true);
+	window.addEventListener("pointercancel", lifted, true);
 }
 
 /** The click a pointer makes on lifting would press whatever it was dropped on. */

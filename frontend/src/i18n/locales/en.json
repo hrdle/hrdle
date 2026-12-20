@@ -930,7 +930,6 @@
     "window": "Window",
     "position": "Position (pick the block to go beside)",
     "here": "Here now",
-    "newSession": "New session",
     "newWindow": "New window",
     "windows_one": "{{count}} window",
     "windows_other": "{{count}} windows",

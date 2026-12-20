@@ -13,7 +13,8 @@ const secondsLeft = (expiresAt: number) => Math.max(0, Math.ceil((expiresAt - Da
  * What a move did, with the way back. A move stays up for as long as it can
  * be taken back, counting down, since that is what the Undo is worth; a note
  * goes after a few seconds unless a pointer or the focus is on it. It stands
- * above the chat's composer and the phone's bar.
+ * above the chat's composer; on a phone it goes to the top, since for a minute
+ * at the bottom it would sit on the line being typed into.
  */
 export function MoveToastView({ toast, phone }: { toast: MoveToast; phone: boolean }) {
 	const { t } = useTranslation();
@@ -53,7 +54,7 @@ export function MoveToastView({ toast, phone }: { toast: MoveToast; phone: boole
 			onFocus={(e) => e.target.matches(":focus-visible") && setHeld(true)}
 			onBlur={() => setHeld(false)}
 			className={`fixed z-[72] flex flex-wrap items-center gap-1 rounded-card border border-th-border bg-th-surface-active py-1 pr-1 pl-4 text-body text-th-text shadow-float animate-toast-in ${
-				phone ? "inset-x-2.5 bottom-28" : "bottom-24 left-1/2 w-max max-w-[min(640px,calc(100%-20px))] -translate-x-1/2"
+				phone ? "inset-x-2.5 top-2" : "bottom-24 left-1/2 w-max max-w-[min(640px,calc(100%-20px))] -translate-x-1/2"
 			}`}
 		>
 			{toast.error && <span aria-hidden="true" className="mr-0.5 h-2 w-2 shrink-0 rounded-full bg-lamp glow-lamp" />}
@@ -72,7 +73,8 @@ export function MoveToastView({ toast, phone }: { toast: MoveToast; phone: boole
 					)}
 					<Button variant="primary" data-testid="move-undo" onClick={() => void undoMove(record)}>
 						{t("move.undo")}
-						<span className="instrument text-caption font-medium">{seconds}s</span>
+						{/* Inside a live region: a number read out every second is noise. */}
+						<span aria-hidden="true" className="instrument text-caption font-medium">{seconds}s</span>
 					</Button>
 					<IconButton label={t("common.close")} icon={<X />} onClick={() => dismissMoveToast(toast.id)} />
 				</>
