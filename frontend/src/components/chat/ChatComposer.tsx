@@ -60,6 +60,8 @@ interface ChatComposerProps {
 	working?: boolean;
 	/** The pane's agent is waiting on the person. */
 	waiting?: boolean;
+	/** When the pane entered the state it is in (`statusSince`). */
+	statusSince?: string;
 	/**
 	 * The pane's agent may be asking something its status does not report as
 	 * `waiting_input`. Hermes draws its clarify panel inside a turn it keeps
@@ -148,6 +150,7 @@ export function ChatComposer({
 	active = true,
 	working = false,
 	waiting = false,
+	statusSince,
 	mayAsk = false,
 	background,
 	modeAgent,
@@ -426,6 +429,55 @@ export function ChatComposer({
 		busy: answering,
 		error: answerError,
 	} = usePaneQuestion(sessionId, blockId, peerId, waiting || mayAsk);
+	const [cancelling, setCancelling] = useState(false);
+	const [cancelError, setCancelError] = useState<string | null>(null);
+	// The card stays up until the next read after Esc; pressing again there
+	// would land on whatever the pane does next.
+	const [cancelledId, setCancelledId] = useState<string | null>(null);
+	const questionId = question?.questionId;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a failure belongs to the question it was pressed on
+	useEffect(() => setCancelError(null), [questionId]);
+	// Ids are made from the question's content, so the same question asked
+	// again after an Esc comes back under the same id: the hold ends when
+	// the card goes, or after a while if Esc went through and nothing closed.
+	useEffect(() => {
+		if (!questionId) setCancelledId(null);
+	}, [questionId]);
+	useEffect(() => {
+		if (!cancelledId) return;
+		const timer = setTimeout(() => setCancelledId(null), STOP_PENDING_MS);
+		return () => clearTimeout(timer);
+	}, [cancelledId]);
+	// Esc takes Claude Code's question or permission prompt down. Other agents'
+	// pickers are not known to close on it, so they get no button.
+	const cancelQuestion =
+		question?.agent === "claude"
+			? async () => {
+					const id = questionId ?? null;
+					setCancelling(true);
+					setCancelError(null);
+					try {
+						const res = await authFetch(paneUrl(sessionId, blockId, peerId, "keys"), {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ keys: ["esc"] }),
+						});
+						if (!res.ok) {
+							const data = await res.json().catch(() => ({}));
+							throw new Error(data.error || `status ${res.status}`);
+						}
+						setCancelledId(id);
+					} catch (err) {
+						setCancelError(
+							t("conversation.questionCancelFailed", {
+								reason: err instanceof Error ? err.message : String(err),
+							}),
+						);
+					} finally {
+						setCancelling(false);
+					}
+				}
+			: undefined;
 	// While a single-choice question with a free-text row is up, what is
 	// written answers it rather than going in as a prompt: typed into the
 	// picker, a prompt's keys would move the selection instead.
@@ -732,10 +784,14 @@ export function ChatComposer({
 			{question && !expanded && (
 				<QuestionCard
 					question={question}
-					busy={answering}
-					error={answerError}
+					busy={answering || cancelling || cancelledId === question.questionId}
+					error={cancelError ?? answerError}
 					onAnswer={(choices, text) => void answer(choices, text)}
 					onWrite={() => textareaRef.current?.focus()}
+					// Hermes's clarify waits with the pane still `processing`, whose
+					// time is when the turn began, not when the question came up.
+					since={waiting ? statusSince : undefined}
+					onCancel={cancelQuestion && (() => void cancelQuestion())}
 				/>
 			)}
 			{background && background.length > 0 && !panel.lines && !question && !expanded && (

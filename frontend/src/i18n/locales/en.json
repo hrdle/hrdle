@@ -539,6 +539,7 @@
     "questionSubmit": "Send answer",
     "questionCancel": "Esc · Cancel",
     "questionFailed": "Not answered: {{reason}}",
+    "questionCancelFailed": "Not cancelled: {{reason}}",
     "questionWriteAnswer": "Write a different answer",
     "questionAnswerInWords": "Or answer in your own words",
     "permissionWaiting": "Claude is asking for permission",
