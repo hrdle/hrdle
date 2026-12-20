@@ -56,9 +56,9 @@ async function fileBody(
 
 /**
  * A file drawn by a viewer the main wrote. The page is framed from this
- * server (`services/viewers/viewer-frame.ts` on the server says how it is
- * kept from sending anything) and the file is posted to it: the viewer
- * reads nothing itself.
+ * server (`services/viewers/viewer-frame.ts` on the server says what its
+ * frame stops and what it does not) and the file is posted to it: the
+ * viewer reads nothing itself.
  */
 export function ExternalViewer({
 	viewer,
@@ -78,9 +78,10 @@ export function ExternalViewer({
 	const [failed, setFailed] = useState(false);
 	const bodyRef = useRef<{ text: string } | { bytes: ArrayBuffer } | null>(null);
 	const loadedRef = useRef(false);
-	// Whether the page holds the current file: `viewer:ready` re-sends only when
-	// it does not, since every send copies the bytes.
-	const deliveredRef = useRef(false);
+	// A viewer sends `viewer:ready` when its listener is up, which may be after
+	// the send on load. The first one per page and file is answered; more are
+	// not, since every send copies the bytes.
+	const answeredReadyRef = useRef(false);
 
 	const viewerWindow = useCallback(() => frameRef.current?.contentWindow?.frames[0] ?? null, []);
 
@@ -101,7 +102,6 @@ export function ExternalViewer({
 			theme: readTheme(scheme),
 		};
 		target.postMessage(message, "*", bytes ? [bytes] : []);
-		deliveredRef.current = true;
 	}, [viewerWindow, file.path, file.mimeType, file.size, scheme]);
 
 	useEffect(() => {
@@ -129,7 +129,7 @@ export function ExternalViewer({
 	useEffect(() => {
 		let cancelled = false;
 		bodyRef.current = null;
-		deliveredRef.current = false;
+		answeredReadyRef.current = false;
 		fileBody(file, filesApiBase, sessionWorkingDir)
 			.then((body) => {
 				if (cancelled) return;
@@ -152,7 +152,9 @@ export function ExternalViewer({
 	useEffect(() => {
 		const onMessage = (e: MessageEvent) => {
 			if (!e.source || e.source !== viewerWindow()) return;
-			if ((e.data as { type?: unknown })?.type === VIEWER_READY_MESSAGE && !deliveredRef.current) send();
+			if ((e.data as { type?: unknown })?.type !== VIEWER_READY_MESSAGE || answeredReadyRef.current) return;
+			answeredReadyRef.current = true;
+			send();
 		};
 		window.addEventListener("message", onMessage);
 		return () => window.removeEventListener("message", onMessage);
@@ -179,7 +181,7 @@ export function ExternalViewer({
 					className="block h-full w-full border-0"
 					onLoad={() => {
 						loadedRef.current = true;
-						deliveredRef.current = false;
+						answeredReadyRef.current = false;
 						send();
 					}}
 				/>

@@ -41,6 +41,16 @@ const ENV = `${DIR}/.env`;
 const TEXT = '# Title\n\nold line\n';
 const TOKEN = 'tok';
 const VIEWER = { name: 'probe', title: 'Probe', extensions: ['md', 'env'], mimeTypes: [] };
+/** Sets up its listener well after load, then asks for the file. */
+const LATE = { name: 'late', title: 'Late', extensions: ['md'], mimeTypes: [] };
+const LATE_PAGE = `<!doctype html><pre id="out">waiting</pre><script>
+setTimeout(() => {
+  addEventListener('message', (e) => {
+    if (e.data?.type === 'viewer:file') document.getElementById('out').textContent = e.data.file.text;
+  });
+  parent.parent.postMessage({ type: 'viewer:ready' }, '*');
+}, 1500);
+</script>`;
 
 interface Listener {
   url: string;
@@ -137,29 +147,30 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     }),
   );
   await page.route('**/api/main/viewers', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER] }) }),
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER, LATE] }) }),
   );
-  await page.route('**/api/main/viewers/probe/open?*', (route) =>
+  await page.route('**/api/main/viewers/*/open?*', (route) =>
     route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({ url: `${VIEWER_FRAME_PREFIX}/${TOKEN}/probe/` }),
+      body: JSON.stringify({ url: `${VIEWER_FRAME_PREFIX}/${TOKEN}/${route.request().url().split('/viewers/')[1].split('/')[0]}/` }),
     }),
   );
   await page.route(`**${VIEWER_FRAME_PREFIX}/**`, async (route) => {
     const url = new URL(route.request().url());
     const origin = url.origin;
-    if (url.pathname.endsWith('/probe/')) {
+    const [name, ...rest] = url.pathname.slice(`${VIEWER_FRAME_PREFIX}/${TOKEN}/`.length).split('/');
+    if (rest.join('/') === '') {
       await route.fulfill({
         contentType: 'text/html',
-        headers: viewerHeaders(wrapperCsp(origin, TOKEN, 'probe')),
-        body: wrapperDocument('Probe'),
+        headers: viewerHeaders(wrapperCsp(origin, TOKEN, name)),
+        body: wrapperDocument(name),
       });
       return;
     }
     await route.fulfill({
       contentType: 'text/html',
-      headers: viewerHeaders(viewerCsp(origin, TOKEN, 'probe')),
-      body: probePage(out),
+      headers: viewerHeaders(viewerCsp(origin, TOKEN, name)),
+      body: name === LATE.name ? LATE_PAGE : probePage(out),
     });
   });
   await page.route('**/api/files/**', async (route) => {
@@ -233,6 +244,20 @@ test('a viewer picked in Open with draws the file, and is remembered for its typ
     await page.locator('#root > *').first().waitFor({ state: 'attached' });
     await openFile(page, 'README.md');
     await expect(page.getByTestId('external-viewer')).toBeVisible();
+  } finally {
+    await out.close();
+  }
+});
+
+test('a viewer that listens late asks again and gets the file', async ({ page }) => {
+  const out = await listen();
+  try {
+    await boot(page, out);
+    await openFile(page, 'README.md');
+    await press(page.getByTestId('open-with'));
+    await press(page.getByTestId('open-with-viewer-late'));
+    const viewer = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe');
+    await expect(viewer.locator('#out')).toHaveText(TEXT, { timeout: 10_000 });
   } finally {
     await out.close();
   }

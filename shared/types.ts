@@ -1221,7 +1221,9 @@ export interface SpacesResponse {
 
 /**
  * A viewer in the main's folder (`viewers/<name>/`): a static page that draws
- * a file it is handed and nothing else. Read-only, no server code, no network.
+ * a file it is handed and nothing else. Read-only and with no server code;
+ * its frame allows no request, which stops accidents rather than a viewer
+ * written to leak.
  */
 export interface ViewerSummary {
   /** Its folder name. */

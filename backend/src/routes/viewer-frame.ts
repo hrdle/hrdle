@@ -14,7 +14,7 @@ import { listViewers, viewerDir, viewerFile } from '../services/viewers/viewer-l
 
 /**
  * A viewer's pages, framed by the app (`services/viewers/viewer-frame.ts`
- * says how they are kept from sending anything anywhere). Outside the
+ * says what the frame stops, and what it does not). Outside the
  * password middleware: a frame cannot send the app's token, so the signed
  * token in the path is the credential.
  */
