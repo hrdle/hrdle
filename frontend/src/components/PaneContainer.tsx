@@ -597,6 +597,7 @@ function TerminalPane({
 						blockId={activeTmuxPane?.blockId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+						statusSince={activeTmuxPane?.statusSince}
 						// Hermes keeps the turn open while its clarify panel waits, so the
 						// pane reads `processing` and the question has to be read anyway.
 						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
@@ -851,6 +852,7 @@ function TerminalPane({
 						blockId={activeTmuxPane?.blockId}
 						working={activeTmuxPane?.indicatorState === "processing"}
 						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+						statusSince={activeTmuxPane?.statusSince}
 						// Hermes keeps the turn open while its clarify panel waits, so the
 						// pane reads `processing` and the question has to be read anyway.
 						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
