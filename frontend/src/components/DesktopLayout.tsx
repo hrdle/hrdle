@@ -1009,9 +1009,6 @@ export function DesktopLayout({
 			controlTerminalRef.current.zoomPane(blockId, zoomedPaneId !== blockId);
 		},
 		isZoomed: zoomedPaneId !== null,
-		setKeyboardVisible: isTablet
-			? (visible: boolean) => setShowKeyboard(visible)
-			: undefined,
 		onCopyPrompt: (text: string) => {
 			// A pane showing its chat has no terminal input on screen: the text
 			// goes to the chat's composer, where it will be sent from.
@@ -1037,8 +1034,6 @@ export function DesktopLayout({
 		onShowSessions: isMobile
 			? onShowSessionList
 			: () => setShowSessionModal(true),
-		onShowDashboard: () => setShowDashboard(true),
-		onOpenFileViewer: openSessionFiles,
 		chatRequest,
 		chatInsert,
 		onChatInsertApplied: (id: number) =>
@@ -1803,14 +1798,7 @@ export function DesktopLayout({
 	);
 
 	// The phone's substitute for a split, shown only when there is more than one
-	// pane to choose between.
-	//
-	// It is handed to the pane rather than drawn here, because the two things
-	// that want the bottom of a phone's screen have to be stacked by someone who
-	// can see both. Drawn here it sat in the layout's flow while the session bar
-	// was `fixed bottom-0` over the top of it - and a fixed element consumes no
-	// height, so the tab bar had no way to know it was covered. It was, whole:
-	// 27px of it inside the bar's 51, unreachable by any tap (#406).
+	// pane to choose between. Handed to the pane, which draws it under its header.
 	// Listed from the session rather than from the rendered tree. The tree is the
 	// layout this client has been sent, and it can carry one pane while the
 	// workspace has two - which is exactly when the tabs are needed. The session
@@ -1824,7 +1812,7 @@ export function DesktopLayout({
 				role="tablist"
 				aria-label={t("move.blockTabs")}
 				data-testid="pane-tabs"
-				className="flex shrink-0 gap-1 overflow-x-auto border-t border-th-border bg-th-surface px-2 py-1 [scrollbar-width:none]"
+				className="flex shrink-0 gap-1 overflow-x-auto border-b border-th-border bg-th-surface px-2 py-1 [scrollbar-width:none]"
 			>
 				{mobileTabPanes.map((apiPane) => {
 					const blockId = apiPane.blockId;
@@ -1837,14 +1825,10 @@ export function DesktopLayout({
 							selected={isActive}
 							onClick={() => handleFocusPane(blockId)}
 							// Held, the tab is also chosen: its menu acts on the pane on screen.
-							onHold={
-								activeSession?.main
-									? undefined
-									: () => {
-											if (!isActive) handleFocusPane(blockId);
-											openPhoneMenu(blockId);
-										}
-							}
+							onHold={() => {
+								if (!isActive) handleFocusPane(blockId);
+								openPhoneMenu(blockId);
+							}}
 							className={`flex h-tap max-w-[16rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 text-body transition-colors ${
 								isActive
 									? "bg-th-surface-active font-semibold text-th-text"
@@ -1868,11 +1852,14 @@ export function DesktopLayout({
 		) : null;
 
 	// The phone's menu for one block, here because its rows act on the layout.
-	const menuBlock =
+	// The menu opens without the block's details too: it is the phone's only way
+	// to files, reload and the dashboard.
+	const menuFor =
 		isMobile && moveUi.menu && activeSession && sessionKeyOf(activeSession) === moveUi.menu.sessionKey
-			? activeSession.blocks?.find((b) => b.blockId === moveUi.menu?.blockId)
+			? moveUi.menu.blockId
 			: undefined;
-	const menuSize = menuBlock && controlModeContext.paneSize?.(menuBlock.blockId);
+	const menuBlock = menuFor ? activeSession?.blocks?.find((b) => b.blockId === menuFor) : undefined;
+	const menuSize = menuFor && controlModeContext.paneSize?.(menuFor);
 
 	// The selected pane's controls, once in the tablet's header rather than over
 	// every pane's corner.
@@ -2118,29 +2105,29 @@ export function DesktopLayout({
 				/>
 			)}
 
-			{menuBlock && activeSession && (
+			{menuFor && activeSession && (
 				<BlockMenu
 					session={activeSession}
-					blockId={menuBlock.blockId}
+					blockId={menuFor}
 					onClose={closeMoveUi}
 					actions={{
-						chat: menuBlock.agent
+						chat: menuBlock?.agent
 							? {
-									open: chatOpenPanes.has(menuBlock.blockId),
-									onChange: (open) => requestPaneChat(menuBlock.blockId, open),
+									open: chatOpenPanes.has(menuFor),
+									onChange: (open) => requestPaneChat(menuFor, open),
 								}
 							: undefined,
 						onFiles: () =>
-							menuBlock.currentPath
+							menuBlock?.currentPath
 								? openFileViewer(menuBlock.currentPath, activeSession.peerId)
 								: void openSessionFiles(activeSession),
-						movable: !activeSession.main,
-						onOpenClaudeApp: menuBlock.bridgeSessionId
+						movable: !!menuBlock && !activeSession.main,
+						onOpenClaudeApp: menuBlock?.bridgeSessionId
 							? () => openClaudeAppSession(menuBlock.bridgeSessionId as string)
 							: undefined,
-						onReload: () => terminalRefs.current.get(menuBlock.blockId)?.refreshTerminal(),
+						onReload: () => terminalRefs.current.get(menuFor)?.refreshTerminal(),
 						onDashboard: () => setShowDashboard(true),
-						onCloseBlock: visibleCount > 1 ? () => setCloseRequest(menuBlock.blockId) : undefined,
+						onCloseBlock: menuBlock && visibleCount > 1 ? () => setCloseRequest(menuFor) : undefined,
 						size: menuSize ? `${menuSize.cols}×${menuSize.rows}` : undefined,
 					}}
 				/>

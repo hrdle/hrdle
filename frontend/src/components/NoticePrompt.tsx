@@ -24,7 +24,7 @@ export function NoticePrompt() {
 		<div
 			role="dialog"
 			aria-labelledby="hrdle-notice-title"
-			className="fixed inset-x-0 top-0 z-[10010] flex justify-center px-3 pt-2 pointer-events-none"
+			className="fixed inset-x-0 top-[var(--phone-chrome-bottom,0px)] z-[10010] flex justify-center px-3 pt-2 pointer-events-none"
 		>
 			<div className="pointer-events-auto w-full max-w-md rounded-card border border-th-border bg-th-surface px-4 py-3 shadow-sheet">
 				<div className="flex items-start gap-2">

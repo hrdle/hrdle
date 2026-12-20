@@ -28,7 +28,7 @@ import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
-import { boardGroupOf } from "../../../shared/board-groups";
+import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
 import { PaneRail } from "./pane/PaneRail";
 import { SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
@@ -113,10 +113,7 @@ export interface ControlModeContext {
 	zoomPane?: (blockId: string) => void;
 	isZoomed?: boolean;
 	onCopyPrompt?: (text: string) => void;
-	setKeyboardVisible?: (visible: boolean) => void;
 	onShowSessions?: () => void;
-	onShowDashboard?: () => void;
-	onOpenFileViewer?: (session: ExtendedSession | null) => void;
 	/** A pane owns whether it is showing its transcript, because that survives
 	 *  the pane being remounted and the layout is not the thing being switched.
 	 *  These two let the layout read that state and ask for it: the phone's file
@@ -158,8 +155,8 @@ interface PaneContainerProps {
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
 	variant?: LayoutVariant;
-	/** The phone's pane tabs, stacked with the session bar by the pane that
-	 *  draws the bottom of the screen. See `mobilePaneTabs` in DesktopLayout. */
+	/** The phone's block tabs, drawn under its header by the pane on screen.
+	 *  See `mobilePaneTabs` in DesktopLayout. */
 	paneTabs?: React.ReactNode;
 	globalReloadKey?: number;
 	controlModeContext: ControlModeContext;
@@ -411,15 +408,35 @@ function TerminalPane({
 	const spacesPanel = !isMobile && isMain && spacesAvailable && spacesPanelOpen;
 	useMarkMainChat(isMain && showConversation && !!sessionTarget && conversationAvailable);
 
-	// The phone's controls, at the bottom of the screen rather than in a header:
-	// they sit under the thumb, and a strip at the top would cost rows on the
-	// smallest screen there is. `TerminalComponent` places it, so it stays put
-	// while the soft keyboard comes and goes.
+	// What comes down from the top of a phone's screen (the move toast, the
+	// update prompt) starts under the header and the tabs, whose height
+	// depends on the text size and on whether there are tabs at all.
+	const phoneTopRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const el = phoneTopRef.current;
+		if (!isMobile || !isActive || !el) return;
+		const root = document.documentElement;
+		const place = () => {
+			const top = el.closest("#root")?.getBoundingClientRect().top ?? 0;
+			root.style.setProperty("--phone-chrome-bottom", `${Math.max(0, Math.round(el.getBoundingClientRect().bottom - top))}px`);
+		};
+		place();
+		const observer = new ResizeObserver(place);
+		observer.observe(el);
+		return () => {
+			observer.disconnect();
+			root.style.removeProperty("--phone-chrome-bottom");
+		};
+	}, [isMobile, isActive]);
+
 	// The phone's header: where it is (back to the list, the session, its state)
 	// at the top, what to do with it (typing) left to the thumb at the bottom.
-	const mobileState = session ? boardGroupOf(session) : "idle";
+	// The state is the pane's on screen, as its tab says; while its chat is being
+	// read, its own "unseen" is not news.
+	const shownState = activeTmuxPane ? boardGroupOfPane(activeTmuxPane) : session ? boardGroupOf(session) : "idle";
+	const mobileState = showConversation && shownState === "unseen" ? "idle" : shownState;
 	const mobileHeader = isMobile ? (
-		<div className="flex h-[52px] shrink-0 items-center gap-1 border-b border-th-border bg-th-bg px-1.5">
+		<div className="flex min-h-[52px] shrink-0 items-center gap-1 border-b border-th-border bg-th-bg px-1.5">
 			<IconButton
 				data-onboarding="session-list"
 				label={t("pane.backToSessions")}
@@ -460,13 +477,13 @@ function TerminalPane({
 					/>
 				</span>
 			)}
-			{activeTmuxPane && controlModeContext.onBlockMenu && (
+			{controlModeContext.onBlockMenu && (
 				<IconButton
 					data-testid={actionTestId("block-menu")}
 					data-onboarding="phone-menu"
 					label={t("action.blockMenu")}
 					icon={<MoreVertical />}
-					onClick={() => controlModeContext.onBlockMenu?.(activeTmuxPane.blockId)}
+					onClick={() => controlModeContext.onBlockMenu?.(activeTmuxPane?.blockId ?? blockId)}
 				/>
 			)}
 		</div>
@@ -518,10 +535,10 @@ function TerminalPane({
 			    one 18px strip, and the selected pane's controls on a tablet are
 			    the app header's. */}
 			{isMobile && (
-				<>
+				<div ref={phoneTopRef} className="shrink-0">
 					{mobileHeader}
 					{paneTabs}
-				</>
+				</div>
 			)}
 			{!isMobile && (
 				<PaneRail

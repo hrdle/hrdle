@@ -78,8 +78,11 @@ test.describe('mobile shell', () => {
   });
 
   test('the dashboard is a screen too', async ({ page }) => {
-    await bootApp(page, { withAgentPane: true });
+    // No blocks known: the menu still opens, since it is the only way here.
+    await bootApp(page);
     await page.getByTestId('action-block-menu').click();
+    await expect(page.getByTestId('action-reload')).toBeVisible();
+    await expect(page.getByTestId('action-files')).toBeVisible();
     await page.getByTestId('action-dashboard').click();
 
     // The tablet opens this as a side panel beside the terminal; the phone

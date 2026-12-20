@@ -2,7 +2,7 @@ import { BarChart3, ExternalLink, FolderOpen, MessageSquare, Move, RefreshCw, Se
 import { actionTestId } from "../../actions/sessionActions";
 import { useTranslation } from "react-i18next";
 import { useServerReachable } from "../../hooks/usePeers";
-import { boardGroupOfPane } from "../../../../shared/board-groups";
+import { boardGroupOf, boardGroupOfPane } from "../../../../shared/board-groups";
 import { lastMove, openMoveSheet, undoMove } from "../../services/block-moves";
 import { blockNameIn, blockOf, type MoveSession } from "../../utils/block-move";
 import { sessionTitle } from "../../utils/main-session";
@@ -12,6 +12,7 @@ import { sessionKeyOf } from "../../utils/sessionKey";
 import { Lamp } from "../Lamp";
 import { MenuItem } from "../ui/MenuItem";
 import { Sheet } from "../ui/Sheet";
+import type { ExtendedSessionResponse } from "../../../../shared/types";
 
 export interface BlockMenuActions {
 	/** Whether the block shows its chat, and the way to change it; absent where it has none. */
@@ -28,23 +29,28 @@ export interface BlockMenuActions {
 	size?: string;
 }
 
-/** What can be done with one block on a phone, opened by holding its tab or from the header's menu. */
+/**
+ * What can be done with one block on a phone, opened by holding its tab or from
+ * the header's menu. A session whose blocks are not known yet still gets the
+ * rows that are not about a block: the menu is the phone's only way to files,
+ * reload and the dashboard.
+ */
 export function BlockMenu({
 	session,
 	blockId,
 	actions,
 	onClose,
 }: {
-	session: MoveSession;
+	session: MoveSession & Pick<ExtendedSessionResponse, "indicatorState" | "unseen">;
 	blockId: string;
 	actions: BlockMenuActions;
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
 	const still = useServerReachable() === false;
-	const name = blockNameIn(session, blockId, t);
 	const block = blockOf(session, blockId);
-	const state = block ? boardGroupOfPane(block) : "idle";
+	const name = block ? blockNameIn(session, blockId, t) : sessionTitle(session, t);
+	const state = block ? boardGroupOfPane(block) : boardGroupOf(session);
 	const dir = block?.currentPath ? toHomeShortPath(block.currentPath) : undefined;
 	const undoable = lastMove();
 	const run = (action: () => void) => () => {
@@ -67,7 +73,7 @@ export function BlockMenu({
 				</div>
 			</div>
 			<div className="flex flex-col">
-				{chat ? (
+				{!block ? null : chat ? (
 					<MenuItem
 						icon={chat.open ? <SquareTerminal /> : <MessageSquare />}
 						onClick={run(() => chat.onChange(!chat.open))}
@@ -98,7 +104,7 @@ export function BlockMenu({
 					</span>
 				)}
 				{onFiles && (
-					<span data-testid={actionTestId("files")} data-onboarding="file-browser" className="contents">
+					<span data-testid={actionTestId("files")} className="contents">
 						<MenuItem icon={<FolderOpen />} hint={dir ?? sessionTitle(session, t)} onClick={run(onFiles)}>
 							{t("move.menu.files")}
 						</MenuItem>
@@ -112,7 +118,7 @@ export function BlockMenu({
 					</span>
 				)}
 				{onReload && (
-					<span data-testid={actionTestId("reload")} data-onboarding="reload" className="contents">
+					<span data-testid={actionTestId("reload")} className="contents">
 						<MenuItem icon={<RefreshCw />} onClick={run(onReload)}>
 							{t("action.reload")}
 						</MenuItem>

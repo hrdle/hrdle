@@ -12,8 +12,6 @@ import {
 import {
 	forwardRef,
 	memo,
-	useCallback,
-	useEffect,
 	useImperativeHandle,
 	useRef,
 	useState,
@@ -40,9 +38,6 @@ interface InputBarProps {
 	sendRef: React.RefObject<(data: string) => void>;
 	fitTerminal: () => void;
 	isTablet: boolean;
-	overlayContent?: React.ReactNode;
-	onOverlayTap?: () => void;
-	showOverlay?: boolean;
 	hideKeyboard?: boolean;
 	/** Peer this terminal targets; used to route image uploads. Unset = local. */
 	/** Which session and pane it types into: decides the keyboard's first mode and its candidates. */
@@ -59,9 +54,6 @@ export const InputBar = memo(
 			sendRef,
 			fitTerminal,
 			isTablet,
-			overlayContent,
-			onOverlayTap,
-			showOverlay = true,
 			hideKeyboard,
 			peerId,
 			sessionId,
@@ -99,46 +91,10 @@ export const InputBar = memo(
 		const inputHistoryRef = useRef<string[]>(loadInputHistory());
 		const [isUploading, setIsUploading] = useState(false);
 		const [isAnimating, setIsAnimating] = useState(false);
-		const [showHint, setShowHint] = useState(true);
-		const hintTimeoutRef = useRef<number | null>(null);
-
-		// Keyboard position for tablet
-		const [keyboardPosition, setKeyboardPosition] = useState<"left" | "right">(
-			"right",
-		);
-		const [showPositionToggle, setShowPositionToggle] = useState(true);
-		const positionToggleTimeoutRef = useRef<number | null>(null);
-
 		// Swipe handling
 		const inputBarSwipeRef = useRef<{ startX: number; startY: number } | null>(
 			null,
 		);
-
-		// Clear the auto-hide timers on unmount so they don't fire after the
-		// component is gone (it returns null in "hidden" mode).
-		useEffect(() => {
-			return () => {
-				if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
-				if (positionToggleTimeoutRef.current)
-					clearTimeout(positionToggleTimeoutRef.current);
-			};
-		}, []);
-
-		// Auto-hide position toggle
-		const resetPositionToggleTimer = useCallback(() => {
-			if (positionToggleTimeoutRef.current)
-				clearTimeout(positionToggleTimeoutRef.current);
-			positionToggleTimeoutRef.current = window.setTimeout(
-				() => setShowPositionToggle(false),
-				3000,
-			);
-		}, []);
-
-		const handlePositionToggle = () => {
-			setKeyboardPosition((p) => (p === "right" ? "left" : "right"));
-			setShowPositionToggle(true);
-			resetPositionToggleTimer();
-		};
 
 		const addToInputHistory = (text: string) => {
 			inputHistoryRef.current = pushInputHistory(inputHistoryRef.current, text);
@@ -257,13 +213,6 @@ export const InputBar = memo(
 				e.changedTouches[0].clientY - inputBarSwipeRef.current.startY;
 
 			if (Math.abs(deltaX) > 50 && Math.abs(deltaX) > Math.abs(deltaY)) {
-				setShowHint(true);
-				if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
-				hintTimeoutRef.current = window.setTimeout(
-					() => setShowHint(false),
-					3000,
-				);
-
 				if (deltaX > 0 && inputMode === "shortcuts") {
 					setIsAnimating(true);
 					setInputMode("input");
@@ -293,17 +242,6 @@ export const InputBar = memo(
 				onTouchStart={handleInputBarTouchStart}
 				onTouchEnd={handleInputBarTouchEnd}
 			>
-				{showOverlay && overlayContent}
-
-				{!showOverlay && overlayContent && onOverlayTap && (
-					<div
-						className="h-4 flex items-center justify-center"
-						onClick={onOverlayTap}
-					>
-						<div className="w-10 h-1 bg-th-surface-active rounded-full" />
-					</div>
-				)}
-
 				<input
 					type="file"
 					accept="image/png,image/jpeg,image/gif,image/webp"
@@ -312,46 +250,7 @@ export const InputBar = memo(
 					onChange={handleFileSelect}
 				/>
 
-				{/* The tablet's handle for which side the keyboard docks on; a phone has
-				    no side to choose. */}
-				{!overlayContent && isTablet && (
-					<div
-						className={`bg-th-surface flex justify-between items-center overflow-hidden transition-all duration-300 ${
-							isTablet
-								? showPositionToggle
-									? "px-2 py-1"
-									: "h-0 py-0"
-								: "px-2 py-1"
-						}`}
-						onClick={() =>
-							isTablet && !showPositionToggle && setShowPositionToggle(true)
-						}
-					>
-						{(!isTablet || showPositionToggle) && (
-							<span className="text-xs text-th-text-muted">
-								{showHint && "Scroll to close"}
-							</span>
-						)}
-						{isTablet && inputMode === "shortcuts" && showPositionToggle && (
-							<button
-								type="button"
-								onClick={handlePositionToggle}
-								className="px-2 py-0.5 bg-th-surface-hover text-th-text-secondary text-xs rounded"
-							>
-								{keyboardPosition === "right" ? "<- Left" : "Right ->"}
-							</button>
-						)}
-					</div>
-				)}
 
-				{isTablet && !showPositionToggle && inputMode === "shortcuts" && (
-					<div
-						className="h-2 bg-th-surface flex items-center justify-center"
-						onClick={() => setShowPositionToggle(true)}
-					>
-						<div className="w-8 h-0.5 bg-th-surface-active rounded-full" />
-					</div>
-				)}
 
 				{isAnimating ? (
 					<div className="overflow-hidden">
@@ -363,7 +262,7 @@ export const InputBar = memo(
 							}}
 						>
 							<div
-								className={`w-full flex-shrink-0 ${isTablet ? "flex" : ""} ${isTablet ? (keyboardPosition === "left" ? "justify-start" : "justify-end") : ""}`}
+								className={`w-full flex-shrink-0 ${isTablet ? "flex justify-end" : ""}`}
 							>
 								<div className={isTablet ? "w-1/3 max-w-sm" : "w-full"}>
 									<Keyboard
@@ -453,7 +352,7 @@ export const InputBar = memo(
 					</div>
 				) : inputMode === "shortcuts" ? (
 					<div
-						className={`${isTablet ? "flex" : ""} ${isTablet ? (keyboardPosition === "left" ? "justify-start" : "justify-end") : ""}`}
+						className={`${isTablet ? "flex justify-end" : ""}`}
 					>
 						<input
 							type="text"
