@@ -18,8 +18,6 @@ export function ThemeEffects() {
 						<>
 							<div className="fx-vignette" />
 							<div className="fx-flicker" />
-							<div className="fx-scratch" />
-							<div className="fx-scratch fx-b" />
 							<div className="fx-dust" />
 						</>
 					) : (

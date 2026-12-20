@@ -807,7 +807,9 @@ body {
 	position: absolute;
 }
 
-/* Film: vignette, flicker, vertical scratches, dust. */
+/* Film: vignette, flicker, dust. No vertical scratch: a 1px line the height
+   of the screen, at the same few places each cycle, reads as a rendering
+   fault rather than film. */
 .fx-vignette {
 	inset: 0;
 	background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.6) 100%);
@@ -839,45 +841,6 @@ body {
 	}
 	80% {
 		opacity: 0.01;
-	}
-}
-
-.fx-scratch {
-	top: 0;
-	bottom: 0;
-	left: 0;
-	width: 1px;
-	background: rgba(255, 255, 255, 0.4);
-	animation: fx-scratch 1.7s steps(1) infinite;
-}
-
-.fx-scratch.fx-b {
-	width: 2px;
-	background: rgba(0, 0, 0, 0.45);
-	animation-duration: 2.3s;
-	animation-delay: -0.7s;
-}
-
-@keyframes fx-scratch {
-	0% {
-		transform: translateX(22vw);
-		opacity: 0.7;
-	}
-	20% {
-		transform: translateX(71vw);
-		opacity: 0;
-	}
-	35% {
-		transform: translateX(38vw);
-		opacity: 0.45;
-	}
-	60% {
-		transform: translateX(84vw);
-		opacity: 0.6;
-	}
-	80% {
-		transform: translateX(12vw);
-		opacity: 0;
 	}
 }
 
@@ -1014,7 +977,6 @@ body {
 	}
 	/* Pieces that only make sense moving: held still they would sit on the
 	   screen as a stray line or band. */
-	.fx-scratch,
 	.fx-dust,
 	.fx-roll,
 	.fx-tear {
