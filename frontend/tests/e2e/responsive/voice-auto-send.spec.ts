@@ -195,6 +195,7 @@ test.describe('dictation that sends itself', () => {
       await draft(page).blur();
       await page.mouse.click(field.x + 40, field.y - 120);
       await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Hrdle のキーボードに戻す' })).toHaveCount(0);
       const send = await page.getByTestId('chat-composer').getByRole('button', { name: '送信', exact: true }).boundingBox();
       await say(page);
       await expect(bar(page)).toBeVisible();
