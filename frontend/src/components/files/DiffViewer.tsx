@@ -414,11 +414,11 @@ export function DiffViewer({
 											: line.newLineNum || line.oldLineNum || null;
 									return (
 										<div
-											className={`shrink-0 text-th-text-muted text-right select-none border-r border-th-border bg-th-surface/50 px-1 min-w-[2rem] ${
+											className={`shrink-0 text-right select-none border-r border-th-border px-1 min-w-[2rem] ${
 												onCopyPrompt && lineNum
 													? "cursor-pointer hover:text-th-text hover:bg-th-surface-active"
 													: ""
-											} ${lineNum && isLineSelected(lineNum) ? "bg-key/20 text-th-text" : ""}`}
+											} ${lineNum && isLineSelected(lineNum) ? "bg-key/20 text-th-text" : "bg-th-surface/50 text-th-text-muted"}`}
 											style={{ fontSize: gutterFontSize, lineHeight }}
 											onClick={
 												onCopyPrompt && lineNum
@@ -435,18 +435,22 @@ export function DiffViewer({
 									);
 								})()}
 
-							{/* Indicator */}
-							<div
-								className={`w-4 shrink-0 text-center ${
-									line.type === "add"
-										? "text-th-success bg-th-success/15"
-										: line.type === "remove"
-											? "text-th-error bg-th-error/15"
-											: "text-th-text-muted"
-								}`}
-								style={{ fontSize: gutterFontSize, lineHeight }}
-							>
-								{line.type === "add" ? "+" : line.type === "remove" ? "-" : ""}
+							{/* Indicator. It stays at the left edge when a long line is
+							    scrolled sideways: in Mono and Phosphor the line's tint is
+							    too faint to tell an addition from a removal by itself. */}
+							<div className="sticky left-0 z-[1] w-4 shrink-0 bg-th-bg">
+								<div
+									className={`h-full text-center ${
+										line.type === "add"
+											? "text-th-success bg-th-success/15"
+											: line.type === "remove"
+												? "text-th-error bg-th-error/15"
+												: "text-th-text-muted"
+									}`}
+									style={{ fontSize: gutterFontSize, lineHeight }}
+								>
+									{line.type === "add" ? "+" : line.type === "remove" ? "-" : ""}
+								</div>
 							</div>
 
 							{/* Content */}

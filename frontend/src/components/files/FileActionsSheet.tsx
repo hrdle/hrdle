@@ -57,8 +57,10 @@ export function FileActionsSheet({
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
 
-	const act =
-		"flex h-[50px] w-full items-center gap-3.5 px-5 text-left text-[15px] text-th-text active:bg-th-surface-hover";
+	// The row's text colour stays out of `row`: two colour classes on one element
+	// are decided by the stylesheet's order, not by which came last here.
+	const row = "flex h-[50px] w-full items-center gap-3.5 px-5 text-left text-[15px] active:bg-th-surface-hover";
+	const act = `${row} text-th-text`;
 	const icon = "h-5 w-5 shrink-0";
 
 	const run = async (fn: () => Promise<string | null>) => {
@@ -129,12 +131,12 @@ export function FileActionsSheet({
 							{isDir ? t("files.deleteDirAsk") : t("files.deleteFileAsk")}
 						</p>
 						<div className="mt-3 flex justify-end gap-2">
-							<button type="button" onClick={() => setMode("menu")} className="h-9 rounded-lg border border-th-border px-4 text-sm text-th-text-secondary">
+							<Button variant="quiet" onClick={() => setMode("menu")}>
 								{t("common.cancel")}
-							</button>
-							<button type="button" disabled={busy} onClick={() => void run(onDelete)} className="h-9 rounded-lg border border-danger/40 px-4 text-sm text-danger hover:bg-danger/10 disabled:opacity-50">
+							</Button>
+							<Button variant="danger" disabled={busy} onClick={() => void run(onDelete)}>
 								{t("files.delete")}
-							</button>
+							</Button>
 						</div>
 					</div>
 				)}
@@ -145,7 +147,7 @@ export function FileActionsSheet({
 					<>
 						<div className="border-t border-th-border-dim">
 							{onAttach && (
-								<button type="button" className={`${act} text-th-text font-medium`} onClick={() => { onAttach(); onClose(); }}>
+								<button type="button" className={`${act} font-medium`} onClick={() => { onAttach(); onClose(); }}>
 									<MessageSquarePlus className={icon} />
 									{t("files.attachToChat")}
 								</button>
@@ -187,7 +189,7 @@ export function FileActionsSheet({
 							)}
 						</div>
 						<div className="border-t border-th-border-dim">
-							<button type="button" className={`${act} text-danger`} onClick={() => setMode("delete")}>
+							<button type="button" className={`${row} text-danger`} onClick={() => setMode("delete")}>
 								<Trash2 className={icon} />
 								{t("files.delete")}
 								{isDir && (
