@@ -46,6 +46,9 @@ export class SttWorker {
   private running: Running | null = null;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private nextId = 0;
+  /** Counted before the first await, so an utterance about to be written counts too. */
+  private inFlight = 0;
+  private retiring = false;
 
   constructor(private readonly opts: WorkerOptions) {}
 
@@ -55,6 +58,7 @@ export class SttWorker {
 
   async transcribe(samples: Int16Array, sampleRate: number, keywords: string[]): Promise<string> {
     const running = this.running ?? this.start();
+    this.inFlight++;
     this.holdOpen();
     const id = String(++this.nextId);
     try {
@@ -75,13 +79,25 @@ export class SttWorker {
       );
     } finally {
       running.waiting.delete(id);
+      this.inFlight--;
       this.stopWhenIdle();
     }
+  }
+
+  /**
+   * Stop once no utterance is in flight, so the next one starts the program
+   * afresh. One under way finishes on the program it began on.
+   */
+  retire(): void {
+    if (!this.running) return;
+    this.retiring = true;
+    this.stopWhenIdle();
   }
 
   stop(): void {
     const running = this.running;
     this.running = null;
+    this.retiring = false;
     this.holdOpen();
     running?.proc.kill();
   }
@@ -104,6 +120,7 @@ export class SttWorker {
   }
 
   private start(): Running {
+    this.retiring = false;
     const proc = Bun.spawn(this.opts.command(), {
       stdin: 'pipe',
       stdout: 'pipe',
@@ -179,7 +196,11 @@ export class SttWorker {
 
   private stopWhenIdle(): void {
     this.holdOpen();
-    if (!this.running || this.running.waiting.size > 0) return;
+    if (!this.running || this.inFlight > 0) return;
+    if (this.retiring) {
+      this.stop();
+      return;
+    }
     this.idle = setTimeout(() => this.stop(), this.opts.idleMs ?? 15 * 60_000);
     this.idle.unref?.();
   }

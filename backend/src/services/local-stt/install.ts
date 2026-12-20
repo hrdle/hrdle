@@ -1,13 +1,19 @@
 /**
  * Putting the engine and its model on this machine, and taking them off.
  *
- * Only ever on request: it is 360MB and a program from another project. Both
+ * Only ever on request: it is 390MB and a program from another project. Both
  * are checked against the digests pinned in `catalog.ts` before anything is
  * run or kept, and the install appears all at once, so one cut short leaves
  * nothing that looks installed.
+ *
+ * Once someone has asked for it, a release that pins another engine or model
+ * replaces theirs (`upgrade`): what they asked for was speech on this machine,
+ * not the version they happened to get. The old one keeps transcribing until
+ * the new one is in place.
  */
 
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { chmod, mkdir, open, readFile, rename, rm, statfs, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { LocalSttStatus } from '../../../../shared/types';
@@ -39,10 +45,11 @@ export interface Installed {
   name: string;
   label: string;
   languages: string[];
+  engineVersion?: string;
 }
 
 export class LocalSttInstall {
-  private work: { abort: AbortController; done: Promise<void>; received: number } | null = null;
+  private work: { abort: AbortController; done: Promise<void>; received: number; upgrade: boolean } | null = null;
   private error: InstallError | null = null;
   private known: Installed | null | undefined;
 
@@ -55,6 +62,12 @@ export class LocalSttInstall {
   async installed(): Promise<Installed | null> {
     if (this.known !== undefined) return this.known;
     const dir = this.root();
+    // Stopped between the two renames of a swap, the old install is put back;
+    // stopped after them, it is what is left to delete.
+    if (!this.work && existsSync(`${dir}.old`)) {
+      if (existsSync(dir)) await rm(`${dir}.old`, { recursive: true, force: true });
+      else if (existsSync(join(`${dir}.old`, MANIFEST))) await rename(`${dir}.old`, dir).catch(() => {});
+    }
     try {
       const manifest = JSON.parse(await readFile(join(dir, MANIFEST), 'utf8')) as Omit<Installed, 'engine' | 'model'>;
       this.known = { ...manifest, engine: join(dir, ENGINE_FILE), model: join(dir, MODEL_FILE) };
@@ -76,7 +89,11 @@ export class LocalSttInstall {
       downloadBytes,
       installedBytes,
       memoryBytes,
-      ...(this.work ? { installing: { receivedBytes: this.work.received, totalBytes: downloadBytes } } : {}),
+      // An upgrade is not shown: the screen's cancel button removes, and the
+      // version it would cancel into is the one still working.
+      ...(this.work && !this.work.upgrade
+        ? { installing: { receivedBytes: this.work.received, totalBytes: downloadBytes } }
+        : {}),
       ...(this.error ? { error: this.error } : {}),
     };
   }
@@ -84,17 +101,36 @@ export class LocalSttInstall {
   /** Begin, unless it is under way or done. Progress and failure are read from `status`. */
   async start(): Promise<void> {
     if (!this.catalog || this.work || (await this.installed())) return;
+    this.begin(this.catalog, false);
+  }
+
+  /**
+   * Replace an install the catalog no longer pins. Its failure is logged and
+   * not reported: the old install still works, and the next start tries again.
+   */
+  async upgrade(): Promise<void> {
+    const installed = await this.installed();
+    if (!this.catalog || this.work || !installed) return;
+    const { engine, model } = this.catalog;
+    if (installed.name === model.name && installed.engineVersion === engine.version) return;
+    console.log(
+      `[local-stt] replacing ${installed.name} (engine ${installed.engineVersion ?? 'unknown'}) with ${model.name} (engine ${engine.version})`,
+    );
+    this.begin(this.catalog, true);
+  }
+
+  private begin(catalog: LocalSttCatalog, upgrade: boolean): void {
     this.error = null;
     const abort = new AbortController();
-    const work = { abort, done: Promise.resolve(), received: 0 };
+    const work = { abort, done: Promise.resolve(), received: 0, upgrade };
     this.work = work;
-    work.done = this.install(this.catalog, abort.signal, (bytes) => {
+    work.done = this.install(catalog, abort.signal, (bytes) => {
       work.received += bytes;
     })
       .catch((err) => {
         if (abort.signal.aborted) return;
-        this.error = err instanceof InstallFailure ? err.reason : 'failed';
-        console.error(`[local-stt] install failed: ${err instanceof Error ? err.message : err}`);
+        if (!upgrade) this.error = err instanceof InstallFailure ? err.reason : 'failed';
+        console.error(`[local-stt] ${upgrade ? 'upgrade' : 'install'} failed: ${err instanceof Error ? err.message : err}`);
       })
       .finally(() => {
         this.known = undefined;
@@ -112,6 +148,8 @@ export class LocalSttInstall {
     await this.settled();
     this.error = null;
     this.known = undefined;
+    // First, or a status read in between would put it back as the install.
+    await rm(`${this.root()}.old`, { recursive: true, force: true });
     await rm(this.root(), { recursive: true, force: true });
     // Left behind when hrdle was stopped in the middle of an install.
     await rm(`${this.root()}.partial`, { recursive: true, force: true });
@@ -150,8 +188,14 @@ export class LocalSttInstall {
         `${JSON.stringify({ name, label, languages, engineVersion: catalog.engine.version }, null, 2)}\n`,
       );
       signal.throwIfAborted();
-      await rm(dir, { recursive: true, force: true });
+      // Moved aside rather than deleted first, so no moment leaves nothing to put back.
+      const old = `${dir}.old`;
+      await rm(old, { recursive: true, force: true });
+      await rename(dir, old).catch((err: NodeJS.ErrnoException) => {
+        if (err.code !== 'ENOENT') throw err;
+      });
       await rename(staging, dir);
+      await rm(old, { recursive: true, force: true });
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
