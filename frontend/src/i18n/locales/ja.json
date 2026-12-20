@@ -431,6 +431,9 @@
       "model": "3D モデル",
       "text": "テキスト"
     },
+    "viewerByMain": "Main · 読み取り専用",
+    "sensitiveViewerNote": "秘密を含むかもしれないファイルなので、内蔵の表示で開きます。ここでビューアを選ぶと、今回だけそれで開きます。",
+    "viewerFailed": "{{name}} を開けませんでした。",
     "askMainForViewer": "Main にビューアを頼む…",
     "askViewerPrompt": "{{path}} のようなファイルを見るビューアを作って: ",
     "modeLabel": "ファイルの表示",
