@@ -220,7 +220,7 @@ function CustomServerSheet({
  */
 function TranscriptionGroup() {
 	const { t } = useTranslation();
-	const { state, reload } = useSttSettings();
+	const { state, unreadable, reload } = useSttSettings();
 	const [confirming, setConfirming] = useState<"install" | "remove" | null>(null);
 	const [editingCustom, setEditingCustom] = useState(false);
 	const [failed, setFailed] = useState(false);
@@ -238,7 +238,11 @@ function TranscriptionGroup() {
 	if (!state) {
 		return (
 			<Group title={t("speech.destination")} scope="server">
-				<Note>{t("common.loading")}</Note>
+				{unreadable ? (
+					<Note role="alert">{t("speech.unreadable")}</Note>
+				) : (
+					<Note>{t("common.loading")}</Note>
+				)}
 			</Group>
 		);
 	}
@@ -274,7 +278,14 @@ function TranscriptionGroup() {
 		await reload();
 	};
 
-	const { order: all, tried } = sttOrder(endpoint, settings.hasApiKey);
+	// Whether Haas is there is read from Haas itself: the settings and the
+	// engine are fetched side by side, and the settings can be a poll behind
+	// the moment an install finishes.
+	const providers = endpoint.providers.filter((p) => p !== "local");
+	const { order: all, tried } = sttOrder(
+		{ ...endpoint, providers: local.installed ? [...providers, "local"] : providers },
+		settings.hasApiKey,
+	);
 	// An engine with no build for this machine is not offered, unless it is
 	// somehow the one chosen and has to be seen to be moved off.
 	const order = all.filter((p) => p !== "local" || local.supported || p === endpoint.provider);
@@ -328,66 +339,73 @@ function TranscriptionGroup() {
 	return (
 		<>
 			<Group title={t("speech.destination")} scope="server">
-				{order.map((p) => {
-					const rank = tried.indexOf(p);
-					const canLead = p !== first && setUp[p];
-					const name = (
-						<>
-							<div className={`text-title ${p === first ? "font-semibold" : ""} text-th-text`}>
-								{t(`speech.provider.${p}`)}
-							</div>
-							<div className="mt-0.5 text-body text-th-text-muted [overflow-wrap:anywhere]">{detail(p)}</div>
-						</>
-					);
-					return (
-						<div key={p} className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
-							{tried.length > 0 && (
-								<span className="w-4 shrink-0 font-mono text-body tabular-nums text-th-text-muted">
-									{rank >= 0 ? rank + 1 : ""}
-								</span>
-							)}
-							{canLead ? (
-								<button
-									type="button"
-									onClick={() => void choose(p)}
-									aria-label={t("speech.makeFirst", { name: t(`speech.provider.${p}`) })}
-									className="min-h-tap min-w-0 flex-1 basis-40 rounded-chip text-left focus-visible:outline-2 focus-visible:outline-th-text"
-								>
-									{name}
-								</button>
-							) : (
-								<div className={`min-w-0 flex-1 basis-40 ${setUp[p] ? "" : "opacity-60"}`}>{name}</div>
-							)}
-							<div className="ml-auto">{control(p)}</div>
-							{p === "local" && installing && (
-								<div className={`flex w-full items-center gap-3 ${tried.length > 0 ? "pl-7" : ""}`}>
-									<div
-										role="progressbar"
-										aria-label={t("speech.installing")}
-										aria-valuenow={installing.receivedBytes}
-										aria-valuemin={0}
-										aria-valuemax={installing.totalBytes}
-										className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-th-surface-active"
-									>
-										<div
-											className="h-full rounded-full bg-key transition-[width] duration-700"
-											style={{ width: `${(100 * installing.receivedBytes) / installing.totalBytes}%` }}
-										/>
-									</div>
-									<span className="font-mono text-caption tabular-nums text-th-text-muted">
-										{t("speech.progress", {
-											received: megabytes(installing.receivedBytes),
-											total: megabytes(installing.totalBytes),
-										})}
-									</span>
-									<Button variant="quiet" onClick={() => void removeLocal()}>
-										{t("common.cancel")}
-									</Button>
+				<ol aria-label={t("speech.destination")} className="divide-y divide-th-border-dim">
+					{order.map((p) => {
+						const rank = tried.indexOf(p);
+						const canLead = p !== first && setUp[p];
+						const name = (
+							<>
+								<div className={`text-title ${p === first ? "font-semibold" : ""} text-th-text`}>
+									{t(`speech.provider.${p}`)}
 								</div>
-							)}
-						</div>
-					);
-				})}
+								<div className="mt-0.5 text-body text-th-text-muted [overflow-wrap:anywhere]">{detail(p)}</div>
+							</>
+						);
+						const label = t(`speech.provider.${p}`);
+						return (
+							<li
+								key={p}
+								aria-label={rank >= 0 ? `${rank + 1}. ${label}` : label}
+								className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2"
+							>
+								{tried.length > 0 && (
+									<span className="w-4 shrink-0 font-mono text-body tabular-nums text-th-text-muted">
+										{rank >= 0 ? rank + 1 : ""}
+									</span>
+								)}
+								{canLead ? (
+									<button
+										type="button"
+										onClick={() => void choose(p)}
+										aria-label={t("speech.makeFirst", { name: t(`speech.provider.${p}`) })}
+										className="min-h-tap min-w-0 flex-1 basis-40 rounded-chip text-left focus-visible:outline-2 focus-visible:outline-th-text"
+									>
+										{name}
+									</button>
+								) : (
+									<div className={`min-w-0 flex-1 basis-40 ${setUp[p] ? "" : "opacity-60"}`}>{name}</div>
+								)}
+								<div className="ml-auto">{control(p)}</div>
+								{p === "local" && installing && (
+									<div className={`flex w-full items-center gap-3 ${tried.length > 0 ? "pl-7" : ""}`}>
+										<div
+											role="progressbar"
+											aria-label={t("speech.installing")}
+											aria-valuenow={installing.receivedBytes}
+											aria-valuemin={0}
+											aria-valuemax={installing.totalBytes}
+											className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-th-surface-active"
+										>
+											<div
+												className="h-full rounded-full bg-key transition-[width] duration-700"
+												style={{ width: `${(100 * installing.receivedBytes) / installing.totalBytes}%` }}
+											/>
+										</div>
+										<span className="font-mono text-caption tabular-nums text-th-text-muted">
+											{t("speech.progress", {
+												received: megabytes(installing.receivedBytes),
+												total: megabytes(installing.totalBytes),
+											})}
+										</span>
+										<Button variant="quiet" onClick={() => void removeLocal()}>
+											{t("common.cancel")}
+										</Button>
+									</div>
+								)}
+							</li>
+						);
+					})}
+				</ol>
 				{first === "local" ? (
 					<Note>{t("speech.hint.local")}</Note>
 				) : (
@@ -415,7 +433,8 @@ function TranscriptionGroup() {
 				)}
 			</Group>
 			<p className="px-1 text-body text-th-text-muted">
-				{tried.length === 0 ? t("speech.hint.unset") : t("speech.orderHint")}
+				{/* Stand-ins may still carry speech, but every utterance first fails at Groq. */}
+				{first === "groq" && !settings.hasApiKey ? t("speech.hint.unset") : t("speech.orderHint")}
 			</p>
 
 			{confirming && (

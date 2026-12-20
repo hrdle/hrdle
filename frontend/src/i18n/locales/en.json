@@ -953,7 +953,7 @@
     "fallback": "Switch to a stand-in when it fails",
     "custom": {
       "title": "Custom server",
-      "hint": "An OpenAI-shaped transcription server (a Whisper of your own, for example). Speech is sent to this URL. Once saved it stands in when the others fail; to send speech to it first, choose it under Transcription above.",
+      "hint": "An OpenAI-shaped transcription server (a Whisper of your own, for example). Speech is sent to this URL. Once saved it stands in when the others fail; to send speech to it first, tap its row under Transcription.",
       "url": "URL",
       "model": "Model name the server expects",
       "key": "Key (leave empty if it needs none)",
@@ -980,7 +980,8 @@
     "fallbackHint": "When one fails, the next number takes it. Speech kept on Haas never goes out.",
     "bias": "Tell Whisper which words to expect",
     "biasHint": "Leans recognition toward the session's words and the glossary.",
-    "biasEnvOff": "Turned off by HRDLE_STT_PROMPT=off in the server's environment. It cannot be turned on here."
+    "biasEnvOff": "Turned off by HRDLE_STT_PROMPT=off in the server's environment. It cannot be turned on here.",
+    "unreadable": "Could not read this server's transcription settings. The server may be older than this page."
   },
   "lightbox": {
     "fill": "Fill the screen",

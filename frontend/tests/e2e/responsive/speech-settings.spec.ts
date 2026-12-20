@@ -81,10 +81,25 @@ async function openSettings(page: Page) {
   await page.locator('[data-onboarding="session-list"]').click();
   await page.getByRole('button', { name: '設定' }).first().click();
   await expect(page.getByRole('heading', { name: '設定' })).toBeVisible();
+  // Tablet: the page column. Phone: the list, whose rows carry their value.
+  await page.getByRole('button', { name: /^音声入力/ }).click();
+  await expect(destinations(page)).toBeVisible();
 }
 
-const section = (page: Page) =>
-  page.locator('section', { has: page.getByRole('heading', { name: '音声入力' }) });
+const settings = (page: Page) =>
+  page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: '文字起こし' }) });
+
+/** The transcribers in the order an utterance tries them; a number marks each one it reaches. */
+const destinations = (page: Page) => page.getByRole('list', { name: '文字起こし' });
+
+async function expectOrder(page: Page, names: string[]) {
+  await expect
+    .poll(() => destinations(page).getByRole('listitem').evaluateAll((items) => items.map((i) => i.getAttribute('aria-label'))))
+    .toEqual(names);
+}
+
+/** The confirmation a page lays over Settings. */
+const confirm = (page: Page) => page.getByRole('alertdialog');
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
@@ -94,28 +109,27 @@ test('install, choose, and delete', async ({ page }) => {
   await bootApp(page);
   const calls = await stubSpeech(page);
   await openSettings(page);
-  const speech = section(page);
+  const speech = settings(page);
 
-  await speech.getByRole('button', { name: 'インストール' }).click();
-  await expect(speech.getByText('359 MB をこのマシンにダウンロード')).toBeVisible();
-  await speech.getByRole('button', { name: 'キャンセル' }).click();
+  await speech.getByRole('button', { name: 'インストール…' }).click();
+  await expect(confirm(page).getByText('359 MB をこのマシンにダウンロード')).toBeVisible();
+  await confirm(page).getByRole('button', { name: 'キャンセル' }).click();
   expect(calls).toEqual([]);
 
-  await speech.getByRole('button', { name: 'インストール' }).click();
-  await speech.getByRole('button', { name: 'ダウンロード' }).click();
+  await speech.getByRole('button', { name: 'インストール…' }).click();
+  await confirm(page).getByRole('button', { name: 'ダウンロード' }).click();
   await expect(speech.getByRole('progressbar')).toBeVisible();
-  await expect(speech.getByRole('button', { name: '削除' })).toBeVisible();
-  // Installed is not chosen.
-  await expect(speech.getByRole('button', { name: 'Groq' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(speech.getByText('音声を Groq に送って文字にします。')).toBeVisible();
+  await expect(speech.getByRole('button', { name: '削除…' })).toBeVisible();
+  // Installed is not chosen: Groq still leads, Haas only stands in.
+  await expectOrder(page, ['1. Groq', '2. Haas', 'カスタムサーバー']);
 
-  await speech.getByRole('button', { name: 'Haas', exact: true }).click();
-  await expect(speech.getByRole('button', { name: 'Haas', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await speech.getByRole('button', { name: 'Haas を最初に試す' }).click();
+  await expectOrder(page, ['1. Haas', 'Groq', 'カスタムサーバー']);
   await expect(speech.getByText('音声はこのマシンの外に出ません。')).toBeVisible();
 
-  await speech.getByRole('button', { name: '削除' }).click();
-  await speech.getByRole('button', { name: '削除' }).click();
-  await expect(speech.getByRole('button', { name: 'インストール' })).toBeVisible();
+  await speech.getByRole('button', { name: '削除…' }).click();
+  await confirm(page).getByRole('button', { name: '削除' }).click();
+  await expect(speech.getByRole('button', { name: 'インストール…' })).toBeVisible();
   expect(calls).toEqual(['POST', 'choose local', 'DELETE']);
 });
 
@@ -123,14 +137,16 @@ test('a custom server stands beside Groq and Haas, each under its own name', asy
   await bootApp(page);
   const calls = await stubSpeech(page, { installed: true, url: 'https://mybox.example/v1' });
   await openSettings(page);
-  const speech = section(page);
+  const speech = settings(page);
 
-  await expect(speech.getByText('音声を mybox に送って文字にします。失敗したときは Groq に送ります。')).toBeVisible();
-  await speech.getByRole('button', { name: 'Groq' }).click();
-  await expect(speech.getByText('音声を Groq に送って文字にします。失敗したときは mybox に送ります。')).toBeVisible();
-  await speech.getByRole('button', { name: 'Haas', exact: true }).click();
+  await expectOrder(page, ['1. カスタムサーバー', '2. Haas', '3. Groq']);
+  await expect(speech.getByText('https://mybox.example/v1')).toBeVisible();
+  await speech.getByRole('button', { name: 'Groq を最初に試す' }).click();
+  await expectOrder(page, ['1. Groq', '2. Haas', '3. カスタムサーバー']);
+  await speech.getByRole('button', { name: 'Haas を最初に試す' }).click();
+  await expectOrder(page, ['1. Haas', 'カスタムサーバー', 'Groq']);
   await expect(speech.getByText('音声はこのマシンの外に出ません。')).toBeVisible();
-  await speech.getByRole('button', { name: 'カスタムサーバー' }).click();
+  await speech.getByRole('button', { name: 'カスタムサーバー を最初に試す' }).click();
   expect(calls).toEqual(['choose groq', 'choose local', 'choose custom']);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 });
@@ -139,27 +155,34 @@ test('a custom server is set and removed here, and the fallback switched', async
   await bootApp(page);
   const calls = await stubSpeech(page, { installed: true });
   await openSettings(page);
-  const speech = section(page);
-  const urlField = speech.getByRole('textbox', { name: 'URL' });
-  const save = speech.getByRole('button', { name: '保存' });
+  const speech = settings(page);
+  const sheet = page.getByRole('dialog', { name: 'カスタムサーバー' });
+  const urlField = sheet.getByRole('textbox', { name: 'URL' });
+  const save = sheet.getByRole('button', { name: '保存' });
 
+  await speech.getByRole('button', { name: '設定…' }).click();
   await urlField.fill('ftp://mybox.example');
   await save.click();
-  await expect(speech.getByText('http:// か https:// で始まる URL を入力してください。')).toBeVisible();
+  await expect(sheet.getByText('http:// か https:// で始まる URL を入力してください。')).toBeVisible();
   expect(calls).toEqual([]);
 
   await urlField.fill('https://mybox.example/v1');
-  await speech.getByRole('textbox', { name: 'モデル名（サーバーが求める名前）' }).fill('whisper-1');
+  await sheet.getByRole('textbox', { name: 'モデル名（サーバーが求める名前）' }).fill('whisper-1');
   await save.click();
-  await expect(speech.getByText('音声を Groq に送って文字にします。失敗したときは mybox に送ります。')).toBeVisible();
-  await expect(speech.getByRole('button', { name: 'カスタムサーバー' })).toBeVisible();
+  await expect(sheet).toHaveCount(0);
+  await expectOrder(page, ['1. Groq', '2. Haas', '3. カスタムサーバー']);
+  await expect(speech.getByRole('button', { name: 'カスタムサーバー を最初に試す' })).toBeVisible();
 
-  await speech.getByRole('group', { name: '失敗したら予備に切り替える' }).getByRole('button', { name: 'オフ' }).click();
-  await expect(speech.getByText('音声を Groq に送って文字にします。', { exact: true })).toBeVisible();
+  await speech.getByRole('switch', { name: '失敗したら予備に切り替える' }).click();
+  await expectOrder(page, ['1. Groq', 'Haas', 'カスタムサーバー']);
 
-  await speech.getByRole('button', { name: 'カスタムサーバー' }).click();
-  await speech.getByRole('button', { name: '削除' }).first().click();
-  await expect(speech.getByRole('button', { name: 'カスタムサーバー' })).toHaveCount(0);
+  await speech.getByRole('button', { name: 'カスタムサーバー を最初に試す' }).click();
+  await expectOrder(page, ['1. カスタムサーバー', 'Haas', 'Groq']);
+  await speech.getByRole('button', { name: '変更…' }).click();
+  await sheet.getByRole('button', { name: '削除' }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(speech.getByRole('button', { name: 'カスタムサーバー を最初に試す' })).toHaveCount(0);
+  await speech.getByRole('button', { name: '設定…' }).click();
   await expect(urlField).toHaveValue('');
   expect(calls).toEqual([
     'endpoint {"sttEndpointUrl":"https://mybox.example/v1","sttEndpointModel":"whisper-1"}',
@@ -175,36 +198,37 @@ test('Groq without a key is left out beside a custom server', async ({ page }) =
   await bootApp(page);
   await stubSpeech(page, { installed: true, url: 'https://mybox.example/v1', groqKey: false });
   await openSettings(page);
-  await expect(section(page).getByRole('button', { name: 'カスタムサーバー' })).toBeVisible();
-  await expect(section(page).getByRole('button', { name: 'Groq' })).toHaveCount(0);
+  // Listed, so the missing key can be seen, but neither tried nor choosable.
+  await expectOrder(page, ['1. カスタムサーバー', '2. Haas', 'Groq']);
+  await expect(settings(page).getByRole('button', { name: 'Groq を最初に試す' })).toHaveCount(0);
 });
 
 test('nothing set up says so', async ({ page }) => {
   await bootApp(page);
   await stubSpeech(page, { installed: true, groqKey: false });
   await openSettings(page);
-  await expect(section(page).getByText('Groq のキーが未設定です')).toBeVisible();
+  await expect(settings(page).getByText('Groq のキーが未設定です')).toBeVisible();
 });
 
 test('no engine is offered where it does not run', async ({ page }) => {
   await bootApp(page);
   await stubSpeech(page, { supported: false });
   await openSettings(page);
-  await expect(section(page).getByRole('group', { name: '話し終えたら自動で送信' })).toBeVisible();
-  await expect(section(page).getByText('Haas')).toHaveCount(0);
+  await expect(settings(page).getByRole('switch', { name: '話し終えたら自動で送信' })).toBeVisible();
+  await expect(destinations(page).getByText('Haas')).toHaveCount(0);
 });
 
 test('sending by itself is off until chosen, and is remembered', async ({ page }) => {
   await bootApp(page);
   await stubSpeech(page);
   await openSettings(page);
-  const speech = section(page);
+  const speech = settings(page);
   const silence = speech.getByRole('group', { name: '話し終わりとみなす無音' });
 
-  const autoSend = speech.getByRole('group', { name: '話し終えたら自動で送信' });
-  await expect(autoSend.getByRole('button', { name: 'オフ' })).toHaveAttribute('aria-pressed', 'true');
+  const autoSend = speech.getByRole('switch', { name: '話し終えたら自動で送信' });
+  await expect(autoSend).toHaveAttribute('aria-checked', 'false');
   await expect(silence).toHaveCount(0);
-  await autoSend.getByRole('button', { name: 'オン', exact: true }).click();
+  await autoSend.click();
   await expect(silence.getByRole('button', { name: '2 秒' })).toHaveAttribute('aria-pressed', 'true');
   await silence.getByRole('button', { name: '3 秒' }).click();
 
@@ -212,9 +236,9 @@ test('sending by itself is off until chosen, and is remembered', async ({ page }
     '{"enabled":true,"silenceMs":3000,"continuous":false}',
   );
 
-  const keepGoing = speech.getByRole('group', { name: '続けて話す（連続会話）' });
+  const keepGoing = speech.getByRole('switch', { name: '続けて話す（連続会話）' });
   await expect(speech.getByText('停止ボタンを押すまで')).toHaveCount(0);
-  await keepGoing.getByRole('button', { name: 'オン' }).click();
+  await keepGoing.click();
   await expect(speech.getByText('停止ボタンを押すまで')).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem('hrdle-voice-auto-send'))).toContain('"continuous":true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

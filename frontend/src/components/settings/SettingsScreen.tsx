@@ -52,7 +52,7 @@ function useSummaries(): Summaries {
 
 	const remote = peers.filter((p) => p.id !== LOCAL_PEER_ID);
 	const online = remote.filter((p) => p.status === "online").length;
-	const route = stt?.settings.sttEndpoint.route ?? [];
+	const route = stt?.settings.sttEndpoint?.route ?? [];
 	const rex = data?.rexVersion;
 	// A newer Hrdle on the running line installs itself overnight; only one
 	// that waits for a hand is worth a dot.

@@ -7,11 +7,13 @@ import {
 	Move,
 	RefreshCw,
 	Rows2,
+	Settings,
 	X,
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { actionTestId } from "../../actions/sessionActions";
+import { requestOpenSettings } from "../../utils/settings-open";
 import { IconButton } from "../ui/IconButton";
 import { MenuItem } from "../ui/MenuItem";
 import { Segmented } from "../ui/Segmented";
@@ -130,6 +132,9 @@ export function PaneControls({
 								</MenuItem>
 							</span>
 						)}
+						<MenuItem icon={<Settings />} onClick={fromMenu(() => requestOpenSettings())}>
+							{t("settings.title")}
+						</MenuItem>
 						<MenuItem icon={<RefreshCw />} onClick={fromMenu(onReload)}>
 							{t("action.reload")}
 						</MenuItem>

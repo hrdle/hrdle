@@ -43,11 +43,13 @@ export async function sttRequest<T>(url: string, init?: RequestInit): Promise<T>
  * read the Voice page draws, so the two never disagree after a change.
  */
 let current: SttState | null = null;
+let unreadable = false;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
-function set(next: SttState): void {
-	current = next;
+function set(next: SttState | null, failed: boolean): void {
+	current = next ?? current;
+	unreadable = failed && !current;
 	for (const listener of listeners) listener();
 }
 
@@ -56,7 +58,15 @@ export function reloadSttSettings(): Promise<void> {
 		sttRequest<SttSettings>(SETTINGS_URL),
 		sttRequest<LocalSttStatus>(LOCAL_STT_URL),
 	])
-		.then(([settings, local]) => set({ settings, local }))
+		.then(([settings, local]) => {
+			// A server from before the destinations existed answers without them.
+			if (!settings?.sttEndpoint || !local) throw new Error("unexpected speech settings");
+			set({ settings, local }, false);
+		})
+		.catch((err) => {
+			set(null, true);
+			throw err;
+		})
 		.finally(() => {
 			loading = null;
 		});
@@ -76,13 +86,19 @@ function subscribe(listener: () => void): () => void {
 	return () => listeners.delete(listener);
 }
 
-export function useSttSettings(): { state: SttState | null; reload: () => Promise<void> } {
+export function useSttSettings(): {
+	state: SttState | null;
+	/** Nothing could be read, so a page would wait forever. */
+	unreadable: boolean;
+	reload: () => Promise<void>;
+} {
 	const state = useSyncExternalStore(subscribe, () => current);
+	const failed = useSyncExternalStore(subscribe, () => unreadable);
 	useEffect(() => {
 		reloadSttSettings().catch(() => {});
 	}, []);
 	const reload = useCallback(() => reloadSttSettings().catch(() => {}), []);
-	return { state, reload };
+	return { state, unreadable: failed, reload };
 }
 
 /**
