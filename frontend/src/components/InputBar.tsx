@@ -1,9 +1,10 @@
-import { forwardRef, memo, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { paneTarget } from "../keyboard/key-target";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../keyboard/SoftKeyboard";
 import { type KeyboardPane, usePaneWordSource } from "../keyboard/word-candidates";
 import { bracketedPaste, imagePastePayload } from "../utils/terminal-paste";
+import { showToast } from "../utils/toast";
 import { uploadImage } from "../utils/upload-image";
 
 export type InputMode = "hidden" | "input";
@@ -65,10 +66,16 @@ export const InputBar = memo(
 		const target = useMemo(() => paneTarget((data) => sendRef.current(data)), [sendRef]);
 
 		/** A key that is not text: the line it was typed on is no longer known. */
-		const key = (data: string) => () => {
-			target.lineBroken();
+		const key = (data: string, atStart = false) => () => {
+			target.lineBroken(atStart);
 			sendRef.current(data);
 		};
+
+		// Another pane is another line: what was typed into the last one is not before this caret.
+		// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
+		useEffect(() => {
+			target.lineBroken(true);
+		}, [target, sessionId, pane?.blockId]);
 
 		useImperativeHandle(
 			ref,
@@ -96,6 +103,7 @@ export const InputBar = memo(
 					sendRef.current(imagePastePayload(result.path));
 				} else {
 					console.error("Upload failed:", result.error);
+					showToast({ text: t("files.uploadFailed", { error: result.error ?? "" }), error: true });
 				}
 			} finally {
 				setIsUploading(false);
@@ -106,13 +114,13 @@ export const InputBar = memo(
 			{ id: "esc", label: "Esc", onPress: key("\x1b") },
 			{ id: "tab", label: "Tab", onPress: key("\t") },
 			{ id: "stab", label: "⇧Tab", onPress: key("\x1b[Z") },
-			{ id: "c", label: "^C", tone: "danger", onPress: key("\x03") },
+			{ id: "c", label: "^C", tone: "danger", onPress: key("\x03", true) },
 			{ id: "r", label: "^R", onPress: key("\x12") },
 			{ id: "o", label: "^O", onPress: key("\x0f") },
-			{ id: "left", label: "←", onPress: key("\x1b[D") },
-			{ id: "right", label: "→", onPress: key("\x1b[C") },
-			{ id: "up", label: "↑", onPress: key("\x1b[A") },
-			{ id: "down", label: "↓", onPress: key("\x1b[B") },
+			{ id: "left", label: "←", onPress: key("\x1b[D"), withCtrl: key("\x1b[1;5D") },
+			{ id: "right", label: "→", onPress: key("\x1b[C"), withCtrl: key("\x1b[1;5C") },
+			{ id: "up", label: "↑", onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
+			{ id: "down", label: "↓", onPress: key("\x1b[B"), withCtrl: key("\x1b[1;5B") },
 		];
 		const bandKeys: RowKey[] = [
 			{
@@ -145,7 +153,7 @@ export const InputBar = memo(
 				) : (
 					<SoftKeyboard
 						target={target}
-						onSubmit={key("\r")}
+						onSubmit={key("\r", true)}
 						onSystemKeyboard={() => toSystem(true)}
 						onControl={(code) => key(code)()}
 						rowKeys={rowKeys}

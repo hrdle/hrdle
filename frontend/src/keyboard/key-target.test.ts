@@ -30,20 +30,28 @@ describe("paneTarget", () => {
 		expect(sent).toEqual(["\x1b[200~\n\x1b[201~"]);
 	});
 
-	test("anything but text forgets the line, and says so once", () => {
+	test("after Enter or ^C a new line starts; after an arrow the caret is somewhere mid-line", () => {
 		const { target } = make();
 		let changes = 0;
 		target.watch(() => changes++);
 		target.insert("/he");
-		target.lineBroken();
-		target.lineBroken();
+		target.lineBroken(true);
 		expect(target.beforeCaret()).toBe("");
-		expect(changes).toBe(2);
+		target.insert("ab");
+		target.lineBroken();
+		target.lineBroken();
+		// Not a line's start: a `/` typed here is text, not a command.
+		expect(target.beforeCaret()).toBe(" ");
+		expect(target.isEmpty()).toBe(false);
+		target.insert("c");
+		expect(target.beforeCaret()).toBe(" c");
+		// The second break said nothing new.
+		expect(changes).toBe(5);
 	});
 
-	test("a word still being composed when the keyboard goes is sent", () => {
+	test("a word still being composed when the keyboard goes is dropped, not typed", () => {
 		const { sent, target } = make();
 		target.keep("かんじ");
-		expect(sent).toEqual(["かんじ"]);
+		expect(sent).toEqual([]);
 	});
 });

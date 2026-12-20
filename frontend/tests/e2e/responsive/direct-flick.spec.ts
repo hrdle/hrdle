@@ -55,4 +55,21 @@ test.describe('typing into the pane', () => {
     await expect(kb(page)).toBeVisible();
     expect(await field.getAttribute('inputmode')).toBe('none');
   });
+  test('a key Ctrl does not apply to lets it go, and an arrow takes it', async ({ page }) => {
+    const ctrl = kb(page).getByRole('button', { name: 'Ctrl', exact: true }).first();
+    await ctrl.click();
+    await kb(page).getByRole('button', { name: '←', exact: true }).click();
+    await expect(ctrl).toHaveAttribute('aria-pressed', 'false');
+    await ctrl.click();
+    await kb(page).getByRole('button', { name: 'Esc', exact: true }).click();
+    await expect(ctrl).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('paste stays offered once something has been typed', async ({ page }) => {
+    const paste = kb(page).getByRole('button', { name: '貼り付け', exact: true });
+    await expect(paste).toBeVisible();
+    await kb(page).getByRole('button', { name: 'かなと英字の切り替え' }).click();
+    await kb(page).locator('button').filter({ hasText: /^abc2/ }).click();
+    await expect(paste).toBeVisible();
+  });
 });

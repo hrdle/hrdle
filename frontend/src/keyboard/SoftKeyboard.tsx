@@ -50,6 +50,8 @@ export interface RowKey {
 	tone?: "danger";
 	/** Latched: the key's effect waits on the next one. */
 	active?: boolean;
+	/** What the key does with Ctrl held (Ctrl+arrow moves by a word). Without it Ctrl is let go and the key does what it always does. */
+	withCtrl?: () => void;
 }
 
 /**
@@ -205,6 +207,19 @@ export function SoftKeyboard({
 		ctrlRef.current = on;
 		setCtrl(on);
 	};
+	/**
+	 * Lets Ctrl go if it is held, and sends `c` as its control code when it
+	 * has one: true when the key's own effect is to be skipped. A latch is
+	 * never left waiting on a key it did not apply to.
+	 */
+	const takeCtrl = (c?: string): boolean => {
+		if (!ctrlRef.current) return false;
+		armCtrl(false);
+		const code = c && onControl ? controlCode(c) : null;
+		if (!code || !onControl) return false;
+		onControl(code);
+		return true;
+	};
 	const readingRef = useRef(onReading);
 	readingRef.current = onReading;
 	useEffect(() => readingRef.current?.(state.reading), [state.reading]);
@@ -219,6 +234,8 @@ export function SoftKeyboard({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
 	useEffect(() => {
 		update(initialState(defaultModeRef.current));
+		ctrlRef.current = false;
+		setCtrl(false);
 	}, [resetKey, update]);
 
 	// The same pane changing its first mode (an agent started or quit in it)
@@ -241,8 +258,8 @@ export function SoftKeyboard({
 		};
 		sync();
 		const unwatch = target.watch(sync);
-		// A word being composed stays where it was going when the keyboard goes,
-		// as the system's IME leaves it, rather than going with the keyboard.
+		// A word being composed when the keyboard goes is the target's to keep
+		// or drop (a field keeps it, as the system's IME does), not to carry over.
 		const keep = () => {
 			const state = stateRef.current;
 			if (!state.reading) return;
@@ -440,12 +457,7 @@ export function SoftKeyboard({
 				pop={{ chars, ...popTarget }}
 				onRelease={(d) => {
 					const c = f[d] || f[0];
-					if (ctrlRef.current && onControl) {
-						armCtrl(false);
-						const code = controlCode(c);
-						if (code) onControl(code);
-						return;
-					}
+					if (takeCtrl(c)) return;
 					run(typeChar(stateRef.current, c, field()));
 				}}
 			>
@@ -525,7 +537,7 @@ export function SoftKeyboard({
 								))
 							: (
 								<>
-									{fieldEmpty && (
+									{(fieldEmpty || target.kind === "pane") && (
 										<button
 											type="button"
 											onPointerDown={(e) => e.preventDefault()}
@@ -577,7 +589,21 @@ export function SoftKeyboard({
 							/>
 						)}
 						{rowKeys.map((k) => (
-							<RowButton key={k.id} rowKey={k} />
+							<RowButton
+								key={k.id}
+								rowKey={{
+									...k,
+									onPress: () => {
+										if (ctrlRef.current && k.withCtrl) {
+											armCtrl(false);
+											k.withCtrl();
+											return;
+										}
+										takeCtrl();
+										k.onPress();
+									},
+								}}
+							/>
 						))}
 					</div>
 				)}
@@ -592,7 +618,10 @@ export function SoftKeyboard({
 					<Key
 						className={`${KEY_FN} !text-[22px] font-mono !font-bold`}
 						label="/"
-						onRelease={() => run(typeChar(stateRef.current, "/", field()))}
+						onRelease={() => {
+							if (takeCtrl("/")) return;
+							run(typeChar(stateRef.current, "/", field()));
+						}}
 					>
 						/
 					</Key>
@@ -604,6 +633,7 @@ export function SoftKeyboard({
 						label={t("softKeyboard.backspace")}
 						repeat
 						onRelease={() => {
+							takeCtrl();
 							if (onEmptyBackspace && !stateRef.current.reading && target.isEmpty()) {
 								onEmptyBackspace();
 								return;
@@ -634,7 +664,11 @@ export function SoftKeyboard({
 					<Key
 						className={KEY_FN}
 						label={t("softKeyboard.space")}
-						onRelease={() => run(space(stateRef.current))}
+						onRelease={() => {
+							if (!stateRef.current.reading && takeCtrl(" ")) return;
+							takeCtrl();
+							run(space(stateRef.current));
+						}}
 					>
 						{state.reading ? t("softKeyboard.next") : t("softKeyboard.space")}
 					</Key>
@@ -642,15 +676,11 @@ export function SoftKeyboard({
 					<Key
 						className={`${KEY_FN} !text-[19px] font-mono`}
 						label={state.mode === "kana" ? "@" : "-"}
-						onRelease={() =>
-							run(
-								typeChar(
-									stateRef.current,
-									stateRef.current.mode === "kana" ? "@" : "-",
-									field(),
-								),
-							)
-						}
+						onRelease={() => {
+							const c = stateRef.current.mode === "kana" ? "@" : "-";
+							if (takeCtrl(c)) return;
+							run(typeChar(stateRef.current, c, field()));
+						}}
 					>
 						{state.mode === "kana" ? "@" : "-"}
 					</Key>
@@ -666,9 +696,11 @@ export function SoftKeyboard({
 							chars: ["↵", "", t("softKeyboard.newline"), "", ""],
 							...popTarget,
 						}}
-						onRelease={(d) =>
-							d === 2 ? run(newline(stateRef.current)) : pressEnter()
-						}
+						onRelease={(d) => {
+							takeCtrl();
+							if (d === 2) run(newline(stateRef.current));
+							else pressEnter();
+						}}
 					>
 						<CornerDownLeft className="w-6 h-6" />
 					</Key>
