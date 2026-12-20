@@ -72,7 +72,6 @@ interface SessionListProps {
 	onToggleDashboard?: () => void; // Show a dashboard toggle in the header when provided
 	dashboardOpen?: boolean; // Active state for the dashboard toggle button
 	onOpenSettings?: () => void;
-	settingsOpen?: boolean;
 	// Whether this list is the whole screen. It is what decides the bottom
 	// room: the browser toolbar overlaps the viewport itself, so a list ending
 	// at the bottom edge loses its last row. Inside the desktop picker the
@@ -94,7 +93,6 @@ export function WorkspaceList({
 	onToggleDashboard,
 	dashboardOpen = false,
 	onOpenSettings,
-	settingsOpen = false,
 	fullScreen = false,
 	onePaneAtATime = false,
 	activeSessionKey = null,
@@ -720,14 +718,9 @@ export function WorkspaceList({
 							<button
 								type="button"
 								onClick={onOpenSettings}
-								className={`p-2 rounded-lg transition-colors ${
-									settingsOpen
-										? "text-blue-400 light:text-blue-700"
-										: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
-								}`}
+								className="p-2 rounded-lg transition-colors text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
 								title={t("settings.title")}
 								aria-label={t("settings.title")}
-								aria-pressed={settingsOpen}
 							>
 								<Settings className="w-[18px] h-[18px]" />
 							</button>

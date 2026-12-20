@@ -5,8 +5,11 @@
    the 300-400 shades that read on black wash out on paper. */
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 
-/* Theme CSS variables: dark = default, light = data-theme="light" */
-:root {
+/* Theme CSS variables: dark = default, light = data-theme="light".
+   `[data-palette="night"]` puts the defaults back inside another theme, which
+   is how Settings draws each theme's sample in its own colours. */
+:root,
+[data-palette="night"] {
 	/* Brand / Accent */
 	--color-brand: #3b82f6;
 	--color-brand-dim: #2563eb;

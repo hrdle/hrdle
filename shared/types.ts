@@ -326,6 +326,9 @@ export const WindowMoveTargetSchema = z
   .refine((t) => !t.newSession || !(t.sessionId || t.beforeWindowId), 'a new session has nothing to be placed beside');
 export type WindowMoveTarget = z.infer<typeof WindowMoveTargetSchema>;
 
+/** How long a move can be taken back, and an emptied session is kept for it. */
+export const MOVE_UNDO_MS = 60_000;
+
 export interface BlockMoveResult {
   /** Names the move for `.../moves/:moveId/undo`, for `undoMs`. */
   moveId: string;

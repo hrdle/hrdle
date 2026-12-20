@@ -1,9 +1,10 @@
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useServerReachable } from "../../hooks/usePeers";
 import { boardGroupOf } from "../../../../shared/board-groups";
 import type { ExtendedSessionResponse } from "../../../../shared/types";
-import { commitMove } from "../../services/block-moves";
+import { commitMove, UNDO_SECONDS } from "../../services/block-moves";
 import {
 	areasOf,
 	blockNames,
@@ -18,8 +19,9 @@ import {
 	windowsOf,
 	windowTitle,
 } from "../../utils/block-move";
-import { Lamp } from "../Lamp";
 import { sessionTitle } from "../../utils/main-session";
+import { Lamp } from "../Lamp";
+import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import { SplitMap } from "./SplitMap";
 
@@ -47,9 +49,13 @@ function pickedFrom(goal: MoveGoal, sessions: ExtendedSessionResponse[]): Picked
 }
 
 /**
- * Choosing where a block goes: the session, its window, and the block to go
- * beside. The button says what will happen in words, and is the only thing
- * here that moves anything.
+ * Choosing where a block goes: the session, its window, and on a tablet the
+ * block to go beside. The button says what will happen in words, and is the
+ * only thing here that moves anything.
+ *
+ * A phone shows one block at a time, so it is not asked for a position: a
+ * block put in another window goes along that window's right edge, which is
+ * where a tablet will show it.
  */
 export function MoveSheet({
 	session: from,
@@ -65,8 +71,18 @@ export function MoveSheet({
 	onClose: () => void;
 }) {
 	const { t } = useTranslation();
+	const still = useServerReachable() === false;
 	const choices = moveSessions(sessions, from).own.filter((s) => !s.main);
-	const [picked, setPicked] = useState(() => pickedFrom(firstGoal(from, blockId, choices), choices));
+	const [picked, setPicked] = useState(() => {
+		// A phone shows a block of its own window anyway, so it starts elsewhere.
+		const other = choices.find((s) => s.id !== from.id);
+		const start: MoveGoal = !phone
+			? firstGoal(from, blockId, choices)
+			: other
+				? { kind: "window", session: other, beforeWindowId: null }
+				: { kind: "new-session" };
+		return pickedFrom(start, choices);
+	});
 
 	const own = blockOf(from, blockId)?.windowId;
 	const session = choices.find((s) => s.id === picked.sessionId);
@@ -80,17 +96,21 @@ export function MoveSheet({
 
 	const goal: MoveGoal = !session
 		? { kind: "new-session" }
-		: !anchor
+		: !window || !anchor
 			? { kind: "window", session, beforeWindowId: null }
-			: picked.side === "swap"
-				? { kind: "swap", session, blockId: anchor.blockId }
-				: { kind: "beside", session, blockId: anchor.blockId, side: picked.side };
+			: phone
+				? { kind: "edge", session, windowId: window.id, side: "right" }
+				: picked.side === "swap"
+					? { kind: "swap", session, blockId: anchor.blockId }
+					: { kind: "beside", session, blockId: anchor.blockId, side: picked.side };
 	const verdict = judge({ kind: "block", session: from, blockId }, goal, t);
 
 	const pickSession = (id: string | null) => {
 		const next = choices.find((s) => s.id === id);
 		const shown = next && others(next, next.activeWindowId ?? "").length > 0 ? next.activeWindowId : undefined;
-		setPicked({ ...picked, sessionId: id, windowId: shown ?? null, blockId: null });
+		// A phone starts every session it picks on a window of the block's own,
+		// as it does the first: picked again, a session must not mean somewhere else.
+		setPicked({ ...picked, sessionId: id, windowId: phone ? null : (shown ?? null), blockId: null });
 	};
 
 	const names = session ? blockNames(session, t) : undefined;
@@ -108,7 +128,7 @@ export function MoveSheet({
 	const title = t("move.title", { name });
 
 	return (
-		<Sheet label={title} phone={phone} onClose={onClose}>
+		<Sheet label={title} title phone={phone} onClose={onClose}>
 			<form
 				data-testid="move-sheet"
 				onSubmit={(e) => {
@@ -118,36 +138,46 @@ export function MoveSheet({
 					void commitMove({ kind: "block", session: from, blockId }, goal);
 				}}
 			>
-				<h2 className="text-lg font-bold leading-snug [overflow-wrap:anywhere]">{title}</h2>
-				<p className="mb-3 text-[13px] text-th-text-muted">
+				<p className="mb-3 text-caption text-th-text-muted">
 					{t("move.from", { session: sessionTitle(from, t), window: own ? windowTitle(from, own, t) : "" })}
 				</p>
 
-				<Row legend={t("move.session")}>
-					{choices.map((s) => (
-						<Choice
-							key={s.id}
-							group="session"
-							value={s.id}
-							checked={picked.sessionId === s.id}
-							onPick={() => pickSession(s.id)}
-							icon={<Lamp variant="single" state={boardGroupOf(s)} label={t(`board.${boardGroupOf(s)}`)} />}
-							label={sessionTitle(s, t)}
-							note={s.id === from.id ? t("move.here") : undefined}
-						/>
-					))}
+				<Group legend={t("move.toSession")}>
+					{choices.map((s) => {
+						const state = boardGroupOf(s);
+						return (
+							<Choice
+								key={s.id}
+								group="session"
+								value={s.id}
+								checked={picked.sessionId === s.id}
+								onPick={() => pickSession(s.id)}
+								// The state is written under it: in Mono a lone lamp is told
+								// from another only by how bright it is.
+								lead={<Lamp variant="single" still={still} state={state} />}
+								label={sessionTitle(s, t)}
+								detail={[
+									t(`board.${state}`),
+									t("move.blocks", { count: s.blocks?.length ?? 0 }),
+									s.id === from.id ? t("move.here") : undefined,
+								]
+									.filter(Boolean)
+									.join(" · ")}
+							/>
+						);
+					})}
 					<Choice
 						group="session"
 						value="new"
 						checked={picked.sessionId === null}
 						onPick={() => pickSession(null)}
-						icon={<Plus className="h-4 w-4 shrink-0" />}
-						label={t("move.makeNew")}
+						lead={<Plus className="h-4 w-4" />}
+						label={t("move.newSessionChoice")}
 					/>
-				</Row>
+				</Group>
 
 				{session && (
-					<Row legend={t("move.window")}>
+					<Group legend={t("move.place")}>
 						{windows.map((w) => (
 							<Choice
 								key={w.id}
@@ -155,9 +185,17 @@ export function MoveSheet({
 								value={w.id}
 								checked={window?.id === w.id}
 								onPick={() => setPicked({ ...picked, windowId: w.id, blockId: null })}
-								icon={<SplitMap areas={areasOf(session, w.id)} marked={blockId} />}
-								label={windowTitle(session, w.id, t)}
-								note={session.id === from.id && w.id === own ? t("move.here") : undefined}
+								lead={<SplitMap areas={areasOf(session, w.id)} marked={blockId} />}
+								label={
+									phone ? t("move.sameWindow", { window: windowTitle(session, w.id, t) }) : windowTitle(session, w.id, t)
+								}
+								detail={
+									session.id === from.id && w.id === own
+										? t("move.here")
+										: phone
+											? t("move.sameWindowNote")
+											: undefined
+								}
 							/>
 						))}
 						<Choice
@@ -165,22 +203,26 @@ export function MoveSheet({
 							value="new"
 							checked={!window}
 							onPick={() => setPicked({ ...picked, windowId: null, blockId: null })}
-							icon={<Plus className="h-4 w-4 shrink-0" />}
+							lead={<Plus className="h-4 w-4" />}
 							label={t("move.newWindow")}
 						/>
-					</Row>
+					</Group>
 				)}
 
-				{session && window && anchor && (
+				{!phone && session && window && anchor && (
 					<fieldset className="mb-3 min-w-0">
-						<legend className="mb-1 text-[13px] text-th-text-muted">{t("move.position")}</legend>
-						<div className="relative mb-2 h-44 overflow-hidden rounded-lg border border-th-border bg-th-bg">
+						<legend className="mb-1.5 text-caption font-semibold text-th-text-muted">{t("move.position")}</legend>
+						<div className="relative mb-2 h-44 overflow-hidden rounded-control border border-th-border bg-th-bg">
 							{[...(areas ?? [])].map(([id, r]) => (
 								<div key={id} className="absolute p-0.5" style={percent(r)}>
 									<label
-										className={`relative flex h-full items-center justify-center overflow-hidden rounded-md border border-th-border p-1 text-center text-[13px] ${
-											id === blockId ? "opacity-45" : "cursor-pointer bg-th-surface-hover"
-										} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-blue-500`}
+										className={`relative flex h-full items-center justify-center overflow-hidden rounded-chip border p-1 text-center text-body ${
+											id === blockId
+												? "border-dashed border-th-border text-th-text-muted"
+												: anchor.blockId === id
+													? "cursor-pointer border-th-text-secondary bg-th-surface-active"
+													: "cursor-pointer border-th-border bg-th-surface-hover"
+										} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-th-text`}
 									>
 										{id !== blockId && (
 											<input
@@ -198,10 +240,10 @@ export function MoveSheet({
 							))}
 							{preview && (
 								<div
-									className="pointer-events-none absolute flex items-center justify-center rounded-md border-2 border-blue-500 bg-blue-500/25"
+									className="pointer-events-none absolute flex items-center justify-center rounded-chip border-2 border-key bg-key/15"
 									style={percent(preview)}
 								>
-									<span className="rounded-md bg-blue-600 px-2 py-0.5 text-[13px] font-semibold text-white">
+									<span className="rounded-chip bg-key px-2 py-0.5 text-body font-semibold text-key-text">
 										{picked.side === "swap" ? t("move.side.swap") : t("move.preview.here")}
 									</span>
 								</div>
@@ -223,64 +265,60 @@ export function MoveSheet({
 					</fieldset>
 				)}
 
-				<p role="status" className="min-h-5 text-[13px] text-th-text-muted">
+				<p role="status" className="min-h-5 text-body text-th-text-muted">
 					{verdict.ok ? verdict.note : verdict.text}
 				</p>
-				<div className="mt-2 flex gap-2">
-					<button
-						type="button"
-						onClick={onClose}
-						className="min-h-12 shrink-0 rounded-lg bg-th-surface-active px-4 font-semibold hover:bg-th-surface-hover"
-					>
-						{t("common.cancel")}
-					</button>
-					<button
-						type="submit"
-						disabled={!verdict.ok}
-						data-testid="move-submit"
-						className="min-h-12 min-w-0 flex-1 rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white [text-wrap:balance] hover:bg-blue-700 disabled:bg-th-surface-active disabled:text-th-text-muted"
-					>
-						{verdict.ok ? verdict.text : t("move.refuse.button")}
-					</button>
-				</div>
+				<Button
+					type="submit"
+					variant="primary"
+					block
+					disabled={!verdict.ok}
+					data-testid="move-submit"
+					className="mt-2 py-2 [text-wrap:balance]"
+				>
+					{verdict.ok ? verdict.text : t("move.refuse.button")}
+				</Button>
+				<p className="mt-2 text-center text-caption text-th-text-muted">{t("move.keeps", { seconds: UNDO_SECONDS })}</p>
 			</form>
 		</Sheet>
 	);
 }
 
-function Row({ legend, children }: { legend: string; children: ReactNode }) {
+function Group({ legend, children }: { legend: string; children: ReactNode }) {
 	return (
 		<fieldset className="mb-3 min-w-0">
-			<legend className="mb-1 text-[13px] text-th-text-muted">{legend}</legend>
-			<div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 [scrollbar-width:none]">{children}</div>
+			<legend className="mb-1.5 mt-2 text-caption font-semibold text-th-text-muted">{legend}</legend>
+			<div className="flex flex-col gap-1.5">{children}</div>
 		</fieldset>
 	);
 }
 
+/** One choice of a group, drawn as a row with its radio's own circle. */
 function Choice({
 	group,
 	value,
 	checked,
 	onPick,
-	icon,
+	lead,
 	label,
-	note,
+	detail,
 	centred = false,
 }: {
 	group: string;
 	value: string;
 	checked: boolean;
 	onPick: () => void;
-	icon?: ReactNode;
+	lead?: ReactNode;
 	label: string;
-	note?: string;
+	/** A second line: the state, the count, whether it is where the block is now. */
+	detail?: string;
 	centred?: boolean;
 }) {
 	return (
 		<label
-			className={`relative flex min-h-12 cursor-pointer items-center gap-2 rounded-lg border-[1.5px] text-[14px] leading-tight has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-blue-500 ${
-				checked ? "border-blue-500 bg-blue-500/15" : "border-th-border bg-th-bg"
-			} ${centred ? "justify-center px-1 text-center" : "max-w-60 shrink-0 px-3 py-1.5"}`}
+			className={`relative flex min-h-tap cursor-pointer items-center gap-2.5 rounded-control border text-title leading-tight transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-th-text ${
+				checked ? "border-key bg-th-surface-active" : "border-th-border hover:bg-th-surface-hover"
+			} ${centred ? "justify-center px-1 text-center" : "px-3 py-1.5"}`}
 		>
 			<input
 				type="radio"
@@ -290,10 +328,16 @@ function Choice({
 				onChange={onPick}
 				className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
 			/>
-			{icon}
-			<span className="min-w-0">
-				<span className="line-clamp-2 pb-px">{label}</span>
-				{note && <span className="block text-[13px] text-th-text-muted">{note}</span>}
+			{!centred && (
+				<span
+					aria-hidden="true"
+					className={`h-[18px] w-[18px] shrink-0 rounded-full ${checked ? "border-[5px] border-key" : "border-2 border-th-text-faint"}`}
+				/>
+			)}
+			{lead && <span className="flex shrink-0 items-center text-th-text-secondary">{lead}</span>}
+			<span className="min-w-0 flex-1">
+				<span className={`line-clamp-2 pb-px ${checked ? "font-semibold" : ""}`}>{label}</span>
+				{detail && <span className="block truncate text-caption text-th-text-muted">{detail}</span>}
 			</span>
 		</label>
 	);

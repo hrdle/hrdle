@@ -104,6 +104,26 @@ test.describe('moving blocks', () => {
     expect(asked).toEqual([]);
   });
 
+  test('a phone names each block on a tab a thumb can hold, with its lamp', async ({ page }) => {
+    test.skip(!isPhone(), 'the tablet and the PC show every block of the window');
+    await bootApp(page, { withSecondAgentPane: true });
+    const tabs = page.getByTestId('pane-tabs').getByRole('tab');
+    await expect(tabs).toHaveCount(2);
+    for (const tab of await tabs.all()) {
+      expect((await tab.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await expect(tab.locator('[data-lamp]')).toHaveCount(1);
+    }
+    // Lamps of one colour say a state only by where they are lit: the tab
+    // writes it out there, and leaves it to the lamp everywhere else.
+    const state = tabs.first().locator('[aria-hidden="true"]').last();
+    await expect(state).toBeHidden();
+    await page.evaluate(() => {
+      document.documentElement.dataset.palette = 'mono';
+    });
+    await expect(state).toBeVisible();
+    await expect(state).toHaveText(/^(待機|対応待ち|作業中|完了・未確認)$/);
+  });
+
   test('the sheet asks for the place it names, and never offers the main', async ({ page }) => {
     const asked = moves(page);
     await bootApp(page, { sessions: [ALPHA, BETA, MAIN] });
@@ -113,6 +133,14 @@ test.describe('moving blocks', () => {
     await expect(sheet.locator(`input[value="${MAIN.id}"]`)).toHaveCount(0);
 
     await sheet.locator('label', { hasText: 'beta' }).click();
+    // A phone starts every session it moves to on a window of its own, picked
+    // first or picked again.
+    if (isPhone()) {
+      await sheet.locator('label', { hasText: 'alpha' }).click();
+      await sheet.locator('label', { hasText: 'beta' }).click();
+      await expect(page.getByTestId('move-submit')).toContainText('新しいウィンドウ');
+      await sheet.locator('label', { hasText: '同じウィンドウ' }).click();
+    }
     await expect(page.getByTestId('move-submit')).toContainText('beta');
     const submit = await page.getByTestId('move-submit').boundingBox();
     const screen = page.viewportSize();
@@ -121,7 +149,11 @@ test.describe('moving blocks', () => {
     await expect.poll(() => asked).toEqual([
       [
         `/api/sessions/${ALPHA.id}/blocks/${id('block', 3)}/move`,
-        { to: { sessionId: BETA.id, blockId: id('block', 4), side: 'right' } },
+        // A phone has no picture of the window to choose a side in, so the
+        // block goes along its right edge.
+        isPhone()
+          ? { to: { sessionId: BETA.id, windowId: id('window', 3), side: 'right' } }
+          : { to: { sessionId: BETA.id, blockId: id('block', 4), side: 'right' } },
       ],
     ]);
   });

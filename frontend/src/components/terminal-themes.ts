@@ -135,15 +135,36 @@ export const DEFAULT_FONT_SIZE = 14;
 export const MIN_FONT_SIZE = 8;
 export const MAX_FONT_SIZE = 32;
 
-export function loadFontSize(sessionId: string): number {
-	const saved = localStorage.getItem(FONT_SIZE_KEY_PREFIX + sessionId);
-	if (saved) {
-		const size = parseInt(saved, 10);
-		if (!Number.isNaN(size) && size >= MIN_FONT_SIZE && size <= MAX_FONT_SIZE) {
-			return size;
-		}
+/** Not under FONT_SIZE_KEY_PREFIX, so it can never be read as a session's own. */
+const NEW_SESSION_FONT_SIZE_KEY = storageKey("terminal-new-session-font-size");
+
+function readSize(key: string): number | null {
+	const saved = localStorage.getItem(key);
+	if (!saved) return null;
+	const size = parseInt(saved, 10);
+	return !Number.isNaN(size) && size >= MIN_FONT_SIZE && size <= MAX_FONT_SIZE ? size : null;
+}
+
+/** The size a session starts at until it is pinched or Ctrl+=/- changes it. Set in Settings. */
+export function loadDefaultFontSize(): number {
+	return readSize(NEW_SESSION_FONT_SIZE_KEY) ?? DEFAULT_FONT_SIZE;
+}
+
+/**
+ * Change the size new sessions start at. A session that never had a size of
+ * its own was drawn at the old default, and would jump to the new one on its
+ * next load; it is given the old one first, so only sessions to come change.
+ */
+export function setDefaultFontSize(size: number, existingSessionIds: readonly string[]): void {
+	const previous = loadDefaultFontSize();
+	for (const id of existingSessionIds) {
+		if (readSize(FONT_SIZE_KEY_PREFIX + id) === null) saveFontSize(id, previous);
 	}
-	return DEFAULT_FONT_SIZE;
+	localStorage.setItem(NEW_SESSION_FONT_SIZE_KEY, String(size));
+}
+
+export function loadFontSize(sessionId: string): number {
+	return readSize(FONT_SIZE_KEY_PREFIX + sessionId) ?? loadDefaultFontSize();
 }
 
 export function saveFontSize(sessionId: string, size: number): void {

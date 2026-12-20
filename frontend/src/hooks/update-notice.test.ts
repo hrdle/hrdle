@@ -50,10 +50,10 @@ describe("the update notice", () => {
 	// phone nobody can reach.
 	test("settings say which bundle the page is, and mark it when it is not the server's", () => {
 		const settings = readFileSync(
-			join(SRC, "components/settings/SettingsScreen.tsx"),
+			join(SRC, "components/settings/MaintenancePage.tsx"),
 			"utf8",
 		);
-		expect(settings).toContain("settings.pageVersion");
+		expect(settings).toContain("settings.hrdleVersions");
 		expect(settings).toContain("serverVersion !== __APP_VERSION__");
 	});
 });

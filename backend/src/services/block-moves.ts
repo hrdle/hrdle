@@ -22,10 +22,9 @@ import { withLayoutGate } from './layout-gate';
 import { paneStatusClock } from './pane-status-since';
 import { removeLastKnownSession } from './session-metadata';
 import { type SessionView, type ViewLayout, type ViewWindow, windowBlocks } from './backend/rex';
-import type { BlockMoveResult, BlockMoveTarget, MoveErrorCode, WindowMoveTarget } from '../../../shared/types';
+import { type BlockMoveResult, type BlockMoveTarget, MOVE_UNDO_MS, type MoveErrorCode, type WindowMoveTarget } from '../../../shared/types';
 
-/** How long a move can be taken back, and an emptied session is kept for it. */
-export const UNDO_MS = 60_000;
+export const UNDO_MS = MOVE_UNDO_MS;
 
 /**
  * The share of a window given to a block placed along one of its edges, beside
