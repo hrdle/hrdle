@@ -49,6 +49,70 @@ const whiteOnFill = (line: string) =>
 
 const files = [...new Glob("components/**/*.tsx").scanSync(SRC)].sort();
 
+/**
+ * A hue from Tailwind's palette (`text-blue-400`, `bg-red-600/20`) or a hex
+ * written into a component is one colour in every theme, and names a meaning
+ * the tokens already carry: `danger` for what cannot be taken back,
+ * `th-success` and `th-warning` for a status, `key` for the lit key (the
+ * primary button, a meter's fill), `lamp` and `lamp-amber` for the machine
+ * and for Needs you. Each has its shade per theme, so Mono and Phosphor stay
+ * grey and green and Day gets a colour dark enough to read on paper.
+ */
+const HUE =
+	/(?<![\w-])(?:[a-z0-9-]+:)*(?:bg|text|border|ring|outline|divide|placeholder|from|to|via|fill|stroke|accent|caret|decoration|shadow)-(?:[trblxy]-)?(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:\/(?:\[[0-9.]+\]|\d+))?(?![\w-])/g;
+const HEX = /#[0-9a-fA-F]{3,8}\b/g;
+
+/**
+ * Colours that are the thing itself rather than a meaning: the terminal's own
+ * palette, a colour a person picks for a server or an agent, an agent's mark,
+ * the fallbacks an HTML card is given before its variables resolve, the
+ * checkerboard behind a transparent picture, and the white of a mask (which
+ * says how much shows, not what colour).
+ */
+const COLOUR_IS_THE_POINT = new Set([
+	"components/terminal-themes.ts",
+	"components/PeerManager.tsx",
+	"components/workspace-list/PaneRows.tsx",
+	"utils/agentDisplay.ts",
+	"components/chat/HtmlCard.tsx",
+	"components/files/ImageViewer.tsx",
+	"components/dashboard/UsageChart.tsx",
+]);
+
+/**
+ * Files another change is rebuilding at the same time. Each may only lose
+ * colours, never gain one; the entry goes when it reaches none.
+ */
+const PENDING: Record<string, number> = {
+	"components/InputBar.tsx": 8,
+	"components/Onboarding.tsx": 5,
+	"components/SessionActionBar.tsx": 14,
+	"components/Terminal.tsx": 18,
+	"components/files/CreateMenu.tsx": 4,
+	"components/files/DiffViewer.tsx": 31,
+	"components/files/FileActionsSheet.tsx": 12,
+	"components/files/FileEditor.tsx": 23,
+	"components/files/FileViewer.tsx": 47,
+	"components/files/JumpSheet.tsx": 10,
+	"components/files/PromptComposer.tsx": 3,
+	"components/files/ViewerSettingsMenu.tsx": 1,
+};
+
+const comment = (line: string) => /^\s*(?:\/\/|\*|\/\*)/.test(line);
+
+function hues(file: string): string[] {
+	return readFileSync(join(SRC, file), "utf8")
+		.split("\n")
+		.flatMap((line, i) =>
+			comment(line) ? [] : [...line.matchAll(HUE), ...line.matchAll(HEX)].map((m) => `${i + 1}: ${m[0]}`),
+		);
+}
+
+const colourFiles = [
+	...[...new Glob("components/**/*.{ts,tsx}").scanSync(SRC)].filter((f) => !/\.test\.|__tests__/.test(f)),
+	"utils/agentDisplay.ts",
+].sort();
+
 describe("theme tokens", () => {
 	test("finds the components", () => {
 		expect(files.length).toBeGreaterThan(50);
@@ -59,6 +123,21 @@ describe("theme tokens", () => {
 		expect(whiteOnFill("bg-lamp text-white")).toBe(false);
 		expect(whiteOnFill("bg-lamp text-white mono:text-key-text")).toBe(false);
 	});
+
+	test("finds the colours it is meant to stop", () => {
+		expect(hues("components/terminal-themes.ts").length).toBeGreaterThan(0);
+		expect("text-blue-400 light:text-blue-700 hover:bg-red-600/20".match(HUE)).toHaveLength(3);
+		expect("text-th-warning bg-danger/10 bg-key".match(HUE)).toBeNull();
+	});
+
+	for (const file of colourFiles) {
+		if (COLOUR_IS_THE_POINT.has(file)) continue;
+		test(`${file} takes its hues from the tokens`, () => {
+			const found = hues(file);
+			if (file in PENDING) expect(found.length).toBeLessThanOrEqual(PENDING[file]);
+			else expect(found).toEqual([]);
+		});
+	}
 
 	for (const file of files) {
 		test(`${file} uses no hard-coded neutral`, () => {

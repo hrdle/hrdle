@@ -151,9 +151,9 @@ function FileIcon({
 }) {
 	if (file.type === "directory") {
 		return isExpanded ? (
-			<FolderOpen className="w-5 h-5 text-yellow-400 light:text-yellow-700" />
+			<FolderOpen className="w-5 h-5 text-th-text-soft" />
 		) : (
-			<Folder className="w-5 h-5 text-yellow-400 light:text-yellow-700" />
+			<Folder className="w-5 h-5 text-th-text-soft" />
 		);
 	}
 
@@ -166,7 +166,7 @@ function FileIcon({
 			ext || "",
 		)
 	) {
-		return <FileCode className="w-5 h-5 text-blue-400 light:text-blue-700" />;
+		return <FileCode className="w-5 h-5 text-th-text-muted" />;
 	}
 
 	// Image files
@@ -175,7 +175,7 @@ function FileIcon({
 			ext || "",
 		)
 	) {
-		return <Image className="w-5 h-5 text-green-400 light:text-green-700" />;
+		return <Image className="w-5 h-5 text-th-text-muted" />;
 	}
 
 	// Markdown/text
@@ -264,9 +264,10 @@ function TreeItem({
 				onClick={handleClick}
 				{...longPress.handlers}
 				data-path={file.path}
+				data-selected={isSelected || undefined}
 				className={`flex items-center gap-2 py-2.5 px-2 cursor-pointer select-none [-webkit-touch-callout:none] transition-colors ${
 					isSelected
-						? "bg-blue-500/15 text-blue-200 light:text-blue-800 border-l-2 border-blue-400"
+						? "bg-th-surface-active text-th-text border-l-2 border-key"
 						: "border-l-2 border-transparent hover:bg-th-surface active:bg-th-surface-hover"
 				}`}
 				style={{ paddingLeft: `${depth * 20 + 8}px` }}
@@ -290,7 +291,7 @@ function TreeItem({
 					<span className="ml-auto flex shrink-0 items-center gap-2 pr-1 text-xs text-th-text-muted">
 						{kind && (
 							<span
-								className={`h-[7px] w-[7px] rounded-full ${kind === "created" ? "bg-green-500" : "bg-amber-500"}`}
+								className={`h-[7px] w-[7px] rounded-full ${kind === "created" ? "bg-th-success" : "bg-th-warning"}`}
 								data-change-kind={kind}
 							/>
 						)}

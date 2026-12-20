@@ -414,7 +414,7 @@ export function FloatingKeyboard({
 					<button
 						type="button"
 						onClick={toggleTransparent}
-						className={`p-1.5 ${transparent ? "text-blue-400 light:text-blue-700" : "text-th-text-faint"} hover:text-th-text-secondary rounded transition-colors`}
+						className={`p-1.5 ${transparent ? "text-th-text" : "text-th-text-faint"} hover:text-th-text-secondary rounded transition-colors`}
 						onMouseDown={(e) => e.stopPropagation()}
 						onTouchStart={(e) => e.stopPropagation()}
 					>

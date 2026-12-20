@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { IdRow } from "./IdRow";
 
 const DESTRUCTIVE =
-	"w-full min-h-[44px] px-4 rounded-md font-medium bg-red-600/20 hover:bg-red-600/30 text-red-400 light:text-red-700 transition-colors disabled:opacity-50";
+	"w-full min-h-[44px] px-4 rounded-md font-medium bg-danger/20 hover:bg-danger/30 text-danger transition-colors disabled:opacity-50";
 
 const NEUTRAL =
 	"w-full min-h-[44px] px-4 rounded-md font-medium bg-th-surface-active hover:bg-th-surface-hover text-th-text transition-colors";
@@ -97,7 +97,7 @@ export function PaneMenuDialog({
 				{error && (
 					<p
 						role="alert"
-						className="mb-4 rounded-md bg-red-500/15 px-3 py-2 text-[13px] text-red-400 light:text-red-700"
+						className="mb-4 rounded-md bg-danger/15 px-3 py-2 text-[13px] text-danger"
 					>
 						{error}
 					</p>

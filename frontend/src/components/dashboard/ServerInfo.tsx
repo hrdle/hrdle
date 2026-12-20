@@ -9,7 +9,6 @@ import type {
 	SystemMetricsSnapshot,
 } from "../../../../shared/types";
 import { IDENTITY } from "../../../../shared/identity";
-import { useIsLightMode } from "../../hooks/useIsLightMode";
 import { useRexApply } from "../../hooks/useRexApply";
 import { RexUpdateDialog } from "../RexUpdateDialog";
 import { authFetch } from "../../services/api";
@@ -135,13 +134,11 @@ function MiniChart({
 	getValue,
 	lineColor,
 	gradientId,
-	isLight,
 }: {
 	snapshots: SystemMetricsSnapshot[];
 	getValue: (s: SystemMetricsSnapshot) => number;
 	lineColor: string;
 	gradientId: string;
-	isLight: boolean;
 }) {
 	const { linePath, areaPath } = useMemo(
 		() => buildPath(snapshots, getValue),
@@ -165,7 +162,7 @@ function MiniChart({
 				y={PADDING.top}
 				width={INNER_W}
 				height={INNER_H}
-				fill={isLight ? "#ffffff" : "#1f2937"}
+				fill="var(--color-surface)"
 				rx="2"
 			/>
 			{[0, 50, 100].map((val) => (
@@ -175,14 +172,14 @@ function MiniChart({
 						y1={valueToY(val)}
 						x2={PADDING.left + INNER_W}
 						y2={valueToY(val)}
-						stroke={isLight ? "#d1d5db" : "#374151"}
+						stroke="var(--color-border)"
 						strokeWidth="0.5"
 					/>
 					<text
 						x={PADDING.left - 3}
 						y={valueToY(val) + 3}
 						textAnchor="end"
-						fill="#6b7280"
+						fill="var(--color-text-muted)"
 						fontSize="7"
 					>
 						{val}%
@@ -212,7 +209,7 @@ function MiniChart({
 							cy={valueToY(getValue(last))}
 							r="2.5"
 							fill={lineColor}
-							stroke={isLight ? "#fff" : "#111827"}
+							stroke="var(--color-bg)"
 							strokeWidth="1"
 						/>
 					);
@@ -227,7 +224,7 @@ function MiniChart({
 								x={PADDING.left}
 								y={CHART_HEIGHT - 1}
 								textAnchor="start"
-								fill="#6b7280"
+								fill="var(--color-text-muted)"
 								fontSize="6"
 							>
 								{fmt(new Date(snapshots[0].timestamp))}
@@ -236,7 +233,7 @@ function MiniChart({
 								x={PADDING.left + INNER_W}
 								y={CHART_HEIGHT - 1}
 								textAnchor="end"
-								fill="#6b7280"
+								fill="var(--color-text-muted)"
 								fontSize="6"
 							>
 								{fmt(new Date(snapshots[snapshots.length - 1].timestamp))}
@@ -320,23 +317,23 @@ function IntegrationNotice({
 	].join(" && ");
 	return (
 		<div
-			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
+			className="rounded-md border border-th-warning/30 bg-th-warning/[0.08] p-2 space-y-1.5"
 			data-testid="integration-notice"
 		>
 			<div className="flex items-start gap-1.5">
-				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
+				<AlertTriangle className="w-3 h-3 text-th-warning mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
-					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
+					<p className="text-[11px] font-medium text-th-warning">
 						{t("dashboard.integrationTitle")}
 					</p>
-					<ul className="text-[10px] text-amber-200/70 light:text-amber-800 font-mono tabular-nums">
+					<ul className="text-[10px] text-th-text-secondary font-mono tabular-nums">
 						{issues.map((issue) => (
 							<li key={issue.target}>
 								{t("dashboard.integrationMissing", { agent: issue.target })}
 							</li>
 						))}
 					</ul>
-					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
+					<p className="text-[10px] text-th-text-secondary leading-snug">
 						{t(
 							allowApply
 								? "dashboard.integrationWhyApply"
@@ -350,7 +347,7 @@ function IntegrationNotice({
 					type="button"
 					onClick={apply}
 					disabled={applying}
-					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-th-warning/20 text-th-warning border border-th-warning/30 hover:bg-th-warning/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
 					{applying
 						? t("dashboard.integrationApplying")
@@ -358,7 +355,7 @@ function IntegrationNotice({
 				</button>
 			) : (
 			<div className="flex items-center gap-1">
-				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
+				<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-th-text-soft">
 					{command}
 				</code>
 				<button
@@ -369,7 +366,7 @@ function IntegrationNotice({
 							setTimeout(() => setCopied(false), 1500);
 						}
 					}}
-					className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
+					className="shrink-0 rounded p-1 text-th-warning hover:bg-th-warning/20"
 					aria-label={t("dashboard.integrationCopy")}
 					title={t("dashboard.integrationCopy")}
 				>
@@ -378,7 +375,7 @@ function IntegrationNotice({
 			</div>
 			)}
 			{error && (
-				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
+				<p className="text-[10px] text-danger leading-snug break-words">
 					{t("dashboard.integrationFailed", { error })}
 				</p>
 			)}
@@ -469,11 +466,11 @@ function VersionRow({
 			</span>
 			<span className="ml-auto shrink-0 text-[10px]">
 				{updateAvailable === true ? (
-					<span className="text-amber-400 light:text-amber-700">
+					<span className="text-th-warning">
 						{t("dashboard.versionOutdated", { latest })}
 					</span>
 				) : updateAvailable === false ? (
-					<span className="text-emerald-500/80 light:text-emerald-700">
+					<span className="text-th-success">
 						{t("dashboard.versionCurrent")}
 					</span>
 				) : (
@@ -495,16 +492,16 @@ function ManualUpdateNotice({ latest }: { latest?: string }) {
 	const command = `${IDENTITY.binaryName} update`;
 	return (
 		<div
-			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
+			className="rounded-md border border-th-warning/30 bg-th-warning/[0.08] p-2 space-y-1.5"
 			data-testid="hrdle-manual-update-notice"
 		>
 			<div className="flex items-start gap-1.5">
-				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
+				<AlertTriangle className="w-3 h-3 text-th-warning mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
-					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
+					<p className="text-[11px] font-medium text-th-warning">
 						{t("dashboard.manualUpdateTitle", { latest })}
 					</p>
-					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
+					<p className="text-[10px] text-th-text-secondary leading-snug">
 						{t("dashboard.manualUpdateWhy")}
 					</p>
 				</div>
@@ -519,7 +516,7 @@ function CopyCommand({ command }: { command: string }) {
 	const [copied, setCopied] = useState(false);
 	return (
 		<div className="flex items-center gap-1">
-			<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-amber-100/80 light:text-amber-800">
+			<code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-th-bg/20 px-1.5 py-1 font-mono text-[10px] text-th-text-soft">
 				{command}
 			</code>
 			<button
@@ -530,7 +527,7 @@ function CopyCommand({ command }: { command: string }) {
 						setTimeout(() => setCopied(false), 1500);
 					}
 				}}
-				className="shrink-0 rounded p-1 text-amber-200 light:text-amber-800 hover:bg-amber-500/20"
+				className="shrink-0 rounded p-1 text-th-warning hover:bg-th-warning/20"
 				aria-label={t("dashboard.manualUpdateCopy")}
 			>
 				{copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
@@ -568,18 +565,18 @@ function RexUpdateNotice({
 
 	return (
 		<div
-			className="rounded-md border border-amber-500/30 bg-amber-500/[0.08] p-2 space-y-1.5"
+			className="rounded-md border border-th-warning/30 bg-th-warning/[0.08] p-2 space-y-1.5"
 			data-testid="rex-update-notice"
 		>
 			<div className="flex items-start gap-1.5">
-				<AlertTriangle className="w-3 h-3 text-amber-400 light:text-amber-700 mt-0.5 shrink-0" />
+				<AlertTriangle className="w-3 h-3 text-th-warning mt-0.5 shrink-0" />
 				<div className="min-w-0 space-y-0.5">
-					<p className="text-[11px] font-medium text-amber-300 light:text-amber-700">
+					<p className="text-[11px] font-medium text-th-warning">
 						{isNewRelease
 							? t("dashboard.rexReleaseTitle", { version: status.latestVersion })
 							: t("dashboard.rexRestartTitle", { version: status.binaryVersion })}
 					</p>
-					<p className="text-[10px] text-amber-200/70 light:text-amber-800 leading-snug">
+					<p className="text-[10px] text-th-text-secondary leading-snug">
 						{t("dashboard.rexUpdateCost")}
 					</p>
 				</div>
@@ -589,7 +586,7 @@ function RexUpdateNotice({
 					type="button"
 					onClick={() => setConfirming(true)}
 					disabled={applying}
-					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-amber-500/20 text-amber-200 light:text-amber-800 border border-amber-500/30 hover:bg-amber-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+					className="w-full text-[11px] font-medium px-2 py-1 rounded bg-th-warning/20 text-th-warning border border-th-warning/30 hover:bg-th-warning/30 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
 				>
 					{applying
 						? t("dashboard.rexUpdateApplying")
@@ -598,10 +595,10 @@ function RexUpdateNotice({
 							: t("dashboard.rexRestartApply")}
 				</button>
 			) : (
-				<p className="text-[10px] text-amber-200/50 light:text-amber-800 leading-snug">{hint}</p>
+				<p className="text-[10px] text-th-text-secondary leading-snug">{hint}</p>
 			)}
 			{error && (
-				<p className="text-[10px] text-red-400 light:text-red-700 leading-snug break-words">
+				<p className="text-[10px] text-danger leading-snug break-words">
 					{t("dashboard.rexUpdateFailed", { error })}
 				</p>
 			)}
@@ -684,7 +681,6 @@ export function ServerInfo({
 	onIntegrationsApplied,
 }: ServerInfoProps) {
 	const { t } = useTranslation();
-	const isLight = useIsLightMode();
 
 	const [throughput, setThroughput] = useState(0);
 	const [, forceUpdate] = useState(0);
@@ -805,30 +801,30 @@ export function ServerInfo({
 					<MetricRow
 						label="CPU"
 						value={`${cur.cpuPercent.toFixed(1)}%`}
-						valueClass="text-blue-400 light:text-blue-700"
+						valueClass="text-th-text"
 					>
 						<Sparkline
 							snapshots={history}
 							getValue={getCpu}
-							lineColor="#3b82f6"
+							lineColor="var(--key)"
 						/>
 					</MetricRow>
 					<MetricRow
 						label="Memory"
 						value={`${(cur.memUsedMB / 1024).toFixed(1)} / ${(cur.memTotalMB / 1024).toFixed(1)} GB`}
-						valueClass="text-purple-400 light:text-purple-700"
+						valueClass="text-th-text"
 					>
 						<Sparkline
 							snapshots={history}
 							getValue={getMem}
-							lineColor="#a855f7"
+							lineColor="var(--key)"
 						/>
 					</MetricRow>
 					{!hideThroughput && (
 						<MetricRow
 							label="Throughput"
 							value={formatSpeed(throughput)}
-							valueClass="text-teal-400 light:text-teal-700"
+							valueClass="text-th-text"
 						/>
 					)}
 				</div>
@@ -841,16 +837,15 @@ export function ServerInfo({
 					<div>
 						<div className="flex items-baseline justify-between mb-0.5">
 							<span className="text-[11px] text-th-text-muted">CPU</span>
-							<span className="text-[12px] font-medium text-blue-400 light:text-blue-700 tabular-nums">
+							<span className="text-[12px] font-medium text-th-text tabular-nums">
 								{cur.cpuPercent.toFixed(1)}%
 							</span>
 						</div>
 						<MiniChart
 							snapshots={history}
 							getValue={getCpu}
-							lineColor="#3b82f6"
+							lineColor="var(--key)"
 							gradientId="srv-cpu"
-							isLight={isLight}
 						/>
 					</div>
 
@@ -858,7 +853,7 @@ export function ServerInfo({
 					<div>
 						<div className="flex items-baseline justify-between mb-0.5">
 							<span className="text-[11px] text-th-text-muted">Memory</span>
-							<span className="text-[12px] font-medium text-purple-400 light:text-purple-700 tabular-nums">
+							<span className="text-[12px] font-medium text-th-text tabular-nums">
 								{(cur.memUsedMB / 1024).toFixed(1)} /{" "}
 								{(cur.memTotalMB / 1024).toFixed(1)} GB
 							</span>
@@ -866,9 +861,8 @@ export function ServerInfo({
 						<MiniChart
 							snapshots={history}
 							getValue={getMem}
-							lineColor="#a855f7"
+							lineColor="var(--key)"
 							gradientId="srv-mem"
-							isLight={isLight}
 						/>
 					</div>
 
@@ -877,7 +871,7 @@ export function ServerInfo({
 					<div>
 						<div className="flex items-baseline justify-between mb-0.5">
 							<span className="text-[11px] text-th-text-muted">Throughput</span>
-							<span className="text-[12px] font-medium text-teal-400 light:text-teal-700 tabular-nums">
+							<span className="text-[12px] font-medium text-th-text tabular-nums">
 								{formatSpeed(throughput)}
 							</span>
 						</div>
@@ -902,12 +896,12 @@ export function ServerInfo({
 											<linearGradient id="srv-tp" x1="0" y1="0" x2="0" y2="1">
 												<stop
 													offset="0%"
-													stopColor="#14b8a6"
+													stopColor="var(--key)"
 													stopOpacity="0.25"
 												/>
 												<stop
 													offset="100%"
-													stopColor="#14b8a6"
+													stopColor="var(--key)"
 													stopOpacity="0.02"
 												/>
 											</linearGradient>
@@ -917,7 +911,7 @@ export function ServerInfo({
 											y={PADDING.top}
 											width={INNER_W}
 											height={INNER_H}
-											fill={isLight ? "#ffffff" : "#1f2937"}
+											fill="var(--color-surface)"
 											rx="2"
 										/>
 										{areaPath && <path d={areaPath} fill="url(#srv-tp)" />}
@@ -925,7 +919,7 @@ export function ServerInfo({
 											<path
 												d={linePath}
 												fill="none"
-												stroke="#14b8a6"
+												stroke="var(--key)"
 												strokeWidth="1.5"
 												strokeLinejoin="round"
 											/>
@@ -953,10 +947,10 @@ export function ServerInfo({
 					<MetricRow
 						label="Swap"
 						value={`${(cur.swapUsedMB / 1024).toFixed(1)} / ${(cur.swapTotalMB / 1024).toFixed(1)} GB`}
-						valueClass="text-amber-400 light:text-amber-700"
+						valueClass="text-th-text"
 					>
 						<div className="w-[72px] shrink-0">
-							<ProgressBar percent={swapPercent} color="bg-amber-500" />
+							<ProgressBar percent={swapPercent} color="bg-key" />
 						</div>
 					</MetricRow>
 				)}
@@ -966,10 +960,10 @@ export function ServerInfo({
 						value={`${formatBytes(diskUsage.used)} / ${formatBytes(diskUsage.total)}`}
 						valueClass={
 							diskPercent > 90
-								? "text-red-400 light:text-red-700"
+								? "text-danger"
 								: diskPercent > 75
-									? "text-amber-400 light:text-amber-700"
-									: "text-emerald-400 light:text-emerald-700"
+									? "text-th-warning"
+									: "text-th-success"
 						}
 					>
 						<div className="w-[72px] shrink-0">
@@ -977,10 +971,10 @@ export function ServerInfo({
 								percent={diskPercent}
 								color={
 									diskPercent > 90
-										? "bg-red-500"
+										? "bg-danger"
 										: diskPercent > 75
-											? "bg-amber-500"
-											: "bg-emerald-500"
+											? "bg-th-warning"
+											: "bg-th-success"
 								}
 							/>
 						</div>

@@ -620,7 +620,7 @@ function TodoChecklist({ items }: { items: TodoDisplayItem[] }) {
 				// biome-ignore lint/suspicious/noArrayIndexKey: render-only, order-stable
 				<li key={idx} className="flex items-start gap-2">
 					{item.status === "done" ? (
-						<Check className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500 light:text-emerald-700" />
+						<Check className="mt-px h-3.5 w-3.5 shrink-0 text-th-success" />
 					) : item.status === "in_progress" ? (
 						<CircleDot className="mt-px h-3.5 w-3.5 shrink-0 text-cv-accent" />
 					) : (
@@ -698,7 +698,7 @@ function ToolResultBody({
 			{hasOutput && (
 				<pre
 					className={`cv-code whitespace-pre-wrap break-all font-mono text-[length:var(--cv-fs-meta,12px)] ${
-						result.isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"
+						result.isError ? "text-danger" : "text-cv-text-secondary"
 					}`}
 				>
 					{isLong ? (
@@ -764,8 +764,8 @@ const CODE_TEXT =
 function DiffLines({ text, sign }: { text: string; sign: "-" | "+" }) {
 	const tone =
 		sign === "-"
-			? "bg-red-500/10 text-red-300 light:text-red-800"
-			: "bg-green-500/10 text-green-300 light:text-green-800";
+			? "bg-danger/10 text-danger"
+			: "bg-th-success/10 text-th-success";
 	return (
 		<div className={tone}>
 			{text.split("\n").map((line, i) => (
@@ -956,11 +956,11 @@ function ToolCard({
 					className={`${FIRST_LINE_ICON} w-3 text-cv-text-muted transition-transform ${open ? "rotate-90" : ""}`}
 				/>
 				<Icon
-					className={`${FIRST_LINE_ICON} w-3.5 ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-muted"}`}
+					className={`${FIRST_LINE_ICON} w-3.5 ${isError ? "text-danger" : "text-cv-text-muted"}`}
 				/>
 				<span className="flex min-w-0 flex-1 flex-wrap gap-x-2">
 					<span
-						className={`max-w-full [overflow-wrap:anywhere] font-medium ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"}`}
+						className={`max-w-full [overflow-wrap:anywhere] font-medium ${isError ? "text-danger" : "text-cv-text-secondary"}`}
 					>
 						{name}
 						{todos ? ` (${done}/${todos.length})` : ""}
@@ -1977,7 +1977,7 @@ export function ConversationViewer({
 			{!inline && resumeError && (
 				<div
 					role="alert"
-					className="shrink-0 border-t border-cv-border bg-red-500/15 px-3 py-2 text-[12px] text-red-400 light:text-red-700"
+					className="shrink-0 border-t border-cv-border bg-danger/15 px-3 py-2 text-[12px] text-danger"
 				>
 					{resumeError}
 				</div>

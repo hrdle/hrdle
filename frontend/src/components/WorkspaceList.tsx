@@ -592,7 +592,7 @@ export function WorkspaceList({
 				value={searchQuery}
 				onChange={(e) => setSearchQuery(e.target.value)}
 				placeholder={`${t("session.title")}...`}
-				className="w-full pl-9 pr-8 py-1.5 bg-th-tint/[0.05] border border-th-tint/[0.08] rounded-lg text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all"
+				className="w-full pl-9 pr-8 py-1.5 bg-th-tint/[0.05] border border-th-tint/[0.08] rounded-lg text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-th-text-muted focus:ring-1 focus:ring-th-text-muted transition-all"
 			/>
 			{searchQuery && (
 				<button
@@ -696,7 +696,7 @@ export function WorkspaceList({
 									title={t("common.search")}
 									className={`@3xl:hidden p-2 rounded-lg transition-colors ${
 										showSearch
-											? "text-blue-400 light:text-blue-700"
+											? "text-th-text"
 											: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
 									}`}
 								>
@@ -732,7 +732,7 @@ export function WorkspaceList({
 								onClick={onToggleDashboard}
 								className={`p-2 rounded-lg transition-colors ${
 									dashboardOpen
-										? "text-blue-400 light:text-blue-700"
+										? "text-th-text"
 										: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
 								}`}
 								title={t("dashboard.title")}

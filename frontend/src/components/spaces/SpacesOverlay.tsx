@@ -262,7 +262,7 @@ function SpaceMenu({
 							<button
 								type="button"
 								onClick={onDelete}
-								className="min-h-10 rounded-md bg-red-600 px-4 text-sm font-medium text-white"
+								className="min-h-10 rounded-md border border-danger/40 px-4 text-sm font-medium text-danger hover:bg-danger/10"
 							>
 								{t("spaces.delete")}
 							</button>
@@ -279,7 +279,7 @@ function SpaceMenu({
 						<button
 							type="button"
 							role="menuitem"
-							className={`${row} text-red-400 light:text-red-700`}
+							className={`${row} text-danger`}
 							onClick={() => setConfirmDelete(true)}
 						>
 							{t("spaces.delete")}
