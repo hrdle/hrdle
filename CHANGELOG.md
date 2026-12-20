@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.36] - 2026-12-20
+
+### Fixed
+- When the server cannot be reached at start, the app says so and offers
+  Retry, instead of showing an empty "No sessions" list that looks like a
+  server with no sessions. It also tries again every 5 seconds and when the
+  network comes back, so a VPN that finishes connecting opens the sessions
+  without a tap.
+- Unsaved edits in the file editor survive the screen crossing 768px wide,
+  such as turning a tablet. The editor was rebuilt at that width and the typed
+  text was lost; a save in progress also carries across.
+- The peer screen gives the default port as 5924, not the old 5923, in the
+  address example, the confirmation before searching and the note when
+  nothing is found.
+
 ## [0.4.35] - 2026-12-19
 
 ### Fixed
