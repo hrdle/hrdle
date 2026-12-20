@@ -21,6 +21,7 @@ for await (const chunk of process.stdin) {
     else if (m.sample_rate === 1) process.exit(3);
     else if (m.sample_rate === 2) continue;
     else if (m.sample_rate === 3) say({ type: 'error', id: m.id, error: { message: 'refused' } });
+    else if (m.sample_rate === 4) setTimeout(() => say({ type: 'end', id: m.id, text: 'slow' }), 300);
     else say({ type: 'end', id: m.id, text: 'heard ' + heard.get(m.id) + ' ' + (m.keywords ?? '-').replaceAll('\\n', '|') });
   }
 }

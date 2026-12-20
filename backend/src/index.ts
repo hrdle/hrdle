@@ -626,6 +626,12 @@ console.log(`${IDENTITY.productName} v${VERSION}`);
 console.log(`   URL: ${serverUrl}`);
 console.log(`   Static: ${EMBEDDED_MODE ? '(embedded)' : staticRoot}`);
 
+// Only once listening: a start that exits on its checks and is restarted every
+// few seconds would otherwise begin a 390MB download each time.
+import('./services/local-stt')
+  .then(({ upgradeLocalSttAtStart }) => upgradeLocalSttAtStart())
+  .catch((err: unknown) => console.warn('warning: could not upgrade the local engine:', err));
+
 // Spaces, two ports up: an origin of their own, so a login cookie reaches
 // their own fetch calls (`services/spaces/space-auth.ts`). A refusal costs the
 // spaces and nothing else.
