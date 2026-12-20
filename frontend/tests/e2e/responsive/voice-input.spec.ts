@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { bootApp } from './fixtures';
+import { bootApp, openChatView } from './fixtures';
 
 /**
  * Dictation in the chat composer, against Chromium's own fake microphone (a
@@ -48,7 +48,7 @@ async function openChat(
     prompts.push(route.request().postData() ?? '');
     await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
   });
-  await page.getByTestId('action-chat').click();
+  await openChatView(page);
   await expect(page.getByTestId('chat-mic')).toBeVisible();
   return { calls, prompts };
 }

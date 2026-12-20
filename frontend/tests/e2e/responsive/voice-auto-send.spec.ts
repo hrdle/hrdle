@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { bootApp } from './fixtures';
+import { bootApp, openChatView } from './fixtures';
 
 /**
  * A dictation that ends and sends itself. The microphone is one the spec can
@@ -85,7 +85,7 @@ async function openChat(page: Page, setting: object | null = { enabled: true, si
   });
   await page.route('**/blocks/**/question', (route) => route.fulfill({ json: server.question }));
   await page.route('**/blocks/**/panel', (route) => route.fulfill({ json: { panel: server.panel } }));
-  await page.getByTestId('action-chat').click();
+  await openChatView(page);
   await expect(page.getByTestId('chat-mic')).toBeVisible();
   return server;
 }
