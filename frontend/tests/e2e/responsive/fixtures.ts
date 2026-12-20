@@ -124,6 +124,7 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   await page.addInitScript((noticeIds) => {
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
     localStorage.setItem('hrdle-notices-dismissed', JSON.stringify(noticeIds));
   }, NOTICES.map((n) => n.id));
 

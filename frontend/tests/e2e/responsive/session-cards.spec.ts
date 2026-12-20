@@ -162,14 +162,14 @@ test.describe('session cards', () => {
   test('a closed card says whose turn it is, in words free of Markdown', async ({ page }) => {
     await openList(page);
     const split = body(page, /^年賀メガデモの仕上げ ./);
-    await expect(split).toContainText('対応待ち');
+    await expect(split).toContainText('Needs you');
     // The pane working beside the one that asks is counted, not dropped.
-    await expect(split).toContainText('作業中 1');
+    await expect(split).toContainText('Working 1');
     await expect(split).toContainText('反映すると、公開中のページがすぐに切り替わります。');
     await expect(split).not.toContainText('gpt-6.3-astra');
 
     const single = body(page, /^マイクボタンのリリース/);
-    await expect(single).toContainText('対応待ち');
+    await expect(single).toContainText('Needs you');
     await expect(single).toContainText('許可');
     await expect(single).toContainText('git push origin release を実行してよいですか？');
     await expect(single).toContainText('ctx 86%');
@@ -228,15 +228,15 @@ test.describe('session cards', () => {
     await toggle(page, '年賀メガデモの仕上げ').click();
     const menu = page.getByRole('dialog');
     await body(page, /^シェル/).click({ button: 'right' });
-    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' }).click();
-    await expect(menu.getByRole('listitem')).toHaveText([/Claude.*作業中/, /Codex.*対応待ち/, /シェル/]);
+    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3 ペイン）' }).click();
+    await expect(menu.getByRole('listitem')).toHaveText([/Claude.*Working/, /Codex.*Needs you/, /シェル/]);
     await menu.getByRole('button', { name: 'キャンセル' }).click();
     await expect(menu).toHaveCount(0);
     expect(closed).toEqual([]);
 
     await body(page, /^シェル/).click({ button: 'right' });
-    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' }).click();
-    await menu.getByRole('button', { name: '3画面を閉じる' }).click();
+    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3 ペイン）' }).click();
+    await menu.getByRole('button', { name: '3 ペインを閉じる' }).click();
     await expect(menu).toHaveCount(0);
     expect(closed).toEqual([expect.stringContaining(`/windows/${win(1)}`)]);
   });
@@ -246,7 +246,7 @@ test.describe('session cards', () => {
     await toggle(page, '年賀メガデモの仕上げ').click();
     const closed = page.waitForRequest((r) => r.method() === 'DELETE');
     await body(page, /^Codex.*codex-crane/).click({ button: 'right' });
-    await page.getByRole('button', { name: 'ウィンドウごと閉じる（1画面）' }).click();
+    await page.getByRole('button', { name: 'ウィンドウごと閉じる（1 ペイン）' }).click();
     expect(decodeURIComponent((await closed).url())).toContain(`/windows/${win(2)}`);
   });
 
@@ -255,14 +255,14 @@ test.describe('session cards', () => {
     await toggle(page, 'glass-news').click();
     await body(page, /^Claude Opus 5\.5/).click({ button: 'right' });
     const menu = page.getByRole('dialog');
-    await expect(menu).toContainText('セッションに残る最後のブロックです');
-    await expect(menu.getByRole('button', { name: 'この画面を閉じる' })).toHaveCount(0);
+    await expect(menu).toContainText('セッションに残る最後のペインです');
+    await expect(menu.getByRole('button', { name: 'このペインを閉じる' })).toHaveCount(0);
   });
 
   test('a search finds the words as the card shows them', async ({ page }) => {
     await openList(page);
     if (isPhone()) await page.getByRole('button', { name: '検索' }).click();
-    await page.getByPlaceholder('セッション...').filter({ visible: true }).fill('公開中のページがすぐに');
+    await page.getByPlaceholder('セッション…').filter({ visible: true }).fill('公開中のページがすぐに');
     await expect(body(page, /^年賀メガデモの仕上げ ./)).toBeVisible();
     await expect(body(page, /^glass-news/)).toHaveCount(0);
   });
@@ -295,8 +295,8 @@ test.describe('session cards', () => {
     await body(page, /^シェル/).click({ button: 'right' });
     const menu = page.getByRole('dialog');
     await expect(menu).toContainText('年賀メガデモの仕上げ');
-    await expect(menu.getByRole('button', { name: 'この画面を閉じる' })).toBeVisible();
-    await expect(menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'このペインを閉じる' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'ウィンドウごと閉じる（3 ペイン）' })).toBeVisible();
     await menu.getByRole('button', { name: 'キャンセル' }).click();
     await expect(menu).toHaveCount(0);
     await expect(listed(page)).toBeVisible();
@@ -321,7 +321,7 @@ test.describe('session cards', () => {
     const row = page.locator('[data-board-row]').filter({ hasText: '年賀メガデモの仕上げ' });
     // The question the list's card leads with, not the recap of another pane.
     await expect(row).toContainText('この変更を本番に反映しますか？');
-    await expect(row).toContainText('作業中 1');
+    await expect(row).toContainText('Working 1');
 
     const switched = page.waitForRequest(
       (r) => r.method() === 'PATCH' && decodeURIComponent(r.url()).endsWith(`/windows/${win(5)}`),
@@ -365,12 +365,12 @@ test.describe('session cards', () => {
     await openList(page);
     const card = body(page, /^年賀メガデモの仕上げ ./);
     // The lead's own waiting pane is in the count, not one short.
-    await expect(card).toContainText('対応待ち 1');
+    await expect(card).toContainText('Needs you 1');
     const boxes = await card.evaluate((el) => {
       const rect = (n: Element) => n.getBoundingClientRect();
       const spans = Array.from(el.querySelectorAll('span'));
       const time = spans.find((n) => /分前|今$/.test(n.textContent ?? '') && n.children.length === 0);
-      const counts = spans.filter((n) => /^(対応待ち|作業中|完了・未確認|待機) \d+$/.test(n.textContent ?? ''));
+      const counts = spans.filter((n) => /^(Needs you|Working|Done · unseen|Idle) \d+$/.test(n.textContent ?? ''));
       return { time: time && rect(time).toJSON(), counts: counts.map((n) => rect(n).toJSON()) };
     });
     expect(boxes.time).toBeTruthy();

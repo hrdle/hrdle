@@ -9,6 +9,9 @@ const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed"
 // finished the rest of the tutorial long ago.
 const ONBOARDING_MAIN_CARD_KEY = storageKey("onboarding-main-card-completed");
 const ONBOARDING_MAIN_CHAT_KEY = storageKey("onboarding-main-chat-completed");
+// Its own key for the same reason: the lamps and the themes arrived with the
+// rebuilt look, after most people had finished the tour.
+const ONBOARDING_LAMPS_KEY = storageKey("onboarding-lamps-completed");
 
 interface SpotlightStep {
 	// CSS selector for the target element
@@ -20,6 +23,11 @@ interface SpotlightStep {
 	position: "top" | "bottom" | "left" | "right";
 	// Action to execute before showing this step (e.g., 'open-keyboard')
 	beforeAction?: string;
+	/**
+	 * The tour waits, showing nothing and saving nothing, until this step's
+	 * target is on screen: without it the tour would be marked done unseen.
+	 */
+	required?: boolean;
 	/** On the last step: what its button does as the tour ends, and its label. */
 	finalAction?: { action: string; labelKey: string };
 }
@@ -81,6 +89,23 @@ const mainSteps: SpotlightStep[] = [
 		target: '[data-onboarding="move-block"]',
 		titleKey: "onboarding.moveBlockTitle",
 		descriptionKey: "onboarding.moveBlockDescription",
+		position: "bottom",
+	},
+];
+
+const lampsSteps: SpotlightStep[] = [
+	{
+		// The first row of the list or of the board, whichever is showing.
+		target: '[data-onboarding="session-item"], [data-board-row]',
+		titleKey: "onboarding.lampsTitle",
+		descriptionKey: "onboarding.lampsDescription",
+		position: "bottom",
+		required: true,
+	},
+	{
+		target: '[data-onboarding="settings"]',
+		titleKey: "onboarding.themesTitle",
+		descriptionKey: "onboarding.themesDescription",
 		position: "bottom",
 	},
 ];
@@ -160,12 +185,14 @@ const STEPS = {
 	sessionList: sessionListSteps,
 	mainCard: mainCardSteps,
 	mainChat: mainChatSteps,
+	lamps: lampsSteps,
 } as const;
 const COMPLETED_KEY = {
 	main: ONBOARDING_KEY,
 	sessionList: ONBOARDING_SESSIONLIST_KEY,
 	mainCard: ONBOARDING_MAIN_CARD_KEY,
 	mainChat: ONBOARDING_MAIN_CHAT_KEY,
+	lamps: ONBOARDING_LAMPS_KEY,
 } as const;
 
 interface SpotlightRect {
@@ -175,7 +202,7 @@ interface SpotlightRect {
 	height: number;
 }
 
-type OnboardingType = "main" | "sessionList" | "mainCard" | "mainChat";
+type OnboardingType = keyof typeof COMPLETED_KEY;
 
 interface OnboardingProps {
 	onComplete: () => void;
@@ -214,10 +241,15 @@ export function Onboarding({
 		const tryFindElements = () => {
 			if (cancelled) return;
 
-			const filtered = stepsForType.filter((s) => {
-				const found = document.querySelector(s.target) !== null;
-				return found || (s.beforeAction != null && onStepAction != null);
-			});
+			const found = (s: SpotlightStep) => document.querySelector(s.target) !== null;
+			if (stepsForType.some((s) => s.required && !found(s))) {
+				// A board, an empty list or the history tab: try again later.
+				setTimeout(tryFindElements, 1000);
+				return;
+			}
+			const filtered = stepsForType.filter(
+				(s) => found(s) || (s.beforeAction != null && onStepAction != null),
+			);
 			if (filtered.length > 0) {
 				if (!cancelled) {
 					setAvailableSteps(filtered);
@@ -243,6 +275,8 @@ export function Onboarding({
 
 	const step = availableSteps[currentStep];
 	const isLastStep = currentStep === availableSteps.length - 1;
+	// Whichever tour comes first opens by saying why the terms are English.
+	const [firstTour] = useState(() => Object.values(COMPLETED_KEY).every((key) => !localStorage.getItem(key)));
 
 	// Save completion and cleanup
 	const handleComplete = useCallback(() => {
@@ -421,6 +455,8 @@ export function Onboarding({
 
 	// Wait for steps to be filtered and ready
 	if (availableSteps.length === 0 || !step) {
+		// A tour waiting on a step it must show stays out of the way meanwhile.
+		if (stepsForType.some((s) => s.required)) return null;
 		// Show loading state briefly
 		return (
 			<div className="fixed inset-0 bg-[var(--color-overlay)] z-[10000] flex items-center justify-center">
@@ -477,7 +513,7 @@ export function Onboarding({
 				{/* Highlight border around target */}
 				{targetRect && (
 					<div
-						className="absolute border-2 border-blue-400 rounded-md pointer-events-none animate-pulse"
+						className="absolute border-2 border-key rounded-md pointer-events-none animate-pulse"
 						style={{
 							top: targetRect.top - 4,
 							left: targetRect.left - 4,
@@ -502,9 +538,9 @@ export function Onboarding({
 							key={index}
 							className={`h-1 rounded-full transition-all ${
 								index === currentStep
-									? "w-6 bg-blue-500"
+									? "w-6 bg-key"
 									: index < currentStep
-										? "w-2 bg-blue-400"
+										? "w-2 bg-key/50"
 										: "w-2 bg-th-surface-active"
 							}`}
 						/>
@@ -519,6 +555,9 @@ export function Onboarding({
 					<p className="text-th-text-secondary text-sm leading-relaxed">
 						{t(step.descriptionKey)}
 					</p>
+					{firstTour && currentStep === 0 && (
+						<p className="mt-2 text-th-text-muted text-sm leading-relaxed">{t("onboarding.termsNote")}</p>
+					)}
 				</div>
 
 				{/* Actions */}
@@ -533,7 +572,7 @@ export function Onboarding({
 					<button
 						type="button"
 						onClick={handleNext}
-						className="flex-1 py-2 bg-blue-600 hover:bg-blue-500 text-th-text rounded-md text-sm font-medium transition-colors"
+						className="flex-1 py-2 bg-key hover:opacity-90 text-key-text rounded-md text-sm font-medium transition-colors"
 					>
 						{isLastStep
 							? t(step.finalAction?.labelKey ?? "onboarding.start")
@@ -578,12 +617,20 @@ export function useOnboarding() {
 		() => !skipParam && !localStorage.getItem(ONBOARDING_MAIN_CHAT_KEY),
 	);
 
-	// The list's tour shows the main's card as its first step, so finishing it
-	// is finishing that card's tour too.
+	const [showLampsOnboarding, setShowLampsOnboarding] = useState(
+		() => !skipParam && !localStorage.getItem(ONBOARDING_LAMPS_KEY),
+	);
+
+	// The list's tour shows the main's card among its steps, so finishing it is
+	// finishing that tour too. The lamps have a tour of their own that follows.
 	const completeSessionListOnboarding = useCallback(() => {
 		localStorage.setItem(ONBOARDING_MAIN_CARD_KEY, "true");
 		setShowSessionListOnboarding(false);
 		setShowMainCardOnboarding(false);
+	}, []);
+
+	const completeLampsOnboarding = useCallback(() => {
+		setShowLampsOnboarding(false);
 	}, []);
 
 	const completeMainChatOnboarding = useCallback(() => {
@@ -599,7 +646,9 @@ export function useOnboarding() {
 		localStorage.removeItem(ONBOARDING_SESSIONLIST_KEY);
 		localStorage.removeItem(ONBOARDING_MAIN_CARD_KEY);
 		localStorage.removeItem(ONBOARDING_MAIN_CHAT_KEY);
+		localStorage.removeItem(ONBOARDING_LAMPS_KEY);
 		setShowMainChatOnboarding(true);
+		setShowLampsOnboarding(true);
 		setShowOnboarding(true);
 		setShowSessionListOnboarding(true);
 		setShowMainCardOnboarding(true);
@@ -614,6 +663,8 @@ export function useOnboarding() {
 		completeMainCardOnboarding,
 		showMainChatOnboarding,
 		completeMainChatOnboarding,
+		showLampsOnboarding,
+		completeLampsOnboarding,
 		resetOnboarding,
 	};
 }

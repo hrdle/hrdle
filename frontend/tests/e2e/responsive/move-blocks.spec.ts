@@ -121,7 +121,7 @@ test.describe('moving blocks', () => {
       document.documentElement.dataset.palette = 'mono';
     });
     await expect(state).toBeVisible();
-    await expect(state).toHaveText(/^(待機|対応待ち|作業中|完了・未確認)$/);
+    await expect(state).toHaveText(/^(Idle|Needs you|Working|Done · unseen)$/);
   });
 
   test('the sheet asks for the place it names, and never offers the main', async ({ page }) => {

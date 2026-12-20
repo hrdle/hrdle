@@ -135,7 +135,7 @@ export function TerminalTextInput({
 				spellCheck={false}
 				placeholder={t("softKeyboard.enterTwice")}
 				rows={Math.min(Math.max(value.split("\n").length, 1), maxRows)}
-				className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
+				className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-th-text-muted resize-none mb-1.5"
 				style={{ fontSize: "16px" }}
 			/>
 
@@ -148,7 +148,7 @@ export function TerminalTextInput({
 					}}
 					className={`h-[44px] w-[44px] flex items-center justify-center rounded-md transition-colors ${
 						showHistory
-							? "bg-blue-600 text-white"
+							? "bg-key text-key-text"
 							: "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 					}`}
 				>
@@ -194,7 +194,7 @@ export function TerminalTextInput({
 				<button
 					type="button"
 					onClick={() => sendText(value)}
-					className="h-[44px] w-[44px] flex items-center justify-center rounded-md bg-blue-600 active:bg-blue-700 text-white"
+					className="h-[44px] w-[44px] flex items-center justify-center rounded-md bg-key text-key-text"
 				>
 					<CornerDownLeft className="w-4 h-4" strokeWidth={1.5} />
 				</button>

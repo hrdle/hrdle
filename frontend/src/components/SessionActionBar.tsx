@@ -27,15 +27,8 @@ const CHROME = {
 	button:
 		"relative mx-[6px] p-2 transition-colors before:absolute before:top-1/2 before:left-1/2 before:h-[44px] before:w-[44px] before:-translate-x-1/2 before:-translate-y-1/2 before:content-['']",
 	idle: "text-th-text-muted hover:text-th-text-soft active:text-th-text",
-	on: "text-blue-400 light:text-blue-700",
+	on: "text-key",
 	icon: "w-[18px] h-[18px]",
-};
-
-const TONES: Record<string, { idle: string; on: string }> = {
-	violet: {
-		idle: "text-violet-400 light:text-violet-700 hover:text-violet-300 light:hover:text-violet-700 active:text-violet-200 light:active:text-violet-800",
-		on: "text-violet-400 light:text-violet-700 hover:text-violet-300 light:hover:text-violet-700 active:text-violet-200 light:active:text-violet-800",
-	},
 };
 
 /**
@@ -62,10 +55,7 @@ export function SessionActionBar({
 				if (!handler || handler.hidden) return null;
 
 				const active = handler.active ?? false;
-				const tone = action.tone ? TONES[action.tone] : undefined;
-				const state = active
-					? (tone?.on ?? chrome.on)
-					: (tone?.idle ?? chrome.idle);
+				const state = active ? chrome.on : chrome.idle;
 				const label = t(
 					active && action.labelKeyActive
 						? action.labelKeyActive

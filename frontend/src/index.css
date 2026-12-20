@@ -153,6 +153,10 @@
 	--color-brand: #2563eb;
 	--color-brand-dim: #1d4ed8;
 	--color-brand-glow: rgba(37, 99, 235, 0.3);
+	/* The dark scale's hues are too pale to read on paper. */
+	--color-success: #15803d;
+	--color-warning: #b45309;
+	--color-error: #b91c1c;
 
 	--color-conv-bg: #faf9f5;
 	--color-conv-surface: #f2f0e8;

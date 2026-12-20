@@ -58,7 +58,7 @@ export function DeleteSessionDialog({
 					<button
 						type="button"
 						onClick={onDelete}
-						className="px-4 py-2 bg-red-600 hover:bg-red-700 rounded font-medium transition-colors"
+						className="px-4 py-2 border border-danger/40 text-danger hover:bg-danger/10 rounded font-medium transition-colors"
 					>
 						{t("common.delete")}
 					</button>
@@ -178,7 +178,7 @@ export function SessionMenuDialog({
 									}
 								}}
 								placeholder={t("session.workspaceNamePlaceholder")}
-								className="flex-1 bg-th-bg border border-th-border rounded px-2 py-1 text-sm text-th-text placeholder-th-text-muted focus:outline-none focus:border-blue-500"
+								className="flex-1 bg-th-bg border border-th-border rounded px-2 py-1 text-sm text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted"
 							/>
 							<button
 								type="button"
@@ -186,7 +186,7 @@ export function SessionMenuDialog({
 								onClick={() => {
 									if (titleValue.trim()) onChangeTitle(titleValue.trim());
 								}}
-								className="px-3 py-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded text-sm font-medium transition-colors"
+								className="px-3 py-1 bg-key hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed text-key-text rounded text-sm font-medium transition-colors"
 							>
 								{t("common.save")}
 							</button>
@@ -214,12 +214,12 @@ export function SessionMenuDialog({
 								}}
 								placeholder={t("session.sttPromptPlaceholder")}
 								maxLength={100}
-								className="flex-1 bg-th-bg border border-th-border rounded px-2 py-1 text-sm text-th-text placeholder-th-text-muted focus:outline-none focus:border-blue-500"
+								className="flex-1 bg-th-bg border border-th-border rounded px-2 py-1 text-sm text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted"
 							/>
 							<button
 								type="button"
 								onClick={() => onChangeSttPrompt(sttPromptValue.trim() || null)}
-								className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm font-medium transition-colors"
+								className="px-3 py-1 bg-key hover:opacity-90 text-key-text rounded text-sm font-medium transition-colors"
 							>
 								{t("common.save")}
 							</button>
@@ -249,7 +249,7 @@ export function SessionMenuDialog({
 					<button
 						type="button"
 						onClick={() => setShowDeleteConfirm(true)}
-						className="px-4 py-2 bg-red-600/30 hover:bg-red-600/50 text-red-400 light:text-red-700 rounded font-medium transition-colors"
+						className="px-4 py-2 bg-danger/30 hover:bg-danger/50 text-danger rounded font-medium transition-colors"
 					>
 						{t("common.delete")}
 					</button>

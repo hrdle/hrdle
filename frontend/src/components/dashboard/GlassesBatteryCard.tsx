@@ -32,12 +32,12 @@ function BatteryIcon({
 	className?: string;
 }) {
 	const cls = "w-5 h-5 shrink-0";
-	if (charging) return <BatteryCharging className={`${cls} text-emerald-500`} aria-hidden />;
+	if (charging) return <BatteryCharging className={`${cls} text-th-success`} aria-hidden />;
 	if (className) {
 		const Icon = level <= LOW ? BatteryLow : level < 70 ? BatteryMedium : BatteryFull;
 		return <Icon className={`${cls} ${className}`} aria-hidden />;
 	}
-	if (level <= LOW) return <BatteryLow className={`${cls} text-red-500`} aria-hidden />;
+	if (level <= LOW) return <BatteryLow className={`${cls} text-danger`} aria-hidden />;
 	if (level < 70) return <BatteryMedium className={`${cls} text-th-text-secondary`} aria-hidden />;
 	return <BatteryFull className={`${cls} text-th-text-secondary`} aria-hidden />;
 }
@@ -73,12 +73,12 @@ export function GlassesBatteryCard({ battery, className = "" }: GlassesBatteryCa
 				<div className="flex items-center gap-2.5">
 					<BatteryIcon level={view.level} charging={view.charging} />
 					<span
-						className={`text-2xl font-semibold tabular-nums ${view.level <= LOW && !view.charging ? "text-red-500" : "text-th-text"}`}
+						className={`text-2xl font-semibold tabular-nums ${view.level <= LOW && !view.charging ? "text-danger" : "text-th-text"}`}
 					>
 						{view.level}%
 					</span>
 					{view.charging && (
-						<span className="text-[11px] text-emerald-500">{t("dashboard.glassesBatteryCharging")}</span>
+						<span className="text-[11px] text-th-success">{t("dashboard.glassesBatteryCharging")}</span>
 					)}
 				</div>
 			)}
@@ -122,7 +122,7 @@ export function GlassesBatteryCard({ battery, className = "" }: GlassesBatteryCa
 					aria-label={t("dashboard.glassesBattery")}
 				>
 					<div
-						className={`h-full rounded-full ${view.charging ? "bg-emerald-500" : view.level <= LOW ? "bg-red-500" : "bg-th-text-secondary"}`}
+						className={`h-full rounded-full ${view.charging ? "bg-th-success" : view.level <= LOW ? "bg-danger" : "bg-th-text-secondary"}`}
 						style={{ width: `${view.level}%` }}
 					/>
 				</div>
@@ -186,7 +186,7 @@ function BatteryGraph({ history, range, live }: { history: GlassesBatterySample[
 					x2={W}
 					y1={y(LOW)}
 					y2={y(LOW)}
-					className="stroke-red-500/30"
+					className="stroke-danger/30"
 					strokeDasharray="2 3"
 					vectorEffect="non-scaling-stroke"
 				/>
@@ -197,7 +197,7 @@ function BatteryGraph({ history, range, live }: { history: GlassesBatterySample[
 						width={Math.max(x(c.to) - x(c.from), 1)}
 						y={0}
 						height={H}
-						className="fill-emerald-500/15"
+						className="fill-th-success/15"
 					/>
 				))}
 				{runs.map((run) =>
@@ -229,7 +229,7 @@ function BatteryGraph({ history, range, live }: { history: GlassesBatterySample[
 				<span>-{t(range === "24h" ? "dashboard.glassesBatteryRange24h" : "dashboard.glassesBatteryRange7d")}</span>
 				{charging.length > 0 && (
 					<span className="flex items-center gap-1">
-						<span className="inline-block w-2 h-2 rounded-sm bg-emerald-500/30" aria-hidden />
+						<span className="inline-block w-2 h-2 rounded-sm bg-th-success/30" aria-hidden />
 						{t("dashboard.glassesBatteryCharging")}
 					</span>
 				)}

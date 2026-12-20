@@ -784,6 +784,7 @@ Hrdle supports English and Japanese. Language is automatically detected.
 
 Uses `react-i18next` with browser language detection:
 - Translation files: `frontend/src/i18n/locales/{en,ja}.json`
+- One name per thing: `frontend/src/i18n/terms.ts` is the term table (Needs you / Working / Done · unseen / Idle in both languages, ペイン / Pane for a Rex block, サーバー / Server for another install, Main). `terms.test.ts` fails when a name it replaced comes back in either locale, the server's table or the glasses app's, and when en and ja disagree on their keys. `untranslated.test.ts` counts words written into JSX outside `t()` per file, and a count may only go down
 - Language switcher in UI (EN/JA button)
 - Preference saved to `localStorage` (`hrdle-language`)
 

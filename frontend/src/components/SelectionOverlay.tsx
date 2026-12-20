@@ -101,7 +101,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 										top: r.y + offsetY,
 										width: r.w,
 										height: r.h,
-										backgroundColor: "rgba(59, 130, 246, 0.35)",
+										backgroundColor: "color-mix(in srgb, var(--key) 35%, transparent)",
 									}}
 								/>
 							))}
@@ -115,7 +115,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 									width: 32,
 									height: 32,
 									borderRadius: "50%",
-									backgroundColor: "rgba(59,130,246,0.9)",
+									backgroundColor: "var(--key)",
 									border: "2px solid white",
 									boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
 									WebkitTouchCallout: "none",
@@ -146,7 +146,7 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 									width: 32,
 									height: 32,
 									borderRadius: "50%",
-									backgroundColor: "rgba(59,130,246,0.9)",
+									backgroundColor: "var(--key)",
 									border: "2px solid white",
 									boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
 									WebkitTouchCallout: "none",

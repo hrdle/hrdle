@@ -1525,9 +1525,9 @@ export const TerminalComponent = memo(
 					    mode keeps isConnected=false by design — no live subscription). */}
 					{!hideTerminalArea && (!isInitialized || !isConnected) && (
 						<div className="absolute top-2 left-2 z-30 pointer-events-none">
-							<div className="flex items-center gap-2 bg-yellow-900/80 light:bg-yellow-500/10 text-yellow-200 light:text-yellow-800 text-xs px-2.5 py-1 rounded-lg shadow">
-								<div className="w-3 h-3 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
-								{!isInitialized ? "Loading..." : "Connecting..."}
+							<div className="flex items-center gap-2 bg-[var(--color-overlay)] light:bg-th-surface-active text-th-text-secondary text-xs px-2.5 py-1 rounded-lg shadow">
+								<div className="w-3 h-3 border-2 border-th-text-muted border-t-transparent rounded-full animate-spin" />
+								{!isInitialized ? t("common.loading") : t("terminal.connecting")}
 							</div>
 						</div>
 					)}
@@ -1542,8 +1542,8 @@ export const TerminalComponent = memo(
 						<div
 							className={`absolute top-2 right-2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active px-2 py-1 rounded text-xs pointer-events-none font-mono ${
 								scrollIndicator.loading
-									? "text-blue-300/90 light:text-blue-700"
-									: "text-yellow-400/80 light:text-yellow-700 light:text-amber-700"
+									? "text-th-text-muted"
+									: "text-th-text-secondary"
 							}`}
 						>
 							{scrollIndicator.text}
@@ -1562,7 +1562,7 @@ export const TerminalComponent = memo(
 							<div className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2">
 								{urlsOpen && (
 									<div
-										className="w-full overflow-hidden rounded-lg border border-blue-500/50 bg-th-bg/90 shadow-xl"
+										className="w-full overflow-hidden rounded-lg border border-th-border bg-th-bg/90 shadow-xl"
 										onMouseDown={(e) => e.stopPropagation()}
 									>
 										{screenUrls.map((url) => (
@@ -1570,13 +1570,13 @@ export const TerminalComponent = memo(
 												key={url}
 												className="border-b border-th-tint/10 px-2.5 py-2 last:border-b-0"
 											>
-												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-blue-200 light:text-blue-800">
+												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-th-text">
 													{url}
 												</div>
 												<div className="mt-1.5 flex gap-2">
 													<button
 														type="button"
-														className="rounded bg-blue-600 px-3 py-1 text-xs font-medium text-white active:bg-blue-700"
+														className="rounded bg-key px-3 py-1 text-xs font-medium text-key-text active:opacity-80"
 														onTouchEnd={(e) => {
 															e.preventDefault();
 															e.stopPropagation();
@@ -1584,7 +1584,7 @@ export const TerminalComponent = memo(
 														}}
 														onClick={() => handleCopyUrl(url)}
 													>
-														{urlCopied === url ? "Copied!" : "Copy"}
+														{urlCopied === url ? t("url.copied") : t("url.copy")}
 													</button>
 													<a
 														href={url}
@@ -1596,7 +1596,7 @@ export const TerminalComponent = memo(
 															handleExternalLinkClick(e);
 														}}
 													>
-														Open
+														{t("url.open")}
 													</a>
 												</div>
 											</div>
@@ -1605,9 +1605,9 @@ export const TerminalComponent = memo(
 								)}
 								<button
 									type="button"
-									aria-label="URLs on screen"
+									aria-label={t("terminal.urlsOnScreen")}
 									aria-expanded={urlsOpen}
-									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] light:bg-th-surface-active px-2.5 py-1.5 text-xs text-blue-300/90 light:text-blue-700 active:bg-blue-700/60"
+									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] light:bg-th-surface-active px-2.5 py-1.5 text-xs text-th-text active:bg-th-surface-hover"
 									onTouchEnd={(e) => {
 										e.preventDefault();
 										e.stopPropagation();

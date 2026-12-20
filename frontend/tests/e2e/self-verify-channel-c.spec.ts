@@ -34,6 +34,7 @@ test('Channel C writes drift records to log under HRDLE_SELF_VERIFY=1', async ({
     localStorage.setItem('hrdle-last-session-id', id);
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
   }, [sessionId]);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });

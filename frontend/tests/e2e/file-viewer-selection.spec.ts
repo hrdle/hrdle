@@ -41,6 +41,7 @@ test('FileBrowser keeps scroll and shows selection when switching files (desktop
     localStorage.setItem('hrdle-last-session-id', id);
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
   }, [sessionId]);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -54,7 +55,7 @@ test('FileBrowser keeps scroll and shows selection when switching files (desktop
   await fileTree.waitFor({ timeout: 15000 });
 
   // Wait until the tree actually has clickable file rows.
-  const fileRows = page.locator('div.cursor-pointer:not(:has(.text-yellow-400))');
+  const fileRows = page.locator('div[data-path]:not(:has(.lucide-folder))');
   await expect(fileRows.first()).toBeVisible({ timeout: 15000 });
   const rowCount = await fileRows.count();
   if (rowCount < 2) test.skip(true, `need ≥2 files in tree, found ${rowCount}`);
@@ -67,7 +68,7 @@ test('FileBrowser keeps scroll and shows selection when switching files (desktop
 
   // Click first file. Selection highlight should appear, scroll should stay.
   await fileRows.first().click();
-  await expect(page.locator('div.cursor-pointer.bg-blue-500\\/15')).toHaveCount(1, { timeout: 5000 });
+  await expect(page.locator('div[data-path][data-selected]')).toHaveCount(1, { timeout: 5000 });
 
   const scrollAfter = await page.evaluate((el) => (el as HTMLElement).scrollTop, scrollContainer);
   expect(scrollAfter, `scroll reset after click (before=${scrollBefore} after=${scrollAfter})`).toBeGreaterThan(0);
@@ -75,7 +76,7 @@ test('FileBrowser keeps scroll and shows selection when switching files (desktop
   // Switch to a different file; selection should move with it.
   await fileRows.nth(1).click();
   await page.waitForTimeout(500);
-  const selected = page.locator('div.cursor-pointer.bg-blue-500\\/15');
+  const selected = page.locator('div[data-path][data-selected]');
   await expect(selected).toHaveCount(1);
   const scrollFinal = await page.evaluate((el) => (el as HTMLElement).scrollTop, scrollContainer);
   expect(scrollFinal, `scroll reset after second click`).toBeGreaterThan(0);
@@ -92,6 +93,7 @@ test('FileBrowser scroll survives switching to file view and back (mobile flow)'
     localStorage.setItem('hrdle-last-session-id', id);
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
   }, [sessionId]);
 
   await page.setViewportSize({ width: 393, height: 851 });
@@ -101,7 +103,7 @@ test('FileBrowser scroll survives switching to file view and back (mobile flow)'
 
   const fileTree = page.locator('.flex-1.overflow-y-auto').first();
   await fileTree.waitFor({ timeout: 15000 });
-  const fileRows = page.locator('div.cursor-pointer:not(:has(.text-yellow-400))');
+  const fileRows = page.locator('div[data-path]:not(:has(.lucide-folder))');
   await expect(fileRows.first()).toBeVisible({ timeout: 15000 });
 
   const scrollContainer = await fileTree.elementHandle();

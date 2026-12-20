@@ -344,14 +344,14 @@ export function Keyboard({
 		// Get background color
 		const getBgColor = () => {
 			if (transparent) {
-				if (isActive) return "bg-blue-600/30";
-				if (keyDef.color === "red") return "bg-red-500/15 active:bg-red-500/25";
+				if (isActive) return "bg-th-surface-active";
+				if (keyDef.color === "red") return "bg-danger/15 active:bg-danger/25";
 				if (keyDef.type === "modifier" || keyDef.type === "layer")
 					return "bg-th-tint/[0.06] active:bg-th-tint/[0.12]";
 				return "bg-th-tint/[0.08] active:bg-th-tint/[0.15]";
 			}
-			if (isActive) return "bg-blue-600";
-			if (keyDef.color === "red") return "bg-red-500/15 active:bg-red-500/25";
+			if (isActive) return "bg-key";
+			if (keyDef.color === "red") return "bg-danger/15 active:bg-danger/25";
 			if (keyDef.type === "modifier" || keyDef.type === "layer")
 				return "bg-th-tint/[0.06] active:bg-th-tint/[0.12]";
 			return "bg-th-tint/[0.08] active:bg-th-tint/[0.15]";
@@ -367,10 +367,10 @@ export function Keyboard({
 
 		// Get text color
 		const getTextColor = () => {
-			if (isActive) return "text-th-text";
-			if (keyDef.color === "red") return "text-red-400 light:text-red-700";
+			if (isActive) return transparent ? "text-th-text" : "text-key-text";
+			if (keyDef.color === "red") return "text-danger";
 			if (keyDef.type === "modifier" || keyDef.type === "layer")
-				return "text-blue-400 light:text-blue-700";
+				return "text-th-text";
 			return "text-th-text";
 		};
 
@@ -443,7 +443,7 @@ export function Keyboard({
 
 		const getBgColor = () => {
 			if (keyDef.color === "red")
-				return "bg-red-500/15 text-red-400 light:text-red-700 active:bg-th-tint/[0.12]";
+				return "bg-danger/15 text-danger active:bg-th-tint/[0.12]";
 			return "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.12]";
 		};
 
