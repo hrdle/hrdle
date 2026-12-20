@@ -18,8 +18,7 @@ test('the session list opens Settings', async ({ page }) => {
   await expect(page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: '設定' }) })).toBeVisible();
 });
 
-test('the header menu opens Settings on a tablet', async ({ page }) => {
-  test.skip(test.info().project.name === 'responsive-mobile', 'A phone has no header; its pane menu is its own.');
+test("the header's block menu opens Settings", async ({ page }) => {
   await bootApp(page, { withAgentPane: true });
   await page.getByTestId(actionTestId('block-menu')).first().click();
   await page.getByRole('button', { name: '設定', exact: true }).click();

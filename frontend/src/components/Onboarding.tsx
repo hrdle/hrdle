@@ -70,6 +70,14 @@ const mainSteps: SpotlightStep[] = [
 		position: "bottom",
 	},
 	{
+		// The phone's header keeps files, reload and the rest behind this, so the
+		// two steps above find nothing there and are skipped.
+		target: '[data-onboarding="phone-menu"]',
+		titleKey: "onboarding.phoneMenuTitle",
+		descriptionKey: "onboarding.phoneMenuDescription",
+		position: "bottom",
+	},
+	{
 		target: '[data-onboarding="move-block"]',
 		titleKey: "onboarding.moveBlockTitle",
 		descriptionKey: "onboarding.moveBlockDescription",

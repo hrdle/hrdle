@@ -7,10 +7,12 @@ import { Button } from "./ui/Button";
  * Asks before reloading onto a new release, and keeps saying so if waved away.
  *
  * At the top, not the bottom. Every layout puts something it needs at the
- * bottom edge - the phone's session bar, the input bar - so a bottom
- * sheet covered the control the person was reaching for, and waving it away to
- * get at that control used to also throw away the only sign the page was on an
- * old build. The fix then looked like a fix that had not worked.
+ * bottom edge - the input bar, the chat's composer - so a bottom sheet covered
+ * the control the person was reaching for, and waving it away to get at that
+ * control used to also throw away the only sign the page was on an old build.
+ * On a phone it starts under the header and the block tabs
+ * (`--phone-chrome-bottom`, set by the pane on screen), which hold back, the
+ * session and its menu.
  *
  * Mounted next to <App /> so every layout gets it from one place.
  */
@@ -25,7 +27,7 @@ export function UpdatePrompt() {
 	// No top inset here: `#root` carries it, and its `translateY` is what a
 	// `position: fixed` child is positioned against - see layout-insets.test.ts.
 	const frame =
-		"fixed inset-x-0 top-0 z-[10010] flex justify-center px-3 pt-2 pointer-events-none";
+		"fixed inset-x-0 top-[var(--phone-chrome-bottom,0px)] z-[10010] flex justify-center px-3 pt-2 pointer-events-none";
 
 	// Waved away: what is left says the page is old and reloads on a tap. Small
 	// enough to ignore, present enough that nobody wonders why a fix is missing.
