@@ -29,6 +29,14 @@ interface UseViewHistoryOptions {
 	 * visible one, and its back button would do nothing at all.
 	 */
 	active?: boolean;
+	/**
+	 * Asked before a back gesture restores `prev` (null: closes the viewer).
+	 * Returning true keeps the view on screen: the browser has already stepped
+	 * back by then, so the step is put back, and a later `handleBack` takes it.
+	 */
+	holdBack?: (prev: ViewHistoryState | null) => boolean;
+	/** Whether Escape steps back. Off while a text field owns the key. */
+	escapeGoesBack?: boolean;
 }
 
 /**
@@ -44,8 +52,11 @@ export function useViewHistory({
 	onRestore,
 	onClose,
 	active = true,
+	holdBack,
+	escapeGoesBack = true,
 }: UseViewHistoryOptions) {
-	const historyRef = useRef<ViewHistoryState[]>([]);
+	// null is the step that closes the viewer, put back by a held gesture.
+	const historyRef = useRef<(ViewHistoryState | null)[]>([]);
 
 	const onRestoreRef = useRef(onRestore);
 	onRestoreRef.current = onRestore;
@@ -53,6 +64,10 @@ export function useViewHistory({
 	onCloseRef.current = onClose;
 	const activeRef = useRef(active);
 	activeRef.current = active;
+	const holdBackRef = useRef(holdBack);
+	holdBackRef.current = holdBack;
+	const escapeRef = useRef(escapeGoesBack);
+	escapeRef.current = escapeGoesBack;
 
 	const pushToHistory = useCallback((state: ViewHistoryState) => {
 		historyRef.current.push(state);
@@ -74,6 +89,11 @@ export function useViewHistory({
 			if (!activeRef.current) return;
 			const prev = historyRef.current.pop();
 			e.stopImmediatePropagation();
+			if (holdBackRef.current?.(prev ?? null)) {
+				historyRef.current.push(prev ?? null);
+				window.history.pushState({ fileViewer: true }, "", window.location.href);
+				return;
+			}
 			if (prev) {
 				onRestoreRef.current(prev);
 			} else {
@@ -88,7 +108,7 @@ export function useViewHistory({
 	// Escape always goes back.
 	useEffect(() => {
 		const handleKeyDown = (e: KeyboardEvent) => {
-			if (e.key === "Escape" && activeRef.current) {
+			if (e.key === "Escape" && !e.isComposing && activeRef.current && escapeRef.current) {
 				handleBack();
 			}
 		};

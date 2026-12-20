@@ -13,6 +13,8 @@ import { bootApp } from './fixtures';
 const DIR = '/home/dev/project';
 const PATH = `${DIR}/README.md`;
 const ON_DISK = '# Title\n\nold line\n';
+const SVG_PATH = `${DIR}/logo.svg`;
+const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
 
 async function stubFiles(page: Page): Promise<void> {
   // Registered after bootApp's catch-all, so these are matched first.
@@ -34,7 +36,30 @@ async function stubFiles(page: Page): Promise<void> {
             isHidden: false,
             extension: 'md',
           },
+          {
+            name: 'logo.svg',
+            path: SVG_PATH,
+            type: 'file',
+            size: SVG.length,
+            modifiedAt: '2026-01-01T00:00:00.000Z',
+            isHidden: false,
+            extension: 'svg',
+          },
         ],
+      };
+    } else if (endpoint === 'raw') {
+      await route.fulfill({ contentType: 'image/svg+xml', body: SVG }).catch(() => {});
+      return;
+    } else if (endpoint === 'read' && url.searchParams.get('path') === SVG_PATH) {
+      body = {
+        file: {
+          path: SVG_PATH,
+          content: '',
+          encoding: 'utf-8',
+          mimeType: 'image/svg+xml',
+          size: SVG.length,
+          truncated: false,
+        },
       };
     } else if (endpoint === 'read') {
       body = {
@@ -58,6 +83,13 @@ async function stubFiles(page: Page): Promise<void> {
             oldContent: 'old line',
             newContent: 'new line\nanother line',
           },
+          {
+            path: SVG_PATH,
+            toolName: 'Write',
+            timestamp: new Date(Date.now() - 60_000).toISOString(),
+            oldContent: '',
+            newContent: SVG,
+          },
         ],
       };
     } else if (endpoint === 'browse') {
@@ -76,7 +108,7 @@ async function press(target: Locator): Promise<void> {
 }
 
 /** `withMain`: this server has its main switched on. */
-async function openReadme(page: Page, withMain = false) {
+async function openReadme(page: Page, withMain = false, name = 'README.md') {
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
   // An agent pane, whose conversation is what the changes are read from.
   await bootApp(page, { withAgentPane: true });
@@ -94,7 +126,7 @@ async function openReadme(page: Page, withMain = false) {
     await page.locator('#root > *').first().waitFor({ state: 'attached' });
   }
   await press(page.getByTestId(actionTestId('files')).first());
-  await press(page.getByText('README.md', { exact: true }).first());
+  await press(page.getByText(name, { exact: true }).first());
   const modes = page.getByRole('group', { name: 'Show as', exact: true });
   await expect(modes).toBeVisible();
   return modes;
@@ -134,6 +166,41 @@ test('leaving Edit with unsaved text asks first', async ({ page }) => {
   await press(page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }));
   await expect(page.getByTestId('file-editor')).toHaveCount(0);
   await expect(modes.getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test("the system's back gesture asks before it leaves unsaved text", async ({ page }) => {
+  const modes = await openReadme(page);
+  await press(modes.getByRole('button', { name: 'Edit' }));
+  const text = page.getByTestId('file-editor').locator('textarea');
+  await press(text);
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('typed');
+  // Escape belongs to the text (an IME cancels with it): nothing is left.
+  await page.keyboard.press('Escape');
+  await expect(text).toHaveValue(`${ON_DISK}typed`);
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+  await page.evaluate(() => history.back());
+  const ask = page.getByRole('alertdialog');
+  await press(ask.getByRole('button', { name: 'Keep editing' }));
+  await expect(text).toHaveValue(`${ON_DISK}typed`);
+
+  // Kept, so the gesture still has a step to take.
+  await page.evaluate(() => history.back());
+  await press(page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }));
+  await expect(page.getByTestId('file-editor')).toHaveCount(0);
+  await expect(page.getByTestId('file-header')).toHaveCount(0);
+  await expect(page.getByText('logo.svg', { exact: true })).toBeVisible();
+});
+
+test('a picture the agent wrote is shown as itself or as the change', async ({ page }) => {
+  const modes = await openReadme(page, false, 'logo.svg');
+  await expect(modes.getByRole('button')).toHaveText(['Preview', /^Diff/]);
+  await expect(modes.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
+  await press(modes.getByRole('button', { name: /^Diff/ }));
+  await expect(modes.getByRole('button', { name: /^Diff/ })).toHaveAttribute('aria-pressed', 'true');
+  await press(modes.getByRole('button', { name: 'Preview' }));
+  await expect(modes.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('Open with names the built-in viewer', async ({ page }) => {

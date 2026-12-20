@@ -24,6 +24,7 @@ import {
 	type ListMode,
 	type SelectedGitDiff,
 	useViewHistory,
+	type ViewHistoryState,
 	type ViewMode,
 } from "../../hooks/useViewHistory";
 import { authFetch } from "../../services/api";
@@ -198,6 +199,9 @@ export function FileViewer({
 		setPreviewMode(true);
 	}, []);
 
+	const [editing, setEditing] = useState(false);
+	// Set once leaving the editor can be asked about, further down.
+	const holdBackRef = useRef<(prev: ViewHistoryState | null) => boolean>(() => false);
 	// Back-navigation (history stack synced with window.history + Escape).
 	const { pushToHistory, handleBack } = useViewHistory({
 		onRestore: (prev) => {
@@ -210,6 +214,9 @@ export function FileViewer({
 		},
 		onClose,
 		active: !hidden,
+		holdBack: (prev) => holdBackRef.current(prev),
+		// Escape in the editor is the text's: an IME cancels with it.
+		escapeGoesBack: !editing,
 	});
 
 	const handleUploadClick = useCallback(() => {
@@ -414,7 +421,6 @@ export function FileViewer({
 		const seen = new Set<string>();
 		return sessionPlaces.filter((p) => !seen.has(p.path) && seen.add(p.path));
 	}, [sessionPlaces]);
-	const [editing, setEditing] = useState(false);
 	// Held here, not in the editor: the editor is drawn in a different place
 	// on each side of the two-pane breakpoint and is remounted crossing it.
 	const [draftStore] = useState(() => new DraftStore());
@@ -560,16 +566,22 @@ export function FileViewer({
 		scrollRatioRef.current = 0;
 	}, [openFile?.seq]);
 
+	// A row picked in the list beside an open editor (two panes): unsaved text
+	// is kept by refusing, as it always was for a file.
+	const leaveEditorForList = (): boolean => {
+		if (!editing) return true;
+		if (isDirty(draftStore.get())) {
+			showNotice(t("files.saveFirst"), true);
+			return false;
+		}
+		setEditing(false);
+		return true;
+	};
+
 	// Handle file selection
 	const handleSelectFile = useCallback(
 		async (file: FileInfo) => {
-			if (editing) {
-				if (isDirty(draftStore.get())) {
-					showNotice(t("files.saveFirst"), true);
-					return;
-				}
-				setEditing(false);
-			}
+			if (!leaveEditorForList()) return;
 			pushToHistory({ viewMode, listMode, selectedChange, selectedGitDiff });
 			await readFile(file.path);
 			setViewMode("file");
@@ -659,24 +671,26 @@ export function FileViewer({
 	// Handle change file click - show diff view (Claude changes)
 	const handleChangeFileClick = useCallback(
 		(change: FileChange) => {
+			if (!leaveEditorForList()) return;
 			pushToHistory({ viewMode, listMode, selectedChange, selectedGitDiff });
 			setSelectedChange(change);
 			setSelectedGitDiff(null);
 			setViewMode("diff");
 		},
-		[viewMode, listMode, selectedChange, selectedGitDiff],
+		[viewMode, listMode, selectedChange, selectedGitDiff, editing],
 	);
 
 	// Handle git file click - fetch diff and show
 	const handleGitFileClick = useCallback(
 		async (change: GitFileChange) => {
+			if (!leaveEditorForList()) return;
 			pushToHistory({ viewMode, listMode, selectedChange, selectedGitDiff });
 			const diff = await getGitDiff(change.path, change.staged);
 			setSelectedGitDiff({ path: change.path, diff });
 			setSelectedChange(null);
 			setViewMode("diff");
 		},
-		[getGitDiff, viewMode, listMode, selectedChange, selectedGitDiff],
+		[getGitDiff, viewMode, listMode, selectedChange, selectedGitDiff, editing],
 	);
 
 	// Handle open file from diff (wide screen)
@@ -740,6 +754,17 @@ export function FileViewer({
 		[editing, draftStore, closeEditor],
 	);
 	const goBack = useCallback(() => leaveEditorThen(handleBack), [leaveEditorThen, handleBack]);
+	// The system's back gesture, which arrives after the browser has moved.
+	// A step that stays on the file keeps the editor, so only leaving it asks.
+	holdBackRef.current = (prev) => {
+		if (!editing || prev?.viewMode === "file") return false;
+		if (!isDirty(draftStore.get())) {
+			closeEditor();
+			return false;
+		}
+		setPendingLeave({ next: handleBack });
+		return true;
+	};
 
 	const fileChange = selectedFile ? latestChange.get(selectedFile.path) : undefined;
 	const fileChangeStats = useMemo(
@@ -758,7 +783,8 @@ export function FileViewer({
 		!isModelFile(selectedFile.path);
 	const fileModes = useMemo(() => {
 		const modes: FileMode[] = [];
-		if (previewable) modes.push("preview");
+		// An image, a video or a model is its own preview.
+		if (previewable || !isText) modes.push("preview");
 		if (isText) modes.push("source");
 		if (isEditable(selectedFile)) modes.push("edit");
 		if (fileChange) modes.push("diff");
@@ -768,7 +794,7 @@ export function FileViewer({
 		? "edit"
 		: agentDiff && fileChange
 			? "diff"
-			: previewable && previewMode
+			: !isText || (previewable && previewMode)
 				? "preview"
 				: "source";
 	const selectMode = useCallback(

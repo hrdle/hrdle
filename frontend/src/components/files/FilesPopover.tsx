@@ -34,11 +34,16 @@ export function FilesPopover({
 				onClose();
 			}
 		};
+		// A press inside a framed page (an HTML preview) never reaches this
+		// document; the window losing focus to it is what arrives instead.
+		const onBlur = () => onClose();
 		document.addEventListener("pointerdown", onDown);
 		document.addEventListener("keydown", onKey, true);
+		window.addEventListener("blur", onBlur);
 		return () => {
 			document.removeEventListener("pointerdown", onDown);
 			document.removeEventListener("keydown", onKey, true);
+			window.removeEventListener("blur", onBlur);
 		};
 	}, [open, onClose]);
 
