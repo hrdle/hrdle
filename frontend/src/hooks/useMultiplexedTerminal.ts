@@ -25,9 +25,11 @@ interface UseMultiplexedTerminalOptions {
 	// Defaults to the hub (window.location.host).
 	peerWsBase?: string | null;
 	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
+	/** `cutsApplied`: the server sizes a pane's PTY by the cuts a resize carries. */
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
+		cutsApplied: boolean,
 	) => void;
 	onHookEvent?: (
 		event: string,
@@ -126,7 +128,7 @@ export function useMultiplexedTerminal(
 	useEffect(() => {
 		setMuxCallbacks({
 			onPaneViewport: (p, v) => onPaneViewportRef.current?.(p, v),
-			onLayoutChange: (l, z) => onLayoutChangeRef.current?.(l, z),
+			onLayoutChange: (l, z, c) => onLayoutChangeRef.current?.(l, z, c),
 			onHookEvent: (e, c, s, d, m, g) =>
 				onHookEventRef.current?.(e, c, s, d, m, g),
 			onConnect: () => onConnectRef.current?.(),

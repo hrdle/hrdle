@@ -64,6 +64,11 @@ describe("keyboardFitsBeside", () => {
 		expect(keyboardFitsBeside(leaf("a"), stage, { width: 640, height: 600 }, 160)).toBe(false);
 	});
 
+	test("a keyboard reaching under every pane is no better than full width", () => {
+		const root = split("horizontal", [50, 50], leaf("a"), leaf("b"));
+		expect(keyboardFitsBeside(root, { width: 800, height: 1225 }, { width: 560, height: 315 }, 160)).toBe(false);
+	});
+
 	test("a short pane under the keyboard sends it back to full width", () => {
 		const root = split("horizontal", [50, 50], leaf("a"), split("vertical", [50, 50], leaf("b"), leaf("c")));
 		expect(keyboardFitsBeside(root, stage, keyboard, 160)).toBe(false);

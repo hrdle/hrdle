@@ -1575,7 +1575,9 @@ export type ControlServerMessage =
   // nothing is zoomed). This keeps a zoomed session distinguishable from a real
   // single-pane one, so clients (esp. mobile) can render the full pane list /
   // tab bar from server truth instead of guessing.
-  | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null }
+  // `cutsApplied`: this server honours a resize's `cuts`. A server without it
+  // sizes every pane to its full rect.
+  | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null; cutsApplied?: boolean }
   // Viewport payload. Sent in reply to `request-viewport` and pushed
   // unsolicited to live-mode (offset=0) subscribers when the pane emits output.
   | { type: 'viewport'; viewport: PaneViewport }

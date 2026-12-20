@@ -89,9 +89,11 @@ function flushConversationPending() {
 
 export type MuxCallbacks = {
 	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
+	/** `cutsApplied`: the server sizes a pane's PTY by the cuts a resize carries. */
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
+		cutsApplied: boolean,
 	) => void;
 	onHookEvent?: (
 		event: string,
@@ -412,6 +414,7 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 				cb?.onLayoutChange?.(
 					msg.layout as TmuxLayoutNode,
 					(msg.zoomedPaneId as string | null | undefined) ?? null,
+					msg.cutsApplied === true,
 				);
 				break;
 			}

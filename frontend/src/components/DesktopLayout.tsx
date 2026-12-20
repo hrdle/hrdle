@@ -380,6 +380,9 @@ export function DesktopLayout({
 		return true; // Default to visible on tablet
 	});
 	const [keyboardPlacement, setKeyboardPlacement] = useState<KeyboardPlacement>(loadKeyboardPlacement);
+	// A server from before cuts (a peer not yet updated) would leave the rows
+	// under the keyboard in the PTY, hidden: the keyboard goes full width there.
+	const [layoutCutsApplied, setLayoutCutsApplied] = useState(true);
 	useEffect(() => saveKeyboardPlacement(keyboardPlacement), [keyboardPlacement]);
 	// The keyboard set to the right, while it is drawn there: what the panes it
 	// covers measure their hidden rows against.
@@ -625,8 +628,9 @@ export function DesktopLayout({
 		token: peerConn.token,
 		live: true,
 		onPaneViewport: (blockId, viewport) => viewports.receive(blockId, viewport),
-		onLayoutChange: (layout, serverZoomedPaneId) => {
+		onLayoutChange: (layout, serverZoomedPaneId, cutsApplied) => {
 			setControlLayout(layout);
+			setLayoutCutsApplied(cutsApplied);
 			setLayoutPanes({
 				sessionKey: controlSessionKey,
 				blockIds: [...extractPaneSizes(layout).keys()],
@@ -1792,7 +1796,8 @@ export function DesktopLayout({
 				: true,
 		[keyboardGeometry, displayRoot, keyboardRightWidth],
 	);
-	const keyboardOnRight = keyboardDocked && keyboardPlacement === "right" && rightKeyboardFits;
+	const keyboardOnRight =
+		keyboardDocked && keyboardPlacement === "right" && rightKeyboardFits && layoutCutsApplied;
 	// PROTOTYPE (#978): how one pane uses the room left of the keyboard.
 	const [singleProto] = useState(() => {
 		try {
@@ -2191,7 +2196,7 @@ export function DesktopLayout({
 							ref={floatingKeyboardRef}
 							placement={keyboardPlacement}
 							onPlacementChange={setKeyboardPlacement}
-							rightFits={rightKeyboardFits}
+							rightFits={rightKeyboardFits && layoutCutsApplied}
 							rightWidth={keyboardRightWidth}
 							bandTarget={singleLayout === "band" ? bandTarget : null}
 							tall={singleLayout === "column"}

@@ -1,5 +1,5 @@
-import { CornerDownLeft, Delete, ImagePlus, KeyboardOff, PictureInPicture2, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { CornerDownLeft, Delete, ImagePlus, Keyboard, KeyboardOff, PanelBottom, PictureInPicture2, TextCursorInput, X } from "lucide-react";
+import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { type PaneWord, followKey, pickCandidate, startWord, wordQuery } from "./pane-word";
@@ -50,8 +50,11 @@ interface DockedKeyboardProps {
 	tall?: boolean;
 }
 
+// The band at the right is narrower than the keys need it to be at full size.
+const CompactBand = createContext(false);
+
 const CHIP =
-	"shrink-0 h-[44px] min-w-[44px] px-3 rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft font-mono text-[12.5px] font-medium whitespace-nowrap select-none touch-none";
+	"shrink-0 h-[44px] rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft font-mono text-[12.5px] font-medium whitespace-nowrap select-none touch-none";
 const KEY =
 	"relative min-w-0 h-[46px] rounded-[7px] grid place-items-center select-none touch-none shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors";
 const KEY_CHAR = "bg-th-surface-active text-th-text font-mono text-[17px] font-medium";
@@ -74,13 +77,14 @@ function Chip({
 	const { down, handlers } = usePressable((dir) => {
 		if (dir === 0) onPress();
 	});
+	const compact = useContext(CompactBand);
 	return (
 		<button
 			type="button"
 			tabIndex={-1}
 			aria-label={label}
 			aria-pressed={active}
-			className={`${CHIP} ${down ? "brightness-125" : ""} ${
+			className={`${CHIP} ${compact ? "min-w-[40px] px-2" : "min-w-[44px] px-3"} ${down ? "brightness-125" : ""} ${
 				danger ? "!text-th-error !border-th-error/40" : ""
 			} ${active ? "!bg-th-surface-active !text-th-text" : ""}`}
 			{...handlers}
@@ -274,10 +278,12 @@ export function DockedKeyboard({
 	const shift = latches.shift.latch !== "off";
 
 	// Short labels where the band shares the keys' width.
-	const compact = side && !bandTarget;
+	const compact = !!side && !bandTarget;
+	const gap = compact ? "gap-1" : "gap-1.5";
 	const band = (
-		<div className={bandTarget ? "flex flex-wrap content-start items-center gap-2 min-w-0" : "flex items-center gap-1.5 mb-1.5 min-w-0"}>
-			<div className={bandTarget ? "flex flex-wrap items-center gap-2 w-full" : "flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]"}>
+		<CompactBand.Provider value={compact}>
+		<div className={bandTarget ? "flex flex-wrap content-start items-center gap-2 min-w-0" : `flex items-center ${gap} mb-1.5 min-w-0`}>
+			<div className={bandTarget ? "flex flex-wrap items-center gap-2 w-full" : `flex items-center ${gap} flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]`}>
 				{word ? (
 					<>
 						<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
@@ -334,15 +340,36 @@ export function DockedKeyboard({
 				)}
 			</div>
 			<Chip
+				label={mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
 				active={mode === "input"}
 				onPress={() => onModeChange(mode === "input" ? "keyboard" : "input")}
 			>
-				{mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
+				{compact ? (
+					mode === "input" ? (
+						<Keyboard className="w-4 h-4" />
+					) : (
+						<TextCursorInput className="w-4 h-4" />
+					)
+				) : mode === "input" ? (
+					t("softKeyboard.keys")
+				) : (
+					t("softKeyboard.input")
+				)}
 			</Chip>
 			{onSide && (
 				// Named for what it does: full width from the right, and back.
-				<Chip active={sideChosen && !side} onPress={onSide}>
-					{side ? t("softKeyboard.fullWidth") : t("softKeyboard.right")}
+				<Chip
+					label={side ? t("softKeyboard.fullWidth") : t("softKeyboard.right")}
+					active={sideChosen && !side}
+					onPress={onSide}
+				>
+					{compact ? (
+						<PanelBottom className="w-4 h-4" />
+					) : side ? (
+						t("softKeyboard.fullWidth")
+					) : (
+						t("softKeyboard.right")
+					)}
 				</Chip>
 			)}
 			<Chip label={t("softKeyboard.float")} onPress={onFloat}>
@@ -352,6 +379,7 @@ export function DockedKeyboard({
 				{compact ? <KeyboardOff className="w-4 h-4" /> : t("softKeyboard.hide")}
 			</Chip>
 		</div>
+		</CompactBand.Provider>
 	);
 
 	return (

@@ -80,7 +80,8 @@ export function leafShares(root: SplitLike): ShareBox[] {
 
 /**
  * Whether the keyboard can sit at the bottom right with the panes around it:
- * every pane it covers keeps `minHeight` pixels above it. Measured from the
+ * a pane reaching the bottom is clear of it, and every pane it covers keeps
+ * `minHeight` pixels above it. Measured from the
  * split ratios over the whole stage, so the answer is the same whichever way
  * the keyboard is drawn when it is asked, and cannot flip the layout back and
  * forth.
@@ -95,7 +96,13 @@ export function keyboardFitsBeside(
 	const coverLeft = stage.width - keyboard.width;
 	const coverTop = stage.height - keyboard.height;
 	if (coverTop < minHeight) return false;
-	return leafShares(root).every((b) => {
+	const boxes = leafShares(root);
+	// With nothing left of it reaching the bottom, every pane is cut as much as
+	// at full width, and the keys are only narrower.
+	if (boxes.length > 1 && !boxes.some((b) => b.bottom >= 0.999 && b.right * stage.width <= coverLeft + 1)) {
+		return false;
+	}
+	return boxes.every((b) => {
 		const right = b.right * stage.width;
 		const bottom = b.bottom * stage.height;
 		if (right <= coverLeft + 1 || bottom <= coverTop) return true;
