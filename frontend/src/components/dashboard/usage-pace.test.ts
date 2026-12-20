@@ -149,6 +149,14 @@ describe("axisTicks", () => {
 		expect(hit - tue).toBeLessThan(1 / 7);
 		expect(axisTicks("sevenDay", week, "ja", 0.12)[0].label).toBe("土");
 	});
+
+	test("7d starting at midnight labels its first day", () => {
+		const midnight = new Date(2026, 11, 18, 0, 0).getTime();
+		const week = { cycleStart: midnight, resetAt: midnight + 7 * 24 * 60 * MIN, nowRatio: 0.1 };
+		const ticks = axisTicks("sevenDay", week, "en", 0.12);
+		expect(ticks.map((t) => t.label)).toEqual(["Fri", "Sat", "Sun", "Mon", "Tue", "Wed", "Thu"]);
+		expect(ticks[0].anchor).toBe("start");
+	});
 });
 
 describe("formatCycleTime", () => {

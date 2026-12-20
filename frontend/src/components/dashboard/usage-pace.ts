@@ -229,7 +229,9 @@ export function axisTicks(
 		day.setHours(0, 0, 0, 0);
 		// setDate rather than adding 24h, so a daylight-saving change does not
 		// move the midnights off midnight.
-		for (day.setDate(day.getDate() + 1); day.getTime() < resetAt; day.setDate(day.getDate() + 1)) {
+		// A cycle that starts at midnight labels its first day too.
+		if (day.getTime() < cycleStart) day.setDate(day.getDate() + 1);
+		for (; day.getTime() < resetAt; day.setDate(day.getDate() + 1)) {
 			const ratio = (day.getTime() - cycleStart) / (resetAt - cycleStart);
 			ticks.push({
 				ratio,
