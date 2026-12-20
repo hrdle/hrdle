@@ -10,42 +10,10 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 /** Hours that get a number under them. Every third would crowd the panel. */
 const AXIS_HOURS = new Set([0, 6, 12, 18]);
 
-const STEPS = [
-	"bg-emerald-500/25",
-	"bg-emerald-500/45",
-	"bg-emerald-500/70",
-	"bg-emerald-400",
-];
-
 /**
- * Intensity in one hue, stepped on the square root of the share.
- *
- * A sequential scale is one hue light-to-dark, so the steps are opacities of
- * the same green rather than a run through the spectrum. Zero gets the surface
- * colour instead of the palest green: "nothing happened" and "barely anything
- * did" are different statements, and at this cell size the palest step is
- * indistinguishable from empty anyway.
- *
- * The square root is not decoration. A day's activity is spiky - a nightly
- * batch hour can hold five times any other - and against a linear scale every
- * remaining hour fell into the first step and the row came out one flat shade
- * with two bright cells. Compressing the top end is what lets the other
- * twenty-two hours differ from each other.
- */
-function cellClass(value: number, max: number): string {
-	if (value === 0) return "bg-th-surface-hover";
-	const step = Math.ceil(Math.sqrt(value / max) * STEPS.length);
-	return STEPS[Math.min(step, STEPS.length) - 1] ?? STEPS[0];
-}
-
-/**
- * When the work happens, by the hour.
- *
- * It is named a heatmap and spent years drawing four bars: the payload has
- * been `hour -> count` for all 24 hours the whole time, and the component
- * summed them into 0-6 / 6-12 / 12-18 / 18-24. That is 170px to say "mornings
- * are busy", which is the one thing anyone already knows about their own day.
- * Twenty-four cells fit in less room and answer when you actually start.
+ * When the work happens, by the hour of the day, over everything Claude Code
+ * has counted: its stats file keeps hours as one all-time tally, not per day.
+ * The current hour is lit, so the row reads against now.
  */
 export function HourlyHeatmap({ data, className = "" }: HourlyHeatmapProps) {
 	const { t } = useTranslation();
@@ -54,6 +22,7 @@ export function HourlyHeatmap({ data, className = "" }: HourlyHeatmapProps) {
 	const max = Math.max(...counts, 1);
 	const total = counts.reduce((sum, value) => sum + value, 0);
 	const peakHour = total > 0 ? counts.indexOf(max) : null;
+	const nowHour = new Date().getHours();
 
 	return (
 		<Card
@@ -61,32 +30,42 @@ export function HourlyHeatmap({ data, className = "" }: HourlyHeatmapProps) {
 			className={className}
 			aside={
 				peakHour !== null ? (
-					<span className="text-[11px] text-th-text-muted shrink-0">
+					<span className="shrink-0 text-caption text-cv-text-muted">
 						{t("dashboard.hourlyPeak")}{" "}
-						<span className="text-th-text-secondary tabular-nums font-medium">
+						<span className="instrument text-body text-cv-text">
 							{t("dashboard.hourLabel", { hour: peakHour })}
 						</span>
 					</span>
 				) : undefined
 			}
 		>
-			<div className="flex gap-px">
+			<div className="flex h-[52px] items-end gap-[3px]" aria-hidden="true">
 				{HOURS.map((hour) => (
-					<div
+					<span
 						key={hour}
-						className={`flex-1 h-5 rounded-sm ${cellClass(counts[hour], max)}`}
+						className={`flex-1 rounded-t-[1px] bg-key ${hour === nowHour ? "glow-key" : ""}`}
+						style={{
+							// The square root, so the hours that are not the nightly
+							// batch still differ from each other.
+							height: `${counts[hour] > 0 ? Math.max(Math.sqrt(counts[hour] / max) * 100, 4) : 2}%`,
+							opacity: hour === nowHour ? 1 : counts[hour] > 0 ? 0.6 : 0.22,
+						}}
 						title={`${t("dashboard.hourLabel", { hour })} · ${counts[hour]}`}
 					/>
 				))}
 			</div>
-			<div className="flex gap-px mt-1">
+			<div className="instrument mt-1 flex gap-[3px] text-caption text-cv-text-muted">
 				{HOURS.map((hour) => (
-					<div
+					<span
 						key={hour}
-						className="flex-1 text-[9px] text-th-text-muted text-center tabular-nums whitespace-nowrap"
+						className={`flex-1 whitespace-nowrap text-center ${hour === nowHour ? "text-cv-text" : ""}`}
 					>
-						{AXIS_HOURS.has(hour) ? hour : ""}
-					</div>
+						{hour === nowHour
+							? t("dashboard.chartNow")
+							: AXIS_HOURS.has(hour) && Math.abs(hour - nowHour) > 2
+								? String(hour).padStart(2, "0")
+								: ""}
+					</span>
 				))}
 			</div>
 		</Card>

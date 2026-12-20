@@ -275,7 +275,7 @@ export class CodexUsageService {
     const reachedType = latestSource.rateLimits.rate_limit_reached_type;
     const exhausted = typeof reachedType === 'string' && reachedType.length > 0;
     const constrainingCycle = result.fiveHour ?? result.sevenDay;
-    const resetAtMs = constrainingCycle ? Date.parse(constrainingCycle.resetsAt) : Number.NaN;
+    const resetAtMs = constrainingCycle?.resetsAt ? Date.parse(constrainingCycle.resetsAt) : Number.NaN;
     const resetExpired = Number.isFinite(resetAtMs) && now >= resetAtMs;
     if (exhausted && !resetExpired) {
       result.rateLimitExceeded = true;

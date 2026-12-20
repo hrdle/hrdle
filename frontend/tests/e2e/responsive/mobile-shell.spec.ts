@@ -84,7 +84,7 @@ test.describe('mobile shell', () => {
     // The tablet opens this as a side panel beside the terminal; the phone
     // gives it the screen, because half of 393px is not a dashboard.
     await expect(
-      page.getByRole('heading', { name: '使用量リミット' }),
+      page.getByRole('heading', { name: '使用量', exact: true }),
     ).toBeVisible();
   });
 });
