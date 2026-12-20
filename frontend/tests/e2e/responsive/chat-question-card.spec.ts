@@ -60,6 +60,31 @@ test("a Claude question says how long it has waited and is cancelled with Esc", 
   await expect(card.getByRole('button', { name: /Esc/ })).toBeDisabled();
 });
 
+test('the same question asked again after an Esc can be answered', async ({ page }) => {
+  await open(page, 'claude', 'waiting_input');
+  let asking = true;
+  await page.route(/\/question$/, (r) =>
+    r.fulfill({ json: asking ? { status: 'question', question: question('claude') } : { status: 'none' } }),
+  );
+  const card = page.getByTestId('chat-question');
+  await card.getByRole('button', { name: /Esc/ }).click();
+  asking = false;
+  await expect(card).toBeHidden({ timeout: 10_000 });
+  // Ids come from the content, so the same question returns under the same id.
+  asking = true;
+  await expect(card).toBeVisible({ timeout: 10_000 });
+  await expect(card.getByRole('button', { name: /users/ })).toBeEnabled();
+  await expect(card.getByRole('button', { name: /Esc/ })).toBeEnabled();
+});
+
+test('an Esc the pane did not act on lets the card be used again', async ({ page }) => {
+  await open(page, 'claude', 'waiting_input');
+  const card = page.getByTestId('chat-question');
+  await card.getByRole('button', { name: /Esc/ }).click();
+  await expect(card.getByRole('button', { name: /Esc/ })).toBeDisabled();
+  await expect(card.getByRole('button', { name: /users/ })).toBeEnabled({ timeout: 8_000 });
+});
+
 test('an Esc that fails says so in the card', async ({ page }) => {
   await open(page, 'claude', 'waiting_input');
   await page.route(/\/keys$/, (r) => r.fulfill({ status: 409, json: { error: 'boom' } }));

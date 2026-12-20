@@ -437,6 +437,17 @@ export function ChatComposer({
 	const questionId = question?.questionId;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a failure belongs to the question it was pressed on
 	useEffect(() => setCancelError(null), [questionId]);
+	// Ids are made from the question's content, so the same question asked
+	// again after an Esc comes back under the same id: the hold ends when
+	// the card goes, or after a while if Esc went through and nothing closed.
+	useEffect(() => {
+		if (!questionId) setCancelledId(null);
+	}, [questionId]);
+	useEffect(() => {
+		if (!cancelledId) return;
+		const timer = setTimeout(() => setCancelledId(null), STOP_PENDING_MS);
+		return () => clearTimeout(timer);
+	}, [cancelledId]);
 	// Esc takes Claude Code's question or permission prompt down. Other agents'
 	// pickers are not known to close on it, so they get no button.
 	const cancelQuestion =
