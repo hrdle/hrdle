@@ -15,13 +15,20 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { chmod, mkdir, open, readFile, rename, rm, statfs, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { LocalSttStatus } from '../../../../shared/types';
 import { getDataDir } from '../../utils/storage';
 import { type Download, type LocalSttCatalog, localSttCatalog } from './catalog';
 import { readZipEntry } from './zip';
 
 const MANIFEST = 'installed.json';
+/**
+ * Beside the install rather than in it: that the engine was here outlives its
+ * files being deleted by hand, and only `remove` takes it away. Speech meant
+ * to stay on this machine fails rather than leaves when the engine has gone
+ * (`sttTargets`), and the label is what the failure is reported under.
+ */
+const KEPT = 'local-stt.kept.json';
 const ENGINE_FILE = 'speech';
 const MODEL_FILE = 'model.gguf';
 /** A download that has sent nothing for this long has stalled. */
@@ -74,7 +81,25 @@ export class LocalSttInstall {
     } catch {
       this.known = null;
     }
+    if (this.known && !existsSync(this.keptPath())) {
+      const { name, label } = this.known;
+      await writeFile(this.keptPath(), JSON.stringify({ name, label })).catch(() => {});
+    }
     return this.known;
+  }
+
+  /** The engine that was installed here and has not been removed, whether or not its files are still there. */
+  async kept(): Promise<{ name: string; label: string } | null> {
+    try {
+      const { name, label } = JSON.parse(await readFile(this.keptPath(), 'utf8'));
+      return typeof name === 'string' && typeof label === 'string' ? { name, label } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private keptPath(): string {
+    return join(dirname(this.root()), KEPT);
   }
 
   async status(): Promise<LocalSttStatus> {
@@ -153,6 +178,7 @@ export class LocalSttInstall {
     await rm(this.root(), { recursive: true, force: true });
     // Left behind when hrdle was stopped in the middle of an install.
     await rm(`${this.root()}.partial`, { recursive: true, force: true });
+    await rm(this.keptPath(), { force: true });
   }
 
   private async install(

@@ -403,6 +403,9 @@ async function settingsWithEndpoint() {
       route: [targets.primary, ...targets.fallbacks]
         .filter((target) => !target.needsKey || view.hasApiKey)
         .map((target) => target.label),
+      // Not something the screen can work out from `providers`: a local
+      // engine deleted by hand is not installed, yet still where speech goes.
+      localGone: targets.localGone,
       source: endpoint.source,
     },
   };

@@ -31,6 +31,12 @@
  * allows 100 requests a day on `whisper-large-v3`, which a heavy day spends by
  * the afternoon.
  *
+ * The one exception is the local engine first with the fallback off, once it
+ * has been installed: that is speech meant to stay on this machine, so an
+ * engine whose files have gone stays the destination and the utterance fails
+ * rather than leaves. Removing it from Settings is the person choosing
+ * otherwise (`LocalSttInstall.kept`). One never installed is passed over.
+ *
  * Each transcriber that failed is passed over for a minute (`shouldSkipTarget`),
  * wherever it stands in the order.
  */
@@ -134,6 +140,8 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
   providerSource: 'setting' | 'default';
   /** The stored intent, apart from whether a fallback target exists to use. */
   fallbackOn: boolean;
+  /** The local engine is the destination although its files have gone. */
+  localGone: boolean;
 }> {
   const endpoint = await resolveSttEndpoint();
   const stored = await loadGlassesSettings();
@@ -159,16 +167,18 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
     : null;
   const groq: SttTarget = { ...GROQ, model: defaultModel };
   const installed = await localStt.install.installed();
-  const local: SttTarget | null = installed
+  const gone = !installed && order[0] === 'local' && !fallbackOn ? await localStt.install.kept() : null;
+  const engine = installed ?? gone;
+  const local: SttTarget | null = engine
     ? {
         kind: 'local',
         url: 'local:',
-        model: installed.name,
+        model: engine.name,
         needsKey: false,
         keySource: 'endpoint',
         billed: false,
-        label: installed.label,
-        languages: installed.languages,
+        label: engine.label,
+        languages: installed?.languages,
       }
     : null;
 
@@ -194,6 +204,7 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
     // a decision nobody made.
     providerSource: stored.sttOrder && order[0] === primary.kind ? 'setting' : 'default',
     fallbackOn,
+    localGone: !!gone,
   };
 }
 

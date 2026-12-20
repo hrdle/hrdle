@@ -201,6 +201,7 @@ describe('a settings file from before the order', () => {
       sttEndpointUrl: ENDPOINT,
       sttOrder: ['local', 'groq', 'custom'],
       sttFallback: 'off',
+      sttFallbackOffForLocal: true,
     });
   });
 });

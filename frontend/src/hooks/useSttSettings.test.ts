@@ -33,6 +33,15 @@ describe("sttTried", () => {
 		).toEqual(["groq"]);
 	});
 
+	it("keeps Haas whose files have gone as the one with the fallback off, as the server says", () => {
+		expect(
+			sttTried(
+				endpoint({ order: ["local", "groq", "custom"], providers: ["groq", "custom"], fallback: false, localGone: true }),
+				true,
+			),
+		).toEqual(["local"]);
+	});
+
 	it("passes over what is not set up, wherever it stands", () => {
 		expect(sttTried(endpoint({ providers: ["groq", "custom"], url: null }), true)).toEqual(["groq"]);
 		expect(sttTried(endpoint({ order: ["groq", "custom", "local"] }), false)).toEqual(["custom", "local"]);

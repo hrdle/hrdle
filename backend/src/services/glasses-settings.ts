@@ -79,6 +79,9 @@ export interface GlassesSettings {
    *  when it fails. Absent means yes - the safe default is speech that keeps
    *  working. */
   sttFallback?: 'on' | 'off';
+  /** The fallback is off because an older screen chose Haas, not because
+   *  anyone switched it off (`firstOnlyScreen`). Deleted with it. */
+  sttFallbackOffForLocal?: true;
 }
 
 /**
@@ -170,12 +173,14 @@ export function sttOrderOf(settings: GlassesSettings): SttProvider[] {
 function readLegacySttProvider(parsed: {
   sttProvider?: unknown;
   sttFallback?: unknown;
-}): Pick<GlassesSettings, 'sttOrder' | 'sttFallback'> | null {
+}): Pick<GlassesSettings, 'sttOrder' | 'sttFallback' | 'sttFallbackOffForLocal'> | null {
   const provider = STT_PROVIDERS.find((p) => p === parsed.sttProvider);
   if (!provider) return null;
   return {
     sttOrder: asSttOrder([provider]),
-    ...(provider === 'local' ? { sttFallback: 'off' } : {}),
+    ...(provider === 'local' && parsed.sttFallback !== 'off'
+      ? { sttFallback: 'off', sttFallbackOffForLocal: true }
+      : {}),
   };
 }
 
@@ -266,6 +271,7 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
         parsed.sttFallback === 'on' || parsed.sttFallback === 'off'
           ? parsed.sttFallback
           : undefined,
+      sttFallbackOffForLocal: parsed.sttFallbackOffForLocal === true ? true : undefined,
       ...legacy,
     };
     // A failed write leaves the old file for the next read, not an empty store.
@@ -350,6 +356,7 @@ export async function updateGlassesSettings(patch: {
     if (patch.sttFallback !== undefined) {
       if (patch.sttFallback === null) delete next.sttFallback;
       else next.sttFallback = patch.sttFallback;
+      delete next.sttFallbackOffForLocal;
     }
 
     // The URL was validated at the route; a value that still fails to parse
@@ -380,15 +387,25 @@ async function writeSettings(settings: GlassesSettings): Promise<void> {
  * Haas first meant speech stays on this machine - they disable the fallback
  * switch for it and show only Haas as the destination - so choosing it there
  * switches the fallback off rather than let speech leave against what the
- * screen says. A fallback in the same patch still wins.
+ * screen says. Choosing another there turns back on only a fallback that this
+ * turned off, as those screens always had it for one that is not Haas. A
+ * fallback in the same patch still wins.
  */
 function firstOnlyScreen(next: GlassesSettings, provider: SttProvider | null): void {
   if (provider === null) {
     delete next.sttOrder;
-    return;
+  } else {
+    next.sttOrder = asSttOrder([provider, ...(next.sttOrder ?? [])]);
   }
-  next.sttOrder = asSttOrder([provider, ...(next.sttOrder ?? [])]);
-  if (provider === 'local') next.sttFallback = 'off';
+  if (provider === 'local') {
+    if (next.sttFallback !== 'off') {
+      next.sttFallback = 'off';
+      next.sttFallbackOffForLocal = true;
+    }
+  } else if (next.sttFallbackOffForLocal) {
+    delete next.sttFallback;
+    delete next.sttFallbackOffForLocal;
+  }
 }
 
 /** The Groq key actually used, and where it came from. */

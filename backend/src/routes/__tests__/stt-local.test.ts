@@ -67,6 +67,13 @@ afterEach(async () => {
 });
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
+/** Its files deleted by hand, as a server started after that reads it. */
+async function deleteByHand() {
+  await localStt.install.installed();
+  rmSync(join(dataDir, 'local-stt'), { recursive: true });
+  (localStt.install as unknown as { known: undefined }).known = undefined;
+}
+
 const speak = (query = '') =>
   glasses.request(`/stt${query}`, { method: 'POST', body: new Uint8Array(3200) });
 const textOf = async (res: Response) => ((await res.json()) as { text: string }).text;
@@ -93,10 +100,28 @@ describe('POST /stt with the local engine chosen', () => {
     expect(sent).toEqual([]);
   });
 
-  test('with the fallback off, an engine that is gone is passed over like any not set up', async () => {
+  test('with the fallback off, fails rather than leaves this machine when the engine is gone', async () => {
     await updateGlassesSettings({ sttFallback: 'off' });
-    rmSync(join(dataDir, 'local-stt'), { recursive: true });
-    // The settings screen numbers Groq first now, and that is where it goes.
+    await deleteByHand();
+    expect((await speak()).status).toBe(500);
+    expect(sent).toEqual([]);
+  });
+
+  test('with the fallback off, removing it from Settings hands speech to the next one', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
+    await localStt.install.installed();
+    await glasses.request('/local-stt', { method: 'DELETE' });
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('one never installed and placed first is passed over, even with the fallback off', async () => {
+    await localStt.remove();
+    await updateGlassesSettings({ sttFallback: 'off' });
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('with the fallback on, an engine that is gone hands speech to the next one', async () => {
+    await deleteByHand();
     expect(await textOf(await speak())).toBe('from groq');
   });
 
@@ -314,6 +339,7 @@ describe('its settings', () => {
         destination: string;
         fallback: boolean;
         route: string[];
+        localGone: boolean;
       };
     }).sttEndpoint;
 
@@ -335,6 +361,18 @@ describe('its settings', () => {
       order: ['local', 'groq', 'custom'],
       providers: ['groq', 'custom'],
       destination: 'Groq',
+      localGone: false,
+    });
+  });
+
+  test('an engine deleted by hand is still where speech goes with the fallback off, and the screen is told', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
+    await deleteByHand();
+    expect(await settings()).toMatchObject({
+      providers: ['groq', 'custom'],
+      destination: 'Fake',
+      route: ['Fake'],
+      localGone: true,
     });
   });
 
@@ -349,9 +387,25 @@ describe('its settings', () => {
     expect((await settings()).route).toEqual(['Groq', 'Fake']);
     await put({ sttProvider: 'local' });
     expect(await settings()).toMatchObject({ order: ['local', 'groq', 'custom'], fallback: false, route: ['Fake'] });
+    // Choosing another there turns back on the fallback that choosing Haas turned off.
+    await put({ sttProvider: 'groq' });
+    expect(await settings()).toMatchObject({ fallback: true, route: ['Groq', 'Fake'] });
     // A fallback in the same patch still wins.
     await put({ sttProvider: 'local', sttFallback: 'on' });
     expect((await settings()).route).toEqual(['Fake', 'Groq']);
+  });
+
+  test('an older screen leaves alone a fallback the person switched off', async () => {
+    const put = (body: unknown) =>
+      glasses.request('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    await put({ sttFallback: 'off' });
+    await put({ sttProvider: 'local' });
+    await put({ sttProvider: 'groq' });
+    expect(await settings()).toMatchObject({ fallback: false, route: ['Groq'] });
   });
 
   test('the order is stored as arranged, and the glasses screen moves one to the front', async () => {

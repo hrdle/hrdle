@@ -18,14 +18,16 @@ const UNPLACED = ['local', 'groq', 'custom'];
  */
 async function stubSpeech(
   page: Page,
-  options: { supported?: boolean; installed?: boolean; url?: string; groqKey?: boolean } = {},
+  options: { supported?: boolean; installed?: boolean; url?: string; groqKey?: boolean; gone?: boolean } = {},
 ) {
   const calls: string[] = [];
   let polls = -1;
   let installed = options.installed ?? false;
   let url = options.url;
-  let stored: string[] | null = null;
-  let fallback = true;
+  let stored: string[] | null = options.gone ? ['local', 'groq', 'custom'] : null;
+  let fallback = !options.gone;
+  // Deleted by hand: still where speech goes until removed here.
+  let gone = options.gone ?? false;
   const groqKey = options.groqKey ?? true;
 
   const order = () => {
@@ -34,6 +36,7 @@ async function stubSpeech(
     return [first, ...UNPLACED.filter((p) => p !== first)];
   };
   const heard = () => {
+    if (gone) return [LABELS.local];
     const setUp = (p: string) => (p === 'groq' ? groqKey : p === 'custom' ? !!url : installed);
     const ready = order().filter(setUp).map((p) => LABELS[p]);
     return fallback ? ready : ready.slice(0, 1);
@@ -45,6 +48,7 @@ async function stubSpeech(
     if (method === 'POST') polls = 2;
     if (method === 'DELETE') {
       installed = false;
+      gone = false;
     }
     if (method === 'GET' && polls >= 0 && polls-- === 0) installed = true;
     await route.fulfill({
@@ -70,6 +74,7 @@ async function stubSpeech(
       }
       if ('sttFallback' in patch) {
         fallback = patch.sttFallback === 'on';
+        if (fallback) gone = false;
         calls.push(`fallback ${patch.sttFallback}`);
       }
     }
@@ -85,6 +90,7 @@ async function stubSpeech(
           fallback,
           providers: ['groq', 'custom', ...(installed ? ['local'] : [])],
           route: heard(),
+          localGone: gone,
         },
       },
     });
@@ -250,6 +256,18 @@ test('Haas carrying speech for a Groq with no key is not called nothing', async 
   await openSettings(page);
   await expectOrder(page, ['Groq', '1. Haas', 'カスタムサーバー']);
   await expect(settings(page).getByText('Groq のキーが未設定です')).toHaveCount(0);
+});
+
+test('Haas deleted by hand stays first with the fallback off, until removed here', async ({ page }) => {
+  await bootApp(page);
+  await stubSpeech(page, { installed: false, gone: true });
+  await openSettings(page);
+  const speech = settings(page);
+  await expectOrder(page, ['1. Haas', 'Groq', 'カスタムサーバー']);
+  await expect(speech.getByText('音声はこのマシンの外に出ません。')).toBeVisible();
+  // With the fallback on, an engine that is not there is passed over.
+  await speech.getByRole('switch', { name: '失敗したら予備に切り替える' }).click();
+  await expectOrder(page, ['Haas', '1. Groq', 'カスタムサーバー']);
 });
 
 test('no engine is offered where it does not run', async ({ page }) => {

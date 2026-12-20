@@ -15,6 +15,8 @@ export interface SttEndpoint {
 	fallback: boolean;
 	/** Who hears an utterance, in order, by label. Empty when nothing is set up. */
 	route: string[];
+	/** Haas is first with the fallback off and its files have gone: speech fails rather than leaves. */
+	localGone?: boolean;
 }
 
 export interface SttSettings {
@@ -106,9 +108,12 @@ export function useSttSettings(): {
 /**
  * Which of the transcribers in `endpoint.order` an utterance reaches, as the
  * server decides it (`stt-provider.ts`): those set up, in order - all of them
- * with the fallback on, the first alone with it off.
+ * with the fallback on, the first alone with it off. Haas whose files have
+ * gone stays the one with the fallback off, so that speech meant to stay here
+ * fails rather than leaves.
  */
 export function sttTried(endpoint: SttEndpoint, hasGroqKey: boolean): SttProvider[] {
+	if (endpoint.localGone) return ["local"];
 	const setUp = (p: SttProvider) =>
 		p === "groq" ? hasGroqKey : p === "custom" ? !!endpoint.url : endpoint.providers.includes(p);
 	const ready = endpoint.order.filter(setUp);
