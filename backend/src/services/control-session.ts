@@ -16,7 +16,7 @@ import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
 import { readSettled } from './layout-gate';
-import { coverCut, exportedLayoutToNode, PaneLayoutTree, ptySizes } from './pane-layout';
+import { exportedLayoutToNode, PaneLayoutTree, ptySizes } from './pane-layout';
 import { SHELL_NAMES } from '../utils/shell';
 
 const GRACE_PERIOD_MS = 30_000;
@@ -80,7 +80,7 @@ export function sameCover(a: PaneCover | undefined, b: PaneCover | undefined): b
   const ra = a && a.rows > 0 ? a : undefined;
   const rb = b && b.rows > 0 ? b : undefined;
   if (!ra || !rb) return !ra && !rb;
-  return ra.col === rb.col && ra.rows === rb.rows;
+  return ra.edge === rb.edge && ra.rows === rb.rows && ra.col0 === rb.col0 && ra.col1 === rb.col1;
 }
 
 type LayoutListener = (layout: TmuxLayoutNode, zoomedPaneId: string | null) => void;
@@ -1116,15 +1116,15 @@ export class ControlSession {
   }
 
   async listPanes(): Promise<Array<{ blockId: string; width: number; height: number; isActive: boolean }>> {
-    const rects = this.tree.computeRects(this.clientSize.cols, this.clientSize.rows);
+    const sizes = ptySizes(this.tree, this.clientSize.cols, this.clientSize.rows, this.clientSize.cover);
     const ids = this.tree.blockIds();
     const active = this.activePaneId && ids.includes(this.activePaneId) ? this.activePaneId : ids[0];
     return ids.map((blockId) => {
-      const rect = rects.get(blockId);
+      const size = sizes.get(blockId);
       return {
         blockId,
-        width: rect?.width ?? this.clientSize.cols,
-        height: rect ? rect.height - coverCut(rect, this.clientSize.rows, this.clientSize.cover) : this.clientSize.rows,
+        width: size?.cols ?? this.clientSize.cols,
+        height: size?.rows ?? this.clientSize.rows,
         isActive: blockId === active,
       };
     });

@@ -13,6 +13,8 @@ export interface SplitCells {
 
 export interface PaneCells {
 	panes: Map<string, { cols: number; rows: number }>;
+	/** Where each pane sits in the window, in cells. */
+	rects: Map<string, { x: number; y: number; cols: number; rows: number }>;
 	splits: Map<string, SplitCells>;
 }
 
@@ -34,14 +36,16 @@ function firstShare(node: Extract<PaneNode, { type: "split" }>): number {
  */
 export function layoutCells(root: PaneNode, cols: number, rows: number): PaneCells {
 	const panes = new Map<string, { cols: number; rows: number }>();
+	const rects = new Map<string, { x: number; y: number; cols: number; rows: number }>();
 	const splits = new Map<string, SplitCells>();
-	const assign = (node: PaneNode, width: number, height: number): void => {
+	const assign = (node: PaneNode, width: number, height: number, x = 0, y = 0): void => {
 		if (node.type === "terminal") {
 			panes.set(node.id, { cols: width, rows: height });
+			rects.set(node.id, { x, y, cols: width, rows: height });
 			return;
 		}
 		if (node.children.length === 1) {
-			assign(node.children[0], width, height);
+			assign(node.children[0], width, height, x, y);
 			return;
 		}
 		const [first, ...rest] = node.children;
@@ -53,15 +57,15 @@ export function layoutCells(root: PaneNode, cols: number, rows: number): PaneCel
 		const b = Math.max(1, usable - a);
 		splits.set(node.id, { usable, first: a });
 		if (horizontal) {
-			assign(first, a, height);
-			assign(second, b, height);
+			assign(first, a, height, x, y);
+			assign(second, b, height, x + a + 1, y);
 		} else {
-			assign(first, width, a);
-			assign(second, width, b);
+			assign(first, width, a, x, y);
+			assign(second, width, b, x, y + a + 1);
 		}
 	};
 	assign(root, cols, rows);
-	return { panes, splits };
+	return { panes, rects, splits };
 }
 
 /**

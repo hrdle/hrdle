@@ -23,7 +23,7 @@
  */
 
 import type { ExportedLayoutNode } from './backend/transport-types';
-import type { PaneCover, TmuxLayoutNode } from '../../../shared/types';
+import type { PaneCover, PaneFit, TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
   type: 'leaf';
@@ -438,7 +438,7 @@ export class PaneLayoutTree {
     const convert = (n: LayoutNode, rect: PaneRect): TmuxLayoutNode => {
       if (n.type === 'leaf') {
         const r = rects.get(n.blockId) ?? rect;
-        const cut = coverCut(n.blockId === zoomed ? window : r, rows, cover);
+        const fit = coverFit(n.blockId === zoomed ? window : r, cols, rows, cover);
         return {
           type: 'leaf',
           width: r.width,
@@ -446,7 +446,7 @@ export class PaneLayoutTree {
           x: r.x,
           y: r.y,
           blockId: paneWireId(n.blockId),
-          ...(cut > 0 ? { cut } : {}),
+          ...(fit ? { fit } : {}),
         };
       }
       const childRect = (child: LayoutNode): PaneRect => boundingRect(child, rects) ?? rect;
@@ -464,23 +464,32 @@ export class PaneLayoutTree {
 }
 
 /**
- * Rows a cut may take from a pane `height` rows tall: never the last one, so a
- * client's report cannot size a PTY to nothing.
+ * What `cover` leaves a pane at `rect` in a window `cols` x `rows`: the widest
+ * of the rectangles above, below, left and right of it, or null when it does
+ * not reach the pane. A pane it covers whole keeps one row.
  */
-export function clampCut(cut: number | undefined, height: number): number {
-  if (!cut || !Number.isFinite(cut) || cut <= 0) return 0;
-  return Math.min(Math.floor(cut), Math.max(0, height - 1));
+export function coverFit(rect: PaneRect, cols: number, rows: number, cover: PaneCover | undefined): PaneFit | null {
+  if (!cover || cover.rows <= 0 || cover.col1 <= cover.col0) return null;
+  const top = cover.edge === 'bottom' ? rows - cover.rows : 0;
+  const bottom = cover.edge === 'bottom' ? rows : Math.min(rows, cover.rows);
+  const left = Math.max(0, cover.col0);
+  const right = Math.min(cols, cover.col1);
+  const r = { left: rect.x, right: rect.x + rect.width, top: rect.y, bottom: rect.y + rect.height };
+  if (right <= r.left || left >= r.right || bottom <= r.top || top >= r.bottom) return null;
+  const options: PaneFit[] = [
+    { side: 'top', cols: rect.width, rows: top - r.top },
+    { side: 'bottom', cols: rect.width, rows: r.bottom - bottom },
+    { side: 'left', cols: left - r.left, rows: rect.height },
+    { side: 'right', cols: r.right - right, rows: rect.height },
+  ];
+  let best: PaneFit | null = null;
+  for (const o of options) {
+    if (o.cols > 0 && o.rows > 0 && (!best || o.cols * o.rows > best.cols * best.rows)) best = o;
+  }
+  return best ?? { side: cover.edge === 'bottom' ? 'top' : 'bottom', cols: rect.width, rows: 1 };
 }
 
-/** The rows `cover` takes from a pane at `rect` in a window `rows` tall. */
-export function coverCut(rect: PaneRect, rows: number, cover: PaneCover | undefined): number {
-  if (!cover) return 0;
-  if (rect.x + rect.width <= cover.col) return 0;
-  if (rect.y + rect.height < rows) return 0;
-  return clampCut(cover.rows, rect.height);
-}
-
-/** Each pane's PTY size: its rect (the whole window when zoomed) less what `cover` takes. */
+/** Each pane's PTY size: its rect (the whole window when zoomed), or what `cover` leaves of it. */
 export function ptySizes(
   tree: PaneLayoutTree,
   cols: number,
@@ -489,7 +498,8 @@ export function ptySizes(
 ): Map<string, { cols: number; rows: number }> {
   const sizes = new Map<string, { cols: number; rows: number }>();
   for (const [blockId, rect] of tree.computeRects(cols, rows)) {
-    sizes.set(blockId, { cols: rect.width, rows: rect.height - coverCut(rect, rows, cover) });
+    const fit = coverFit(rect, cols, rows, cover);
+    sizes.set(blockId, fit ? { cols: fit.cols, rows: fit.rows } : { cols: rect.width, rows: rect.height });
   }
   return sizes;
 }

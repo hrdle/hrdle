@@ -1,41 +1,15 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDERS } from "../../../shared/types";
 import { DockedKeyboard } from "../keyboard/DockedKeyboard";
 import { DockedSlot } from "../keyboard/DockedSlot";
+import { KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import { type KeyboardPane, usePaneWordSource } from "../keyboard/word-candidates";
 import { storageKey } from "../utils/app-storage";
-import { FloatingKeyboard, type TabletInputMode } from "./FloatingKeyboard";
 import { TerminalTextInput } from "./TerminalTextInput";
+
+type TabletInputMode = "keyboard" | "input";
 
 export interface TabletKeyboardRef {
 	setInputText: (text: string) => void;
-}
-
-/**
- * Under the panes at full width, under them at the right (the panes beside it
- * reach the bottom), or floating over them.
- */
-export type KeyboardPlacement = "docked" | "right" | "floating";
-
-const PLACEMENT_KEY = storageKey("tablet-keyboard-placement");
-const PLACEMENTS: readonly KeyboardPlacement[] = ["docked", "right", "floating"];
-
-/** The placement this device last chose. */
-export function loadKeyboardPlacement(): KeyboardPlacement {
-	return load(PLACEMENT_KEY, PLACEMENTS, "docked");
-}
-
-export function saveKeyboardPlacement(placement: KeyboardPlacement) {
-	save(PLACEMENT_KEY, placement);
-}
-
-/**
- * The right-hand keyboard's width in a column `columnWidth` wide: half of it,
- * within one hand's reach of the keys and never narrower than the band needs.
- */
-export function rightKeyboardWidth(columnWidth: number): number {
-	return Math.min(columnWidth, Math.max(560, Math.round(columnWidth * 0.5)));
 }
 
 const MODE_KEY = storageKey("tablet-keyboard-mode");
@@ -68,25 +42,15 @@ interface TabletKeyboardProps {
 	peerId?: string;
 	/** The pane the keys go to, once the session list has described it. */
 	pane?: KeyboardPane;
-	placement: KeyboardPlacement;
-	onPlacementChange: (placement: KeyboardPlacement) => void;
-	/**
-	 * Whether the right placement is drawn as one. When a pane under it would be
-	 * left too short, it is drawn under the panes at full width instead, and the
-	 * choice is kept for when the panes are laid out otherwise.
-	 */
-	rightFits?: boolean;
-	/** Its width at the right, in pixels, once the column has been measured. */
-	rightWidth?: number;
-	/** The keyboard's element while it sits under the panes, for measuring it. */
+	/** The room it may sit in (see DockedSlot), once measured. */
+	region: { width: number; height: number } | null;
+	/** Above or below the panes rather than over them (see DockedSlot). */
+	inFlow?: boolean;
+	/** The keyboard's element, for measuring what it covers. */
 	dockedRef?: (el: HTMLDivElement | null) => void;
 }
 
-/**
- * The tablet's keyboard, under the panes (which shrink to make room) or
- * floating over them. Both show the same mode and the same unsent text, so
- * moving it loses nothing.
- */
+/** The tablet's keyboard, over the panes at the place this device chose. */
 export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>(
 	function TabletKeyboard(
 		{
@@ -99,15 +63,14 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 			sessionId,
 			peerId,
 			pane,
-			placement,
-			onPlacementChange,
-			rightFits = true,
-			rightWidth,
+			region,
+			inFlow,
 			dockedRef,
 		},
 		ref,
 	) {
-		const { t } = useTranslation();
+		const spot = useKeyboardSpot();
+		const size = useKeyboardSize();
 		const [mode, setMode] = useState<TabletInputMode>(() =>
 			// The text field, as before: the keys type no Japanese.
 			load(MODE_KEY, ["keyboard", "input"], "input"),
@@ -139,7 +102,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 		// keyboard button brings them back. Only keys aimed at a terminal count, and
 		// not while the viewport is cut short, which is the system keyboard's doing.
 		// The text field is where a hardware keyboard types Japanese: it stays.
-		const docked = visible && placement !== "floating" && mode === "keyboard";
+		const docked = visible && mode === "keyboard";
 		const closeRef = useRef(onClose);
 		closeRef.current = onClose;
 		useEffect(() => {
@@ -169,46 +132,23 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 
 		if (!visible) return null;
 
-		if (placement === "floating") {
-			return (
-				<FloatingKeyboard
-					visible
-					onClose={onClose}
-					onSend={onSend}
-					onFilePicker={onFilePicker}
-					isUploading={isUploading}
-					elevated={elevated}
-					inputMode={mode}
-					onInputModeChange={changeMode}
-					text={text}
-					onTextChange={setText}
-					inputRef={inputRef}
-					onDock={() => onPlacementChange("docked")}
-				/>
-			);
-		}
-
-		const target = pane
-			? pane.agent
-				? AGENT_PROVIDERS[pane.agent].displayName
-				: t("softKeyboard.shell")
-			: undefined;
-
-		const right = placement === "right" && rightFits;
 		return (
-			<DockedSlot right={right} width={rightWidth} raised={elevated} containerRef={dockedRef}>
+			<DockedSlot
+				spot={spot}
+				scale={KEYBOARD_SIZES[size]}
+				region={region}
+				inFlow={inFlow}
+				raised={elevated}
+				containerRef={dockedRef}
+				onSpot={setKeyboardSpot}
+			>
 				<DockedKeyboard
-					side={right}
-					sideChosen={placement === "right"}
-					onSide={() => onPlacementChange(placement === "right" ? "docked" : "right")}
 					onSend={onSend}
-					target={target}
 					words={words}
 					onImage={onFilePicker}
 					uploading={isUploading}
 					mode={mode}
 					onModeChange={changeMode}
-					onFloat={() => onPlacementChange("floating")}
 					onHide={onClose}
 					resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}:${pane?.agent ?? ""}`}
 					textInput={

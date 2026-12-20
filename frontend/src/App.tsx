@@ -183,7 +183,7 @@ export function App() {
 	const [sessionModalOpen, setSessionModalOpen] = useState(false);
 
 	// Keyboard control for onboarding. The layout registers it - a tablet's is
-	// FloatingKeyboard, a phone's is the InputBar inside the pane - so which one
+	// TabletKeyboard, a phone's is the InputBar inside the pane - so which one
 	// gets opened is not a question the app has to answer.
 	const keyboardControlRef = useRef<{
 		open: () => void;

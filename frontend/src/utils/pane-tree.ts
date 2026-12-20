@@ -1,4 +1,4 @@
-import { paneIdFromLayout, type TmuxLayoutNode } from "../../../shared/types";
+import { type PaneFit, paneIdFromLayout, type TmuxLayoutNode } from "../../../shared/types";
 import { type PaneNode } from "../components/PaneContainer";
 import type { TerminalRef } from "../components/Terminal";
 
@@ -82,17 +82,17 @@ export function collectPaneDemands(
 	return out;
 }
 
-/** Rows each pane is cut by in a layout, for a zoomed pane's whole-window size. */
-export function extractPaneCuts(node: TmuxLayoutNode): Map<string, number> {
-	const cuts = new Map<string, number>();
+/** What a layout's cover leaves each pane it reaches. */
+export function extractPaneFits(node: TmuxLayoutNode): Map<string, PaneFit> {
+	const fits = new Map<string, PaneFit>();
 	const walk = (n: TmuxLayoutNode) => {
-		if (n.type === "leaf" && n.blockId !== undefined && n.cut) {
-			cuts.set(paneIdFromLayout(n.blockId), n.cut);
+		if (n.type === "leaf" && n.blockId !== undefined && n.fit) {
+			fits.set(paneIdFromLayout(n.blockId), n.fit);
 		}
 		n.children?.forEach(walk);
 	};
 	walk(node);
-	return cuts;
+	return fits;
 }
 
 // Get all pane IDs in order (leaf nodes only)
@@ -265,7 +265,7 @@ export function tmuxLayoutToPaneNode(
 }
 
 // Extract per-pane {cols, rows} from a TmuxLayoutNode tree.
-// TmuxLayoutNode width/height = pane cols/rows, less a leaf's `cut`.
+// TmuxLayoutNode width/height = pane cols/rows, or a leaf's `fit` where a cover reaches it.
 export function extractPaneSizes(
 	node: TmuxLayoutNode,
 ): Map<string, { cols: number; rows: number }> {
@@ -273,8 +273,8 @@ export function extractPaneSizes(
 	function walk(n: TmuxLayoutNode) {
 		if (n.type === "leaf" && n.blockId !== undefined) {
 			sizes.set(paneIdFromLayout(n.blockId), {
-				cols: n.width,
-				rows: Math.max(1, n.height - (n.cut ?? 0)),
+				cols: n.fit?.cols ?? n.width,
+				rows: n.fit?.rows ?? n.height,
 			});
 		}
 		if (n.children) {

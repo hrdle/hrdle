@@ -1473,14 +1473,27 @@ export interface ConversationResponse {
 
 // Layout tree node (tmux rect conventions; produced by herdr-layout.ts)
 /**
- * What a client draws over the bottom right of its window, as a rule rather
- * than per pane: every pane whose right edge passes column `col` and whose
- * bottom is the window's loses `rows` rows. A rule, because the server applies
- * it to whatever it shows next (another tab, a zoom, a split, a closed pane)
- * before the client has seen that layout to measure it.
+ * What a client draws over its window (the tablet's keyboard), as a rectangle
+ * in its cells: columns `col0` to `col1`, and `rows` rows from its top or
+ * bottom `edge`. Sent as a rectangle rather than per pane because the server
+ * applies it to whatever it shows next (another tab, a zoom, a split, a closed
+ * pane) before the client has seen that layout to measure it.
  */
 export interface PaneCover {
-  col: number;
+  edge: 'top' | 'bottom';
+  rows: number;
+  col0: number;
+  col1: number;
+}
+
+/**
+ * The part of a pane a cover leaves it: the widest rectangle of the pane on
+ * one `side` of the cover, `cols` by `rows`. The client draws the pane's grid
+ * against that side of its box.
+ */
+export interface PaneFit {
+  side: 'top' | 'bottom' | 'left' | 'right';
+  cols: number;
   rows: number;
 }
 
@@ -1495,10 +1508,10 @@ export interface TmuxLayoutNode {
   // through paneIdFromLayout rather than interpolating it: `%${blockId}` on a
   // string produces `%%A`.
   blockId?: number | string;
-  // Leaf only: rows the pane's PTY is short of `height`, because the
-  // size-owning client's `cover` lies over the bottom of this pane. `height`
-  // stays the split geometry so the tree's ratios are unaffected.
-  cut?: number;
+  // Leaf only: the size-owning client's `cover` lies over this pane, and its
+  // PTY is `fit` rather than `width` x `height`, which stay the split geometry
+  // so the tree's ratios are unaffected.
+  fit?: PaneFit;
   children?: TmuxLayoutNode[];
 }
 
@@ -1572,8 +1585,8 @@ export type ControlClientMessage =
   // active client owns the shared size, so two devices on one session don't
   // fight over it. Sent on a genuine user tap/focus; automatic (layout-driven)
   // resizes omit it and only take effect if the client is already active.
-  // `cover`: the client draws something over the bottom right of its window
-  // (the tablet's keyboard set to the right). See PaneCover.
+  // `cover`: the client draws something over part of its window (the
+  // tablet's keyboard). See PaneCover.
   | { type: 'resize'; cols: number; rows: number; active?: boolean; cover?: PaneCover }
   | { type: 'split'; blockId: string; direction: 'h' | 'v' }
   | { type: 'close-block'; blockId: string }
@@ -1636,9 +1649,9 @@ export type ControlServerMessage =
   // nothing is zoomed). This keeps a zoomed session distinguishable from a real
   // single-pane one, so clients (esp. mobile) can render the full pane list /
   // tab bar from server truth instead of guessing.
-  // `cutsApplied`: this server honours a resize's `cover`. A server without it
+  // `coverApplied`: this server honours a resize's `cover`. A server without it
   // sizes every pane to its full rect.
-  | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null; cutsApplied?: boolean }
+  | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null; coverApplied?: boolean }
   // Viewport payload. Sent in reply to `request-viewport` and pushed
   // unsolicited to live-mode (offset=0) subscribers when the pane emits output.
   | { type: 'viewport'; viewport: PaneViewport }
@@ -2077,7 +2090,14 @@ const controlClientMessageOptions = [
     cols: WsPaneDim,
     rows: WsPaneDim,
     active: z.boolean().optional(),
-    cover: z.object({ col: z.number().int().min(0).max(2000), rows: z.number().int().min(0).max(2000) }).optional(),
+    cover: z
+      .object({
+        edge: z.enum(['top', 'bottom']),
+        rows: z.number().int().min(0).max(2000),
+        col0: z.number().int().min(0).max(2000),
+        col1: z.number().int().min(0).max(2000),
+      })
+      .optional(),
   }),
   z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
   z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),

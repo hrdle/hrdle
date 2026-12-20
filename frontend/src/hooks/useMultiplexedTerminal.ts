@@ -25,11 +25,11 @@ interface UseMultiplexedTerminalOptions {
 	// Defaults to the hub (window.location.host).
 	peerWsBase?: string | null;
 	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
-	/** `cutsApplied`: the server sizes a pane's PTY by the cover a resize carries. */
+	/** `coverApplied`: the server sizes a pane's PTY by the cover a resize carries. */
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
-		cutsApplied: boolean,
+		coverApplied: boolean,
 	) => void;
 	onHookEvent?: (
 		event: string,

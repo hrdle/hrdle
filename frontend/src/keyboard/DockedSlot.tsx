@@ -1,38 +1,124 @@
-import type { ReactNode } from "react";
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { type KeyboardSpot, snapSpot, spotLeft } from "../utils/keyboard-cover";
+import { KEYBOARD_BASE_WIDTH } from "./placement";
 
 interface DockedSlotProps {
-	/** At the bottom right over the panes, rather than under them at full width. */
-	right: boolean;
-	/** Its width at the right, once the layout has measured one. */
-	width?: number;
+	spot: KeyboardSpot;
+	/** The chosen size, as a share of the keyboard's own width. */
+	scale: number;
+	/**
+	 * The room it may sit in, from the left of the pane column: the column, and
+	 * the dashboard beside it when that is open.
+	 */
+	region: { width: number; height: number } | null;
+	/**
+	 * In the column's flow, above or below the panes, which then shrink whole.
+	 * For a server that cannot leave a pane the part of it beside the keyboard.
+	 */
+	inFlow?: boolean;
 	/** Above the walkthrough's overlay, while it is showing the keyboard. */
 	raised?: boolean;
-	/** The element the layout measures and cuts the panes by. */
+	/** The element the layout measures the panes' cover by. */
 	containerRef?: (el: HTMLDivElement | null) => void;
+	onSpot: (spot: KeyboardSpot) => void;
 	children: ReactNode;
 }
 
 /**
- * Where the tablet's docked keyboard sits, whichever keyboard is in it. The
- * layout decides the side, the width and which panes it cuts from this box
- * alone, so a keyboard of another kind drawn inside is placed the same way.
+ * Where the tablet's keyboard sits, whichever keyboard is in it: at the top or
+ * bottom edge, at the left, centre or right, moved by the handle on top and
+ * settling at the nearest of those when let go. The keyboard inside is laid
+ * out at its own width and scaled whole, so its rows look the same wherever
+ * it sits and at whatever size.
  */
-export function DockedSlot({ right, width, raised, containerRef, children }: DockedSlotProps) {
+export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, onSpot, children }: DockedSlotProps) {
+	const { t } = useTranslation();
+	const el = useRef<HTMLDivElement | null>(null);
+	const start = useRef<{ x: number; y: number; id: number } | null>(null);
+	const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null);
+
+	const zoom = region ? Math.min(scale, region.width / KEYBOARD_BASE_WIDTH) : scale;
+	const width = Math.round(KEYBOARD_BASE_WIDTH * zoom);
+
+	const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+		if (start.current) return;
+		start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
+		e.currentTarget.setPointerCapture(e.pointerId);
+		setDrag({ dx: 0, dy: 0 });
+	};
+	const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+		const s = start.current;
+		if (!s || s.id !== e.pointerId) return;
+		setDrag({ dx: e.clientX - s.x, dy: e.clientY - s.y });
+	};
+	const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+		const s = start.current;
+		if (!s || s.id !== e.pointerId) return;
+		start.current = null;
+		const box = el.current?.getBoundingClientRect();
+		const column = el.current?.offsetParent?.getBoundingClientRect();
+		setDrag(null);
+		if (!box || !column || e.type === "pointercancel") return;
+		onSpot(
+			snapSpot(box.left + box.width / 2, box.top + box.height / 2, {
+				left: column.left,
+				top: column.top,
+				right: column.left + (region?.width ?? column.width),
+				bottom: column.top + (region?.height ?? column.height),
+			}),
+		);
+	};
+
+	const placed = inFlow
+		? {
+				order: spot.edge === "top" ? -1 : undefined,
+				alignSelf: spot.align === "left" ? "flex-start" : spot.align === "right" ? "flex-end" : "center",
+			}
+		: {
+				position: "absolute" as const,
+				left: region ? spotLeft(spot, region.width, width) : undefined,
+				right: region ? undefined : 0,
+				...(spot.edge === "top" ? { top: 0 } : { bottom: 0 }),
+			};
+
 	return (
 		<div
-			ref={containerRef}
-			data-docked-keyboard={right ? "right" : "full"}
-			className={`shrink-0 border-t border-th-border bg-th-bg px-2.5 pt-1.5 pb-2.5 ${
-				right
-					? `absolute right-0 bottom-0 border-l rounded-tl-lg ${raised ? "z-[10002]" : "z-20"}`
-					: raised
-						? "relative z-[10002]"
-						: ""
-			}`}
-			// Until the column is measured, the same rule as rightKeyboardWidth.
-			style={right ? { width: width ?? "max(560px, 50%)", maxWidth: "100%" } : undefined}
+			ref={(node) => {
+				el.current = node;
+				containerRef?.(node);
+			}}
+			data-docked-keyboard={`${spot.edge}-${spot.align}`}
+			className={`shrink-0 ${raised ? "z-[10002]" : "z-20"} ${inFlow ? "relative" : ""}`}
+			style={{
+				...placed,
+				width,
+				maxWidth: "100%",
+				transform: drag ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined,
+			}}
 		>
-			{children}
+			<div
+				className={`border border-th-border bg-th-bg rounded-lg px-2.5 pb-2.5 ${drag ? "shadow-2xl" : "shadow-lg"}`}
+				style={{ width: KEYBOARD_BASE_WIDTH, zoom }}
+			>
+				<div
+					role="slider"
+					aria-label={t("softKeyboard.move")}
+					aria-valuetext={`${spot.edge}-${spot.align}`}
+					aria-valuenow={0}
+					tabIndex={-1}
+					data-keyboard-handle
+					className={`flex h-6 items-center justify-center ${drag ? "cursor-grabbing" : "cursor-grab"}`}
+					style={{ touchAction: "none" }}
+					onPointerDown={onDown}
+					onPointerMove={onMove}
+					onPointerUp={onUp}
+					onPointerCancel={onUp}
+				>
+					<span className="h-1.5 w-12 rounded-full bg-th-border" />
+				</div>
+				{children}
+			</div>
 		</div>
 	);
 }
