@@ -217,6 +217,34 @@ test.describe('a phone on its side, the list beside the file', () => {
     await expect(page.getByText('Save or close the file you are editing first')).toBeVisible();
     await expect(text).toHaveValue(`${ON_DISK}typed`);
   });
+
+  test('a folder picked beside unsaved text moves the list and keeps the editor', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');
+    const modes = await openReadme(page);
+    await press(modes.getByRole('button', { name: 'Edit' }));
+    const text = page.getByTestId('file-editor').locator('textarea');
+    await press(text);
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type('typed');
+    await press(page.getByRole('button', { name: 'Home', exact: true }));
+    await expect(page.getByTestId('file-header')).toBeVisible();
+    await expect(text).toHaveValue(`${ON_DISK}typed`);
+  });
+});
+
+test('the file being edited is not renamed from under unsaved text', async ({ page }) => {
+  const modes = await openReadme(page);
+  await press(modes.getByRole('button', { name: 'Edit' }));
+  const text = page.getByTestId('file-editor').locator('textarea');
+  await press(text);
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('typed');
+  await press(page.getByTestId('file-header').getByRole('button', { name: 'More actions' }));
+  await press(page.getByRole('button', { name: 'Rename or move' }));
+  await page.locator('#file-rename').fill('NOTES.md');
+  await press(page.getByRole('button', { name: 'Rename', exact: true }));
+  await expect(page.getByText('Save or close the file you are editing first')).toBeVisible();
+  await expect(text).toHaveValue(`${ON_DISK}typed`);
 });
 
 test('a picture the agent wrote is shown as itself or as the change', async ({ page }) => {

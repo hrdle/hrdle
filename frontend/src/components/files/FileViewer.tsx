@@ -464,11 +464,12 @@ export function FileViewer({
 		setBrowserRefresh((n) => n + 1);
 	}, [listDirectory, currentPath, getChanges]);
 
+	/** `keepFile`: the list moves and the file beside it stays (two panes). */
 	const navigate = useCallback(
-		async (path: string) => {
+		async (path: string, keepFile = false) => {
 			setJumpOpen(false);
 			setListMode("browser");
-			setViewMode("browser");
+			if (!keepFile) setViewMode("browser");
 			await listDirectory(path);
 			setRecentDirs(addRecentDir(path));
 		},
@@ -506,7 +507,17 @@ export function FileViewer({
 		},
 		[home, postJson, refresh, selectedFile, readFile],
 	);
-
+	// The draft belongs to the path it was read from, and a new path starts a
+	// new one: renaming the file being edited would drop unsaved text.
+	const renameUnlessEditing = useCallback(
+		async (target: FileInfo, newName: string) => {
+			if (editing && selectedFile?.path === target.path && isDirty(draftStore.get())) {
+				return t("files.saveFirst");
+			}
+			return renameEntry(target, newName);
+		},
+		[editing, selectedFile, draftStore, t, renameEntry],
+	);
 	const deleteEntry = useCallback(
 		async (target: FileInfo) => {
 			const err = await postJson("delete", { path: target.path });
@@ -754,6 +765,12 @@ export function FileViewer({
 		[editing, draftStore, closeEditor],
 	);
 	const goBack = useCallback(() => leaveEditorThen(handleBack), [leaveEditorThen, handleBack]);
+	// A folder picked while editing: beside the file the list moves on its own;
+	// otherwise the list replaces the file, which is leaving the editor.
+	const goToFolder = (path: string) => {
+		if (editing && twoPane) void navigate(path, true);
+		else leaveEditorThen(() => void navigate(path));
+	};
 	// The system's back gesture, which arrives after the browser has moved.
 	// A step that stays on the file keeps the editor, so only leaving it asks.
 	holdBackRef.current = (prev) => {
@@ -865,7 +882,7 @@ export function FileViewer({
 			filesApiBase={filesApiBase}
 			changeKinds={changeKinds}
 			onEntryMenu={setMenuTarget}
-			onNavigate={(path) => void navigate(path)}
+			onNavigate={goToFolder}
 			onOpenJump={() => setJumpOpen(true)}
 			home={home}
 		/>
@@ -1016,7 +1033,7 @@ export function FileViewer({
 					bookmarks={bookmarks}
 					recent={recentDirs}
 					filesApiBase={filesApiBase}
-					onNavigate={(path) => void navigate(path)}
+					onNavigate={goToFolder}
 					onClose={() => setJumpOpen(false)}
 				/>
 			)}
@@ -1032,11 +1049,11 @@ export function FileViewer({
 					bookmarked={bookmarks.includes(menuTarget.path)}
 					onAttach={onCopyPrompt ? () => attachToChat(menuTarget.path) : undefined}
 					onEdit={() => void editFile(menuTarget)}
-					onOpenDir={() => void navigate(menuTarget.path)}
+					onOpenDir={() => goToFolder(menuTarget.path)}
 					onCopyPath={() => void copyPath(menuTarget.path)}
 					onDownload={() => void downloadPath(menuTarget.path)}
 					onToggleBookmark={() => setBookmarks(toggleBookmark(menuTarget.path))}
-					onRename={(name) => renameEntry(menuTarget, name)}
+					onRename={(name) => renameUnlessEditing(menuTarget, name)}
 					onDelete={() => deleteEntry(menuTarget)}
 					onClose={() => setMenuTarget(null)}
 				/>
