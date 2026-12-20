@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../ui/Button";
 import type { FileInfo } from "../../../../shared/types";
 import { toHomeShortPath } from "../../utils/path";
 
@@ -109,15 +110,15 @@ export function FileActionsSheet({
 							autoCapitalize="off"
 							autoCorrect="off"
 							spellCheck={false}
-							className="h-11 w-full rounded-lg border border-th-border bg-th-bg px-3 font-mono text-sm text-th-text outline-none focus:border-blue-500"
+							className="h-11 w-full rounded-lg border border-th-border bg-th-bg px-3 font-mono text-sm text-th-text outline-none focus:border-th-text-muted"
 						/>
 						<div className="mt-3 flex justify-end gap-2">
-							<button type="button" onClick={() => setMode("menu")} className="h-9 rounded-lg border border-th-border px-4 text-sm text-th-text-secondary">
+							<Button variant="quiet" onClick={() => setMode("menu")}>
 								{t("common.cancel")}
-							</button>
-							<button type="submit" disabled={busy} className="h-9 rounded-lg bg-blue-600 px-4 text-sm text-white disabled:opacity-50">
+							</Button>
+							<Button type="submit" variant="primary" disabled={busy}>
 								{t("files.renameApply")}
-							</button>
+							</Button>
 						</div>
 					</form>
 				)}

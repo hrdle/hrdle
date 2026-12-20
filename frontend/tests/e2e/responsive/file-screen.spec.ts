@@ -1,0 +1,182 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import { actionTestId } from '../../../src/actions/sessionActions';
+import { bootApp } from './fixtures';
+
+/**
+ * The open file's screen: its header, the ways to show it (Preview / Source /
+ * Edit / Diff), the agent's mark on it, and Open with.
+ *
+ * Run on every responsive project, which covers the three places it is drawn:
+ * beside the panes (PC, tablet) and over the whole screen (phone).
+ */
+
+const DIR = '/home/dev/project';
+const PATH = `${DIR}/README.md`;
+const ON_DISK = '# Title\n\nold line\n';
+
+async function stubFiles(page: Page): Promise<void> {
+  // Registered after bootApp's catch-all, so these are matched first.
+  await page.route('**/api/files/**', async (route) => {
+    const url = new URL(route.request().url());
+    const endpoint = url.pathname.split('/').pop();
+    let body: unknown = {};
+    if (endpoint === 'list') {
+      body = {
+        path: DIR,
+        parentPath: '/home/dev',
+        files: [
+          {
+            name: 'README.md',
+            path: PATH,
+            type: 'file',
+            size: ON_DISK.length,
+            modifiedAt: '2026-01-01T00:00:00.000Z',
+            isHidden: false,
+            extension: 'md',
+          },
+        ],
+      };
+    } else if (endpoint === 'read') {
+      body = {
+        file: {
+          path: PATH,
+          content: ON_DISK,
+          encoding: 'utf-8',
+          mimeType: 'text/markdown',
+          size: ON_DISK.length,
+          truncated: false,
+          hash: 'h0',
+        },
+      };
+    } else if (endpoint === 'changes') {
+      body = {
+        changes: [
+          {
+            path: PATH,
+            toolName: 'Edit',
+            timestamp: new Date(Date.now() - 2 * 60_000).toISOString(),
+            oldContent: 'old line',
+            newContent: 'new line\nanother line',
+          },
+        ],
+      };
+    } else if (endpoint === 'browse') {
+      body = { path: '/home/dev', entries: [] };
+    }
+    await route
+      .fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
+      .catch(() => {});
+  });
+}
+
+/** A tap on the touch projects, a click with the mouse on the PC one. */
+async function press(target: Locator): Promise<void> {
+  if (test.info().project.use.hasTouch) await target.tap();
+  else await target.click();
+}
+
+/** `withMain`: this server has its main switched on. */
+async function openReadme(page: Page, withMain = false) {
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  // An agent pane, whose conversation is what the changes are read from.
+  await bootApp(page, { withAgentPane: true });
+  await stubFiles(page);
+  if (withMain) {
+    // After bootApp's catch-all, so it is matched first, and read again: the
+    // setting is read once a page.
+    await page.route('**/api/main', (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ available: true, enabled: true, workspaceId: 'main-1', folder: '/home/dev/main' }),
+      }),
+    );
+    await page.reload();
+    await page.locator('#root > *').first().waitFor({ state: 'attached' });
+  }
+  await press(page.getByTestId(actionTestId('files')).first());
+  await press(page.getByText('README.md', { exact: true }).first());
+  const modes = page.getByRole('group', { name: 'Show as', exact: true });
+  await expect(modes).toBeVisible();
+  return modes;
+}
+
+test('a file offers the ways it can be shown, the agent change among them', async ({ page }) => {
+  const modes = await openReadme(page);
+  await expect(modes.getByRole('button')).toHaveText(['Preview', 'Source', 'Edit', 'Diff +2 −1']);
+  await expect(modes.getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true');
+
+  const strip = page.getByTestId('agent-change-strip');
+  await expect(strip).toContainText('Edited by the agent');
+  await press(strip.getByRole('button', { name: 'Diff' }));
+  await expect(modes.getByRole('button', { name: 'Diff +2 −1' })).toHaveAttribute('aria-pressed', 'true');
+  // On screen already, so the strip no longer offers it.
+  await expect(strip.getByRole('button')).toHaveCount(0);
+  await expect(page.getByText('another line')).toBeVisible();
+});
+
+test('leaving Edit with unsaved text asks first', async ({ page }) => {
+  const modes = await openReadme(page);
+  await press(modes.getByRole('button', { name: 'Edit' }));
+  const text = page.getByTestId('file-editor').locator('textarea');
+  await expect(text).toHaveValue(ON_DISK);
+  await press(text);
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('typed');
+
+  await press(modes.getByRole('button', { name: 'Source' }));
+  const ask = page.getByRole('alertdialog');
+  await expect(ask).toContainText('Discard');
+  await press(ask.getByRole('button', { name: 'Keep editing' }));
+  await expect(text).toHaveValue(`${ON_DISK}typed`);
+  await expect(modes.getByRole('button', { name: 'Edit' })).toHaveAttribute('aria-pressed', 'true');
+
+  await press(modes.getByRole('button', { name: 'Source' }));
+  await press(page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }));
+  await expect(page.getByTestId('file-editor')).toHaveCount(0);
+  await expect(modes.getByRole('button', { name: 'Source' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Open with names the built-in viewer', async ({ page }) => {
+  await openReadme(page);
+  await press(page.getByTestId('open-with'));
+  const menu = page.getByRole('menu', { name: 'Open with' });
+  await expect(menu.getByRole('menuitemradio', { checked: true })).toContainText('Markdown');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  // Escape put the menu away and nothing else: the file is still open.
+  await expect(page.getByTestId('file-header')).toBeVisible();
+  // The main is off in this harness, so it is not offered.
+  await press(page.getByTestId('open-with'));
+  await expect(menu.getByRole('menuitem')).toHaveCount(0);
+});
+
+test('Open with asks the main for a viewer, in its composer', async ({ page }) => {
+  await openReadme(page, true);
+  await page.evaluate(() => {
+    const w = window as unknown as { asked: unknown[] };
+    w.asked = [];
+    window.addEventListener('hrdle-main-chat-insert', (e: Event) => w.asked.push((e as CustomEvent).detail));
+  });
+  await press(page.getByTestId('open-with'));
+  await press(page.getByRole('menuitem', { name: 'Ask the main for a viewer…' }));
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked))
+    .toEqual([{ workspaceId: 'main-1', text: `Make a viewer for files like ${PATH}: ` }]);
+});
+
+test('the file screen is pressed with a finger', async ({ page }) => {
+  const modes = await openReadme(page);
+  const header = page.getByTestId('file-header');
+  const targets = [
+    ...(await header.getByRole('button').all()),
+    page.getByRole('button', { name: 'Display settings' }),
+  ];
+  await press(modes.getByRole('button', { name: 'Edit' }));
+  targets.push(page.getByTestId('file-editor').getByRole('button', { name: 'Save' }));
+  for (const target of targets) {
+    const box = await target.boundingBox();
+    expect(box, await target.getAttribute('aria-label') ?? (await target.innerText())).not.toBeNull();
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+  }
+});

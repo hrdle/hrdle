@@ -1,0 +1,186 @@
+import { ArrowLeft, X } from "lucide-react";
+import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import type { FileChange } from "../../../../shared/types";
+import { Button } from "../ui/Button";
+import { IconButton } from "../ui/IconButton";
+import { Segmented } from "../ui/Segmented";
+
+/**
+ * The open file's header: where it is, what it is called, and what can be
+ * done with it. Back is absent where the list stays on screen beside it.
+ */
+export function FileHeader({
+	dir,
+	name,
+	onBack,
+	children,
+}: {
+	/** The folder, already shortened for display. */
+	dir: string;
+	name: string;
+	onBack?: () => void;
+	/** Buttons on the right: Open with, the file's menu. */
+	children?: ReactNode;
+}) {
+	const { t } = useTranslation();
+	return (
+		<div
+			className={`flex shrink-0 items-center gap-1 border-b border-th-border-dim py-1 pr-1 ${onBack ? "pl-1" : "pl-3"}`}
+			data-testid="file-header"
+		>
+			{onBack && <IconButton label={t("common.back")} icon={<ArrowLeft />} onClick={onBack} />}
+			<div className="min-w-0 flex-1">
+				{dir && (
+					// The end of a path says where the file is, so the start is
+					// what gives way: right-to-left box, left-to-right text.
+					<div
+						className="truncate text-left font-mono text-caption text-th-text-muted [direction:rtl]"
+						title={dir}
+					>
+						<bdi dir="ltr">{dir}</bdi>
+					</div>
+				)}
+				<div className="truncate text-title font-semibold text-th-text" title={name}>
+					{name}
+				</div>
+			</div>
+			{children}
+		</div>
+	);
+}
+
+export type FileMode = "preview" | "source" | "edit" | "diff";
+
+/**
+ * How the open file is shown: rendered, as text, being edited, or as the
+ * agent's change to it. Only the ways this file has are offered.
+ */
+export function FileModeBar({
+	modes,
+	mode,
+	onChange,
+	diffStats,
+	children,
+}: {
+	modes: readonly FileMode[];
+	mode: FileMode;
+	onChange: (mode: FileMode) => void;
+	diffStats?: { added: number; removed: number };
+	/** On the right of the segments: the text settings. */
+	children?: ReactNode;
+}) {
+	const { t } = useTranslation();
+	if (modes.length < 2 && !children) return null;
+	const label = (m: FileMode): string => {
+		if (m === "diff" && diffStats) return `${t("files.modeDiff")} +${diffStats.added} −${diffStats.removed}`;
+		return t(`files.mode${m[0].toUpperCase()}${m.slice(1)}`);
+	};
+	return (
+		<div className="flex shrink-0 items-center gap-2 px-3 py-1.5">
+			{modes.length > 1 && (
+				<Segmented
+					label={t("files.modeLabel")}
+					value={mode}
+					options={modes.map((m) => ({ value: m, label: label(m) }))}
+					onChange={onChange}
+					block
+					// Each segment as wide as its words, the room left shared out:
+					// four equal shares wrap "Preview" in half a tablet's row.
+					className="min-w-0 flex-1 [&>button]:flex-auto [&>button]:whitespace-nowrap [&>button]:px-2"
+				/>
+			)}
+			{modes.length < 2 && <span className="flex-1" />}
+			{children}
+		</div>
+	);
+}
+
+function relativeWhen(timestamp: string, lang: string): string {
+	const minutes = Math.round((Date.now() - new Date(timestamp).getTime()) / 60000);
+	const rtf = new Intl.RelativeTimeFormat(lang, { numeric: "auto" });
+	if (minutes < 60) return rtf.format(-minutes, "minute");
+	if (minutes < 60 * 24) return rtf.format(-Math.round(minutes / 60), "hour");
+	return rtf.format(-Math.round(minutes / 1440), "day");
+}
+
+/**
+ * The agent wrote this file. The mark is a lit key, Done's light: the agent
+ * finished something here and the person has not looked yet.
+ */
+export function AgentChangeStrip({
+	change,
+	lang,
+	onShowDiff,
+}: {
+	change: FileChange;
+	lang: string;
+	/** Absent while the change is already on screen. */
+	onShowDiff?: () => void;
+}) {
+	const { t } = useTranslation();
+	const when = relativeWhen(change.timestamp, lang);
+	return (
+		<div
+			className="mx-3 mb-1.5 flex min-h-tap shrink-0 items-center gap-2.5 rounded-control bg-th-surface py-0.5 pr-1 pl-3 text-body text-th-text-soft"
+			data-testid="agent-change-strip"
+		>
+			<span aria-hidden="true" className="h-3 w-[5px] shrink-0 -skew-x-[14deg] bg-key" />
+			<span className="min-w-0 flex-1 truncate">
+				{change.toolName === "Write"
+					? t("files.agentCreatedAt", { when })
+					: t("files.agentEditedAt", { when })}
+			</span>
+			{onShowDiff && (
+				<Button variant="quiet" className="px-3 underline underline-offset-2" onClick={onShowDiff}>
+					{t("files.modeDiff")}
+				</Button>
+			)}
+		</div>
+	);
+}
+
+/**
+ * The list's bar: the folder or the changes, and what can be done to the
+ * folder on screen.
+ */
+export function FileListBar({
+	listMode,
+	onShowBrowser,
+	onShowChanges,
+	changesCount,
+	onBack,
+	children,
+	onClose,
+}: {
+	listMode: "browser" | "changes";
+	onShowBrowser: () => void;
+	onShowChanges: () => void;
+	changesCount: number;
+	onBack?: () => void;
+	/** Create, hidden files: only for the folder. */
+	children?: ReactNode;
+	onClose: () => void;
+}) {
+	const { t } = useTranslation();
+	const changes = changesCount > 0 ? `${t("files.changes")} ${changesCount}` : t("files.changes");
+	return (
+		<div className="flex shrink-0 items-center gap-1 px-1 py-1" data-testid="file-list-bar">
+			{onBack && <IconButton label={t("common.back")} icon={<ArrowLeft />} onClick={onBack} />}
+			<Segmented
+				label={t("files.title")}
+				value={listMode}
+				options={[
+					{ value: "browser", label: t("files.browser") },
+					{ value: "changes", label: changes },
+				]}
+				onChange={(v) => (v === "browser" ? onShowBrowser() : onShowChanges())}
+				className="ml-1 shrink-0"
+			/>
+			<span className="flex-1" />
+			{children}
+			<IconButton label={t("common.close")} icon={<X />} onClick={onClose} />
+		</div>
+	);
+}
+
