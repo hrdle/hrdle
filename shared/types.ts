@@ -1219,6 +1219,55 @@ export interface SpacesResponse {
   hidden: SpaceSummary[];
 }
 
+/**
+ * A viewer in the main's folder (`viewers/<name>/`): a static page that draws
+ * a file it is handed and nothing else. Read-only, no server code, no network.
+ */
+export interface ViewerSummary {
+  /** Its folder name. */
+  name: string;
+  /** From `viewer.json`; the name when it has none. */
+  title: string;
+  description?: string;
+  /** Lower case, without the dot: `md`, `csv`. */
+  extensions: string[];
+  /** `text/markdown`, or a whole family as `image/*`. */
+  mimeTypes: string[];
+}
+
+export interface ViewersResponse {
+  viewers: ViewerSummary[];
+}
+
+/** Where the app frames a viewer: a URL on the app's own origin. */
+export interface ViewerOpenResponse {
+  url: string;
+}
+
+/**
+ * What the app posts to a viewer's page, once it has loaded and again each
+ * time the file or the theme changes. Exactly one of `text` and `bytes`.
+ */
+export interface ViewerFileMessage {
+  type: typeof VIEWER_FILE_MESSAGE;
+  file: {
+    name: string;
+    path: string;
+    mimeType: string;
+    size: number;
+    text?: string;
+    bytes?: ArrayBuffer;
+  };
+  theme: {
+    scheme: 'light' | 'dark';
+    colors: { background: string; surface: string; text: string; muted: string; border: string; accent: string };
+  };
+}
+
+export const VIEWER_FILE_MESSAGE = 'viewer:file';
+/** A viewer that set up its listener late asks for the file again with this. */
+export const VIEWER_READY_MESSAGE = 'viewer:ready';
+
 export interface ExtendedSessionResponse extends SessionResponse {
   /** This workspace is the main: kept first in the list and shown under its own name. */
   main?: boolean;

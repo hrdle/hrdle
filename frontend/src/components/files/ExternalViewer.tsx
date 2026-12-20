@@ -1,0 +1,183 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+	type FileContent,
+	VIEWER_FILE_MESSAGE,
+	VIEWER_READY_MESSAGE,
+	type ViewerFileMessage,
+	type ViewerOpenResponse,
+	type ViewerSummary,
+} from "../../../../shared/types";
+import { useTheme } from "../../hooks/useTheme";
+import { API_BASE, authFetch } from "../../services/api";
+import { getFileName } from "./file-types";
+
+/** Beyond this the file is not handed over: a phone holds it twice while it is. */
+const MAX_BYTES = 64 * 1024 * 1024;
+
+function frameOrigin(): string {
+	return new URL(API_BASE || window.location.origin, window.location.href).origin;
+}
+
+function readTheme(scheme: "light" | "dark"): ViewerFileMessage["theme"] {
+	const style = getComputedStyle(document.documentElement);
+	const v = (name: string) => style.getPropertyValue(name).trim();
+	return {
+		scheme,
+		colors: {
+			background: v("--color-th-bg"),
+			surface: v("--color-th-surface"),
+			text: v("--color-th-text"),
+			muted: v("--color-th-text-muted"),
+			border: v("--color-th-border"),
+			accent: v("--color-th-brand"),
+		},
+	};
+}
+
+/** The file whole, as text when the read already has it all, else as its bytes. */
+async function fileBody(
+	file: FileContent,
+	filesApiBase: string,
+	sessionWorkingDir: string,
+): Promise<{ text: string } | { bytes: ArrayBuffer }> {
+	if (file.encoding === "utf-8" && !file.truncated && (file.content.length > 0 || file.size === 0)) {
+		return { text: file.content };
+	}
+	if (file.size > MAX_BYTES) throw new Error("too-large");
+	const res = await authFetch(
+		`${API_BASE}${filesApiBase}/raw?path=${encodeURIComponent(file.path)}&sessionWorkingDir=${encodeURIComponent(sessionWorkingDir)}`,
+		{},
+		60_000,
+	);
+	if (!res.ok) throw new Error(`raw ${res.status}`);
+	return { bytes: await res.arrayBuffer() };
+}
+
+/**
+ * A file drawn by a viewer the main wrote. The page is framed from this
+ * server (`services/viewers/viewer-frame.ts` on the server says how it is
+ * kept from sending anything) and the file is posted to it: the viewer
+ * reads nothing itself.
+ */
+export function ExternalViewer({
+	viewer,
+	file,
+	filesApiBase,
+	sessionWorkingDir,
+}: {
+	viewer: ViewerSummary;
+	file: FileContent;
+	filesApiBase: string;
+	sessionWorkingDir: string;
+}) {
+	const { t } = useTranslation();
+	const { theme, scheme } = useTheme();
+	const frameRef = useRef<HTMLIFrameElement>(null);
+	const [src, setSrc] = useState<string | null>(null);
+	const [failed, setFailed] = useState(false);
+	const bodyRef = useRef<{ text: string } | { bytes: ArrayBuffer } | null>(null);
+	const loadedRef = useRef(false);
+
+	const viewerWindow = useCallback(() => frameRef.current?.contentWindow?.frames[0] ?? null, []);
+
+	const send = useCallback(() => {
+		const target = viewerWindow();
+		const body = bodyRef.current;
+		if (!target || !body || !loadedRef.current) return;
+		const bytes = "bytes" in body ? body.bytes.slice(0) : undefined;
+		const message: ViewerFileMessage = {
+			type: VIEWER_FILE_MESSAGE,
+			file: {
+				name: getFileName(file.path),
+				path: file.path,
+				mimeType: file.mimeType,
+				size: file.size,
+				...("text" in body ? { text: body.text } : { bytes }),
+			},
+			theme: readTheme(scheme),
+		};
+		target.postMessage(message, "*", bytes ? [bytes] : []);
+	}, [viewerWindow, file.path, file.mimeType, file.size, scheme]);
+
+	useEffect(() => {
+		let cancelled = false;
+		setSrc(null);
+		setFailed(false);
+		loadedRef.current = false;
+		authFetch(
+			`${API_BASE}/api/main/viewers/${encodeURIComponent(viewer.name)}/open?origin=${encodeURIComponent(frameOrigin())}`,
+		)
+			.then(async (res) => {
+				if (!res.ok) throw new Error(`open ${res.status}`);
+				const { url } = (await res.json()) as ViewerOpenResponse;
+				if (!cancelled) setSrc(`${API_BASE}${url}`);
+			})
+			.catch(() => {
+				if (!cancelled) setFailed(true);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [viewer.name]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `send` changes with the theme, which re-sends below without reading the file again.
+	useEffect(() => {
+		let cancelled = false;
+		bodyRef.current = null;
+		fileBody(file, filesApiBase, sessionWorkingDir)
+			.then((body) => {
+				if (cancelled) return;
+				bodyRef.current = body;
+				send();
+			})
+			.catch(() => {
+				if (!cancelled) setFailed(true);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [file, filesApiBase, sessionWorkingDir]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `theme` is the trigger; its colours are read off the page.
+	useEffect(() => {
+		send();
+	}, [send, theme]);
+
+	useEffect(() => {
+		const onMessage = (e: MessageEvent) => {
+			if (!e.source || e.source !== viewerWindow()) return;
+			if ((e.data as { type?: unknown })?.type === VIEWER_READY_MESSAGE) send();
+		};
+		window.addEventListener("message", onMessage);
+		return () => window.removeEventListener("message", onMessage);
+	}, [send, viewerWindow]);
+
+	if (failed) {
+		return (
+			<div className="flex h-full items-center justify-center p-6 text-center text-body text-th-text-muted">
+				{t("files.viewerFailed", { name: viewer.title })}
+			</div>
+		);
+	}
+
+	return (
+		<div className="h-full bg-th-bg" data-testid="external-viewer">
+			{src && (
+				<iframe
+					ref={frameRef}
+					src={src}
+					sandbox="allow-scripts"
+					referrerPolicy="no-referrer"
+					title={viewer.title}
+					style={{ colorScheme: scheme }}
+					className="block h-full w-full border-0"
+					onLoad={() => {
+						loadedRef.current = true;
+						send();
+					}}
+				/>
+			)}
+		</div>
+	);
+}
