@@ -1,17 +1,17 @@
-import { Bot, Server } from "lucide-react";
+import { Server } from "lucide-react";
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { Segmented } from "../ui/Segmented";
 import { useTranslation } from "react-i18next";
 import { type AgentProvider, agentDisplayName } from "../../../../shared/types";
 import { useDashboard } from "../../hooks/useDashboard";
 import { usePeers } from "../../hooks/usePeers";
-import { formatTokens, formatUsd } from "../../utils/format";
-import { Card, StatTile } from "./Card";
 import { DailyUsageChart } from "./DailyUsageChart";
 import { SttUsageCard } from "./SttUsageCard";
 import { GlassesBatteryCard } from "./GlassesBatteryCard";
 import { HourlyHeatmap } from "./HourlyHeatmap";
 import { AgentUsageCard } from "./AgentUsageCard";
+import { fitTabs } from "./fit-tabs";
 import { ModelUsageChart } from "./ModelUsageChart";
 import { PeerServerCard } from "./PeerServerCard";
 import { UsageLimits } from "./UsageLimits";
@@ -53,6 +53,24 @@ function SectionHeading({
 }
 
 const ICON_CLASS = "w-3.5 h-3.5 text-th-text-muted";
+const MORE = "more";
+
+/**
+ * How wide each agent's tab draws, from its label: the segment's text size and
+ * padding, at the weight a selected one takes so a selection never overflows.
+ */
+function measureTabs(labels: string[]): { widths: number[]; more: number } {
+	const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 14;
+	const minimum = Math.max(44, (44 / 14) * root);
+	const ctx = document.createElement("canvas").getContext("2d");
+	if (!ctx) return { widths: labels.map(() => minimum * 2), more: minimum };
+	ctx.font = `600 ${(13 / 14) * root}px ${getComputedStyle(document.body).fontFamily}`;
+	const pad = 1.5 * root + 2;
+	return {
+		widths: labels.map((label) => Math.max(minimum, ctx.measureText(label).width + pad)),
+		more: minimum,
+	};
+}
 /** The two-column grid the wide layout uses; a compact panel just stacks. */
 const gridClass = (compact: boolean) =>
 	compact ? "space-y-3" : "md:grid md:grid-cols-2 md:gap-3 space-y-3 md:space-y-0";
@@ -68,6 +86,18 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 	// Nothing picked yet: the tabs open on the agent in use, so a Hermes-only
 	// reader is not shown Claude's empty figures first.
 	const [agentTab, setAgentTab] = useState<AgentTab | null>(null);
+	const [allTabs, setAllTabs] = useState(false);
+	const [tabsWidth, setTabsWidth] = useState(0);
+	// A callback ref, because the row comes and goes with the second agent.
+	const tabsObserver = useRef<ResizeObserver | null>(null);
+	const tabsRef = useCallback((el: HTMLDivElement | null) => {
+		tabsObserver.current?.disconnect();
+		tabsObserver.current = null;
+		if (!el) return;
+		const observer = new ResizeObserver(([entry]) => setTabsWidth(entry.contentRect.width));
+		observer.observe(el);
+		tabsObserver.current = observer;
+	}, []);
 	const codexLimits = data?.codexUsageLimits;
 	const grokUsage = data?.grokUsage;
 	const opencodeUsage = data?.opencodeUsage;
@@ -105,6 +135,18 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 		preferred ??
 		availableTabs[0] ??
 		"claude";
+	// Tabs that do not fit fold into "+N"; the chosen agent stays in view.
+	let shownTabs = availableTabs;
+	if (!allTabs && tabsWidth > 0) {
+		const { widths, more } = measureTabs(availableTabs.map(agentDisplayName));
+		const fit = fitTabs(widths, availableTabs.indexOf(effectiveTab), tabsWidth, more, 6);
+		shownTabs = fit.shown.map((i) => availableTabs[i]);
+	}
+	const foldedCount = availableTabs.length - shownTabs.length;
+	const tabOptions = [
+		...shownTabs.map((id) => ({ value: id as string, label: agentDisplayName(id) })),
+		...(foldedCount > 0 ? [{ value: MORE, label: `+${foldedCount}` }] : []),
+	];
 
 	if (isLoading && !data) {
 		return (
@@ -119,7 +161,7 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 	if (error && !data) {
 		return (
 			<div className={`p-2 ${className}`}>
-				<div className="text-red-400 light:text-red-700 text-xs">
+				<div className="text-caption text-danger">
 					{t("common.error")}: {error}
 				</div>
 			</div>
@@ -130,29 +172,21 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 		<div
 			className={`overflow-y-auto overscroll-contain px-4 py-4 ${className}`}
 		>
-			<section aria-labelledby="dashboard-agent-usage">
-				<SectionHeading
-					id="dashboard-agent-usage"
-					icon={<Bot className={ICON_CLASS} />}
-					aside={
-						showAgentTabs && (
-							<select
-								value={effectiveTab}
-								onChange={(e) => setAgentTab(e.target.value as AgentTab)}
-								aria-label={t("dashboard.agentUsage")}
-								className="bg-th-bg border border-th-border rounded px-2 py-1 text-xs text-th-text focus:outline-none focus:border-blue-500"
-							>
-								{availableTabs.map((id) => (
-									<option key={id} value={id}>
-										{agentDisplayName(id)}
-									</option>
-								))}
-							</select>
-						)
-					}
-				>
-					{t("dashboard.agentUsage")}
-				</SectionHeading>
+			<section aria-label={t("dashboard.agentUsage")}>
+				{showAgentTabs && (
+					<div ref={tabsRef} className="mb-3">
+					<Segmented
+						label={t("dashboard.agentUsage")}
+						value={effectiveTab as string}
+						options={tabOptions}
+						onChange={(value) => {
+							if (value === MORE) setAllTabs(true);
+							else setAgentTab(value as AgentTab);
+						}}
+						className="max-w-full flex-wrap"
+					/>
+					</div>
+				)}
 
 				{effectiveTab === "grok" ? (
 					<div className={gridClass(compact)}>
@@ -162,7 +196,7 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 							usage={grokUsage}
 							aside={
 								grokUsage?.planType && (
-									<span className="px-1.5 py-px rounded border text-[10px] font-medium text-emerald-300 light:text-emerald-700 bg-emerald-400/10 border-emerald-400/20 shrink-0">
+									<span className="shrink-0 text-caption text-cv-text-muted">
 										{grokUsage.planType}
 									</span>
 								)

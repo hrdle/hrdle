@@ -6,79 +6,88 @@ interface DailyUsageChartProps {
 	data: DailyActivity[];
 }
 
+/** "2026-12-18" as local midnight; `new Date()` would read it as UTC. */
+function localDay(date: string): Date {
+	const [y, m, d] = date.split("-").map(Number);
+	return new Date(y, (m ?? 1) - 1, d ?? 1);
+}
+
+function isSameDay(a: Date, b: Date): boolean {
+	return (
+		a.getFullYear() === b.getFullYear() &&
+		a.getMonth() === b.getMonth() &&
+		a.getDate() === b.getDate()
+	);
+}
+
+/**
+ * The latest day's figures over the week's messages. Claude Code writes its
+ * stats file when it gets to it, so the latest day is not always today, and
+ * the heading says which day it is rather than calling yesterday "Today".
+ */
 export function DailyUsageChart({ data }: DailyUsageChartProps) {
 	const { t, i18n } = useTranslation();
+	const locale = i18n.language;
 
 	if (data.length === 0) {
 		return (
-			<Card title={t("dashboard.dailyStats")}>
-				<div className="text-th-text-muted text-xs">
-					{t("dashboard.noActivityData")}
-				</div>
+			<Card title={t("dashboard.today")}>
+				<div className="text-caption text-cv-text-muted">{t("dashboard.noActivityData")}</div>
 			</Card>
 		);
 	}
 
-	// Get last 7 days for display
-	const recentData = data.slice(-7);
-	const maxMessages = Math.max(...recentData.map((d) => d.messageCount), 1);
-	const locale = i18n.language === "ja" ? "ja" : "en";
-	const today = recentData[recentData.length - 1];
+	const week = data.slice(-7);
+	const latest = week[week.length - 1];
+	const latestDay = localDay(latest.date);
+	const isToday = isSameDay(latestDay, new Date());
+	const max = Math.max(...week.map((d) => d.messageCount), 1);
 
 	return (
 		<Card
-			title={t("dashboard.dailyStats")}
-			// The day's total was a centered sentence under the chart. On the title
-			// row it is the same fact in the place the eye already is.
+			title={
+				<div className="flex min-w-0 items-baseline gap-2">
+					<h3 className="truncate text-title font-semibold text-cv-text">
+						{isToday
+							? t("dashboard.today")
+							: latestDay.toLocaleDateString(locale, { month: "short", day: "numeric" })}
+					</h3>
+					<span className="text-caption text-cv-text-muted">{t("dashboard.messagesPerDay")}</span>
+				</div>
+			}
 			aside={
-				<span className="text-[11px] text-th-text-muted shrink-0">
-					{t("dashboard.today")}{" "}
-					<span className="text-th-text-secondary tabular-nums font-medium">
-						{(today?.messageCount ?? 0).toLocaleString(locale)}
-					</span>
+				<span className="instrument shrink-0 text-body text-cv-text">
+					{latest.messageCount.toLocaleString(locale)}
 				</span>
 			}
 		>
-			<div className="flex items-end gap-1" style={{ height: "64px" }}>
-				{recentData.map((day, i) => {
-					const heightPx = Math.round((day.messageCount / maxMessages) * 64);
-					const isToday = i === recentData.length - 1;
-					return (
-						<div
-							key={day.date}
-							className="flex-1 flex flex-col items-center justify-end h-full"
-						>
-							<div
-								className={`w-full rounded-t transition-colors ${
-									isToday ? "bg-blue-400" : "bg-blue-500/50"
-								}`}
-								style={{
-									height: `${heightPx}px`,
-									minHeight: day.messageCount > 0 ? "3px" : "0",
-								}}
-								title={`${day.date}: ${day.messageCount} messages`}
-							/>
-						</div>
-					);
-				})}
+			<div className="flex h-[52px] items-end gap-[3px]" aria-hidden="true">
+				{week.map((day, i) => (
+					// Older is darker, as on the usage line.
+					<span
+						key={day.date}
+						className="flex-1 rounded-t-[1px] bg-key"
+						style={{
+							height: `${Math.max((day.messageCount / max) * 100, day.messageCount > 0 ? 4 : 0)}%`,
+							opacity: week.length > 1 ? 0.22 + (0.63 * i) / (week.length - 1) : 0.85,
+						}}
+						title={`${day.date}: ${day.messageCount}`}
+					/>
+				))}
 			</div>
-			<div className="flex gap-1 mt-1">
-				{recentData.map((day, i) => {
-					const date = new Date(day.date);
-					const dayLabel = date.toLocaleDateString(locale, {
-						weekday: "narrow",
-					});
-					const isToday = i === recentData.length - 1;
-					return (
-						<div key={day.date} className="flex-1 text-center">
-							<span
-								className={`text-[10px] ${isToday ? "text-th-text-secondary" : "text-th-text-muted"}`}
-							>
-								{dayLabel}
-							</span>
-						</div>
-					);
-				})}
+			<div className="instrument mt-1 flex gap-[3px] text-caption text-cv-text-muted">
+				{week.map((day, i) => (
+					<span key={day.date} className="flex-1 text-center">
+						{i === week.length - 1 && isToday
+							? t("dashboard.chartToday")
+							: localDay(day.date).toLocaleDateString(locale, { weekday: "narrow" })}
+					</span>
+				))}
+			</div>
+			{/* Tokens are not here: Claude Code's stats file does not keep them per day. */}
+			<div className="mt-2 text-body text-cv-text-secondary">
+				<span className="instrument text-cv-text">{latest.sessionCount}</span>{" "}
+				{t("dashboard.sessionsUnit", { count: latest.sessionCount })}
 			</div>
 		</Card>
 	);
