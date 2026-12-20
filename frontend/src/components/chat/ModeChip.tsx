@@ -111,7 +111,7 @@ export function ModeChip({ agent, sessionId, blockId, peerId, readable }: ModeCh
 					open
 						? "border-cv-text-muted bg-cv-surface-hover text-cv-text"
 						: error
-							? "border-red-400/60 text-cv-text-secondary"
+							? "border-danger/60 text-cv-text-secondary"
 							: "border-cv-border text-cv-text-secondary hover:bg-cv-surface-hover"
 				}`}
 			>
