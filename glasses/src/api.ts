@@ -79,6 +79,21 @@ export async function getConversation(
   }
 }
 
+/**
+ * A transcription the server refused or could not make. `screen` is the
+ * server's own account of why, for the lens in place of its stock failure
+ * text, so a new reason needs no app release.
+ */
+export class SttFailure extends Error {
+  readonly status: number
+  readonly screen?: string
+  constructor(status: number, screen?: string) {
+    super(`STT ${status}`)
+    this.status = status
+    this.screen = screen
+  }
+}
+
 /** Send raw 16-bit mono PCM to the server for Groq transcription. Returns the recognized text.
  *  `sessionId` names the workspace being spoken to, so the server can lead the
  *  vocabulary bias with that session's own words. */
@@ -96,7 +111,10 @@ export async function transcribe(
     headers: { 'Content-Type': 'application/octet-stream' },
     body: body.buffer,
   })
-  if (!res.ok) throw new Error(`STT ${res.status}`)
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => ({}))) as { screen?: unknown }
+    throw new SttFailure(res.status, typeof detail.screen === 'string' ? detail.screen : undefined)
+  }
   const data = (await res.json()) as { text?: string }
   return (data.text || '').trim()
 }
@@ -219,6 +237,8 @@ export interface GlassesSettingsView {
     destination: string
     /** Who hears an utterance, in order, by label. Absent from a server older than the order. */
     route?: string[]
+    /** Haas is where speech goes, with the fallback off, and its files have gone: nothing is sent. */
+    localGone?: boolean
   }
 }
 

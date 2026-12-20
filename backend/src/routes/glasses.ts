@@ -67,6 +67,13 @@ function pcmToWav(pcm: Uint8Array, sampleRate: number, channels = 1, bitsPerSamp
 }
 
 /**
+ * What the lens shows in place of its own failure text, which tells the
+ * wearer to say it again. English, like everything the G2 draws.
+ */
+const LOCAL_GONE_SCREEN =
+  '(Haas was not found on the server)\n\nSpeech is set to stay on that machine, so nothing was sent. Install Haas again, or change the order in Settings';
+
+/**
  * POST /api/glasses/stt — transcribe audio via Groq Whisper.
  *
  * Body: raw audio bytes (application/octet-stream).
@@ -210,6 +217,13 @@ glasses.post('/stt', async (c) => {
     const isLast = index === attempts.length - 1;
     try {
       if (target.kind === 'local') {
+        // Only ever the one target: speech meant to stay here, with the
+        // engine's files gone (`sttTargets`). Nothing is tried, and the lens
+        // is told why rather than to say it again.
+        if (!(await localStt.install.installed())) {
+          console.error('[glasses/stt] the local engine has gone; speech kept on this machine was not sent');
+          return c.json({ error: 'local engine missing', screen: LOCAL_GONE_SCREEN }, 500);
+        }
         return delivered(attempt, await localStt.transcribe(wavBytes, stt.keywords));
       }
 

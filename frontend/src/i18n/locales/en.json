@@ -979,6 +979,7 @@
     },
     "hint": {
       "local": "Speech stays on this machine. Only Japanese can be written out.",
+      "localGone": "Haas's files are missing, so speech is not being sent anywhere. Install Haas again, move it down, or switch the fallback on.",
       "unset": "No Groq key is set. Add one in the glasses app's settings, or use Haas or a custom server.",
       "unsetNoLocal": "No Groq key is set. Add one in the glasses app's settings, or use a custom server."
     },

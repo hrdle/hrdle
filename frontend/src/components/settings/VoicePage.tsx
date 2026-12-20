@@ -432,7 +432,11 @@ function TranscriptionGroup() {
 						onChange={(on) => void act(() => putSttSettings({ sttFallback: on ? "on" : "off" }))}
 					/>
 				</Row>
-				{first === "local" && tried.length === 1 && <Note>{t("speech.hint.local")}</Note>}
+				{endpoint.localGone ? (
+					<Note role="alert">{t("speech.hint.localGone")}</Note>
+				) : (
+					first === "local" && tried.length === 1 && <Note>{t("speech.hint.local")}</Note>
+				)}
 				<Row
 					label={t("speech.bias")}
 					hint={settings.sttBiasSource === "env" ? t("speech.biasEnvOff") : t("speech.biasHint")}

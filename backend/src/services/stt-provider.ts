@@ -31,11 +31,13 @@
  * allows 100 requests a day on `whisper-large-v3`, which a heavy day spends by
  * the afternoon.
  *
- * The one exception is the local engine first with the fallback off, once it
- * has been installed: that is speech meant to stay on this machine, so an
- * engine whose files have gone stays the destination and the utterance fails
- * rather than leaves. Removing it from Settings is the person choosing
- * otherwise (`LocalSttInstall.kept`). One never installed is passed over.
+ * The one exception is the local engine as the one used, with the fallback
+ * off, once it has been installed: that is speech meant to stay on this
+ * machine, so an engine whose files have gone stays the destination and the
+ * utterance fails rather than leaves. "The one used" counts only what is set
+ * up ahead of it, since that is what Settings numbers. Removing it from
+ * Settings is the person choosing otherwise (`LocalSttInstall.kept`). One
+ * never installed is passed over.
  *
  * Each transcriber that failed is passed over for a minute (`shouldSkipTarget`),
  * wherever it stands in the order.
@@ -166,8 +168,14 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
       }
     : null;
   const groq: SttTarget = { ...GROQ, model: defaultModel };
+  const hasGroqKey = (await resolveGroqApiKey()).source !== 'none';
   const installed = await localStt.install.installed();
-  const gone = !installed && order[0] === 'local' && !fallbackOn ? await localStt.install.kept() : null;
+  const external: Record<Exclude<SttProvider, 'local'>, SttTarget | null> = {
+    groq: hasGroqKey ? groq : null,
+    custom,
+  };
+  const usedFirst = order.find((kind) => kind === 'local' || external[kind]);
+  const gone = !installed && usedFirst === 'local' && !fallbackOn ? await localStt.install.kept() : null;
   const engine = installed ?? gone;
   const local: SttTarget | null = engine
     ? {
@@ -182,8 +190,7 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
       }
     : null;
 
-  const hasGroqKey = (await resolveGroqApiKey()).source !== 'none';
-  const byKind: Record<SttProvider, SttTarget | null> = { groq: hasGroqKey ? groq : null, custom, local };
+  const byKind: Record<SttProvider, SttTarget | null> = { ...external, local };
   const setUp = order
     .map((kind) => byKind[kind])
     .filter((target): target is SttTarget => target !== null);

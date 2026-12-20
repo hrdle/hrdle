@@ -264,10 +264,12 @@ test('Haas deleted by hand stays first with the fallback off, until removed here
   await openSettings(page);
   const speech = settings(page);
   await expectOrder(page, ['1. Haas', 'Groq', 'カスタムサーバー']);
-  await expect(speech.getByText('音声はこのマシンの外に出ません。')).toBeVisible();
+  await expect(speech.getByRole('alert').getByText(/Haas のファイルが見つからないため、音声を送っていません/)).toBeVisible();
+  await expect(speech.getByText('音声はこのマシンの外に出ません。')).toHaveCount(0);
   // With the fallback on, an engine that is not there is passed over.
   await speech.getByRole('switch', { name: '失敗したら予備に切り替える' }).click();
   await expectOrder(page, ['Haas', '1. Groq', 'カスタムサーバー']);
+  await expect(speech.getByText(/Haas のファイルが見つからない/)).toHaveCount(0);
 });
 
 test('no engine is offered where it does not run', async ({ page }) => {

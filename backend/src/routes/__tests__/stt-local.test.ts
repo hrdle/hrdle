@@ -103,8 +103,24 @@ describe('POST /stt with the local engine chosen', () => {
   test('with the fallback off, fails rather than leaves this machine when the engine is gone', async () => {
     await updateGlassesSettings({ sttFallback: 'off' });
     await deleteByHand();
+    const res = await speak();
+    expect(res.status).toBe(500);
+    // The lens says why, rather than to say it again.
+    expect(((await res.json()) as { screen: string }).screen).toContain('Haas was not found');
+    expect(sent).toEqual([]);
+  });
+
+  test('the same with an engine not set up ahead of it, since Haas is still the one used', async () => {
+    await updateGlassesSettings({ sttFallback: 'off', sttOrder: ['custom', 'local', 'groq'] });
+    await deleteByHand();
     expect((await speak()).status).toBe(500);
     expect(sent).toEqual([]);
+  });
+
+  test('not when one set up stands ahead of it: that one is used, as Settings numbers it', async () => {
+    await updateGlassesSettings({ sttFallback: 'off', sttOrder: ['groq', 'local', 'custom'] });
+    await deleteByHand();
+    expect(await textOf(await speak())).toBe('from groq');
   });
 
   test('with the fallback off, removing it from Settings hands speech to the next one', async () => {

@@ -266,15 +266,20 @@ export async function wireSettingsPanel(): Promise<void> {
     // Offered only by a server that has its own engine installed.
     const local = provider.querySelector<HTMLOptionElement>('option[value="local"]')
     if (local) {
-      local.hidden = local.disabled = !v.sttEndpoint.providers?.includes('local')
+      // Kept while it is first: an engine whose files have gone is still the
+      // choice, and a select with nothing selected says nothing.
+      local.hidden = local.disabled =
+        !v.sttEndpoint.providers?.includes('local') && v.sttEndpoint.provider !== 'local'
     }
     provider.value = v.sttEndpoint.provider
     fallback.checked = v.sttEndpoint.fallback
     if (destination) {
       const route = v.sttEndpoint.route ?? []
-      destination.textContent = t('settings.destinationLine', {
-        destination: route.length > 1 ? route.join(' → ') : v.sttEndpoint.destination,
-      })
+      destination.textContent = v.sttEndpoint.localGone
+        ? t('settings.localGone')
+        : t('settings.destinationLine', {
+            destination: route.length > 1 ? route.join(' → ') : v.sttEndpoint.destination,
+          })
     }
 
     endpointUrl.value = v.sttEndpoint.url ?? ''

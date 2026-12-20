@@ -423,6 +423,8 @@ export interface AppState {
    * a clear recording of silence.
    */
   voiceFailed?: boolean
+  /** What the server said instead, when it said why: shown in place of the stock text. */
+  voiceFailedScreen?: string
   // ── Glasses relay channel ──
   /** Active waiting items, priority order (first = shown in the overlay). */
   /**
@@ -2097,7 +2099,8 @@ function voiceContent(state: AppState): { headerText: string; bodyText: string; 
               ? '(the microphone did not open)\n\nThe exit dialog keeps it closed. Close this app and open it again'
               : '(the microphone did not open)\n\nNothing was listening, so there is nothing to send'
             : state.voiceFailed
-              ? '(the transcription did not come back)\n\nSay it again - the recording was not the problem'
+              ? state.voiceFailedScreen ??
+                '(the transcription did not come back)\n\nSay it again - the recording was not the problem'
               : state.voicePhrases?.length
                 ? '(nothing was recognized)\n\nDouble-tap to speak again'
                 : state.voiceHeardSpeech

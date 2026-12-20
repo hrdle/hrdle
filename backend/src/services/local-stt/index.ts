@@ -62,6 +62,9 @@ export async function upgradeLocalSttAtStart(
   install = localStt.install,
   opts: { execPath?: string; ownDataDir?: boolean } = {},
 ): Promise<void> {
+  // Read first, whoever runs this: reading is what records that the engine
+  // was installed, and that record is what keeps speech here if its files go.
+  await install.installed();
   const compiled = basename(opts.execPath ?? process.execPath).startsWith(IDENTITY.binaryName);
   if (!compiled && !(opts.ownDataDir ?? !!process.env[IDENTITY.dataDirEnv])) return;
   await install.upgrade().catch((err: unknown) => console.warn('warning: could not upgrade the local engine:', err));
