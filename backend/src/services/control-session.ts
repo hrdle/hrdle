@@ -9,14 +9,14 @@
  */
 
 import type { CellScreen } from './terminal-mirror/cells';
-import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
+import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCover, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
 import type { ControlTransport, PaneStream, TransportPane, TransportScreen } from './backend/transport-types';
 import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
 import { readSettled } from './layout-gate';
-import { clampCut, exportedLayoutToNode, PaneLayoutTree } from './pane-layout';
+import { coverCut, exportedLayoutToNode, PaneLayoutTree, ptySizes } from './pane-layout';
 import { SHELL_NAMES } from '../utils/shell';
 
 const GRACE_PERIOD_MS = 30_000;
@@ -66,24 +66,21 @@ export function assertPaneId(blockId: string): void {
 }
 
 /**
- * A client's window in cells, and the rows its own chrome covers at the bottom
- * of individual panes (`cuts`, by block id). A cut belongs to the size, not to
- * the pane: it comes and goes with the client that owns the size.
+ * A client's window in cells, and what it draws over the window's bottom
+ * right. The cover belongs to the size, not to the panes: it comes and goes
+ * with the client that owns the size.
  */
 interface ClientSize {
   cols: number;
   rows: number;
-  cuts?: Readonly<Record<string, number>>;
+  cover?: PaneCover;
 }
 
-export function sameCuts(
-  a: Readonly<Record<string, number>> | undefined,
-  b: Readonly<Record<string, number>> | undefined,
-): boolean {
-  const ka = Object.keys(a ?? {}).filter((k) => (a?.[k] ?? 0) > 0);
-  const kb = Object.keys(b ?? {}).filter((k) => (b?.[k] ?? 0) > 0);
-  if (ka.length !== kb.length) return false;
-  return ka.every((k) => a?.[k] === b?.[k]);
+export function sameCover(a: PaneCover | undefined, b: PaneCover | undefined): boolean {
+  const ra = a && a.rows > 0 ? a : undefined;
+  const rb = b && b.rows > 0 ? b : undefined;
+  if (!ra || !rb) return !ra && !rb;
+  return ra.col === rb.col && ra.rows === rb.rows;
 }
 
 type LayoutListener = (layout: TmuxLayoutNode, zoomedPaneId: string | null) => void;
@@ -705,11 +702,7 @@ export class ControlSession {
     if (this.clientSizeKnown) {
       const { cols, rows } = this.clientSize;
       // Base sizes: today's tree/zoom geometry (unchanged when the flag is off).
-      const base = new Map<string, { cols: number; rows: number }>();
-      for (const [blockId, rect] of this.tree.computeRects(cols, rows)) {
-        const cut = clampCut(this.clientSize.cuts?.[blockId], rect.height);
-        base.set(blockId, { cols: rect.width, rows: rect.height - cut });
-      }
+      const base = ptySizes(this.tree, cols, rows, this.clientSize.cover);
       // Per-client sizing only intervenes for a genuine multi-client conflict
       // (see resolveTargetSizes); a single client keeps the tree/zoom path.
       const targets = PER_CLIENT_SIZING
@@ -766,7 +759,7 @@ export class ControlSession {
   }
 
   getCurrentLayout(): TmuxLayoutNode | null {
-    return this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows, this.clientSize.cuts);
+    return this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows, this.clientSize.cover);
   }
 
   /** Which pane is zoomed (tmux-style `%N`), or null. Sent alongside layout. */
@@ -842,10 +835,10 @@ export class ControlSession {
       // pane.split was issued with focus: true — the new pane is focused.
       this.activePaneId = newTmuxId;
       if (this.controllersEnabled) {
-        const rect = this.clientSizeKnown
-          ? this.tree.computeRects(this.clientSize.cols, this.clientSize.rows).get(newTmuxId)
+        const size = this.clientSizeKnown
+          ? ptySizes(this.tree, this.clientSize.cols, this.clientSize.rows, this.clientSize.cover).get(newTmuxId)
           : undefined;
-        this.startController(newRef, rect ? { cols: rect.width, rows: rect.height } : null);
+        this.startController(newRef, size ?? null);
       }
       await this.applyLayout();
     } else {
@@ -1023,9 +1016,9 @@ export class ControlSession {
     cols: number,
     rows: number,
     claim = false,
-    cuts?: Readonly<Record<string, number>>,
+    cover?: PaneCover,
   ): void {
-    const size: ClientSize = { cols, rows, cuts };
+    const size: ClientSize = { cols, rows, cover };
     this.clientSizes.set(clientId, size);
     if (!this.clientOwnsSize(clientId, claim)) return;
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
@@ -1036,7 +1029,7 @@ export class ControlSession {
         last &&
         last.cols === cols &&
         Math.abs(last.rows - rows) <= 1 &&
-        sameCuts(last.cuts, cuts)
+        sameCover(last.cover, cover)
       ) {
         return;
       }
@@ -1052,9 +1045,9 @@ export class ControlSession {
     clientId: string,
     cols: number,
     rows: number,
-    cuts?: Readonly<Record<string, number>>,
+    cover?: PaneCover,
   ): Promise<void> {
-    const size: ClientSize = { cols, rows, cuts };
+    const size: ClientSize = { cols, rows, cover };
     this.clientSizes.set(clientId, size);
     // A newly-connected second client must not steal the size from the device
     // the user is on; only apply immediately when this client owns the size.
@@ -1083,7 +1076,7 @@ export class ControlSession {
       this.activeClientId === clientId &&
       this.clientSize.cols === size.cols &&
       this.clientSize.rows === size.rows &&
-      sameCuts(this.clientSize.cuts, size.cuts)
+      sameCover(this.clientSize.cover, size.cover)
     ) {
       return;
     }
@@ -1131,7 +1124,7 @@ export class ControlSession {
       return {
         blockId,
         width: rect?.width ?? this.clientSize.cols,
-        height: rect ? rect.height - clampCut(this.clientSize.cuts?.[blockId], rect.height) : this.clientSize.rows,
+        height: rect ? rect.height - coverCut(rect, this.clientSize.rows, this.clientSize.cover) : this.clientSize.rows,
         isActive: blockId === active,
       };
     });

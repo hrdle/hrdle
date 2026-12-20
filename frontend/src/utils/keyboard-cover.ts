@@ -1,7 +1,9 @@
+import type { PaneCover } from "../../../shared/types";
+
 /**
  * The tablet's keyboard set to the right covers the bottom of the panes under
- * it and not the others. These are the measurements that turn that into rows
- * a pane's PTY is short of (the `cuts` a resize carries).
+ * it and not the others. These are the measurements that turn that into the
+ * `cover` a resize carries, and into what a pane's corner moves up by.
  */
 
 export interface Box {
@@ -86,6 +88,16 @@ export function leafShares(root: SplitLike): ShareBox[] {
  * the keyboard is drawn when it is asked, and cannot flip the layout back and
  * forth.
  */
+/**
+ * The room `keyboardFitsBeside` asks of a covered pane. Leaving the right asks
+ * for less than coming to it: the shares are read from the layout's cells,
+ * which round differently at the window heights the two placements give, and
+ * a pane on the line would otherwise send the keyboard back and forth.
+ */
+export function fitMinHeight(onRight: boolean): number {
+	return onRight ? 128 : 160;
+}
+
 export function keyboardFitsBeside(
 	root: SplitLike,
 	stage: { width: number; height: number },
@@ -108,6 +120,46 @@ export function keyboardFitsBeside(
 		if (right <= coverLeft + 1 || bottom <= coverTop) return true;
 		return coverTop - b.top * stage.height >= minHeight;
 	});
+}
+
+/**
+ * The column, in a window `cols` wide, the server's cover rule starts at:
+ * past the right edge of every bottom pane clear of the keyboard and short of
+ * that of every bottom pane under it. Which panes are which is read from the
+ * shares the keyboard was placed by, and the column goes halfway between the
+ * two edges, so the server's rounding of the same shares cannot put it on
+ * the wrong side of either. `prev` is kept while it still divides the panes
+ * the same way, so a layout that moves nothing does not move the cover, and
+ * a zoom or another tab keeps the column of the panes behind it.
+ */
+export function coverColumn(
+	root: SplitLike,
+	width: number,
+	coverLeft: number,
+	cols: number,
+	prev?: number,
+): number {
+	const clear: number[] = [];
+	const under: number[] = [];
+	for (const b of leafShares(root)) {
+		if (b.bottom < 0.999) continue;
+		(b.right * width <= coverLeft + 1 ? clear : under).push(b.right * cols);
+	}
+	const divides = (col: number) => clear.every((e) => e <= col - 1) && under.every((e) => e > col + 1);
+	if (prev !== undefined && divides(prev)) return prev;
+	const lo = clear.length > 0 ? Math.max(...clear) : 0;
+	const hi = under.length > 0 ? Math.min(...under) : cols;
+	return Math.round((lo + hi) / 2);
+}
+
+/**
+ * The rows the cover takes, from what it hides on the panes measured now.
+ * `prev` is kept while it is no fewer than that and at most one more, so the
+ * cells of the next layout rounding a pane's grid a row lower or higher do
+ * not cost a resize of their own.
+ */
+export function coverRows(measured: number, prev?: number): number {
+	return prev !== undefined && prev >= measured && prev <= measured + 1 ? prev : measured;
 }
 
 /**
@@ -137,4 +189,9 @@ export function rightKeyboardLeft(
 		}
 	}
 	return Math.max(0, Math.round(best));
+}
+
+export function sameCover(a: PaneCover | undefined, b: PaneCover | undefined): boolean {
+	if (!a || !b) return !a && !b;
+	return a.col === b.col && a.rows === b.rows;
 }

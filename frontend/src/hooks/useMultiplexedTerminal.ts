@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PaneDemand, PaneViewport, TmuxLayoutNode } from "../../../shared/types";
+import type { PaneCover, PaneDemand, PaneViewport, TmuxLayoutNode } from "../../../shared/types";
 import {
 	declareClient,
 	dropSessionSubscription,
@@ -25,7 +25,7 @@ interface UseMultiplexedTerminalOptions {
 	// Defaults to the hub (window.location.host).
 	peerWsBase?: string | null;
 	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
-	/** `cutsApplied`: the server sizes a pane's PTY by the cuts a resize carries. */
+	/** `cutsApplied`: the server sizes a pane's PTY by the cover a resize carries. */
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
@@ -65,8 +65,8 @@ interface UseMultiplexedTerminalReturn {
 	connect: () => void;
 	disconnect: () => void;
 	sendInput: (blockId: string, data: string) => void;
-	/** `cuts`: rows the client's own chrome covers at the bottom of each pane. */
-	resize: (cols: number, rows: number, active?: boolean, cuts?: Record<string, number>) => void;
+	/** `cover`: what the client draws over the window's bottom right. */
+	resize: (cols: number, rows: number, active?: boolean, cover?: PaneCover) => void;
 	claimActiveSize: () => void;
 	splitPane: (blockId: string, direction: "h" | "v") => void;
 	closePane: (blockId: string) => void;
@@ -184,11 +184,11 @@ export function useMultiplexedTerminal(
 	}, []);
 
 	// Last size we sent, so a tap can re-claim ownership at the current size.
-	const lastResizeRef = useRef<{ cols: number; rows: number; cuts?: Record<string, number> } | null>(null);
+	const lastResizeRef = useRef<{ cols: number; rows: number; cover?: PaneCover } | null>(null);
 	const resize = useCallback(
-		(cols: number, rows: number, active?: boolean, cuts?: Record<string, number>) => {
-			lastResizeRef.current = { cols, rows, cuts };
-			sendSessionMessage({ type: "resize", cols, rows, active, cuts });
+		(cols: number, rows: number, active?: boolean, cover?: PaneCover) => {
+			lastResizeRef.current = { cols, rows, cover };
+			sendSessionMessage({ type: "resize", cols, rows, active, cover });
 		},
 		[],
 	);
@@ -198,7 +198,7 @@ export function useMultiplexedTerminal(
 	const claimActiveSize = useCallback(() => {
 		const last = lastResizeRef.current;
 		if (!last) return;
-		sendSessionMessage({ type: "resize", cols: last.cols, rows: last.rows, active: true, cuts: last.cuts });
+		sendSessionMessage({ type: "resize", cols: last.cols, rows: last.rows, active: true, cover: last.cover });
 	}, []);
 
 	const splitPane = useCallback((blockId: string, direction: "h" | "v") => {

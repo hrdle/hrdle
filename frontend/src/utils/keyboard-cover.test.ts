@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coveredRows, keyboardFitsBeside, leafShares, rightKeyboardLeft } from "./keyboard-cover";
+import { coveredRows, coverColumn, coverRows, fitMinHeight, keyboardFitsBeside, leafShares, rightKeyboardLeft } from "./keyboard-cover";
 
 type Node = { type: string; id: string; direction?: "horizontal" | "vertical"; ratio?: number[]; children?: Node[] };
 const leaf = (id: string): Node => ({ type: "terminal", id });
@@ -74,6 +74,57 @@ describe("keyboardFitsBeside", () => {
 		expect(keyboardFitsBeside(root, stage, keyboard, 160)).toBe(false);
 	});
 
+	test("a pane on the line stays where it is, whichever way the cells round", () => {
+		// The same server ratio, in the cells of the full-width layout (37 rows)
+		// and of the right-hand one (55 rows): one fits at 160 and the other not.
+		const stage1097 = { width: 1280, height: 1041 };
+		const atFull = split("horizontal", [50, 50], leaf("a"), split("vertical", [20, 17], leaf("b"), leaf("c")));
+		const atRight = split("horizontal", [50, 50], leaf("a"), split("vertical", [30, 25], leaf("b"), leaf("c")));
+		expect(keyboardFitsBeside(atFull, stage1097, keyboard, 160)).toBe(true);
+		expect(keyboardFitsBeside(atRight, stage1097, keyboard, 160)).toBe(false);
+		expect(keyboardFitsBeside(atFull, stage1097, keyboard, fitMinHeight(false))).toBe(true);
+		expect(keyboardFitsBeside(atRight, stage1097, keyboard, fitMinHeight(true))).toBe(true);
+	});
+});
+
+describe("coverColumn", () => {
+	const twoPanes = split("horizontal", [50, 50], leaf("a"), leaf("b"));
+
+	test("halfway between the pane clear of the keyboard and the one under it", () => {
+		expect(coverColumn(twoPanes, 1280, 640, 158)).toBe(119);
+	});
+
+	test("in the cells of the window being sent, not of the last layout", () => {
+		expect(coverColumn(twoPanes, 1280, 640, 80)).toBe(60);
+	});
+
+	test("keeps the last column while it divides the panes the same way", () => {
+		expect(coverColumn(twoPanes, 1280, 640, 158, 100)).toBe(100);
+		expect(coverColumn(leaf("b"), 1280, 640, 158, 100)).toBe(100);
+	});
+
+	test("moves when the last one would cut a pane clear of the keyboard", () => {
+		expect(coverColumn(twoPanes, 1280, 640, 158, 60)).toBe(119);
+	});
+
+	test("one pane under the keyboard is cut whatever the column", () => {
+		expect(coverColumn(leaf("b"), 1280, 640, 158)).toBe(79);
+	});
+
+	test("only panes reaching the bottom count", () => {
+		const root = split("vertical", [50, 50], twoPanes, leaf("c"));
+		expect(coverColumn(root, 1280, 640, 158)).toBe(79);
+	});
+});
+
+describe("coverRows", () => {
+	test("what the panes measure, or the last value while it hides nothing more and wastes at most a row", () => {
+		expect(coverRows(17)).toBe(17);
+		expect(coverRows(17, 18)).toBe(18);
+		expect(coverRows(17, 17)).toBe(17);
+		expect(coverRows(17, 19)).toBe(17);
+		expect(coverRows(18, 17)).toBe(18);
+	});
 });
 
 describe("rightKeyboardLeft", () => {

@@ -1472,6 +1472,18 @@ export interface ConversationResponse {
 // =============================================================================
 
 // Layout tree node (tmux rect conventions; produced by herdr-layout.ts)
+/**
+ * What a client draws over the bottom right of its window, as a rule rather
+ * than per pane: every pane whose right edge passes column `col` and whose
+ * bottom is the window's loses `rows` rows. A rule, because the server applies
+ * it to whatever it shows next (another tab, a zoom, a split, a closed pane)
+ * before the client has seen that layout to measure it.
+ */
+export interface PaneCover {
+  col: number;
+  rows: number;
+}
+
 export interface TmuxLayoutNode {
   type: 'leaf' | 'horizontal' | 'vertical';
   width: number;
@@ -1483,10 +1495,9 @@ export interface TmuxLayoutNode {
   // through paneIdFromLayout rather than interpolating it: `%${blockId}` on a
   // string produces `%%A`.
   blockId?: number | string;
-  // Leaf only: rows the pane's PTY is short of `height`, because something the
-  // size-owning client draws (the tablet's keyboard set to one side) covers
-  // the bottom of this pane and not its neighbours. `height` stays the split
-  // geometry so the tree's ratios are unaffected.
+  // Leaf only: rows the pane's PTY is short of `height`, because the
+  // size-owning client's `cover` lies over the bottom of this pane. `height`
+  // stays the split geometry so the tree's ratios are unaffected.
   cut?: number;
   children?: TmuxLayoutNode[];
 }
@@ -1561,10 +1572,9 @@ export type ControlClientMessage =
   // active client owns the shared size, so two devices on one session don't
   // fight over it. Sent on a genuine user tap/focus; automatic (layout-driven)
   // resizes omit it and only take effect if the client is already active.
-  // `cuts`: rows to take off the bottom of individual panes (keyed by block
-  // id), for a client whose own chrome covers part of the window. See
-  // TmuxLayoutNode.cut.
-  | { type: 'resize'; cols: number; rows: number; active?: boolean; cuts?: Record<string, number> }
+  // `cover`: the client draws something over the bottom right of its window
+  // (the tablet's keyboard set to the right). See PaneCover.
+  | { type: 'resize'; cols: number; rows: number; active?: boolean; cover?: PaneCover }
   | { type: 'split'; blockId: string; direction: 'h' | 'v' }
   | { type: 'close-block'; blockId: string }
   | { type: 'resize-block'; blockId: string; cols: number; rows: number }
@@ -1626,7 +1636,7 @@ export type ControlServerMessage =
   // nothing is zoomed). This keeps a zoomed session distinguishable from a real
   // single-pane one, so clients (esp. mobile) can render the full pane list /
   // tab bar from server truth instead of guessing.
-  // `cutsApplied`: this server honours a resize's `cuts`. A server without it
+  // `cutsApplied`: this server honours a resize's `cover`. A server without it
   // sizes every pane to its full rect.
   | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null; cutsApplied?: boolean }
   // Viewport payload. Sent in reply to `request-viewport` and pushed
@@ -2067,7 +2077,7 @@ const controlClientMessageOptions = [
     cols: WsPaneDim,
     rows: WsPaneDim,
     active: z.boolean().optional(),
-    cuts: z.record(PaneIdSchema, z.number().int().min(0).max(2000)).optional(),
+    cover: z.object({ col: z.number().int().min(0).max(2000), rows: z.number().int().min(0).max(2000) }).optional(),
   }),
   z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
   z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),

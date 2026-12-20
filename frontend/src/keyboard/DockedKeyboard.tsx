@@ -79,7 +79,7 @@ function Chip({
 			tabIndex={-1}
 			aria-label={label}
 			aria-pressed={active}
-			className={`${CHIP} ${compact ? "min-w-[40px] px-2" : "min-w-[44px] px-3"} ${down ? "brightness-125" : ""} ${
+			className={`${CHIP} ${compact ? "min-w-[44px] px-2" : "min-w-[44px] px-3"} ${down ? "brightness-125" : ""} ${
 				danger ? "!text-th-error !border-th-error/40" : ""
 			} ${active ? "!bg-th-surface-active !text-th-text" : ""}`}
 			{...handlers}

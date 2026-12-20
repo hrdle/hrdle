@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
 import type { ExportedLayoutNode } from '../backend/transport-types';
-import { clampCut, exportedLayoutToNode, type LayoutNode, PaneLayoutTree } from '../pane-layout';
+import { clampCut, coverCut, exportedLayoutToNode, type LayoutNode, PaneLayoutTree, ptySizes } from '../pane-layout';
 
 /** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
 function paneIdOf(ref: string): string | null {
@@ -378,31 +378,57 @@ describe('PaneLayoutTree.adopt', () => {
   });
 });
 
-describe('toTmuxLayout cuts', () => {
-  test('a cut rides on its leaf and leaves the split geometry alone', () => {
-    const layout = twoPane().toTmuxLayout(160, 40, { '%2': 12 });
+describe('cover', () => {
+  // 160 wide: the left pane is columns 0-79, the separator 80, the right 81-159.
+  const cover = { col: 80, rows: 17 };
+
+  test('cuts the panes past its column that reach the bottom, and leaves the split alone', () => {
+    const layout = twoPane().toTmuxLayout(160, 40, cover);
     const [left, right] = layout?.children ?? [];
+    expect(left?.x).toBe(0);
+    expect(left?.width).toBe(80);
     expect(left?.cut).toBeUndefined();
-    expect(left?.height).toBe(40);
-    expect(right?.cut).toBe(12);
+    expect(right?.cut).toBe(17);
     expect(right?.height).toBe(40);
   });
 
-  test('a vertical split keeps its ratio when its bottom pane is cut', () => {
-    const t = new PaneLayoutTree();
-    t.setInitialPanes(['%1']);
-    t.split('%1', 'v', '%2');
+  test('a pane above another is not cut, and the ratio does not move', () => {
+    const t = twoPane();
+    t.split('%2', 'v', '%3');
     const plain = t.toTmuxLayout(160, 41);
-    const cut = t.toTmuxLayout(160, 41, { '%2': 10 });
-    expect(cut?.children?.map((c) => c.height)).toEqual(plain?.children?.map((c) => c.height));
-    expect(cut?.children?.[1]?.cut).toBe(10);
+    const cut = t.toTmuxLayout(160, 41, cover);
+    const right = (n: typeof cut) => n?.children?.[1]?.children ?? [];
+    expect(right(cut).map((c) => c.height)).toEqual(right(plain).map((c) => c.height));
+    expect(right(cut).map((c) => c.cut)).toEqual([undefined, 17]);
   });
 
-  test('a zoomed pane is cut against the whole window', () => {
+  test('a zoomed pane is the whole window, so it is cut whichever side it came from', () => {
     const t = twoPane();
-    t.toggleZoom('%2');
-    const layout = t.toTmuxLayout(160, 40, { '%2': 60 });
-    expect(layout?.children?.[1]?.cut).toBe(39);
+    t.toggleZoom('%1');
+    expect(t.toTmuxLayout(160, 40, cover)?.children?.[0]?.cut).toBe(17);
+    expect(ptySizes(t, 160, 40, cover)).toEqual(new Map([['%1', { cols: 160, rows: 23 }]]));
+  });
+
+  test('applies to panes the client has not measured: a new split, a closed neighbour', () => {
+    const t = twoPane();
+    t.split('%2', 'h', '%3');
+    expect(ptySizes(t, 160, 40, cover).get('%3')?.rows).toBe(23);
+    t.remove('%2');
+    t.remove('%3');
+    expect(ptySizes(t, 160, 40, cover)).toEqual(new Map([['%1', { cols: 160, rows: 23 }]]));
+  });
+
+  test('without one, every pane is its rect', () => {
+    expect(ptySizes(twoPane(), 160, 40)).toEqual(
+      new Map([
+        ['%1', { cols: 80, rows: 40 }],
+        ['%2', { cols: 79, rows: 40 }],
+      ]),
+    );
+  });
+
+  test('never takes the last row', () => {
+    expect(coverCut({ x: 0, y: 30, width: 160, height: 10 }, 40, cover)).toBe(9);
   });
 });
 

@@ -88,8 +88,10 @@ export interface ControlModeConfig {
 	/** Snapshot of the current scroll state for indicator UI. */
 	getScrollState?: () => { offset: number; historySize: number };
 	/** What covers part of the panes (the tablet's keyboard set to one side),
-	 *  in viewport pixels, or null. The rows under it are not the pane's. */
+	 *  in viewport pixels, or null. */
 	coveredBy?: () => Box | null;
+	/** Rows the server's layout takes off this pane for that cover. */
+	cut?: () => number;
 }
 
 interface TerminalProps {
@@ -368,8 +370,9 @@ export const TerminalComponent = memo(
 			if (fit && term) {
 				const dims = fit.proposeDimensions();
 				if (dims && dims.cols > 0 && dims.rows > 0) {
-					if (term.cols !== dims.cols || term.rows !== dims.rows) {
-						term.resize(dims.cols, dims.rows);
+					const rows = Math.max(1, dims.rows - (controlModeRef.current?.cut?.() ?? 0));
+					if (term.cols !== dims.cols || term.rows !== rows) {
+						term.resize(dims.cols, rows);
 					}
 					resizeRef.current(dims.cols, dims.rows);
 				}
@@ -1271,13 +1274,13 @@ export const TerminalComponent = memo(
 				term.resize(cols, rows);
 				const fit = fitAddonRef.current;
 				const dims = fit?.proposeDimensions();
-				// A covered pane is short of what fits by the rows under the cover,
-				// and that is the size it was given rather than a stuck one.
+				// A covered pane is short of what fits by its cut, and that is the
+				// size it was given rather than a stuck one.
 				if (
 					dims &&
 					dims.cols > 0 &&
 					dims.rows > 0 &&
-					(dims.cols !== cols || dims.rows - coveredRowsNow() !== rows)
+					(dims.cols !== cols || dims.rows - (cm.cut?.() ?? 0) !== rows)
 				) {
 					cm.forceResize?.(dims.cols, dims.rows);
 				}

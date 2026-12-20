@@ -95,28 +95,6 @@ export function extractPaneCuts(node: TmuxLayoutNode): Map<string, number> {
 	return cuts;
 }
 
-/**
- * Rows each shown pane's cover hides, for the resize that carries the window
- * size. Only panes with a cut are listed.
- */
-export function collectPaneCuts(
-	root: PaneNode,
-	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>,
-): Record<string, number> {
-	const out: Record<string, number> = {};
-	for (const id of getAllPaneIds(root)) {
-		const cut = terminalRefs.current?.get(id)?.getCoveredRows?.() ?? 0;
-		if (cut > 0) out[id] = cut;
-	}
-	return out;
-}
-
-export function sameCutSet(a: Record<string, number> | undefined, b: Record<string, number> | undefined): boolean {
-	const ka = Object.keys(a ?? {});
-	const kb = Object.keys(b ?? {});
-	return ka.length === kb.length && ka.every((k) => a?.[k] === b?.[k]);
-}
-
 // Get all pane IDs in order (leaf nodes only)
 export function getAllPaneIds(node: PaneNode): string[] {
 	if (node.type === "split") {

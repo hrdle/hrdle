@@ -23,7 +23,7 @@
  */
 
 import type { ExportedLayoutNode } from './backend/transport-types';
-import type { TmuxLayoutNode } from '../../../shared/types';
+import type { PaneCover, TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
   type: 'leaf';
@@ -429,19 +429,16 @@ export class PaneLayoutTree {
    * present zoom itself. Collapsing here is what made a zoomed multi-pane
    * session indistinguishable from a genuine single-pane one on reconnect.
    */
-  toTmuxLayout(
-    cols: number,
-    rows: number,
-    cuts?: Readonly<Record<string, number>>,
-  ): TmuxLayoutNode | null {
+  toTmuxLayout(cols: number, rows: number, cover?: PaneCover): TmuxLayoutNode | null {
     if (!this.root) return null;
     const rects = this.computeRects(cols, rows, { ignoreZoom: true });
     // A zoomed pane's PTY is the whole window, not its split rect.
     const zoomed = this.zoomedPane && this.has(this.zoomedPane) ? this.zoomedPane : null;
+    const window: PaneRect = { x: 0, y: 0, width: cols, height: rows };
     const convert = (n: LayoutNode, rect: PaneRect): TmuxLayoutNode => {
       if (n.type === 'leaf') {
         const r = rects.get(n.blockId) ?? rect;
-        const cut = clampCut(cuts?.[n.blockId], n.blockId === zoomed ? rows : r.height);
+        const cut = coverCut(n.blockId === zoomed ? window : r, rows, cover);
         return {
           type: 'leaf',
           width: r.width,
@@ -473,6 +470,28 @@ export class PaneLayoutTree {
 export function clampCut(cut: number | undefined, height: number): number {
   if (!cut || !Number.isFinite(cut) || cut <= 0) return 0;
   return Math.min(Math.floor(cut), Math.max(0, height - 1));
+}
+
+/** The rows `cover` takes from a pane at `rect` in a window `rows` tall. */
+export function coverCut(rect: PaneRect, rows: number, cover: PaneCover | undefined): number {
+  if (!cover) return 0;
+  if (rect.x + rect.width <= cover.col) return 0;
+  if (rect.y + rect.height < rows) return 0;
+  return clampCut(cover.rows, rect.height);
+}
+
+/** Each pane's PTY size: its rect (the whole window when zoomed) less what `cover` takes. */
+export function ptySizes(
+  tree: PaneLayoutTree,
+  cols: number,
+  rows: number,
+  cover?: PaneCover,
+): Map<string, { cols: number; rows: number }> {
+  const sizes = new Map<string, { cols: number; rows: number }>();
+  for (const [blockId, rect] of tree.computeRects(cols, rows)) {
+    sizes.set(blockId, { cols: rect.width, rows: rect.height - coverCut(rect, rows, cover) });
+  }
+  return sizes;
 }
 
 /**
