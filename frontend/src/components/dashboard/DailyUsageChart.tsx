@@ -20,6 +20,28 @@ function isSameDay(a: Date, b: Date): boolean {
 	);
 }
 
+function dateKey(day: Date): string {
+	const m = String(day.getMonth() + 1).padStart(2, "0");
+	const d = String(day.getDate()).padStart(2, "0");
+	return `${day.getFullYear()}-${m}-${d}`;
+}
+
+/**
+ * The seven days ending at `last`, a day with no record as 0: the stats file
+ * leaves out days nothing happened, and seven bars of whatever days it kept
+ * would read as a week that was not one.
+ */
+export function lastSevenDays(data: DailyActivity[], last: Date): DailyActivity[] {
+	const byDate = new Map(data.map((d) => [d.date, d]));
+	return Array.from({ length: 7 }, (_, i) => {
+		const day = new Date(last.getFullYear(), last.getMonth(), last.getDate() - 6 + i);
+		const key = dateKey(day);
+		return (
+			byDate.get(key) ?? { date: key, messageCount: 0, sessionCount: 0, tokensIn: 0, tokensOut: 0 }
+		);
+	});
+}
+
 /**
  * The latest day's figures over the week's messages. Claude Code writes its
  * stats file when it gets to it, so the latest day is not always today, and
@@ -37,9 +59,9 @@ export function DailyUsageChart({ data }: DailyUsageChartProps) {
 		);
 	}
 
-	const week = data.slice(-7);
-	const latest = week[week.length - 1];
+	const latest = data[data.length - 1];
 	const latestDay = localDay(latest.date);
+	const week = lastSevenDays(data, latestDay);
 	const isToday = isSameDay(latestDay, new Date());
 	const max = Math.max(...week.map((d) => d.messageCount), 1);
 

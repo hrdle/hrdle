@@ -31,9 +31,31 @@ describe("readCycle", () => {
 		expect(r?.projection?.at).toBe(reset);
 	});
 
-	test("nothing to project at 0% or at the limit", () => {
-		expect(readCycle("fiveHour", [], 0, new Date(reset).toISOString(), now)?.projection).toBeNull();
+	test("0% projects 0% at reset", () => {
+		const p = readCycle("fiveHour", [], 0, new Date(reset).toISOString(), now)?.projection;
+		expect(p?.hits).toBe(false);
+		expect(p?.endUtilization).toBe(0);
+	});
+
+	test("nothing to project at the limit, including a value that rounds up to it", () => {
 		expect(readCycle("fiveHour", [], 100, new Date(reset).toISOString(), now)?.projection).toBeNull();
+		expect(readCycle("fiveHour", [], 99.6, new Date(reset).toISOString(), now)?.projection).toBeNull();
+	});
+
+	test("too early in the cycle for its average to say anything", () => {
+		// 1% a minute in would otherwise be 3x and an amber 100% within the hour.
+		const r = readCycle("fiveHour", [], 1, new Date(reset).toISOString(), start + MIN);
+		expect(r?.averagePace).toBeNull();
+		expect(r?.projection).toBeNull();
+		// From 5% of the cycle (15 minutes of 5h) it does.
+		const later = readCycle("fiveHour", [], 1, new Date(reset).toISOString(), start + 15 * MIN);
+		expect(later?.projection).not.toBeNull();
+	});
+
+	test("no cycle running: Anthropic's null reset is not a reset in 1970", () => {
+		for (const resetsAt of [null, undefined, ""]) {
+			expect(readCycle("fiveHour", [], 0, resetsAt, now)).toBeNull();
+		}
 	});
 
 	test("the recent pace compares the window's rise with the even pace over it", () => {
@@ -112,11 +134,20 @@ describe("axisTicks", () => {
 		expect(ticks[1].anchor).toBe("end");
 	});
 
-	test("7d labels eight day boundaries by weekday, in the UI's language", () => {
-		const ticks = axisTicks("sevenDay", r, "en", 0.12);
-		expect(ticks).toHaveLength(8);
-		expect(ticks[0].label).toBe("Fri");
-		expect(axisTicks("sevenDay", r, "ja", 0.12)[0].label).toBe("金");
+	test("7d labels each local midnight with the day it begins", () => {
+		// Fri 18:00 to the next Fri 18:00.
+		const weekStart = new Date(2026, 11, 18, 18, 0).getTime();
+		const week = { cycleStart: weekStart, resetAt: weekStart + 7 * 24 * 60 * MIN, nowRatio: 0.1 };
+		const ticks = axisTicks("sevenDay", week, "en", 0.12);
+		expect(ticks.map((t) => t.label)).toEqual(["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri"]);
+		// Sat 00:00 is 6 hours in.
+		expect(ticks[0].ratio).toBeCloseTo(6 / 168, 6);
+		// So a hit at Tue 02:00 falls just right of the Tue tick, not a third into Mon.
+		const tue = ticks[3].ratio;
+		const hit = (new Date(2026, 11, 22, 2, 0).getTime() - weekStart) / (7 * 24 * 60 * MIN);
+		expect(hit).toBeGreaterThan(tue);
+		expect(hit - tue).toBeLessThan(1 / 7);
+		expect(axisTicks("sevenDay", week, "ja", 0.12)[0].label).toBe("土");
 	});
 });
 

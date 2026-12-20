@@ -54,6 +54,7 @@ function SectionHeading({
 
 const ICON_CLASS = "w-3.5 h-3.5 text-th-text-muted";
 const MORE = "more";
+const LESS = "less";
 
 /**
  * How wide each agent's tab draws, from its label: the segment's text size and
@@ -136,16 +137,20 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 		availableTabs[0] ??
 		"claude";
 	// Tabs that do not fit fold into "+N"; the chosen agent stays in view.
+	// Unfolded, the row keeps a way back, or it stays two rows for good.
 	let shownTabs = availableTabs;
-	if (!allTabs && tabsWidth > 0) {
+	let folds = false;
+	if (tabsWidth > 0) {
 		const { widths, more } = measureTabs(availableTabs.map(agentDisplayName));
 		const fit = fitTabs(widths, availableTabs.indexOf(effectiveTab), tabsWidth, more, 6);
-		shownTabs = fit.shown.map((i) => availableTabs[i]);
+		folds = fit.folded > 0;
+		if (!allTabs) shownTabs = fit.shown.map((i) => availableTabs[i]);
 	}
 	const foldedCount = availableTabs.length - shownTabs.length;
 	const tabOptions = [
 		...shownTabs.map((id) => ({ value: id as string, label: agentDisplayName(id) })),
 		...(foldedCount > 0 ? [{ value: MORE, label: `+${foldedCount}` }] : []),
+		...(allTabs && folds ? [{ value: LESS, label: t("dashboard.fewerAgents") }] : []),
 	];
 
 	if (isLoading && !data) {
@@ -181,6 +186,7 @@ export function Dashboard({ className = "", compact = false, defaultAgent }: Das
 						options={tabOptions}
 						onChange={(value) => {
 							if (value === MORE) setAllTabs(true);
+							else if (value === LESS) setAllTabs(false);
 							else setAgentTab(value as AgentTab);
 						}}
 						className="max-w-full flex-wrap"

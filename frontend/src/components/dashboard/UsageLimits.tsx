@@ -18,8 +18,11 @@ interface UsageLimitsData {
 /**
  * Per-model lines are told apart by their dash, not by a hue: the usage line
  * is the chart's one colour, and a model's limit is a quantity, not a state.
+ * None is solid, since the usage line is and its faded start is as grey as
+ * these; dash-dot first, because the projection is a plain dash and the even
+ * pace a dot.
  */
-const OVERLAY_DASHES = ["", "4 2", "1 2", "6 2 1 2"];
+const OVERLAY_DASHES = ["6 2 1 2", "2 2", "8 2 2 2 2 2", "1 2", "4 2"];
 
 function toOverlays(
 	scopedLimits: UsageScopedLimit[] | undefined,

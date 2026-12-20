@@ -308,7 +308,9 @@
     "chartToday": "今日",
     "sessionsUnit_one": "セッション",
     "sessionsUnit_other": "セッション",
-    "usageResetSince": "{{time}} にリセット済み（その後の値はまだありません）"
+    "usageResetSince": "{{time}} にリセット済み（その後の値はまだありません）",
+    "usageNoCycle": "周期はまだ始まっていません",
+    "fewerAgents": "たたむ"
   },
   "files": {
     "title": "ファイルブラウザ",

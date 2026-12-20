@@ -28,6 +28,13 @@ export const RECENT_WINDOW_MS: Record<CycleField, number> = {
  */
 const RECENT_MIN_SPAN = 0.5;
 
+/**
+ * How much of the cycle has to have gone before its average says anything.
+ * Utilization arrives in whole percents, so a minute into a cycle 1% reads as
+ * a pace of 3x and an amber "100% at" that the next minute takes back.
+ */
+export const MIN_ELAPSED = 0.05;
+
 /** The point the projection ends at: a time in the cycle and a utilization. */
 export interface Projection {
 	/** True when the average pace reaches 100% before the cycle resets. */
@@ -55,30 +62,37 @@ export interface CycleReading {
 	snapshots: UsageSnapshot[];
 	/**
 	 * Utilization per elapsed share against the even pace (100% spread over the
-	 * whole cycle). 1 is exactly on pace. Null before any of the cycle has gone.
+	 * whole cycle). 1 is exactly on pace. Null before `MIN_ELAPSED` of the cycle
+	 * has gone.
 	 */
 	averagePace: number | null;
 	/** The same over the recent window. Null when the window holds no reading old enough. */
 	recentPace: number | null;
-	/** Null when there is nothing to project from (nothing used yet, or the limit already reached). */
+	/** Null too early in the cycle to say, or with the limit already reached. */
 	projection: Projection | null;
 }
 
+/**
+ * Null when no cycle is running. Anthropic reports `resets_at: null` once the
+ * account has been idle past the window, and the next message starts one;
+ * `new Date(null)` would otherwise read as a cycle that reset in 1970.
+ */
 export function readCycle(
 	field: CycleField,
 	snapshots: UsageSnapshot[],
 	utilization: number,
-	resetsAt: string,
+	resetsAt: string | null | undefined,
 	now: number,
 ): CycleReading | null {
+	if (!resetsAt) return null;
 	const resetAt = new Date(resetsAt).getTime();
-	if (!Number.isFinite(resetAt)) return null;
+	if (!Number.isFinite(resetAt) || resetAt <= 0) return null;
 	const duration = CYCLE_MS[field];
 	const cycleStart = resetAt - duration;
 	const nowRatio = Math.min(Math.max((now - cycleStart) / duration, 0), 1);
 	const current = filterToCurrentCycle(snapshots, field, cycleStart, now);
 
-	const averagePace = nowRatio > 0 ? utilization / (nowRatio * 100) : null;
+	const averagePace = nowRatio >= MIN_ELAPSED ? utilization / (nowRatio * 100) : null;
 
 	return {
 		cycleStart,
@@ -103,8 +117,10 @@ function project(
 	cycleStart: number,
 	duration: number,
 ): Projection | null {
-	if (utilization <= 0 || utilization >= 100 || nowRatio <= 0) return null;
-	const perCycle = utilization / nowRatio;
+	// Rounded as the headline shows it: 99.6% is drawn as 100 and must read as
+	// the limit, not as "100% at reset".
+	if (Math.round(utilization) >= 100 || nowRatio < MIN_ELAPSED) return null;
+	const perCycle = Math.max(utilization, 0) / nowRatio;
 	if (perCycle > 100) {
 		const hitRatio = 100 / perCycle;
 		return {
@@ -194,9 +210,10 @@ export interface AxisTick {
 
 /**
  * Where the x axis is labelled. 5h: when the cycle began, now and the reset,
- * dropping an edge label that now would collide with. 7d: each day boundary
- * from the start, by weekday; now is the vertical rule, not a label, because
- * eight weekdays already fill the row.
+ * dropping an edge label that now would collide with. 7d: each local
+ * midnight inside the cycle, labelled with the day it begins, so a time in
+ * the headline and the rule drawn for it fall on the same day; now is the
+ * vertical rule, not a label, because the weekdays already fill the row.
  */
 export function axisTicks(
 	field: CycleField,
@@ -207,12 +224,20 @@ export function axisTicks(
 ): AxisTick[] {
 	const { cycleStart, resetAt, nowRatio } = reading;
 	if (field === "sevenDay") {
-		const day = 24 * HOUR;
-		return Array.from({ length: 8 }, (_, i) => ({
-			ratio: i / 7,
-			label: formatWeekday(cycleStart + i * day, locale),
-			anchor: i === 0 ? "start" : i === 7 ? "end" : "middle",
-		}));
+		const ticks: AxisTick[] = [];
+		const day = new Date(cycleStart);
+		day.setHours(0, 0, 0, 0);
+		// setDate rather than adding 24h, so a daylight-saving change does not
+		// move the midnights off midnight.
+		for (day.setDate(day.getDate() + 1); day.getTime() < resetAt; day.setDate(day.getDate() + 1)) {
+			const ratio = (day.getTime() - cycleStart) / (resetAt - cycleStart);
+			ticks.push({
+				ratio,
+				label: formatWeekday(day.getTime(), locale),
+				anchor: ratio < minGap / 2 ? "start" : 1 - ratio < minGap / 2 ? "end" : "middle",
+			});
+		}
+		return ticks;
 	}
 	const now = cycleStart + nowRatio * CYCLE_MS[field];
 	const ticks: AxisTick[] = [];

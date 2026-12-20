@@ -27,7 +27,8 @@ interface UsageChartProps {
 	label: string;
 	snapshots: UsageSnapshot[];
 	currentUtilization: number;
-	resetsAt: string;
+	/** Null from Anthropic while no cycle is running. */
+	resetsAt: string | null;
 	overlays?: UsageChartOverlay[];
 }
 
@@ -109,17 +110,19 @@ export function UsageChart({
 		[field, snapshots, currentUtilization, resetsAt],
 	);
 
-	if (!reading) return null;
-
-	if (reading.expired) {
+	if (!reading || reading.expired) {
 		return (
 			<div ref={rootRef} className="mt-3 flex items-center gap-2 first:mt-0">
 				<span className="instrument w-5 text-caption text-cv-text-secondary">{label}</span>
-				<span className="instrument text-[22px] font-medium leading-tight text-cv-text-muted">—</span>
+				<span className="instrument text-[22px] font-medium leading-tight text-cv-text-muted">
+					{reading ? "—" : `${Math.round(currentUtilization)}%`}
+				</span>
 				<span className="text-caption text-cv-text-muted">
-					{t("dashboard.usageResetSince", {
-						time: formatCycleTime("sevenDay", reading.resetAt, locale),
-					})}
+					{reading
+						? t("dashboard.usageResetSince", {
+								time: formatCycleTime("sevenDay", reading.resetAt, locale),
+							})
+						: t("dashboard.usageNoCycle")}
 				</span>
 			</div>
 		);
@@ -170,7 +173,7 @@ export function UsageChart({
 		? { x: x(projection.endRatio), y: y(projection.endUtilization) }
 		: null;
 	const hits = projection?.hits ?? false;
-	const atLimit = currentUtilization >= 100;
+	const atLimit = Math.round(currentUtilization) >= 100;
 	const amber = atLimit || hits;
 
 	const headline = atLimit
@@ -178,7 +181,8 @@ export function UsageChart({
 		: projection?.hits
 			? t("dashboard.usageHitAt", { time: formatCycleTime(field, projection.at, locale) })
 			: projection
-				? t("dashboard.usageAtReset", { percent: Math.round(projection.endUtilization) })
+				? // Floored: a projection that falls short must not read as 100.
+					t("dashboard.usageAtReset", { percent: Math.floor(projection.endUtilization) })
 				: null;
 
 	const ticks = axisTicks(field, reading, locale, 34 / innerW);
