@@ -1,3 +1,4 @@
+import { usablePart } from "../../../shared/pane-cover";
 import type { PaneCover } from "../../../shared/types";
 
 /**
@@ -37,6 +38,8 @@ export function parseSpot(name: string | null): KeyboardSpot | null {
 /**
  * A pane as both sides know it: its rect in the window's cells, from the
  * client's tree by the server's rounding, and the box its grid is drawn in.
+ * `head` is what the pane draws above that box (its strip), which goes with
+ * the grid when the grid is drawn below the keyboard.
  */
 export interface PaneBoxCells {
 	x: number;
@@ -44,6 +47,7 @@ export interface PaneBoxCells {
 	cols: number;
 	rows: number;
 	box: Box;
+	head: number;
 	cellWidth: number;
 	cellHeight: number;
 }
@@ -69,7 +73,9 @@ export function coverFromBoxes(
 		if (p.cellWidth <= 0 || p.cellHeight <= 0) continue;
 		// A pane only touching the keyboard's edge is beside it, not under it.
 		if (keyboard.right <= p.box.left + 1 || keyboard.left >= p.box.right - 1) continue;
-		if (keyboard.bottom <= p.box.top + 1 || keyboard.top >= p.box.bottom - 1) continue;
+		// Under a keyboard at the top the pane's strip is part of what it must keep clear.
+		const top = edge === "top" ? p.box.top - p.head : p.box.top;
+		if (keyboard.bottom <= top + 1 || keyboard.top >= p.box.bottom - 1) continue;
 		const inX = (c: number) => Math.min(p.x + p.cols, Math.max(p.x, c));
 		const inY = (r: number) => Math.min(p.y + p.rows, Math.max(p.y, r));
 		col0 = Math.min(col0, inX(p.x + Math.floor((keyboard.left - p.box.left) / p.cellWidth)));
@@ -77,7 +83,7 @@ export function coverFromBoxes(
 		line =
 			edge === "bottom"
 				? Math.min(line, inY(p.y + Math.floor((keyboard.top - p.box.top) / p.cellHeight)))
-				: Math.max(line, inY(p.y + Math.ceil((keyboard.bottom - p.box.top) / p.cellHeight)));
+				: Math.max(line, inY(p.y + Math.ceil((keyboard.bottom + p.head - p.box.top) / p.cellHeight)));
 	}
 	if (!Number.isFinite(col0) || !Number.isFinite(line)) return undefined;
 	const covered = edge === "bottom" ? rows - line : line;
@@ -85,6 +91,86 @@ export function coverFromBoxes(
 	const c1 = Math.min(cols, col1);
 	if (covered <= 0 || c1 <= c0) return undefined;
 	return { edge, rows: covered, col0: c0, col1: c1 };
+}
+
+// How much more room it takes to go back over the panes than to stay there,
+// so a keyboard at the edge of fitting does not move back and forth.
+const ROOM_SLACK = 2;
+
+interface SplitLike {
+	type: string;
+	id: string;
+	direction?: "horizontal" | "vertical";
+	ratio?: number[];
+	children?: SplitLike[];
+}
+
+/** Each pane's box as a share of the stage, from the split ratios. */
+export function leafShares(root: SplitLike): Array<{ id: string } & Box> {
+	const out: Array<{ id: string } & Box> = [];
+	const walk = (n: SplitLike, box: Box): void => {
+		if (n.type !== "split" || !n.children?.length) {
+			out.push({ id: n.id, ...box });
+			return;
+		}
+		const ratio = n.ratio ?? [];
+		const total = n.children.reduce((sum, _c, i) => sum + (ratio[i] ?? 1), 0) || 1;
+		let at = 0;
+		n.children.forEach((child, i) => {
+			const share = (ratio[i] ?? 1) / total;
+			if (n.direction === "horizontal") {
+				const w = box.right - box.left;
+				walk(child, { ...box, left: box.left + w * at, right: box.left + w * (at + share) });
+			} else {
+				const h = box.bottom - box.top;
+				walk(child, { ...box, top: box.top + h * at, bottom: box.top + h * (at + share) });
+			}
+			at += share;
+		});
+	};
+	walk(root, { left: 0, top: 0, right: 1, bottom: 1 });
+	return out;
+}
+
+/**
+ * Whether the keyboard, drawn over the panes at `keyboard` (pixels from the
+ * stage's corner), leaves every pane it reaches a usable part above, below,
+ * left or right of it: the server gives it that part (`pickPart`). When not, the keyboard
+ * goes above or below the panes, which then shrink whole, rather than hide a
+ * pane. `chrome` is what a pane spends outside its grid (strip and padding).
+ * `over` is whether it is over the panes now: going back takes a little more
+ * room than staying.
+ */
+export function keyboardLeavesRoom(
+	root: SplitLike,
+	stage: { width: number; height: number },
+	keyboard: Box,
+	cell: { width: number; height: number },
+	chrome: { x: number; y: number },
+	over: boolean,
+): boolean {
+	for (const share of leafShares(root)) {
+		const p = {
+			left: share.left * stage.width,
+			right: share.right * stage.width,
+			top: share.top * stage.height,
+			bottom: share.bottom * stage.height,
+		};
+		if (keyboard.right <= p.left + 1 || keyboard.left >= p.right - 1) continue;
+		if (keyboard.bottom <= p.top + 1 || keyboard.top >= p.bottom - 1) continue;
+		const rows = (h: number) => Math.floor((h - chrome.y) / cell.height);
+		const cols = (w: number) => Math.floor((w - chrome.x) / cell.width);
+		const width = p.right - p.left;
+		const height = p.bottom - p.top;
+		const options = [
+			{ cols: cols(width), rows: rows(keyboard.top - p.top) },
+			{ cols: cols(width), rows: rows(p.bottom - keyboard.bottom) },
+			{ cols: cols(keyboard.left - p.left), rows: rows(height) },
+			{ cols: cols(p.right - keyboard.right), rows: rows(height) },
+		].filter((o) => o.cols > 0 && o.rows > 0);
+		if (!options.some((o) => usablePart(o, over ? 0 : ROOM_SLACK))) return false;
+	}
+	return true;
 }
 
 /** Where a keyboard let go with its centre at (`x`, `y`) settles in `region`. */

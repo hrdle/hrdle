@@ -1624,6 +1624,10 @@ export type ControlClientMessage =
   | {
       type: 'set-split-ratios';
       entries: Array<{ paneA: string; paneB: string; dir: 'h' | 'v'; ratio: number }>;
+      // The cover the new ratios leave, when it changes with them (null: none
+      // now), so the panes are resized once rather than to the ratios and
+      // then to the cover.
+      cover?: PaneCover | null;
     }
   | { type: 'equalize-blocks'; direction: 'horizontal' | 'vertical' }
   // Zoom a pane to fill the client area. `zoomed` makes the intent explicit
@@ -2083,6 +2087,13 @@ const WsPaneDim = z.number().int().min(1).max(2000);
 const WsAmount = z.number().int().min(1).max(2000);
 const WsOffset = z.number().int().min(0).max(10_000_000);
 
+const PaneCoverSchema = z.object({
+  edge: z.enum(['top', 'bottom']),
+  rows: z.number().int().min(0).max(2000),
+  col0: z.number().int().min(0).max(2000),
+  col1: z.number().int().min(0).max(2000),
+});
+
 const controlClientMessageOptions = [
   z.object({ type: z.literal('input'), blockId: PaneIdSchema, data: z.string() }),
   z.object({
@@ -2090,14 +2101,7 @@ const controlClientMessageOptions = [
     cols: WsPaneDim,
     rows: WsPaneDim,
     active: z.boolean().optional(),
-    cover: z
-      .object({
-        edge: z.enum(['top', 'bottom']),
-        rows: z.number().int().min(0).max(2000),
-        col0: z.number().int().min(0).max(2000),
-        col1: z.number().int().min(0).max(2000),
-      })
-      .optional(),
+    cover: PaneCoverSchema.optional(),
   }),
   z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
   z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),
@@ -2125,6 +2129,7 @@ const controlClientMessageOptions = [
       )
       .min(1)
       .max(32),
+    cover: PaneCoverSchema.nullable().optional(),
   }),
   z.object({ type: z.literal('equalize-blocks'), direction: z.enum(['horizontal', 'vertical']) }),
   // `zoomed` carries the explicit zoom/unzoom intent; without it here zod

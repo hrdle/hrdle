@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
 import type { ExportedLayoutNode } from '../backend/transport-types';
-import { coverFit, exportedLayoutToNode, type LayoutNode, PaneLayoutTree, ptySizes } from '../pane-layout';
+import { coverFit } from '../../../../shared/pane-cover';
+import { exportedLayoutToNode, type LayoutNode, PaneLayoutTree, ptySizes } from '../pane-layout';
 
 /** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
 function paneIdOf(ref: string): string | null {
@@ -444,12 +445,19 @@ describe('cover', () => {
     );
   });
 
-  test('a pane it covers whole keeps a row', () => {
-    expect(coverFit({ x: 0, y: 0, width: 40, height: 10 }, 40, 10, { edge: 'bottom', rows: 10, col0: 0, col1: 40 })).toEqual({
-      side: 'top',
-      cols: 40,
-      rows: 1,
-    });
+  test('a usable part wins over a larger one too short to read', () => {
+    // Above the keyboard: 78 x 4. Left of it: 15 x 19, smaller but usable.
+    const rect = { x: 79, y: 20, width: 78, height: 19 };
+    const cover = { edge: 'bottom' as const, rows: 15, col0: 94, col1: 157 };
+    expect(coverFit(rect, 157, 39, cover)).toEqual({ side: 'left', cols: 15, rows: 19 });
+  });
+
+  test('a pane it covers whole keeps its rect rather than a row', () => {
+    expect(coverFit({ x: 0, y: 0, width: 40, height: 10 }, 40, 10, { edge: 'bottom', rows: 10, col0: 0, col1: 40 })).toBeNull();
+    const t = twoPane();
+    t.split('%2', 'v', '%3');
+    const low = { edge: 'bottom' as const, rows: 20, col0: 81, col1: 160 };
+    expect(ptySizes(t, 160, 41, low).get('%3')).toEqual({ cols: 79, rows: 20 });
   });
 });
 

@@ -1,4 +1,5 @@
-import { type PaneFit, paneIdFromLayout, type TmuxLayoutNode } from "../../../shared/types";
+import { coverFit } from "../../../shared/pane-cover";
+import { type PaneCover, type PaneFit, paneIdFromLayout, type TmuxLayoutNode } from "../../../shared/types";
 import { type PaneNode } from "../components/PaneContainer";
 import type { TerminalRef } from "../components/Terminal";
 
@@ -262,6 +263,33 @@ export function tmuxLayoutToPaneNode(
 		ratio,
 		id: `split-${path}`,
 	};
+}
+
+/**
+ * `layout` as it will come back once the server has this client's size and
+ * cover: each leaf scaled to a window of `cols` x `rows` and given the part
+ * `cover` leaves it (a zoomed pane is the whole window). A guess, for the one
+ * layout a session sends before it has heard from this client.
+ */
+export function refitLayout(
+	layout: TmuxLayoutNode,
+	cols: number,
+	rows: number,
+	cover: PaneCover,
+	zoomedId?: string | null,
+): TmuxLayoutNode {
+	const sx = (v: number) => Math.round((v * cols) / Math.max(1, layout.width));
+	const sy = (v: number) => Math.round((v * rows) / Math.max(1, layout.height));
+	const walk = (n: TmuxLayoutNode): TmuxLayoutNode => {
+		const x = sx(n.x);
+		const y = sy(n.y);
+		const rect = { x, y, width: sx(n.x + n.width) - x, height: sy(n.y + n.height) - y };
+		if (n.type !== "leaf") return { ...n, ...rect, children: n.children?.map(walk) };
+		const zoomed = zoomedId != null && n.blockId !== undefined && paneIdFromLayout(n.blockId) === zoomedId;
+		const fit = coverFit(zoomed ? { x: 0, y: 0, width: cols, height: rows } : rect, cols, rows, cover);
+		return { ...n, ...rect, fit: fit ?? undefined };
+	};
+	return { ...walk(layout), x: 0, y: 0, width: cols, height: rows };
 }
 
 // Extract per-pane {cols, rows} from a TmuxLayoutNode tree.

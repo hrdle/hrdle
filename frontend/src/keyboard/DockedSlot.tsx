@@ -25,6 +25,9 @@ interface DockedSlotProps {
 	children: ReactNode;
 }
 
+const HANDLE_HEIGHT = 24;
+const TOUCH_TARGET_PX = 44;
+
 /**
  * Where the tablet's keyboard sits, whichever keyboard is in it: at the top or
  * bottom edge, at the left, centre or right, moved by the handle on top and
@@ -108,14 +111,26 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 					aria-valuenow={0}
 					tabIndex={-1}
 					data-keyboard-handle
-					className={`flex h-6 items-center justify-center ${drag ? "cursor-grabbing" : "cursor-grab"}`}
-					style={{ touchAction: "none" }}
+					className={`relative flex items-center justify-center ${drag ? "cursor-grabbing" : "cursor-grab"}`}
+					style={{ touchAction: "none", height: HANDLE_HEIGHT }}
 					onPointerDown={onDown}
 					onPointerMove={onMove}
 					onPointerUp={onUp}
 					onPointerCancel={onUp}
 				>
 					<span className="h-1.5 w-12 rounded-full bg-th-border" />
+					{/* The handle is the only way to move it, and drawn smaller than a
+					    finger at the smaller sizes: what it answers to reaches up to a
+					    finger's height, above the keyboard rather than over the keys.
+					    At the top edge, above it is the header, whose buttons keep
+					    their taps. */}
+					{spot.edge === "bottom" && (
+						<span
+							aria-hidden
+							className="absolute inset-x-0 bottom-0"
+							style={{ height: Math.max(HANDLE_HEIGHT, TOUCH_TARGET_PX / zoom) }}
+						/>
+					)}
 				</div>
 				{children}
 			</div>

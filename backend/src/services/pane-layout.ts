@@ -23,7 +23,8 @@
  */
 
 import type { ExportedLayoutNode } from './backend/transport-types';
-import type { PaneCover, PaneFit, TmuxLayoutNode } from '../../../shared/types';
+import { coverFit } from '../../../shared/pane-cover';
+import type { PaneCover, TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
   type: 'leaf';
@@ -461,32 +462,6 @@ export class PaneLayoutTree {
     };
     return convert(this.root, { x: 0, y: 0, width: cols, height: rows });
   }
-}
-
-/**
- * What `cover` leaves a pane at `rect` in a window `cols` x `rows`: the widest
- * of the rectangles above, below, left and right of it, or null when it does
- * not reach the pane. A pane it covers whole keeps one row.
- */
-export function coverFit(rect: PaneRect, cols: number, rows: number, cover: PaneCover | undefined): PaneFit | null {
-  if (!cover || cover.rows <= 0 || cover.col1 <= cover.col0) return null;
-  const top = cover.edge === 'bottom' ? rows - cover.rows : 0;
-  const bottom = cover.edge === 'bottom' ? rows : Math.min(rows, cover.rows);
-  const left = Math.max(0, cover.col0);
-  const right = Math.min(cols, cover.col1);
-  const r = { left: rect.x, right: rect.x + rect.width, top: rect.y, bottom: rect.y + rect.height };
-  if (right <= r.left || left >= r.right || bottom <= r.top || top >= r.bottom) return null;
-  const options: PaneFit[] = [
-    { side: 'top', cols: rect.width, rows: top - r.top },
-    { side: 'bottom', cols: rect.width, rows: r.bottom - bottom },
-    { side: 'left', cols: left - r.left, rows: rect.height },
-    { side: 'right', cols: r.right - right, rows: rect.height },
-  ];
-  let best: PaneFit | null = null;
-  for (const o of options) {
-    if (o.cols > 0 && o.rows > 0 && (!best || o.cols * o.rows > best.cols * best.rows)) best = o;
-  }
-  return best ?? { side: cover.edge === 'bottom' ? 'top' : 'bottom', cols: rect.width, rows: 1 };
 }
 
 /** Each pane's PTY size: its rect (the whole window when zoomed), or what `cover` leaves of it. */

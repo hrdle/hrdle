@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
+import { coverFromBoxes, coverStillHolds, keyboardLeavesRoom, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
 
 // Two panes side by side in a 1280x800 stage, 8x16 cells: the left pane is
 // columns 0-79 drawn from x 0, the right 81-159 drawn from x 648.
-const cell = { cellWidth: 8, cellHeight: 16 };
+const cell = { cellWidth: 8, cellHeight: 16, head: 22 };
 const left: PaneBoxCells = { x: 0, y: 0, cols: 80, rows: 50, box: { left: 0, top: 0, right: 640, bottom: 800 }, ...cell };
 const right: PaneBoxCells = { x: 81, y: 0, cols: 79, rows: 50, box: { left: 648, top: 0, right: 1280, bottom: 800 }, ...cell };
 
@@ -35,14 +35,21 @@ describe("coverFromBoxes", () => {
 		});
 	});
 
-	test("at the top: the rows down to the keyboard's bottom", () => {
+	test("at the top: the rows down to the keyboard's bottom, and room for the strip above them", () => {
 		const keyboard = { left: 768, top: 0, right: 1280, bottom: 252 };
+		// (252 + 22) / 16 = 17.1: the grid starts at row 18, its strip just under the keyboard.
 		expect(coverFromBoxes([left, right], keyboard, "top", 160, 50)).toEqual({
 			edge: "top",
-			rows: 16,
+			rows: 18,
 			col0: 96,
 			col1: 160,
 		});
+	});
+
+	test("at the top, a pane whose strip alone is under it is reached", () => {
+		const lower: PaneBoxCells = { x: 81, y: 16, cols: 79, rows: 34, box: { left: 648, top: 262, right: 1280, bottom: 800 }, ...cell };
+		const keyboard = { left: 768, top: 0, right: 1280, bottom: 252 };
+		expect(coverFromBoxes([lower], keyboard, "top", 160, 50)?.rows).toBe(16 + 1);
 	});
 
 	test("a pane only touching it, or none at all, makes no cover", () => {
@@ -99,4 +106,38 @@ test("coverStillHolds: the last cover stands for one a cell inside it, never for
 	expect(coverStillHolds(prev, { ...prev, col0: 96 })).toBe(false);
 	expect(coverStillHolds(prev, { ...prev, edge: "top" })).toBe(false);
 	expect(coverStillHolds(undefined, prev)).toBe(false);
+});
+
+describe("keyboardLeavesRoom", () => {
+	const leaf = (id: string) => ({ type: "terminal", id });
+	const stage = { width: 1024, height: 712 };
+	const cellSize = { width: 8, height: 18 };
+	const chrome = { x: 12, y: 26 };
+	// Bottom right, 512 x 266.
+	const keyboard = { left: 512, top: 446, right: 1024, bottom: 712 };
+	const nested = (share: number) => ({
+		type: "split",
+		id: "s0",
+		direction: "horizontal" as const,
+		ratio: [50, 50],
+		children: [
+			leaf("%1"),
+			{ type: "split", id: "s1", direction: "vertical" as const, ratio: [share, 100 - share], children: [leaf("%2"), leaf("%3")] },
+		],
+	});
+
+	test("a pane under it whole leaves no room", () => {
+		expect(keyboardLeavesRoom(nested(76), stage, keyboard, cellSize, chrome, true)).toBe(false);
+	});
+
+	test("a pane with room above it is fine", () => {
+		expect(keyboardLeavesRoom(nested(40), stage, keyboard, cellSize, chrome, true)).toBe(true);
+	});
+
+	test("going back over the panes takes more room than staying", () => {
+		// The lower right pane starts at 712 * 0.44 = 313: (446 - 313 - 26) / 18 = 5 rows above the keyboard.
+		const share = 44;
+		expect(keyboardLeavesRoom(nested(share), stage, keyboard, cellSize, chrome, true)).toBe(true);
+		expect(keyboardLeavesRoom(nested(share), stage, keyboard, cellSize, chrome, false)).toBe(false);
+	});
 });

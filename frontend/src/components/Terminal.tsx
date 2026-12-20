@@ -381,13 +381,14 @@ export const TerminalComponent = memo(
 					const fit = controlModeRef.current?.fit?.();
 					const cols = fit?.cols ?? dims.cols;
 					const rows = fit?.rows ?? dims.rows;
+					alignGrid(fit?.side);
 					if (term.cols !== cols || term.rows !== rows) {
 						term.resize(cols, rows);
 					}
 					resizeRef.current(dims.cols, dims.rows);
 				}
 			}
-		}, []);
+		}, [alignGrid]);
 
 		// Notify parent when ready and trigger resize on connect
 		useEffect(() => {
@@ -551,6 +552,16 @@ export const TerminalComponent = memo(
 			});
 
 			fitAddon.fit();
+			// A pane mounted onto a layout that already names its fit (another tab,
+			// another session) starts in it, rather than drawn from the top of its
+			// box, under a keyboard there, until the layout is applied.
+			const initialFit = controlModeRef.current?.fit?.();
+			if (initialFit) {
+				alignGrid(initialFit.side);
+				if (term.cols !== initialFit.cols || term.rows !== initialFit.rows) {
+					term.resize(initialFit.cols, initialFit.rows);
+				}
+			}
 
 			terminalRef.current = term;
 			fitAddonRef.current = fitAddon;

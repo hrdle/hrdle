@@ -896,12 +896,23 @@ export class ControlSession {
    */
   async setSplitRatios(
     entries: Array<{ paneA: string; paneB: string; dir: 'h' | 'v'; ratio: number }>,
+    withCover?: { clientId: string; cover: PaneCover | undefined },
   ): Promise<void> {
     let changed = false;
     for (const e of entries) {
       assertPaneId(e.paneA);
       assertPaneId(e.paneB);
       if (this.tree.setSplitRatio(e.paneA, e.paneB, e.dir, e.ratio)) {
+        changed = true;
+      }
+    }
+    const size = withCover && this.clientSizes.get(withCover.clientId);
+    if (withCover && size && !sameCover(size.cover, withCover.cover)) {
+      const next: ClientSize = { ...size, cover: withCover.cover };
+      this.clientSizes.set(withCover.clientId, next);
+      if (this.activeClientId === withCover.clientId) {
+        this.lastClientSize = next;
+        this.clientSize = next;
         changed = true;
       }
     }

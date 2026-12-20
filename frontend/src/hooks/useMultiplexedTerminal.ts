@@ -84,6 +84,7 @@ interface UseMultiplexedTerminalReturn {
 			dir: "h" | "v";
 			ratio: number;
 		}>,
+		cover?: PaneCover | null,
 	) => void;
 	equalizePanes: (direction: "horizontal" | "vertical") => void;
 	sendClientInfo: (deviceType: "mobile" | "tablet") => void;
@@ -238,9 +239,12 @@ export function useMultiplexedTerminal(
 				dir: "h" | "v";
 				ratio: number;
 			}>,
+			cover?: PaneCover | null,
 		) => {
 			if (entries.length === 0) return;
-			sendSessionMessage({ type: "set-split-ratios", entries });
+			sendSessionMessage(
+				cover === undefined ? { type: "set-split-ratios", entries } : { type: "set-split-ratios", entries, cover },
+			);
 		},
 		[],
 	);

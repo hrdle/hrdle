@@ -331,19 +331,33 @@ function TerminalPane({
 			const cell = terminalRef.current?.getCellDimensions();
 			// A terminal just mounted has no cells to measure until it has drawn.
 			if (!box || !cell) {
+				cancelAnimationFrame(frame);
 				if (++tries < 30) frame = requestAnimationFrame(measure);
 				return;
 			}
 			const spareY = Math.max(0, Math.floor(box.bottom - box.top - fit.rows * cell.height));
-			const spareX = Math.max(0, Math.floor(box.right - box.left - fit.cols * cell.width));
-			setRailShift({
+			const spareX = Math.max(0, Math.ceil(box.right - box.left - fit.cols * cell.width));
+			// From the pane's edge, which the strip spans, not the grid's padded box.
+			const pane = containerRef.current?.getBoundingClientRect();
+			const next = {
 				top: fit.side === "bottom" ? spareY : 0,
-				left: fit.side === "right" ? spareX : 0,
-				right: fit.side === "left" ? spareX : 0,
-			});
+				left: fit.side === "right" ? spareX + Math.round(pane ? box.left - pane.left : 0) : 0,
+				right: fit.side === "left" ? spareX + Math.round(pane ? pane.right - box.right : 0) : 0,
+			};
+			setRailShift((prev) =>
+				prev && prev.top === next.top && prev.left === next.left && prev.right === next.right ? prev : next,
+			);
 		};
 		measure();
-		return () => cancelAnimationFrame(frame);
+		// The pane's box can change height with its fit unchanged (the window
+		// settling at load), and the spare room with it.
+		const pane = containerRef.current;
+		const observer = pane ? new ResizeObserver(() => measure()) : null;
+		if (pane) observer?.observe(pane);
+		return () => {
+			cancelAnimationFrame(frame);
+			observer?.disconnect();
+		};
 	}, [fit?.side, fit?.rows, fit?.cols]);
 	// While a divider beside this pane is dragged, `paneSize` is the size it
 	// will have once released, worked out the way the server will.

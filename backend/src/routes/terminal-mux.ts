@@ -539,7 +539,10 @@ async function handleControlMessage(
         break;
       }
       case 'set-split-ratios': {
-        await controlSession.setSplitRatios(msg.entries);
+        await controlSession.setSplitRatios(
+          msg.entries,
+          msg.cover === undefined ? undefined : { clientId: ws.data.visitorId, cover: msg.cover ?? undefined },
+        );
         break;
       }
       case 'equalize-blocks': {

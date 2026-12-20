@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { coverFit } from '../../../../backend/src/services/pane-layout';
+import { coverFit } from '../../../../shared/pane-cover';
 import type { PaneCover } from '../../../../shared/types';
 import { bootApp } from './fixtures';
 
@@ -100,6 +100,13 @@ async function screens(page: Page) {
   );
 }
 
+// Each pane's strip, which goes with its grid and must stay clear too.
+async function strips(page: Page) {
+  return Promise.all(
+    ['%1', '%2'].map(async (id) => (await page.locator(`[data-block-id="${id}"] [data-pane-rail]`).boundingBox()) as Box),
+  );
+}
+
 test.describe('keyboard over the panes', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) < 700, "the tablet's keyboard; a phone has its own");
 
@@ -140,6 +147,7 @@ test.describe('keyboard over the panes', () => {
 
     const kb = (await keyboard.boundingBox()) as Box;
     await expect.poll(async () => (await screens(page)).some((s) => overlaps(s, kb))).toBe(false);
+    await expect.poll(async () => (await strips(page)).some((s) => overlaps(s, kb))).toBe(false);
   });
 
   test('its size is the setting: small is narrower than large', async ({ page, browser }) => {
