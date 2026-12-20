@@ -344,7 +344,6 @@ function TerminalPane({
 		};
 		measure();
 		return () => cancelAnimationFrame(frame);
-		// biome-ignore lint/correctness/useExhaustiveDependencies: the fit's values, not its identity, which every layout renews
 	}, [fit?.side, fit?.rows, fit?.cols]);
 	// While a divider beside this pane is dragged, `paneSize` is the size it
 	// will have once released, worked out the way the server will.
