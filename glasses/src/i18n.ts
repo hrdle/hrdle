@@ -104,6 +104,8 @@ const EN: Table = {
   'settings.screenOffInvalid': 'Whole seconds between 0 and 3600.',
   'settings.groqTitle': 'Groq',
   'settings.destinationLine': 'Transcription currently goes to {destination}.',
+  'settings.localGone':
+    'Haas\u2019s files are missing on the server, so speech is not being sent anywhere. Install Haas again, choose another, or check \u201cSwitch to a stand-in when it fails\u201d.',
   'settings.provider': 'Transcription provider',
   'settings.providerGroq': 'Groq',
   'settings.providerCustom': 'Custom server',
@@ -235,6 +237,8 @@ const JA: Table = {
   'settings.screenOffInvalid': '0〜3600 の整数で入力してください。',
   'settings.groqTitle': 'Groq',
   'settings.destinationLine': '現在の文字起こしの送り先: {destination}',
+  'settings.localGone':
+    'サーバーで Haas のファイルが見つからないため、音声を送っていません。Haas をインストールし直すか、別の送り先を選ぶか、「失敗したら予備に切り替える」にチェックしてください。',
   'settings.provider': '文字起こしの送り先',
   'settings.providerGroq': 'Groq',
   'settings.providerCustom': 'カスタムサーバー',
