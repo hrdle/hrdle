@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.37] - 2026-12-20
+
+### Changed
+- Speech to text on this machine uses Haas-ja-v1.5 with speech.cpp 0.20.0.
+  On this product's own phrases it makes fewer mistakes (2.5% of characters
+  against 3.9%, measured with synthesized speech) and no longer writes
+  "うん。" into silence; on recordings of read speech it did slightly worse.
+  Speed and memory are about the same.
+- A machine that already has the local engine installed is moved to the new
+  one on its own: about 390MB is downloaded in the background after the
+  server starts, the old one keeps transcribing until the new one is in
+  place, and a failed download leaves the old one for the next start to try
+  again.
+
 ## [0.4.36] - 2026-12-20
 
 ### Fixed
