@@ -43,6 +43,8 @@ export interface MoveToast {
 	record?: MoveRecord;
 	/** The block is somewhere this page is not showing. */
 	elsewhere?: boolean;
+	/** The undo a notice covers, back once the notice goes. */
+	covers?: MoveToast;
 }
 
 /** The block a menu or the move sheet is open for. */
@@ -97,11 +99,17 @@ export const openMoveSheet = (sheet: MoveTarget) => set({ sheet, menu: null });
 export const closeMoveUi = () => set({ menu: null, sheet: null });
 
 export function dismissMoveToast(id: number): void {
-	if (state.toast?.id === id) set({ toast: null });
+	const { toast } = state;
+	if (toast?.id !== id) return;
+	const under = toast.covers;
+	const undoable = under?.record && state.records.includes(under.record) && under.record.expiresAt > Date.now();
+	set({ toast: undoable ? under : null });
 }
 
+/** A notice in front of the undo toast, which stays undoable behind it. */
 export function showMoveNotice(text: string, error = false): void {
-	set({ toast: { id: ++toastId, text, error } });
+	const covers = state.toast?.record ? state.toast : state.toast?.covers;
+	set({ toast: { id: ++toastId, text, error, covers } });
 }
 
 /** The move an undo would take back, as long as the server still can. */

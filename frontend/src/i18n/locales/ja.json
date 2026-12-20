@@ -922,7 +922,6 @@
     "window": "ウィンドウ",
     "position": "位置（となりにするブロックを選ぶ）",
     "here": "今ここ",
-    "newSession": "新しいセッション",
     "newWindow": "新しいウィンドウ",
     "windows": "{{count}}ウィンドウ",
     "otherServer": "{{name}}（別のサーバー）",
