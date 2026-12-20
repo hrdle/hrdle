@@ -1002,18 +1002,14 @@
   },
   "move": {
     "action": "Move",
-    "menu": "Block actions",
     "undo": "Undo",
     "undoLast": "Undo the last move",
     "go": "Go there",
     "title": "Move “{{name}}”",
     "from": "Now in {{session}}, window “{{window}}”",
-    "session": "Session",
     "window": "Window",
     "position": "Position (pick the block to go beside)",
     "here": "Here now",
-    "newSession": "New session",
-    "makeNew": "Make a new one",
     "newWindow": "New window",
     "windows_one": "{{count}} window",
     "windows_other": "{{count}} windows",
@@ -1027,10 +1023,10 @@
       "swap": "Swap"
     },
     "preview": {
-      "left": "Goes left",
-      "right": "Goes right",
-      "top": "Goes above",
-      "bottom": "Goes below",
+      "left": "Put left",
+      "right": "Put right",
+      "top": "Put above",
+      "bottom": "Put below",
       "swap": "Swap",
       "here": "Here",
       "edge": {
@@ -1085,7 +1081,19 @@
       "toNewSession": "Made “{{name}}” a session of its own",
       "swapped": "Swapped “{{name}}” and “{{other}}”",
       "closed": "“{{session}}” is empty and closes",
-      "undone": "Moved back"
+      "undone": "Moved back",
+      "beside": {
+        "left": "Moved “{{name}}” left of “{{other}}”",
+        "right": "Moved “{{name}}” right of “{{other}}”",
+        "top": "Moved “{{name}}” above “{{other}}”",
+        "bottom": "Moved “{{name}}” below “{{other}}”"
+      },
+      "edge": {
+        "left": "Moved “{{name}}” along the whole left edge",
+        "right": "Moved “{{name}}” along the whole right edge",
+        "top": "Moved “{{name}}” along the whole top edge",
+        "bottom": "Moved “{{name}}” along the whole bottom edge"
+      }
     },
     "error": {
       "main": "Nothing moves out of Main or into it.",
@@ -1099,6 +1107,35 @@
       "undoFailed": "Could not undo the move.",
       "unsupported": "This server cannot move blocks yet. Update it first.",
       "network": "Could not reach the server."
+    },
+    "toSession": "Session to move to",
+    "place": "Where it goes",
+    "sameWindow": "Same window as “{{window}}”",
+    "sameWindowNote": "Side by side on a tablet",
+    "newSessionChoice": "New session…",
+    "blocks_one": "{{count}} block",
+    "blocks_other": "{{count}} blocks",
+    "keeps": "The program keeps running as it moves. You can undo for {{seconds}} seconds",
+    "blockTabs": "Blocks",
+    "lifted": "Lifted",
+    "menu": {
+      "chat": "Show as chat",
+      "terminal": "Show as terminal",
+      "move": "Move somewhere else…",
+      "moveHint": "To another session, or a new one",
+      "files": "Open files",
+      "closeHint": "Whatever runs in it ends too"
+    },
+    "rail": {
+      "title": "To another session",
+      "dwell": "Hold still to open this session",
+      "hintTouch": "Nothing moves into Main or to another server. Put a second finger down to cancel",
+      "hintKeys": "Nothing moves into Main or to another server. Esc cancels"
+    },
+    "banner": {
+      "drop": "let go to move",
+      "cancelKeys": "Esc to cancel",
+      "cancelTouch": "second finger to cancel"
     }
   },
   "peers": {

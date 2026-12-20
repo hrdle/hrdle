@@ -11,7 +11,7 @@ import { SessionActionBar } from "./SessionActionBar";
 import { nukeClientCache } from "../utils/nuke-cache";
 import { shouldFollowSessionDir } from "../utils/file-viewer-follow";
 import { makeSessionKey, parseSessionKey, sessionKeyOf } from "../utils/sessionKey";
-import { usePeers } from "../hooks/usePeers";
+import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { updateCachedSessionsByHookEvent, useWorkspaces } from "../hooks/useWorkspaces";
 import { fireHookNotification } from "../utils/hookNotification";
 import { imagePastePayload } from "../utils/terminal-paste";
@@ -34,17 +34,21 @@ import type { ControlModeConfig, TerminalRef } from "./Terminal";
 import { MoveStage } from "./move/MoveStage";
 import { WindowTabs } from "./move/WindowTabs";
 import {
+	closeMoveUi,
 	commitMove,
+	getMoveUi,
 	onMoved,
 	openBlockMenu,
 	openMoveSheet,
 	setDisplayedSession,
 	showMoveNotice,
+	subscribeMoveUi,
 	undoMove,
 } from "../services/block-moves";
+import { BlockMenu } from "./move/BlockMenu";
 import { type DragEnv, MoveDrag, paneRects } from "../services/move-drag";
 import { sessionFetch } from "../services/peer-fetch";
-import { areasOf, blockNameIn, judge, type MoveGoal, type MoveSession, neighbour, type Side } from "../utils/block-move";
+import { areasOf, blockNameIn, blockNames, judge, type MoveGoal, type MoveSession, neighbour, type Side } from "../utils/block-move";
 import { LONG_PRESS_STYLE, useLongPress } from "../hooks/useLongPress";
 import { OPEN_WORKSPACE_EVENT, requestOpenWorkspace } from "../utils/workspace-link";
 import { storageKey } from "../utils/app-storage";
@@ -58,7 +62,7 @@ import { matchDesktopShortcut } from "../utils/desktop-shortcuts";
 import { loadDefaultFontSize } from "./terminal-themes";
 import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
-import { boardGroupOf } from "../../../shared/board-groups";
+import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
 import { PaneControls, type PaneControlsProps } from "./pane/PaneControls";
 import { openClaudeAppSession } from "../utils/claude-app";
@@ -148,11 +152,13 @@ function isWriting(target: EventTarget | null): boolean {
 }
 
 function MobilePaneTab({
+	selected,
 	onClick,
 	onHold,
 	className,
 	children,
 }: {
+	selected: boolean;
 	onClick: () => void;
 	onHold?: () => void;
 	className: string;
@@ -162,6 +168,8 @@ function MobilePaneTab({
 	return (
 		<button
 			type="button"
+			role="tab"
+			aria-selected={selected}
 			{...handlers}
 			onClick={(e) => {
 				if (!consumeLongPress(e)) onClick();
@@ -173,21 +181,6 @@ function MobilePaneTab({
 		</button>
 	);
 }
-
-// Agent colour to a Tailwind text class. The names are the server's; the class
-// strings have to be written out because Tailwind scans source text.
-const AGENT_TEXT_COLOR: Record<string, string> = {
-	red: "text-red-400 light:text-red-700",
-	orange: "text-orange-400 light:text-orange-700",
-	amber: "text-amber-400 light:text-amber-700",
-	green: "text-green-400 light:text-green-700",
-	teal: "text-teal-400 light:text-teal-700",
-	blue: "text-blue-400 light:text-blue-700",
-	cyan: "text-cyan-400 light:text-cyan-700",
-	indigo: "text-indigo-400 light:text-indigo-700",
-	purple: "text-purple-400 light:text-purple-700",
-	pink: "text-pink-400 light:text-pink-700",
-};
 
 export function DesktopLayout({
 	sessions: propSessions,
@@ -212,6 +205,8 @@ export function DesktopLayout({
 		return () => window.removeEventListener("resize", onResize);
 	}, []);
 	const isMobileRef = useRef(isMobile);
+	// A server that has stopped answering leaves the state last reported, held still.
+	const serverDown = useServerReachable() === false;
 	isMobileRef.current = isMobile;
 	const { t } = useTranslation();
 	const terminalRefs = useRef<Map<string, TerminalRef | null>>(new Map());
@@ -1067,7 +1062,12 @@ export function DesktopLayout({
 	const [moveDrag] = useState(() => new MoveDrag(() => moveEnvRef.current));
 	useEffect(() => () => moveDrag.dispose(), [moveDrag]);
 	const moving = useSyncExternalStore(moveDrag.subscribe, () => moveDrag.get() !== null);
-	useEffect(() => setDisplayedSession(controlSessionKey), [controlSessionKey]);
+	useEffect(() => {
+		setDisplayedSession(controlSessionKey);
+		// A menu is for a block on screen: one left open while the session
+		// changed would come back over the next visit, about nothing in view.
+		if (getMoveUi().menu) closeMoveUi();
+	}, [controlSessionKey]);
 	// A zoomed block hides where the moved one went. The phone always zooms.
 	useEffect(
 		() =>
@@ -1811,33 +1811,63 @@ export function DesktopLayout({
 	// workspace has two - which is exactly when the tabs are needed. The session
 	// list is where their labels already came from.
 	const mobileTabPanes = isMobile ? visiblePanes(activeSession) : [];
+	const moveUi = useSyncExternalStore(subscribeMoveUi, getMoveUi);
+	const mobileTabNames = activeSession && isMobile ? blockNames(activeSession, t) : undefined;
 	const mobilePaneTabs =
 		isMobile && mobileTabPanes.length > 1 ? (
-			<div className="flex bg-th-surface border-t border-th-border shrink-0 overflow-x-auto">
+			<div
+				role="tablist"
+				aria-label={t("move.blockTabs")}
+				data-testid="pane-tabs"
+				className="flex shrink-0 gap-1 overflow-x-auto border-t border-th-border bg-th-surface px-2 py-1 [scrollbar-width:none]"
+			>
 				{mobileTabPanes.map((apiPane) => {
 					const blockId = apiPane.blockId;
 					const isActive = blockId === desktopState.activePane;
-					// Priority: agentName > command > blockId
-					const label = apiPane.agentName || apiPane.currentCommand || blockId;
-					const colorCls =
-						apiPane.agentColor && AGENT_TEXT_COLOR[apiPane.agentColor];
+					const held = moveUi.menu?.blockId === blockId;
+					const state = boardGroupOfPane(apiPane);
 					return (
 						<MobilePaneTab
 							key={blockId}
+							selected={isActive}
 							onClick={() => handleFocusPane(blockId)}
-							onHold={activeSession?.main ? undefined : () => openMenuFor(blockId)}
-							className={`px-3 min-h-10 text-xs font-mono whitespace-nowrap transition-colors ${
+							// Held, the tab is also chosen: its menu acts on the pane on screen.
+							onHold={
+								activeSession?.main
+									? undefined
+									: () => {
+											if (!isActive) handleFocusPane(blockId);
+											if (activeSession) openBlockMenu({ sessionKey: sessionKeyOf(activeSession), blockId });
+										}
+							}
+							className={`flex h-tap max-w-[16rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 text-body transition-colors ${
 								isActive
-									? `${colorCls || "text-th-text"} bg-th-surface-hover border-t-2 border-blue-400`
-									: `${colorCls || "text-th-text-secondary"} hover:text-th-text hover:bg-th-surface-hover/50`
-							}`}
+									? "bg-th-surface-active font-semibold text-th-text"
+									: "text-th-text-secondary hover:bg-th-surface-hover hover:text-th-text"
+							} ${held ? "outline-2 -outline-offset-2 outline-key" : ""}`}
 						>
-							{label}
+							<Lamp variant="single" state={state} label={t(`board.${state}`)} still={serverDown} />
+							<span className="min-w-0 truncate">{mobileTabNames?.get(blockId) ?? apiPane.currentCommand ?? blockId}</span>
+							{/* Where every lamp is one colour, a lone one cannot say which
+							    state it is: the name gives way before the state does. */}
+							<span
+								aria-hidden="true"
+								className="hidden shrink-0 text-caption font-normal text-th-text-muted mono:inline phosphor:inline"
+							>
+								{t(`board.${state}`)}
+							</span>
 						</MobilePaneTab>
 					);
 				})}
 			</div>
 		) : null;
+
+	// The phone's menu for one block, here because its rows act on the layout.
+	const menuBlock =
+		isMobile && moveUi.menu && activeSession && sessionKeyOf(activeSession) === moveUi.menu.sessionKey
+			? activeSession.blocks?.find((b) => b.blockId === moveUi.menu?.blockId)
+			: undefined;
+	const menuSize = menuBlock && controlModeContext.paneSize?.(menuBlock.blockId);
 
 	// The selected pane's controls, once in the tablet's header rather than over
 	// every pane's corner.
@@ -2080,6 +2110,28 @@ export function DesktopLayout({
 					isOpen={showDashboard}
 					onClose={() => setShowDashboard(false)}
 					defaultAgent={activeSession?.agent}
+				/>
+			)}
+
+			{menuBlock && activeSession && (
+				<BlockMenu
+					session={activeSession}
+					blockId={menuBlock.blockId}
+					onClose={closeMoveUi}
+					actions={{
+						chat: menuBlock.agent
+							? {
+									open: chatOpenPanes.has(menuBlock.blockId),
+									onChange: (open) => requestPaneChat(menuBlock.blockId, open),
+								}
+							: undefined,
+						onFiles: () =>
+							menuBlock.currentPath
+								? openFileViewer(menuBlock.currentPath, activeSession.peerId)
+								: void openSessionFiles(activeSession),
+						onCloseBlock: visibleCount > 1 ? () => setCloseRequest(menuBlock.blockId) : undefined,
+						size: menuSize ? `${menuSize.cols}×${menuSize.rows}` : undefined,
+					}}
 				/>
 			)}
 

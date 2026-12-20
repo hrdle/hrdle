@@ -997,18 +997,14 @@
   },
   "move": {
     "action": "移動",
-    "menu": "このブロックの操作",
     "undo": "元に戻す",
     "undoLast": "直前の移動を元に戻す",
     "go": "見に行く",
     "title": "「{{name}}」を移す",
     "from": "今は {{session}} のウィンドウ「{{window}}」",
-    "session": "セッション",
     "window": "ウィンドウ",
     "position": "位置（となりにするブロックを選ぶ）",
     "here": "今ここ",
-    "newSession": "新しいセッション",
-    "makeNew": "新しく作る",
     "newWindow": "新しいウィンドウ",
     "windows": "{{count}}ウィンドウ",
     "otherServer": "{{name}}（別のサーバー）",
@@ -1021,10 +1017,10 @@
       "swap": "入れ替え"
     },
     "preview": {
-      "left": "左に入る",
-      "right": "右に入る",
-      "top": "上に入る",
-      "bottom": "下に入る",
+      "left": "左に置く",
+      "right": "右に置く",
+      "top": "上に置く",
+      "bottom": "下に置く",
       "swap": "入れ替える",
       "here": "ここ",
       "edge": {
@@ -1079,7 +1075,19 @@
       "toNewSession": "「{{name}}」を新しいセッションにしました",
       "swapped": "「{{name}}」と「{{other}}」を入れ替えました",
       "closed": "空になった「{{session}}」は閉じます",
-      "undone": "元に戻しました"
+      "undone": "元に戻しました",
+      "beside": {
+        "left": "「{{name}}」を「{{other}}」の左に移しました",
+        "right": "「{{name}}」を「{{other}}」の右に移しました",
+        "top": "「{{name}}」を「{{other}}」の上に移しました",
+        "bottom": "「{{name}}」を「{{other}}」の下に移しました"
+      },
+      "edge": {
+        "left": "「{{name}}」を全体の左端に移しました",
+        "right": "「{{name}}」を全体の右端に移しました",
+        "top": "「{{name}}」を全体の上端に移しました",
+        "bottom": "「{{name}}」を全体の下端に移しました"
+      }
     },
     "error": {
       "main": "Main のブロックは動かせません。Main に入れることもできません。",
@@ -1093,6 +1101,34 @@
       "undoFailed": "元に戻せませんでした。",
       "unsupported": "このサーバーはまだ移動に対応していません。サーバーを更新してください。",
       "network": "サーバーに届きませんでした。"
+    },
+    "toSession": "移す先のセッション",
+    "place": "置く場所",
+    "sameWindow": "「{{window}}」と同じウィンドウ",
+    "sameWindowNote": "タブレットでは右に並びます",
+    "newSessionChoice": "新しいセッション…",
+    "blocks": "{{count}}ブロック",
+    "keeps": "プログラムは止まらずに移ります。{{seconds}} 秒は元に戻せます",
+    "blockTabs": "ブロック",
+    "lifted": "持ち上げ中",
+    "menu": {
+      "chat": "チャットで見る",
+      "terminal": "ターミナルで見る",
+      "move": "ほかの場所へ移す…",
+      "moveHint": "別のセッションか、新しいセッションへ",
+      "files": "ファイルを開く",
+      "closeHint": "動いているプログラムも終わります"
+    },
+    "rail": {
+      "title": "ほかのセッションへ",
+      "dwell": "止まっていると、このセッションを開きます",
+      "hintTouch": "Main と別のサーバーへは移せません。2 本目の指を置くと中止します",
+      "hintKeys": "Main と別のサーバーへは移せません。Esc で中止します"
+    },
+    "banner": {
+      "drop": "離すと移す",
+      "cancelKeys": "Esc で中止",
+      "cancelTouch": "2 本目の指で中止"
     }
   },
   "peers": {
