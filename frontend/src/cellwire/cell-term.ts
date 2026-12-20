@@ -168,6 +168,27 @@ export class CellTerm {
 		this.invalidate();
 	}
 
+	/**
+	 * The cursor's cell in client pixels, for drawing over it (a word being
+	 * composed). Measured from the canvas, which is what the cells are drawn on.
+	 */
+	cursorBox(): { left: number; top: number; width: number; height: number; right: number } | null {
+		const g = this.grid();
+		if (!g || !this.canvas || g.cols <= 0 || g.rows <= 0) return null;
+		const r = this.canvas.getBoundingClientRect();
+		const w = r.width / g.cols;
+		const h = r.height / g.rows;
+		return { left: r.left + g.cursor.x * w, top: r.top + g.cursor.y * h, width: w, height: h, right: r.right };
+	}
+
+	/** Calls back on each frame of this block's cells. */
+	onFrame(fn: () => void): { dispose(): void } {
+		const id = this.blockId;
+		if (!id) return { dispose() {} };
+		const unwatch = watchGrid(id, fn);
+		return { dispose: unwatch };
+	}
+
 	private grid(): CellGrid | null {
 		return this.blockId ? gridFor(this.blockId) : null;
 	}

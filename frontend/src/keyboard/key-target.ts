@@ -1,0 +1,119 @@
+import type { RefObject } from "react";
+import { bracketedPaste } from "../utils/terminal-paste";
+import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "./field";
+
+/**
+ * Where the keyboard's text goes. A text field holds it until it is sent; a
+ * pane takes each committed piece the moment it is typed, as a terminal's own
+ * IME would deliver it.
+ */
+export interface KeyTarget {
+	insert(text: string): void;
+	deleteBackward(): void;
+	/** The text before the caret: the conversion's context, and the `/` or `@` word. */
+	beforeCaret(): string;
+	isEmpty(): boolean;
+	/** Calls back when the text before the caret changed other than through this target. */
+	watch(onChange: () => void): () => void;
+	/**
+	 * A word still being composed when the keyboard goes: a field keeps it, as
+	 * the system's IME leaves it when the field loses focus; a pane drops it.
+	 */
+	keep(reading: string): void;
+	/** A field holds text to paste into; a pane is pasted into wherever its caret is. */
+	readonly kind: "field" | "pane";
+	/** The element whose losing focus ends the word being composed, when there is one. */
+	blurTarget?(): HTMLElement | null;
+}
+
+export function fieldTarget(ref: RefObject<Field | null>): KeyTarget {
+	return {
+		kind: "field",
+		insert: (text) => {
+			if (ref.current) insertText(ref.current, text);
+		},
+		deleteBackward: () => {
+			if (ref.current) deleteBackward(ref.current);
+		},
+		beforeCaret: () => (ref.current ? beforeCaret(ref.current) : ""),
+		isEmpty: () => (ref.current?.value ?? "") === "",
+		watch: (onChange) => {
+			const el = ref.current;
+			if (!el) return () => {};
+			el.addEventListener("input", onChange);
+			// The caret moved by a tap or an arrow key changes the word too.
+			document.addEventListener("selectionchange", onChange);
+			return () => {
+				el.removeEventListener("input", onChange);
+				document.removeEventListener("selectionchange", onChange);
+			};
+		},
+		keep: (reading) => {
+			if (ref.current) placeText(ref.current, reading);
+		},
+		blurTarget: () => ref.current,
+	};
+}
+
+const DEL = "\x7f";
+
+/** The most of a line kept as the conversion's context: a sentence is plenty. */
+const LINE_KEPT = 200;
+
+export interface PaneTarget extends KeyTarget {
+	/**
+	 * Something other than text went to the pane. After Enter or ^C a new line
+	 * starts (`atStart`); after an arrow, Tab or Esc where the caret is is unknown.
+	 */
+	lineBroken(atStart?: boolean): void;
+}
+
+/**
+ * What lies before the caret when it is unknown: not a line's start, so a `/`
+ * or `@` typed there is taken as text rather than as the start of a command.
+ */
+const MID_LINE = " ";
+
+/**
+ * A pane, typed into directly. Nothing on this side holds the pane's line,
+ * so the text before the caret is what this keyboard has sent since the line
+ * was last broken: enough for a conversion's context and for a `/` typed at
+ * its start. After anything that moves the caret it is unknown, and taken to
+ * be somewhere in the middle of a line.
+ */
+export function paneTarget(send: (data: string) => void): PaneTarget {
+	let line: string | null = "";
+	const listeners = new Set<() => void>();
+	const changed = () => {
+		for (const l of listeners) l();
+	};
+	return {
+		insert: (text) => {
+			// A newline typed into a prompt is a newline in it, not the Enter that sends it.
+			send(text.includes("\n") ? bracketedPaste(text) : text);
+			line = ((line ?? MID_LINE) + text).slice(-LINE_KEPT);
+			changed();
+		},
+		deleteBackward: () => {
+			send(DEL);
+			if (line !== null) line = [...line].slice(0, -1).join("");
+			changed();
+		},
+		kind: "pane",
+		beforeCaret: () => line ?? MID_LINE,
+		isEmpty: () => line === "",
+		watch: (onChange) => {
+			listeners.add(onChange);
+			return () => listeners.delete(onChange);
+		},
+		// Sending it would type a word nobody committed into whatever the pane
+		// is at, the moment the keyboard is put away to scroll or to read.
+		keep: () => {},
+		lineBroken: (atStart = false) => {
+			const next = atStart ? "" : null;
+			if (line === next) return;
+			line = next;
+			changed();
+		},
+	};
+}

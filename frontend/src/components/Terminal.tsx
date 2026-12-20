@@ -30,6 +30,7 @@ import { handleExternalLinkClick } from "../utils/link-menu";
 import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
+import { PreeditOverlay } from "./PreeditOverlay";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { fitInParent } from "../utils/terminal-fit";
@@ -132,6 +133,8 @@ export interface TerminalRef {
 	setInputText: (text: string) => void;
 	changeFontSize: (delta: number) => number;
 	getFontSize: () => number;
+	/** The word a keyboard outside the terminal is composing for it, drawn at its cursor. */
+	setPreedit: (text: string) => void;
 }
 
 export const TerminalComponent = memo(
@@ -171,6 +174,7 @@ export const TerminalComponent = memo(
 		const selectionRef = useRef<string>("");
 		const [isInitialized, setIsInitialized] = useState(false);
 		const [inputMode, setInputMode] = useState<InputMode>("hidden");
+		const [preedit, setPreedit] = useState("");
 		useEffect(() => {
 			if (lockInputHidden) setInputMode("hidden");
 		}, [lockInputHidden]);
@@ -304,6 +308,7 @@ export const TerminalComponent = memo(
 					}
 				},
 				scrollToBottom: () => terminalRef.current?.scrollToBottom(),
+				setPreedit: (text: string) => setPreedit(text),
 				setInputText: (text: string) => {
 					inputBarRef.current?.setText(text);
 				},
@@ -1430,6 +1435,25 @@ export const TerminalComponent = memo(
 			return () => observer.disconnect();
 		}, [sessionTheme]);
 
+		/**
+		 * The system keyboard types into xterm's own field, whose IME composes
+		 * in place: the field is kept from raising it on a touch screen until it
+		 * is asked for, and kept from it again once Hrdle's comes back.
+		 */
+		const systemKeyboard = useCallback((on: boolean) => {
+			const el = containerRef.current?.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea");
+			if (!el) return;
+			if (on) {
+				el.removeAttribute("inputmode");
+				el.removeAttribute("readonly");
+				el.focus();
+			} else {
+				el.setAttribute("inputmode", "none");
+				el.setAttribute("readonly", "readonly");
+				el.blur();
+			}
+		}, []);
+
 		const handleCloseInputBar = useCallback(() => {
 			setInputMode("hidden");
 			setTimeout(() => fitTerminal(), 50);
@@ -1633,6 +1657,11 @@ export const TerminalComponent = memo(
 								</button>
 							</div>
 						)}
+					<PreeditOverlay
+						terminalRef={terminalRef}
+						containerRef={containerRef}
+						text={preedit}
+					/>
 					{/* Selection mode controls */}
 					{selection.selectionMode && (
 						<SelectionOverlay
@@ -1654,8 +1683,8 @@ export const TerminalComponent = memo(
 					inputMode={effectiveInputMode}
 					setInputMode={setInputMode}
 					sendRef={sendRef}
-					fitTerminal={fitTerminal}
-					isTablet={isTablet}
+					onReading={setPreedit}
+					onSystemKeyboard={systemKeyboard}
 					hideKeyboard={hideKeyboard}
 					peerId={peerId}
 					sessionId={sessionId}

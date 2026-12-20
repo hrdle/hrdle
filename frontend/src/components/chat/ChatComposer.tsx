@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolResultImage } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
@@ -35,6 +35,7 @@ import { useVoiceInput } from "./useVoiceInput";
 import { moveCaret } from "../../keyboard/field";
 import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
 import { usePaneWordSource } from "../../keyboard/word-candidates";
+import { fieldTarget } from "../../keyboard/key-target";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
 import { Lamp } from "../Lamp";
 
@@ -181,6 +182,7 @@ export function ChatComposer({
 	const [showHistory, setShowHistory] = useState(false);
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const softKeyboard = useSoftKeyboard(textareaRef);
+	const keyTarget = useMemo(() => fieldTarget(textareaRef), []);
 	// `/` is the palette's here; the band offers only files.
 	const words = usePaneWordSource({ sessionId, blockId, peerId, cwd, slash: false, quick: false });
 	// Hrdle's keyboard stands where the system's would, so it is up only while
@@ -1319,7 +1321,7 @@ export function ChatComposer({
 			{fieldFocused && softKeyboard.active && (
 				<SoftKeyboard
 					className="-mx-3 -mb-3 mt-2"
-					target={textareaRef}
+					target={keyTarget}
 					onSubmit={submitFromKeyboard}
 					onSystemKeyboard={softKeyboard.toSystem}
 					rowKeys={keyboardRow}
