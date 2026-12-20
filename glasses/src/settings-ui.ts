@@ -213,7 +213,11 @@ export async function wireSettingsPanel(): Promise<void> {
   // is off. `off` looks the same from down there whoever switched it.
   let current: GlassesSettingsView | null = null
 
+  // The order the server last reported, so choosing the first keeps the rest
+  // of it. Absent from a server older than the order.
+  let order: SttProvider[] | undefined
   const render = (v: GlassesSettingsView) => {
+    order = v.sttEndpoint.order
     current = v
     key.value = ''
     key.placeholder = v.hasApiKey ? t('settings.keyPlaceholderSet') : 'gsk_...'
@@ -394,7 +398,15 @@ export async function wireSettingsPanel(): Promise<void> {
 
   provider.addEventListener('change', async () => {
     try {
-      render(await putGlassesSettings({ sttProvider: provider.value as SttProvider }))
+      const first = provider.value as SttProvider
+      // `sttProvider` is what a server older than the order understands; to a
+      // newer one it is an older screen's choice, which turns the fallback
+      // off for Haas because that screen could not show the fallback for it.
+      render(
+        await putGlassesSettings(
+          order ? { sttOrder: [first, ...order.filter((p) => p !== first)] } : { sttProvider: first },
+        ),
+      )
       await renderPreview()
     } catch (err) {
       fail(destination, err)

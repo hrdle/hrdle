@@ -45,7 +45,7 @@ beforeEach(async () => {
     return Response.json({ text: 'from groq' });
   }) as typeof fetch;
   await putEngine();
-  await updateGlassesSettings({ sttProvider: 'local' });
+  await updateGlassesSettings({ sttOrder: ['local', 'groq', 'custom'] });
 });
 
 afterEach(async () => {
@@ -93,11 +93,11 @@ describe('POST /stt with the local engine chosen', () => {
     expect(sent).toEqual([]);
   });
 
-  test('with the fallback off, fails rather than leaves this machine when the engine is gone', async () => {
+  test('with the fallback off, an engine that is gone is passed over like any not set up', async () => {
     await updateGlassesSettings({ sttFallback: 'off' });
     rmSync(join(dataDir, 'local-stt'), { recursive: true });
-    expect((await speak()).status).toBe(500);
-    expect(sent).toEqual([]);
+    // The settings screen numbers Groq first now, and that is where it goes.
+    expect(await textOf(await speak())).toBe('from groq');
   });
 
   test('with the fallback off, refuses a language it does not know', async () => {
@@ -134,6 +134,31 @@ describe('POST /stt with the local engine chosen', () => {
 
   test('passes a language it does not know to the next in the order', async () => {
     expect(await textOf(await speak('?lang=en'))).toBe('from groq');
+  });
+
+  test('passes over for a minute each one that failed, wherever it stands', async () => {
+    await updateGlassesSettings({
+      sttEndpointUrl: 'http://mybox.example/v1/audio/transcriptions',
+      sttOrder: ['groq', 'custom', 'local'],
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), form: init?.body as FormData });
+      if (String(input).includes('mybox')) throw new TypeError('connection refused');
+      return new Response('quota', { status: 429 });
+    }) as typeof fetch;
+
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect(sent.map((s) => new URL(s.url).hostname)).toEqual(['api.groq.com', 'mybox.example']);
+  });
+
+  test('tries every one again when all of them are down', async () => {
+    await updateGlassesSettings({ sttOrder: ['groq', 'local', 'custom'] });
+    await putEngine('#!/bin/sh\nexit 1\n');
+    groqAnswers(429);
+    expect((await speak()).status).toBe(500);
+    expect((await speak()).status).toBe(500);
+    expect(sent).toHaveLength(2);
   });
 
   test('goes on through the order, past a server that is down', async () => {
@@ -287,6 +312,7 @@ describe('its settings', () => {
         order: string[];
         providers: string[];
         destination: string;
+        fallback: boolean;
         route: string[];
       };
     }).sttEndpoint;
@@ -303,19 +329,29 @@ describe('its settings', () => {
     const res = await glasses.request('/local-stt', { method: 'DELETE' });
 
     expect(((await res.json()) as LocalSttStatus).installed).toBe(false);
+    // Its place is kept for when it is installed again.
     expect(await settings()).toMatchObject({
-      provider: 'groq',
-      order: ['groq', 'custom', 'local'],
+      provider: 'local',
+      order: ['local', 'groq', 'custom'],
       providers: ['groq', 'custom'],
       destination: 'Groq',
     });
   });
 
-  test('removing it from the front lets speech leave, even with the fallback off', async () => {
-    await updateGlassesSettings({ sttFallback: 'off' });
-    expect((await settings()).route).toEqual(['Fake']);
-    await glasses.request('/local-stt', { method: 'DELETE' });
-    expect(await settings()).toMatchObject({ destination: 'Groq', route: ['Groq'] });
+  test('an older screen choosing Haas keeps speech on this machine', async () => {
+    const put = (body: unknown) =>
+      glasses.request('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    await put({ sttProvider: 'groq' });
+    expect((await settings()).route).toEqual(['Groq', 'Fake']);
+    await put({ sttProvider: 'local' });
+    expect(await settings()).toMatchObject({ order: ['local', 'groq', 'custom'], fallback: false, route: ['Fake'] });
+    // A fallback in the same patch still wins.
+    await put({ sttProvider: 'local', sttFallback: 'on' });
+    expect((await settings()).route).toEqual(['Fake', 'Groq']);
   });
 
   test('the order is stored as arranged, and the glasses screen moves one to the front', async () => {
@@ -339,7 +375,7 @@ describe('its settings', () => {
     expect((await settings()).route).toEqual(['mybox', 'Fake', 'Groq']);
     await updateGlassesSettings({ sttProvider: 'groq' });
     expect((await settings()).route).toEqual(['Groq', 'Fake', 'mybox']);
-    await updateGlassesSettings({ sttProvider: 'local' });
+    await updateGlassesSettings({ sttOrder: ['local', 'groq', 'custom'] });
     expect((await settings()).route).toEqual(['Fake', 'Groq', 'mybox']);
     await updateGlassesSettings({ sttFallback: 'off' });
     expect((await settings()).route).toEqual(['Fake']);

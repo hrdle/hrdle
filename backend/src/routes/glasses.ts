@@ -6,8 +6,8 @@ import { buildSessionsList } from '../services/session-list';
 import { z } from 'zod';
 import {
   noteFallbackUsed,
-  notePrimaryDown,
-  notePrimaryUp,
+  noteTargetDown,
+  noteTargetUp,
   resolveSttDelivery,
   resolveSttEndpoint,
   type SttAttempt,
@@ -19,7 +19,6 @@ import {
   glassesSettingsView,
   loadGlassesSettings,
   resolveGroqApiKey,
-  sttOrderOf,
   updateGlassesSettings,
 } from '../services/glasses-settings';
 import { STT_PROVIDERS } from '../../../shared/types';
@@ -192,9 +191,8 @@ glasses.post('/stt', async (c) => {
 
   /** The transcript as the caller gets it, once a target has answered. */
   const delivered = ({ target, isPrimary }: SttAttempt, raw: string) => {
-    if (isPrimary) {
-      notePrimaryUp();
-    } else {
+    noteTargetUp(target.url);
+    if (!isPrimary) {
       noteFallbackUsed();
       console.warn(`[glasses/stt] using ${target.label} (primary unavailable)`);
     }
@@ -262,8 +260,8 @@ glasses.post('/stt', async (c) => {
         if (!data) {
           lastError = `${target.label} unreadable response`;
           console.error(`[glasses/stt] ${lastError}`);
-          if (isPrimary) notePrimaryUp();
-          else noteFallbackUsed();
+          noteTargetUp(target.url);
+          if (!isPrimary) noteFallbackUsed();
           recordAttempt(target, { ok: false });
           return c.json({ error: 'transcription failed' }, 502);
         }
@@ -276,7 +274,7 @@ glasses.post('/stt', async (c) => {
       // by for; treating it as a configuration error took voice input down for
       // the rest of the day with a working endpoint idle.
       const retryable = res.status >= 500 || res.status === 408 || res.status === 429;
-      if (isPrimary && retryable) notePrimaryDown(target.url);
+      if (retryable) noteTargetDown(target.url);
       lastError = `${target.label} ${res.status}`;
       console.error(`[glasses/stt] ${lastError}: ${detail.slice(0, 300)}`);
       recordAttempt(target, { ok: false });
@@ -292,7 +290,7 @@ glasses.post('/stt', async (c) => {
       if (target.kind !== 'local') {
         void sttUsageService.record({ audioSeconds: 0, billedSeconds: 0, ok: false });
       }
-      if (isPrimary) notePrimaryDown(target.url);
+      noteTargetDown(target.url);
       lastError = `${target.label} unreachable`;
       console.error(`[glasses/stt] ${lastError}:`, err);
       recordAttempt(target, { ok: false });
@@ -350,15 +348,8 @@ glasses.post('/local-stt/install', async (c) => {
   return c.json(await localStt.install.status(), 202);
 });
 
-/** Removes the files, or stops an install under way. An engine removed here is not where speech goes first. */
+/** Removes the files, or stops an install under way. Its place in the order stays, passed over until it is installed again. */
 glasses.delete('/local-stt', async (c) => {
-  const order = sttOrderOf(await loadGlassesSettings());
-  // At the front with the fallback off, a missing engine is kept as the
-  // destination so that speech meant to stay here fails rather than leaves.
-  // Removing it from this screen is the person choosing otherwise.
-  if (order[0] === 'local') {
-    await updateGlassesSettings({ sttOrder: [...order.slice(1), 'local'] });
-  }
   await localStt.remove();
   return c.json(await localStt.install.status());
 });
@@ -393,9 +384,9 @@ async function settingsWithEndpoint() {
       url: endpoint.url ?? null,
       model: endpoint.model ?? null,
       // The stored intent, not the resolution. Choosing `custom` before typing
-      // a URL resolves to Groq, and writing that back snapped the dropdown to
-      // Groq under someone who had just moved it - a save that worked, denied
-      // by the screen. Same reasoning as `fallback` below.
+      // a URL resolves to the next one set up, and writing that back snapped
+      // the dropdown away under someone who had just moved it - a save that
+      // worked, denied by the screen. Same reasoning as `fallback` below.
       provider: targets.order[0],
       // The whole arrangement, set up or not, for a screen that reorders it.
       order: targets.order,

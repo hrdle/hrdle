@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { STT_MODELS, type SttModel, type SttProvider } from "../../../../shared/types";
 import { VOICE_SILENCE_OPTIONS, setVoiceAutoSend, useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
@@ -228,6 +228,9 @@ function TranscriptionGroup() {
 	const [editingCustom, setEditingCustom] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const [model, setModel] = useState<SttModel | null>(null);
+	// The order the last arrow press asked for. A second press before the
+	// settings are read again moves from there, not from what is on screen.
+	const asked = useRef<SttProvider[] | null>(null);
 
 	const installing = state?.local.installing;
 	useEffect(() => {
@@ -265,8 +268,13 @@ function TranscriptionGroup() {
 	};
 	const install = () => act(() => sttRequest(`${LOCAL_STT_URL}/install`, { method: "POST" }));
 	const removeLocal = () => act(() => sttRequest(LOCAL_STT_URL, { method: "DELETE" }));
-	const move = (p: SttProvider, step: -1 | 1) =>
-		act(() => putSttSettings({ sttOrder: moveInOrder(order, p, step) }));
+	const move = (p: SttProvider, step: -1 | 1) => {
+		const next = moveInOrder(asked.current ?? order, p, step);
+		asked.current = next;
+		return act(() => putSttSettings({ sttOrder: next })).finally(() => {
+			if (asked.current === next) asked.current = null;
+		});
+	};
 	const changeModel = async (next: SttModel) => {
 		// Shown at once, and put back if the server did not take it: the next
 		// utterance would use the old one.

@@ -160,10 +160,12 @@ export function sttOrderOf(settings: GlassesSettings): SttProvider[] {
 }
 
 /**
- * Migration, delete after 2026-12-28: a file written when only the first
- * transcriber was stored (`sttProvider`). Its order is that one and then the
- * stand-ins as they were tried. The local engine never fell back outward, so
- * a file that chose it keeps its speech here by switching the fallback off.
+ * Migration, delete after 2026-12-28 with its call at start in `index.ts`: a
+ * file written when only the first transcriber was stored (`sttProvider`).
+ * Its order is that one and then the stand-ins as they were tried. The local
+ * engine never fell back outward, so a file that chose it keeps its speech
+ * here by switching the fallback off. Written back in the new shape on the
+ * first read, so deleting this loses nothing.
  */
 function readLegacySttProvider(parsed: {
   sttProvider?: unknown;
@@ -245,6 +247,7 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
     const raw = await readFile(settingsPath(), 'utf-8');
     const parsed = JSON.parse(raw) as GlassesSettings & { sttPrompt?: unknown; sttProvider?: unknown };
     const sttOrder = asSttOrder(parsed.sttOrder);
+    const legacy = sttOrder ? null : readLegacySttProvider(parsed);
     cache = {
       groqApiKey: typeof parsed.groqApiKey === 'string' ? parsed.groqApiKey : undefined,
       sttEndpointKey: typeof parsed.sttEndpointKey === 'string' ? parsed.sttEndpointKey : undefined,
@@ -263,8 +266,14 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
         parsed.sttFallback === 'on' || parsed.sttFallback === 'off'
           ? parsed.sttFallback
           : undefined,
-      ...(sttOrder ? {} : readLegacySttProvider(parsed)),
+      ...legacy,
     };
+    // A failed write leaves the old file for the next read, not an empty store.
+    if (legacy) {
+      await writeSettings(cache).catch((err: unknown) =>
+        console.warn('warning: could not rewrite the glasses settings:', err),
+      );
+    }
   } catch {
     cache = {};
   }
@@ -303,7 +312,7 @@ export async function updateGlassesSettings(patch: {
   sttEndpointUrl?: string | null;
   sttEndpointModel?: string | null;
   sttOrder?: SttProvider[] | null;
-  /** The first transcriber: moves it to the front of the order. `null` returns the order to its default. */
+  /** From a screen that chooses only the first (`firstOnlyScreen`). `null` returns the order to its default. */
   sttProvider?: SttProvider | null;
   sttFallback?: 'on' | 'off' | null;
 }): Promise<GlassesSettings> {
@@ -336,13 +345,7 @@ export async function updateGlassesSettings(patch: {
       else delete next.sttOrder;
     }
 
-    // Moves one to the front, keeping the rest where they were arranged; with
-    // nothing arranged, they go where unplaced ones go. The glasses app's
-    // screen chooses only which transcriber comes first.
-    if (patch.sttProvider !== undefined) {
-      if (patch.sttProvider === null) delete next.sttOrder;
-      else next.sttOrder = asSttOrder([patch.sttProvider, ...(next.sttOrder ?? [])]);
-    }
+    if (patch.sttProvider !== undefined) firstOnlyScreen(next, patch.sttProvider);
 
     if (patch.sttFallback !== undefined) {
       if (patch.sttFallback === null) delete next.sttFallback;
@@ -355,12 +358,37 @@ export async function updateGlassesSettings(patch: {
     if (next.sttEndpointUrl && !asEndpointUrl(next.sttEndpointUrl)) delete next.sttEndpointUrl;
 
 
-    await ensureDataDir();
-    // 0600: this file holds an API key.
-    await atomicWriteFile(settingsPath(), `${JSON.stringify(next, null, 2)}\n`, 0o600);
+    await writeSettings(next);
     cache = next;
     return next;
   });
+}
+
+async function writeSettings(settings: GlassesSettings): Promise<void> {
+  await ensureDataDir();
+  // 0600: this file holds an API key.
+  await atomicWriteFile(settingsPath(), `${JSON.stringify(settings, null, 2)}\n`, 0o600);
+}
+
+/**
+ * A choice from a screen that knows only which transcriber comes first: the
+ * glasses app up to v0.0.95 and hrdle-setup before it sends `sttOrder`.
+ * Delete once both send the order.
+ *
+ * The one chosen moves to the front, the rest staying where they were
+ * arranged (with nothing arranged, where unplaced ones go). On those screens
+ * Haas first meant speech stays on this machine - they disable the fallback
+ * switch for it and show only Haas as the destination - so choosing it there
+ * switches the fallback off rather than let speech leave against what the
+ * screen says. A fallback in the same patch still wins.
+ */
+function firstOnlyScreen(next: GlassesSettings, provider: SttProvider | null): void {
+  if (provider === null) {
+    delete next.sttOrder;
+    return;
+  }
+  next.sttOrder = asSttOrder([provider, ...(next.sttOrder ?? [])]);
+  if (provider === 'local') next.sttFallback = 'off';
 }
 
 /** The Groq key actually used, and where it came from. */

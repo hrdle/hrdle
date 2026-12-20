@@ -27,10 +27,10 @@ describe("sttTried", () => {
 		]);
 	});
 
-	it("keeps Haas first and alone with the fallback off, even when it is gone", () => {
+	it("passes over Haas that is not installed even with the fallback off, as the server does", () => {
 		expect(
 			sttTried(endpoint({ order: ["local", "groq", "custom"], providers: ["groq", "custom"], fallback: false }), true),
-		).toEqual(["local"]);
+		).toEqual(["groq"]);
 	});
 
 	it("passes over what is not set up, wherever it stands", () => {

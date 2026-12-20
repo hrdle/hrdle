@@ -106,14 +106,11 @@ export function useSttSettings(): {
 /**
  * Which of the transcribers in `endpoint.order` an utterance reaches, as the
  * server decides it (`stt-provider.ts`): those set up, in order - all of them
- * with the fallback on, the first alone with it off. Haas at the front with
- * the fallback off is the destination even when it is gone, so that speech
- * meant to stay fails rather than leaves.
+ * with the fallback on, the first alone with it off.
  */
 export function sttTried(endpoint: SttEndpoint, hasGroqKey: boolean): SttProvider[] {
 	const setUp = (p: SttProvider) =>
 		p === "groq" ? hasGroqKey : p === "custom" ? !!endpoint.url : endpoint.providers.includes(p);
-	if (!endpoint.fallback && endpoint.order[0] === "local") return ["local"];
 	const ready = endpoint.order.filter(setUp);
 	return endpoint.fallback ? ready : ready.slice(0, 1);
 }

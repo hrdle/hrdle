@@ -205,8 +205,10 @@ export interface GlassesSettingsView {
   sttEndpoint: {
     url: string | null
     model: string | null
-    /** The first transcriber in the order. Choosing one moves it to the front. */
+    /** The first transcriber in the order. */
     provider: SttProvider
+    /** Every transcriber in the order tried. Absent from a server older than the order. */
+    order?: SttProvider[]
     /** What can be chosen. Absent from a server older than the local engine. */
     providers?: SttProvider[]
     providerSource: 'setting' | 'default'
@@ -272,7 +274,9 @@ export async function putGlassesSettings(patch: {
   screenOffSeconds?: number | null
   sttEndpointUrl?: string | null
   sttEndpointModel?: string | null
+  /** Only for a server older than the order, which reads it as the first. */
   sttProvider?: SttProvider | null
+  sttOrder?: SttProvider[]
   sttFallback?: 'on' | 'off' | null
 }): Promise<GlassesSettingsView> {
   const res = await fetch(`${baseUrl}/api/glasses/settings`, {

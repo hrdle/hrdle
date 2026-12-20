@@ -35,7 +35,6 @@ async function stubSpeech(
   };
   const heard = () => {
     const setUp = (p: string) => (p === 'groq' ? groqKey : p === 'custom' ? !!url : installed);
-    if (!fallback && order()[0] === 'local') return ['Haas'];
     const ready = order().filter(setUp).map((p) => LABELS[p]);
     return fallback ? ready : ready.slice(0, 1);
   };
@@ -46,7 +45,6 @@ async function stubSpeech(
     if (method === 'POST') polls = 2;
     if (method === 'DELETE') {
       installed = false;
-      if (order()[0] === 'local') stored = [...order().slice(1), 'local'];
     }
     if (method === 'GET' && polls >= 0 && polls-- === 0) installed = true;
     await route.fulfill({
@@ -152,8 +150,19 @@ test('install, place first, and delete', async ({ page }) => {
   await speech.getByRole('button', { name: '削除…' }).click();
   await confirm(page).getByRole('button', { name: '削除' }).click();
   await expect(speech.getByRole('button', { name: 'インストール…' })).toBeVisible();
-  await expectOrder(page, ['1. Groq', 'カスタムサーバー', 'Haas']);
+  // Its place is kept; passed over until it is installed again.
+  await expectOrder(page, ['Haas', '1. Groq', 'カスタムサーバー']);
+  await expect(speech.getByText('音声はこのマシンの外に出ません。')).toHaveCount(0);
   expect(calls).toEqual(['POST', 'order local groq custom', 'fallback off', 'DELETE']);
+});
+
+test('two quick presses move a row twice', async ({ page }) => {
+  await bootApp(page);
+  const calls = await stubSpeech(page, { installed: true, url: 'https://mybox.example/v1' });
+  await openSettings(page);
+  await settings(page).getByRole('button', { name: 'Groq を上へ' }).dblclick();
+  await expectOrder(page, ['1. Groq', '2. カスタムサーバー', '3. Haas']);
+  expect(calls).toEqual(['order custom groq local', 'order groq custom local']);
 });
 
 test('the arrows arrange every transcriber, and each is tried in that order', async ({ page }) => {

@@ -23,17 +23,16 @@
  * arranged sends to what it has configured.
  *
  * A transcriber that is not set up - Groq with no key, a custom server with no
- * URL, the local engine not installed - is passed over wherever it stands. The
+ * URL, the local engine not installed - is passed over wherever it stands, so
+ * the first one left is always the one the settings screen numbers first. The
  * fallback switch (`sttFallback`, default on) decides whether an utterance
- * goes on past the first one left; one that does not know the language is
- * passed over only then, since with the switch off nothing else was agreed
- * to. Groq's free tier allows 100 requests a day on `whisper-large-v3`, which
- * a heavy day spends by the afternoon.
+ * goes on past it; one that does not know the language is passed over only
+ * then, since with the switch off nothing else was agreed to. Groq's free tier
+ * allows 100 requests a day on `whisper-large-v3`, which a heavy day spends by
+ * the afternoon.
  *
- * The local engine at the front with the fallback off is the one case a
- * transcriber that is not there still stands: choosing it that way is choosing
- * that speech stays here, and an engine deleted by hand must not quietly
- * undo that. The utterance fails instead.
+ * Each transcriber that failed is passed over for a minute (`shouldSkipTarget`),
+ * wherever it stands in the order.
  */
 
 import type { SttProvider } from '../../../shared/types';
@@ -160,19 +159,18 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
     : null;
   const groq: SttTarget = { ...GROQ, model: defaultModel };
   const installed = await localStt.install.installed();
-  const local: SttTarget | null =
-    installed || (order[0] === 'local' && !fallbackOn)
-      ? {
-          kind: 'local',
-          url: 'local:',
-          model: installed?.name ?? 'local',
-          needsKey: false,
-          keySource: 'endpoint',
-          billed: false,
-          label: installed?.label ?? 'local',
-          languages: installed?.languages,
-        }
-      : null;
+  const local: SttTarget | null = installed
+    ? {
+        kind: 'local',
+        url: 'local:',
+        model: installed.name,
+        needsKey: false,
+        keySource: 'endpoint',
+        billed: false,
+        label: installed.label,
+        languages: installed.languages,
+      }
+    : null;
 
   const hasGroqKey = (await resolveGroqApiKey()).source !== 'none';
   const byKind: Record<SttProvider, SttTarget | null> = { groq: hasGroqKey ? groq : null, custom, local };
@@ -191,82 +189,75 @@ export async function sttTargets(defaultModel: string = GROQ_MODEL): Promise<{
     order,
     providers: ['groq', 'custom', ...(installed ? (['local'] as const) : [])],
     // `setting` only when the stored order is what put this one first.
-    // Placing `custom` first before typing a URL resolves to Groq, and
-    // reporting that as chosen tells the screen "Groq, by you" about a
-    // decision nobody made.
+    // Placing `custom` first before typing a URL resolves to the next one set
+    // up, and reporting that as chosen tells the screen "Groq, by you" about
+    // a decision nobody made.
     providerSource: stored.sttOrder && order[0] === primary.kind ? 'setting' : 'default',
     fallbackOn,
   };
 }
 
 /**
- * How long a primary known to be down is skipped before it is tried again.
+ * How long a transcriber known to be down is passed over before it is tried
+ * again.
  *
  * A machine that is up but refusing connections answers instantly; a machine
  * that is asleep or unplugged answers never, and every request would wait out
- * the full connect timeout before falling back. One minute balances "come
- * back soon after the machine wakes" against "do not spend every utterance
- * waiting on a machine that is off".
+ * the full connect timeout before going on. One minute balances "come back
+ * soon after the machine wakes" against "do not spend every utterance waiting
+ * on a machine that is off".
+ *
+ * Kept per URL, so a window is about the transcriber that earned it: the
+ * second in the order can be a server that is off as well as the first, and a
+ * newly arranged order does not inherit another transcriber's penalty.
  */
-const PRIMARY_RETRY_MS = 60_000;
+const TARGET_RETRY_MS = 60_000;
 
-let primaryDownSince = 0;
-/**
- * Which primary the down-window is about. Global state alone would send a
- * freshly selected provider through the OLD one's penalty box for up to a
- * minute: the wearer switches providers and the switch looks ineffective.
- * The window travels with the URL that earned it.
- */
-let primaryDownUrl: string | null = null;
+const downSince = new Map<string, number>();
 let lastFallbackAt: string | undefined;
 
 /**
- * Whether the down-window is still open. Answered by comparing clocks rather
- * than by expiring state on read: `/stt-preview` calls into this too, and a
- * read-only query must never change what the next transcription does.
+ * Answered by comparing clocks rather than by expiring state on read:
+ * `/stt-preview` calls into this too, and a read-only query must never change
+ * what the next transcription does.
  */
-function withinRetryWindow(): boolean {
-  return primaryDownSince > 0 && Date.now() - primaryDownSince < PRIMARY_RETRY_MS;
+function withinRetryWindow(url: string): boolean {
+  const since = downSince.get(url);
+  return since !== undefined && Date.now() - since < TARGET_RETRY_MS;
 }
 
-/** The primary did not answer. An open window is not extended - the first
- *  failure's clock is the honest one - but a *different* primary starts its
- *  own window: the old URL's penalty must not transfer. */
-export function notePrimaryDown(url: string): void {
-  if (!withinRetryWindow() || primaryDownUrl !== url) {
-    primaryDownSince = Date.now();
-    primaryDownUrl = url;
-  }
+/** A transcriber did not answer. An open window is not extended - the first
+ *  failure's clock is the honest one. */
+export function noteTargetDown(url: string): void {
+  if (!withinRetryWindow(url)) downSince.set(url, Date.now());
 }
 
-/** The primary answered. The watch is over. */
-export function notePrimaryUp(): void {
-  primaryDownSince = 0;
-  primaryDownUrl = null;
+/** A transcriber answered. The watch on it is over. */
+export function noteTargetUp(url: string): void {
+  downSince.delete(url);
 }
 
-/** A transcription went through the fallback. */
+/** A transcription went through one that is not first in the order. */
 export function noteFallbackUsed(): void {
   lastFallbackAt = new Date().toISOString();
 }
 
-/** Whether to start at the fallback instead of retrying a primary known to be
- *  down. Only for the *same* primary the window was earned by. */
-export function shouldSkipPrimary(primaryUrl: string): boolean {
-  return withinRetryWindow() && primaryDownUrl === primaryUrl;
+/** Whether to pass a transcriber over rather than wait on it again. */
+export function shouldSkipTarget(url: string): boolean {
+  return withinRetryWindow(url);
 }
 
-/** Dashboard state: whether the primary is being skipped, and when the
- *  fallback last carried a transcription. */
+/** Dashboard state: whether the primary is being passed over, and when
+ *  another transcriber last carried a transcription. */
 export function sttHealth(primaryUrl?: string): { primaryDown: boolean; lastFallbackAt?: string } {
-  const down = withinRetryWindow() && (primaryUrl === undefined || primaryDownUrl === primaryUrl);
+  const down =
+    primaryUrl === undefined ? [...downSince.keys()].some(withinRetryWindow) : withinRetryWindow(primaryUrl);
   return { primaryDown: down, lastFallbackAt };
 }
 
 /** Test hook: clear the in-process health state. */
 export function resetSttHealth(): void {
-  primaryDownSince = 0;
-  primaryDownUrl = null;
+  downSince.clear();
   lastFallbackAt = undefined;
 }
 
@@ -334,16 +325,15 @@ export async function resolveSttDelivery(options: {
   const usable = (t: SttTarget) =>
     (!t.needsKey || options.keys[t.keySource]) &&
     (!t.languages || !language || t.languages.includes(language));
-  const primary = usable(targets.primary) ? targets.primary : null;
-  const fallbacks = targets.fallbacks.filter(usable);
-  const attempts: SttAttempt[] = [];
-  // While the primary is known to be down, start at the fallback - a sleeping
-  // machine answers never, and Groq out of quota answers 429 to every
-  // utterance until its day refills.
-  if (primary && !(fallbacks.length > 0 && shouldSkipPrimary(primary.url))) {
-    attempts.push({ target: primary, isPrimary: true });
-  }
-  for (const target of fallbacks) attempts.push({ target, isPrimary: false });
+  const candidates = [targets.primary, ...targets.fallbacks].filter(usable);
+  // One known to be down is passed over - a sleeping machine answers never,
+  // and Groq out of quota answers 429 to every utterance until its day
+  // refills. With every one down, they are all tried: there is nothing else.
+  const up = candidates.filter((target) => !shouldSkipTarget(target.url));
+  const attempts: SttAttempt[] = (up.length > 0 ? up : candidates).map((target) => ({
+    target,
+    isPrimary: target === targets.primary,
+  }));
 
   const sending = attempts[0]?.target ?? targets.primary;
   const { keywords, ...shown } = request;

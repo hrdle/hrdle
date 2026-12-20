@@ -194,11 +194,13 @@ describe('a settings file from before the order', () => {
     });
   });
 
-  test('is written back in the new shape at the next save', async () => {
-    await legacy({ sttProvider: 'custom', sttEndpointUrl: ENDPOINT });
-    await updateGlassesSettings({ sttLang: 'en' });
+  test('is written back in the new shape on the first read', async () => {
+    await legacy({ sttProvider: 'local', sttEndpointUrl: ENDPOINT });
     const saved = JSON.parse(await Bun.file(join(tempDir, 'glasses-settings.json')).text());
-    expect(saved.sttProvider).toBeUndefined();
-    expect(saved.sttOrder).toEqual(['custom', 'local', 'groq']);
+    expect(saved).toEqual({
+      sttEndpointUrl: ENDPOINT,
+      sttOrder: ['local', 'groq', 'custom'],
+      sttFallback: 'off',
+    });
   });
 });
