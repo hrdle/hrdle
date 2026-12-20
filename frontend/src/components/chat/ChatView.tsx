@@ -34,6 +34,8 @@ interface ChatViewProps {
 	working?: boolean;
 	/** The pane's agent is waiting on the person: a question may be up. */
 	waiting?: boolean;
+	/** When the pane entered the state it is in (`statusSince`). */
+	statusSince?: string;
 	/** The agent may be asking something its status does not report as
 	 *  `waiting_input` (Hermes keeps the turn open while its clarify waits). */
 	mayAsk?: boolean;
@@ -168,6 +170,7 @@ export function ChatView({
 	active,
 	working = false,
 	waiting = false,
+	statusSince,
 	mayAsk = false,
 	background,
 	insert,
@@ -274,6 +277,7 @@ export function ChatView({
 					peerId={peerId}
 					working={working}
 					waiting={waiting}
+					statusSince={statusSince}
 					mayAsk={mayAsk}
 					background={agent === "claude" ? background : undefined}
 					modeAgent={agent === "claude" || agent === "sakana" || agent === "antigravity" ? agent : undefined}
