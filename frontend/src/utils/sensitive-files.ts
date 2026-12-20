@@ -25,9 +25,27 @@ const SECRET_DIRS = new Set([
 ]);
 
 /** A folder pair, `<parent>/<child>`, where the whole folder is credentials. */
-const SECRET_SUBDIRS = [".config/gh", ".config/gcloud", ".local/share/keyrings"];
+const SECRET_SUBDIRS = [".config/gh", ".config/gcloud", ".config/rclone", ".config/op", ".local/share/keyrings"];
+
+/** A file at the end of a path: a settings file that is where keys are written. */
+const SECRET_SUFFIXES = [".claude/settings.json", ".claude/settings.local.json", ".git/config"];
 
 const SECRET_NAMES = new Set([
+	".dev.vars",
+	".mcp.json",
+	".claude.json",
+	"kubeconfig",
+	"wp-config.php",
+	// Where a shell's environment, and so its keys, are set, and where a
+	// command line typed with a key in it is kept.
+	".zshenv",
+	".zshrc",
+	".zprofile",
+	".zlogin",
+	".bashrc",
+	".bash_profile",
+	".bash_login",
+	".profile",
 	".netrc",
 	".npmrc",
 	".pypirc",
@@ -65,19 +83,23 @@ const SECRET_EXTENSIONS = new Set([
 ]);
 
 /** Words in a file's name that say what it holds. */
-const SECRET_WORDS = /(secret|token|passw(or)?d|credential|private[_-]?key|api[_-]?key)/i;
+const SECRET_WORDS = /(secret|token|passw(or)?d|credential|private[_-]?key|api[_-]?key|service[_-]?account|kubeconfig)/i;
+
+/** A copy left beside the original says what the original holds. */
+const BACKUP = /(\.(bak|backup|old|orig|save|swp|tmp|copy|\d+)|~)$/;
 
 export function isSensitivePath(path: string): boolean {
 	const parts = path.split("/").filter(Boolean);
-	const name = (parts.at(-1) ?? "").toLowerCase();
+	let name = (parts.at(-1) ?? "").toLowerCase();
 	const dirs = parts.slice(0, -1).map((p) => p.toLowerCase());
 	if (dirs.some((d) => SECRET_DIRS.has(d))) return true;
 	const joined = `/${dirs.join("/")}/`;
 	if (SECRET_SUBDIRS.some((sub) => joined.includes(`/${sub}/`))) return true;
-	if (name === ".env" || name.startsWith(".env.") || name.endsWith(".env")) return true;
+	if (SECRET_SUFFIXES.some((suffix) => `${joined}${name}`.endsWith(`/${suffix}`))) return true;
+	while (BACKUP.test(name)) name = name.replace(BACKUP, "");
+	if (name.startsWith(".env") || name.endsWith(".env") || name.includes(".env.")) return true;
 	if (SECRET_NAMES.has(name)) return true;
-	if (/^id_[a-z0-9]+$/.test(name)) return true;
-	const ext = /\.([^.]+)$/.exec(name)?.[1];
-	if (ext && SECRET_EXTENSIONS.has(ext)) return true;
+	if (/^id_(rsa|dsa|ecdsa|ed25519)/.test(name) || /history$/.test(name)) return true;
+	if (name.split(".").slice(1).some((ext) => SECRET_EXTENSIONS.has(ext))) return true;
 	return SECRET_WORDS.test(name);
 }

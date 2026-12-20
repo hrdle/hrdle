@@ -78,6 +78,9 @@ export function ExternalViewer({
 	const [failed, setFailed] = useState(false);
 	const bodyRef = useRef<{ text: string } | { bytes: ArrayBuffer } | null>(null);
 	const loadedRef = useRef(false);
+	// Whether the page holds the current file: `viewer:ready` re-sends only when
+	// it does not, since every send copies the bytes.
+	const deliveredRef = useRef(false);
 
 	const viewerWindow = useCallback(() => frameRef.current?.contentWindow?.frames[0] ?? null, []);
 
@@ -98,6 +101,7 @@ export function ExternalViewer({
 			theme: readTheme(scheme),
 		};
 		target.postMessage(message, "*", bytes ? [bytes] : []);
+		deliveredRef.current = true;
 	}, [viewerWindow, file.path, file.mimeType, file.size, scheme]);
 
 	useEffect(() => {
@@ -125,6 +129,7 @@ export function ExternalViewer({
 	useEffect(() => {
 		let cancelled = false;
 		bodyRef.current = null;
+		deliveredRef.current = false;
 		fileBody(file, filesApiBase, sessionWorkingDir)
 			.then((body) => {
 				if (cancelled) return;
@@ -147,7 +152,7 @@ export function ExternalViewer({
 	useEffect(() => {
 		const onMessage = (e: MessageEvent) => {
 			if (!e.source || e.source !== viewerWindow()) return;
-			if ((e.data as { type?: unknown })?.type === VIEWER_READY_MESSAGE) send();
+			if ((e.data as { type?: unknown })?.type === VIEWER_READY_MESSAGE && !deliveredRef.current) send();
 		};
 		window.addEventListener("message", onMessage);
 		return () => window.removeEventListener("message", onMessage);
@@ -174,6 +179,7 @@ export function ExternalViewer({
 					className="block h-full w-full border-0"
 					onLoad={() => {
 						loadedRef.current = true;
+						deliveredRef.current = false;
 						send();
 					}}
 				/>

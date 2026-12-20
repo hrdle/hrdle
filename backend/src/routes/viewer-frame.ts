@@ -12,7 +12,7 @@ import {
   wrapperCsp,
   wrapperDocument,
 } from '../services/viewers/viewer-frame';
-import { listViewers, VIEWER_PAGE, viewerDir, viewerFile } from '../services/viewers/viewer-list';
+import { listViewers, viewerDir, viewerFile } from '../services/viewers/viewer-list';
 
 /**
  * A viewer's pages, framed by the app (`services/viewers/viewer-frame.ts`
@@ -64,7 +64,7 @@ export function createViewerFrame(
     const file = type ? await viewerFile(found.dir, rel) : null;
     if (!type || !file) return c.text('Not found', 404);
     const headers = { 'Content-Type': type, ...viewerHeaders(viewerCsp(found.origin, token, name)) };
-    if (rel === VIEWER_PAGE) return new Response(withPrelude(await readFile(file, 'utf-8')), { headers });
+    if (type.startsWith('text/html')) return new Response(withPrelude(await readFile(file, 'utf-8')), { headers });
     return new Response(Bun.file(file), { headers });
   });
 

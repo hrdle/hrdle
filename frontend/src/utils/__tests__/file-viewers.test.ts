@@ -43,11 +43,32 @@ describe("isSensitivePath", () => {
 		"/home/u/.claude/.credentials.json",
 		"/home/u/.codex/auth.json",
 		"/home/u/infra/terraform.tfstate",
+		"/home/u/app/.envrc",
+		"/home/u/app/.env-production",
+		"/home/u/app/.env_backup",
+		"/home/u/app/.dev.vars",
+		"/home/u/keys/id_rsa.bak",
+		"/home/u/keys/id_ed25519-work",
+		"/home/u/keys/key.pem.bak",
+		"/home/u/infra/terraform.tfstate.backup",
+		"/home/u/app/.mcp.json",
+		"/home/u/.claude.json",
+		"/home/u/.claude/settings.json",
+		"/home/u/app/.claude/settings.local.json",
+		"/home/u/.zshenv",
+		"/home/u/.zsh_history",
+		"/home/u/.bash_history",
+		"/home/u/app/.git/config",
+		"/home/u/.kube2/kubeconfig",
+		"/home/u/app/service-account.json",
+		"/home/u/.config/rclone/rclone.conf",
+		"/home/u/site/wp-config.php",
+		"/home/u/app/.env~",
 	])("%s may hold a secret", (path) => {
 		expect(isSensitivePath(path)).toBe(true);
 	});
 
-	test.each(["/home/u/app/README.md", "/home/u/app/src/environment.ts", "/home/u/app/keyboard.css", "/home/u/app/data.csv"])(
+	test.each(["/home/u/app/README.md", "/home/u/app/src/environment.ts", "/home/u/app/keyboard.css", "/home/u/app/data.csv", "/home/u/app/notes.md.bak", "/home/u/app/history.md", "/home/u/app/src/config.ts"])(
 		"%s is an ordinary file",
 		(path) => {
 			expect(isSensitivePath(path)).toBe(false);

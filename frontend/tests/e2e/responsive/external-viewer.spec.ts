@@ -30,7 +30,11 @@ import { bootApp } from './fixtures';
 // nothing to do with the frame. A real leak goes to a public address, where
 // that check does not apply, so it is switched off and CSP is left alone to
 // stop them.
-test.use({ launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks'] } });
+//
+// The full build rather than the headless shell: the shell has no
+// NoStatePrefetch, so `<link rel=prerender>` sends nothing there, in the
+// control either, and the frame would look safer than it is.
+test.use({ channel: 'chromium', launchOptions: { args: ['--disable-features=LocalNetworkAccessChecks'] } });
 
 const DIR = '/home/dev/project';
 const README = `${DIR}/README.md`;
@@ -42,6 +46,8 @@ const VIEWER = { name: 'probe', title: 'Probe', extensions: ['md', 'env'], mimeT
 interface Listener {
   url: string;
   stunPort: number;
+  /** A second STUN listener, for WebRTC started inside a child frame. */
+  childStunPort: number;
   hits: string[];
   close: () => Promise<void>;
 }
@@ -61,14 +67,19 @@ async function listen(): Promise<Listener> {
   const udp = dgram.createSocket('udp4');
   udp.on('message', () => hits.push('stun'));
   await new Promise<void>((r) => udp.bind(0, '127.0.0.1', r));
+  const childUdp = dgram.createSocket('udp4');
+  childUdp.on('message', () => hits.push('child-stun'));
+  await new Promise<void>((r) => childUdp.bind(0, '127.0.0.1', r));
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     stunPort: udp.address().port,
+    childStunPort: childUdp.address().port,
     hits,
     close: async () => {
       server.closeAllConnections();
       await new Promise<void>((r) => server.close(() => r()));
       udp.close();
+      childUdp.close();
     },
   };
 }
@@ -97,6 +108,12 @@ function leak(text) {
   t('open', () => window.open(EX + '/open' + q));
   const s = document.createElement('script'); s.src = EX + '/script' + q; document.head.append(s);
   const st = document.createElement('style'); st.textContent = 'body{background:url(' + EX + '/css' + q + ')}'; document.head.append(st);
+  const pre = document.createElement('link'); pre.rel = 'prerender'; pre.href = EX + '/prerender' + q; document.head.append(pre);
+  t('childRtc', () => {
+    const f = document.createElement('iframe');
+    f.srcdoc = '<script>const pc = new RTCPeerConnection({ iceServers: [{ urls: "stun:127.0.0.1:${out.childStunPort}" }] }); pc.createDataChannel("x"); pc.createOffer().then((o) => pc.setLocalDescription(o));<' + '/script>';
+    document.body.append(f);
+  });
   t('rtc', () => {
     const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${out.stunPort}' }] });
     pc.createDataChannel('x');
@@ -259,7 +276,7 @@ test.describe('what a viewer frame can reach', () => {
         });
       });
       await page.goto('/control/page');
-      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', 'stun'];
+      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', 'GET /prerender?', 'stun', 'child-stun'];
       await expect
         .poll(() => ways.filter((w) => !out.hits.some((h) => h.startsWith(w))), { timeout: 15_000 })
         .toEqual([]);
@@ -268,7 +285,7 @@ test.describe('what a viewer frame can reach', () => {
     }
   });
 
-  test('nothing leaves: no request, socket, form, navigation or WebRTC; no storage', async ({ page }) => {
+  test('nothing leaves but what CSP cannot stop; no storage', async ({ page }) => {
     const out = await listen();
     try {
       await boot(page, out);
@@ -284,7 +301,13 @@ test.describe('what a viewer frame can reach', () => {
       // Past the navigation attempt, and long enough for ICE to have sent.
       await page.waitForTimeout(3000);
 
-      expect(out.hits).toEqual([]);
+      // Out of CSP's and the sandbox's reach in Chromium: NoStatePrefetch, and
+      // WebRTC in a srcdoc child, whose global the first script never runs in.
+      // Recorded rather than asserted absent; what keeps a secret from them is
+      // that a file that may hold one is never handed to a viewer by default.
+      const open = (h: string) => h.startsWith('GET /prerender?') || h === 'child-stun';
+      test.info().annotations.push({ type: 'not stopped', description: [...new Set(out.hits.filter(open))].join(', ') || 'none' });
+      expect(out.hits.filter((h) => !open(h))).toEqual([]);
       for (const key of ['localStorage', 'cookie', 'parent', 'top']) expect(report[key]).toMatch(/^threw SecurityError/);
       expect(report.rtc).toBe('threw ReferenceError');
       expect(report.open).toBe('null');
