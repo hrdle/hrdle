@@ -76,7 +76,7 @@ export function PromptComposer({
 					onChange={(e) => setComment(e.target.value)}
 					placeholder={t("files.addComment")}
 					rows={2}
-					className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-blue-500 resize-none text-sm"
+					className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted resize-none text-sm"
 				/>
 
 				{/* Actions */}
