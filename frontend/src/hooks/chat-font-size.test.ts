@@ -43,7 +43,7 @@ describe("the chat's font size", () => {
 	});
 
 	test("the control is reachable without a gesture", () => {
-		const settings = read("components/settings/SettingsScreen.tsx");
+		const settings = read("components/settings/AppearancePage.tsx");
 		expect(settings).toContain("useChatFontSize");
 		expect(settings).toContain("appearance.chatFontSize");
 	});

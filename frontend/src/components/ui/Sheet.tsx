@@ -67,7 +67,7 @@ export function opensSoftKeyboard(
  * Focus kept inside, Escape to close, focus handed back on the way out.
  * Keys with a modifier are stopped here because the layout behind binds them.
  */
-function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose: () => void) {
+export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose: () => void) {
 	const close = useRef(onClose);
 	close.current = onClose;
 

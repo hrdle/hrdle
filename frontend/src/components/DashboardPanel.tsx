@@ -1,9 +1,7 @@
-import { X, Server, BarChart3 } from "lucide-react";
-import { useState } from "react";
+import { BarChart3, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AgentProvider } from "../../../shared/types";
 import { Dashboard } from "./dashboard/Dashboard";
-import { PeerManager } from "./PeerManager";
 
 interface DashboardPanelProps {
 	isOpen: boolean;
@@ -12,15 +10,12 @@ interface DashboardPanelProps {
 	defaultAgent?: AgentProvider;
 }
 
-type PanelTab = "dashboard" | "peers";
-
 export function DashboardPanel({
 	isOpen,
 	onClose,
 	defaultAgent,
 }: DashboardPanelProps) {
 	const { t } = useTranslation();
-	const [tab, setTab] = useState<PanelTab>("dashboard");
 
 	if (!isOpen) return null;
 
@@ -31,36 +26,15 @@ export function DashboardPanel({
 			{/* Header */}
 			<div className="shrink-0 px-4 pt-3 pb-3 border-b border-th-tint/[0.06]">
 				<div className="flex items-center justify-between max-w-lg">
-					<div className="flex items-center gap-1 bg-th-tint/[0.04] rounded-lg p-0.5">
-						<button
-							type="button"
-							onClick={() => setTab("dashboard")}
-							className={`px-3 py-1.5 rounded-md text-sm font-medium inline-flex items-center gap-1.5 transition-colors ${
-								tab === "dashboard"
-									? "bg-th-tint/[0.08] text-th-text"
-									: "text-th-text-secondary hover:text-th-text"
-							}`}
-						>
-							<BarChart3 className="w-4 h-4" />
-							{t("dashboard.title")}
-						</button>
-						<button
-							type="button"
-							onClick={() => setTab("peers")}
-							className={`px-3 py-1.5 rounded-md text-sm font-medium inline-flex items-center gap-1.5 transition-colors ${
-								tab === "peers"
-									? "bg-th-tint/[0.08] text-th-text"
-									: "text-th-text-secondary hover:text-th-text"
-							}`}
-						>
-							<Server className="w-4 h-4" />
-							Servers
-						</button>
-					</div>
+					<h2 className="inline-flex items-center gap-1.5 px-1 text-sm font-medium text-th-text">
+						<BarChart3 className="w-4 h-4" />
+						{t("dashboard.title")}
+					</h2>
 					<div className="flex items-center gap-1">
 						<button
 							type="button"
 							onClick={onClose}
+							aria-label={t("common.close")}
 							className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
 						>
 							<X className="w-[18px] h-[18px]" />
@@ -73,13 +47,7 @@ export function DashboardPanel({
 			    nested scrollers meant a flick could move either one, and which
 			    depended on where the finger landed. */}
 			<div className="flex-1 min-h-0 flex flex-col">
-				{tab === "dashboard" ? (
-					<Dashboard className="flex-1 min-h-0" compact defaultAgent={defaultAgent} />
-				) : (
-					<div className="flex-1 min-h-0 overflow-y-auto">
-						<PeerManager />
-					</div>
-				)}
+				<Dashboard className="flex-1 min-h-0" compact defaultAgent={defaultAgent} />
 			</div>
 		</div>
 	);

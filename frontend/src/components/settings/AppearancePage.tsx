@@ -1,0 +1,273 @@
+import { Minus, Plus } from "lucide-react";
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { KANA_KANJI_MODEL } from "../../../../shared/kana-kanji";
+import { setTerminalRenderer, useTerminalRendererSetting } from "../../cellwire/setting";
+import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
+import { useTheme } from "../../hooks/useTheme";
+import { useUiScale } from "../../hooks/useUiScale";
+import { useWorkspaces } from "../../hooks/useWorkspaces";
+import { useEngineState } from "../../keyboard/kana-kanji";
+import { setKeyboardChoice, useKeyboardChoice } from "../../keyboard/setting";
+import { resubscribeForRenderer } from "../../services/mux-connection";
+import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
+import { Lamp } from "../Lamp";
+import {
+	DEFAULT_FONT_SIZE,
+	loadDefaultFontSize,
+	MAX_FONT_SIZE,
+	MIN_FONT_SIZE,
+	setDefaultFontSize,
+} from "../terminal-themes";
+import { IconButton } from "../ui/IconButton";
+import { Segmented } from "../ui/Segmented";
+import { Group, Row } from "./parts";
+
+/**
+ * A theme drawn in its own colours: the sample sets the theme's attributes on
+ * itself, so the tokens inside it are that theme's whatever the page's is.
+ * Night first, since it is the defaults every other theme starts from.
+ */
+function ThemeSample({ theme }: { theme: Theme }) {
+	const inner =
+		theme === "night" ? {} : { "data-palette": theme, ...(THEME_INFO[theme].scheme === "light" ? { "data-theme": "light" } : {}) };
+	return (
+		<div data-palette="night" className="overflow-hidden rounded-[9px]">
+			{/* The theme's own variables, not the th-* utilities: those resolve
+			    once on the root, so inside here they would still be the page's. */}
+			<div
+				{...inner}
+				style={{ background: "var(--color-bg)", borderColor: "var(--color-border)" }}
+				className="flex h-[86px] flex-col justify-center gap-2 rounded-[9px] border px-2.5"
+			>
+				<Lamp state="needsYou" size="sm" />
+				<Lamp state="working" size="sm" still />
+				<Lamp state="unseen" size="sm" />
+			</div>
+		</div>
+	);
+}
+
+/** A size in px with a step down, a reset and a step up. */
+function Stepper({
+	value,
+	atDefault,
+	onStep,
+	onReset,
+	smaller,
+	larger,
+	reset,
+}: {
+	value: number;
+	atDefault: boolean;
+	onStep: (delta: number) => void;
+	onReset: () => void;
+	smaller: string;
+	larger: string;
+	reset: string;
+}) {
+	return (
+		<span className="flex items-center gap-1">
+			<IconButton label={smaller} icon={<Minus />} onClick={() => onStep(-1)} />
+			<button
+				type="button"
+				onClick={onReset}
+				aria-label={reset}
+				title={reset}
+				disabled={atDefault}
+				className="min-h-tap w-14 rounded-control text-center font-mono text-body tabular-nums text-th-text hover:bg-th-surface-hover disabled:hover:bg-transparent"
+			>
+				{value}px
+			</button>
+			<IconButton label={larger} icon={<Plus />} onClick={() => onStep(1)} />
+		</span>
+	);
+}
+
+/**
+ * The size a new session's terminal starts at. A session keeps its own size
+ * once it has one, changed by pinching or Ctrl+=/-, so this never moves a
+ * terminal already on screen.
+ */
+function TerminalFontRow() {
+	const { t } = useTranslation();
+	const { sessions } = useWorkspaces();
+	const [size, setSize] = useState(loadDefaultFontSize);
+	const change = (next: number) => {
+		const clamped = Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, next));
+		setDefaultFontSize(
+			clamped,
+			sessions.map((s) => s.id),
+		);
+		setSize(clamped);
+	};
+	return (
+		<Row label={t("settings.terminalFontSize")} hint={t("settings.terminalFontSizeHint")}>
+			<Stepper
+				value={size}
+				atDefault={size === DEFAULT_FONT_SIZE}
+				onStep={(delta) => change(size + delta)}
+				onReset={() => change(DEFAULT_FONT_SIZE)}
+				smaller={t("settings.terminalFontSmaller")}
+				larger={t("settings.terminalFontLarger")}
+				reset={t("settings.terminalFontReset")}
+			/>
+		</Row>
+	);
+}
+
+function ThemeCards({ phone }: { phone: boolean }) {
+	const { t } = useTranslation();
+	const { theme, setTheme } = useTheme();
+	return (
+		<fieldset
+			aria-label={t("settings.theme")}
+			className={`m-0 grid min-w-0 gap-2.5 border-0 p-0 ${phone ? "grid-cols-2" : "grid-cols-4"}`}
+		>
+			{THEMES.map((value) => {
+				const on = value === theme;
+				return (
+					<button
+						key={value}
+						type="button"
+						aria-pressed={on}
+						onClick={() => setTheme(value)}
+						className={`flex min-w-0 flex-col gap-2 rounded-card border-[1.5px] p-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-th-text ${
+							on ? "border-th-text" : "border-th-border hover:border-th-text-muted"
+						}`}
+					>
+						<ThemeSample theme={value} />
+						<span className="flex items-center gap-2">
+							<span className="text-title font-semibold text-th-text">{t(`appearance.themes.${value}`)}</span>
+							{on && (
+								<span className="ml-auto font-mono text-caption text-th-text">{t("settings.themeOn")}</span>
+							)}
+						</span>
+					</button>
+				);
+			})}
+		</fieldset>
+	);
+}
+
+export function AppearancePage({ phone }: { phone: boolean }) {
+	const { t, i18n } = useTranslation();
+	const { noise, setNoise } = useTheme();
+	const { scale, setScale, options: scaleOptions } = useUiScale();
+	const renderer = useTerminalRendererSetting();
+	const keyboard = useKeyboardChoice();
+	const engine = useEngineState();
+	const { fontSize: chatFontSize, changeFontSize, resetFontSize } = useChatFontSize();
+
+	const activeScale = scaleOptions.find((opt) => Math.abs(scale - opt) < 0.001) ?? scale;
+	const language = i18n.language?.startsWith("ja") ? "ja" : "en";
+
+	return (
+		<>
+			<Group title={t("settings.theme")} scope="device" plain>
+				<ThemeCards phone={phone} />
+			</Group>
+
+			{noise && (
+				<Group title={t("appearance.noise")} scope="device">
+					<Row label={t("appearance.noise")} hint={t("settings.noiseHint")} stack={phone}>
+						<Segmented
+							label={t("appearance.noise")}
+							value={noise}
+							options={NOISES.map((value) => ({ value, label: t(`appearance.noises.${value}`) }))}
+							onChange={setNoise}
+						/>
+					</Row>
+				</Group>
+			)}
+
+			<Group title={t("settings.text")} scope="device">
+				<TerminalFontRow />
+				{/* Separate from the UI scale on purpose: that is how big this device
+				    draws everything, this is how big the text being read is, and a
+				    phone at arm's length wants the second larger alone. */}
+				<Row label={t("appearance.chatFontSize")}>
+					<Stepper
+						value={chatFontSize}
+						atDefault={chatFontSize === CHAT_FONT_DEFAULT}
+						onStep={changeFontSize}
+						onReset={resetFontSize}
+						smaller={t("appearance.chatFontSmaller")}
+						larger={t("appearance.chatFontLarger")}
+						reset={t("appearance.chatFontReset")}
+					/>
+				</Row>
+				<Row label={t("appearance.uiScale")} stack={phone}>
+					<Segmented
+						label={t("appearance.uiScale")}
+						value={activeScale}
+						options={scaleOptions.map((opt) => ({ value: opt, label: `${Math.round(opt * 100)}%` }))}
+						onChange={setScale}
+					/>
+				</Row>
+				<Row label={t("settings.language")} hint={t("settings.languageHint")}>
+					<Segmented
+						label={t("settings.language")}
+						value={language}
+						options={[
+							{ value: "ja", label: "日本語" },
+							{ value: "en", label: "English" },
+						]}
+						onChange={(next) => i18n.changeLanguage(next)}
+					/>
+				</Row>
+				<Row label={t("appearance.terminalRenderer")}>
+					<Segmented
+						label={t("appearance.terminalRenderer")}
+						value={renderer}
+						options={[
+							{ value: "xterm", label: t("appearance.terminalRendererXterm") },
+							{ value: "cells", label: t("appearance.terminalRendererCells") },
+						]}
+						onChange={(next) => {
+							setTerminalRenderer(next);
+							resubscribeForRenderer();
+						}}
+					/>
+				</Row>
+			</Group>
+
+			<Group title={t("softKeyboard.setting")} scope="device">
+				<Row label={t("softKeyboard.setting")} hint={t("softKeyboard.settingHint")}>
+					<Segmented
+						label={t("softKeyboard.setting")}
+						value={keyboard}
+						options={[
+							{ value: "own", label: t("softKeyboard.settingOwn") },
+							{ value: "system", label: t("softKeyboard.settingSystem") },
+						]}
+						onChange={setKeyboardChoice}
+					/>
+				</Row>
+				<Row
+					label={t("softKeyboard.conversion")}
+					hint={
+						<>
+							{t("softKeyboard.modelCredit", {
+								name: KANA_KANJI_MODEL.name,
+								author: KANA_KANJI_MODEL.author,
+								license: KANA_KANJI_MODEL.license,
+							})}{" "}
+							<a href={KANA_KANJI_MODEL.source} target="_blank" rel="noreferrer" className="underline">
+								Hugging Face
+							</a>
+							{" · "}
+							<a href={KANA_KANJI_MODEL.licenseUrl} target="_blank" rel="noreferrer" className="underline">
+								{KANA_KANJI_MODEL.license}
+							</a>
+						</>
+					}
+				>
+					<span className="text-body text-th-text-secondary">
+						{t(`softKeyboard.engine${engine[0].toUpperCase()}${engine.slice(1)}`)}
+					</span>
+				</Row>
+			</Group>
+		</>
+	);
+}
