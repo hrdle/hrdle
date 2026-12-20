@@ -776,7 +776,7 @@
     "step7Title": "Reload",
     "step7Description": "If the terminal display gets corrupted, tap this button to reset and fix the display.",
     "phoneMenuTitle": "Block menu",
-    "phoneMenuDescription": "Files, reloading the display, the dashboard and moving the block elsewhere are here. Holding a tab below opens it too.",
+    "phoneMenuDescription": "Files, reloading the display, the dashboard, Settings and moving the block elsewhere are here. Holding a tab below opens it too.",
     "moveBlockTitle": "Move and arrange blocks",
     "moveBlockDescription": "Drag a block by its header strip to move it to another place, window or session. ⊞ at the top splits the selected block; with a keyboard, Ctrl+Shift+E or D. To resize, drag the line between two blocks.",
     "sessionItemTitle": "Session Card",

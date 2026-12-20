@@ -1,4 +1,4 @@
-import { BarChart3, ExternalLink, FolderOpen, MessageSquare, Move, RefreshCw, SquareTerminal, Undo2, X } from "lucide-react";
+import { BarChart3, ExternalLink, FolderOpen, MessageSquare, Move, RefreshCw, Settings, SquareTerminal, Undo2, X } from "lucide-react";
 import { actionTestId } from "../../actions/sessionActions";
 import { useTranslation } from "react-i18next";
 import { useServerReachable } from "../../hooks/usePeers";
@@ -7,6 +7,7 @@ import { lastMove, openMoveSheet, undoMove } from "../../services/block-moves";
 import { blockNameIn, blockOf, type MoveSession } from "../../utils/block-move";
 import { sessionTitle } from "../../utils/main-session";
 import { toHomeShortPath } from "../../utils/path";
+import { requestOpenSettings } from "../../utils/settings-open";
 import { sessionKeyOf } from "../../utils/sessionKey";
 import { Lamp } from "../Lamp";
 import { MenuItem } from "../ui/MenuItem";
@@ -124,6 +125,11 @@ export function BlockMenu({
 						</MenuItem>
 					</span>
 				)}
+				{/* A phone's header has no room for it, so Settings is here as on the
+				    tablet's pane menu. */}
+				<MenuItem icon={<Settings />} onClick={run(() => requestOpenSettings())}>
+					{t("settings.title")}
+				</MenuItem>
 				{onCloseBlock && (
 					<span data-testid="menu-close" className="contents">
 						<MenuItem icon={<X />} danger hint={t("move.menu.closeHint")} onClick={run(onCloseBlock)}>
