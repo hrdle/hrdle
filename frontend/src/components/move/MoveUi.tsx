@@ -16,14 +16,14 @@ export function MoveUi({ phone }: { phone: boolean }) {
 	const { t } = useTranslation();
 	const { peers } = usePeers();
 	const { sessions } = useWorkspaces();
-	const { toast, menu, sheet } = useSyncExternalStore(subscribeMoveUi, getMoveUi);
+	const { toast, sheet } = useSyncExternalStore(subscribeMoveUi, getMoveUi);
 	useEffect(() => configureMoves({ peers, t }), [peers, t]);
 
-	const target = sheet ?? menu;
-	const session = target && sessions.find((s) => sessionKeyOf(s) === target.sessionKey);
-	const there = !!session && !!blockOf(session, target.blockId);
-	// The block can be closed while its menu is open.
-	const gone = !!target && sessions.length > 0 && !there;
+	const session = sheet && sessions.find((s) => sessionKeyOf(s) === sheet.sessionKey);
+	const there = !!session && !!blockOf(session, sheet.blockId);
+	// The block can be closed while the sheet is open. A menu stays: without
+	// its block it keeps the rows that are not about one.
+	const gone = !!sheet && sessions.length > 0 && !there;
 	useEffect(() => {
 		if (gone) closeMoveUi();
 	}, [gone]);

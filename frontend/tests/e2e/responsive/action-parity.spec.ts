@@ -46,7 +46,8 @@ test.describe('session action parity', () => {
       ...actionsFor(variant, 'bar'),
       ...actionsFor(variant, 'pane'),
     ].filter((a) => !CONDITIONAL.includes(a.id));
-    expect(expected.length).toBeGreaterThan(0);
+    // A phone's header carries only the conditional two; the rest is in its menu, below.
+    if (variant !== 'mobile') expect(expected.length).toBeGreaterThan(0);
 
     for (const action of expected) {
       await expect(
@@ -65,6 +66,20 @@ test.describe('session action parity', () => {
       const control = page.getByTestId(actionTestId(id));
       if (surface) await expect(control, `${variant} is missing "${id}"`).toBeVisible();
       else await expect(control, `${variant} renders "${id}"`).toHaveCount(0);
+    }
+  });
+
+  test("the phone's menu holds what its definition puts there", async ({ page }) => {
+    const variant = VARIANT[test.info().project.name];
+    test.skip(variant !== 'mobile', 'only a phone has the menu surface');
+    await bootApp(page, { withAgentPane: true });
+    await page.getByTestId(actionTestId('block-menu')).click();
+    // The Claude app is there only for a session the app has.
+    for (const action of actionsFor(variant, 'menu').filter((a) => a.id !== 'claude-app')) {
+      await expect(
+        page.getByTestId(actionTestId(action.id)),
+        `the phone's menu is missing "${action.id}"`,
+      ).toBeVisible();
     }
   });
 
