@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { BlockInfo } from "../../../../shared/types";
 import { boardGroupOfPane } from "../../../../shared/board-groups";
+import { useServerReachable } from "../../hooks/usePeers";
 import { blockNameIn, type MoveSession } from "../../utils/block-move";
 import { toHomeShortPath } from "../../utils/path";
 import { Lamp } from "../Lamp";
@@ -35,6 +36,9 @@ export function PaneRail({
 	const name = block ? blockNameIn({ blocks } as MoveSession, block.blockId, t) : t("session.shell");
 	const state = block ? boardGroupOfPane(block) : "idle";
 	const path = block?.currentPath ? toHomeShortPath(block.currentPath) : "";
+	// A server that has stopped answering leaves the state last reported, held
+	// still, as the sessions list draws it: a sweep would say work is going on.
+	const still = useServerReachable() === false;
 	return (
 		<div
 			data-pane-rail
@@ -48,7 +52,7 @@ export function PaneRail({
 				onGripPress ? "cursor-grab" : ""
 			} ${active ? "bg-th-surface-hover text-th-text" : "bg-th-bg text-th-text-muted"}`}
 		>
-			<Lamp state={state} size="sm" label={t(`board.${state}`)} />
+			<Lamp state={state} size="sm" label={t(`board.${state}`)} still={still} />
 			<b className={`shrink-0 font-semibold ${active ? "text-th-text" : "text-th-text-secondary"}`}>{name}</b>
 			<span className="min-w-0 flex-1 truncate">{path}</span>
 			{right && <span className="instrument shrink-0">{right}</span>}
