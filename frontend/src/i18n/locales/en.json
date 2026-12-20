@@ -436,6 +436,9 @@
       "model": "3D model",
       "text": "Text"
     },
+    "viewerByMain": "Main · read-only",
+    "sensitiveViewerNote": "This file may hold a secret, so it opens built-in. A viewer picked here is used this time only.",
+    "viewerFailed": "{{name}} could not be opened.",
     "askMainForViewer": "Ask Main for a viewer…",
     "askViewerPrompt": "Make a viewer for files like {{path}}: ",
     "modeLabel": "Show as",
