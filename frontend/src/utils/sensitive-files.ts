@@ -86,8 +86,15 @@ const SECRET_EXTENSIONS = new Set([
 /** Words in a file's name that say what it holds. */
 const SECRET_WORDS = /(secret|token|passw(or)?d|credential|private[_-]?key|api[_-]?key|service[_-]?account|kubeconfig)/i;
 
-/** A copy left beside the original says what the original holds. */
-const BACKUP = /(\.(bak|backup|old|orig|save|swp|tmp|copy|\d+)|~)$/;
+/**
+ * A copy left beside the original says what the original holds: a word
+ * after `.`, `-` or `_` (`.bak2`, `-old`), a number or a date, Emacs's
+ * `.~1~` and `~`, and the ` (1)` a file manager adds.
+ */
+const BACKUP = /([._-](bak|backup|old|orig|save|swp|tmp|copy|new|rej)\d*|[._-]\d{4}-?\d{2}-?\d{2}|\.\d+|\.~\d+~|~| \(\d+\))$/;
+
+/** Git's config for a submodule or a linked worktree, which may hold a remote URL with a token in it. */
+const GIT_NESTED_CONFIG = /\/\.git\/(modules|worktrees)\/.+\/config(\.worktree)?$/;
 
 export function isSensitivePath(path: string): boolean {
 	const parts = path.split("/").filter(Boolean);
@@ -96,8 +103,9 @@ export function isSensitivePath(path: string): boolean {
 	if (dirs.some((d) => SECRET_DIRS.has(d))) return true;
 	const joined = `/${dirs.join("/")}/`;
 	if (SECRET_SUBDIRS.some((sub) => joined.includes(`/${sub}/`))) return true;
-	if (SECRET_SUFFIXES.some((suffix) => `${joined}${name}`.endsWith(`/${suffix}`))) return true;
 	while (BACKUP.test(name)) name = name.replace(BACKUP, "");
+	if (SECRET_SUFFIXES.some((suffix) => `${joined}${name}`.endsWith(`/${suffix}`))) return true;
+	if (GIT_NESTED_CONFIG.test(`${joined}${name}`)) return true;
 	if (name.startsWith(".env") || name.endsWith(".env") || name.includes(".env.")) return true;
 	if (SECRET_NAMES.has(name)) return true;
 	if (/^id_(rsa|dsa|ecdsa|ed25519)/.test(name) || /history$/.test(name)) return true;

@@ -65,11 +65,27 @@ describe("isSensitivePath", () => {
 		"/home/u/.config/rclone/rclone.conf",
 		"/home/u/site/wp-config.php",
 		"/home/u/app/.env~",
+		"/home/u/.claude/settings.json.bak",
+		"/home/u/app/.git/config.orig",
+		"/home/u/.claude/settings.json-old",
+		"/home/u/app/.git/config_old",
+		"/home/u/.netrc-old",
+		"/home/u/.npmrc_old",
+		"/home/u/.claude.json-old",
+		"/home/u/.claude/settings.json.bak2",
+		"/home/u/.claude/settings.json.2026-12-20",
+		"/home/u/app/.git/config.bak-20261220",
+		"/home/u/.claude/settings.json.new",
+		"/home/u/app/.git/config.rej",
+		"/home/u/.zshrc.~1~",
+		"/home/u/.claude/settings.json (1)",
+		"/home/u/app/.git/modules/lib/config",
+		"/home/u/app/.git/worktrees/wt/config.worktree",
 	])("%s may hold a secret", (path) => {
 		expect(isSensitivePath(path)).toBe(true);
 	});
 
-	test.each(["/home/u/app/README.md", "/home/u/app/src/environment.ts", "/home/u/app/keyboard.css", "/home/u/app/data.csv", "/home/u/app/notes.md.bak", "/home/u/app/history.md", "/home/u/app/src/config.ts"])(
+	test.each(["/home/u/app/README.md", "/home/u/app/src/environment.ts", "/home/u/app/keyboard.css", "/home/u/app/data.csv", "/home/u/app/notes.md.bak", "/home/u/app/history.md", "/home/u/app/src/config.ts", "/home/u/app/settings.json.bak", "/home/u/app/config.orig", "/home/u/app/package.json-old", "/home/u/app/src/config.ts.bak", "/home/u/app/whats_new.md", "/home/u/app/.git/HEAD", "/home/u/app/.git/modules/lib/HEAD"])(
 		"%s is an ordinary file",
 		(path) => {
 			expect(isSensitivePath(path)).toBe(false);
