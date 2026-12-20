@@ -82,21 +82,28 @@ function coverReaches(rect: CellRect, cols: number, rows: number, cover: PaneCov
  * would cover `cover`: over them, each pane it reaches taking its part
  * (`coverFit`), while every such pane has a usable one; otherwise above or
  * below them, the window `cover.rows` shorter and no cover (`declined`), so no
- * pane is hidden and none is given a few rows. It depends on nothing but its
- * arguments; what keeps it from going back and forth is the client's side: the
- * cover it sends with the keyboard beside the panes contains the one it
- * measures over them.
+ * pane is hidden and none is given a few rows.
+ *
+ * `wasDeclined` is how it was laid out last. Beside the panes, the client can
+ * only estimate the cover they would have, and its measurement once over them
+ * comes to a cell either way of that; so coming back over them is judged with
+ * the cover a cell larger on every side, and whatever passes that still
+ * passes the measured one, which is how it stays rather than going back.
  */
 export function coverLayout(
   rects: Iterable<CellRect>,
   cols: number,
   rows: number,
   cover: PaneCover | undefined,
+  wasDeclined = false,
 ): { cols: number; rows: number; cover?: PaneCover; declined: boolean } {
   if (!cover) return { cols, rows, declined: false };
+  const judged = wasDeclined
+    ? { ...cover, rows: cover.rows + 1, col0: Math.max(0, cover.col0 - 1), col1: Math.min(cols, cover.col1 + 1) }
+    : cover;
   for (const rect of rects) {
-    if (!coverReaches(rect, cols, rows, cover)) continue;
-    const fit = coverFit(rect, cols, rows, cover);
+    if (!coverReaches(rect, cols, rows, judged)) continue;
+    const fit = coverFit(rect, cols, rows, judged);
     if (!fit || !usablePart(fit)) {
       return { cols, rows: Math.max(1, rows - cover.rows), declined: true };
     }

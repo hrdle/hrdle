@@ -476,6 +476,18 @@ describe('cover', () => {
       });
     });
 
+    test('coming back over them takes a cell more on every side than staying', () => {
+      // 5 rows above the keyboard: enough to stay over them, not to come back.
+      expect(coverLayout([left, upper, lower(19)], 157, 39, cover).declined).toBe(false);
+      expect(coverLayout([left, upper, lower(19)], 157, 39, cover, true).declined).toBe(true);
+      expect(coverLayout([left, upper, lower(18)], 157, 39, cover, true)).toEqual({
+        cols: 157,
+        rows: 39,
+        cover,
+        declined: false,
+      });
+    });
+
     test('no cover is laid out as it is', () => {
       expect(coverLayout([left], 157, 39, undefined)).toEqual({ cols: 157, rows: 39, declined: false });
     });

@@ -877,27 +877,30 @@ export function DesktopLayout({
 		const cell = firstPane ? terminalRefs.current?.get(firstPane)?.getCellDimensions() : null;
 		if (!kb || !column || !cell) return { cols, rows };
 		// The keyboard and the panes' column as they were when this device last
-		// sent a size (to this session or another): that cover stands, and the
-		// size too while the panes measure what the server left them. Rows
-		// added back from a fresh measurement would come to a row either way of
-		// the window over the panes, and a session it fits over would be sent a
-		// window a row off. A tree with another strip in it measures a row
-		// fewer, and gets that.
+		// sent a size (to this session or another): that size and cover stand,
+		// as long as the panes have the rows it leaves them. Rows measured here
+		// depend on how many strips the tree stacks, so adding the cover back
+		// to them would make a window a row off the one measured over the
+		// panes, which the server takes as noise and keeps. A tree that
+		// measures fewer is estimated afresh.
 		const last = deviceSizeRef.current;
-		if (last?.cover && last.cols === cols && sentWithKeyboardRef.current === keyboardKey()) {
-			return rows === last.rows - last.cover.rows ? last : { cols, rows: rows + last.cover.rows, cover: last.cover };
+		if (last?.cover && last.cols === cols && rows >= last.rows - last.cover.rows && sentWithKeyboardRef.current === keyboardKey()) {
+			return last;
 		}
 		const edge = keyboardSpotRef.current.edge;
-		// A row and a column either side more than the keyboard spans, as the
-		// panes' own boxes put its edges a cell either way: the cover measured
-		// over the panes lies inside this one. So whatever leaves a pane no room
-		// here leaves none over them either, and going back over them sends
-		// nothing more (`coverStillHolds`). The panes, beside it, keep at least
-		// the rows the server leaves them.
-		const coverRows = Math.ceil(kb.height / cell.height) + 1;
+		// An estimate of what the panes' own boxes measure once the keyboard is
+		// over them, made so that measurement sends nothing more: the cover a
+		// part of a cell larger, as the last one is kept while it contains the
+		// new one (`coverStillHolds`), and boxes measured from a column's left
+		// edge put the keyboard up to a cell further left; the window a part of
+		// a cell smaller, as a window measured larger is within the tolerance
+		// and one measured smaller is not. The panes beside the keyboard may be
+		// left a row short for it.
+		const coverRows = Math.ceil(kb.height / cell.height);
+		const windowRows = rows + Math.floor(kb.height / cell.height);
 		const col0 = Math.max(0, Math.min(cols, Math.floor((kb.left - column.left) / cell.width) - 1));
-		const col1 = Math.max(col0, Math.min(cols, Math.ceil((kb.right - column.left) / cell.width) + 1));
-		return { cols, rows: rows + coverRows, cover: { edge, rows: coverRows, col0, col1 } };
+		const col1 = Math.max(col0, Math.min(cols, Math.ceil((kb.right - column.left) / cell.width)));
+		return { cols, rows: windowRows, cover: { edge, rows: coverRows, col0, col1 } };
 	}, []);
 	// Where the keyboard is and how large, for telling whether the cover last
 	// sent still describes it.

@@ -768,11 +768,11 @@ export class ControlSession {
   /**
    * The size the panes are laid out to: the client's, with its keyboard over
    * them, or the panes shrunk whole when it would leave one no usable part
-   * (`coverLayout`).
+   * (`coverLayout`, told which of the two it was last).
    */
   private layoutSize(): { cols: number; rows: number; cover?: PaneCover } {
     const { cols, rows, cover } = this.clientSize;
-    const out = coverLayout(this.tree.computeRects(cols, rows).values(), cols, rows, cover);
+    const out = coverLayout(this.tree.computeRects(cols, rows).values(), cols, rows, cover, this.coverDeclined);
     this.coverDeclined = out.declined;
     return out;
   }
