@@ -197,11 +197,11 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
  * Switch the selected pane to its chat: the phone's bar has one toggle, the
  * tablet's header a Chat / Terminal pair under the same test id.
  */
-export async function openChatView(page: Page): Promise<void> {
-  const control = page.getByTestId('action-chat');
-  await control.waitFor();
+export async function openChatView(page: Page, options: { timeout?: number } = {}): Promise<void> {
+  const control = page.getByTestId('action-chat').first();
+  await control.waitFor({ timeout: options.timeout });
   const segment = control.getByRole('button', { name: 'Chat', exact: true });
-  await ((await segment.count()) > 0 ? segment : control).click();
+  await ((await segment.count()) > 0 ? segment : control).click({ timeout: options.timeout });
 }
 
 /**

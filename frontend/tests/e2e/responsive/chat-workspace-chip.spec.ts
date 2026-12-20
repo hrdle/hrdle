@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import type { ConversationMessage } from '../../../../shared/types';
-import { bootApp, showConversation } from './fixtures';
+import { bootApp, openChatView, showConversation } from './fixtures';
 
 const at = '2026-01-01T00:00:00.000Z';
 const base = { createdAt: at, lastAccessedAt: at, state: 'idle' };
@@ -38,7 +38,7 @@ const REPORT: ConversationMessage[] = [
 
 test('a workspace link in the chat carries its session lamp', async ({ page }) => {
   await bootApp(page, { sessions: SESSIONS });
-  await page.getByTestId('action-chat').first().click({ timeout: 3000 }).catch(() => {});
+  await openChatView(page, { timeout: 3000 }).catch(() => {});
   await expect(page.getByTestId('chat-composer')).toBeVisible();
   await showConversation(page, REPORT);
 
