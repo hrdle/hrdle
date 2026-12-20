@@ -132,20 +132,20 @@ export function FileActionsSheet({
 							<button type="button" onClick={() => setMode("menu")} className="h-9 rounded-lg border border-th-border px-4 text-sm text-th-text-secondary">
 								{t("common.cancel")}
 							</button>
-							<button type="button" disabled={busy} onClick={() => void run(onDelete)} className="h-9 rounded-lg bg-red-600 px-4 text-sm text-white disabled:opacity-50">
+							<button type="button" disabled={busy} onClick={() => void run(onDelete)} className="h-9 rounded-lg border border-danger/40 px-4 text-sm text-danger hover:bg-danger/10 disabled:opacity-50">
 								{t("files.delete")}
 							</button>
 						</div>
 					</div>
 				)}
 
-				{error && <div className="px-5 pb-2 text-sm text-red-400 light:text-red-700">{error}</div>}
+				{error && <div className="px-5 pb-2 text-sm text-danger">{error}</div>}
 
 				{mode === "menu" && (
 					<>
 						<div className="border-t border-th-border-dim">
 							{onAttach && (
-								<button type="button" className={`${act} text-blue-300 light:text-blue-700`} onClick={() => { onAttach(); onClose(); }}>
+								<button type="button" className={`${act} text-th-text font-medium`} onClick={() => { onAttach(); onClose(); }}>
 									<MessageSquarePlus className={icon} />
 									{t("files.attachToChat")}
 								</button>
@@ -181,13 +181,13 @@ export function FileActionsSheet({
 							</button>
 							{isDir && (
 								<button type="button" className={act} onClick={() => { onToggleBookmark(); onClose(); }}>
-									<Star className={`${icon} ${bookmarked ? "fill-amber-500 text-amber-500 light:text-amber-700" : ""}`} />
+									<Star className={`${icon} ${bookmarked ? "fill-current" : ""}`} />
 									{bookmarked ? t("files.unbookmark") : t("files.bookmark")}
 								</button>
 							)}
 						</div>
 						<div className="border-t border-th-border-dim">
-							<button type="button" className={`${act} text-red-400 light:text-red-700`} onClick={() => setMode("delete")}>
+							<button type="button" className={`${act} text-danger`} onClick={() => setMode("delete")}>
 								<Trash2 className={icon} />
 								{t("files.delete")}
 								{isDir && (

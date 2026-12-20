@@ -397,11 +397,11 @@ export function DiffViewer({
 							key={i}
 							className={`flex min-w-full ${
 								line.type === "add"
-									? "bg-green-900/30 light:bg-green-500/10"
+									? "bg-th-success/10"
 									: line.type === "remove"
-										? "bg-red-900/30 light:bg-red-500/10"
+										? "bg-th-error/10"
 										: line.type === "hunk"
-											? "bg-blue-900/20 light:bg-blue-500/10"
+											? "bg-th-tint/[0.05]"
 											: ""
 							}`}
 						>
@@ -416,9 +416,9 @@ export function DiffViewer({
 										<div
 											className={`shrink-0 text-th-text-muted text-right select-none border-r border-th-border bg-th-surface/50 px-1 min-w-[2rem] ${
 												onCopyPrompt && lineNum
-													? "cursor-pointer hover:text-th-text hover:bg-blue-900/30"
+													? "cursor-pointer hover:text-th-text hover:bg-th-surface-active"
 													: ""
-											} ${lineNum && isLineSelected(lineNum) ? "bg-blue-800/40 text-blue-300 light:text-blue-700" : ""}`}
+											} ${lineNum && isLineSelected(lineNum) ? "bg-key/20 text-th-text" : ""}`}
 											style={{ fontSize: gutterFontSize, lineHeight }}
 											onClick={
 												onCopyPrompt && lineNum
@@ -427,7 +427,7 @@ export function DiffViewer({
 											}
 										>
 											{line.type === "hunk"
-												? "..."
+												? "…"
 												: toolName === "Write"
 													? line.newLineNum
 													: line.newLineNum || line.oldLineNum || ""}
@@ -439,9 +439,9 @@ export function DiffViewer({
 							<div
 								className={`w-4 shrink-0 text-center ${
 									line.type === "add"
-										? "text-green-400 light:text-green-700 bg-green-900/50 light:bg-green-500/10"
+										? "text-th-success bg-th-success/15"
 										: line.type === "remove"
-											? "text-red-400 light:text-red-700 bg-red-900/50 light:bg-red-500/10"
+											? "text-th-error bg-th-error/15"
 											: "text-th-text-muted"
 								}`}
 								style={{ fontSize: gutterFontSize, lineHeight }}

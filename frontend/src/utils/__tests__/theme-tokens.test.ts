@@ -83,21 +83,6 @@ const COLOUR_IS_THE_POINT: Record<string, number> = {
 	"components/dashboard/UsageChart.tsx": 2,
 };
 
-/**
- * Files another change is rebuilding at the same time. Each may only lose
- * colours, never gain one; the entry goes when it reaches none.
- */
-const PENDING: Record<string, number> = {
-	"components/files/CreateMenu.tsx": 4,
-	"components/files/DiffViewer.tsx": 31,
-	"components/files/FileActionsSheet.tsx": 12,
-	"components/files/FileEditor.tsx": 23,
-	"components/files/FileViewer.tsx": 47,
-	"components/files/JumpSheet.tsx": 10,
-	"components/files/PromptComposer.tsx": 3,
-	"components/files/ViewerSettingsMenu.tsx": 1,
-};
-
 const comment = (line: string) => /^\s*(?:\/\/|\*|\/\*)/.test(line);
 
 function hues(file: string): string[] {
@@ -143,7 +128,6 @@ describe("theme tokens", () => {
 			// Where colour is the point, the count is fixed: a colour added beside
 			// the swatches is one more to explain, not one more swatch.
 			if (file in COLOUR_IS_THE_POINT) expect(found.length).toBe(COLOUR_IS_THE_POINT[file]);
-			else if (file in PENDING) expect(found.length).toBeLessThanOrEqual(PENDING[file]);
 			else expect(found).toEqual([]);
 		});
 	}
