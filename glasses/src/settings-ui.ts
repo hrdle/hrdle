@@ -266,11 +266,10 @@ export async function wireSettingsPanel(): Promise<void> {
     }
     provider.value = v.sttEndpoint.provider
     fallback.checked = v.sttEndpoint.fallback
-    // Speech kept on the server has nowhere else to go.
-    fallback.disabled = v.sttEndpoint.provider === 'local'
     if (destination) {
+      const route = v.sttEndpoint.route ?? []
       destination.textContent = t('settings.destinationLine', {
-        destination: v.sttEndpoint.destination,
+        destination: route.length > 1 ? route.join(' → ') : v.sttEndpoint.destination,
       })
     }
 

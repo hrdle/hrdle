@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { STT_MODELS, type SttModel, type SttProvider } from "../../../../shared/types";
@@ -5,13 +6,15 @@ import { VOICE_SILENCE_OPTIONS, setVoiceAutoSend, useVoiceAutoSend } from "../..
 import {
 	LOCAL_STT_URL,
 	type SttEndpoint,
+	moveInOrder,
 	putSttSettings,
-	sttOrder,
 	sttRequest,
+	sttTried,
 	useSttSettings,
 } from "../../hooks/useSttSettings";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
+import { IconButton } from "../ui/IconButton";
 import { Segmented } from "../ui/Segmented";
 import { Sheet } from "../ui/Sheet";
 import { Switch } from "../ui/Switch";
@@ -79,9 +82,8 @@ function DictationGroup() {
  * The key is write-only, as the Groq one is: an empty field keeps what is
  * stored, because the field is empty on every load and the other reading
  * would delete the key each time the URL was edited. Removing the URL removes
- * its key, which belonged to that server, and moves speech off it when it was
- * the destination - a destination that no longer exists would otherwise stay
- * selected on screen while speech went to Groq.
+ * its key, which belonged to that server; its place in the order stays, so a
+ * server set up again goes back where it was.
  */
 function CustomServerSheet({
 	endpoint,
@@ -120,7 +122,6 @@ function CustomServerSheet({
 			sttEndpointUrl: null,
 			sttEndpointModel: null,
 			sttEndpointKey: null,
-			...(endpoint.provider === "custom" ? { sttProvider: null } : {}),
 		});
 
 	const save = () => {
@@ -134,6 +135,9 @@ function CustomServerSheet({
 			sttEndpointUrl: typed,
 			sttEndpointModel: model.trim() || null,
 			...(key.trim() ? { sttEndpointKey: key.trim() } : {}),
+			// With nothing arranged, the server puts a configured custom server
+			// first. Saved with the order on screen, it stays where it was shown.
+			sttOrder: endpoint.order,
 		});
 	};
 
@@ -209,10 +213,9 @@ function CustomServerSheet({
 }
 
 /**
- * Where speech is written out, listed in the order an utterance tries them.
- * Tapping one makes it the first; the stand-ins after it keep the server's
- * fixed order (Haas, a custom server, Groq), because that order is the
- * server's and not a setting.
+ * Where speech is written out, listed in the order an utterance tries them,
+ * which the arrows rearrange. One not set up keeps its place, unnumbered, so
+ * it is where it was put once it is set up.
  *
  * Installing Haas is a step of its own and choosing it another: it is a large
  * download of someone else's program, and having it must not move speech that
@@ -262,7 +265,8 @@ function TranscriptionGroup() {
 	};
 	const install = () => act(() => sttRequest(`${LOCAL_STT_URL}/install`, { method: "POST" }));
 	const removeLocal = () => act(() => sttRequest(LOCAL_STT_URL, { method: "DELETE" }));
-	const choose = (sttProvider: SttProvider) => act(() => putSttSettings({ sttProvider }));
+	const move = (p: SttProvider, step: -1 | 1) =>
+		act(() => putSttSettings({ sttOrder: moveInOrder(order, p, step) }));
 	const changeModel = async (next: SttModel) => {
 		// Shown at once, and put back if the server did not take it: the next
 		// utterance would use the old one.
@@ -282,17 +286,17 @@ function TranscriptionGroup() {
 	// engine are fetched side by side, and the settings can be a poll behind
 	// the moment an install finishes.
 	const providers = endpoint.providers.filter((p) => p !== "local");
-	const { order: all, tried } = sttOrder(
+	const tried = sttTried(
 		{ ...endpoint, providers: local.installed ? [...providers, "local"] : providers },
 		settings.hasApiKey,
 	);
 	// An engine with no build for this machine is not offered, unless it is
-	// somehow the one chosen and has to be seen to be moved off.
-	const order = all.filter((p) => p !== "local" || local.supported || p === endpoint.provider);
+	// somehow placed first and has to be seen to be moved off. Left out, it
+	// goes on at the end of what is saved.
+	const shown = endpoint.order.filter((p) => p !== "local" || local.supported || p === endpoint.order[0]);
+	const order = [...shown, ...endpoint.order.filter((p) => !shown.includes(p))];
 	const setUp: Record<SttProvider, boolean> = {
-		// Groq without a key sends nothing. It stays choosable only where it is
-		// the sole way out, so a tap cannot leave a working server silent.
-		groq: settings.hasApiKey || !endpoint.url,
+		groq: settings.hasApiKey,
 		custom: !!endpoint.url,
 		local: local.installed,
 	};
@@ -334,48 +338,52 @@ function TranscriptionGroup() {
 		);
 	};
 
-	const [first] = order;
+	const [first] = tried;
 
 	return (
 		<>
 			<Group title={t("speech.destination")} scope="server">
 				<ol aria-label={t("speech.destination")} className="divide-y divide-th-border-dim">
-					{order.map((p) => {
+					{shown.map((p, index) => {
 						const rank = tried.indexOf(p);
-						const canLead = p !== first && setUp[p];
-						const name = (
-							<>
-								<div className={`text-title ${p === first ? "font-semibold" : ""} text-th-text`}>
-									{t(`speech.provider.${p}`)}
-								</div>
-								<div className="mt-0.5 text-body text-th-text-muted [overflow-wrap:anywhere]">{detail(p)}</div>
-							</>
-						);
 						const label = t(`speech.provider.${p}`);
+						const own = control(p);
 						return (
 							<li
 								key={p}
 								aria-label={rank >= 0 ? `${rank + 1}. ${label}` : label}
-								className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2"
+								className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 py-2 pr-2 pl-4"
 							>
 								{tried.length > 0 && (
 									<span className="w-4 shrink-0 font-mono text-body tabular-nums text-th-text-muted">
 										{rank >= 0 ? rank + 1 : ""}
 									</span>
 								)}
-								{canLead ? (
-									<button
-										type="button"
-										onClick={() => void choose(p)}
-										aria-label={t("speech.makeFirst", { name: t(`speech.provider.${p}`) })}
-										className="min-h-tap min-w-0 flex-1 basis-40 rounded-chip text-left focus-visible:outline-2 focus-visible:outline-th-text"
-									>
-										{name}
-									</button>
-								) : (
-									<div className={`min-w-0 flex-1 basis-40 ${setUp[p] ? "" : "opacity-60"}`}>{name}</div>
+								<div className={`min-w-0 flex-1 basis-40 ${setUp[p] ? "" : "opacity-60"}`}>
+									<div className={`text-title ${p === first ? "font-semibold" : ""} text-th-text`}>{label}</div>
+									<div className="mt-0.5 text-body text-th-text-muted [overflow-wrap:anywhere]">{detail(p)}</div>
+								</div>
+								{/* On a phone the arrows stay beside the name and the control takes
+								    the line below, so every row's arrows are in the same place. */}
+								<div className="flex shrink-0 items-center sm:order-last">
+									<IconButton
+										label={t("speech.moveUp", { name: label })}
+										icon={<ChevronUp />}
+										onClick={() => void move(p, -1)}
+										disabled={index === 0}
+									/>
+									<IconButton
+										label={t("speech.moveDown", { name: label })}
+										icon={<ChevronDown />}
+										onClick={() => void move(p, 1)}
+										disabled={index === shown.length - 1}
+									/>
+								</div>
+								{own && (
+									<div className={`w-full sm:ml-auto sm:w-auto sm:pl-0 ${tried.length > 0 ? "pl-7" : ""}`}>
+										{own}
+									</div>
 								)}
-								<div className="ml-auto">{control(p)}</div>
 								{p === "local" && installing && (
 									<div className={`flex w-full items-center gap-3 ${tried.length > 0 ? "pl-7" : ""}`}>
 										<div
@@ -406,20 +414,17 @@ function TranscriptionGroup() {
 						);
 					})}
 				</ol>
-				{first === "local" ? (
-					<Note>{t("speech.hint.local")}</Note>
-				) : (
-					<Row
+				<Row
+					label={t("speech.fallback")}
+					hint={t(endpoint.fallback ? "speech.fallbackHint" : "speech.fallbackHintOff")}
+				>
+					<Switch
 						label={t("speech.fallback")}
-						hint={t(local.supported ? "speech.fallbackHint" : "speech.fallbackHintNoLocal")}
-					>
-						<Switch
-							label={t("speech.fallback")}
-							checked={endpoint.fallback}
-							onChange={(on) => void act(() => putSttSettings({ sttFallback: on ? "on" : "off" }))}
-						/>
-					</Row>
-				)}
+						checked={endpoint.fallback}
+						onChange={(on) => void act(() => putSttSettings({ sttFallback: on ? "on" : "off" }))}
+					/>
+				</Row>
+				{first === "local" && tried.length === 1 && <Note>{t("speech.hint.local")}</Note>}
 				<Row
 					label={t("speech.bias")}
 					hint={settings.sttBiasSource === "env" ? t("speech.biasEnvOff") : t("speech.biasHint")}
@@ -436,8 +441,7 @@ function TranscriptionGroup() {
 				)}
 			</Group>
 			<p className="px-1 text-body text-th-text-muted">
-				{/* Stand-ins may still carry speech, but every utterance first fails at Groq. */}
-				{first === "groq" && !settings.hasApiKey
+				{tried.length === 0
 					? t(local.supported ? "speech.hint.unset" : "speech.hint.unsetNoLocal")
 					: t("speech.orderHint")}
 			</p>

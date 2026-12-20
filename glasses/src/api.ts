@@ -205,16 +205,18 @@ export interface GlassesSettingsView {
   sttEndpoint: {
     url: string | null
     model: string | null
-    /** Which transcriber speech goes to first. */
+    /** The first transcriber in the order. Choosing one moves it to the front. */
     provider: SttProvider
     /** What can be chosen. Absent from a server older than the local engine. */
     providers?: SttProvider[]
     providerSource: 'setting' | 'default'
-    /** Whether the other transcriber is the escape when the chosen one fails. */
+    /** Whether an utterance goes on down the order when the first fails. */
     fallback: boolean
     source: 'setting' | 'env' | 'none'
     /** Short name of the target that would be hit right now. */
     destination: string
+    /** Who hears an utterance, in order, by label. Absent from a server older than the order. */
+    route?: string[]
   }
 }
 

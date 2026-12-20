@@ -69,13 +69,15 @@ export interface GlassesSettings {
   sttEndpointUrl?: string;
   sttEndpointModel?: string;
   /**
-   * Which transcriber speech goes to first. Absent derives from what is
-   * configured: a custom endpoint that exists is used, otherwise Groq. The
-   * local engine is used only when chosen.
+   * The transcribers in the order an utterance tries them. Absent derives
+   * from what is configured (`sttOrderOf`). Stored as the person arranged it,
+   * whether or not each one is set up today, so a server removed and added
+   * back returns to the place it had.
    */
-  sttProvider?: SttProvider;
-  /** Whether to switch to another transcriber when the chosen one fails.
-   *  Absent means yes - the safe default is speech that keeps working. */
+  sttOrder?: SttProvider[];
+  /** Whether an utterance goes on past the first transcriber in the order
+   *  when it fails. Absent means yes - the safe default is speech that keeps
+   *  working. */
   sttFallback?: 'on' | 'off';
 }
 
@@ -123,6 +125,56 @@ function asSttModel(value: unknown): SttModel | undefined {
   return typeof value === 'string' && (STT_MODELS as readonly string[]).includes(value)
     ? (value as SttModel)
     : undefined;
+}
+
+/**
+ * Where a transcriber the person never placed goes: after the ones they did,
+ * the engine on this machine first. Groq's free tier runs out by the
+ * afternoon on a heavy day, and the engine here is the one transcriber always
+ * there to take over, while a custom URL may point at a machine since
+ * switched off - which is also why the custom server comes last, unless
+ * nothing is arranged and it leads (`sttOrderOf`).
+ */
+const UNPLACED_ORDER: readonly SttProvider[] = ['local', 'groq', 'custom'];
+
+/** Every transcriber once, the listed ones first. Anything else reads back as unset. */
+function asSttOrder(value: unknown): SttProvider[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const listed = STT_PROVIDERS.filter((provider) => value.includes(provider));
+  if (listed.length === 0) return undefined;
+  const placed = value.filter(
+    (item, index): item is SttProvider => listed.includes(item) && value.indexOf(item) === index,
+  );
+  return [...placed, ...UNPLACED_ORDER.filter((provider) => !placed.includes(provider))];
+}
+
+/**
+ * The order in force: the stored one, else the custom server first where one
+ * is configured and Groq otherwise. The local engine leads only when placed
+ * there, because a download is not a decision about where speech goes.
+ */
+export function sttOrderOf(settings: GlassesSettings): SttProvider[] {
+  if (settings.sttOrder) return settings.sttOrder;
+  const first: SttProvider = settings.sttEndpointUrl ? 'custom' : 'groq';
+  return [first, ...UNPLACED_ORDER.filter((provider) => provider !== first)];
+}
+
+/**
+ * Migration, delete after 2026-12-28: a file written when only the first
+ * transcriber was stored (`sttProvider`). Its order is that one and then the
+ * stand-ins as they were tried. The local engine never fell back outward, so
+ * a file that chose it keeps its speech here by switching the fallback off.
+ */
+function readLegacySttProvider(parsed: {
+  sttProvider?: unknown;
+  sttFallback?: unknown;
+}): Pick<GlassesSettings, 'sttOrder' | 'sttFallback'> | null {
+  const provider = STT_PROVIDERS.find((p) => p === parsed.sttProvider);
+  if (!provider) return null;
+  return {
+    sttOrder: asSttOrder([provider]),
+    ...(provider === 'local' ? { sttFallback: 'off' } : {}),
+  };
 }
 
 /**
@@ -191,7 +243,8 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
   if (cache) return cache;
   try {
     const raw = await readFile(settingsPath(), 'utf-8');
-    const parsed = JSON.parse(raw) as GlassesSettings & { sttPrompt?: unknown };
+    const parsed = JSON.parse(raw) as GlassesSettings & { sttPrompt?: unknown; sttProvider?: unknown };
+    const sttOrder = asSttOrder(parsed.sttOrder);
     cache = {
       groqApiKey: typeof parsed.groqApiKey === 'string' ? parsed.groqApiKey : undefined,
       sttEndpointKey: typeof parsed.sttEndpointKey === 'string' ? parsed.sttEndpointKey : undefined,
@@ -205,11 +258,12 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
       sttEndpointUrl: asEndpointUrl(parsed.sttEndpointUrl),
       sttEndpointModel:
         typeof parsed.sttEndpointModel === 'string' ? parsed.sttEndpointModel : undefined,
-      sttProvider: STT_PROVIDERS.find((provider) => provider === parsed.sttProvider),
+      sttOrder,
       sttFallback:
         parsed.sttFallback === 'on' || parsed.sttFallback === 'off'
           ? parsed.sttFallback
           : undefined,
+      ...(sttOrder ? {} : readLegacySttProvider(parsed)),
     };
   } catch {
     cache = {};
@@ -248,6 +302,8 @@ export async function updateGlassesSettings(patch: {
   screenOffSeconds?: number | null;
   sttEndpointUrl?: string | null;
   sttEndpointModel?: string | null;
+  sttOrder?: SttProvider[] | null;
+  /** The first transcriber: moves it to the front of the order. `null` returns the order to its default. */
   sttProvider?: SttProvider | null;
   sttFallback?: 'on' | 'off' | null;
 }): Promise<GlassesSettings> {
@@ -274,9 +330,18 @@ export async function updateGlassesSettings(patch: {
       else next.screenOffSeconds = seconds;
     }
 
+    if (patch.sttOrder !== undefined) {
+      const order = patch.sttOrder === null ? undefined : asSttOrder(patch.sttOrder);
+      if (order) next.sttOrder = order;
+      else delete next.sttOrder;
+    }
+
+    // Moves one to the front, keeping the rest where they were arranged; with
+    // nothing arranged, they go where unplaced ones go. The glasses app's
+    // screen chooses only which transcriber comes first.
     if (patch.sttProvider !== undefined) {
-      if (patch.sttProvider === null) delete next.sttProvider;
-      else next.sttProvider = patch.sttProvider;
+      if (patch.sttProvider === null) delete next.sttOrder;
+      else next.sttOrder = asSttOrder([patch.sttProvider, ...(next.sttOrder ?? [])]);
     }
 
     if (patch.sttFallback !== undefined) {

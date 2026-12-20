@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { type SttEndpoint, sttOrder } from "./useSttSettings";
+import { type SttEndpoint, moveInOrder, sttTried } from "./useSttSettings";
 
 const endpoint = (over: Partial<SttEndpoint>): SttEndpoint => ({
 	provider: "groq",
+	order: ["groq", "local", "custom"],
 	providers: ["groq", "custom", "local"],
 	url: "https://whisper.example",
 	model: null,
@@ -11,36 +12,45 @@ const endpoint = (over: Partial<SttEndpoint>): SttEndpoint => ({
 	...over,
 });
 
-describe("sttOrder", () => {
-	it("puts the chosen one first and the stand-ins in the server's order", () => {
-		expect(sttOrder(endpoint({ provider: "custom" }), true)).toEqual({
-			order: ["custom", "local", "groq"],
-			tried: ["custom", "local", "groq"],
-		});
+describe("sttTried", () => {
+	it("reaches every transcriber set up, in the order arranged", () => {
+		expect(sttTried(endpoint({ order: ["local", "custom", "groq"] }), true)).toEqual(["local", "custom", "groq"]);
 	});
 
-	it("tries only the first when stand-ins are off", () => {
-		expect(sttOrder(endpoint({ fallback: false }), true).tried).toEqual(["groq"]);
+	it("goes out from Haas when it is first and the fallback is on", () => {
+		expect(sttTried(endpoint({ order: ["local", "groq", "custom"] }), true)).toEqual(["local", "groq", "custom"]);
 	});
 
-	it("never goes out from Haas", () => {
-		expect(sttOrder(endpoint({ provider: "local" }), true).tried).toEqual(["local"]);
+	it("reaches only the first set up when the fallback is off", () => {
+		expect(sttTried(endpoint({ order: ["custom", "groq", "local"], url: null, fallback: false }), true)).toEqual([
+			"groq",
+		]);
 	});
 
-	it("lists what is not set up last and tries none of it", () => {
-		expect(sttOrder(endpoint({ providers: ["groq", "custom"], url: null }), true)).toEqual({
-			order: ["groq", "local", "custom"],
-			tried: ["groq"],
-		});
-	});
-
-	it("does not count Groq without a key", () => {
-		expect(sttOrder(endpoint({ provider: "custom" }), false).tried).toEqual(["custom", "local"]);
-	});
-
-	it("leads with Groq when a custom server is chosen with no URL, as the server sends", () => {
+	it("keeps Haas first and alone with the fallback off, even when it is gone", () => {
 		expect(
-			sttOrder(endpoint({ provider: "custom", providers: ["groq", "custom"], url: null }), true).order[0],
-		).toBe("groq");
+			sttTried(endpoint({ order: ["local", "groq", "custom"], providers: ["groq", "custom"], fallback: false }), true),
+		).toEqual(["local"]);
+	});
+
+	it("passes over what is not set up, wherever it stands", () => {
+		expect(sttTried(endpoint({ providers: ["groq", "custom"], url: null }), true)).toEqual(["groq"]);
+		expect(sttTried(endpoint({ order: ["groq", "custom", "local"] }), false)).toEqual(["custom", "local"]);
+	});
+
+	it("reaches nothing when nothing is set up", () => {
+		expect(sttTried(endpoint({ providers: ["groq", "custom"], url: null }), false)).toEqual([]);
+	});
+});
+
+describe("moveInOrder", () => {
+	it("swaps with the neighbour on that side", () => {
+		expect(moveInOrder(["groq", "local", "custom"], "local", -1)).toEqual(["local", "groq", "custom"]);
+		expect(moveInOrder(["groq", "local", "custom"], "local", 1)).toEqual(["groq", "custom", "local"]);
+	});
+
+	it("goes nowhere past either end", () => {
+		expect(moveInOrder(["groq", "local", "custom"], "groq", -1)).toEqual(["groq", "local", "custom"]);
+		expect(moveInOrder(["groq", "local", "custom"], "custom", 1)).toEqual(["groq", "local", "custom"]);
 	});
 });

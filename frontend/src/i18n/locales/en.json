@@ -986,12 +986,12 @@
       "unsetNoLocal": "No Groq key is set. Add one in the glasses app's settings, or use a custom server."
     },
     "installed": "Installed, {{disk}}. Memory while in use: about {{memory}}.",
-    "installConfirm": "Downloads {{download}} to this machine. Transcription stays as it is until you choose Haas.",
+    "installConfirm": "Downloads {{download}} to this machine. Once downloaded, it is used at its place in the Transcription order.",
     "download": "Download",
     "installing": "Downloading the speech model",
     "progress": "{{received}} / {{total}}",
     "remove": "Delete",
-    "removeConfirm": "Deletes Haas from this machine. If it is chosen, transcription goes back to where it went before.",
+    "removeConfirm": "Deletes Haas from this machine. If it is first, the next one in the order becomes first.",
     "error": {
       "download": "The download did not finish. Try again.",
       "corrupt": "The downloaded file was not the expected one, so it was discarded.",
@@ -1002,7 +1002,7 @@
     "fallback": "Switch to a stand-in when it fails",
     "custom": {
       "title": "Custom server",
-      "hint": "An OpenAI-shaped transcription server (a Whisper of your own, for example). Speech is sent to this URL. Once saved it stands in when the others fail; to send speech to it first, tap its row under Transcription.",
+      "hint": "An OpenAI-shaped transcription server (a Whisper of your own, for example). Speech is sent to this URL. Once saved it is used at its place in the Transcription order, which the arrows change.",
       "url": "URL",
       "model": "Model name the server expects",
       "key": "Key (leave empty if it needs none)",
@@ -1024,14 +1024,15 @@
     "removeAsk": "Delete…",
     "installTitle": "Install Haas?",
     "removeTitle": "Delete Haas?",
-    "makeFirst": "Try {{name}} first",
-    "orderHint": "Tried in the numbered order. Tap a row to try it first.",
-    "fallbackHint": "When one fails, the next number takes it. Speech kept on Haas never goes out.",
+    "orderHint": "Tried in the numbered order. The arrows change it.",
+    "fallbackHint": "When the first fails, the next number takes it.",
     "bias": "Tell Whisper which words to expect",
     "biasHint": "Leans recognition toward the session's words and the glossary.",
     "biasEnvOff": "Turned off by HRDLE_STT_PROMPT=off in the server's environment. It cannot be turned on here.",
     "unreadable": "Could not read this server's transcription settings. The server may be older than this page.",
-    "fallbackHintNoLocal": "When one fails, the next number takes it."
+    "fallbackHintOff": "Only the first is used. If it fails, nothing is written.",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down"
   },
   "lightbox": {
     "fill": "Fill the screen",

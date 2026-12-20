@@ -85,24 +85,85 @@ describe('POST /stt with the local engine chosen', () => {
     expect(sent).toEqual([]);
   });
 
-  test('fails rather than leaves this machine when the engine dies', async () => {
+  test('with the fallback off, fails rather than leaves this machine when the engine dies', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
     await putEngine('#!/bin/sh\nexit 1\n');
     expect((await speak()).status).toBe(500);
     expect((await speak()).status).toBe(500);
     expect(sent).toEqual([]);
   });
 
-  test('fails rather than leaves this machine when the engine is gone', async () => {
+  test('with the fallback off, fails rather than leaves this machine when the engine is gone', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
     rmSync(join(dataDir, 'local-stt'), { recursive: true });
     expect((await speak()).status).toBe(500);
     expect(sent).toEqual([]);
   });
 
-  test('refuses a language it does not know', async () => {
+  test('with the fallback off, refuses a language it does not know', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
     const res = await speak('?lang=en');
     expect(res.status).toBe(503);
     expect(((await res.json()) as { error: string }).error).toContain('language (en)');
     expect(sent).toEqual([]);
+  });
+
+  test('hands the utterance to the next in the order when the engine dies', async () => {
+    await putEngine('#!/bin/sh\nexit 1\n');
+    const res = await speak();
+    expect(res.status).toBe(200);
+    expect(await textOf(res)).toBe('from groq');
+    expect(sent).toHaveLength(1);
+  });
+
+  test('is passed over for a minute after it fails, then tried again', async () => {
+    await putEngine('#!/bin/sh\nexit 1\n');
+    await speak();
+    await putEngine();
+    // Still skipped: the engine that came back is not asked until the window closes.
+    expect(await textOf(await speak())).toBe('from groq');
+    resetSttHealth();
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect(sent).toHaveLength(2);
+  });
+
+  test('is passed over when it is not installed', async () => {
+    await localStt.remove();
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('passes a language it does not know to the next in the order', async () => {
+    expect(await textOf(await speak('?lang=en'))).toBe('from groq');
+  });
+
+  test('goes on through the order, past a server that is down', async () => {
+    await updateGlassesSettings({
+      sttEndpointUrl: 'http://mybox.example/v1/audio/transcriptions',
+      sttOrder: ['local', 'custom', 'groq'],
+    });
+    await putEngine('#!/bin/sh\nexit 1\n');
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), form: init?.body as FormData });
+      if (String(input).includes('mybox')) throw new TypeError('connection refused');
+      return Response.json({ text: 'from groq' });
+    }) as typeof fetch;
+
+    expect(await textOf(await speak())).toBe('from groq');
+    expect(sent.map((s) => s.url)).toEqual([
+      expect.stringContaining('mybox'),
+      expect.stringContaining('api.groq.com'),
+    ]);
+  });
+
+  test('counts only what reached Groq as billed', async () => {
+    const { sttUsageService } = await import('../../services/stt-usage');
+    const before = (await sttUsageService.getUsageSummary())?.today.requests ?? 0;
+    await speak();
+    expect((await sttUsageService.getUsageSummary())?.today.requests ?? 0).toBe(before);
+    await putEngine('#!/bin/sh\nexit 1\n');
+    await speak();
+    await Bun.sleep(20);
+    expect((await sttUsageService.getUsageSummary())?.today.requests).toBe(before + 1);
   });
 });
 
@@ -209,22 +270,34 @@ describe('the local engine while an external one is chosen', () => {
 test('the preview shows what the local engine is given', async () => {
   await setSessionSttPrompt('s1', 'Hrdle=ハードル');
   const preview = (await (await glasses.request('/stt-preview?session=s1')).json()) as Record<string, unknown>;
-  expect(preview).toMatchObject({ destination: 'Fake', model: 'fake-ja', fallback: null });
+  expect(preview).toMatchObject({
+    destination: 'Fake',
+    model: 'fake-ja',
+    fallback: 'Groq',
+    route: ['Fake', 'Groq'],
+  });
   expect(preview.prompt).toStartWith('Hrdle=ハードル、');
 });
 
 describe('its settings', () => {
   const settings = async () =>
     ((await (await glasses.request('/settings')).json()) as {
-      sttEndpoint: { provider: string; providers: string[]; destination: string; route: string[] };
+      sttEndpoint: {
+        provider: string;
+        order: string[];
+        providers: string[];
+        destination: string;
+        route: string[];
+      };
     }).sttEndpoint;
 
   test('it is offered as a choice only while it is installed', async () => {
     expect(await settings()).toMatchObject({
       provider: 'local',
+      order: ['local', 'groq', 'custom'],
       providers: ['groq', 'custom', 'local'],
       destination: 'Fake',
-      route: ['Fake'],
+      route: ['Fake', 'Groq'],
     });
 
     const res = await glasses.request('/local-stt', { method: 'DELETE' });
@@ -232,9 +305,32 @@ describe('its settings', () => {
     expect(((await res.json()) as LocalSttStatus).installed).toBe(false);
     expect(await settings()).toMatchObject({
       provider: 'groq',
+      order: ['groq', 'custom', 'local'],
       providers: ['groq', 'custom'],
       destination: 'Groq',
     });
+  });
+
+  test('removing it from the front lets speech leave, even with the fallback off', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
+    expect((await settings()).route).toEqual(['Fake']);
+    await glasses.request('/local-stt', { method: 'DELETE' });
+    expect(await settings()).toMatchObject({ destination: 'Groq', route: ['Groq'] });
+  });
+
+  test('the order is stored as arranged, and the glasses screen moves one to the front', async () => {
+    const put = (body: unknown) =>
+      glasses.request('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await put({ sttOrder: ['groq', 'local'] })).status).toBe(200);
+    expect((await settings()).order).toEqual(['groq', 'local', 'custom']);
+    await put({ sttProvider: 'custom' });
+    expect((await settings()).order).toEqual(['custom', 'groq', 'local']);
+    expect((await put({ sttOrder: ['groq', 'groq'] })).status).toBe(400);
+    expect((await put({ sttOrder: ['whisper'] })).status).toBe(400);
   });
 
   test('the route names who hears an utterance, in order', async () => {
@@ -244,7 +340,10 @@ describe('its settings', () => {
     await updateGlassesSettings({ sttProvider: 'groq' });
     expect((await settings()).route).toEqual(['Groq', 'Fake', 'mybox']);
     await updateGlassesSettings({ sttProvider: 'local' });
+    expect((await settings()).route).toEqual(['Fake', 'Groq', 'mybox']);
+    await updateGlassesSettings({ sttFallback: 'off' });
     expect((await settings()).route).toEqual(['Fake']);
+    await updateGlassesSettings({ sttFallback: null });
 
     // Groq with no key cannot be tried, so the engine here takes it all.
     delete process.env.GROQ_API_KEY;

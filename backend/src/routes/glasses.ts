@@ -19,6 +19,7 @@ import {
   glassesSettingsView,
   loadGlassesSettings,
   resolveGroqApiKey,
+  sttOrderOf,
   updateGlassesSettings,
 } from '../services/glasses-settings';
 import { STT_PROVIDERS } from '../../../shared/types';
@@ -349,10 +350,14 @@ glasses.post('/local-stt/install', async (c) => {
   return c.json(await localStt.install.status(), 202);
 });
 
-/** Removes the files, or stops an install under way. Speech goes back to where it went unchosen. */
+/** Removes the files, or stops an install under way. An engine removed here is not where speech goes first. */
 glasses.delete('/local-stt', async (c) => {
-  if ((await loadGlassesSettings()).sttProvider === 'local') {
-    await updateGlassesSettings({ sttProvider: null });
+  const order = sttOrderOf(await loadGlassesSettings());
+  // At the front with the fallback off, a missing engine is kept as the
+  // destination so that speech meant to stay here fails rather than leaves.
+  // Removing it from this screen is the person choosing otherwise.
+  if (order[0] === 'local') {
+    await updateGlassesSettings({ sttOrder: [...order.slice(1), 'local'] });
   }
   await localStt.remove();
   return c.json(await localStt.install.status());
@@ -381,7 +386,6 @@ glasses.delete('/local-stt', async (c) => {
 async function settingsWithEndpoint() {
   const view = await glassesSettingsView();
   const endpoint = await resolveSttEndpoint();
-  const stored = await loadGlassesSettings();
   const targets = await sttTargets(view.sttModel);
   return {
     ...view,
@@ -392,7 +396,9 @@ async function settingsWithEndpoint() {
       // a URL resolves to Groq, and writing that back snapped the dropdown to
       // Groq under someone who had just moved it - a save that worked, denied
       // by the screen. Same reasoning as `fallback` below.
-      provider: stored.sttProvider ?? targets.provider,
+      provider: targets.order[0],
+      // The whole arrangement, set up or not, for a screen that reorders it.
+      order: targets.order,
       providers: targets.providers,
       providerSource: targets.providerSource,
       // Where speech goes right now, which is the resolution rather than the
@@ -460,9 +466,18 @@ const GlassesSettingsPatchSchema = z.object({
   // The endpoint's own key, kept apart from the Groq one so neither is sent to
   // the other's destination. Absent means keyless, which a local Whisper is.
   sttEndpointKey: z.string().max(500).nullable().optional(),
-  // Which transcriber speech goes to first, and whether another one is the
-  // escape when it fails.
+  // The transcribers in the order an utterance tries them. Whatever is left
+  // out goes after what is listed.
+  sttOrder: z
+    .array(z.enum(STT_PROVIDERS))
+    .min(1)
+    .max(STT_PROVIDERS.length)
+    .refine((order) => new Set(order).size === order.length, { message: 'each transcriber once' })
+    .nullable()
+    .optional(),
+  // Moves one to the front: the glasses app's screen chooses only the first.
   sttProvider: z.enum(STT_PROVIDERS).nullable().optional(),
+  // Whether an utterance goes on past the first transcriber when it fails.
   sttFallback: z.enum(['on', 'off']).nullable().optional(),
 });
 

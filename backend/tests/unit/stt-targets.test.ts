@@ -4,31 +4,37 @@
 // every utterance.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDENTITY } from '../../../shared/identity';
 import {
+  loadGlassesSettings,
   resetGlassesSettingsCache,
   updateGlassesSettings,
 } from '../../src/services/glasses-settings';
 import { resolveSttEndpoint, sttTargets } from '../../src/services/stt-provider';
 
 const DATA_DIR_ENV = IDENTITY.dataDirEnv;
+const ENDPOINT = 'https://stt-host.example/v1/audio/transcriptions';
 
 let tempDir: string;
 let prevDataDir: string | undefined;
+const prevGroqKey = process.env.GROQ_API_KEY;
 
 beforeEach(async () => {
   tempDir = await mkdtemp(join(tmpdir(), 'stt-targets-'));
   prevDataDir = process.env[DATA_DIR_ENV];
   process.env[DATA_DIR_ENV] = tempDir;
+  process.env.GROQ_API_KEY = 'test-key';
   resetGlassesSettingsCache();
 });
 
 afterEach(async () => {
   if (prevDataDir === undefined) delete process.env[DATA_DIR_ENV];
   else process.env[DATA_DIR_ENV] = prevDataDir;
+  if (prevGroqKey === undefined) delete process.env.GROQ_API_KEY;
+  else process.env.GROQ_API_KEY = prevGroqKey;
   resetGlassesSettingsCache();
   await rm(tempDir, { recursive: true, force: true });
 });
@@ -112,5 +118,87 @@ describe('where a transcription goes', () => {
     await updateGlassesSettings({ sttEndpointUrl: 'file:///etc/passwd' });
     const endpoint = await resolveSttEndpoint();
     expect(endpoint.source).toBe('none');
+  });
+});
+
+describe('the order an utterance tries them in', () => {
+  const labels = async () => {
+    const { primary, fallbacks } = await sttTargets('whisper-large-v3-turbo');
+    return [primary, ...fallbacks].map((target) => target.label);
+  };
+
+  test('follows the stored order, passing over what is not set up', async () => {
+    await updateGlassesSettings({ sttEndpointUrl: ENDPOINT, sttOrder: ['groq', 'custom', 'local'] });
+    expect(await labels()).toEqual(['Groq', 'stt-host']);
+    await updateGlassesSettings({ sttOrder: ['local', 'custom', 'groq'] });
+    expect(await labels()).toEqual(['stt-host', 'Groq']);
+  });
+
+  test('Groq with no key is passed over, wherever it stands', async () => {
+    delete process.env.GROQ_API_KEY;
+    await updateGlassesSettings({ sttEndpointUrl: ENDPOINT, sttOrder: ['groq', 'custom'] });
+    const { primary, fallbacks, provider, order } = await sttTargets();
+    expect(primary.label).toBe('stt-host');
+    expect(provider).toBe('custom');
+    expect(fallbacks).toEqual([]);
+    // The arrangement itself is kept: a key added later puts Groq back first.
+    expect(order).toEqual(['groq', 'custom', 'local']);
+  });
+
+  test('with nothing set up, Groq is still the destination, to report the missing key', async () => {
+    delete process.env.GROQ_API_KEY;
+    const { primary, fallbacks } = await sttTargets();
+    expect(primary.label).toBe('Groq');
+    expect(fallbacks).toEqual([]);
+  });
+
+  test('the fallback switch keeps only the first', async () => {
+    await updateGlassesSettings({ sttEndpointUrl: ENDPOINT, sttOrder: ['groq', 'custom'], sttFallback: 'off' });
+    expect(await labels()).toEqual(['Groq']);
+  });
+
+  test('an order naming each transcriber once is completed, and anything else is unset', async () => {
+    await updateGlassesSettings({ sttOrder: ['custom'] });
+    expect((await sttTargets()).order).toEqual(['custom', 'local', 'groq']);
+    await writeFile(join(tempDir, 'glasses-settings.json'), JSON.stringify({ sttOrder: ['nope'] }));
+    resetGlassesSettingsCache();
+    expect((await sttTargets()).order).toEqual(['groq', 'local', 'custom']);
+  });
+
+  test('choosing the first keeps the rest of an arrangement', async () => {
+    await updateGlassesSettings({ sttOrder: ['local', 'custom', 'groq'] });
+    await updateGlassesSettings({ sttProvider: 'groq' });
+    expect((await sttTargets()).order).toEqual(['groq', 'local', 'custom']);
+    await updateGlassesSettings({ sttProvider: null });
+    expect((await sttTargets()).order).toEqual(['groq', 'local', 'custom']);
+    expect((await loadGlassesSettings()).sttOrder).toBeUndefined();
+  });
+});
+
+describe('a settings file from before the order', () => {
+  const legacy = async (stored: Record<string, unknown>) => {
+    await writeFile(join(tempDir, 'glasses-settings.json'), JSON.stringify(stored));
+    resetGlassesSettingsCache();
+    return loadGlassesSettings();
+  };
+
+  test('reads its chosen transcriber as the first, the stand-ins after it as they were tried', async () => {
+    expect((await legacy({ sttProvider: 'groq' })).sttOrder).toEqual(['groq', 'local', 'custom']);
+    expect((await legacy({ sttProvider: 'custom' })).sttOrder).toEqual(['custom', 'local', 'groq']);
+  });
+
+  test('keeps speech on this machine where the local engine was chosen', async () => {
+    expect(await legacy({ sttProvider: 'local', sttFallback: 'on' })).toMatchObject({
+      sttOrder: ['local', 'groq', 'custom'],
+      sttFallback: 'off',
+    });
+  });
+
+  test('is written back in the new shape at the next save', async () => {
+    await legacy({ sttProvider: 'custom', sttEndpointUrl: ENDPOINT });
+    await updateGlassesSettings({ sttLang: 'en' });
+    const saved = JSON.parse(await Bun.file(join(tempDir, 'glasses-settings.json')).text());
+    expect(saved.sttProvider).toBeUndefined();
+    expect(saved.sttOrder).toEqual(['custom', 'local', 'groq']);
   });
 });
