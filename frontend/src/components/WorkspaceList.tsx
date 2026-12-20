@@ -591,7 +591,7 @@ export function WorkspaceList({
 				autoFocus={autoFocus}
 				value={searchQuery}
 				onChange={(e) => setSearchQuery(e.target.value)}
-				placeholder={`${t("session.title")}...`}
+				placeholder={`${t("session.title")}…`}
 				className="w-full pl-9 pr-8 py-1.5 bg-th-tint/[0.05] border border-th-tint/[0.08] rounded-lg text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-th-text-muted focus:ring-1 focus:ring-th-text-muted transition-all"
 			/>
 			{searchQuery && (

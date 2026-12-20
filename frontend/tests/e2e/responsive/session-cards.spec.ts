@@ -228,14 +228,14 @@ test.describe('session cards', () => {
     await toggle(page, '年賀メガデモの仕上げ').click();
     const menu = page.getByRole('dialog');
     await body(page, /^シェル/).click({ button: 'right' });
-    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' }).click();
+    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3 ペイン）' }).click();
     await expect(menu.getByRole('listitem')).toHaveText([/Claude.*Working/, /Codex.*Needs you/, /シェル/]);
     await menu.getByRole('button', { name: 'キャンセル' }).click();
     await expect(menu).toHaveCount(0);
     expect(closed).toEqual([]);
 
     await body(page, /^シェル/).click({ button: 'right' });
-    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' }).click();
+    await menu.getByRole('button', { name: 'ウィンドウごと閉じる（3 ペイン）' }).click();
     await menu.getByRole('button', { name: '3 ペインを閉じる' }).click();
     await expect(menu).toHaveCount(0);
     expect(closed).toEqual([expect.stringContaining(`/windows/${win(1)}`)]);
@@ -246,7 +246,7 @@ test.describe('session cards', () => {
     await toggle(page, '年賀メガデモの仕上げ').click();
     const closed = page.waitForRequest((r) => r.method() === 'DELETE');
     await body(page, /^Codex.*codex-crane/).click({ button: 'right' });
-    await page.getByRole('button', { name: 'ウィンドウごと閉じる（1画面）' }).click();
+    await page.getByRole('button', { name: 'ウィンドウごと閉じる（1 ペイン）' }).click();
     expect(decodeURIComponent((await closed).url())).toContain(`/windows/${win(2)}`);
   });
 
@@ -296,7 +296,7 @@ test.describe('session cards', () => {
     const menu = page.getByRole('dialog');
     await expect(menu).toContainText('年賀メガデモの仕上げ');
     await expect(menu.getByRole('button', { name: 'このペインを閉じる' })).toBeVisible();
-    await expect(menu.getByRole('button', { name: 'ウィンドウごと閉じる（3画面）' })).toBeVisible();
+    await expect(menu.getByRole('button', { name: 'ウィンドウごと閉じる（3 ペイン）' })).toBeVisible();
     await menu.getByRole('button', { name: 'キャンセル' }).click();
     await expect(menu).toHaveCount(0);
     await expect(listed(page)).toBeVisible();
