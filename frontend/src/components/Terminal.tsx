@@ -33,6 +33,7 @@ import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { fitInParent } from "../utils/terminal-fit";
+import { type Box, coveredRows } from "../utils/keyboard-cover";
 import {
 	DEFAULT_FONT_SIZE,
 	terminalColors,
@@ -86,6 +87,9 @@ export interface ControlModeConfig {
 	refreshViewport?: () => void;
 	/** Snapshot of the current scroll state for indicator UI. */
 	getScrollState?: () => { offset: number; historySize: number };
+	/** What covers part of the panes (the tablet's keyboard set to one side),
+	 *  in viewport pixels, or null. The rows under it are not the pane's. */
+	coveredBy?: () => Box | null;
 }
 
 interface TerminalProps {
@@ -127,6 +131,8 @@ export interface TerminalRef {
 	getCellDimensions: () => { width: number; height: number } | null;
 	getSize: () => { cols: number; rows: number } | null;
 	getProposedSize: () => { cols: number; rows: number } | null;
+	/** Rows at the bottom of this pane that `coveredBy` hides. */
+	getCoveredRows: () => number;
 	setExactSize: (cols: number, rows: number) => void;
 	scrollToBottom: () => void;
 	setInputText: (text: string) => void;
@@ -162,6 +168,24 @@ export const TerminalComponent = memo(
 		// Re-rendered on a change of look, for the container's own background.
 		useTheme();
 		const fitAddonRef = useRef<FitAddon | null>(null);
+		const coveredRowsNow = useCallback((): number => {
+			const cover = controlModeRef.current?.coveredBy?.();
+			const term = terminalRef.current;
+			const container = containerRef.current;
+			if (!cover || !term || !container) return 0;
+			const dims = fitAddonRef.current?.proposeDimensions();
+			// biome-ignore lint/suspicious/noExplicitAny: xterm.js exposes cell dimensions via undocumented _core API
+			const cellHeight = (term as any)._core?._renderService?.dimensions?.css?.cell?.height;
+			if (!dims || !(cellHeight > 0)) return 0;
+			const screen = term.element?.querySelector(".xterm-screen") ?? term.element ?? container;
+			return coveredRows(
+				container.getBoundingClientRect(),
+				screen.getBoundingClientRect().top,
+				cellHeight,
+				dims.rows,
+				cover,
+			);
+		}, []);
 		const sendRef = useRef<(data: string) => void>(() => {});
 		const resizeRef = useRef<(cols: number, rows: number) => void>(() => {});
 		const refreshRef = useRef<() => void>(() => {});
@@ -190,6 +214,9 @@ export const TerminalComponent = memo(
 		// login URL gets off a tablet's screen.
 		const [screenUrls, setScreenUrls] = useState<string[]>([]);
 		const [urlsOpen, setUrlsOpen] = useState(false);
+		// Pixels at the bottom of the pane under the keyboard set to one side:
+		// what sits in the pane's bottom corner moves up by this much.
+		const [coveredPx, setCoveredPx] = useState(0);
 		const [urlCopied, setUrlCopied] = useState<string | null>(null);
 		const urlCopiedTimerRef = useRef<number | null>(null);
 
@@ -296,6 +323,7 @@ export const TerminalComponent = memo(
 					if (!dims || dims.cols <= 0 || dims.rows <= 0) return null;
 					return { cols: dims.cols, rows: dims.rows };
 				},
+				getCoveredRows: () => coveredRowsNow(),
 				setExactSize: (cols: number, rows: number) => {
 					const term = terminalRef.current;
 					if (!term) return;
@@ -1229,15 +1257,27 @@ export const TerminalComponent = memo(
 				term.write("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l");
 			}
 
+			// A cut, or its end, always arrives as a change of rows.
+			const measureCover = term.onResize(() => {
+				const container = containerRef.current;
+				const cover = controlModeRef.current?.coveredBy?.();
+				setCoveredPx(
+					cover && container && coveredRowsNow() > 0
+						? Math.max(0, Math.round(container.getBoundingClientRect().bottom - cover.top))
+						: 0,
+				);
+			});
 			const applyResize = (cols: number, rows: number) => {
 				term.resize(cols, rows);
 				const fit = fitAddonRef.current;
 				const dims = fit?.proposeDimensions();
+				// A covered pane is short of what fits by the rows under the cover,
+				// and that is the size it was given rather than a stuck one.
 				if (
 					dims &&
 					dims.cols > 0 &&
 					dims.rows > 0 &&
-					(dims.cols !== cols || dims.rows !== rows)
+					(dims.cols !== cols || dims.rows - coveredRowsNow() !== rows)
 				) {
 					cm.forceResize?.(dims.cols, dims.rows);
 				}
@@ -1295,6 +1335,7 @@ export const TerminalComponent = memo(
 			controlCleanupRef.current = cleanup;
 			return () => {
 				cleanup();
+				measureCover.dispose();
 				controlCleanupRef.current = null;
 				// Another pane's URLs are not this one's.
 				setScreenUrls([]);
@@ -1559,7 +1600,10 @@ export const TerminalComponent = memo(
 					{!hideTerminalArea &&
 						!selection.selectionMode &&
 						screenUrls.length > 0 && (
-							<div className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2">
+							<div
+								className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2"
+								style={coveredPx > 0 ? { bottom: coveredPx + 8 } : undefined}
+							>
 								{urlsOpen && (
 									<div
 										className="w-full overflow-hidden rounded-lg border border-th-border bg-th-bg/90 shadow-xl"

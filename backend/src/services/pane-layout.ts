@@ -429,12 +429,19 @@ export class PaneLayoutTree {
    * present zoom itself. Collapsing here is what made a zoomed multi-pane
    * session indistinguishable from a genuine single-pane one on reconnect.
    */
-  toTmuxLayout(cols: number, rows: number): TmuxLayoutNode | null {
+  toTmuxLayout(
+    cols: number,
+    rows: number,
+    cuts?: Readonly<Record<string, number>>,
+  ): TmuxLayoutNode | null {
     if (!this.root) return null;
     const rects = this.computeRects(cols, rows, { ignoreZoom: true });
+    // A zoomed pane's PTY is the whole window, not its split rect.
+    const zoomed = this.zoomedPane && this.has(this.zoomedPane) ? this.zoomedPane : null;
     const convert = (n: LayoutNode, rect: PaneRect): TmuxLayoutNode => {
       if (n.type === 'leaf') {
         const r = rects.get(n.blockId) ?? rect;
+        const cut = clampCut(cuts?.[n.blockId], n.blockId === zoomed ? rows : r.height);
         return {
           type: 'leaf',
           width: r.width,
@@ -442,6 +449,7 @@ export class PaneLayoutTree {
           x: r.x,
           y: r.y,
           blockId: paneWireId(n.blockId),
+          ...(cut > 0 ? { cut } : {}),
         };
       }
       const childRect = (child: LayoutNode): PaneRect => boundingRect(child, rects) ?? rect;
@@ -456,6 +464,15 @@ export class PaneLayoutTree {
     };
     return convert(this.root, { x: 0, y: 0, width: cols, height: rows });
   }
+}
+
+/**
+ * Rows a cut may take from a pane `height` rows tall: never the last one, so a
+ * client's report cannot size a PTY to nothing.
+ */
+export function clampCut(cut: number | undefined, height: number): number {
+  if (!cut || !Number.isFinite(cut) || cut <= 0) return 0;
+  return Math.min(Math.floor(cut), Math.max(0, height - 1));
 }
 
 /**

@@ -660,6 +660,8 @@
     "closeWord": "Close the candidates",
     "keys": "Keys",
     "input": "Input",
+    "right": "Right",
+    "fullWidth": "Full width",
     "float": "Float",
     "hide": "Hide",
     "enterTwice": "Enter twice to send",

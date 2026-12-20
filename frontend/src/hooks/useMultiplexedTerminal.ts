@@ -63,7 +63,8 @@ interface UseMultiplexedTerminalReturn {
 	connect: () => void;
 	disconnect: () => void;
 	sendInput: (blockId: string, data: string) => void;
-	resize: (cols: number, rows: number, active?: boolean) => void;
+	/** `cuts`: rows the client's own chrome covers at the bottom of each pane. */
+	resize: (cols: number, rows: number, active?: boolean, cuts?: Record<string, number>) => void;
 	claimActiveSize: () => void;
 	splitPane: (blockId: string, direction: "h" | "v") => void;
 	closePane: (blockId: string) => void;
@@ -181,11 +182,11 @@ export function useMultiplexedTerminal(
 	}, []);
 
 	// Last size we sent, so a tap can re-claim ownership at the current size.
-	const lastResizeRef = useRef<{ cols: number; rows: number } | null>(null);
+	const lastResizeRef = useRef<{ cols: number; rows: number; cuts?: Record<string, number> } | null>(null);
 	const resize = useCallback(
-		(cols: number, rows: number, active?: boolean) => {
-			lastResizeRef.current = { cols, rows };
-			sendSessionMessage({ type: "resize", cols, rows, active });
+		(cols: number, rows: number, active?: boolean, cuts?: Record<string, number>) => {
+			lastResizeRef.current = { cols, rows, cuts };
+			sendSessionMessage({ type: "resize", cols, rows, active, cuts });
 		},
 		[],
 	);
@@ -195,7 +196,7 @@ export function useMultiplexedTerminal(
 	const claimActiveSize = useCallback(() => {
 		const last = lastResizeRef.current;
 		if (!last) return;
-		sendSessionMessage({ type: "resize", cols: last.cols, rows: last.rows, active: true });
+		sendSessionMessage({ type: "resize", cols: last.cols, rows: last.rows, active: true, cuts: last.cuts });
 	}, []);
 
 	const splitPane = useCallback((blockId: string, direction: "h" | "v") => {

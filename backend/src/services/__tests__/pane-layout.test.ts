@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
 import type { ExportedLayoutNode } from '../backend/transport-types';
-import { exportedLayoutToNode, type LayoutNode, PaneLayoutTree } from '../pane-layout';
+import { clampCut, exportedLayoutToNode, type LayoutNode, PaneLayoutTree } from '../pane-layout';
 
 /** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
 function paneIdOf(ref: string): string | null {
@@ -375,5 +375,44 @@ describe('PaneLayoutTree.adopt', () => {
     expect(tree.zoomed).toBe('a');
     tree.adopt(leaf('b'));
     expect(tree.zoomed).toBeNull();
+  });
+});
+
+describe('toTmuxLayout cuts', () => {
+  test('a cut rides on its leaf and leaves the split geometry alone', () => {
+    const layout = twoPane().toTmuxLayout(160, 40, { '%2': 12 });
+    const [left, right] = layout?.children ?? [];
+    expect(left?.cut).toBeUndefined();
+    expect(left?.height).toBe(40);
+    expect(right?.cut).toBe(12);
+    expect(right?.height).toBe(40);
+  });
+
+  test('a vertical split keeps its ratio when its bottom pane is cut', () => {
+    const t = new PaneLayoutTree();
+    t.setInitialPanes(['%1']);
+    t.split('%1', 'v', '%2');
+    const plain = t.toTmuxLayout(160, 41);
+    const cut = t.toTmuxLayout(160, 41, { '%2': 10 });
+    expect(cut?.children?.map((c) => c.height)).toEqual(plain?.children?.map((c) => c.height));
+    expect(cut?.children?.[1]?.cut).toBe(10);
+  });
+
+  test('a zoomed pane is cut against the whole window', () => {
+    const t = twoPane();
+    t.toggleZoom('%2');
+    const layout = t.toTmuxLayout(160, 40, { '%2': 60 });
+    expect(layout?.children?.[1]?.cut).toBe(39);
+  });
+});
+
+describe('clampCut', () => {
+  test('never takes the last row', () => {
+    expect(clampCut(50, 20)).toBe(19);
+    expect(clampCut(5, 20)).toBe(5);
+    expect(clampCut(0, 20)).toBe(0);
+    expect(clampCut(undefined, 20)).toBe(0);
+    expect(clampCut(-3, 20)).toBe(0);
+    expect(clampCut(2.7, 20)).toBe(2);
   });
 });

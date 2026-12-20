@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import type { TmuxLayoutNode } from "../../../shared/types";
 import type { PaneNode } from "../components/PaneContainer";
 import {
+	extractPaneCuts,
 	extractPaneSizes,
 	firstLeafId,
 	getAllPaneIds,
@@ -64,6 +65,27 @@ test("extractPaneSizes reads each leaf's cols and rows", () => {
 	expect(sizes.get("%1")).toEqual({ cols: 120, rows: 20 });
 	expect(sizes.get("%A")).toEqual({ cols: 40, rows: 41 });
 	expect(sizes.size).toBe(3);
+});
+
+describe("cuts", () => {
+	const cutGrid: TmuxLayoutNode = {
+		...grid,
+		children: [grid.children?.[0] as TmuxLayoutNode, { ...leaf("%A", 121, 0, 40, 41), cut: 15 }],
+	};
+
+	test("a cut leaf's PTY is its height less the cut", () => {
+		expect(extractPaneSizes(cutGrid).get("%A")).toEqual({ cols: 40, rows: 26 });
+		expect(extractPaneSizes(cutGrid).get("%1")).toEqual({ cols: 120, rows: 20 });
+	});
+
+	test("the split ratios ignore the cut", () => {
+		const tree = tmuxLayoutToPaneNode(cutGrid, "local:w1");
+		expect(tree.type === "split" && tree.ratio).toEqual([75, 25]);
+	});
+
+	test("extractPaneCuts lists only the panes that have one", () => {
+		expect([...extractPaneCuts(cutGrid)]).toEqual([["%A", 15]]);
+	});
 });
 
 describe("session keys", () => {

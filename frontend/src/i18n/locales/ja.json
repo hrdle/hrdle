@@ -655,6 +655,8 @@
     "closeWord": "候補を閉じる",
     "keys": "キー",
     "input": "入力欄",
+    "right": "右寄せ",
+    "fullWidth": "全幅",
     "float": "浮かせる",
     "hide": "しまう",
     "enterTwice": "Enter を 2 回で送信",

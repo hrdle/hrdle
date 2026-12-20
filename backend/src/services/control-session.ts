@@ -16,7 +16,7 @@ import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
 import { readSettled } from './layout-gate';
-import { exportedLayoutToNode, PaneLayoutTree } from './pane-layout';
+import { clampCut, exportedLayoutToNode, PaneLayoutTree } from './pane-layout';
 import { SHELL_NAMES } from '../utils/shell';
 
 const GRACE_PERIOD_MS = 30_000;
@@ -63,6 +63,27 @@ export function assertPaneId(blockId: string): void {
   if (typeof blockId !== 'string' || !PANE_ID_RE.test(blockId)) {
     throw new Error(`Invalid pane id: ${JSON.stringify(blockId)}`);
   }
+}
+
+/**
+ * A client's window in cells, and the rows its own chrome covers at the bottom
+ * of individual panes (`cuts`, by block id). A cut belongs to the size, not to
+ * the pane: it comes and goes with the client that owns the size.
+ */
+interface ClientSize {
+  cols: number;
+  rows: number;
+  cuts?: Readonly<Record<string, number>>;
+}
+
+export function sameCuts(
+  a: Readonly<Record<string, number>> | undefined,
+  b: Readonly<Record<string, number>> | undefined,
+): boolean {
+  const ka = Object.keys(a ?? {}).filter((k) => (a?.[k] ?? 0) > 0);
+  const kb = Object.keys(b ?? {}).filter((k) => (b?.[k] ?? 0) > 0);
+  if (ka.length !== kb.length) return false;
+  return ka.every((k) => a?.[k] === b?.[k]);
 }
 
 type LayoutListener = (layout: TmuxLayoutNode, zoomedPaneId: string | null) => void;
@@ -201,16 +222,16 @@ export class ControlSession {
   // Until a real client reports a size (clientSizeKnown), controllers attach
   // WITHOUT resizing so REST-only access never reflows a pane someone else
   // is using at a different geometry.
-  private clientSize: { cols: number; rows: number } = { cols: 80, rows: 24 };
+  private clientSize: ClientSize = { cols: 80, rows: 24 };
   private clientSizeKnown = false;
   private resizeTimer: Timer | null = null;
-  private lastClientSize: { cols: number; rows: number } | null = null;
+  private lastClientSize: ClientSize | null = null;
   // Active-client sizing: the shared session size is owned by whichever client
   // is currently being interacted with (input or an explicit tap claim). Other
   // clients' resizes are recorded here but do NOT move the shared size, so two
   // devices on one session don't fight over it (which flickered). `clientSizes`
   // remembers each client's last reported size so ownership can hand off.
-  private clientSizes = new Map<string, { cols: number; rows: number }>();
+  private clientSizes = new Map<string, ClientSize>();
   private activeClientId: string | null = null;
   // Last known per-pane size: written by applyLayout when we resize, and
   // kept fresh from frame metadata (the renderer's actual geometry).
@@ -686,7 +707,8 @@ export class ControlSession {
       // Base sizes: today's tree/zoom geometry (unchanged when the flag is off).
       const base = new Map<string, { cols: number; rows: number }>();
       for (const [blockId, rect] of this.tree.computeRects(cols, rows)) {
-        base.set(blockId, { cols: rect.width, rows: rect.height });
+        const cut = clampCut(this.clientSize.cuts?.[blockId], rect.height);
+        base.set(blockId, { cols: rect.width, rows: rect.height - cut });
       }
       // Per-client sizing only intervenes for a genuine multi-client conflict
       // (see resolveTargetSizes); a single client keeps the tree/zoom path.
@@ -735,7 +757,7 @@ export class ControlSession {
   }
 
   private emitLayout(): void {
-    const layout = this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows);
+    const layout = this.getCurrentLayout();
     if (!layout) return;
     const zoomed = this.tree.zoomed;
     for (const listener of this.layoutListeners) {
@@ -744,7 +766,7 @@ export class ControlSession {
   }
 
   getCurrentLayout(): TmuxLayoutNode | null {
-    return this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows);
+    return this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows, this.clientSize.cuts);
   }
 
   /** Which pane is zoomed (tmux-style `%N`), or null. Sent alongside layout. */
@@ -996,8 +1018,15 @@ export class ControlSession {
    * a passive second device's resizes are remembered but ignored, so the two
    * don't thrash the layout.
    */
-  setClientSize(clientId: string, cols: number, rows: number, claim = false): void {
-    this.clientSizes.set(clientId, { cols, rows });
+  setClientSize(
+    clientId: string,
+    cols: number,
+    rows: number,
+    claim = false,
+    cuts?: Readonly<Record<string, number>>,
+  ): void {
+    const size: ClientSize = { cols, rows, cuts };
+    this.clientSizes.set(clientId, size);
     if (!this.clientOwnsSize(clientId, claim)) return;
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     this.resizeTimer = setTimeout(() => {
@@ -1006,20 +1035,27 @@ export class ControlSession {
         this.activeClientId === clientId &&
         last &&
         last.cols === cols &&
-        Math.abs(last.rows - rows) <= 1
+        Math.abs(last.rows - rows) <= 1 &&
+        sameCuts(last.cuts, cuts)
       ) {
         return;
       }
       this.activeClientId = clientId;
-      this.lastClientSize = { cols, rows };
-      this.clientSize = { cols, rows };
+      this.lastClientSize = size;
+      this.clientSize = size;
       this.clientSizeKnown = true;
       void this.applyLayout();
     }, RESIZE_DEBOUNCE_MS);
   }
 
-  async setClientSizeImmediate(clientId: string, cols: number, rows: number): Promise<void> {
-    this.clientSizes.set(clientId, { cols, rows });
+  async setClientSizeImmediate(
+    clientId: string,
+    cols: number,
+    rows: number,
+    cuts?: Readonly<Record<string, number>>,
+  ): Promise<void> {
+    const size: ClientSize = { cols, rows, cuts };
+    this.clientSizes.set(clientId, size);
     // A newly-connected second client must not steal the size from the device
     // the user is on; only apply immediately when this client owns the size.
     if (!this.clientOwnsSize(clientId, false)) return;
@@ -1028,8 +1064,8 @@ export class ControlSession {
       this.resizeTimer = null;
     }
     this.activeClientId = clientId;
-    this.lastClientSize = { cols, rows };
-    this.clientSize = { cols, rows };
+    this.lastClientSize = size;
+    this.clientSize = size;
     this.clientSizeKnown = true;
     await this.applyLayout();
   }
@@ -1046,7 +1082,8 @@ export class ControlSession {
     if (
       this.activeClientId === clientId &&
       this.clientSize.cols === size.cols &&
-      this.clientSize.rows === size.rows
+      this.clientSize.rows === size.rows &&
+      sameCuts(this.clientSize.cuts, size.cuts)
     ) {
       return;
     }
@@ -1094,7 +1131,7 @@ export class ControlSession {
       return {
         blockId,
         width: rect?.width ?? this.clientSize.cols,
-        height: rect?.height ?? this.clientSize.rows,
+        height: rect ? rect.height - clampCut(this.clientSize.cuts?.[blockId], rect.height) : this.clientSize.rows,
         isActive: blockId === active,
       };
     });

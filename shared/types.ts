@@ -1432,6 +1432,11 @@ export interface TmuxLayoutNode {
   // through paneIdFromLayout rather than interpolating it: `%${blockId}` on a
   // string produces `%%A`.
   blockId?: number | string;
+  // Leaf only: rows the pane's PTY is short of `height`, because something the
+  // size-owning client draws (the tablet's keyboard set to one side) covers
+  // the bottom of this pane and not its neighbours. `height` stays the split
+  // geometry so the tree's ratios are unaffected.
+  cut?: number;
   children?: TmuxLayoutNode[];
 }
 
@@ -1505,7 +1510,10 @@ export type ControlClientMessage =
   // active client owns the shared size, so two devices on one session don't
   // fight over it. Sent on a genuine user tap/focus; automatic (layout-driven)
   // resizes omit it and only take effect if the client is already active.
-  | { type: 'resize'; cols: number; rows: number; active?: boolean }
+  // `cuts`: rows to take off the bottom of individual panes (keyed by block
+  // id), for a client whose own chrome covers part of the window. See
+  // TmuxLayoutNode.cut.
+  | { type: 'resize'; cols: number; rows: number; active?: boolean; cuts?: Record<string, number> }
   | { type: 'split'; blockId: string; direction: 'h' | 'v' }
   | { type: 'close-block'; blockId: string }
   | { type: 'resize-block'; blockId: string; cols: number; rows: number }
@@ -2001,7 +2009,13 @@ const WsOffset = z.number().int().min(0).max(10_000_000);
 
 const controlClientMessageOptions = [
   z.object({ type: z.literal('input'), blockId: PaneIdSchema, data: z.string() }),
-  z.object({ type: z.literal('resize'), cols: WsPaneDim, rows: WsPaneDim, active: z.boolean().optional() }),
+  z.object({
+    type: z.literal('resize'),
+    cols: WsPaneDim,
+    rows: WsPaneDim,
+    active: z.boolean().optional(),
+    cuts: z.record(PaneIdSchema, z.number().int().min(0).max(2000)).optional(),
+  }),
   z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
   z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),
   z.object({ type: z.literal('resize-block'), blockId: PaneIdSchema, cols: WsPaneDim, rows: WsPaneDim }),

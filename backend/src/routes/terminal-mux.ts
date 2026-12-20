@@ -485,18 +485,18 @@ async function handleControlMessage(
         try {
           if (msg.active) {
             // Explicit tap/focus claim: this client takes ownership of the size.
-            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows, true);
+            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows, true, msg.cuts);
           } else if (!sub.firstResizeReceived) {
             // First resize: force the panes to adopt the new client size
             // synchronously. Subsequent resizes go through the dedup'd path.
-            await controlSession.setClientSizeImmediate(ws.data.visitorId, msg.cols, msg.rows);
+            await controlSession.setClientSizeImmediate(ws.data.visitorId, msg.cols, msg.rows, msg.cuts);
             sub.firstResizeReceived = true;
             // Brief settle window so the panes reflow before we capture, then
             // push viewports at the new size (the ones we emitted at subscribe
             // time were at whatever size the panes had previously).
             await new Promise(resolve => setTimeout(resolve, 100));
           } else {
-            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows);
+            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows, false, msg.cuts);
           }
           for (const blockId of sub.knownPanes) {
             if ((sub.liveOffset.get(blockId) ?? 0) === 0) {

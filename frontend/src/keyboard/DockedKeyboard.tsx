@@ -1,5 +1,6 @@
-import { CornerDownLeft, Delete, X } from "lucide-react";
+import { CornerDownLeft, Delete, ImagePlus, KeyboardOff, PictureInPicture2, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { type PaneWord, followKey, pickCandidate, startWord, wordQuery } from "./pane-word";
 import { usePressable } from "./pressable";
@@ -35,6 +36,18 @@ interface DockedKeyboardProps {
 	resetKey?: string;
 	/** Above the walkthrough's overlay, while it is showing the keyboard. */
 	raised?: boolean;
+	containerRef?: (el: HTMLDivElement | null) => void;
+	/** Drawn at the right under the panes: the band is shortened to its width. */
+	side?: boolean;
+	/** The right placement is chosen, whether or not it could be drawn as one. */
+	sideChosen?: boolean;
+	/** The width at the right, when the layout has measured one. */
+	sideWidth?: number;
+	onSide?: () => void;
+	/** PROTOTYPE (#978): draw the band here, beside the keys, instead of above them. */
+	bandTarget?: HTMLElement | null;
+	/** PROTOTYPE (#978): the column's whole height, with the text field above the band. */
+	tall?: boolean;
 }
 
 const CHIP =
@@ -178,6 +191,13 @@ export function DockedKeyboard({
 	textInput,
 	resetKey,
 	raised,
+	containerRef,
+	side,
+	sideChosen,
+	sideWidth,
+	onSide,
+	bandTarget,
+	tall,
 }: DockedKeyboardProps) {
 	const { t } = useTranslation();
 	const [latches, setLatches] = useState(noLatches);
@@ -253,74 +273,109 @@ export function DockedKeyboard({
 
 	const shift = latches.shift.latch !== "off";
 
+	// Short labels where the band shares the keys' width.
+	const compact = side && !bandTarget;
+	const band = (
+		<div className={bandTarget ? "flex flex-wrap content-start items-center gap-2 min-w-0" : "flex items-center gap-1.5 mb-1.5 min-w-0"}>
+			<div className={bandTarget ? "flex flex-wrap items-center gap-2 w-full" : "flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]"}>
+				{word ? (
+					<>
+						<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
+							{word.kind === "slash" ? t("softKeyboard.afterSlash") : t("softKeyboard.afterAt")}
+						</span>
+						{candidates.map((c) => (
+							<Chip key={c.label} onPress={() => pick(c)}>
+								{c.label}
+							</Chip>
+						))}
+						<Chip label={t("softKeyboard.closeWord")} onPress={() => setWord(null)}>
+							<X className="w-4 h-4" />
+						</Chip>
+					</>
+				) : (
+					<>
+						{target && !compact && (
+							<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
+								{t("softKeyboard.to", { name: target })}
+							</span>
+						)}
+						<Chip label={t("softKeyboard.modeChip")} onPress={() => sendChip("\x1b[Z")}>
+							{compact ? "⇧Tab" : `⇧Tab ${t("softKeyboard.modeChip")}`}
+						</Chip>
+						<Chip danger onPress={() => sendChip("\x03")}>
+							^C
+						</Chip>
+						<Chip onPress={() => sendChip("\x12")}>^R</Chip>
+						<Chip onPress={() => sendChip("\x0f")}>^O</Chip>
+						{words?.slash && mode === "keyboard" && (
+							<Chip label={t("softKeyboard.commands")} onPress={() => begin("slash")}>
+								{compact ? "/" : `/ ${t("softKeyboard.commands")}`}
+							</Chip>
+						)}
+						{words?.at && mode === "keyboard" && (
+							<Chip label={t("softKeyboard.file")} onPress={() => begin("at")}>
+								{compact ? "@" : `@ ${t("softKeyboard.file")}`}
+							</Chip>
+						)}
+						{onImage && (
+							<Chip
+								label={t("softKeyboard.image")}
+								onPress={() => {
+									if (uploading) return;
+									// The path goes in as a paste the word does not follow.
+									setWord(null);
+									onImage();
+								}}
+							>
+								{uploading ? "…" : compact ? <ImagePlus className="w-4 h-4" /> : `+ ${t("softKeyboard.image")}`}
+							</Chip>
+						)}
+					</>
+				)}
+			</div>
+			<Chip
+				active={mode === "input"}
+				onPress={() => onModeChange(mode === "input" ? "keyboard" : "input")}
+			>
+				{mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
+			</Chip>
+			{onSide && (
+				// Named for what it does: full width from the right, and back.
+				<Chip active={sideChosen && !side} onPress={onSide}>
+					{side ? t("softKeyboard.fullWidth") : t("softKeyboard.right")}
+				</Chip>
+			)}
+			<Chip label={t("softKeyboard.float")} onPress={onFloat}>
+				{compact ? <PictureInPicture2 className="w-4 h-4" /> : t("softKeyboard.float")}
+			</Chip>
+			<Chip label={t("softKeyboard.hide")} onPress={onHide}>
+				{compact ? <KeyboardOff className="w-4 h-4" /> : t("softKeyboard.hide")}
+			</Chip>
+		</div>
+	);
+
 	return (
 		<div
-			data-docked-keyboard
-			className={`shrink-0 border-t border-th-border bg-th-bg px-2.5 pt-1.5 pb-2.5 ${raised ? "relative z-[10002]" : ""}`}
+			ref={containerRef}
+			data-docked-keyboard={side ? "right" : "full"}
+			className={`shrink-0 border-t border-th-border bg-th-bg px-2.5 pt-1.5 pb-2.5 ${
+				side
+					? `absolute right-0 bottom-0 border-l rounded-tl-lg ${raised ? "z-[10002]" : "z-20"} ${
+							tall ? "top-0 flex flex-col justify-end border-t-0 rounded-none" : ""
+						}`
+					: raised
+						? "relative z-[10002]"
+						: ""
+			}`}
+			// Until the column is measured, the same rule as rightKeyboardWidth.
+			style={side ? { width: sideWidth ?? "max(560px, 50%)", maxWidth: "100%" } : undefined}
 		>
-			<div className="flex items-center gap-1.5 mb-1.5 min-w-0">
-				<div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">
-					{word ? (
-						<>
-							<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
-								{word.kind === "slash" ? t("softKeyboard.afterSlash") : t("softKeyboard.afterAt")}
-							</span>
-							{candidates.map((c) => (
-								<Chip key={c.label} onPress={() => pick(c)}>
-									{c.label}
-								</Chip>
-							))}
-							<Chip label={t("softKeyboard.closeWord")} onPress={() => setWord(null)}>
-								<X className="w-4 h-4" />
-							</Chip>
-						</>
-					) : (
-						<>
-							{target && (
-								<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
-									{t("softKeyboard.to", { name: target })}
-								</span>
-							)}
-							<Chip onPress={() => sendChip("\x1b[Z")}>⇧Tab {t("softKeyboard.modeChip")}</Chip>
-							<Chip danger onPress={() => sendChip("\x03")}>
-								^C
-							</Chip>
-							<Chip onPress={() => sendChip("\x12")}>^R</Chip>
-							<Chip onPress={() => sendChip("\x0f")}>^O</Chip>
-							{words?.slash && mode === "keyboard" && (
-								<Chip onPress={() => begin("slash")}>/ {t("softKeyboard.commands")}</Chip>
-							)}
-							{words?.at && mode === "keyboard" && (
-								<Chip onPress={() => begin("at")}>@ {t("softKeyboard.file")}</Chip>
-							)}
-							{onImage && (
-								<Chip
-									onPress={() => {
-										if (uploading) return;
-										// The path goes in as a paste the word does not follow.
-										setWord(null);
-										onImage();
-									}}
-								>
-									{uploading ? "…" : `+ ${t("softKeyboard.image")}`}
-								</Chip>
-							)}
-						</>
-					)}
-				</div>
-				<Chip
-					active={mode === "input"}
-					onPress={() => onModeChange(mode === "input" ? "keyboard" : "input")}
-				>
-					{mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
-				</Chip>
-				<Chip onPress={onFloat}>{t("softKeyboard.float")}</Chip>
-				<Chip onPress={onHide}>{t("softKeyboard.hide")}</Chip>
-			</div>
+			{tall && mode === "keyboard" && <div className="flex-1 min-h-0 flex flex-col justify-end pb-2">{textInput}</div>}
+			{bandTarget ? createPortal(band, bandTarget) : band}
 			{mode === "input" ? (
-				<div className="max-w-[1000px] mx-auto">{textInput}</div>
+				<div className="w-full max-w-[1000px] mx-auto">{textInput}</div>
 			) : (
-				<div className="flex flex-col gap-1.5 max-w-[1000px] mx-auto">
+				<div className="flex flex-col gap-1.5 w-full max-w-[1000px] mx-auto">
 					{QWERTY_ROWS.map((row) => (
 						<div key={row[0].id} className="flex gap-1.5">
 							{row.map((k) => (

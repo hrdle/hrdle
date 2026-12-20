@@ -1,0 +1,95 @@
+import { describe, expect, test } from "bun:test";
+import { coveredRows, keyboardFitsBeside, leafShares, rightKeyboardLeft } from "./keyboard-cover";
+
+type Node = { type: string; id: string; direction?: "horizontal" | "vertical"; ratio?: number[]; children?: Node[] };
+const leaf = (id: string): Node => ({ type: "terminal", id });
+const split = (direction: "horizontal" | "vertical", ratio: number[], ...children: Node[]): Node => ({
+	type: "split",
+	id: `s-${direction}`,
+	direction,
+	ratio,
+	children,
+});
+
+describe("coveredRows", () => {
+	const cover = { left: 640, top: 480, right: 1280, bottom: 800 };
+
+	test("a pane beside the cover keeps every row", () => {
+		const pane = { left: 0, top: 60, right: 640.5, bottom: 800 };
+		expect(coveredRows(pane, 80, 18, 39, cover)).toBe(0);
+	});
+
+	test("a pane under the cover loses the rows below its top edge", () => {
+		const pane = { left: 644, top: 60, right: 1280, bottom: 800 };
+		// Rows start at 80; floor((480 - 80) / 18) = 22 stay.
+		expect(coveredRows(pane, 80, 18, 39, cover)).toBe(17);
+	});
+
+	test("a pane ending above the cover is not under it", () => {
+		const pane = { left: 644, top: 60, right: 1280, bottom: 470 };
+		expect(coveredRows(pane, 80, 18, 21, cover)).toBe(0);
+	});
+
+	test("a pane keeps one row however far up the cover reaches", () => {
+		const pane = { left: 644, top: 60, right: 1280, bottom: 800 };
+		expect(coveredRows(pane, 80, 18, 39, { ...cover, top: 70 })).toBe(38);
+	});
+
+	test("no cover, no cut", () => {
+		expect(coveredRows({ left: 0, top: 0, right: 10, bottom: 10 }, 0, 18, 39, null)).toBe(0);
+	});
+});
+
+describe("leafShares", () => {
+	test("splits divide the stage by their ratios", () => {
+		const boxes = leafShares(split("horizontal", [25, 75], leaf("a"), split("vertical", [50, 50], leaf("b"), leaf("c"))));
+		expect(boxes.map((b) => [b.id, b.left, b.top, b.right, b.bottom])).toEqual([
+			["a", 0, 0, 0.25, 1],
+			["b", 0.25, 0, 1, 0.5],
+			["c", 0.25, 0.5, 1, 1],
+		]);
+	});
+});
+
+describe("keyboardFitsBeside", () => {
+	const stage = { width: 1280, height: 745 };
+	const keyboard = { width: 640, height: 315 };
+
+	test("left and right panes: the right one keeps room above the keyboard", () => {
+		expect(keyboardFitsBeside(split("horizontal", [50, 50], leaf("a"), leaf("b")), stage, keyboard, 160)).toBe(true);
+	});
+
+	test("one pane fits as long as the keyboard leaves room above it", () => {
+		expect(keyboardFitsBeside(leaf("a"), stage, keyboard, 160)).toBe(true);
+		expect(keyboardFitsBeside(leaf("a"), stage, { width: 640, height: 600 }, 160)).toBe(false);
+	});
+
+	test("a short pane under the keyboard sends it back to full width", () => {
+		const root = split("horizontal", [50, 50], leaf("a"), split("vertical", [50, 50], leaf("b"), leaf("c")));
+		expect(keyboardFitsBeside(root, stage, keyboard, 160)).toBe(false);
+	});
+
+});
+
+describe("rightKeyboardLeft", () => {
+	test("snaps to a split near the usual edge", () => {
+		const root = split("horizontal", [51, 49], leaf("a"), leaf("b"));
+		expect(rightKeyboardLeft(root, 1280, 640, 96, 480)).toBe(Math.round(0.51 * 1280));
+	});
+
+	test("keeps the usual edge when no split is near", () => {
+		const root = split("horizontal", [25, 75], leaf("a"), leaf("b"));
+		expect(rightKeyboardLeft(root, 1280, 640, 96, 480)).toBe(640);
+		expect(rightKeyboardLeft(leaf("a"), 1280, 640, 96, 480)).toBe(640);
+	});
+
+	test("only a split reaching the bottom counts", () => {
+		const root = split("vertical", [50, 50], split("horizontal", [52, 48], leaf("a"), leaf("b")), leaf("c"));
+		expect(rightKeyboardLeft(root, 1280, 640, 96, 480)).toBe(640);
+	});
+
+	test("never narrower than the least width", () => {
+		const root = split("horizontal", [70, 30], leaf("a"), leaf("b"));
+		expect(rightKeyboardLeft(root, 1280, 560, 200, 480)).toBe(720);
+	});
+});
