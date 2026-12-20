@@ -912,7 +912,8 @@ export function App() {
 			{mainCardTour && deviceType !== "mobile" && (
 				<Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />
 			)}
-			{lampsTour && deviceType !== "mobile" && (
+			{/* Its steps are on the session list, which a tablet shows in the modal. */}
+			{lampsTour && deviceType !== "mobile" && sessionModalOpen && (
 				<Onboarding type="lamps" onComplete={completeLampsOnboarding} />
 			)}
 		</>

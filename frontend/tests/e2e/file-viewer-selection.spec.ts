@@ -41,6 +41,7 @@ test('FileBrowser keeps scroll and shows selection when switching files (desktop
     localStorage.setItem('hrdle-last-session-id', id);
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
   }, [sessionId]);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -92,6 +93,7 @@ test('FileBrowser scroll survives switching to file view and back (mobile flow)'
     localStorage.setItem('hrdle-last-session-id', id);
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
   }, [sessionId]);
 
   await page.setViewportSize({ width: 393, height: 851 });

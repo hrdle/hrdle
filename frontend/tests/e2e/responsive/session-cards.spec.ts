@@ -164,7 +164,7 @@ test.describe('session cards', () => {
     const split = body(page, /^年賀メガデモの仕上げ ./);
     await expect(split).toContainText('Needs you');
     // The pane working beside the one that asks is counted, not dropped.
-    await expect(split).toContainText('作業中 1');
+    await expect(split).toContainText('Working 1');
     await expect(split).toContainText('反映すると、公開中のページがすぐに切り替わります。');
     await expect(split).not.toContainText('gpt-6.3-astra');
 
@@ -321,7 +321,7 @@ test.describe('session cards', () => {
     const row = page.locator('[data-board-row]').filter({ hasText: '年賀メガデモの仕上げ' });
     // The question the list's card leads with, not the recap of another pane.
     await expect(row).toContainText('この変更を本番に反映しますか？');
-    await expect(row).toContainText('作業中 1');
+    await expect(row).toContainText('Working 1');
 
     const switched = page.waitForRequest(
       (r) => r.method() === 'PATCH' && decodeURIComponent(r.url()).endsWith(`/windows/${win(5)}`),
