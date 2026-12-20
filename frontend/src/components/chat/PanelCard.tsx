@@ -56,7 +56,7 @@ export function PanelCard({ agent, lines, busy, error, onKey }: PanelCardProps) 
 			data-testid="chat-panel"
 		>
 			<div className="flex items-center gap-2 px-3.5 pt-2.5">
-				<span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+				<span className="h-1.5 w-1.5 rounded-full bg-key" />
 				<span className="flex-1 text-cv-text-muted text-xs">{t(HEADINGS[agent ?? "claude"])}</span>
 			</div>
 			<pre className="mx-3.5 mt-1.5 min-h-0 flex-1 overflow-auto rounded-lg border border-cv-border bg-cv-bg px-2.5 py-2 font-mono text-[11.5px] text-cv-text-secondary leading-snug">

@@ -168,7 +168,7 @@ function PeerName({ session }: { session: ExtendedSessionResponse }) {
 	return (
 		<span
 			className="max-w-[8rem] shrink-0 truncate rounded-full border border-current px-2"
-			style={{ color: session.peerColor ?? "#64748b" }}
+			style={{ color: session.peerColor ?? "var(--color-text-muted)" }}
 		>
 			{session.peerNickname}
 		</span>

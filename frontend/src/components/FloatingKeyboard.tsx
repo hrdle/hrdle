@@ -353,7 +353,7 @@ export function FloatingKeyboard({
 				left: position.x,
 				top: position.y,
 				width: 420,
-				backgroundColor: transparent ? "rgba(17, 24, 39, 0.18)" : "var(--color-surface)",
+				backgroundColor: transparent ? "color-mix(in srgb, var(--color-bg) 18%, transparent)" : "var(--color-surface)",
 				backdropFilter: transparent ? "blur(1px)" : undefined,
 				WebkitBackdropFilter: transparent ? "blur(1px)" : undefined,
 			}}
@@ -414,7 +414,7 @@ export function FloatingKeyboard({
 					<button
 						type="button"
 						onClick={toggleTransparent}
-						className={`p-1.5 ${transparent ? "text-blue-400 light:text-blue-700" : "text-th-text-faint"} hover:text-th-text-secondary rounded transition-colors`}
+						className={`p-1.5 ${transparent ? "text-th-text" : "text-th-text-faint"} hover:text-th-text-secondary rounded transition-colors`}
 						onMouseDown={(e) => e.stopPropagation()}
 						onTouchStart={(e) => e.stopPropagation()}
 					>

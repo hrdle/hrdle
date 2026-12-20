@@ -52,8 +52,6 @@ export interface SessionAction {
 	/** Onboarding spotlights target the DOM, so the attribute has to travel
 	 *  with the action rather than with whichever bar used to carry it. */
 	onboarding?: string;
-	/** Not every control is neutral: the Claude app link carries its own colour. */
-	tone?: "violet";
 }
 
 /**
@@ -85,7 +83,6 @@ export const SESSION_ACTIONS: readonly SessionAction[] = [
 		icon: ExternalLink,
 		labelKey: "session.openInClaudeApp",
 		surface: { mobile: "menu", tablet: "pane" },
-		tone: "violet",
 	},
 	{
 		id: "files",

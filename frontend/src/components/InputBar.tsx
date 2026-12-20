@@ -238,7 +238,7 @@ export const InputBar = memo(
 
 		return (
 			<div
-				className="shrink-0 bg-th-bg border-t border-green-500 relative"
+				className="shrink-0 bg-th-bg border-t border-th-border relative"
 				onTouchStart={handleInputBarTouchStart}
 				onTouchEnd={handleInputBarTouchEnd}
 			>
@@ -320,7 +320,7 @@ export const InputBar = memo(
 										autoComplete="off"
 										spellCheck={false}
 										placeholder="Enter to send"
-										className="flex-1 px-3 py-2 bg-th-surface border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-green-500"
+										className="flex-1 px-3 py-2 bg-th-surface border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted"
 										style={{ fontSize: "16px" }}
 									/>
 									<button
@@ -329,7 +329,7 @@ export const InputBar = memo(
 											inputHistoryRef.current = loadInputHistory();
 											setShowInputHistory((prev) => !prev);
 										}}
-										className={`px-2.5 rounded border border-th-border ${showInputHistory ? "bg-blue-700 text-white border-blue-700" : "bg-th-surface text-th-text-secondary"}`}
+										className={`px-2.5 rounded border border-th-border ${showInputHistory ? "bg-key text-key-text border-key" : "bg-th-surface text-th-text-secondary"}`}
 									>
 										<svg
 											aria-hidden="true"
@@ -461,7 +461,7 @@ export const InputBar = memo(
 								autoFocus
 								placeholder={softKeyboard.active ? t("softKeyboard.placeholder") : "Enter twice to send"}
 								rows={Math.min(Math.max(inputValue.split("\n").length, 1), 5)}
-								className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 resize-none mb-1.5"
+								className="w-full px-3 py-2 bg-th-bg border border-th-tint/[0.08] rounded-md text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-th-text-muted resize-none mb-1.5"
 								style={{ fontSize: "16px" }}
 							/>
 							<div className="flex items-center gap-1.5">
@@ -473,7 +473,7 @@ export const InputBar = memo(
 									}}
 									className={`h-9 w-14 flex items-center justify-center rounded-md transition-colors ${
 										showInputHistory
-											? "bg-blue-600 text-white"
+											? "bg-key text-key-text"
 											: "bg-th-tint/[0.06] text-th-text-secondary active:bg-th-tint/[0.1]"
 									}`}
 								>
@@ -537,7 +537,7 @@ export const InputBar = memo(
 										<button
 											type="button"
 											onClick={submit}
-											className="h-9 w-14 flex items-center justify-center rounded-md bg-blue-600 active:bg-blue-700 text-white"
+											className="h-9 w-14 flex items-center justify-center rounded-md bg-key active:opacity-80 text-key-text"
 										>
 											<CornerDownLeft className="w-4 h-4" strokeWidth={1.5} />
 										</button>

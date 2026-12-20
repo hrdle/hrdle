@@ -50,10 +50,10 @@
       "lang": "ja"
     },
     "response": {
-      "card": "あなた待ち 2\n・フレーム設計 質問\n・PayPay送金 許可\n作業中 3 · 未読 1\nメイン: #748 はマージ済みでした。Mac は自動更新を待ちます",
+      "card": "Needs you 2\n・フレーム設計 質問\n・PayPay送金 許可\nWorking 3 / Done · unseen 1\nMain: #748 はマージ済みでした。Mac は自動更新を待ちます",
       "usage": "Claude 5h 42% · 週 18%",
       "clock": "12/5(土) 18:40",
-      "expanded": "あなた待ち フレーム設計 / PayPay送金\n未読 孤児qemu回収\n作業中 通知タップ調査 / Macピア調査 / 献立\nメイン: #748 はマージ済みでした。Mac は自動更新を待ちます"
+      "expanded": "Needs you フレーム設計 / PayPay送金\nDone · unseen 孤児qemu回収\nWorking 通知タップ調査 / Mac サーバー調査 / 献立\nMain: #748 はマージ済みでした。Mac は自動更新を待ちます"
     }
   },
   "bindings": {

@@ -74,7 +74,7 @@ function InstallHint({ agent }: { agent: AgentProvider }) {
 	const label = t(AGENT_PROVIDERS[agent].labelKey);
 	return (
 		<div
-			className="mt-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs text-th-text"
+			className="mt-2 rounded border border-th-warning/40 bg-th-warning/10 p-2 text-xs text-th-text"
 			data-testid="agent-install-hint"
 		>
 			<p className="mb-1.5">{t("session.agentNotInstalled", { agent: label })}</p>
@@ -101,7 +101,7 @@ function InstallHint({ agent }: { agent: AgentProvider }) {
 				href={url}
 				target="_blank"
 				rel="noreferrer"
-				className="mt-1.5 inline-flex items-center gap-1 text-blue-500 light:text-blue-700 hover:underline"
+				className="mt-1.5 inline-flex items-center gap-1 text-th-text hover:underline"
 			>
 				{t("session.agentInstallGuide", { agent: label })}
 				<ExternalLink className="h-3 w-3" />
@@ -285,7 +285,7 @@ export function CreateSessionModal({
 						value={name}
 						onChange={handleNameChange}
 						onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-						className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-blue-500 text-sm"
+						className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted text-sm"
 					/>
 				</label>
 
@@ -303,7 +303,7 @@ export function CreateSessionModal({
 					<select
 						value={agent}
 						onChange={(e) => setAgent(e.target.value as SessionLaunch)}
-						className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text focus:outline-none focus:border-blue-500 text-sm"
+						className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text focus:outline-none focus:border-th-text-muted text-sm"
 					>
 						{AGENT_PROVIDER_IDS.map((option) => (
 							<option key={option} value={option}>
@@ -340,7 +340,7 @@ export function CreateSessionModal({
 									disabled={peer.id !== LOCAL_PEER_ID && peer.status !== "online"}
 									className={`px-3 py-2 rounded border text-sm font-medium transition-colors truncate text-left ${
 										selectedPeerId === peer.id
-											? "border-blue-500 bg-blue-600/20 text-blue-300 light:text-blue-700"
+											? "border-key bg-th-surface-active text-th-text"
 											: "border-th-border bg-th-bg text-th-text-secondary hover:bg-th-surface-active"
 									} disabled:opacity-40 disabled:cursor-not-allowed`}
 									style={{
@@ -364,7 +364,7 @@ export function CreateSessionModal({
 						<button
 							type="button"
 							onClick={() => setShowNewFolderInput(true)}
-							className="text-xs text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700 flex items-center gap-1"
+							className="text-xs text-th-text flex items-center gap-1"
 							disabled={showNewFolderInput}
 						>
 							<Plus className="w-3 h-3" />
@@ -393,16 +393,16 @@ export function CreateSessionModal({
 										setNewFolderName("");
 									}
 								}}
-								className="flex-1 px-2 py-1 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-blue-500 text-sm"
+								className="flex-1 px-2 py-1 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted text-sm"
 								disabled={creatingFolder}
 							/>
 							<button
 								type="button"
 								onClick={handleCreateFolder}
 								disabled={creatingFolder || !newFolderName.trim()}
-								className="px-2 py-1 bg-blue-600 hover:bg-blue-700 disabled:bg-th-surface-active rounded text-sm transition-colors"
+								className="px-2 py-1 bg-key text-key-text hover:opacity-90 disabled:bg-th-surface-active disabled:text-th-text-muted rounded text-sm transition-colors"
 							>
-								{creatingFolder ? "..." : t("common.create")}
+								{creatingFolder ? "…" : t("common.create")}
 							</button>
 							<button
 								type="button"
@@ -419,14 +419,14 @@ export function CreateSessionModal({
 
 					{/* Error display */}
 					{(error || externalError) && (
-						<div className="text-xs text-red-400 light:text-red-700 mb-2">
+						<div className="text-xs text-danger mb-2">
 							{externalError || error}
 						</div>
 					)}
 					{agentFailure && (
 						<div
 							role="alert"
-							className="text-xs text-amber-400 light:text-amber-700 mb-2 break-words"
+							className="text-xs text-th-warning mb-2 break-words"
 						>
 							{t("session.agentStartFailed", {
 								name: agentFailure.name,
@@ -466,7 +466,7 @@ export function CreateSessionModal({
 											onClick={() => handleDirectoryClick(dir)}
 											className="w-full px-3 py-2 text-left hover:bg-th-surface flex items-center gap-2 text-sm"
 										>
-											<Folder className="w-4 h-4 text-yellow-500 light:text-yellow-700" />
+											<Folder className="w-4 h-4 text-th-text-soft" />
 											<span
 												className={`truncate ${dir.isHidden ? "text-th-text-muted" : "text-th-text"}`}
 											>
@@ -500,7 +500,7 @@ export function CreateSessionModal({
 						<button
 							type="button"
 							onClick={onOpenCreated}
-							className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded font-medium transition-colors text-sm"
+							className="px-4 py-2 bg-key text-key-text hover:opacity-90 rounded font-medium transition-colors text-sm"
 						>
 							{t("session.openWorkspace")}
 						</button>
@@ -509,7 +509,7 @@ export function CreateSessionModal({
 							type="button"
 							onClick={handleSubmit}
 							disabled={creating || !!missingAgent}
-							className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 disabled:hover:bg-blue-600 rounded font-medium transition-colors text-sm"
+							className="px-4 py-2 bg-key text-key-text hover:opacity-90 disabled:opacity-60 rounded font-medium transition-colors text-sm"
 						>
 							{creating && agent !== PLAIN_SHELL
 								? t("session.startingAgent")

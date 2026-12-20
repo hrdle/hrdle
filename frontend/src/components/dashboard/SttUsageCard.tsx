@@ -108,7 +108,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 			{/* A silent switch onto the billed target otherwise surfaces on the
 			    invoice - while the fallback is standing in, say so where it is seen. */}
 			{usage.primaryDown && (
-				<div className="mb-2 px-2.5 py-2 rounded-lg bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 text-[12px] text-amber-400 light:text-amber-700">
+				<div className="mb-2 px-2.5 py-2 rounded-lg bg-th-warning/10 border border-th-warning/30 text-[12px] text-th-warning">
 					{t(
 						usage.providerBilled
 							? "dashboard.sttFallbackActive"
@@ -130,7 +130,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 				</StatTile>
 				<StatTile label={t("dashboard.groqSttCost")}>
 					<div
-						className="text-lg font-semibold text-emerald-300 light:text-emerald-700 tabular-nums"
+						className="text-lg font-semibold text-th-success tabular-nums"
 						title={today.costUsd === undefined ? t("dashboard.groqSttCostUnknown") : undefined}
 					>
 						{/* Four decimals is right for a figure that spends whole days
@@ -158,7 +158,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 							title={`${day.date}: ${day.requests} · ${formatAudio(day.audioSeconds)}`}
 						>
 							<div
-								className={`w-full rounded-t ${isToday ? "bg-sky-400" : "bg-sky-500/50"}`}
+								className={`w-full rounded-t ${isToday ? "bg-key" : "bg-key/40"}`}
 								style={{
 									height: `${Math.round((day.audioSeconds / maxAudio) * BAR_HEIGHT_PX)}px`,
 									// A day with speech in it must never round away to nothing:
@@ -190,7 +190,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 								<div className="mt-1 h-1 rounded-full bg-th-tint/[0.06] overflow-hidden">
 									<div
 										className={`h-full rounded-full ${
-											remaining !== undefined && ratio < 0.15 ? "bg-red-400" : "bg-sky-400/70"
+											remaining !== undefined && ratio < 0.15 ? "bg-danger" : "bg-key/60"
 										}`}
 										style={{ width: `${ratio * 100}%` }}
 									/>

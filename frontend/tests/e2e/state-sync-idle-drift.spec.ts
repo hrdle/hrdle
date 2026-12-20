@@ -28,6 +28,7 @@ test('idle session: drift rate should be low after state-sync', async ({ page, r
     localStorage.setItem('hrdle-last-session-id', id);
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
   }, [sessionId]);
 
   await page.goto('/', { waitUntil: 'domcontentloaded' });
