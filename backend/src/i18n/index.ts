@@ -71,7 +71,7 @@ const translations: Record<string, Translations> = {
       cmdRestart: "systemctl --user restart {{service}}   # Restart",
       cmdStop: "systemctl --user stop {{service}}      # Stop",
       cmdLogs: "journalctl --user -u {{service}} -f    # View logs",
-      enablingAutostart: "Enabling autostart on boot...",
+      enablingAutostart: "Enabling autostart on boot…",
       autostartEnabled: "Autostart on boot enabled",
       autostartFailed: "Failed to enable autostart. Run manually:",
       autostartCommand: "loginctl enable-linger $USER",

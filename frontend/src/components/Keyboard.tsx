@@ -350,7 +350,7 @@ export function Keyboard({
 					return "bg-th-tint/[0.06] active:bg-th-tint/[0.12]";
 				return "bg-th-tint/[0.08] active:bg-th-tint/[0.15]";
 			}
-			if (isActive) return "bg-key text-key-text";
+			if (isActive) return "bg-key";
 			if (keyDef.color === "red") return "bg-danger/15 active:bg-danger/25";
 			if (keyDef.type === "modifier" || keyDef.type === "layer")
 				return "bg-th-tint/[0.06] active:bg-th-tint/[0.12]";
@@ -367,7 +367,7 @@ export function Keyboard({
 
 		// Get text color
 		const getTextColor = () => {
-			if (isActive) return "text-th-text";
+			if (isActive) return transparent ? "text-th-text" : "text-key-text";
 			if (keyDef.color === "red") return "text-danger";
 			if (keyDef.type === "modifier" || keyDef.type === "layer")
 				return "text-th-text";

@@ -23,6 +23,11 @@ interface SpotlightStep {
 	position: "top" | "bottom" | "left" | "right";
 	// Action to execute before showing this step (e.g., 'open-keyboard')
 	beforeAction?: string;
+	/**
+	 * The tour waits, showing nothing and saving nothing, until this step's
+	 * target is on screen: without it the tour would be marked done unseen.
+	 */
+	required?: boolean;
 	/** On the last step: what its button does as the tour ends, and its label. */
 	finalAction?: { action: string; labelKey: string };
 }
@@ -82,10 +87,12 @@ const mainSteps: SpotlightStep[] = [
 
 const lampsSteps: SpotlightStep[] = [
 	{
-		target: '[data-onboarding="session-item"]',
+		// The first row of the list or of the board, whichever is showing.
+		target: '[data-onboarding="session-item"], [data-board-row]',
 		titleKey: "onboarding.lampsTitle",
 		descriptionKey: "onboarding.lampsDescription",
 		position: "bottom",
+		required: true,
 	},
 	{
 		target: '[data-onboarding="settings"]',
@@ -109,7 +116,6 @@ const sessionListSteps: SpotlightStep[] = [
 		descriptionKey: "onboarding.sessionItemDescription",
 		position: "left",
 	},
-	...lampsSteps,
 	{
 		target: '[data-onboarding="new-session"]',
 		titleKey: "onboarding.newSessionTitle",
@@ -227,10 +233,15 @@ export function Onboarding({
 		const tryFindElements = () => {
 			if (cancelled) return;
 
-			const filtered = stepsForType.filter((s) => {
-				const found = document.querySelector(s.target) !== null;
-				return found || (s.beforeAction != null && onStepAction != null);
-			});
+			const found = (s: SpotlightStep) => document.querySelector(s.target) !== null;
+			if (stepsForType.some((s) => s.required && !found(s))) {
+				// A board, an empty list or the history tab: try again later.
+				setTimeout(tryFindElements, 1000);
+				return;
+			}
+			const filtered = stepsForType.filter(
+				(s) => found(s) || (s.beforeAction != null && onStepAction != null),
+			);
 			if (filtered.length > 0) {
 				if (!cancelled) {
 					setAvailableSteps(filtered);
@@ -436,6 +447,8 @@ export function Onboarding({
 
 	// Wait for steps to be filtered and ready
 	if (availableSteps.length === 0 || !step) {
+		// A tour waiting on a step it must show stays out of the way meanwhile.
+		if (stepsForType.some((s) => s.required)) return null;
 		// Show loading state briefly
 		return (
 			<div className="fixed inset-0 bg-[var(--color-overlay)] z-[10000] flex items-center justify-center">
@@ -600,14 +613,12 @@ export function useOnboarding() {
 		() => !skipParam && !localStorage.getItem(ONBOARDING_LAMPS_KEY),
 	);
 
-	// The list's tour shows the main's card and the lamps among its steps, so
-	// finishing it is finishing those tours too.
+	// The list's tour shows the main's card among its steps, so finishing it is
+	// finishing that tour too. The lamps have a tour of their own that follows.
 	const completeSessionListOnboarding = useCallback(() => {
 		localStorage.setItem(ONBOARDING_MAIN_CARD_KEY, "true");
-		localStorage.setItem(ONBOARDING_LAMPS_KEY, "true");
 		setShowSessionListOnboarding(false);
 		setShowMainCardOnboarding(false);
-		setShowLampsOnboarding(false);
 	}, []);
 
 	const completeLampsOnboarding = useCallback(() => {

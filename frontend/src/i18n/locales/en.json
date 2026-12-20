@@ -1,13 +1,13 @@
 {
   "loading": {
-    "checkingAuth": "Checking authentication...",
-    "fetchingSessions": "Fetching sessions...",
+    "checkingAuth": "Checking authentication…",
+    "fetchingSessions": "Fetching sessions…",
     "slow": "Waiting for server response ({{seconds}}s)",
     "connectionFailed": "Could not connect to server",
     "retry": "Retry"
   },
   "common": {
-    "loading": "Loading...",
+    "loading": "Loading…",
     "error": "Error",
     "close": "Close",
     "cancel": "Cancel",
@@ -72,7 +72,7 @@
     "close": "Close Session",
     "closeConfirm": "Close this session?",
     "resume": "Resume",
-    "resuming": "Resuming...",
+    "resuming": "Resuming…",
     "navigate": "Go to",
     "openInClaudeApp": "Open in Claude app",
     "colorTheme": "Color Theme",
@@ -116,7 +116,7 @@
       "kind_mismatch": "a different agent came up in the pane",
       "name_lost": "its pane was taken over by something else"
     },
-    "startingAgent": "Starting agent...",
+    "startingAgent": "Starting agent…",
     "openWorkspace": "Open session",
     "resumeFailed": "Failed to resume the conversation",
     "history": "History",
@@ -142,13 +142,13 @@
   },
   "history": {
     "title": "History",
-    "searchPlaceholder": "Search history...",
-    "searching": "Searching...",
+    "searchPlaceholder": "Search history…",
+    "searching": "Searching…",
     "searchResults": "Results for \"{{query}}\": {{count}}",
     "noSearchResults": "No search results",
     "noSessions": "No past conversations",
     "noSessionsInProject": "No conversations",
-    "loadingHistory": "Loading history...",
+    "loadingHistory": "Loading history…",
     "filters": "Filters",
     "clearFilters": "Clear all",
     "noFilterMatches": "No conversations match these filters",
@@ -226,7 +226,7 @@
     "integrationWhy": "They tell Rex which conversation an agent is in. Without them, the chat and resume can lose track of it. Run this on this machine:",
     "integrationWhyApply": "They tell Rex which conversation an agent is in. Without them, the chat and resume can lose track of it.",
     "integrationApply": "Install integrations",
-    "integrationApplying": "Installing...",
+    "integrationApplying": "Installing…",
     "integrationFailed": "Install failed: {{error}}",
     "integrationCopy": "Copy command",
     "herdrMigrateTitle": "Workspaces still on herdr",
@@ -244,7 +244,7 @@
     "rexUpdateCost": "Updating restarts the Rex server, which ends every program in every pane. Claude Code, Codex, Grok, OpenCode, pi, Sakana Code and Antigravity CLI come back to their conversations; Hermes may not, and its panes come back as shells.",
     "rexUpdateApply": "Update Rex and restart it",
     "rexRestartApply": "Restart Rex",
-    "rexUpdateApplying": "Updating Rex...",
+    "rexUpdateApplying": "Updating Rex…",
     "rexUpdateFailed": "Could not update Rex: {{error}}",
     "rexUpdateAppHint": "Update it from the Rex app on that Mac.",
     "rexUpdatePackageHint": "Rex was installed as a system package: update it with the system's updates, then restart its server.",
@@ -344,7 +344,7 @@
     "wrapOff": "Disable wrap",
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
-    "addComment": "Add a comment...",
+    "addComment": "Add a comment…",
     "newFile": "New",
     "added": "added",
     "removed": "removed",
@@ -430,7 +430,7 @@
     "news": "From hrdle: other sessions",
     "title": "Conversation",
     "history": "Conversation History",
-    "loadingOlder": "Loading earlier messages...",
+    "loadingOlder": "Loading earlier messages…",
     "you": "You",
     "claude": "Claude",
     "codex": "Codex",
@@ -459,7 +459,7 @@
     "backToTerminal": "Back to terminal",
     "showHistory": "Show conversation history",
     "reasonMissingAgentTitle": "No agent in this pane",
-    "reasonMissingAgentBody": "This pane is not running a coding agent (a shell, an editor, ...). A conversation can only be shown for an agent's pane.",
+    "reasonMissingAgentBody": "This pane is not running a coding agent (a shell, an editor, …). A conversation can only be shown for an agent's pane.",
     "reasonNoSessionIdTitle": "This conversation cannot be identified yet",
     "reasonNoSessionIdBody": "Rex has not been told which {{agent}} conversation this pane is running, so there is no way to tell it from another one in the same directory.\nInstall the agent integrations from the dashboard, or run this on the host:\n{{bin}} setup\nIf it still does not appear, restart the agent in this pane.",
     "reasonWaitingToStartTitle": "{{agent}} is waiting for an answer",
@@ -527,7 +527,7 @@
     "endedMic": "The microphone became unavailable, so the conversation ended.",
     "endedLimit": "The voice went on for over 2 minutes, so nothing was sent and the conversation ended. The microphone is off.",
     "step": {
-      "waiting": "Waiting",
+      "waiting": "Waiting to hear you",
       "listening": "Listening",
       "transcribing": "Writing it down",
       "sending": "About to send"
@@ -654,7 +654,7 @@
     "modelCredit": "Model: {{name}} by {{author}}, under {{license}}. The server fetches it from its publisher the first time it is used, and renames its pre-tokenizer so llama.cpp can load it; nothing else is changed."
   },
   "terminal": {
-    "connecting": "Connecting...",
+    "connecting": "Connecting…",
     "disconnected": "Disconnected",
     "reconnect": "Reconnect"
   },
@@ -676,7 +676,7 @@
     "logout": "Logout",
     "invalidPassword": "Invalid password",
     "required": "Authentication required",
-    "authenticating": "Authenticating..."
+    "authenticating": "Authenticating…"
   },
   "pane": {
     "selectSession": "Please select a session",
@@ -707,7 +707,7 @@
     "openHere": "Open in the app"
   },
   "prompt": {
-    "searchPlaceholder": "Search prompts...",
+    "searchPlaceholder": "Search prompts…",
     "searchHint": "Enter search words or search with empty to show recent prompts",
     "noResults": "No results"
   },
@@ -759,7 +759,7 @@
     "start": "Get Started",
     "termsNote": "States and a few other terms are the words engineers use every day: Needs you, Working, Main.",
     "lampsTitle": "Reading the lamps",
-    "lampsDescription": "Each row in the list has one lamp and its state. Needs you is a steady light (an answer is wanted from you), Working is a moving light, Done · unseen is a lit key (finished, not looked at yet), and Idle is a light that is off.",
+    "lampsDescription": "Each row shows a lamp and its state. Needs you is a light held on (an answer is wanted from you), Working is a light that moves, Done · unseen is an outlined light (finished, not looked at yet), and Idle is a light that is off. The selected row shows the same state as a band of eleven.",
     "themesTitle": "Themes",
     "themesDescription": "Pick the look from Night, Day, Mono and Phosphor, under Appearance in Settings.",
     "resetTutorial": "Show the tutorial again",
@@ -900,7 +900,7 @@
     "title": "Spaces",
     "open": "Open",
     "emptyTitle": "No spaces yet",
-    "emptyHint": "Ask Main for one, like \"make me a screen to log ...\", and it will build a space that shows up here.",
+    "emptyHint": "Ask Main for one, like \"make me a screen to log …\", and it will build a space that shows up here.",
     "loadFailed": "Could not read the list of spaces.",
     "updated": "Updated {{when}}",
     "back": "Back",
@@ -929,7 +929,7 @@
     "rotateConfirm": "The current token stops working.",
     "needsMain": "Answered by Main. Turn Main on in the Main page to use it.",
     "chatLabel": "Even AI",
-    "chatWaiting": "Answering...",
+    "chatWaiting": "Answering…",
     "loadFailed": "Could not read the Even AI settings. This server may not offer them.",
     "rotateTitle": "Make a new token?",
     "needsMainUnavailable": "Answered by Main, which this server does not offer."

@@ -754,7 +754,7 @@
     "start": "始める",
     "termsNote": "状態名などの用語は、エンジニアが普段使う英語で表示します（Needs you、Working、Main など）。",
     "lampsTitle": "ランプの見方",
-    "lampsDescription": "一覧の行には、ランプ 1 灯と状態名が出ます。Needs you は止まった灯り（あなたの答えを待っています）、Working は流れる光、Done · unseen は点いたキー（終わったが、まだ見ていません）、Idle は消えた灯りです。",
+    "lampsDescription": "各行のランプと状態名が、セッションの状態を示します。Needs you は点いたままの灯り（あなたの答えを待っています）、Working は動く灯り、Done · unseen は枠だけの灯り（終わったが、まだ見ていません）、Idle は消えた灯りです。選んでいる行では、同じ状態を 11 個の帯で示します。",
     "themesTitle": "テーマ",
     "themesDescription": "画面の見た目は Night・Day・Mono・Phosphor の 4 つから選べます。設定の「表示」で切り替えます。",
     "resetTutorial": "チュートリアルを再表示",

@@ -118,8 +118,12 @@ export function composeGlassesWidget(
         sevenDay: Math.round(usage.sevenDay.utilization),
       })
     : '';
-  const head = waiting.length === 0 ? [`${label('widget.needsNone')} / ${status}`] : [...needsLines, status];
   const rows = (text: string) => splitLines(text, CARD_PX).length;
+  // Nothing waiting and the counts share a row only when they fit on it: a
+  // wrap would break "Done · unseen" in two.
+  const quiet = `${label('widget.needsNone')} / ${status}`;
+  const head =
+    waiting.length > 0 ? [...needsLines, status] : rows(quiet) === 1 ? [quiet] : [label('widget.needsNone'), status];
   const usageRows = usageLine ? rows(usageLine) : 0;
   // One empty line sets the main's reply apart from the state above it.
   const replyRows = Math.max(1, CARD_LINES - rows(head.join('\n')) - 1 - usageRows);

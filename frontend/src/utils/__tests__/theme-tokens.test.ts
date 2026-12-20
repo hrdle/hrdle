@@ -61,6 +61,10 @@ const files = [...new Glob("components/**/*.tsx").scanSync(SRC)].sort();
 const HUE =
 	/(?<![\w-])(?:[a-z0-9-]+:)*(?:bg|text|border|ring|outline|divide|placeholder|from|to|via|fill|stroke|accent|caret|decoration|shadow)-(?:[trblxy]-)?(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}(?:\/(?:\[[0-9.]+\]|\d+))?(?![\w-])/g;
 const HEX = /#[0-9a-fA-F]{3,8}\b/g;
+/** `rgb()` and `hsl()` with numbers in them; a grey (r = g = b, or no saturation) is not a hue. */
+const FUNCTION_COLOUR = /\b(rgba?|hsla?)\(\s*(\d+(?:\.\d+)?)(?:deg)?[\s,]+(\d+(?:\.\d+)?)%?[\s,]+(\d+(?:\.\d+)?)%?/g;
+const chromatic = (m: RegExpMatchArray) =>
+	m[1].startsWith("hsl") ? Number(m[3]) > 0 : !(m[2] === m[3] && m[3] === m[4]);
 
 /**
  * Colours that are the thing itself rather than a meaning: the terminal's own
@@ -69,15 +73,15 @@ const HEX = /#[0-9a-fA-F]{3,8}\b/g;
  * checkerboard behind a transparent picture, and the white of a mask (which
  * says how much shows, not what colour).
  */
-const COLOUR_IS_THE_POINT = new Set([
-	"components/terminal-themes.ts",
-	"components/PeerManager.tsx",
-	"components/workspace-list/PaneRows.tsx",
-	"utils/agentDisplay.ts",
-	"components/chat/HtmlCard.tsx",
-	"components/files/ImageViewer.tsx",
-	"components/dashboard/UsageChart.tsx",
-]);
+const COLOUR_IS_THE_POINT: Record<string, number> = {
+	"components/terminal-themes.ts": 20,
+	"components/PeerManager.tsx": 12,
+	"components/workspace-list/PaneRows.tsx": 10,
+	"utils/agentDisplay.ts": 40,
+	"components/chat/HtmlCard.tsx": 5,
+	"components/files/ImageViewer.tsx": 4,
+	"components/dashboard/UsageChart.tsx": 2,
+};
 
 /**
  * Files another change is rebuilding at the same time. Each may only lose
@@ -104,7 +108,11 @@ function hues(file: string): string[] {
 	return readFileSync(join(SRC, file), "utf8")
 		.split("\n")
 		.flatMap((line, i) =>
-			comment(line) ? [] : [...line.matchAll(HUE), ...line.matchAll(HEX)].map((m) => `${i + 1}: ${m[0]}`),
+			comment(line)
+				? []
+				: [...line.matchAll(HUE), ...line.matchAll(HEX), ...[...line.matchAll(FUNCTION_COLOUR)].filter(chromatic)].map(
+						(m) => `${i + 1}: ${m[0]}`,
+					),
 		);
 }
 
@@ -128,13 +136,18 @@ describe("theme tokens", () => {
 		expect(hues("components/terminal-themes.ts").length).toBeGreaterThan(0);
 		expect("text-blue-400 light:text-blue-700 hover:bg-red-600/20".match(HUE)).toHaveLength(3);
 		expect("text-th-warning bg-danger/10 bg-key".match(HUE)).toBeNull();
+		const fns = (text: string) => [...text.matchAll(FUNCTION_COLOUR)].filter(chromatic).length;
+		expect(fns('bg-[rgb(59,130,246)] style={{color:"rgba(59, 130, 246, 0.9)"}} text-[hsl(210,80%,50%)]')).toBe(3);
+		expect(fns("rgba(0,0,0,0.5) rgb(255 255 255) hsl(0, 0%, 40%)")).toBe(0);
 	});
 
 	for (const file of colourFiles) {
-		if (COLOUR_IS_THE_POINT.has(file)) continue;
 		test(`${file} takes its hues from the tokens`, () => {
 			const found = hues(file);
-			if (file in PENDING) expect(found.length).toBeLessThanOrEqual(PENDING[file]);
+			// Where colour is the point, the count is fixed: a colour added beside
+			// the swatches is one more to explain, not one more swatch.
+			if (file in COLOUR_IS_THE_POINT) expect(found.length).toBe(COLOUR_IS_THE_POINT[file]);
+			else if (file in PENDING) expect(found.length).toBeLessThanOrEqual(PENDING[file]);
 			else expect(found).toEqual([]);
 		});
 	}

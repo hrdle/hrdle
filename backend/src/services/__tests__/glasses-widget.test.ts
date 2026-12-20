@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ExtendedSessionResponse } from '../../../../shared/types';
 import type { UsageLimits } from '../anthropic-usage';
 import { splitLines } from '../../../../glasses/src/metrics';
+import { tIn } from '../../i18n';
 import { composeGlassesWidget, displayName, fit } from '../glasses-widget';
 
 /** The card as the panel lays it out: a 320px container, ten 28px rows. */
@@ -52,6 +53,19 @@ describe('composeGlassesWidget', () => {
       (key) => (key === 'widget.question' ? '質問' : key),
     ).needs.split('\n');
     expect(lines[1].endsWith('… 質問')).toBe(true);
+  });
+
+  test('with nothing waiting, a state name is never broken across rows', () => {
+    for (const lang of ['ja', 'en']) {
+      const card = composeGlassesWidget(
+        [ws('w', 'build', { indicatorState: 'processing' })],
+        null,
+        (key, params) => tIn(lang, key, params),
+      ).card;
+      const [first, second] = cardRows(card);
+      expect(first).toBe(tIn(lang, 'widget.needsNone'));
+      expect(second).toBe('Working 1 / Done · unseen 0');
+    }
   });
 
   test('past three waiting workspaces the rest is a count', () => {
@@ -115,7 +129,8 @@ describe('the card', () => {
       null,
       label,
     ).card;
-    expect(idle.split('\n')[0]).toBe('widget.needsNone / widget.status(0,0)');
+    // The stub's labels are too wide to share a row, so they take one each.
+    expect(idle.split('\n').slice(0, 2)).toEqual(['widget.needsNone', 'widget.status(0,0)']);
     expect(busy.split('\n').slice(0, 4)).toEqual([
       'widget.needsYou(2)',
       '・a widget.permission',
@@ -125,9 +140,9 @@ describe('the card', () => {
     expect(busy.split('\n')[4]).toBe('');
     const replyOf = (card: string) => card.split('\n').at(-1) ?? '';
     expect(replyOf(idle).length).toBeGreaterThan(replyOf(busy).length);
-    // Measured, not estimated: the head takes the one row it draws in, so the
+    // Measured, not estimated: the head takes the rows it draws in, so the
     // reply fills every row below the empty one and ends in the ellipsis.
-    expect(idle.split('\n')[1]).toBe('');
+    expect(idle.split('\n')[2]).toBe('');
     expect(replyOf(idle).startsWith('widget.main あ')).toBe(true);
     expect(replyOf(idle).endsWith('…')).toBe(true);
     expect(cardRows(idle)).toHaveLength(10);

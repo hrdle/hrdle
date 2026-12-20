@@ -400,9 +400,9 @@ export function CreateSessionModal({
 								type="button"
 								onClick={handleCreateFolder}
 								disabled={creatingFolder || !newFolderName.trim()}
-								className="px-2 py-1 bg-key text-key-text hover:opacity-90 disabled:bg-th-surface-active rounded text-sm transition-colors"
+								className="px-2 py-1 bg-key text-key-text hover:opacity-90 disabled:bg-th-surface-active disabled:text-th-text-muted rounded text-sm transition-colors"
 							>
-								{creatingFolder ? "..." : t("common.create")}
+								{creatingFolder ? "…" : t("common.create")}
 							</button>
 							<button
 								type="button"
@@ -466,7 +466,7 @@ export function CreateSessionModal({
 											onClick={() => handleDirectoryClick(dir)}
 											className="w-full px-3 py-2 text-left hover:bg-th-surface flex items-center gap-2 text-sm"
 										>
-											<Folder className="w-4 h-4 text-th-warning" />
+											<Folder className="w-4 h-4 text-th-text-soft" />
 											<span
 												className={`truncate ${dir.isHidden ? "text-th-text-muted" : "text-th-text"}`}
 											>

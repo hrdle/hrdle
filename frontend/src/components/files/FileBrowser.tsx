@@ -291,7 +291,9 @@ function TreeItem({
 					<span className="ml-auto flex shrink-0 items-center gap-2 pr-1 text-xs text-th-text-muted">
 						{kind && (
 							<span
-								className={`h-[7px] w-[7px] rounded-full ${kind === "created" ? "bg-th-success" : "bg-th-warning"}`}
+								// Filled for a new file, a ring for an edited one: Mono and Phosphor
+								// draw both colours alike, so the shape has to tell them apart.
+								className={`h-[7px] w-[7px] rounded-full ${kind === "created" ? "bg-th-success" : "border-[1.5px] border-th-warning"}`}
 								data-change-kind={kind}
 							/>
 						)}

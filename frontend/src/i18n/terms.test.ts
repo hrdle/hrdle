@@ -24,18 +24,34 @@ const baseKey = (key: string) => key.replace(/_(zero|one|two|few|many|other)$/, 
 
 const JAPANESE = /[\u3040-\u30ff\u4e00-\u9fff]/;
 
-/**
- * The quoted strings of a TypeScript source, split by which language they
- * are written in. Good enough for a table of literals; template expressions
- * stay in, which is what is shown.
- */
-function literals(file: string): { ja: string[]; en: string[] } {
-	const text = readFileSync(join(ROOT, file), "utf8");
-	const strings = [...text.matchAll(/(["'])((?:\\.|(?!\1)[^\\\n])*)\1/g)].map((m) => m[2]);
+/** Split strings by the language they are written in. */
+function byLanguage(strings: string[]): { ja: string[]; en: string[] } {
 	return {
 		ja: strings.filter((s) => JAPANESE.test(s)),
-		en: strings.filter((s) => !JAPANESE.test(s) && /[A-Za-z]{2,}\s/.test(s)),
+		en: strings.filter((s) => !JAPANESE.test(s) && /[A-Za-z]{2,}/.test(s)),
 	};
+}
+
+/**
+ * The values of a TypeScript table of strings: whatever is quoted after a
+ * key's colon, in any of the three quotes, one word or many. Template
+ * expressions stay in, which is what is shown.
+ */
+function tableValues(file: string): { ja: string[]; en: string[] } {
+	const text = readFileSync(join(ROOT, file), "utf8");
+	const values = [...text.matchAll(/:\s*(["'`])((?:\\.|(?!\1)[^\\])*)\1/g)].map((m) => m[2]);
+	return byLanguage(values);
+}
+
+/** Every string in a JSON file, wherever it sits. */
+function jsonStrings(file: string): { ja: string[]; en: string[] } {
+	const out: string[] = [];
+	const walk = (v: unknown) => {
+		if (typeof v === "string") out.push(v);
+		else if (v && typeof v === "object") for (const child of Object.values(v)) walk(child);
+	};
+	walk(JSON.parse(readFileSync(join(ROOT, file), "utf8")));
+	return byLanguage(out);
 }
 
 function offenders(lang: "ja" | "en", texts: Record<string, string>): string[] {
@@ -62,9 +78,14 @@ describe("term table", () => {
 		expect(offenders("en", enFlat)).toEqual([]);
 	});
 
-	for (const file of ["backend/src/i18n/index.ts", "glasses/src/i18n.ts"]) {
+	for (const [file, read] of [
+		["backend/src/i18n/index.ts", tableValues],
+		["glasses/src/i18n.ts", tableValues],
+		// The widget's sample, which the Even app shows before the first fetch.
+		["glasses/widget/manifest.template.json", jsonStrings],
+	] as const) {
 		test(`${file} says each thing by its one name`, () => {
-			const { ja: jaText, en: enText } = literals(file);
+			const { ja: jaText, en: enText } = read(file);
 			expect([...offenders("ja", asRecord(jaText, file)), ...offenders("en", asRecord(enText, file))]).toEqual([]);
 		});
 	}

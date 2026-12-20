@@ -271,8 +271,8 @@ const JA: Table = {
   // English does - the panel fits about 30 of these characters to a line.
   'demo.open.name': '返答を待っています',
   'demo.open.recap': 'エージェントの最後の一言。返答を待っています。',
-  'demo.working.name': '作業中のセッション',
-  'demo.working.recap': '作業中。名前の後のバーは残りコンテキスト。',
+  'demo.working.name': 'Working のセッション',
+  'demo.working.recap': 'いま動いています。名前の後のバーは残りコンテキストです。',
   'demo.blocks.name': 'ペインを 2 つ持つセッション',
   'demo.blocks.pane1': 'ペインごとに別のエージェント',
   'demo.blocks.pane2': '印もペインごとに付きます',

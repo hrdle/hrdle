@@ -10,6 +10,14 @@
  * fails when one of them appears again in user-facing text. The API and the
  * code keep Rex's own words (`block`, `window`), which never reach a screen.
  */
+/**
+ * A word standing as a state's label - at the start or after a separator,
+ * followed by a count, a separator or the end - rather than inside a sentence.
+ * "作業中 {{count}}" and "Waiting" are labels; "まだ作業中です" is prose.
+ */
+const label = (word: string) =>
+	new RegExp(`(^|[\\s/·:：、（(「])(${word})(?=\\s*(\\{\\{|\\d|$|[·/:）)」。]))`);
+
 export interface Term {
 	concept: string;
 	ja: string;
@@ -23,27 +31,27 @@ export const TERMS: Term[] = [
 		ja: "Needs you",
 		en: "Needs you",
 		avoid: {
-			ja: [/対応待ち/, /あなた待ち/, /質問待ち/, /返事待ち/, /入力待ち/],
-			en: [/Waiting on you/i, /Waiting for input/i],
+			ja: [/対応待ち/, /あなた待ち/, /質問待ち/, /返事待ち/, /返答待ち/, /応答待ち/, /入力待ち/],
+			en: [/Waiting on you/i, /Waiting for input/i, label("Waiting|Waiting on you|Needs input")],
 		},
 	},
 	{
 		concept: "An agent that finished and has not been looked at",
 		ja: "Done · unseen",
 		en: "Done · unseen",
-		avoid: { ja: [/未確認/, /未読/], en: [/^Unseen$/] },
+		avoid: { ja: [/未確認/, /未読/], en: [label("Unseen|Unread"), /(?<!Done · )\b(unseen|unread)\b(?=\s*(\{\{|\d|$))/] },
 	},
 	{
 		concept: "An agent at work",
 		ja: "Working",
 		en: "Working",
-		avoid: { ja: [/動作中/, /^作業中$/], en: [] },
+		avoid: { ja: [/動作中/, label("作業中|処理中|実行中")], en: [label("Busy|Running|Processing|working")] },
 	},
 	{
 		concept: "An agent with nothing to do",
 		ja: "Idle",
 		en: "Idle",
-		avoid: { ja: [/^待機中?$/], en: [] },
+		avoid: { ja: [label("待機中?|アイドル")], en: [label("idle")] },
 	},
 	{
 		concept: "One terminal inside a session (Rex's block)",
@@ -68,7 +76,7 @@ export const TERMS: Term[] = [
 		ja: "…",
 		en: "…",
 		// After a word, not code: `{"text": ...}` in a spec is an example.
-		avoid: { ja: [/(?<![\s.])\.\.\./], en: [] },
+		avoid: { ja: [/(?<![\s.])\.\.\./], en: [/(?<![\s.])\.\.\./] },
 	},
 ];
 

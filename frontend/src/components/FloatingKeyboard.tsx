@@ -353,7 +353,7 @@ export function FloatingKeyboard({
 				left: position.x,
 				top: position.y,
 				width: 420,
-				backgroundColor: transparent ? "rgba(17, 24, 39, 0.18)" : "var(--color-surface)",
+				backgroundColor: transparent ? "color-mix(in srgb, var(--color-bg) 18%, transparent)" : "var(--color-surface)",
 				backdropFilter: transparent ? "blur(1px)" : undefined,
 				WebkitBackdropFilter: transparent ? "blur(1px)" : undefined,
 			}}
