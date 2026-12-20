@@ -115,7 +115,7 @@ describe('the card', () => {
       null,
       label,
     ).card;
-    expect(idle.split('\n')[0]).toBe('widget.needsNone · widget.status(0,0)');
+    expect(idle.split('\n')[0]).toBe('widget.needsNone / widget.status(0,0)');
     expect(busy.split('\n').slice(0, 4)).toEqual([
       'widget.needsYou(2)',
       '・a widget.permission',

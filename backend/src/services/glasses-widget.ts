@@ -118,7 +118,7 @@ export function composeGlassesWidget(
         sevenDay: Math.round(usage.sevenDay.utilization),
       })
     : '';
-  const head = waiting.length === 0 ? [`${label('widget.needsNone')} · ${status}`] : [...needsLines, status];
+  const head = waiting.length === 0 ? [`${label('widget.needsNone')} / ${status}`] : [...needsLines, status];
   const rows = (text: string) => splitLines(text, CARD_PX).length;
   const usageRows = usageLine ? rows(usageLine) : 0;
   // One empty line sets the main's reply apart from the state above it.
