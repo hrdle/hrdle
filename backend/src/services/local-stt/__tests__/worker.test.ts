@@ -13,6 +13,7 @@ chmodSync(engine, 0o755);
 const CRASH = 1;
 const HANG = 2;
 const REFUSE = 3;
+const SLOW = 4;
 const samples = new Int16Array(160);
 
 let worker: SttWorker;
@@ -87,4 +88,18 @@ it('gives the memory back when nobody speaks', async () => {
 it('fails when the engine cannot be started', async () => {
   make({ command: () => [join(dir, 'missing')] });
   await expect(worker.transcribe(samples, 16_000, [])).rejects.toThrow();
+});
+
+it('retires the process only once the utterances on it are done', async () => {
+  make();
+  await worker.transcribe(samples, 16000, []);
+  const first = worker.pid as number;
+  const slow = worker.transcribe(samples, SLOW, []);
+  worker.retire();
+  const alongside = worker.transcribe(samples, 16000, []);
+  expect(await slow).toBe('slow');
+  expect(await alongside).toBe('heard 160 -');
+  expect(await gone(first)).toBe(true);
+  await worker.transcribe(samples, 16000, []);
+  expect(worker.pid).not.toBe(first);
 });
