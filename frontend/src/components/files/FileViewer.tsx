@@ -931,7 +931,8 @@ export function FileViewer({
 				<FileModeBar modes={fileModes} mode={fileMode} onChange={selectMode} diffStats={fileChangeStats}>
 					{isText && <ViewerSettingsMenu fileName={getFileName(selectedFile.path)} placement="down" />}
 				</FileModeBar>
-				{fileChange && (
+				{/* Not while editing: the text needs the height, and Diff is a segment. */}
+				{fileChange && !editingNow && (
 					<AgentChangeStrip
 						change={fileChange}
 						lang={i18n.language}
@@ -1049,10 +1050,14 @@ export function FileViewer({
 		return (
 			<div className={`fixed inset-0 z-50 flex ${hidden ? "hidden" : ""}`}>
 				<div className="flex h-full w-full flex-col overflow-hidden bg-th-bg">
-					<div className="border-b border-th-border-dim">
-						{sessionBar}
-						{listBar("down", true, false)}
-					</div>
+					{/* A phone on its side is under 400px tall: the editor takes the
+					    bars' height, as it takes the footer's upright. */}
+					{!editingNow && (
+						<div className="border-b border-th-border-dim">
+							{sessionBar}
+							{listBar("down", true, false)}
+						</div>
+					)}
 					{notices}
 					{uploadInput}
 					<div ref={containerRef} className="flex flex-1 overflow-hidden">

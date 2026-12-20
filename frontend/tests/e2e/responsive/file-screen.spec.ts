@@ -92,6 +92,8 @@ async function stubFiles(page: Page): Promise<void> {
           },
         ],
       };
+    } else if (endpoint === 'git-changes') {
+      body = { changes: [], branch: 'main' };
     } else if (endpoint === 'browse') {
       body = { path: '/home/dev', entries: [] };
     }
@@ -191,6 +193,30 @@ test("the system's back gesture asks before it leaves unsaved text", async ({ pa
   await expect(page.getByTestId('file-editor')).toHaveCount(0);
   await expect(page.getByTestId('file-header')).toHaveCount(0);
   await expect(page.getByText('logo.svg', { exact: true })).toBeVisible();
+});
+
+test.describe('a phone on its side, the list beside the file', () => {
+  test.use({ viewport: { width: 851, height: 393 } });
+
+  test('a change row picked beside unsaved text keeps the editor', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');
+    const modes = await openReadme(page);
+    await press(page.getByRole('group', { name: 'File Browser' }).getByRole('button', { name: /^Changes/ }));
+    await press(page.getByRole('button', { name: /^Claude/ }));
+    await press(modes.getByRole('button', { name: 'Edit' }));
+    const text = page.getByTestId('file-editor').locator('textarea');
+    await press(text);
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type('typed');
+    // The bars give their height to the text while editing.
+    const top = await modes.boundingBox();
+    const keys = await page.getByTestId('file-editor').getByRole('button').first().boundingBox();
+    expect((keys?.y ?? 0) - ((top?.y ?? 0) + (top?.height ?? 0))).toBeGreaterThan(120);
+
+    await press(page.getByText('logo.svg', { exact: true }).first());
+    await expect(page.getByText('Save or close the file you are editing first')).toBeVisible();
+    await expect(text).toHaveValue(`${ON_DISK}typed`);
+  });
 });
 
 test('a picture the agent wrote is shown as itself or as the change', async ({ page }) => {
