@@ -97,6 +97,13 @@ export interface ControlModeConfig {
 	size?: () => { cols: number; rows: number } | undefined;
 }
 
+/** The keyboard the layout places over the panes, opened and closed from the pane. */
+export interface DockedKeyboardControl {
+	shown: boolean;
+	show: () => void;
+	hide: () => void;
+}
+
 interface TerminalProps {
 	sessionId: string;
 	/** Peer this session belongs to. Routes image uploads to the right host
@@ -109,6 +116,8 @@ interface TerminalProps {
 	onError?: (error: string) => void;
 	onReady?: (send: (data: string) => void) => void;
 	hideKeyboard?: boolean;
+	/** Set while the layout places the keyboard, which then stands in for the bar under the terminal. */
+	dockedKeyboard?: DockedKeyboardControl;
 	/**
 	 * Keep the pane's own input closed, and the strip that opens it away.
 	 *
@@ -146,6 +155,8 @@ export interface TerminalRef {
 	getFontSize: () => number;
 	/** The word a keyboard outside the terminal is composing for it, drawn at its cursor. */
 	setPreedit: (text: string) => void;
+	/** Hands the pane's own field to the system keyboard, or takes it back for Hrdle's. */
+	systemKeyboard: (on: boolean) => void;
 }
 
 export const TerminalComponent = memo(
@@ -159,6 +170,7 @@ export const TerminalComponent = memo(
 			onError,
 			onReady,
 			hideKeyboard,
+			dockedKeyboard,
 			lockInputHidden,
 			theme: sessionTheme,
 			controlMode,
@@ -205,6 +217,7 @@ export const TerminalComponent = memo(
 		const refreshRef = useRef<() => void>(() => {});
 		const closeInputBarRef = useRef<() => void>(() => {});
 		const showKeyboardRef = useRef<() => void>(() => {});
+		const systemKeyboardRef = useRef<(on: boolean) => void>(() => {});
 		const inputBarRef = useRef<InputBarRef>(null);
 		const selectionRef = useRef<string>("");
 		const [isInitialized, setIsInitialized] = useState(false);
@@ -213,7 +226,26 @@ export const TerminalComponent = memo(
 		useEffect(() => {
 			if (lockInputHidden) setInputMode("hidden");
 		}, [lockInputHidden]);
-		const effectiveInputMode: InputMode = lockInputHidden ? "hidden" : inputMode;
+		const docked = !!dockedKeyboard;
+		const effectiveInputMode: InputMode = lockInputHidden || docked ? "hidden" : inputMode;
+		const keyboardOpen = dockedKeyboard ? dockedKeyboard.shown : effectiveInputMode === "input";
+		const dockedKeyboardRef = useRef(dockedKeyboard);
+		// Turning the phone moves the keyboard between the two places: one that is
+		// up stays up.
+		const lastDockedRef = useRef(dockedKeyboard);
+		useEffect(() => {
+			const before = lastDockedRef.current;
+			lastDockedRef.current = dockedKeyboard;
+			dockedKeyboardRef.current = dockedKeyboard;
+			if (!before === !dockedKeyboard) return;
+			if (dockedKeyboard) {
+				if (inputMode === "input") dockedKeyboard.show();
+				setInputMode("hidden");
+			} else if (before?.shown) {
+				setInputMode("input");
+				before.hide();
+			}
+		}, [dockedKeyboard, inputMode]);
 		const { t } = useTranslation();
 		const [fontSize, setFontSize] = useState(() => loadFontSize(sessionId));
 		const [keyboardOffset, setKeyboardOffset] = useState(0);
@@ -341,6 +373,7 @@ export const TerminalComponent = memo(
 				},
 				scrollToBottom: () => terminalRef.current?.scrollToBottom(),
 				setPreedit: (text: string) => setPreedit(text),
+				systemKeyboard: (on: boolean) => systemKeyboardRef.current(on),
 				setInputText: (text: string) => {
 					inputBarRef.current?.setText(text);
 				},
@@ -1520,14 +1553,18 @@ export const TerminalComponent = memo(
 			}
 		}, []);
 
+		systemKeyboardRef.current = systemKeyboard;
+
 		const handleCloseInputBar = useCallback(() => {
-			setInputMode("hidden");
+			if (dockedKeyboardRef.current) dockedKeyboardRef.current.hide();
+			else setInputMode("hidden");
 			setTimeout(() => fitTerminal(), 50);
 		}, [fitTerminal]);
 		closeInputBarRef.current = handleCloseInputBar;
 
 		const handleShowKeyboard = useCallback(() => {
-			setInputMode("input");
+			if (dockedKeyboardRef.current) dockedKeyboardRef.current.show();
+			else setInputMode("input");
 			// Tapping to interact claims the session size for this device.
 			controlModeRef.current?.claimActive?.();
 			// Snap back to the live edge when the user taps to interact, matching
@@ -1766,7 +1803,7 @@ export const TerminalComponent = memo(
 				{/* With the keyboard put away, the strip that brings it back. In the
 				    column rather than fixed over it, so the terminal's last row is
 				    not under it; the chat has a composer of its own. */}
-				{!hideKeyboard && effectiveInputMode === "hidden" && !lockInputHidden && (
+				{!hideKeyboard && !keyboardOpen && !lockInputHidden && (
 					<button
 						type="button"
 						aria-label={t("action.showKeyboard")}

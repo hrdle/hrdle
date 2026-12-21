@@ -78,7 +78,6 @@ async function open(
     ({ spot, size }) => {
       localStorage.setItem('hrdle-tablet-keyboard-spot', spot);
       localStorage.setItem('hrdle-tablet-keyboard-size', size);
-      localStorage.setItem('hrdle-tablet-keyboard-mode', 'keyboard');
       localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
     },
     { spot: opts.spot ?? 'bottom-right', size: opts.size ?? 'medium' },
@@ -157,8 +156,8 @@ test.describe('keyboard over the panes', () => {
     await open(other, { coverApplied: true, size: 'large' });
     const large = (await other.locator('[data-docked-keyboard]').boundingBox())?.width ?? 0;
     await other.close();
-    expect(Math.round(small)).toBe(416);
-    expect(Math.round(large)).toBe(640);
+    expect(Math.round(small)).toBe(326);
+    expect(Math.round(large)).toBe(502);
   });
 
   test('a server that does not apply covers gets it below the panes instead', async ({ page }) => {

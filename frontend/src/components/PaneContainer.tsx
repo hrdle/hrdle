@@ -24,7 +24,7 @@ import { useSpacesAvailable } from "../hooks/useMainSettings";
 import { remotePeerId, requestOpenSpaces } from "../utils/spaces";
 import { SpacesMenu } from "./spaces/SpacesOverlay";
 import { useMarkMainChat } from "../utils/main-chat-presence";
-import type { ControlModeConfig } from "./Terminal";
+import type { ControlModeConfig, DockedKeyboardControl } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
@@ -114,6 +114,8 @@ export interface ControlModeContext {
 	zoomPane?: (blockId: string) => void;
 	isZoomed?: boolean;
 	onCopyPrompt?: (text: string) => void;
+	/** A phone held sideways: its keyboard is the layout's, over the panes. */
+	dockedKeyboard?: DockedKeyboardControl;
 	onShowSessions?: () => void;
 	/** A pane owns whether it is showing its transcript, because that survives
 	 *  the pane being remounted and the layout is not the thing being switched.
@@ -700,6 +702,7 @@ function TerminalPane({
 							// The phone keeps its InputBar and soft keyboard; the other two
 							// type into the pane directly or through the tablet keyboard.
 							hideKeyboard={!isMobile}
+							dockedKeyboard={isMobile ? controlModeContext.dockedKeyboard : undefined}
 							// The chat has its own composer, with a keyboard of its own.
 							lockInputHidden={isMobile && showConversation}
 							onConnect={handleConnect}
