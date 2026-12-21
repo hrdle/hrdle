@@ -109,14 +109,33 @@ const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
  * A key of the host's row. It fires on release, and a finger slid off it
  * cancels: `^C` sits between `⇧Tab` and `^R`, and a slip must not send it.
  */
-function RowButton({ rowKey: k }: { rowKey: RowKey }) {
-	const { down, handlers } = usePressable(
+function RowButton({ rowKey: k, takeCtrl }: { rowKey: RowKey; takeCtrl?: () => boolean }) {
+	// Ctrl taken as the finger goes down holds for every repeat of that press,
+	// so a held Ctrl+arrow goes on moving by words.
+	const heldCtrl = useRef(false);
+	const { down, handlers: pressHandlers } = usePressable(
 		(dir) => {
-			if (dir === 0) k.onPress();
+			if (dir !== 0) return;
+			if (heldCtrl.current && k.withCtrl) k.withCtrl();
+			else k.onPress();
 		},
 		undefined,
 		k.repeat,
+		() => {
+			heldCtrl.current = takeCtrl?.() ?? false;
+		},
 	);
+	const handlers = {
+		...pressHandlers,
+		onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+			pressHandlers.onPointerUp(e);
+			heldCtrl.current = false;
+		},
+		onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
+			pressHandlers.onPointerCancel(e);
+			heldCtrl.current = false;
+		},
+	};
 	return (
 		<button
 			type="button"
@@ -597,6 +616,11 @@ export function SoftKeyboard({
 						{rowKeys.map((k) => (
 							<RowButton
 								key={k.id}
+								takeCtrl={() => {
+									if (!ctrlRef.current || !k.withCtrl) return false;
+									armCtrl(false);
+									return true;
+								}}
 								rowKey={{
 									...k,
 									onPress: () => {

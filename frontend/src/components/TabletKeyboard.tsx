@@ -27,6 +27,8 @@ interface TabletKeyboardProps {
 	region: { width: number; height: number } | null;
 	/** Above or below the panes rather than over them (see DockedSlot). */
 	inFlow?: boolean;
+	/** Set while a chat's field has the slot: its keyboard is drawn into the element this is given. */
+	chatHost?: (el: HTMLDivElement | null) => void;
 	/** The keyboard's element, for measuring what it covers. */
 	dockedRef?: (el: HTMLDivElement | null) => void;
 }
@@ -56,6 +58,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 			region,
 			inFlow,
 			dockedRef,
+			chatHost,
 		},
 		ref,
 	) {
@@ -110,19 +113,23 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 				containerRef={dockedRef}
 				onSpot={setKeyboardSpot}
 			>
-				<PaneKeyboard
-					line={line}
-					sessionId={sessionId}
-					peerId={peerId}
-					pane={pane}
-					onReading={onReading}
-					onSystemKeyboard={(on) => {
-						systemRef.current = on;
-						onSystemKeyboard?.(on);
-					}}
-					onImage={onFilePicker}
-					uploading={isUploading}
-				/>
+				{chatHost ? (
+					<div ref={chatHost} />
+				) : (
+									<PaneKeyboard
+						line={line}
+						sessionId={sessionId}
+						peerId={peerId}
+						pane={pane}
+						onReading={onReading}
+						onSystemKeyboard={(on) => {
+							systemRef.current = on;
+							onSystemKeyboard?.(on);
+						}}
+						onImage={onFilePicker}
+						uploading={isUploading}
+					/>
+				)}
 			</DockedSlot>
 		);
 	},

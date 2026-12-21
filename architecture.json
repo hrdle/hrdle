@@ -1,7 +1,7 @@
 {
   "name": "Hrdle",
   "version": "0.4.37",
-  "generated": "2026-12-20",
+  "generated": "2026-12-22",
   "summary": "Web-based terminal session manager for coding agents (Claude Code, Codex, Grok, OpenCode, pi, Hermes, Sakana Code, Antigravity CLI). Runs them in sessions on a Rex server and provides a web UI for remote access from tablets and phones, plus a companion app for the EVEN G2 glasses",
   "stack": {
     "backend": "Bun runtime + Hono",
@@ -1206,7 +1206,7 @@
       {
         "name": "TabletKeyboard",
         "file": "frontend/src/components/TabletKeyboard.tsx",
-        "summary": "The keyboard over the panes, on a tablet and on a phone held sideways: at the edge and the size this device chose, with the panes shrinking around it",
+        "summary": "The keyboard over the panes, on a tablet and on a phone held sideways: at the edge and the size this device chose, with the panes shrinking around it. The chat's keyboard is drawn in the same slot, and the chat keeps clear of it",
         "hooks": [],
         "parents": [
           "DesktopLayout"

@@ -73,6 +73,8 @@ import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
+import { type DockedKeyboardHost, DockedKeyboardHostContext } from "../keyboard/docked-host";
+import type { Box } from "../utils/keyboard-cover";
 import { PaneControls, type PaneControlsProps } from "./pane/PaneControls";
 import { openClaudeAppSession } from "../utils/claude-app";
 
@@ -388,6 +390,8 @@ export function DesktopLayout({
 	});
 	const keyboardSpot = useKeyboardSpot();
 	const keyboardSize = useKeyboardSize();
+	// Where the keyboard is drawn over the panes, for a chat to keep clear of.
+	const [keyboardBox, setKeyboardBox] = useState<Box | null>(null);
 	const keyboardSpotRef = useRef(keyboardSpot);
 	keyboardSpotRef.current = keyboardSpot;
 	// A server from before covers (a peer not yet updated) would leave the cells
@@ -1303,6 +1307,7 @@ export function DesktopLayout({
 		dockedKeyboard: phoneLandscape
 			? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
 			: undefined,
+		keyboardBox,
 		chatRequest,
 		chatInsert,
 		onChatInsertApplied: (id: number) =>
@@ -1990,7 +1995,26 @@ export function DesktopLayout({
 
 	// A phone's list, dashboard and files take the whole screen, the keyboard's too.
 	const phonePageOpen = isMobile && (!!sessionListOpen || showDashboard || fileViewerVisible);
-	const keyboardShown = docksKeyboard && showKeyboard && !chatPaneOnScreen && !phonePageOpen;
+	// A chat's field asks for the slot while it has the focus: its keyboard is
+	// drawn there, and the terminal's is not.
+	const [chatClaims, setChatClaims] = useState<ReadonlySet<string>>(() => new Set());
+	const [chatKeyboardEl, setChatKeyboardEl] = useState<HTMLElement | null>(null);
+	const claimChatKeyboard = useCallback((id: string, on: boolean) => {
+		setChatClaims((prev) => {
+			if (prev.has(id) === on) return prev;
+			const next = new Set(prev);
+			if (on) next.add(id);
+			else next.delete(id);
+			return next;
+		});
+	}, []);
+	const chatKeyboardHost = useMemo<DockedKeyboardHost | null>(
+		() => (docksKeyboard ? { el: chatKeyboardEl, claim: claimChatKeyboard } : null),
+		[docksKeyboard, chatKeyboardEl, claimChatKeyboard],
+	);
+	const chatKeyboardUp = docksKeyboard && chatClaims.size > 0;
+	const keyboardShown =
+		docksKeyboard && !phonePageOpen && (chatKeyboardUp || (showKeyboard && !chatPaneOnScreen));
 	// The dashboard is the one thing beside the panes the keyboard may sit over.
 	const dashboardBeside = showDashboard && filesDocked && !fileViewerVisible;
 	useEffect(() => {
@@ -2027,6 +2051,28 @@ export function DesktopLayout({
 		if (phoneLandscape && keyboardShown) lastSentSizeRef.current = null;
 	}, [phoneLandscape, keyboardShown]);
 	const keyboardOverPanes = keyboardShown && layoutCoverApplied && !keyboardBeside;
+	// Read after the slot has settled where its region and spot put it.
+	useEffect(() => {
+		const el = keyboardElRef.current;
+		if (!keyboardOverPanes || !el) {
+			setKeyboardBox(null);
+			return;
+		}
+		const frame = requestAnimationFrame(() => {
+			const r = el.getBoundingClientRect();
+			const next = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+			setKeyboardBox((prev) =>
+				prev &&
+				prev.left === next.left &&
+				prev.top === next.top &&
+				prev.right === next.right &&
+				prev.bottom === next.bottom
+					? prev
+					: next,
+			);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [keyboardOverPanes, keyboardRegion, keyboardSpot, keyboardSize, viewportWidth]);
 	useLayoutEffect(() => {
 		keyboardOverPanesRef.current = keyboardOverPanes;
 		keyboardBesideActiveRef.current = keyboardShown && layoutCoverApplied && keyboardBeside;
@@ -2290,6 +2336,7 @@ export function DesktopLayout({
 	// e2e matrix asserts on it so a viewport can't silently fall through to the
 	// wrong one.
 	return (
+		<DockedKeyboardHostContext.Provider value={chatKeyboardHost}>
 		<div ref={rootRef} className="h-full flex flex-col bg-th-bg" data-layout={variant}>
 			{/* Header on a tablet. The phone has none: its bar is at the bottom,
 			    under the thumb, and a strip here would cost rows on the smallest
@@ -2411,9 +2458,10 @@ export function DesktopLayout({
 							dockedRef={(el) => {
 								keyboardElRef.current = el;
 							}}
-							// It types into the pane, and the chat has a composer of its own:
-							// with both up, the keyboard on screen is not the one being read.
+							// A chat on screen types through its composer, whose keyboard takes
+							// this slot while the field has the focus.
 							visible={keyboardShown}
+							chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
 							onClose={() => setShowKeyboard(false)}
 							onSend={handleKeyboardSend}
 							onReading={handleKeyboardReading}
@@ -2547,5 +2595,6 @@ export function DesktopLayout({
 			)}
 			</div>
 		</div>
+		</DockedKeyboardHostContext.Provider>
 	);
 }
