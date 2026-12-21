@@ -140,9 +140,18 @@ const CHIP =
 	"shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
 const CHIP_MONO = `${CHIP} font-mono !text-[13px]`;
 
+/** Where a key writes what each flick types: at the edge the finger goes to. Left, up, right, down. */
+const HINT_AT = [
+	"left-[5px] top-1/2 -translate-y-1/2",
+	"top-[2px] inset-x-0 text-center",
+	"right-[5px] top-1/2 -translate-y-1/2",
+	"bottom-[2px] inset-x-0 text-center",
+] as const;
+
 function Key({
 	children,
 	sub,
+	hints,
 	onRelease,
 	pop,
 	className = "",
@@ -152,6 +161,8 @@ function Key({
 }: {
 	children: ReactNode;
 	sub?: string;
+	/** What it types by flick, in the order left, up, right, down; an empty string writes nothing. */
+	hints?: readonly string[];
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void;
 	pop?: { chars: readonly string[]; show: (p: Pop | null) => void };
 	className?: string;
@@ -173,6 +184,18 @@ function Key({
 				<small className="absolute bottom-[3px] inset-x-0 text-center text-[9.5px] tracking-wide text-th-text-muted">
 					{sub}
 				</small>
+			)}
+			{hints?.map(
+				(c, i) =>
+					c && (
+						<small
+							key={HINT_AT[i]}
+							aria-hidden
+							className={`absolute font-mono text-[11px] font-medium leading-none text-th-text-secondary ${HINT_AT[i]}`}
+						>
+							{c}
+						</small>
+					),
 			)}
 		</button>
 	);
@@ -430,15 +453,12 @@ export function SoftKeyboard({
 		if (takeCtrl(c)) return;
 		run(typeChar(stateRef.current, c, field()));
 	};
-	/** The four characters a key types by flick, written on it: left, up, right, down. */
-	const flicks = (f: FlickKey) => f.slice(1).join("");
-
 	/** A key at the left edge: one character of its own, and four by flick. */
 	const edgeKey = (f: FlickKey, face: string) => (
 		<Key
 			className={`${KEY_FN} ${face} font-mono`}
 			label={f[0]}
-			sub={flicks(f)}
+			hints={f.slice(1)}
 			pop={{ chars: f, ...popTarget }}
 			onRelease={(d) => typeKey(f[d] || f[0])}
 		>
@@ -466,7 +486,7 @@ export function SoftKeyboard({
 					key={i}
 					className={`${KEY_FN} ${state.upper ? "ring-2 ring-inset ring-th-text" : ""}`}
 					label={t("softKeyboard.case")}
-					sub={flicks(f)}
+					hints={f.slice(1)}
 					pop={{ chars: f, ...popTarget }}
 					onRelease={(d) => (d && f[d] ? typeKey(f[d]) : run(toggleUpper(stateRef.current)))}
 				>
@@ -481,7 +501,8 @@ export function SoftKeyboard({
 			<Key
 				key={i}
 				className={`${KEY_CHAR} ${alpha ? "!text-[17px]" : ""}`}
-				sub={alpha ? (letters.length === 3 ? `${f[4]} ${f[3]}` : f[4]) : undefined}
+				// Left, up and a fourth letter are on the key's face already.
+				hints={alpha ? ["", "", letters.length === 3 ? f[3] : "", f[4]] : undefined}
 				pop={{ chars, ...popTarget }}
 				onRelease={(d) => typeKey(f[d] || f[0])}
 			>
