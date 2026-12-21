@@ -46,16 +46,13 @@ for (const stored of [null, 'system', 'own'] as const) {
   });
 }
 
-test('the model is not fetched until a kana key is typed', async ({ page }, info) => {
-  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+test('the engine is fetched as the app opens on a touch screen, and never on a PC', async ({ page }, info) => {
   const engine = countEngineFetches(page);
   await boot(page, null);
-  await openChatView(page);
-  await draft(page).click();
-  await expect(kb(page)).toBeVisible();
-  await page.waitForTimeout(1_000);
-  expect(engine.count).toBe(0);
-
-  await kb(page).getByRole('button', { name: 'か', exact: true }).first().click();
+  if (info.project.name === 'responsive-pc') {
+    await page.waitForTimeout(1_500);
+    expect(engine.count).toBe(0);
+    return;
+  }
   await expect.poll(() => engine.count).toBeGreaterThan(0);
 });

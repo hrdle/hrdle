@@ -282,6 +282,75 @@ describe("recovering (review of #984)", () => {
 	});
 });
 
+describe("preloading", () => {
+	test("a failed download never reads as unavailable while the server is being asked", async () => {
+		const kk = converter({
+			browser: async () => {
+				throw new DownloadError("model: 503");
+			},
+		});
+		const states: string[] = [];
+		kk.subscribe(() => states.push(kk.state));
+		kk.preload();
+		await tick(10);
+		expect(states).not.toContain("none");
+		expect(kk.state).toBe("server");
+	});
+
+	test("a failed download is fetched again without anything being typed", async () => {
+		let loads = 0;
+		const waits: number[] = [];
+		let retry: () => void = () => {};
+		const kk = converter({
+			browser: async () => {
+				if (++loads < 3) throw new DownloadError("model: 503");
+				return engine("browser");
+			},
+			browserRetryMs: 10,
+			later: (run, ms) => {
+				waits.push(ms);
+				retry = run;
+			},
+		});
+		kk.preload();
+		await tick(5);
+		expect(kk.downloadFailed).toBe(true);
+		expect(kk.state).toBe("server");
+		retry();
+		await tick();
+		retry();
+		await tick();
+		expect(waits).toEqual([10, 20]);
+		expect(kk.downloadFailed).toBe(false);
+		expect(kk.state).toBe("browser");
+	});
+
+	test("an engine that does not work here is not fetched on the next visit until something is typed", async () => {
+		let broken = false;
+		let loads = 0;
+		const visit = () =>
+			converter({
+				browser: async () => {
+					loads++;
+					throw new Error("WllamaError: Failed to load model");
+				},
+				broken: { get: () => broken, set: (b) => (broken = b) },
+			});
+		const first = visit();
+		first.preload();
+		await tick(5);
+		expect(broken).toBe(true);
+		expect(first.downloadFailed).toBe(false);
+		const second = visit();
+		second.preload();
+		await tick(5);
+		expect(loads).toBe(1);
+		expect(second.state).toBe("idle");
+		expect(await second.convert("かんじ", "")).toEqual(["server:かんじ"]);
+		expect(loads).toBe(2);
+	});
+});
+
 describe("readBody", () => {
 	test("gives up on a body that stops arriving, and counts what came", async () => {
 		const body = new ReadableStream<Uint8Array>({

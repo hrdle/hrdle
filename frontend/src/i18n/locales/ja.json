@@ -666,6 +666,12 @@
     "engineStarting": "起動中",
     "engineServerWhileDownloading": "サーバーで変換（このブラウザ用を読み込み中 {{percent}}%）",
     "engineServerWhileStarting": "サーバーで変換（このブラウザ用を起動中）",
+    "engineServerWillRetry": "サーバーで変換（このブラウザ用は読み込めず、あとで取り直します）",
+    "modelDownload": "かな漢字変換のモデルをダウンロード中",
+    "modelDownloadPercent": "変換モデル {{percent}}%",
+    "modelStarting": "変換を起動中",
+    "modelFailedServer": "かな漢字変換のモデルをダウンロードできませんでした。サーバーで変換し、あとで取り直します。",
+    "modelFailed": "かな漢字変換のモデルをダウンロードできませんでした。あとで取り直します。",
     "modelCredit": "モデル: {{name}}（作者 {{author}}、{{license}}）。初めて使うときにサーバーが配布元から取得し、llama.cpp で読めるようトークナイザーの名前を 1 か所だけ書き換えて使います。"
   },
   "terminal": {

@@ -30,6 +30,7 @@ import {
 	typeChar,
 } from "./composer";
 import { useKanaKanji } from "./kana-kanji";
+import { ModelDownloadChip } from "./ModelDownload";
 import type { KeyTarget } from "./key-target";
 import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
@@ -625,6 +626,7 @@ export function SoftKeyboard({
 									))}
 								</>
 							)}
+					{!given && <ModelDownloadChip />}
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (

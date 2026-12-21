@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import {
 	type Complete,
 	type CompletionResult,
@@ -46,14 +46,21 @@ export function percentOf(p: Extract<LoadProgress, { phase: "download" }>): numb
  */
 export class DownloadError extends Error {}
 
-async function download(url: string, what: string): Promise<Response> {
+async function download(
+	url: string,
+	what: string,
+	{ timeoutMs, etag }: { timeoutMs?: number; etag?: string | null } = {},
+): Promise<Response> {
 	let res: Response;
 	try {
-		res = await authFetch(url);
+		// Low: it starts as the app opens, beside what the screen itself is waiting for.
+		// Not the HTTP cache: what is kept is kept in Cache Storage.
+		const headers = etag ? { "If-None-Match": etag } : undefined;
+		res = await authFetch(url, { priority: "low", cache: "no-store", headers }, timeoutMs);
 	} catch (err) {
 		throw new DownloadError(`${what}: ${err instanceof Error ? err.message : String(err)}`);
 	}
-	if (!res.ok) throw new DownloadError(`${what}: ${res.status}`);
+	if (!res.ok && !(etag && res.status === 304)) throw new DownloadError(`${what}: ${res.status}`);
 	return res;
 }
 
@@ -93,17 +100,31 @@ export async function readBody(res: Response, onBytes: (n: number) => void, stal
 /** A page engine whose download failed is fetched again no sooner than this, then twice as long each time: it is 31MB. */
 const RETRY_AFTER_MS = 60_000;
 
-/** The model, from this browser's cache when it has been fetched before. */
-async function modelBlob(onBytes: (n: number) => void): Promise<Blob> {
-	const url = `${API_BASE}/api/keyboard/model?rev=${KANA_KANJI_MODEL.revision}`;
-	const cache = await caches.open(MODEL_CACHE).catch(() => null);
-	const hit = await cache?.match(url);
-	if (hit) {
-		const blob = await hit.blob();
-		onBytes(blob.size);
-		return blob;
+/** The first request on a new server waits while the server fetches the model from its publisher. */
+const MODEL_HEADERS_MS = 120_000;
+
+const WASM_URL = `${API_BASE}/api/keyboard/engine.wasm`;
+const MODEL_URL = `${API_BASE}/api/keyboard/model?rev=${KANA_KANJI_MODEL.revision}`;
+
+/** `caches` is missing outright on a page that is not served securely. */
+async function openCache(): Promise<Cache | null> {
+	try {
+		return await caches.open(MODEL_CACHE);
+	} catch {
+		return null;
 	}
-	const res = await download(url, "model");
+}
+
+/** The model this browser kept from an earlier visit. */
+async function cachedModel(): Promise<Blob | null> {
+	const hit = await (await openCache())?.match(MODEL_URL).catch(() => undefined);
+	return hit ? hit.blob() : null;
+}
+
+async function downloadModel(onBytes: (n: number) => void): Promise<Blob> {
+	const url = MODEL_URL;
+	const cache = await openCache();
+	const res = await download(url, "model", { timeoutMs: MODEL_HEADERS_MS });
 	const blob = await readBody(res, onBytes).catch((err) => {
 		throw err instanceof DownloadError ? err : new DownloadError(`model: ${err}`);
 	});
@@ -113,46 +134,80 @@ async function modelBlob(onBytes: (n: number) => void): Promise<Blob> {
 	if (cache) {
 		// A model pinned by an earlier version is 21MB nothing will read again.
 		for (const old of await cache.keys().catch(() => [] as readonly Request[])) {
-			if (old.url !== new URL(url, window.location.href).href) await cache.delete(old).catch(() => {});
+			if (![url, WASM_URL].some((u) => old.url === new URL(u, window.location.href).href)) await cache.delete(old).catch(() => {});
 		}
 		await cache.put(url, new Response(blob)).catch(() => {});
 	}
 	return blob;
 }
 
-/** A model that would not load or answered wrongly is not read from the cache again. */
+/** What would not load or answered wrongly is not read from the cache again. */
 async function forgetModel(): Promise<void> {
-	await caches.delete(MODEL_CACHE).catch(() => {});
+	try {
+		await caches.delete(MODEL_CACHE);
+	} catch {
+		// Nothing was kept.
+	}
 }
 
-async function browserEngine(progress: (p: LoadProgress) => void): Promise<Complete> {
-	const wasm = await download(`${API_BASE}/api/keyboard/engine.wasm`, "engine");
-	const total = (Number(wasm.headers.get("Content-Length")) || 0) + KANA_KANJI_MODEL.bytes;
+/**
+ * One tab downloads at a time: a second one opened meanwhile waits, then finds
+ * both in the cache. The lock goes with the tab that holds it, and a stalled
+ * download gives it up.
+ */
+async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
+	if (!navigator.locks) return run();
+	return navigator.locks.request(storageKey("keyboard-download"), run);
+}
+
+/**
+ * The wasm and the model, from this browser where it has them. The wasm is
+ * asked about each time by its tag, since a copy from before an upgrade would
+ * run beside newer JavaScript; it is too large for a browser's HTTP cache to
+ * be relied on to do that. Only bytes that come over the network count as
+ * progress.
+ */
+async function fetchEngine(progress: (p: LoadProgress) => void): Promise<{ wasm: Blob; model: Blob }> {
+	const model = await cachedModel();
+	const cache = await openCache();
+	const kept = await cache?.match(WASM_URL).catch(() => undefined);
+	const res = await download(WASM_URL, "engine", { etag: kept?.headers.get("ETag") });
+	const current = res.status === 304 && kept ? await kept.blob() : null;
+	const expected = current ? 0 : Number(res.headers.get("Content-Length")) || 0;
+	const total = expected + (model ? 0 : KANA_KANJI_MODEL.bytes);
 	let loaded = 0;
 	const onBytes = (n: number) => {
 		loaded += n;
 		progress({ phase: "download", loaded: Math.min(loaded, total), total });
 	};
-	progress({ phase: "download", loaded, total });
-	const wasmUrl = URL.createObjectURL(
-		await readBody(wasm, onBytes).catch((err) => {
-			throw err instanceof DownloadError ? err : new DownloadError(`engine: ${err}`);
-		}),
-	);
+	if (total) progress({ phase: "download", loaded, total });
+	const wasm = current ?? (await readBody(res, onBytes).catch((err) => {
+		throw err instanceof DownloadError ? err : new DownloadError(`engine: ${err}`);
+	}));
+	if (!current) {
+		if (expected && wasm.size !== expected) throw new DownloadError(`engine: ${wasm.size} of ${expected} bytes`);
+		const tag = res.headers.get("ETag");
+		const headers = { "Content-Type": "application/wasm", ...(tag ? { ETag: tag } : {}) };
+		if (tag) await cache?.put(WASM_URL, new Response(wasm, { headers })).catch(() => {});
+	}
+	return { wasm, model: model ?? (await downloadModel(onBytes)) };
+}
+
+async function browserEngine(progress: (p: LoadProgress) => void): Promise<Complete> {
+	const { wasm, model } = await oneTabAtATime(() => fetchEngine(progress));
+	progress({ phase: "start" });
 	const { Wllama } = await import("@wllama/wllama");
+	// One thread: several need the page cross-origin isolated, which would
+	// shut out the spaces and a peer's images, and one already converts a
+	// sentence in about 100ms on a phone. No WebGPU: on a phone it answered
+	// wrongly without an error.
 	const wllama = new Wllama(
-		{ default: wasmUrl },
+		{ default: URL.createObjectURL(wasm) },
 		{
 			suppressNativeLog: true,
 			logger: { debug: () => {}, log: () => {}, warn: console.warn, error: console.error },
 		},
 	);
-	// One thread: several need the page cross-origin isolated, which would
-	// shut out the spaces and a peer's images, and one already converts a
-	// sentence in about 100ms on a phone. No WebGPU: on a phone it answered
-	// wrongly without an error.
-	const model = await modelBlob(onBytes);
-	progress({ phase: "start" });
 	await wllama.loadModel([model], { ...KANA_KANJI_LOAD });
 	return async ({ prompt, maxTokens, logprobs }): Promise<CompletionResult> => {
 		const res = await wllama.createCompletion({
@@ -204,6 +259,10 @@ export interface EngineSources {
 	browserRetryMs?: number;
 	/** Drops what the page's engine kept, after it would not start or answered wrongly. */
 	forget?: () => Promise<void>;
+	/** Runs a failed download's next try after `ms`. Without it, only the next reading tries again. */
+	later?: (retry: () => void, ms: number) => void;
+	/** Remembers across visits whether the page's engine works here. */
+	broken?: { get: () => boolean; set: (broken: boolean) => void };
 }
 
 /** A server that failed is asked again this soon: on a phone it is usually the connection, back in seconds. */
@@ -225,6 +284,8 @@ export class KanaKanji implements Converter {
 	state: EngineState = "idle";
 	/** The page's engine while it loads, also when the server converts meanwhile. */
 	progress: LoadProgress | null = null;
+	/** The page's engine did not download, and will be fetched again later. */
+	downloadFailed = false;
 	private readonly listeners = new Set<() => void>();
 	private complete: Complete | null = null;
 	private browserLoad: Promise<Complete | null> | null = null;
@@ -265,6 +326,16 @@ export class KanaKanji implements Converter {
 	}
 
 	/**
+	 * Starts before anything is typed. Not where the engine did not work last
+	 * time: every visit would fetch 21MB to find out again. A reading typed
+	 * there still tries it.
+	 */
+	preload(): void {
+		if (this.sources.broken?.get()) return;
+		void this.start();
+	}
+
+	/**
 	 * Starts loading the page's engine and resolves once there is a first
 	 * answer: the page's engine within the grace, or else the server's check.
 	 */
@@ -292,20 +363,31 @@ export class KanaKanji implements Converter {
 	}
 
 	/** One load at a time, and another only a while after one failed. */
-	private loadBrowser() {
+	private loadBrowser(waited = false) {
 		if (this.complete || this.browserLoad || this.browserBroken || this.sources.serverOnly()) return;
-		const retryMs = (this.sources.browserRetryMs ?? RETRY_AFTER_MS) * 2 ** Math.max(0, this.browserFailures - 1);
-		if (this.browserFailures && Date.now() - this.browserFailedAt < retryMs) return;
+		if (!waited && this.browserFailures && Date.now() - this.browserFailedAt < this.browserRetryMs()) return;
 		this.browserLoad = this.tryBrowser().then((complete) => {
 			this.browserLoad = null;
-			if (complete) this.complete = complete;
-			else {
+			this.downloadFailed = !complete && !this.browserBroken;
+			if (complete) {
+				this.complete = complete;
+				this.sources.broken?.set(false);
+			} else {
 				this.browserFailedAt = Date.now();
 				this.browserFailures++;
+				// At once, so that nothing reads as unavailable before the server has been asked.
+				void this.checkServer();
+				if (this.downloadFailed) this.sources.later?.(() => this.loadBrowser(true), this.browserRetryMs());
 			}
 			this.update();
+			this.notify();
 			return complete;
 		});
+		this.update();
+	}
+
+	private browserRetryMs(): number {
+		return (this.sources.browserRetryMs ?? RETRY_AFTER_MS) * 2 ** Math.max(0, this.browserFailures - 1);
 	}
 
 	/** Whether the server converts; asked again once it has been down a while. */
@@ -358,6 +440,7 @@ export class KanaKanji implements Converter {
 
 	private async giveUpBrowser() {
 		this.browserBroken = true;
+		this.sources.broken?.set(true);
 		await this.sources.forget?.().catch(() => {});
 	}
 
@@ -452,20 +535,40 @@ export class KanaKanji implements Converter {
 	}
 }
 
+const BROKEN_KEY = storageKey("keyboard-engine-broken");
+/** Another version of the app or the model is worth another try. */
+const brokenVersion = () => `${__APP_VERSION__}/${KANA_KANJI_MODEL.revision}`;
+
+/** After `ms`, once the page is in front: 31MB is not fetched for a page nobody is looking at. */
+function laterInFront(run: () => void, ms: number) {
+	setTimeout(() => {
+		const go = () => {
+			if (document.visibilityState !== "visible") return;
+			document.removeEventListener("visibilitychange", go);
+			run();
+		};
+		document.addEventListener("visibilitychange", go);
+		go();
+	}, ms);
+}
+
 export const kanaKanji = new KanaKanji({
 	browser: browserEngine,
 	server: serverConvert,
 	graceMs: BROWSER_GRACE_MS,
 	forget: forgetModel,
+	later: laterInFront,
+	broken: {
+		get: () => localStorage.getItem(BROKEN_KEY) === brokenVersion(),
+		set: (broken) => (broken ? localStorage.setItem(BROKEN_KEY, brokenVersion()) : localStorage.removeItem(BROKEN_KEY)),
+	},
 	// `?kanaKanji=server` skips the page's engine, for checking the fallback on a device.
 	serverOnly: () => new URLSearchParams(window.location.search).get("kanaKanji") === "server",
 });
 
 /**
- * The converter. It starts loading on the first reading it is asked to
- * convert, not when a keyboard is shown: every touch screen shows one, and a
- * device that only ever types letters never fetches the model. The server
- * answers while the page's engine loads, so the first word is not held up.
+ * The converter. App starts it on a touch screen as soon as it opens; the
+ * server answers while the page's engine loads, so the first word is not held up.
  */
 export function useKanaKanji(): KanaKanji {
 	return kanaKanji;
@@ -477,4 +580,31 @@ export function useEngineState(): EngineState {
 
 export function useEngineProgress(): LoadProgress | null {
 	return useSyncExternalStore(kanaKanji.subscribe, () => kanaKanji.progress);
+}
+
+export function useDownloadFailed(): boolean {
+	return useSyncExternalStore(kanaKanji.subscribe, () => kanaKanji.downloadFailed);
+}
+
+/** Shorter than this and a bar would only flash. */
+const SHOW_AFTER_MS = 600;
+
+/**
+ * A download worth a progress bar, and the engine's start after it; null when
+ * everything was already in this browser.
+ */
+export function useModelDownload(): LoadProgress | null {
+	const progress = useEngineProgress();
+	const [shown, setShown] = useState(false);
+	const downloading = progress?.phase === "download";
+	const loading = progress !== null;
+	useEffect(() => {
+		if (!downloading) return;
+		const timer = setTimeout(() => setShown(true), SHOW_AFTER_MS);
+		return () => clearTimeout(timer);
+	}, [downloading]);
+	useEffect(() => {
+		if (!loading) setShown(false);
+	}, [loading]);
+	return shown ? progress : null;
 }
