@@ -110,10 +110,10 @@ export function PaneKeyboard({
 		{ id: "c", label: "^C", tone: "danger", onPress: key("\x03", true) },
 		{ id: "r", label: "^R", onPress: key("\x12") },
 		{ id: "o", label: "^O", onPress: key("\x0f") },
-		{ id: "left", label: "←", onPress: key("\x1b[D"), withCtrl: key("\x1b[1;5D") },
-		{ id: "right", label: "→", onPress: key("\x1b[C"), withCtrl: key("\x1b[1;5C") },
-		{ id: "up", label: "↑", onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
-		{ id: "down", label: "↓", onPress: key("\x1b[B"), withCtrl: key("\x1b[1;5B") },
+		{ id: "left", label: "←", repeat: true, onPress: key("\x1b[D"), withCtrl: key("\x1b[1;5D") },
+		{ id: "right", label: "→", repeat: true, onPress: key("\x1b[C"), withCtrl: key("\x1b[1;5C") },
+		{ id: "up", label: "↑", repeat: true, onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
+		{ id: "down", label: "↓", repeat: true, onPress: key("\x1b[B"), withCtrl: key("\x1b[1;5B") },
 	];
 	const bandKeys: RowKey[] = onImage
 		? [

@@ -16,6 +16,7 @@ import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { updateCachedSessionsByHookEvent, useWorkspaces } from "../hooks/useWorkspaces";
 import { fireHookNotification } from "../utils/hookNotification";
 import { imagePastePayload } from "../utils/terminal-paste";
+import { showToast } from "../utils/toast";
 import { uploadImage } from "../utils/upload-image";
 import { displayedPaneRoot, findPaneById } from "../utils/pane-display";
 import { soleVisiblePane, visiblePanes } from "../utils/panes";
@@ -233,7 +234,7 @@ export function DesktopLayout({
 	isMobileRef.current = isMobile;
 	const { t } = useTranslation();
 	const terminalRefs = useRef<Map<string, TerminalRef | null>>(new Map());
-	const floatingKeyboardRef = useRef<TabletKeyboardRef>(null);
+	const tabletKeyboardRef = useRef<TabletKeyboardRef>(null);
 	const activePaneRef = useRef<string>("");
 	const paneContainerRef = useRef<HTMLDivElement>(null);
 
@@ -373,7 +374,7 @@ export function DesktopLayout({
 		setChatRequest({ blockId, open, requestId: chatRequestIdRef.current });
 	}, []);
 
-	// Floating keyboard state (for tablet mode)
+	// Whether the keyboard over the panes is up
 	const [showKeyboard, setShowKeyboard] = useState(() => {
 		if (!isTablet) return false;
 		try {
@@ -1243,7 +1244,7 @@ export function DesktopLayout({
 			}
 			if (docksKeyboard) {
 				setShowKeyboard(true);
-				floatingKeyboardRef.current?.setInputText(text);
+				tabletKeyboardRef.current?.setInputText(text);
 			} else if (isMobile) {
 				terminalRefs.current
 					.get(activePaneRef.current)
@@ -1408,6 +1409,7 @@ export function DesktopLayout({
 						ref?.sendInput(imagePastePayload(result.path));
 					} else {
 						console.error("Upload failed:", result.error);
+						showToast({ text: t("files.uploadFailed", { error: result.error ?? "" }), error: true });
 					}
 					return;
 				}
@@ -1567,7 +1569,7 @@ export function DesktopLayout({
 		handleSplit,
 	]);
 
-	// Floating keyboard handlers (for tablet mode)
+	// What the keyboard over the panes sends and shows
 	const handleKeyboardSend = useCallback((char: string): boolean => {
 		if (!controlTerminalRef.current.isConnected) return false;
 		const ref = terminalRefs.current?.get(headerBlockIdRef.current);
@@ -1614,12 +1616,13 @@ export function DesktopLayout({
 					ref?.sendInput(imagePastePayload(result.path));
 				} else {
 					console.error("Upload failed:", result.error);
+					showToast({ text: t("files.uploadFailed", { error: result.error ?? "" }), error: true });
 				}
 			} finally {
 				setIsUploading(false);
 			}
 		},
-		[getActivePeerId],
+		[getActivePeerId, t],
 	);
 
 	const handleFocusPane = useCallback((blockId: string) => {
@@ -1966,6 +1969,12 @@ export function DesktopLayout({
 		observer.observe(keyboard);
 		return () => observer.disconnect();
 	}, [keyboardShown, dashboardBeside]);
+	// On a phone the strip that opens the keyboard goes as it comes up, and the
+	// terminal gains the strip's rows. They are few enough to be taken for the
+	// rounding a resize tolerates, so the next one is sent as measured.
+	useEffect(() => {
+		if (phoneLandscape && keyboardShown) lastSentSizeRef.current = null;
+	}, [phoneLandscape, keyboardShown]);
 	const keyboardOverPanes = keyboardShown && layoutCoverApplied && !keyboardBeside;
 	useLayoutEffect(() => {
 		keyboardOverPanesRef.current = keyboardOverPanes;
@@ -2345,7 +2354,7 @@ export function DesktopLayout({
 							onChange={handleFileSelect}
 						/>
 						<TabletKeyboard
-							ref={floatingKeyboardRef}
+							ref={tabletKeyboardRef}
 							region={keyboardRegion}
 							inFlow={!layoutCoverApplied || keyboardBeside}
 							dockedRef={(el) => {

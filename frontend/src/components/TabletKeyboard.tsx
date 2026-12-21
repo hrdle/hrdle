@@ -75,11 +75,16 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 		// in the way, so they step aside. The header's keyboard button brings them
 		// back. Only keys aimed at a terminal count, and not while the viewport is
 		// cut short, which is the system keyboard's doing.
+		// Nor once the pane has been handed to the system keyboard: a hardware
+		// keyboard's IME works only in the field that hands over, and closing
+		// takes the field back.
 		const closeRef = useRef(onClose);
 		closeRef.current = onClose;
+		const systemRef = useRef(false);
 		useEffect(() => {
 			if (!visible) return;
 			const onKey = (e: KeyboardEvent) => {
+				if (systemRef.current) return;
 				if (!e.isTrusted || e.isComposing || e.key === "Unidentified") return;
 				// A modifier alone types nothing.
 				if (["Shift", "Control", "Alt", "Meta"].includes(e.key)) return;
@@ -111,7 +116,10 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 					peerId={peerId}
 					pane={pane}
 					onReading={onReading}
-					onSystemKeyboard={onSystemKeyboard}
+					onSystemKeyboard={(on) => {
+						systemRef.current = on;
+						onSystemKeyboard?.(on);
+					}}
 					onImage={onFilePicker}
 					uploading={isUploading}
 				/>
