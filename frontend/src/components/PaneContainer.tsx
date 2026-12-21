@@ -33,6 +33,7 @@ import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
 import { PaneRail } from "./pane/PaneRail";
 import { SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
+import { childLengthsCss, SEAM_PX, type SplitDirection } from "../utils/pane-boxes";
 
 /** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
 const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
@@ -71,7 +72,10 @@ export type PaneNode =
 			type: "split";
 			direction: "horizontal" | "vertical";
 			children: PaneNode[];
+			/** Each child's part of the split, as the server counts it: in cells, the separators inside a child included. */
 			ratio: number[];
+			/** The cells the ratio was taken from, the split's own separators included. */
+			cells?: number;
 			id: string;
 	  };
 
@@ -98,6 +102,13 @@ interface ExtendedSession {
 	indicatorState?: IndicatorState;
 	activity?: { tool: string; target?: string };
 	main?: boolean;
+}
+
+/** Where a divider is held: pixels from the start of its split, `length` long. */
+export interface DividerMove {
+	pos: number;
+	length: number;
+	direction: SplitDirection;
 }
 
 // Control mode context passed through the pane tree
@@ -149,11 +160,7 @@ interface PaneContainerProps {
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
 	// dividerIndex = which divider moved (between children[i] and children[i+1]);
 	// parents use it for boundary-style renormalization of nested splits.
-	onSplitRatioChange: (
-		nodeId: string,
-		ratio: number[],
-		dividerIndex: number,
-	) => void;
+	onSplitRatioChange: (nodeId: string, dividerIndex: number, move: DividerMove) => void;
 	// Fires when a divider drag physically starts (pointer/touch down) and
 	// ends (release). Lets the parent defer server layout application mid-drag.
 	onSplitDragStateChange?: (active: boolean) => void;
@@ -774,11 +781,7 @@ interface SplitContainerProps {
 	onFocusPane: (blockId: string) => void;
 	onSelectSession: (blockId: string, sessionKey?: string) => void;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
-	onSplitRatioChange: (
-		nodeId: string,
-		ratio: number[],
-		dividerIndex: number,
-	) => void;
+	onSplitRatioChange: (nodeId: string, dividerIndex: number, move: DividerMove) => void;
 	onSplitDragStateChange?: (active: boolean) => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
@@ -818,68 +821,26 @@ function SplitContainer({
 	// pointer AND touch events for the same finger, so without this each physical
 	// move rebuilt the whole pane tree twice and the divider lagged behind.
 	const rafRef = useRef<number | null>(null);
-	const pendingRatioRef = useRef<{ ratio: number[]; index: number } | null>(
-		null,
-	);
-	const flushRatio = useCallback(() => {
-		const pending = pendingRatioRef.current;
-		pendingRatioRef.current = null;
-		if (pending)
-			onSplitRatioChange(nodeRef.current.id, pending.ratio, pending.index);
+	const pendingMoveRef = useRef<{ index: number; move: DividerMove } | null>(null);
+	const flushMove = useCallback(() => {
+		const pending = pendingMoveRef.current;
+		pendingMoveRef.current = null;
+		if (pending) onSplitRatioChange(nodeRef.current.id, pending.index, pending.move);
 	}, [onSplitRatioChange]);
-	const scheduleRatioChange = useCallback(
-		(ratio: number[], index: number) => {
-			pendingRatioRef.current = { ratio, index };
+	const scheduleMove = useCallback(
+		(index: number, move: DividerMove) => {
+			pendingMoveRef.current = { index, move };
 			if (rafRef.current !== null) return;
 			rafRef.current = requestAnimationFrame(() => {
 				rafRef.current = null;
-				flushRatio();
+				flushMove();
 			});
 		},
-		[flushRatio],
+		[flushMove],
 	);
 	// Keep the latest drag-state callback in a ref so drag handlers stay stable.
 	const dragStateChangeRef = useRef(onSplitDragStateChange);
 	dragStateChangeRef.current = onSplitDragStateChange;
-
-	const splitLength = useCallback((): number => {
-		const rect = containerRef.current?.getBoundingClientRect();
-		if (!rect) return 0;
-		return nodeRef.current.direction === "horizontal" ? rect.width : rect.height;
-	}, []);
-
-	// The ratios that put divider `dragIndex` at `pos` px from the split's start.
-	const ratioAt = useCallback((pos: number): number[] | null => {
-		const dragIndex = draggingRef.current;
-		const length = splitLength();
-		if (dragIndex === null || length <= 0) return null;
-		const currentNode = nodeRef.current;
-		const newRatio = [...currentNode.ratio];
-		const beforeSum = currentNode.ratio
-			.slice(0, dragIndex + 1)
-			.reduce((a, b) => a + b, 0);
-		const afterSum = currentNode.ratio
-			.slice(dragIndex + 1)
-			.reduce((a, b) => a + b, 0);
-		const position = (pos / length) * 100;
-		const minRatio = 10;
-		const newBefore = Math.max(
-			minRatio,
-			Math.min(beforeSum + afterSum - minRatio, position),
-		);
-		const diff = newBefore - beforeSum;
-
-		if (
-			newRatio[dragIndex] === undefined ||
-			newRatio[dragIndex + 1] === undefined
-		)
-			return null;
-		newRatio[dragIndex] = newRatio[dragIndex] + diff;
-		newRatio[dragIndex + 1] = newRatio[dragIndex + 1] - diff;
-		if (newRatio[dragIndex] < minRatio || newRatio[dragIndex + 1] < minRatio)
-			return null;
-		return newRatio;
-	}, [splitLength]);
 
 	// The divider follows the finger, pulled onto a third, a half or two thirds
 	// when it comes close.
@@ -888,15 +849,13 @@ function SplitContainer({
 			const dragIndex = draggingRef.current;
 			const rect = containerRef.current?.getBoundingClientRect();
 			if (dragIndex === null || !rect) return;
-			const horizontal = nodeRef.current.direction === "horizontal";
-			const pos = snapToFractions(
-				clientPos - (horizontal ? rect.left : rect.top),
-				horizontal ? rect.width : rect.height,
-			);
-			const ratio = ratioAt(pos);
-			if (ratio) scheduleRatioChange(ratio, dragIndex);
+			const { direction } = nodeRef.current;
+			const horizontal = direction === "horizontal";
+			const length = horizontal ? rect.width : rect.height;
+			const pos = snapToFractions(clientPos - (horizontal ? rect.left : rect.top), length);
+			scheduleMove(dragIndex, { pos, length, direction });
 		},
-		[ratioAt, scheduleRatioChange],
+		[scheduleMove],
 	);
 
 	const endDrag = useCallback(() => {
@@ -906,11 +865,11 @@ function SplitContainer({
 		}
 		// Land exactly under the finger, not on the last frame. The release
 		// then rounds the ratios to whole cells (`handleSplitDragStateChange`).
-		flushRatio();
+		flushMove();
 		setIsDragging(null);
 		draggingRef.current = null;
 		dragStateChangeRef.current?.(false);
-	}, [flushRatio]);
+	}, [flushMove]);
 
 	const beginDrag = useCallback((index: number) => {
 		setIsDragging(index);
@@ -991,8 +950,8 @@ function SplitContainer({
 
 	const isHorizontal = node.direction === "horizontal";
 	const count = node.children.length;
+	const lengths = childLengthsCss(node);
 	// The seam is a hairline; what a finger finds is the band around it.
-	const SEAM_PX = 1;
 	const HIT_PX = 24;
 	// Under a stacked divider sits the lower pane's strip, which is how that
 	// pane is picked up; the band reaches mostly into the pane above, whose
@@ -1009,8 +968,7 @@ function SplitContainer({
 			<div
 				key={child.id}
 				style={{
-					[isHorizontal ? "width" : "height"]:
-						`calc(${node.ratio[index]}% - ${((count - 1) * SEAM_PX) / count}px)`,
+					[isHorizontal ? "width" : "height"]: lengths[index],
 					[isHorizontal ? "height" : "width"]: "100%",
 				}}
 				className="flex-shrink-0 overflow-hidden"

@@ -24,6 +24,7 @@
 
 import type { ExportedLayoutNode } from './backend/transport-types';
 import { coverFit } from '../../../shared/pane-cover';
+import { clampSplitShare } from '../../../shared/split-share';
 import type { PaneCover, TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
@@ -53,6 +54,8 @@ export interface PaneRect {
   height: number;
 }
 
+// What the keyboard and an absolute size can take a split to; a divider's drag
+// stops at a number of cells instead, which the client counts.
 const MIN_RATIO = 0.1;
 const MAX_RATIO = 0.9;
 
@@ -77,7 +80,7 @@ export function exportedLayoutToNode(
   const b = exportedLayoutToNode(node.second, mapPaneId);
   if (!a || !b) return null;
   const rawRatio = Number.isFinite(node.ratio) ? node.ratio : 0.5;
-  const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, rawRatio));
+  const ratio = clampSplitShare(rawRatio);
   return {
     type: 'split',
     dir: node.direction === 'right' ? 'h' : 'v',
@@ -369,7 +372,7 @@ export class PaneLayoutTree {
     const split = target as SplitNode;
     if (split.dir !== dir) return false;
     const share = aInFirst ? ratio : 1 - ratio;
-    split.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, share));
+    split.ratio = clampSplitShare(share);
     return true;
   }
 

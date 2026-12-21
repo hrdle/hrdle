@@ -144,13 +144,13 @@ describe('exportedLayoutToNode', () => {
     const hi: ExportedLayoutNode = {
       type: 'split',
       direction: 'right',
-      ratio: 0.99,
+      ratio: 0.999,
       first: { type: 'pane', pane_id: 'w1:p1' },
       second: { type: 'pane', pane_id: 'w1:p2' },
     };
-    const lo: ExportedLayoutNode = { ...hi, ratio: 0.01 };
-    expect((exportedLayoutToNode(hi, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.9);
-    expect((exportedLayoutToNode(lo, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.1);
+    const lo: ExportedLayoutNode = { ...hi, ratio: 0.001 };
+    expect((exportedLayoutToNode(hi, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.99);
+    expect((exportedLayoutToNode(lo, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.01);
   });
 });
 
@@ -215,9 +215,14 @@ describe('PaneLayoutTree.setSplitRatio', () => {
 
 	test('ratio is clamped to the valid range', () => {
 		const t = twoPane();
-		expect(t.setSplitRatio('%1', '%2', 'h', 0.01)).toBe(true);
-		const rects = t.computeRects(161, 40);
-		expect(rects.get('%1')?.width ?? 0).toBeGreaterThanOrEqual(16); // >= 10%
+		expect(t.setSplitRatio('%1', '%2', 'h', 0.0001)).toBe(true);
+		expect(t.computeRects(161, 40).get('%1')?.width).toBe(2);
+	});
+
+	test('a side can be as small as a divider is dragged to leave it', () => {
+		const t = twoPane();
+		expect(t.setSplitRatio('%1', '%2', 'h', 10 / 160)).toBe(true);
+		expect(t.computeRects(161, 40).get('%1')?.width).toBe(10);
 	});
 });
 

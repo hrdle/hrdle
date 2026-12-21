@@ -8,6 +8,7 @@ import {
 	firstLeafId,
 	getAllPaneIds,
 	tmuxLayoutToPaneNode,
+	totalSizeFrom,
 	updateAllSessionKeys,
 	updateSessionKey,
 } from "./pane-tree";
@@ -151,5 +152,28 @@ describe("refitLayout", () => {
 	test("a zoomed pane is the whole window", () => {
 		const out = refitLayout(stale, 157, 39, cover, "%1");
 		expect(extractPaneFits(out).get("%1")).toEqual({ side: "top", cols: 157, rows: 24 });
+	});
+});
+
+describe("totalSizeFrom", () => {
+	const leaf = (id: string): PaneNode => ({ type: "terminal", sessionKey: "s", id });
+	const sizes: Record<string, { cols: number; rows: number }> = {
+		a: { cols: 78, rows: 19 },
+		b: { cols: 78, rows: 18 },
+		c: { cols: 77, rows: 39 },
+	};
+
+	test("a separator counts as a cell, and across a split the side that fits less decides", () => {
+		const stack: PaneNode = { type: "split", id: "t", direction: "vertical", ratio: [50, 50], children: [leaf("a"), leaf("b")] };
+		const root: PaneNode = { type: "split", id: "s", direction: "horizontal", ratio: [50, 50], children: [stack, leaf("c")] };
+		expect(totalSizeFrom(root, (id) => sizes[id])).toEqual({ cols: 156, rows: 38 });
+	});
+
+	test("the parts of a cell the panes are left with add up", () => {
+		const stack: PaneNode = { type: "split", id: "t", direction: "vertical", ratio: [50, 50], children: [leaf("a"), leaf("b")] };
+		const total = (a: number, b: number) => totalSizeFrom(stack, (id) => ({ cols: 78.4, rows: id === "a" ? a : b }));
+		expect(total(18.5, 19.6)).toEqual({ cols: 78, rows: 39 });
+		// The same height with the divider elsewhere.
+		expect(total(30.9, 7.2)).toEqual({ cols: 78, rows: 39 });
 	});
 });

@@ -3,11 +3,9 @@ import type { BlockInfo } from "../../../../shared/types";
 import { boardGroupOfPane } from "../../../../shared/board-groups";
 import { useServerReachable } from "../../hooks/usePeers";
 import { blockNameIn, type MoveSession } from "../../utils/block-move";
+import { PANE_RAIL_PX } from "../../utils/pane-boxes";
 import { toHomeShortPath } from "../../utils/path";
 import { Lamp } from "../Lamp";
-
-/** Height of the strip, in px. The divider math subtracts it from a pane. */
-export const PANE_RAIL_PX = 18;
 
 /**
  * A pane's whole header on a tablet: lamp, name, where it is, and its size in

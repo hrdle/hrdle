@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import type { PaneNode } from "../components/PaneContainer";
 import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
+import { paneSpans } from "./pane-boxes";
 
 // Two panes side by side in a 1280x800 stage, 8x16 cells: the left pane is
 // columns 0-79 drawn from x 0, the right 81-159 drawn from x 648.
@@ -74,19 +76,27 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 	const column = { left: 0, top: 0, right: 1280, bottom: 744 };
 	const above = { ...column, bottom: 476 };
 	const below = { ...column, top: 268 };
-	const pane = (x: number, cols: number, l: number, r: number, t: number, b: number): PaneBoxCells => ({
-		x, y: 0, cols, rows: 0,
+	const inset = 21 + 8;
+	const pane = (id: string, x: number, cols: number, l: number, r: number, t: number, b: number): PaneBoxCells & { id: string } => ({
+		id, x, y: 0, cols, rows: 0,
 		box: { left: l + 5, top: t + 21, right: r - 5, bottom: b - 8 },
 		cellWidth: 8, cellHeight: 18, head: 21, foot: 8,
 	});
-	// Left | right, then a low row under each at `share` of the height.
-	const panes = (stage: typeof column, share: number) => {
-		const seam = stage.top + (stage.bottom - stage.top) * share;
-		return [
-			pane(0, 78, 0, 640, stage.top, seam), pane(79, 78, 641, 1280, stage.top, seam),
-			pane(0, 78, 0, 640, seam, stage.bottom), pane(79, 78, 641, 1280, seam, stage.bottom),
-		];
+	// Left | right over left | right, the upper ones given `share` of the rows.
+	const leaf = (id: string): PaneNode => ({ type: "terminal", sessionKey: "s", id });
+	const row = (id: string, a: string, b: string): PaneNode => ({ type: "split", id, direction: "horizontal", ratio: [50, 50], children: [leaf(a), leaf(b)] });
+	const tree = (share: number): PaneNode => ({
+		type: "split", id: "rows", direction: "vertical", ratio: [share * 100, 100 - share * 100], children: [row("u", "a", "b"), row("l", "c", "d")],
+	});
+	const spans = (stage: typeof column, share: number) => paneSpans(tree(share), stage.bottom - stage.top, inset);
+	const at = (stage: typeof column, share: number, id: string) => {
+		const { top, bottom } = spans(stage, share).get(id) ?? { top: 0, bottom: 0 };
+		return [stage.top + top, stage.top + bottom] as const;
 	};
+	const panes = (stage: typeof column, share: number) => [
+		pane("a", 0, 78, 0, 640, ...at(stage, share, "a")), pane("b", 79, 78, 641, 1280, ...at(stage, share, "b")),
+		pane("c", 0, 78, 0, 640, ...at(stage, share, "c")), pane("d", 79, 78, 641, 1280, ...at(stage, share, "d")),
+	];
 	// Their cells in a window of `rows`.
 	const placed = (list: readonly PaneBoxCells[], share: number, rows: number) => {
 		const top = Math.round((rows - 1) * share);
@@ -98,7 +108,7 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 
 	test("the boxes are the ones the panes will have, their strips and padding kept", () => {
 		for (const stage of [above, below]) {
-			const over = boxesOver(panes(stage, 0.75), stage, column);
+			const over = boxesOver(panes(stage, 0.75), spans(column, 0.75), column);
 			panes(column, 0.75).forEach((p, i) => {
 				expect(over[i].box.top).toBeCloseTo(p.box.top);
 				expect(over[i].box.bottom).toBeCloseTo(p.box.bottom);
@@ -114,7 +124,7 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 	};
 	const send = (stage: typeof column, share: number, keyboard: typeof column, edge: "top" | "bottom") => {
 		const over = rowsIn(column, share);
-		return besideCover(placed(boxesOver(panes(stage, share), stage, column), share, over), keyboard, edge, 157, rowsIn(stage, share), over);
+		return besideCover(placed(boxesOver(panes(stage, share), spans(column, share), column), share, over), keyboard, edge, 157, rowsIn(stage, share), over);
 	};
 
 	test("the columns are counted from the panes' boxes, rounded outwards", () => {
@@ -130,15 +140,14 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 	test("the columns count every pane the keyboard will lie over, not only the row along its edge", () => {
 		// Upper seam at 853, lower at 385: over the panes the keyboard reaches the upper left one too.
 		const uneven = (stage: typeof column) => {
-			const seam = stage.top + (stage.bottom - stage.top) * 0.8;
 			return [
-				pane(0, 104, 0, 853, stage.top, seam), pane(105, 52, 854, 1280, stage.top, seam),
-				pane(0, 47, 0, 385, seam, stage.bottom), pane(48, 109, 386, 1280, seam, stage.bottom),
+				pane("a", 0, 104, 0, 853, ...at(stage, 0.8, "a")), pane("b", 105, 52, 854, 1280, ...at(stage, 0.8, "b")),
+				pane("c", 0, 47, 0, 385, ...at(stage, 0.8, "c")), pane("d", 48, 109, 386, 1280, ...at(stage, 0.8, "d")),
 			];
 		};
 		const middle = { left: 384, top: 476, right: 896, bottom: 744 };
 		const over = placed(uneven(column), 0.8, 39);
-		const cover = besideCover(placed(boxesOver(uneven(above), above, column), 0.8, 39), middle, "bottom", 157, 24, 39);
+		const cover = besideCover(placed(boxesOver(uneven(above), spans(column, 0.8), column), 0.8, 39), middle, "bottom", 157, 24, 39);
 		const measured = coverFromBoxes(over, middle, "bottom", 157, 39);
 		expect(cover && [cover.col0, cover.col1]).toEqual([47, 112]);
 		expect(measured && [measured.col0, measured.col1]).toEqual([47, 112]);
@@ -160,7 +169,7 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 	});
 
 	test("over a row of panes lower than the keyboard its whole height is sent, whatever the panes fit now", () => {
-		const over = placed(boxesOver(panes(above, 0.8), above, column), 0.8, 38);
+		const over = placed(boxesOver(panes(above, 0.8), spans(column, 0.8), column), 0.8, 38);
 		expect(coverFromBoxes(over, bottomRight, "bottom", 157, 38)?.rows).toBe(13);
 		// 268 / 18 = 14.9.
 		for (const rows of [23, 24, 25]) expect(besideCover(over, bottomRight, "bottom", 157, rows, 38)?.rows).toBe(15);

@@ -1,8 +1,5 @@
+import { clampSplitShare } from "../../../shared/split-share";
 import type { PaneNode } from "../components/PaneContainer";
-
-// The share the server is sent for a split, and clamps to.
-const MIN_SHARE = 0.1;
-const MAX_SHARE = 0.9;
 
 export interface SplitCells {
 	/** Cells the split divides between its sides: its extent less the 1-cell separator. */
@@ -21,7 +18,7 @@ export interface PaneCells {
 function firstShare(node: Extract<PaneNode, { type: "split" }>): number {
 	const total = node.ratio.reduce((sum, r) => sum + r, 0);
 	const share = total > 0 ? (node.ratio[0] ?? 0) / total : 0.5;
-	return Math.min(MAX_SHARE, Math.max(MIN_SHARE, share));
+	return clampSplitShare(share);
 }
 
 /**
@@ -74,5 +71,5 @@ export function layoutCells(root: PaneNode, cols: number, rows: number): PaneCel
  */
 export function shareForCells({ usable, first }: SplitCells): number {
 	if (usable <= 0) return 0.5;
-	return Math.min(MAX_SHARE, Math.max(MIN_SHARE, first / usable));
+	return clampSplitShare(first / usable);
 }

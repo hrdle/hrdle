@@ -95,18 +95,20 @@ export function coverFromBoxes(
 }
 
 /**
- * The panes' boxes as they will be with the keyboard over them, from the ones
- * they have in `stage` while it takes the rest of `column`. The panes keep
- * their shares of the height; the strip above a grid and the padding under it
- * keep their pixels.
+ * The panes' boxes as they will be with the keyboard over them, from where the
+ * tree puts them in the whole of `column` (`paneSpans`): the strip above a grid
+ * and the padding under it keep their pixels.
  */
-export function boxesOver(panes: readonly PaneBoxCells[], stage: Box, column: Box): PaneBoxCells[] {
-	const scale = (column.bottom - column.top) / (stage.bottom - stage.top);
-	const y = (v: number) => column.top + (v - stage.top) * scale;
-	return panes.map((p) => ({
-		...p,
-		box: { ...p.box, top: y(p.box.top - p.head) + p.head, bottom: y(p.box.bottom + p.foot) - p.foot },
-	}));
+export function boxesOver<P extends PaneBoxCells & { id: string }>(
+	panes: readonly P[],
+	spans: ReadonlyMap<string, { top: number; bottom: number }>,
+	column: Box,
+): P[] {
+	return panes.map((p) => {
+		const span = spans.get(p.id);
+		if (!span) return p;
+		return { ...p, box: { ...p.box, top: column.top + span.top + p.head, bottom: column.top + span.bottom - p.foot } };
+	});
 }
 
 /**
