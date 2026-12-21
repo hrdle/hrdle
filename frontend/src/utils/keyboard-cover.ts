@@ -115,7 +115,9 @@ export function boxesOver(panes: readonly PaneBoxCells[], stage: Box, column: Bo
  * the one measured there, so going there sends nothing more, but the server
  * also leaves the panes beside the keyboard the window less these rows, which
  * must not be more than the `rows` they have. That is a row more at most
- * (`coverStillHolds`), except over a row of panes lower than the keyboard.
+ * (`coverStillHolds`), except over a row of panes lower than the keyboard:
+ * there it is the keyboard's whole height, as the least that fits now grows
+ * when the panes' rows are rounded again, and each growth is one more resize.
  */
 export function besideCover(
 	over: readonly PaneBoxCells[],
@@ -126,7 +128,9 @@ export function besideCover(
 	overRows: number,
 ): PaneCover | undefined {
 	const cover = coverFromBoxes(over, keyboard, edge, cols, overRows);
-	return cover && { ...cover, rows: Math.max(cover.rows, overRows - rows) };
+	if (!cover) return undefined;
+	const whole = Math.ceil((keyboard.bottom - keyboard.top) / over[0].cellHeight);
+	return { ...cover, rows: Math.max(whole > cover.rows + 1 ? whole : cover.rows, overRows - rows) };
 }
 
 /** Where a keyboard let go with its centre at (`x`, `y`) settles in `region`. */

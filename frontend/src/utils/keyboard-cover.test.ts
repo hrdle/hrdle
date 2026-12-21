@@ -159,6 +159,13 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 		}
 	});
 
+	test("over a row of panes lower than the keyboard its whole height is sent, whatever the panes fit now", () => {
+		const over = placed(boxesOver(panes(above, 0.8), above, column), 0.8, 38);
+		expect(coverFromBoxes(over, bottomRight, "bottom", 157, 38)?.rows).toBe(13);
+		// 268 / 18 = 14.9.
+		for (const rows of [23, 24, 25]) expect(besideCover(over, bottomRight, "bottom", 157, rows, 38)?.rows).toBe(15);
+	});
+
 	test("a keyboard over no pane has no cover to send", () => {
 		expect(besideCover([], bottomRight, "bottom", 157, 24, 39)).toBeUndefined();
 	});
