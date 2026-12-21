@@ -1,4 +1,5 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
+import { FieldKeyboard } from "./keyboard/FieldKeyboard";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -886,6 +887,8 @@ export function App() {
 			<SpacesOverlay />
 
 			<MoveUi phone={deviceType === "mobile"} />
+
+			<FieldKeyboard phone={deviceType === "mobile"} />
 
 			{settingsRequest && (
 				<SettingsScreen

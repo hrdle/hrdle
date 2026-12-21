@@ -73,7 +73,7 @@ import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
-import { type DockedKeyboardHost, DockedKeyboardHostContext } from "../keyboard/docked-host";
+import { type DockedKeyboardHost, publishDockedKeyboardHost } from "../keyboard/docked-host";
 import type { Box } from "../utils/keyboard-cover";
 import { PaneControls, type PaneControlsProps } from "./pane/PaneControls";
 import { openClaudeAppSession } from "../utils/claude-app";
@@ -2035,6 +2035,10 @@ export function DesktopLayout({
 		() => (docksKeyboard ? { el: chatKeyboardEl, claim: claimChatKeyboard } : null),
 		[docksKeyboard, chatKeyboardEl, claimChatKeyboard],
 	);
+	useEffect(() => {
+		publishDockedKeyboardHost(chatKeyboardHost);
+		return () => publishDockedKeyboardHost(null);
+	}, [chatKeyboardHost]);
 	const chatKeyboardUp = docksKeyboard && chatClaims.size > 0;
 	const keyboardShown =
 		docksKeyboard && !phonePageOpen && (chatKeyboardUp || (showKeyboard && !chatPaneOnScreen));
@@ -2390,7 +2394,6 @@ export function DesktopLayout({
 	// e2e matrix asserts on it so a viewport can't silently fall through to the
 	// wrong one.
 	return (
-		<DockedKeyboardHostContext.Provider value={chatKeyboardHost}>
 		<div ref={rootRef} className="h-full flex flex-col bg-th-bg" data-layout={variant}>
 			{/* Header on a tablet. The phone has none: its bar is at the bottom,
 			    under the thumb, and a strip here would cost rows on the smallest
@@ -2650,6 +2653,5 @@ export function DesktopLayout({
 			)}
 			</div>
 		</div>
-		</DockedKeyboardHostContext.Provider>
 	);
 }
