@@ -200,7 +200,9 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 	}, [field, soft.active, inPane, phone, spot, size, viewport]);
 
 	if (!soft.active) {
-		return soft.standingIn
+		// Only after the system key: a hardware keyboard needs no way back, and a
+		// strip across the bottom would cover what the field's screen keeps there.
+		return soft.chosen
 			? createPortal(
 					<div className="fixed inset-x-0 bottom-0 z-[10050]" data-field-keyboard="system">
 						<OwnKeyboardReturn

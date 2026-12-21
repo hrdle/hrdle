@@ -75,6 +75,8 @@ export function useSoftKeyboard(target: RefObject<Field | null>, startOnSystem =
 		active,
 		/** The system keyboard is standing in for Hrdle's, which can come back. */
 		standingIn: available && (system || hardwareUsed),
+		/** It was asked for by the system key, not taken by a hardware key. */
+		chosen: available && system,
 		toSystem,
 		toOwn,
 	};
