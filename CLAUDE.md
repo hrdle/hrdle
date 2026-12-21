@@ -28,10 +28,9 @@ Japanese stays only where it is data, not prose written by us:
 - `frontend/src/i18n/locales/ja.json` and the `ja` table in `backend/src/i18n/index.ts` — these *are* the Japanese product surface. Add new user-facing text as an i18n key with both locales rather than hardcoding either language
 - Test fixtures whose Japanese is the thing under test (CJK line wrapping, full-width punctuation, the G2 display formatter)
 
-No emoji in comments, log output, CLI output, `CHANGELOG.md` or commit messages. Status is carried by the words themselves (`error:`, `warning:`, `done`), not by a glyph. Two exceptions, both functional rather than decorative:
+No emoji in comments, log output, CLI output, `CHANGELOG.md` or commit messages. Status is carried by the words themselves (`error:`, `warning:`, `done`), not by a glyph. One exception, functional rather than decorative:
 
 - `glasses/src/metrics.ts` — the emoji-to-G2-symbol substitution table; the emoji are input data the firmware cannot render
-- Emoji used as a control's own label where it is the affordance (the file-picker key in `frontend/src/components/Keyboard.tsx`)
 
 ## Code Comments
 
@@ -374,12 +373,9 @@ The three that take `dir` answer only for a live session's directory or one belo
 - **SlashPalette.tsx** - Built-in commands that work without a terminal (a fixed list here) plus the person's own commands and skills from `.../commands`
 
 **Keyboard / Input**:
-- **InputBar.tsx** - Persistent input bar above the terminal with prompt history and image upload, sendable to the focused pane
-- **TabletKeyboard.tsx** - The tablet's keyboard: docked under the panes (`keyboard/DockedKeyboard.tsx`), which shrink to make room for it, or floating over them (`FloatingKeyboard.tsx`), in either the keys or the text-field mode. Placement and mode are remembered per browser, and the two placements share the mode and the unsent text. Docked, it steps aside when a hardware key is typed into a pane, as the phone's does
-- **keyboard/DockedKeyboard.tsx** - A US QWERTY whose keys go straight to the focused pane as xterm's bytes (`keyboard/terminal-keys.ts`). Ctrl, Alt and Shift apply while held, and a tap holds one for the next key, a second keeps it, a third lets it go (`keyboard/latches.ts`; one lamp lit or two); a different pane starts with none. Its bar's `/` and `@` start a word in the pane and offer the phone keyboard's candidates; a pick edits what was typed (`keyboard/pane-word.ts`), because nothing on this side holds the pane's line
-- **FloatingKeyboard.tsx** - The same keyboard floating: draggable, minimizable, saves position per input mode, with the compact key layout of `Keyboard.tsx`
-- **TerminalTextInput.tsx** - The text-field mode of both placements: the system keyboard, Enter twice to send, input history
-- **Keyboard.tsx** - The compact key layout of the floating keyboard, with long-press for symbols
+- **keyboard/PaneKeyboard.tsx** - Hrdle's flick keyboard (`keyboard/SoftKeyboard.tsx`) typing straight into a pane, on the phone and the tablet alike, as a terminal's own IME does: committed text goes to the pane at once through `paneTarget` (`keyboard/key-target.ts`), and the word being composed is handed up for the pane's terminal to draw at its cursor (`PreeditOverlay.tsx`). A row of Ctrl, Esc, Tab, Shift+Tab, ^C, ^R, ^O and the arrows; Ctrl is latched for the next key. The OS key hands the pane's own field to the system keyboard. Nothing on this side holds the pane's line, so `paneTarget` keeps what it sent since the last key that was not text as what lies before the caret
+- **InputBar.tsx** - The phone's place for `PaneKeyboard`, under the terminal, with image upload
+- **TabletKeyboard.tsx** - The tablet's place for `PaneKeyboard`, and a phone's while it is held sideways (`usePhoneLandscape`), whose screen is too short for a keyboard under the terminal: in `keyboard/DockedSlot.tsx`, at the top or bottom edge where this device put it, at the size chosen in settings (`keyboard/placement.ts`), with the panes shrinking around it, and never so large that it covers the header. It steps aside when a hardware key is typed into a pane
 
 **Files** (`components/files/`):
 - **FileViewer.tsx** - Container with file browser and content viewer, Claude/Git change toggle, browser history navigation, file upload/download, video/audio playback. Beside a tablet's panes the column shows the list, then the file, one at a time with its bar at the top; a phone's list has a header at the top as a pane's does (back to the session, where this is) and the list's bar at the bottom; full screen and 768px or wider, the list sits beside the file. Leaving the editor with unsaved text - a segment, back, the system's back gesture - asks first, because leaving drops the draft

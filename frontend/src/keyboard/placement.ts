@@ -8,7 +8,10 @@ import { type KeyboardSpot, parseSpot, spotName } from "../utils/keyboard-cover"
  * as a whole, so a size is one number here whichever keyboard is in the slot.
  */
 
-export const KEYBOARD_BASE_WIDTH = 640;
+/** The flick keyboard at its widest (`max-w-[480px]` in SoftKeyboard) and the slot's padding and border around it. */
+export const KEYBOARD_BASE_WIDTH = 502;
+/** How tall that comes out with the band of candidates and the row of keys, and the handle above. */
+export const KEYBOARD_BASE_HEIGHT = 352;
 
 export type KeyboardSize = "small" | "medium" | "large";
 
