@@ -2,6 +2,7 @@ import { coverFit } from "../../../shared/pane-cover";
 import { type PaneCover, type PaneFit, paneIdFromLayout, type TmuxLayoutNode } from "../../../shared/types";
 import { type PaneNode } from "../components/PaneContainer";
 import type { TerminalRef } from "../components/Terminal";
+import type { PaneGrid } from "./pane-grid";
 
 // First terminal (leaf) pane id under a node, in depth-first order.
 export function firstLeafId(node: PaneNode): string | null {
@@ -18,18 +19,18 @@ export function firstLeafId(node: PaneNode): string | null {
 // Compute the session's total window size from what each pane's box fits,
 // following the wire layout's tmux-convention geometry: horizontal splits ->
 // sum cols + 1-cell borders, vertical -> sum rows + borders. Measured rather than
-// read off xterm, whose size is set by the server's layout; a pane whose terminal
-// is hidden (it shows the chat) counts at the size it has.
+// read off xterm, whose size is set by the server's layout; that size counts only
+// for a pane that cannot be measured.
 export function computeTotalSizeFromTree(
 	root: PaneNode,
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>,
+	gridOf: (id: string) => PaneGrid | null,
 ): { cols: number; rows: number } | null {
 	return totalSizeFrom(root, (id) => {
-		const ref = terminalRefs.current?.get(id);
-		const box = ref?.getProposedSize?.() ? ref.getGridBox() : null;
-		const cell = ref?.getCellDimensions();
-		if (box && cell) return { cols: (box.right - box.left) / cell.width, rows: (box.bottom - box.top) / cell.height };
-		return ref?.getSize?.() ?? null;
+		const grid = gridOf(id);
+		if (!grid) return terminalRefs.current?.get(id)?.getSize?.() ?? null;
+		const { box, cell } = grid;
+		return { cols: (box.right - box.left) / cell.width, rows: (box.bottom - box.top) / cell.height };
 	});
 }
 

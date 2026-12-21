@@ -72,6 +72,39 @@ describe('PaneLayoutTree.setPaneSize', () => {
   });
 });
 
+describe('a pane a divider left under the keyboard stop', () => {
+  const small = () => {
+    const t = new PaneLayoutTree();
+    t.setInitialPanes(['%1']);
+    t.split('%1', 'v', '%2');
+    t.setSplitRatio('%1', '%2', 'v', 62 / 65);
+    return t;
+  };
+  const rows = (t: PaneLayoutTree) => [...t.computeRects(98, 66).values()].map((r) => r.height);
+
+  test('shrinking it leaves it as it is', () => {
+    const t = small();
+    expect(rows(t)).toEqual([62, 3]);
+    t.adjust('%2', 'U', 2, 98, 66);
+    expect(rows(t)).toEqual([62, 3]);
+    t.setPaneSize('%2', 98, 1, 98, 66);
+    expect(rows(t)).toEqual([62, 3]);
+  });
+
+  test('growing it takes the step asked for', () => {
+    const t = small();
+    t.adjust('%2', 'D', 2, 98, 66);
+    expect(rows(t)).toEqual([60, 5]);
+  });
+
+  test('a pane over the stop is still held at it', () => {
+    const t = small();
+    t.setSplitRatio('%1', '%2', 'v', 0.85);
+    t.adjust('%2', 'U', 20, 98, 66);
+    expect(rows(t)[1]).toBeGreaterThanOrEqual(6);
+  });
+});
+
 describe('exportedLayoutToNode', () => {
   test('a single pane becomes a single leaf', () => {
     const node: ExportedLayoutNode = { type: 'pane', pane_id: 'w1:p1' };

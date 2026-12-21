@@ -169,6 +169,15 @@ describe("totalSizeFrom", () => {
 		expect(totalSizeFrom(root, (id) => sizes[id])).toEqual({ cols: 156, rows: 38 });
 	});
 
+	test("across a split the smaller side counts, in columns too", () => {
+		const stack: PaneNode = { type: "split", id: "t", direction: "vertical", ratio: [50, 50], children: [leaf("a"), leaf("b")] };
+		expect(totalSizeFrom(stack, (id) => ({ cols: id === "a" ? 78 : 77, rows: 19 }))).toEqual({ cols: 77, rows: 39 });
+	});
+
+	test("a hair under a whole cell is a whole cell", () => {
+		expect(totalSizeFrom(leaf("a"), () => ({ cols: 77.995, rows: 38.995 }))).toEqual({ cols: 78, rows: 39 });
+	});
+
 	test("the parts of a cell the panes are left with add up", () => {
 		const stack: PaneNode = { type: "split", id: "t", direction: "vertical", ratio: [50, 50], children: [leaf("a"), leaf("b")] };
 		const total = (a: number, b: number) => totalSizeFrom(stack, (id) => ({ cols: 78.4, rows: id === "a" ? a : b }));

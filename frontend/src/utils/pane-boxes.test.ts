@@ -2,6 +2,11 @@ import { describe, expect, test } from "bun:test";
 import type { PaneNode } from "../components/PaneContainer";
 import { childLengths, childLengthsCss, dragDivider, MIN_PANE_CELLS, paneSpans, SEAM_PX } from "./pane-boxes";
 import { layoutCells } from "./pane-cells";
+import { tmuxLayoutToPaneNode, totalSizeFrom } from "./pane-tree";
+
+// By path, or this package's type check would follow it into the backend.
+const SERVER_LAYOUT = "../../../backend/src/services/pane-layout";
+const { PaneLayoutTree } = await import(SERVER_LAYOUT);
 
 type SplitNode = Extract<PaneNode, { type: "split" }>;
 const leaf = (id: string): PaneNode => ({ type: "terminal", sessionKey: "s", id });
@@ -70,6 +75,60 @@ describe("boxes", () => {
 	});
 });
 
+describe("a layout as the server sends it", () => {
+	type ServerNode = { type: "leaf"; blockId: string } | { type: "split"; dir: "h" | "v"; ratio: number; a: ServerNode; b: ServerNode };
+	const STAGE = { width: 1280, height: 745 };
+	const INSETS = { width: 10.5, height: 25 };
+	const CELLS = { width: 8, height: 18 };
+	const at = (blockId: string): ServerNode => ({ type: "leaf", blockId });
+	const of = (dir: "h" | "v", ratio: number, a: ServerNode, b: ServerNode): ServerNode => ({ type: "split", dir, ratio, a, b });
+
+	const boxesOf = (node: PaneNode, width: number, height: number, out = new Map<string, { width: number; height: number }>()) => {
+		if (node.type !== "split") return out.set(node.id, { width: width - INSETS.width, height: height - INSETS.height });
+		const across = node.direction === "horizontal";
+		childLengths(node, across ? width : height, across ? INSETS.width : INSETS.height).forEach((l, i) => {
+			boxesOf(node.children[i], across ? l : width, across ? height : l, out);
+		});
+		return out;
+	};
+
+	// Splits of both directions, more panes on one side of a split than the other.
+	const layouts: Record<string, (r: number) => ServerNode> = {
+		"one beside three": (r) => of("h", r, at("%1"), of("v", r, at("%2"), of("v", 0.5, at("%3"), at("%4")))),
+		"three beside one": (r) => of("h", r, of("v", r, of("v", 0.5, at("%1"), at("%2")), at("%3")), at("%4")),
+		"one over three": (r) => of("v", r, at("%1"), of("h", r, at("%2"), of("h", 0.5, at("%3"), at("%4")))),
+		"three over one": (r) => of("v", r, of("h", r, of("h", 0.5, at("%1"), at("%2")), at("%3")), at("%4")),
+		"stack over a pair": (r) => of("v", r, of("h", 0.5, of("v", 0.5, at("%1"), at("%2")), at("%3")), of("h", r, at("%4"), at("%5"))),
+	};
+
+	test("every grid fits its box once the window is what the boxes add up to", () => {
+		for (const [name, build] of Object.entries(layouts)) {
+			for (let r = 0.12; r <= 0.88; r += 0.04) {
+				const server = new PaneLayoutTree();
+				server.setInitialTree(build(r));
+				let size = { cols: 80, rows: 24 };
+				let tree = tmuxLayoutToPaneNode(server.toTmuxLayout(size.cols, size.rows), "s");
+				for (let i = 0; i < 4; i++) {
+					const boxes = boxesOf(tree, STAGE.width, STAGE.height);
+					const total = totalSizeFrom(tree, (id) => {
+						const b = boxes.get(id);
+						return b ? { cols: b.width / CELLS.width, rows: b.height / CELLS.height } : null;
+					});
+					if (!total) throw new Error(name);
+					size = total;
+					tree = tmuxLayoutToPaneNode(server.toTmuxLayout(size.cols, size.rows), "s");
+				}
+				const rects: Map<string, { width: number; height: number }> = server.computeRects(size.cols, size.rows);
+				const past = [...boxesOf(tree, STAGE.width, STAGE.height)].filter(([id, b]) => {
+					const cells = rects.get(id);
+					return !cells || cells.width * CELLS.width > b.width + 0.5 || cells.height * CELLS.height > b.height + 0.5;
+				});
+				expect({ name, r, past }).toEqual({ name, r, past: [] });
+			}
+		}
+	});
+});
+
 describe("dragDivider", () => {
 	const min = MIN_PANE_CELLS.rows * CELL;
 	const drag = (root: PaneNode, id: string, index: number, pos: number, length = HEIGHT) =>
@@ -77,6 +136,20 @@ describe("dragDivider", () => {
 	const sizes = (root: PaneNode) => [...paneSpans(root, HEIGHT, INSET).values()].map((s) => s.bottom - s.top);
 	const two = split("s", "vertical", [50, 50], [leaf("a"), leaf("b")]);
 	const three = split("s", "vertical", [50, 50], [leaf("a"), split("t", "vertical", [50, 50], [leaf("b"), leaf("c")])]);
+
+	test("only the panes against the divider change, however deep they sit", () => {
+		const inner = split("i", "vertical", [50, 50], [leaf("b"), leaf("c")]);
+		const root = split("s", "vertical", [40, 60], [leaf("a"), split("t", "vertical", [60, 40], [inner, leaf("d")])]);
+		const height = (tree: PaneNode, id: string) => {
+			const span = paneSpans(tree, HEIGHT, INSET).get(id);
+			return span ? span.bottom - span.top : 0;
+		};
+		const moved = drag(root, "s", 0, height(root, "a") + 40);
+		expect(height(moved, "a")).toBeCloseTo(height(root, "a") + 40);
+		expect(height(moved, "b")).toBeCloseTo(height(root, "b") - 40);
+		expect(height(moved, "c")).toBeCloseTo(height(root, "c"));
+		expect(height(moved, "d")).toBeCloseTo(height(root, "d"));
+	});
 
 	test("the divider lands where it is held", () => {
 		expect(paneSpans(drag(two, "s", 0, 500), HEIGHT, INSET).get("a")?.bottom).toBeCloseTo(500);

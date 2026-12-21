@@ -59,6 +59,12 @@ export interface PaneRect {
 const MIN_RATIO = 0.1;
 const MAX_RATIO = 0.9;
 
+// `to`, kept within those stops. A split a divider took past one is held where
+// it is, or shrinking a pane there would grow it to the stop.
+function clampFrom(from: number, to: number): number {
+  return Math.min(Math.max(MAX_RATIO, from), Math.max(Math.min(MIN_RATIO, from), to));
+}
+
 /**
  * Convert a transport's exported split tree into a Hrdle `LayoutNode`.
  * `mapPaneId` maps a backend pane ref to the pane id the tree is keyed by,
@@ -275,7 +281,7 @@ export class PaneLayoutTree {
       const node = found as SplitNode;
       // Growing the pane means growing whichever child it sits in.
       const signed = foundInFirst ? delta : -delta;
-      node.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, node.ratio + signed));
+      node.ratio = clampFrom(node.ratio, node.ratio + signed);
     }
   }
 
@@ -328,7 +334,7 @@ export class PaneLayoutTree {
     const f = found as { node: SplitNode; extent: number; inFirst: boolean };
     const share = desired / f.extent;
     const ratio = f.inFirst ? share : 1 - share;
-    f.node.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
+    f.node.ratio = clampFrom(f.node.ratio, ratio);
   }
 
   /**

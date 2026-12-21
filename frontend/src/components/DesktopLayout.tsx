@@ -63,6 +63,7 @@ import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } fr
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
 import { layoutCells, shareForCells } from "../utils/pane-cells";
 import { type DividerDrag, dragDivider, MIN_PANE_CELLS, paneInsetPx, paneSpans } from "../utils/pane-boxes";
+import { cellSize, paneGrid } from "../utils/pane-grid";
 import { clampSplitShare } from "../../../shared/split-share";
 import { Dialog } from "./ui/Dialog";
 import { collectPaneDemands, computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
@@ -829,27 +830,30 @@ export function DesktopLayout({
 	// Whether the keyboard is drawn over the panes now, for the cover a resize
 	// carries.
 	const keyboardOverPanesRef = useRef(false);
+	const paneBox = useCallback(
+		(id: string) =>
+			paneContainerRef.current?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)?.getBoundingClientRect() ?? null,
+		[],
+	);
+	const gridOf = useCallback((id: string) => paneGrid(id, terminalRefs.current ?? new Map(), paneBox), [paneBox]);
 	// Each pane's grid on screen, with its place in a window `cols` x `rows`.
 	const measurePanes = useCallback((cols: number, rows: number, shown: PaneNode) => {
 		const panes: (PaneBoxCells & { id: string })[] = [];
 		let unmeasured = false;
 		for (const [id, rect] of layoutCells(shown, cols, rows).rects) {
-			const ref = terminalRefs.current?.get(id);
-			const box = ref?.getGridBox();
-			const cell = ref?.getCellDimensions();
-			if (!box || !cell) {
+			const grid = gridOf(id);
+			if (!grid) {
 				unmeasured = true;
 				continue;
 			}
-			const pane = paneContainerRef.current
-				?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)
-				?.getBoundingClientRect();
+			const { box, cell } = grid;
+			const pane = paneBox(id);
 			const head = pane ? Math.max(0, box.top - pane.top) : 0;
 			const foot = pane ? Math.max(0, pane.bottom - box.bottom) : 0;
 			panes.push({ id, ...rect, box, head, foot, cellWidth: cell.width, cellHeight: cell.height });
 		}
 		return { panes, unmeasured };
-	}, []);
+	}, [gridOf, paneBox]);
 	// The rows the measured panes of `shown` add up to when drawn `height` tall.
 	const rowsWithin = useCallback((shown: PaneNode, panes: readonly (PaneBoxCells & { id: string })[], height: number): number | undefined => {
 		const spans = paneSpans(shown, height, paneInsetPx("vertical"));
@@ -885,12 +889,8 @@ export function DesktopLayout({
 		return coverStillHolds(prev, next) ? prev : next;
 	}, [measurePanes, rowsWithin]);
 	const panesMeasured = useCallback(
-		(shown: PaneNode) =>
-			getAllPaneIds(shown).every((id) => {
-				const ref = terminalRefs.current?.get(id);
-				return !!ref?.getGridBox() && !!ref.getCellDimensions();
-			}),
-		[],
+		(shown: PaneNode) => getAllPaneIds(shown).every((id) => gridOf(id) !== null),
+		[gridOf],
 	);
 	// Whether the server laid the panes out with the keyboard above or below
 	// them (`keyboardBeside` on the layout): over them it would leave a pane no
@@ -906,8 +906,7 @@ export function DesktopLayout({
 	const besideSize = useCallback((cols: number, rows: number, shown: PaneNode): { cols: number; rows: number; cover?: PaneCover } => {
 		const kb = keyboardElRef.current?.getBoundingClientRect();
 		const column = paneColumnRef.current?.getBoundingClientRect();
-		const firstPane = getAllPaneIds(desktopStateRef.current.root)[0];
-		const cell = firstPane ? terminalRefs.current?.get(firstPane)?.getCellDimensions() : null;
+		const cell = cellSize(terminalRefs.current ?? new Map());
 		if (!kb || !column || !cell) return { cols, rows };
 		// The keyboard and the panes' column as they were when this device last
 		// sent a size (to this session or another): that size and cover stand,
@@ -1018,7 +1017,7 @@ export function DesktopLayout({
 			// Use proposed dimensions (what fits each container) instead of actual
 			// xterm size, since in control mode xterm size is set by the server's
 			// layout messages, not by FitAddon.fit().
-			const totalSize = computeTotalSizeFromTree(root, terminalRefs);
+			const totalSize = computeTotalSizeFromTree(root, terminalRefs, gridOf);
 			if (totalSize && totalSize.cols > 0 && totalSize.rows > 0) {
 				const last = lastSentSizeRef.current;
 				// Tolerate up to 3 spare cols/rows to prevent resize oscillation:
@@ -1070,7 +1069,7 @@ export function DesktopLayout({
 				);
 			}
 		}, 50);
-	}, [currentCover]);
+	}, [currentCover, gridOf]);
 
 	// Compute control pane tree synchronously (not via useEffect) to avoid blockId mismatch
 	const controlPaneTree = useMemo(() => {
@@ -1710,7 +1709,7 @@ export function DesktopLayout({
 		(nodeId: string, dividerIndex: number, { pos, length, direction }: DividerMove) => {
 			dividerDragDirtyRef.current = true;
 			setDesktopState((prev) => {
-				const cell = terminalRefs.current?.get(firstLeafId(prev.root) ?? "")?.getCellDimensions();
+				const cell = cellSize(terminalRefs.current ?? new Map());
 				const drag: DividerDrag = {
 					pos,
 					length,
