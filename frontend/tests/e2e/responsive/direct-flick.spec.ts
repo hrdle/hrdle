@@ -108,7 +108,7 @@ test.describe('typing into the pane', () => {
     const paste = kb(page).getByRole('button', { name: '貼り付け', exact: true });
     await expect(paste).toBeVisible();
     await kb(page).getByRole('button', { name: 'かなと英字の切り替え' }).click();
-    await kb(page).locator('button').filter({ hasText: /^abc2/ }).click();
+    await kb(page).locator('button').filter({ hasText: /^abc/ }).click();
     await expect(paste).toBeVisible();
   });
 });

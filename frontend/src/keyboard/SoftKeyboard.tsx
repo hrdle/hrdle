@@ -31,15 +31,17 @@ import {
 } from "./composer";
 import { useKanaKanji } from "./kana-kanji";
 import type { KeyTarget } from "./key-target";
-import { type Pop, usePressable } from "./pressable";
+import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
 import { controlCode } from "./terminal-keys";
 import {
 	ALPHA_LAYOUT,
 	CASE_KEY,
 	DAKUTEN_KEY,
+	DASH_KEY,
 	type FlickKey,
 	KANA_LAYOUT,
+	SLASH_KEY,
 } from "./layouts";
 
 /** A key in the row above the letters, supplied by whoever hosts the keyboard. */
@@ -96,6 +98,8 @@ interface SoftKeyboardProps {
 /** The longest Enter waits for a conversion before committing what it has. */
 const ENTER_WAIT_MS = 800;
 
+const AT_KEY: FlickKey = ["@", "", "", "", ""];
+
 /** Pop-up slot positions around the key's center, in px, for [center, left, up, right, down]. */
 const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 	[0, 0],
@@ -142,9 +146,18 @@ const CHIP =
 	"shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
 const CHIP_MONO = `${CHIP} font-mono !text-[13px]`;
 
+/** Where a key writes what each flick types: at the edge the finger goes to. Left, up, right, down. */
+const HINT_AT = [
+	"left-[5px] top-1/2 -translate-y-1/2",
+	"top-[2px] inset-x-0 text-center",
+	"right-[5px] top-1/2 -translate-y-1/2",
+	"bottom-[2px] inset-x-0 text-center",
+] as const;
+
 function Key({
 	children,
 	sub,
+	hints,
 	onRelease,
 	pop,
 	className = "",
@@ -154,6 +167,8 @@ function Key({
 }: {
 	children: ReactNode;
 	sub?: string;
+	/** What it types by flick, in the order left, up, right, down; an empty string writes nothing. */
+	hints?: readonly string[];
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void;
 	pop?: { chars: readonly string[]; show: (p: Pop | null) => void };
 	className?: string;
@@ -175,6 +190,18 @@ function Key({
 				<small className="absolute bottom-[3px] inset-x-0 text-center text-[9.5px] tracking-wide text-th-text-muted">
 					{sub}
 				</small>
+			)}
+			{hints?.map(
+				(c, i) =>
+					c && (
+						<small
+							key={HINT_AT[i]}
+							aria-hidden
+							className={`absolute font-mono text-[11px] font-medium leading-none text-th-text-secondary ${HINT_AT[i]}`}
+						>
+							{c}
+						</small>
+					),
 			)}
 		</button>
 	);
@@ -426,6 +453,25 @@ export function SoftKeyboard({
 	const layout = alpha ? ALPHA_LAYOUT : KANA_LAYOUT;
 	const popTarget = { show: setPop };
 
+	const popAt = pop && popCenter(pop, window.innerWidth, window.innerHeight);
+
+	const typeKey = (c: string) => {
+		if (takeCtrl(c)) return;
+		run(typeChar(stateRef.current, c, field()));
+	};
+	/** A key at the left edge: one character of its own, and four by flick. */
+	const edgeKey = (f: FlickKey, face: string) => (
+		<Key
+			className={`${KEY_FN} ${face} font-mono`}
+			label={f[0]}
+			hints={f.slice(1)}
+			pop={{ chars: f, ...popTarget }}
+			onRelease={(d) => typeKey(f[d] || f[0])}
+		>
+			{f[0]}
+		</Key>
+	);
+
 	const charKey = (f: FlickKey, i: number) => {
 		if (f[0] === DAKUTEN_KEY) {
 			return (
@@ -446,7 +492,9 @@ export function SoftKeyboard({
 					key={i}
 					className={`${KEY_FN} ${state.upper ? "ring-2 ring-inset ring-th-text" : ""}`}
 					label={t("softKeyboard.case")}
-					onRelease={() => run(toggleUpper(stateRef.current))}
+					hints={f.slice(1)}
+					pop={{ chars: f, ...popTarget }}
+					onRelease={(d) => (d && f[d] ? typeKey(f[d]) : run(toggleUpper(stateRef.current)))}
 				>
 					{state.upper ? "A" : "a/A"}
 				</Key>
@@ -459,13 +507,10 @@ export function SoftKeyboard({
 			<Key
 				key={i}
 				className={`${KEY_CHAR} ${alpha ? "!text-[17px]" : ""}`}
-				sub={alpha ? f[4] : undefined}
+				// Left, up and a fourth letter are on the key's face already.
+				hints={alpha ? ["", "", letters.length === 3 ? f[3] : "", f[4]] : undefined}
 				pop={{ chars, ...popTarget }}
-				onRelease={(d) => {
-					const c = f[d] || f[0];
-					if (takeCtrl(c)) return;
-					run(typeChar(stateRef.current, c, field()));
-				}}
+				onRelease={(d) => typeKey(f[d] || f[0])}
 			>
 				{state.upper ? face.toUpperCase() : face}
 			</Key>
@@ -621,16 +666,7 @@ export function SoftKeyboard({
 						gridTemplateRows: "repeat(4, 52px)",
 					}}
 				>
-					<Key
-						className={`${KEY_FN} !text-[22px] font-mono !font-bold`}
-						label="/"
-						onRelease={() => {
-							if (takeCtrl("/")) return;
-							run(typeChar(stateRef.current, "/", field()));
-						}}
-					>
-						/
-					</Key>
+					{edgeKey(SLASH_KEY, "!text-[22px] !font-bold")}
 					{charKey(layout[0], 0)}
 					{charKey(layout[1], 1)}
 					{charKey(layout[2], 2)}
@@ -679,17 +715,7 @@ export function SoftKeyboard({
 						{state.reading ? t("softKeyboard.next") : t("softKeyboard.space")}
 					</Key>
 
-					<Key
-						className={`${KEY_FN} !text-[19px] font-mono`}
-						label={state.mode === "kana" ? "@" : "-"}
-						onRelease={() => {
-							const c = stateRef.current.mode === "kana" ? "@" : "-";
-							if (takeCtrl(c)) return;
-							run(typeChar(stateRef.current, c, field()));
-						}}
-					>
-						{state.mode === "kana" ? "@" : "-"}
-					</Key>
+					{edgeKey(state.mode === "kana" ? AT_KEY : DASH_KEY, "!text-[19px]")}
 					{charKey(layout[6], 6)}
 					{charKey(layout[7], 7)}
 					{charKey(layout[8], 8)}
@@ -729,10 +755,12 @@ export function SoftKeyboard({
 			</div>
 
 			{pop &&
+				popAt &&
 				createPortal(
 					<div
+						data-testid="flick-pop"
 						className="fixed z-[200] pointer-events-none"
-						style={{ left: pop.x, top: pop.y }}
+						style={{ left: popAt.x, top: popAt.y }}
 					>
 						{pop.chars.map((c, i) =>
 							c ? (

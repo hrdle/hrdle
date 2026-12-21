@@ -24,6 +24,18 @@ export interface Pop {
 	dir: number;
 }
 
+/** From a pop-up's middle to the outer edge of a slot beside it, in px. */
+const POP_REACH = 80;
+
+/** Where a key's pop-up is centred: over the key, moved in from a screen edge that would cut one of its slots off. */
+export function popCenter(pop: Pop, width: number, height: number): { x: number; y: number } {
+	let { x, y } = pop;
+	if (pop.chars[3]) x = Math.min(x, width - POP_REACH);
+	if (pop.chars[1]) x = Math.max(x, POP_REACH);
+	if (pop.chars[4]) y = Math.min(y, height - POP_REACH);
+	return { x, y };
+}
+
 /**
  * Pointer handling shared by every key that can be flicked: the direction the
  * finger went decides which of the key's slots it meant, and the slot is
