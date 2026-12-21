@@ -26,18 +26,21 @@ export function computeTotalSizeFromTree(
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>,
 	useProposed = false,
 ): { cols: number; rows: number } | null {
-	if (root.type === "terminal") {
-		const ref = terminalRefs.current?.get(root.id);
-		const size = useProposed
-			? (ref?.getProposedSize?.() ?? ref?.getSize?.())
-			: ref?.getSize?.();
-		return size ?? null;
-	}
+	return totalSizeFrom(root, (id) => {
+		const ref = terminalRefs.current?.get(id);
+		return (useProposed ? (ref?.getProposedSize?.() ?? ref?.getSize?.()) : ref?.getSize?.()) ?? null;
+	});
+}
+
+/** The window the panes of `root` add up to, each `sizeOf` its id. */
+export function totalSizeFrom(
+	root: PaneNode,
+	sizeOf: (id: string) => { cols: number; rows: number } | null,
+): { cols: number; rows: number } | null {
+	if (root.type === "terminal") return sizeOf(root.id);
 
 	if (root.type === "split") {
-		const childSizes = root.children.map((c) =>
-			computeTotalSizeFromTree(c, terminalRefs, useProposed),
-		);
+		const childSizes = root.children.map((c) => totalSizeFrom(c, sizeOf));
 		if (childSizes.some((s) => s === null)) return null;
 		const sizes = childSizes as { cols: number; rows: number }[];
 

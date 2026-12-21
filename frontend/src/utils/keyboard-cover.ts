@@ -47,6 +47,8 @@ export interface PaneBoxCells {
 	rows: number;
 	box: Box;
 	head: number;
+	/** What the pane keeps under its grid's box, in pixels. */
+	foot: number;
 	cellWidth: number;
 	cellHeight: number;
 }
@@ -90,6 +92,45 @@ export function coverFromBoxes(
 	const c1 = Math.min(cols, col1);
 	if (covered <= 0 || c1 <= c0) return undefined;
 	return { edge, rows: covered, col0: c0, col1: c1 };
+}
+
+/**
+ * The panes' boxes as they will be with the keyboard over them, from the ones
+ * they have in `stage` while it takes the rest of `column`. The panes keep
+ * their shares of the height; the strip above a grid and the padding under it
+ * keep their pixels.
+ */
+export function boxesOver(panes: readonly PaneBoxCells[], stage: Box, column: Box): PaneBoxCells[] {
+	const scale = (column.bottom - column.top) / (stage.bottom - stage.top);
+	const y = (v: number) => column.top + (v - stage.top) * scale;
+	return panes.map((p) => ({
+		...p,
+		box: { ...p.box, top: y(p.box.top - p.head) + p.head, bottom: y(p.box.bottom + p.foot) - p.foot },
+	}));
+}
+
+/**
+ * The cover to send while the keyboard is beside the panes, from the boxes
+ * they will have over them (`boxesOver`) in a window `cols` x `overRows`. It is
+ * the one measured there, so going there sends nothing more, but the server
+ * also leaves the panes beside the keyboard the window less these rows, which
+ * must not be more than the `rows` they have. That is a row more at most
+ * (`coverStillHolds`), except over a row of panes lower than the keyboard:
+ * there it is the keyboard's whole height, as the least that fits now grows
+ * when the panes' rows are rounded again, and each growth is one more resize.
+ */
+export function besideCover(
+	over: readonly PaneBoxCells[],
+	keyboard: Box,
+	edge: KeyboardEdge,
+	cols: number,
+	rows: number,
+	overRows: number,
+): PaneCover | undefined {
+	const cover = coverFromBoxes(over, keyboard, edge, cols, overRows);
+	if (!cover) return undefined;
+	const whole = Math.ceil((keyboard.bottom - keyboard.top) / over[0].cellHeight);
+	return { ...cover, rows: Math.max(whole > cover.rows + 1 ? whole : cover.rows, overRows - rows) };
 }
 
 /** Where a keyboard let go with its centre at (`x`, `y`) settles in `region`. */

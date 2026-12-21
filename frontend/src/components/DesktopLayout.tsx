@@ -26,7 +26,7 @@ import { DashboardPanel } from "./DashboardPanel";
 import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
 import { coverFit } from "../../../shared/pane-cover";
 import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
-import { coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
+import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
 import { FileViewer } from "./files/FileViewer";
 import {
 	type ChatInsert,
@@ -62,7 +62,7 @@ import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } fr
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
 import { layoutCells, shareForCells } from "../utils/pane-cells";
 import { Dialog } from "./ui/Dialog";
-import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
+import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
 import { matchDesktopShortcut } from "../utils/desktop-shortcuts";
 import { loadDefaultFontSize } from "./terminal-themes";
 import { isPeerMain, sessionTitle } from "../utils/main-session";
@@ -826,13 +826,9 @@ export function DesktopLayout({
 	// Whether the keyboard is drawn over the panes now, for the cover a resize
 	// carries.
 	const keyboardOverPanesRef = useRef(false);
-	// The cover a resize of a window `cols` x `rows` carries, for the panes of
-	// `shown` on screen now: the cells under the keyboard, mapped through each
-	// pane's box and its place in the window by the server's rounding.
-	const currentCover = useCallback((cols: number, rows: number, shown: PaneNode): PaneCover | undefined => {
-		const keyboard = keyboardOverPanesRef.current ? keyboardElRef.current?.getBoundingClientRect() : undefined;
-		if (!keyboard) return undefined;
-		const panes: PaneBoxCells[] = [];
+	// Each pane's grid on screen, with its place in a window `cols` x `rows`.
+	const measurePanes = useCallback((cols: number, rows: number, shown: PaneNode) => {
+		const panes: (PaneBoxCells & { id: string })[] = [];
 		let unmeasured = false;
 		for (const [id, rect] of layoutCells(shown, cols, rows).rects) {
 			const ref = terminalRefs.current?.get(id);
@@ -842,12 +838,22 @@ export function DesktopLayout({
 				unmeasured = true;
 				continue;
 			}
-			const paneTop = paneContainerRef.current
+			const pane = paneContainerRef.current
 				?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)
-				?.getBoundingClientRect().top;
-			const head = paneTop === undefined ? 0 : Math.max(0, box.top - paneTop);
-			panes.push({ ...rect, box, head, cellWidth: cell.width, cellHeight: cell.height });
+				?.getBoundingClientRect();
+			const head = pane ? Math.max(0, box.top - pane.top) : 0;
+			const foot = pane ? Math.max(0, pane.bottom - box.bottom) : 0;
+			panes.push({ id, ...rect, box, head, foot, cellWidth: cell.width, cellHeight: cell.height });
 		}
+		return { panes, unmeasured };
+	}, []);
+	// The cover a resize of a window `cols` x `rows` carries, for the panes of
+	// `shown` on screen now: the cells under the keyboard, mapped through each
+	// pane's box and its place in the window by the server's rounding.
+	const currentCover = useCallback((cols: number, rows: number, shown: PaneNode): PaneCover | undefined => {
+		const keyboard = keyboardOverPanesRef.current ? keyboardElRef.current?.getBoundingClientRect() : undefined;
+		if (!keyboard) return undefined;
+		const { panes, unmeasured } = measurePanes(cols, rows, shown);
 		// A pane just mounted (another tab, another session) has no cells to
 		// measure yet. The keyboard has not moved, so the cover last sent is
 		// still where it is; without one, the pane would be given the rows
@@ -856,7 +862,7 @@ export function DesktopLayout({
 		if (unmeasured && prev) return prev;
 		const next = coverFromBoxes(panes, keyboard, keyboardSpotRef.current.edge, cols, rows);
 		return coverStillHolds(prev, next) ? prev : next;
-	}, []);
+	}, [measurePanes]);
 	const panesMeasured = useCallback(
 		(shown: PaneNode) =>
 			getAllPaneIds(shown).every((id) => {
@@ -876,7 +882,7 @@ export function DesktopLayout({
 	// would have there, so the server can tell when it fits again. The
 	// server takes the cover's rows back off, which leaves the panes the
 	// `rows` measured here whatever those rows come to.
-	const besideSize = useCallback((cols: number, rows: number): { cols: number; rows: number; cover?: PaneCover } => {
+	const besideSize = useCallback((cols: number, rows: number, shown: PaneNode): { cols: number; rows: number; cover?: PaneCover } => {
 		const kb = keyboardElRef.current?.getBoundingClientRect();
 		const column = paneColumnRef.current?.getBoundingClientRect();
 		const firstPane = getAllPaneIds(desktopStateRef.current.root)[0];
@@ -888,26 +894,44 @@ export function DesktopLayout({
 		// depend on how many strips the tree stacks, so adding the cover back
 		// to them would make a window a row off the one measured over the
 		// panes, which the server takes as noise and keeps. A tree that
-		// measures fewer is estimated afresh.
+		// measures fewer is estimated afresh. Another tab of the session can
+		// measure a few columns more, which the resize tolerates.
 		const last = deviceSizeRef.current;
-		if (last?.cover && last.cols === cols && rows >= last.rows - last.cover.rows && sentWithKeyboardRef.current === keyboardKey()) {
+		const spare = last && last === lastSentSizeRef.current ? 3 : 0;
+		if (
+			last?.cover &&
+			cols >= last.cols &&
+			cols - last.cols <= spare &&
+			rows >= last.rows - last.cover.rows &&
+			sentWithKeyboardRef.current === keyboardKey()
+		) {
 			return last;
 		}
 		const edge = keyboardSpotRef.current.edge;
-		// An estimate of what the panes' own boxes measure once the keyboard is
-		// over them, made so that measurement sends nothing more: the cover a
-		// part of a cell larger, as the last one is kept while it contains the
-		// new one (`coverStillHolds`), and boxes measured from a column's left
-		// edge put the keyboard up to a cell further left; the window a part of
-		// a cell smaller, as a window measured larger is within the tolerance
-		// and one measured smaller is not. The panes beside the keyboard may be
-		// left a row short for it.
+		// What the panes will measure once the keyboard is over them.
+		const stage = paneContainerRef.current?.getBoundingClientRect();
+		const now = measurePanes(cols, rows, shown);
+		if (stage && stage.height > 0 && !now.unmeasured) {
+			const over = new Map(boxesOver(now.panes, stage, column).map((p, i) => [now.panes[i].id, p]));
+			const total = totalSizeFrom(shown, (id) => {
+				const p = over.get(id);
+				return p ? { cols: p.cols, rows: Math.floor((p.box.bottom - p.box.top) / p.cellHeight) } : null;
+			});
+			if (total) {
+				const { rects } = layoutCells(shown, cols, total.rows);
+				const placed = [...over].map(([id, p]) => ({ ...p, ...rects.get(id) }));
+				const cover = besideCover(placed, kb, edge, cols, rows, total.rows);
+				if (cover) return { cols, rows: total.rows, cover };
+			}
+		}
+		// A pane just mounted has no cells to measure yet: counted from the
+		// column's edge, with the cover rounded up and the window down.
 		const coverRows = Math.ceil(kb.height / cell.height);
 		const windowRows = rows + Math.floor(kb.height / cell.height);
 		const col0 = Math.max(0, Math.min(cols, Math.floor((kb.left - column.left) / cell.width) - 1));
 		const col1 = Math.max(col0, Math.min(cols, Math.ceil((kb.right - column.left) / cell.width)));
 		return { cols, rows: windowRows, cover: { edge, rows: coverRows, col0, col1 } };
-	}, []);
+	}, [measurePanes]);
 	// Where the keyboard is and how large, for telling whether the cover last
 	// sent still describes it.
 	const sentWithKeyboardRef = useRef<string | null>(null);
@@ -921,7 +945,7 @@ export function DesktopLayout({
 	// The size and cover a resize of what measures `cols` x `rows` carries.
 	const sizeToSend = useCallback(
 		(cols: number, rows: number, shown: PaneNode): { cols: number; rows: number; cover?: PaneCover } =>
-			keyboardBesideActiveRef.current ? besideSize(cols, rows) : { cols, rows, cover: currentCover(cols, rows, shown) },
+			keyboardBesideActiveRef.current ? besideSize(cols, rows, shown) : { cols, rows, cover: currentCover(cols, rows, shown) },
 		[besideSize, currentCover],
 	);
 	// Set while a divider is held: the drag moves the panes' boxes, and their
@@ -988,7 +1012,7 @@ export function DesktopLayout({
 				// off at the pane's edge.
 				// Beside the panes, what is sent is the window with the keyboard over
 				// them, which is what the tolerance compares.
-				const beside = keyboardBesideActiveRef.current ? besideSize(totalSize.cols, totalSize.rows) : null;
+				const beside = keyboardBesideActiveRef.current ? besideSize(totalSize.cols, totalSize.rows, root) : null;
 				const target = beside ?? totalSize;
 				const withinTolerance =
 					last &&
@@ -997,7 +1021,9 @@ export function DesktopLayout({
 					target.cols - last.cols <= 3 &&
 					target.rows - last.rows <= 3;
 				const cover = beside
-					? beside.cover
+					? withinTolerance && last && last.cols !== target.cols
+						? besideSize(last.cols, totalSize.rows, root).cover
+						: beside.cover
 					: withinTolerance && last
 						? currentCover(last.cols, last.rows, root)
 						: currentCover(target.cols, target.rows, root);
