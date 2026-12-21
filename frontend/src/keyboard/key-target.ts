@@ -82,7 +82,11 @@ const MID_LINE = " ";
  * be somewhere in the middle of a line.
  */
 export function paneTarget(send: (data: string) => void): PaneTarget {
-	let line: string | null = "";
+	// What this keyboard sent since the line was broken, and whether that
+	// break left the caret at a line's start. Deleting what was sent does not
+	// take the caret back past where it was.
+	let line = "";
+	let midLine = false;
 	const listeners = new Set<() => void>();
 	const changed = () => {
 		for (const l of listeners) l();
@@ -91,17 +95,17 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 		insert: (text) => {
 			// A newline typed into a prompt is a newline in it, not the Enter that sends it.
 			send(text.includes("\n") ? bracketedPaste(text) : text);
-			line = ((line ?? MID_LINE) + text).slice(-LINE_KEPT);
+			line = (line + text).slice(-LINE_KEPT);
 			changed();
 		},
 		deleteBackward: () => {
 			send(DEL);
-			if (line !== null) line = [...line].slice(0, -1).join("");
+			line = [...line].slice(0, -1).join("");
 			changed();
 		},
 		kind: "pane",
-		beforeCaret: () => line ?? MID_LINE,
-		isEmpty: () => line === "",
+		beforeCaret: () => (midLine ? MID_LINE : "") + line,
+		isEmpty: () => line === "" && !midLine,
 		watch: (onChange) => {
 			listeners.add(onChange);
 			return () => listeners.delete(onChange);
@@ -110,9 +114,9 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 		// is at, the moment the keyboard is put away to scroll or to read.
 		keep: () => {},
 		lineBroken: (atStart = false) => {
-			const next = atStart ? "" : null;
-			if (line === next) return;
-			line = next;
+			if (line === "" && midLine === !atStart) return;
+			line = "";
+			midLine = !atStart;
 			changed();
 		},
 	};

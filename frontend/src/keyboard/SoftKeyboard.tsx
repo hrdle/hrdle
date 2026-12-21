@@ -52,6 +52,8 @@ export interface RowKey {
 	tone?: "danger";
 	/** Latched: the key's effect waits on the next one. */
 	active?: boolean;
+	/** Held down, it goes on pressing. */
+	repeat?: boolean;
 	/** What the key does with Ctrl held (Ctrl+arrow moves by a word). Without it Ctrl is let go and the key does what it always does. */
 	withCtrl?: () => void;
 }
@@ -112,9 +114,13 @@ const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
  * cancels: `^C` sits between `⇧Tab` and `^R`, and a slip must not send it.
  */
 function RowButton({ rowKey: k }: { rowKey: RowKey }) {
-	const { down, handlers } = usePressable((dir) => {
-		if (dir === 0) k.onPress();
-	});
+	const { down, handlers } = usePressable(
+		(dir) => {
+			if (dir === 0) k.onPress();
+		},
+		undefined,
+		k.repeat,
+	);
 	return (
 		<button
 			type="button"

@@ -1197,28 +1197,29 @@
       {
         "name": "InputBar",
         "file": "frontend/src/components/InputBar.tsx",
-        "summary": "The persistent input bar above the terminal: prompt history, the slash-command picker and image upload",
+        "summary": "The phone's place for the pane keyboard, under the terminal, with image upload",
         "hooks": [],
         "parents": [
           "DesktopLayout"
         ]
       },
       {
-        "name": "FloatingKeyboard",
-        "file": "frontend/src/components/FloatingKeyboard.tsx",
-        "summary": "The draggable floating keyboard for tablets. Minimizable, and its position is saved per input mode",
+        "name": "TabletKeyboard",
+        "file": "frontend/src/components/TabletKeyboard.tsx",
+        "summary": "The keyboard over the panes, on a tablet and on a phone held sideways: at the edge and the size this device chose, with the panes shrinking around it",
         "hooks": [],
         "parents": [
           "DesktopLayout"
         ]
       },
       {
-        "name": "Keyboard",
-        "file": "frontend/src/components/Keyboard.tsx",
-        "summary": "The virtual keyboard for mobile. Long press for symbols, and a JA toggle for the IME",
+        "name": "PaneKeyboard",
+        "file": "frontend/src/keyboard/PaneKeyboard.tsx",
+        "summary": "Hrdle's flick keyboard typing straight into a pane, with the row of terminal keys",
         "hooks": [],
         "parents": [
-          "InputBar"
+          "InputBar",
+          "TabletKeyboard"
         ]
       },
       {
