@@ -50,7 +50,6 @@ const BASELINE: Record<string, number> = {
 	"components/ConversationViewer.tsx": 12,
 	"components/ImageLightbox.tsx": 1,
 	"components/InputBar.tsx": 3,
-	"components/Keyboard.tsx": 2,
 	"components/LoginForm.tsx": 1,
 	"components/PeerManager.tsx": 1,
 	"components/SelectionOverlay.tsx": 3,

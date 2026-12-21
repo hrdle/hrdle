@@ -45,8 +45,12 @@ describe("paneTarget", () => {
 		expect(target.isEmpty()).toBe(false);
 		target.insert("c");
 		expect(target.beforeCaret()).toBe(" c");
+		// Deleting what was typed there does not make it a line's start.
+		target.deleteBackward();
+		target.deleteBackward();
+		expect(target.beforeCaret()).toBe(" ");
 		// The second break said nothing new.
-		expect(changes).toBe(5);
+		expect(changes).toBe(7);
 	});
 
 	test("a word still being composed when the keyboard goes is dropped, not typed", () => {
