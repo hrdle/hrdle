@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
+import { besideColumns, coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
 
 // Two panes side by side in a 1280x800 stage, 8x16 cells: the left pane is
 // columns 0-79 drawn from x 0, the right 81-159 drawn from x 648.
@@ -64,6 +64,43 @@ describe("coverFromBoxes", () => {
 		const bottom: PaneBoxCells = { x: 0, y: 25, cols: 160, rows: 25, box: { left: 0, top: 400, right: 1280, bottom: 800 }, ...cell };
 		const keyboard = { left: 768, top: 300, right: 1280, bottom: 800 };
 		expect(coverFromBoxes([top, bottom], keyboard, "bottom", 160, 50)?.rows).toBe(50 - 18);
+	});
+});
+
+describe("besideColumns", () => {
+	// The keyboard below the panes: left | upper right / lower right in a
+	// column 548 high, the keyboard under it.
+	const column = { left: 0, top: 0, right: 1280, bottom: 548 };
+	const tall = { ...left, rows: 32, box: { left: 0, top: 22, right: 640, bottom: 548 } };
+	const upper = { ...right, rows: 15, box: { left: 648, top: 22, right: 1280, bottom: 270 } };
+	const lower = { ...right, y: 16, rows: 16, box: { left: 648, top: 292, right: 1280, bottom: 548 } };
+	const below = (l: number, r: number) => ({ left: l, top: 548, right: r, bottom: 800 });
+
+	test("the columns coverFromBoxes gives the same panes once the keyboard is over them", () => {
+		const keyboard = below(384, 896);
+		expect(besideColumns([tall, upper, lower], keyboard, "bottom", column, 160)).toEqual({ col0: 48, col1: 112 });
+		const over = coverFromBoxes([left, right], { ...keyboard, top: 548 }, "bottom", 160, 50);
+		expect(over && { col0: over.col0, col1: over.col1 }).toEqual({ col0: 48, col1: 112 });
+	});
+
+	test("counted from a pane's box, not from the column's edge", () => {
+		// The right pane's box starts 8px past its first column's place, so the
+		// keyboard's left edge at 770 is column 96 in it, where 770 / 8 would say 96.25.
+		expect(besideColumns([tall, upper, lower], below(768, 1280), "bottom", column, 160)).toEqual({ col0: 96, col1: 160 });
+	});
+
+	test("only the panes along the keyboard's edge", () => {
+		// The upper right pane lies across the keyboard's columns but ends above it.
+		expect(besideColumns([upper], below(768, 1280), "bottom", column, 160)).toBeUndefined();
+	});
+
+	test("at the top: the panes whose strip starts at the column's top", () => {
+		const top = { left: 0, top: 252, right: 1280, bottom: 800 };
+		const high = { ...right, rows: 15, box: { left: 648, top: 274, right: 1280, bottom: 520 } };
+		const low = { ...right, y: 16, rows: 16, box: { left: 648, top: 542, right: 1280, bottom: 800 } };
+		const keyboard = { left: 768, top: 0, right: 1280, bottom: 252 };
+		expect(besideColumns([high, low], keyboard, "top", top, 160)).toEqual({ col0: 96, col1: 160 });
+		expect(besideColumns([low], keyboard, "top", top, 160)).toBeUndefined();
 	});
 });
 
