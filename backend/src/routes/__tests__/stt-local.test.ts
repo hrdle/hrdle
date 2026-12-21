@@ -45,7 +45,7 @@ beforeEach(async () => {
     return Response.json({ text: 'from groq' });
   }) as typeof fetch;
   await putEngine();
-  await updateGlassesSettings({ sttProvider: 'local' });
+  await updateGlassesSettings({ sttOrder: ['local', 'groq', 'custom'] });
 });
 
 afterEach(async () => {
@@ -67,6 +67,13 @@ afterEach(async () => {
 });
 afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
 
+/** Its files deleted by hand, as a server started after that reads it. */
+async function deleteByHand() {
+  await localStt.install.installed();
+  rmSync(join(dataDir, 'local-stt'), { recursive: true });
+  (localStt.install as unknown as { known: undefined }).known = undefined;
+}
+
 const speak = (query = '') =>
   glasses.request(`/stt${query}`, { method: 'POST', body: new Uint8Array(3200) });
 const textOf = async (res: Response) => ((await res.json()) as { text: string }).text;
@@ -85,24 +92,144 @@ describe('POST /stt with the local engine chosen', () => {
     expect(sent).toEqual([]);
   });
 
-  test('fails rather than leaves this machine when the engine dies', async () => {
+  test('with the fallback off, fails rather than leaves this machine when the engine dies', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
     await putEngine('#!/bin/sh\nexit 1\n');
     expect((await speak()).status).toBe(500);
     expect((await speak()).status).toBe(500);
     expect(sent).toEqual([]);
   });
 
-  test('fails rather than leaves this machine when the engine is gone', async () => {
-    rmSync(join(dataDir, 'local-stt'), { recursive: true });
+  test('with the fallback off, fails rather than leaves this machine when the engine is gone', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
+    await deleteByHand();
+    const res = await speak();
+    expect(res.status).toBe(500);
+    // The lens says why, rather than to say it again.
+    expect(((await res.json()) as { screen: string }).screen).toContain('Haas was not found');
+    expect(sent).toEqual([]);
+  });
+
+  test('the same with an engine not set up ahead of it, since Haas is still the one used', async () => {
+    await updateGlassesSettings({ sttFallback: 'off', sttOrder: ['custom', 'local', 'groq'] });
+    await deleteByHand();
     expect((await speak()).status).toBe(500);
     expect(sent).toEqual([]);
   });
 
-  test('refuses a language it does not know', async () => {
+  test('not when one set up stands ahead of it: that one is used, as Settings numbers it', async () => {
+    await updateGlassesSettings({ sttFallback: 'off', sttOrder: ['groq', 'local', 'custom'] });
+    await deleteByHand();
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('with the fallback off, removing it from Settings hands speech to the next one', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
+    await localStt.install.installed();
+    await glasses.request('/local-stt', { method: 'DELETE' });
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('one never installed and placed first is passed over, even with the fallback off', async () => {
+    await localStt.remove();
+    await updateGlassesSettings({ sttFallback: 'off' });
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('with the fallback on, an engine that is gone hands speech to the next one', async () => {
+    await deleteByHand();
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('with the fallback off, refuses a language it does not know', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
     const res = await speak('?lang=en');
     expect(res.status).toBe(503);
     expect(((await res.json()) as { error: string }).error).toContain('language (en)');
     expect(sent).toEqual([]);
+  });
+
+  test('hands the utterance to the next in the order when the engine dies', async () => {
+    await putEngine('#!/bin/sh\nexit 1\n');
+    const res = await speak();
+    expect(res.status).toBe(200);
+    expect(await textOf(res)).toBe('from groq');
+    expect(sent).toHaveLength(1);
+  });
+
+  test('is passed over for a minute after it fails, then tried again', async () => {
+    await putEngine('#!/bin/sh\nexit 1\n');
+    await speak();
+    await putEngine();
+    // Still skipped: the engine that came back is not asked until the window closes.
+    expect(await textOf(await speak())).toBe('from groq');
+    resetSttHealth();
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect(sent).toHaveLength(2);
+  });
+
+  test('is passed over when it is not installed', async () => {
+    await localStt.remove();
+    expect(await textOf(await speak())).toBe('from groq');
+  });
+
+  test('passes a language it does not know to the next in the order', async () => {
+    expect(await textOf(await speak('?lang=en'))).toBe('from groq');
+  });
+
+  test('passes over for a minute each one that failed, wherever it stands', async () => {
+    await updateGlassesSettings({
+      sttEndpointUrl: 'http://mybox.example/v1/audio/transcriptions',
+      sttOrder: ['groq', 'custom', 'local'],
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), form: init?.body as FormData });
+      if (String(input).includes('mybox')) throw new TypeError('connection refused');
+      return new Response('quota', { status: 429 });
+    }) as typeof fetch;
+
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect(await textOf(await speak())).toStartWith('heard 1600');
+    expect(sent.map((s) => new URL(s.url).hostname)).toEqual(['api.groq.com', 'mybox.example']);
+  });
+
+  test('tries every one again when all of them are down', async () => {
+    await updateGlassesSettings({ sttOrder: ['groq', 'local', 'custom'] });
+    await putEngine('#!/bin/sh\nexit 1\n');
+    groqAnswers(429);
+    expect((await speak()).status).toBe(500);
+    expect((await speak()).status).toBe(500);
+    expect(sent).toHaveLength(2);
+  });
+
+  test('goes on through the order, past a server that is down', async () => {
+    await updateGlassesSettings({
+      sttEndpointUrl: 'http://mybox.example/v1/audio/transcriptions',
+      sttOrder: ['local', 'custom', 'groq'],
+    });
+    await putEngine('#!/bin/sh\nexit 1\n');
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      sent.push({ url: String(input), form: init?.body as FormData });
+      if (String(input).includes('mybox')) throw new TypeError('connection refused');
+      return Response.json({ text: 'from groq' });
+    }) as typeof fetch;
+
+    expect(await textOf(await speak())).toBe('from groq');
+    expect(sent.map((s) => s.url)).toEqual([
+      expect.stringContaining('mybox'),
+      expect.stringContaining('api.groq.com'),
+    ]);
+  });
+
+  test('counts only what reached Groq as billed', async () => {
+    const { sttUsageService } = await import('../../services/stt-usage');
+    const before = (await sttUsageService.getUsageSummary())?.today.requests ?? 0;
+    await speak();
+    expect((await sttUsageService.getUsageSummary())?.today.requests ?? 0).toBe(before);
+    await putEngine('#!/bin/sh\nexit 1\n');
+    await speak();
+    await Bun.sleep(20);
+    expect((await sttUsageService.getUsageSummary())?.today.requests).toBe(before + 1);
   });
 });
 
@@ -209,32 +336,107 @@ describe('the local engine while an external one is chosen', () => {
 test('the preview shows what the local engine is given', async () => {
   await setSessionSttPrompt('s1', 'Hrdle=ハードル');
   const preview = (await (await glasses.request('/stt-preview?session=s1')).json()) as Record<string, unknown>;
-  expect(preview).toMatchObject({ destination: 'Fake', model: 'fake-ja', fallback: null });
+  expect(preview).toMatchObject({
+    destination: 'Fake',
+    model: 'fake-ja',
+    fallback: 'Groq',
+    route: ['Fake', 'Groq'],
+  });
   expect(preview.prompt).toStartWith('Hrdle=ハードル、');
 });
 
 describe('its settings', () => {
   const settings = async () =>
     ((await (await glasses.request('/settings')).json()) as {
-      sttEndpoint: { provider: string; providers: string[]; destination: string; route: string[] };
+      sttEndpoint: {
+        provider: string;
+        order: string[];
+        providers: string[];
+        destination: string;
+        fallback: boolean;
+        route: string[];
+        localGone: boolean;
+      };
     }).sttEndpoint;
 
   test('it is offered as a choice only while it is installed', async () => {
     expect(await settings()).toMatchObject({
       provider: 'local',
+      order: ['local', 'groq', 'custom'],
       providers: ['groq', 'custom', 'local'],
       destination: 'Fake',
-      route: ['Fake'],
+      route: ['Fake', 'Groq'],
     });
 
     const res = await glasses.request('/local-stt', { method: 'DELETE' });
 
     expect(((await res.json()) as LocalSttStatus).installed).toBe(false);
+    // Its place is kept for when it is installed again.
     expect(await settings()).toMatchObject({
-      provider: 'groq',
+      provider: 'local',
+      order: ['local', 'groq', 'custom'],
       providers: ['groq', 'custom'],
       destination: 'Groq',
+      localGone: false,
     });
+  });
+
+  test('an engine deleted by hand is still where speech goes with the fallback off, and the screen is told', async () => {
+    await updateGlassesSettings({ sttFallback: 'off' });
+    await deleteByHand();
+    expect(await settings()).toMatchObject({
+      providers: ['groq', 'custom'],
+      destination: 'Fake',
+      route: ['Fake'],
+      localGone: true,
+    });
+  });
+
+  test('an older screen choosing Haas keeps speech on this machine', async () => {
+    const put = (body: unknown) =>
+      glasses.request('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    await put({ sttProvider: 'groq' });
+    expect((await settings()).route).toEqual(['Groq', 'Fake']);
+    await put({ sttProvider: 'local' });
+    expect(await settings()).toMatchObject({ order: ['local', 'groq', 'custom'], fallback: false, route: ['Fake'] });
+    // Choosing another there turns back on the fallback that choosing Haas turned off.
+    await put({ sttProvider: 'groq' });
+    expect(await settings()).toMatchObject({ fallback: true, route: ['Groq', 'Fake'] });
+    // A fallback in the same patch still wins.
+    await put({ sttProvider: 'local', sttFallback: 'on' });
+    expect((await settings()).route).toEqual(['Fake', 'Groq']);
+  });
+
+  test('an older screen leaves alone a fallback the person switched off', async () => {
+    const put = (body: unknown) =>
+      glasses.request('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    await put({ sttFallback: 'off' });
+    await put({ sttProvider: 'local' });
+    await put({ sttProvider: 'groq' });
+    expect(await settings()).toMatchObject({ fallback: false, route: ['Groq'] });
+  });
+
+  test('the order is stored as arranged, and the glasses screen moves one to the front', async () => {
+    const put = (body: unknown) =>
+      glasses.request('/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    expect((await put({ sttOrder: ['groq', 'local'] })).status).toBe(200);
+    expect((await settings()).order).toEqual(['groq', 'local', 'custom']);
+    await put({ sttProvider: 'custom' });
+    expect((await settings()).order).toEqual(['custom', 'groq', 'local']);
+    expect((await put({ sttOrder: ['groq', 'groq'] })).status).toBe(400);
+    expect((await put({ sttOrder: ['whisper'] })).status).toBe(400);
   });
 
   test('the route names who hears an utterance, in order', async () => {
@@ -243,8 +445,11 @@ describe('its settings', () => {
     expect((await settings()).route).toEqual(['mybox', 'Fake', 'Groq']);
     await updateGlassesSettings({ sttProvider: 'groq' });
     expect((await settings()).route).toEqual(['Groq', 'Fake', 'mybox']);
-    await updateGlassesSettings({ sttProvider: 'local' });
+    await updateGlassesSettings({ sttOrder: ['local', 'groq', 'custom'] });
+    expect((await settings()).route).toEqual(['Fake', 'Groq', 'mybox']);
+    await updateGlassesSettings({ sttFallback: 'off' });
     expect((await settings()).route).toEqual(['Fake']);
+    await updateGlassesSettings({ sttFallback: null });
 
     // Groq with no key cannot be tried, so the engine here takes it all.
     delete process.env.GROQ_API_KEY;

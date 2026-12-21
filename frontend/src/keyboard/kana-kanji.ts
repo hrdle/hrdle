@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import {
 	type Complete,
 	type CompletionResult,
@@ -461,11 +461,13 @@ export const kanaKanji = new KanaKanji({
 	serverOnly: () => new URLSearchParams(window.location.search).get("kanaKanji") === "server",
 });
 
-/** The converter, started the first time a keyboard that uses it is shown. */
+/**
+ * The converter. It starts loading on the first reading it is asked to
+ * convert, not when a keyboard is shown: every touch screen shows one, and a
+ * device that only ever types letters never fetches the model. The server
+ * answers while the page's engine loads, so the first word is not held up.
+ */
 export function useKanaKanji(): KanaKanji {
-	useEffect(() => {
-		void kanaKanji.start();
-	}, []);
 	return kanaKanji;
 }
 

@@ -129,6 +129,8 @@ async function addSttTerms(
  */
 async function printSttRequest(port: number, sessionId: string): Promise<void> {
   interface Preview {
+    /** Absent from a server older than this CLI. */
+    route?: string[];
     model: string;
     modelSource: string;
     language: string | null;
@@ -164,6 +166,9 @@ async function printSttRequest(port: number, sessionId: string): Promise<void> {
 
   console.log('');
   console.log('Sent with this session\'s speech:');
+  if (preview.route) {
+    console.log(`  to        ${preview.route.length > 0 ? preview.route.join(' -> ') : '(nowhere - no transcriber can take it)'}`);
+  }
   console.log(`  model     ${preview.model} (${preview.modelSource})`);
   console.log(`  language  ${preview.language ?? 'auto (detected by Whisper)'} (${preview.languageSource})`);
   console.log(`  prompt    ${promptLine}`);

@@ -213,7 +213,11 @@ export async function wireSettingsPanel(): Promise<void> {
   // is off. `off` looks the same from down there whoever switched it.
   let current: GlassesSettingsView | null = null
 
+  // The order the server last reported, so choosing the first keeps the rest
+  // of it. Absent from a server older than the order.
+  let order: SttProvider[] | undefined
   const render = (v: GlassesSettingsView) => {
+    order = v.sttEndpoint.order
     current = v
     key.value = ''
     key.placeholder = v.hasApiKey ? t('settings.keyPlaceholderSet') : 'gsk_...'
@@ -262,16 +266,20 @@ export async function wireSettingsPanel(): Promise<void> {
     // Offered only by a server that has its own engine installed.
     const local = provider.querySelector<HTMLOptionElement>('option[value="local"]')
     if (local) {
-      local.hidden = local.disabled = !v.sttEndpoint.providers?.includes('local')
+      // Kept while it is first: an engine whose files have gone is still the
+      // choice, and a select with nothing selected says nothing.
+      local.hidden = local.disabled =
+        !v.sttEndpoint.providers?.includes('local') && v.sttEndpoint.provider !== 'local'
     }
     provider.value = v.sttEndpoint.provider
     fallback.checked = v.sttEndpoint.fallback
-    // Speech kept on the server has nowhere else to go.
-    fallback.disabled = v.sttEndpoint.provider === 'local'
     if (destination) {
-      destination.textContent = t('settings.destinationLine', {
-        destination: v.sttEndpoint.destination,
-      })
+      const route = v.sttEndpoint.route ?? []
+      destination.textContent = v.sttEndpoint.localGone
+        ? t('settings.localGone')
+        : t('settings.destinationLine', {
+            destination: route.length > 1 ? route.join(' → ') : v.sttEndpoint.destination,
+          })
     }
 
     endpointUrl.value = v.sttEndpoint.url ?? ''
@@ -395,7 +403,15 @@ export async function wireSettingsPanel(): Promise<void> {
 
   provider.addEventListener('change', async () => {
     try {
-      render(await putGlassesSettings({ sttProvider: provider.value as SttProvider }))
+      const first = provider.value as SttProvider
+      // `sttProvider` is what a server older than the order understands; to a
+      // newer one it is an older screen's choice, which turns the fallback
+      // off for Haas because that screen could not show the fallback for it.
+      render(
+        await putGlassesSettings(
+          order ? { sttOrder: [first, ...order.filter((p) => p !== first)] } : { sttProvider: first },
+        ),
+      )
       await renderPreview()
     } catch (err) {
       fail(destination, err)
