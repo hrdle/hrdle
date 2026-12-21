@@ -47,6 +47,8 @@ export interface PaneBoxCells {
 	rows: number;
 	box: Box;
 	head: number;
+	/** What the pane keeps under its grid's box, in pixels. */
+	foot: number;
 	cellWidth: number;
 	cellHeight: number;
 }
@@ -93,34 +95,38 @@ export function coverFromBoxes(
 }
 
 /**
- * The columns a keyboard beside the panes, above or below them, would cover
- * once over them, by the same rounding `coverFromBoxes` gives them there. The
- * panes along that edge of `column` are the ones it would lie over, and a
- * pane's columns are where they are whichever of the two the keyboard is in,
- * so their boxes answer now what they will measure then.
+ * The panes' boxes as they will be with the keyboard over them, from the ones
+ * they have in `stage` while it takes the rest of `column`. The panes keep
+ * their shares of the height; the strip above a grid and the padding under it
+ * keep their pixels.
  */
-export function besideColumns(
-	panes: readonly PaneBoxCells[],
+export function boxesOver(panes: readonly PaneBoxCells[], stage: Box, column: Box): PaneBoxCells[] {
+	const scale = (column.bottom - column.top) / (stage.bottom - stage.top);
+	const y = (v: number) => column.top + (v - stage.top) * scale;
+	return panes.map((p) => ({
+		...p,
+		box: { ...p.box, top: y(p.box.top - p.head) + p.head, bottom: y(p.box.bottom + p.foot) - p.foot },
+	}));
+}
+
+/**
+ * The cover to send while the keyboard is beside the panes, from the boxes
+ * they will have over them (`boxesOver`) in a window `cols` x `overRows`. It is
+ * the one measured there, so going there sends nothing more, but the server
+ * also leaves the panes beside the keyboard the window less these rows, which
+ * must not be more than the `rows` they have. That is a row more at most
+ * (`coverStillHolds`), except over a row of panes lower than the keyboard.
+ */
+export function besideCover(
+	over: readonly PaneBoxCells[],
 	keyboard: Box,
 	edge: KeyboardEdge,
-	column: Box,
 	cols: number,
-): { col0: number; col1: number } | undefined {
-	let col0 = Number.POSITIVE_INFINITY;
-	let col1 = Number.NEGATIVE_INFINITY;
-	for (const p of panes) {
-		if (p.cellWidth <= 0 || p.cellHeight <= 0) continue;
-		if (keyboard.right <= p.box.left + 1 || keyboard.left >= p.box.right - 1) continue;
-		const along = edge === "bottom" ? column.bottom - p.box.bottom : p.box.top - p.head - column.top;
-		if (along > p.cellHeight) continue;
-		const inX = (c: number) => Math.min(p.x + p.cols, Math.max(p.x, c));
-		col0 = Math.min(col0, inX(p.x + Math.floor((keyboard.left - p.box.left) / p.cellWidth)));
-		col1 = Math.max(col1, inX(p.x + Math.ceil((keyboard.right - p.box.left) / p.cellWidth)));
-	}
-	if (!Number.isFinite(col0)) return undefined;
-	const c0 = Math.max(0, col0);
-	const c1 = Math.min(cols, col1);
-	return c1 > c0 ? { col0: c0, col1: c1 } : undefined;
+	rows: number,
+	overRows: number,
+): PaneCover | undefined {
+	const cover = coverFromBoxes(over, keyboard, edge, cols, overRows);
+	return cover && { ...cover, rows: Math.max(cover.rows, overRows - rows) };
 }
 
 /** Where a keyboard let go with its centre at (`x`, `y`) settles in `region`. */
