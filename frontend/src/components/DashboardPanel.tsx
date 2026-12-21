@@ -8,12 +8,18 @@ interface DashboardPanelProps {
 	onClose: () => void;
 	/** The agent in use, shown first in the dashboard's picker. */
 	defaultAgent?: AgentProvider;
+	/**
+	 * Files open beside the panes rather than over them, so nothing needs the
+	 * panel raised, and the tablet's keyboard may sit over it.
+	 */
+	flat?: boolean;
 }
 
 export function DashboardPanel({
 	isOpen,
 	onClose,
 	defaultAgent,
+	flat,
 }: DashboardPanelProps) {
 	const { t } = useTranslation();
 
@@ -21,7 +27,9 @@ export function DashboardPanel({
 
 	return (
 		<div
-			className="w-[360px] xl:w-[420px] 2xl:w-[480px] shrink-0 flex flex-col bg-th-bg border-l border-th-border z-[60]"
+			className={`w-[360px] xl:w-[420px] 2xl:w-[480px] shrink-0 flex flex-col bg-th-bg border-l border-th-border ${
+				flat ? "" : "z-[60]"
+			}`}
 		>
 			{/* Header */}
 			<div className="shrink-0 px-4 pt-3 pb-3 border-b border-th-tint/[0.06]">

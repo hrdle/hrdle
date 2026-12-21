@@ -1,7 +1,7 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { ChevronLeft, Menu, MoreVertical } from "lucide-react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { actionTestId, type LayoutVariant } from "../actions/sessionActions";
 import { storageKey } from "../utils/app-storage";
@@ -9,6 +9,7 @@ import {
 	type AgentProvider,
 	type IndicatorState,
 	type BlockInfo,
+	type PaneFit,
 	samePeerId,
 	type SessionState,
 	type SessionTheme,
@@ -131,6 +132,8 @@ export interface ControlModeContext {
 	onBlockMenu?: (blockId: string) => void;
 	/** A pane's size in cells as the server last laid it out. */
 	paneSize?: (blockId: string) => { cols: number; rows: number } | undefined;
+	/** The part of a pane the tablet's keyboard leaves it, where it covers one. */
+	paneFit?: (blockId: string) => PaneFit | undefined;
 }
 
 /** True inside the two sides of a divider being dragged. */
@@ -311,6 +314,51 @@ function TerminalPane({
 		[conversationModeKey],
 	);
 	const paneSize = controlModeContext.paneSize?.(blockId);
+	// A pane the keyboard leaves only part of takes its strip along to that
+	// part (down over the space left empty above it, or in from a side), so the
+	// strip is not under the keyboard.
+	const fit = controlModeContext.paneFit?.(blockId);
+	const [railShift, setRailShift] = useState<{ top: number; left: number; right: number } | null>(null);
+	useLayoutEffect(() => {
+		if (!fit || fit.side === "top") {
+			setRailShift(null);
+			return;
+		}
+		let frame = 0;
+		let tries = 0;
+		const measure = () => {
+			const box = terminalRef.current?.getGridBox();
+			const cell = terminalRef.current?.getCellDimensions();
+			// A terminal just mounted has no cells to measure until it has drawn.
+			if (!box || !cell) {
+				cancelAnimationFrame(frame);
+				if (++tries < 30) frame = requestAnimationFrame(measure);
+				return;
+			}
+			const spareY = Math.max(0, Math.floor(box.bottom - box.top - fit.rows * cell.height));
+			const spareX = Math.max(0, Math.ceil(box.right - box.left - fit.cols * cell.width));
+			// From the pane's edge, which the strip spans, not the grid's padded box.
+			const pane = containerRef.current?.getBoundingClientRect();
+			const next = {
+				top: fit.side === "bottom" ? spareY : 0,
+				left: fit.side === "right" ? spareX + Math.round(pane ? box.left - pane.left : 0) : 0,
+				right: fit.side === "left" ? spareX + Math.round(pane ? pane.right - box.right : 0) : 0,
+			};
+			setRailShift((prev) =>
+				prev && prev.top === next.top && prev.left === next.left && prev.right === next.right ? prev : next,
+			);
+		};
+		measure();
+		// The pane's box can change height with its fit unchanged (the window
+		// settling at load), and the spare room with it.
+		const pane = containerRef.current;
+		const observer = pane ? new ResizeObserver(() => measure()) : null;
+		if (pane) observer?.observe(pane);
+		return () => {
+			cancelAnimationFrame(frame);
+			observer?.disconnect();
+		};
+	}, [fit?.side, fit?.rows, fit?.cols]);
 	// While a divider beside this pane is dragged, `paneSize` is the size it
 	// will have once released, worked out the way the server will.
 	const sizing = useContext(PaneSizingContext);
@@ -541,6 +589,21 @@ function TerminalPane({
 				</div>
 			)}
 			{!isMobile && (
+				<div
+					// Above the grid only when moved down over the room left empty above
+					// it; moved in from a side it overlaps nothing, and raised it would
+					// take the divider above it from the finger.
+					className={railShift?.top ? "relative z-10 shrink-0" : "shrink-0"}
+					style={
+						railShift
+							? {
+									transform: `translateY(${railShift.top}px)`,
+									marginLeft: railShift.left,
+									marginRight: railShift.right,
+								}
+							: undefined
+					}
+				>
 				<PaneRail
 					blocks={session?.blocks}
 					block={activeTmuxPane}
@@ -558,6 +621,7 @@ function TerminalPane({
 							: undefined
 					}
 				/>
+				</div>
 			)}
 
 			{/* Terminal, conversation, or session selector */}
@@ -634,7 +698,7 @@ function TerminalPane({
 									: undefined
 							}
 							// The phone keeps its InputBar and soft keyboard; the other two
-							// type into the pane directly or through FloatingKeyboard.
+							// type into the pane directly or through the tablet keyboard.
 							hideKeyboard={!isMobile}
 							// The chat has its own composer, with a keyboard of its own.
 							lockInputHidden={isMobile && showConversation}

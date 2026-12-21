@@ -35,13 +35,17 @@ function serverCells(root: PaneNode, cols: number, rows: number) {
 	const tree = new PaneLayoutTree();
 	tree.setInitialTree(toServer(root));
 	const out = new Map<string, { cols: number; rows: number }>();
-	const rects: Map<string, { width: number; height: number }> = tree.computeRects(cols, rows);
-	for (const [id, r] of rects) out.set(id, { cols: r.width, rows: r.height });
-	return out;
+	const at = new Map<string, { x: number; y: number; cols: number; rows: number }>();
+	const rects: Map<string, { x: number; y: number; width: number; height: number }> = tree.computeRects(cols, rows);
+	for (const [id, r] of rects) {
+		out.set(id, { cols: r.width, rows: r.height });
+		at.set(id, { x: r.x, y: r.y, cols: r.width, rows: r.height });
+	}
+	return { panes: out, rects: at };
 }
 
 describe("layoutCells", () => {
-	test("gives every pane the cells the server gives it, across ratios", () => {
+	test("gives every pane the cells and the place the server gives it, across ratios", () => {
 		for (let pct = 10; pct <= 90; pct += 0.37) {
 			const root = split("s0", "horizontal", [pct, 100 - pct], [
 				leaf("%1"),
@@ -52,7 +56,10 @@ describe("layoutCells", () => {
 				[147, 40],
 				[71, 29],
 			]) {
-				expect(layoutCells(root, cols, rows).panes).toEqual(serverCells(root, cols, rows));
+				const ours = layoutCells(root, cols, rows);
+				const theirs = serverCells(root, cols, rows);
+				expect(ours.panes).toEqual(theirs.panes);
+				expect(ours.rects).toEqual(theirs.rects);
 			}
 		}
 	});

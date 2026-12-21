@@ -23,7 +23,8 @@
  */
 
 import type { ExportedLayoutNode } from './backend/transport-types';
-import type { TmuxLayoutNode } from '../../../shared/types';
+import { coverFit } from '../../../shared/pane-cover';
+import type { PaneCover, TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
   type: 'leaf';
@@ -429,12 +430,16 @@ export class PaneLayoutTree {
    * present zoom itself. Collapsing here is what made a zoomed multi-pane
    * session indistinguishable from a genuine single-pane one on reconnect.
    */
-  toTmuxLayout(cols: number, rows: number): TmuxLayoutNode | null {
+  toTmuxLayout(cols: number, rows: number, cover?: PaneCover): TmuxLayoutNode | null {
     if (!this.root) return null;
     const rects = this.computeRects(cols, rows, { ignoreZoom: true });
+    // A zoomed pane's PTY is the whole window, not its split rect.
+    const zoomed = this.zoomedPane && this.has(this.zoomedPane) ? this.zoomedPane : null;
+    const window: PaneRect = { x: 0, y: 0, width: cols, height: rows };
     const convert = (n: LayoutNode, rect: PaneRect): TmuxLayoutNode => {
       if (n.type === 'leaf') {
         const r = rects.get(n.blockId) ?? rect;
+        const fit = coverFit(n.blockId === zoomed ? window : r, cols, rows, cover);
         return {
           type: 'leaf',
           width: r.width,
@@ -442,6 +447,7 @@ export class PaneLayoutTree {
           x: r.x,
           y: r.y,
           blockId: paneWireId(n.blockId),
+          ...(fit ? { fit } : {}),
         };
       }
       const childRect = (child: LayoutNode): PaneRect => boundingRect(child, rects) ?? rect;
@@ -456,6 +462,21 @@ export class PaneLayoutTree {
     };
     return convert(this.root, { x: 0, y: 0, width: cols, height: rows });
   }
+}
+
+/** Each pane's PTY size: its rect (the whole window when zoomed), or what `cover` leaves of it. */
+export function ptySizes(
+  tree: PaneLayoutTree,
+  cols: number,
+  rows: number,
+  cover?: PaneCover,
+): Map<string, { cols: number; rows: number }> {
+  const sizes = new Map<string, { cols: number; rows: number }>();
+  for (const [blockId, rect] of tree.computeRects(cols, rows)) {
+    const fit = coverFit(rect, cols, rows, cover);
+    sizes.set(blockId, fit ? { cols: fit.cols, rows: fit.rows } : { cols: rect.width, rows: rect.height });
+  }
+  return sizes;
 }
 
 /**

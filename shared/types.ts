@@ -1472,6 +1472,31 @@ export interface ConversationResponse {
 // =============================================================================
 
 // Layout tree node (tmux rect conventions; produced by herdr-layout.ts)
+/**
+ * What a client draws over its window (the tablet's keyboard), as a rectangle
+ * in its cells: columns `col0` to `col1`, and `rows` rows from its top or
+ * bottom `edge`. Sent as a rectangle rather than per pane because the server
+ * applies it to whatever it shows next (another tab, a zoom, a split, a closed
+ * pane) before the client has seen that layout to measure it.
+ */
+export interface PaneCover {
+  edge: 'top' | 'bottom';
+  rows: number;
+  col0: number;
+  col1: number;
+}
+
+/**
+ * The part of a pane a cover leaves it: the widest rectangle of the pane on
+ * one `side` of the cover, `cols` by `rows`. The client draws the pane's grid
+ * against that side of its box.
+ */
+export interface PaneFit {
+  side: 'top' | 'bottom' | 'left' | 'right';
+  cols: number;
+  rows: number;
+}
+
 export interface TmuxLayoutNode {
   type: 'leaf' | 'horizontal' | 'vertical';
   width: number;
@@ -1483,6 +1508,10 @@ export interface TmuxLayoutNode {
   // through paneIdFromLayout rather than interpolating it: `%${blockId}` on a
   // string produces `%%A`.
   blockId?: number | string;
+  // Leaf only: the size-owning client's `cover` lies over this pane, and its
+  // PTY is `fit` rather than `width` x `height`, which stay the split geometry
+  // so the tree's ratios are unaffected.
+  fit?: PaneFit;
   children?: TmuxLayoutNode[];
 }
 
@@ -1556,7 +1585,9 @@ export type ControlClientMessage =
   // active client owns the shared size, so two devices on one session don't
   // fight over it. Sent on a genuine user tap/focus; automatic (layout-driven)
   // resizes omit it and only take effect if the client is already active.
-  | { type: 'resize'; cols: number; rows: number; active?: boolean }
+  // `cover`: the client draws something over part of its window (the
+  // tablet's keyboard). See PaneCover.
+  | { type: 'resize'; cols: number; rows: number; active?: boolean; cover?: PaneCover }
   | { type: 'split'; blockId: string; direction: 'h' | 'v' }
   | { type: 'close-block'; blockId: string }
   | { type: 'resize-block'; blockId: string; cols: number; rows: number }
@@ -1593,6 +1624,10 @@ export type ControlClientMessage =
   | {
       type: 'set-split-ratios';
       entries: Array<{ paneA: string; paneB: string; dir: 'h' | 'v'; ratio: number }>;
+      // The cover the new ratios leave, when it changes with them (null: none
+      // now), so the panes are resized once rather than to the ratios and
+      // then to the cover.
+      cover?: PaneCover | null;
     }
   | { type: 'equalize-blocks'; direction: 'horizontal' | 'vertical' }
   // Zoom a pane to fill the client area. `zoomed` makes the intent explicit
@@ -1618,7 +1653,17 @@ export type ControlServerMessage =
   // nothing is zoomed). This keeps a zoomed session distinguishable from a real
   // single-pane one, so clients (esp. mobile) can render the full pane list /
   // tab bar from server truth instead of guessing.
-  | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null }
+  // `coverApplied`: this server honours a resize's `cover`. A server without it
+  // sizes every pane to its full rect. `keyboardBeside`: the cover would have
+  // left a pane no usable part, so the panes were laid out shorter by its rows,
+  // with the keyboard to go above or below them (`coverLayout`).
+  | {
+      type: 'layout';
+      layout: TmuxLayoutNode;
+      zoomedPaneId?: string | null;
+      coverApplied?: boolean;
+      keyboardBeside?: boolean;
+    }
   // Viewport payload. Sent in reply to `request-viewport` and pushed
   // unsolicited to live-mode (offset=0) subscribers when the pane emits output.
   | { type: 'viewport'; viewport: PaneViewport }
@@ -2050,9 +2095,22 @@ const WsPaneDim = z.number().int().min(1).max(2000);
 const WsAmount = z.number().int().min(1).max(2000);
 const WsOffset = z.number().int().min(0).max(10_000_000);
 
+const PaneCoverSchema = z.object({
+  edge: z.enum(['top', 'bottom']),
+  rows: z.number().int().min(0).max(2000),
+  col0: z.number().int().min(0).max(2000),
+  col1: z.number().int().min(0).max(2000),
+});
+
 const controlClientMessageOptions = [
   z.object({ type: z.literal('input'), blockId: PaneIdSchema, data: z.string() }),
-  z.object({ type: z.literal('resize'), cols: WsPaneDim, rows: WsPaneDim, active: z.boolean().optional() }),
+  z.object({
+    type: z.literal('resize'),
+    cols: WsPaneDim,
+    rows: WsPaneDim,
+    active: z.boolean().optional(),
+    cover: PaneCoverSchema.optional(),
+  }),
   z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
   z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),
   z.object({ type: z.literal('resize-block'), blockId: PaneIdSchema, cols: WsPaneDim, rows: WsPaneDim }),
@@ -2079,6 +2137,7 @@ const controlClientMessageOptions = [
       )
       .min(1)
       .max(32),
+    cover: PaneCoverSchema.nullable().optional(),
   }),
   z.object({ type: z.literal('equalize-blocks'), direction: z.enum(['horizontal', 'vertical']) }),
   // `zoomed` carries the explicit zoom/unzoom intent; without it here zod

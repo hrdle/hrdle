@@ -1,4 +1,4 @@
-import { CornerDownLeft, Delete, X } from "lucide-react";
+import { CornerDownLeft, Delete, ImagePlus, KeyboardOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type PaneWord, followKey, pickCandidate, startWord, wordQuery } from "./pane-word";
@@ -20,25 +20,20 @@ export type DockedMode = "keyboard" | "input";
 
 interface DockedKeyboardProps {
 	onSend: (data: string) => boolean | undefined;
-	/** Who the keys go to, shown at the start of the bar. */
-	target?: string;
 	words?: WordSource;
 	onImage?: () => void;
 	uploading?: boolean;
 	mode: DockedMode;
 	onModeChange: (mode: DockedMode) => void;
-	onFloat: () => void;
 	onHide: () => void;
 	/** What the keyboard holds in the "input" mode. */
 	textInput: ReactNode;
 	/** Changes with the pane or its agent: a word typed on the last line is not on this one. */
 	resetKey?: string;
-	/** Above the walkthrough's overlay, while it is showing the keyboard. */
-	raised?: boolean;
 }
 
 const CHIP =
-	"shrink-0 h-[44px] min-w-[44px] px-3 rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft font-mono text-[12.5px] font-medium whitespace-nowrap select-none touch-none";
+	"shrink-0 h-[44px] rounded-lg border border-th-border bg-th-surface-hover text-th-text-soft font-mono text-[12.5px] font-medium whitespace-nowrap select-none touch-none";
 const KEY =
 	"relative min-w-0 h-[46px] rounded-[7px] grid place-items-center select-none touch-none shadow-[0_1px_0_rgba(0,0,0,0.35)] transition-colors";
 const KEY_CHAR = "bg-th-surface-active text-th-text font-mono text-[17px] font-medium";
@@ -67,7 +62,7 @@ function Chip({
 			tabIndex={-1}
 			aria-label={label}
 			aria-pressed={active}
-			className={`${CHIP} ${down ? "brightness-125" : ""} ${
+			className={`${CHIP} min-w-[44px] px-2 ${down ? "brightness-125" : ""} ${
 				danger ? "!text-th-error !border-th-error/40" : ""
 			} ${active ? "!bg-th-surface-active !text-th-text" : ""}`}
 			{...handlers}
@@ -167,17 +162,14 @@ function Key({
  */
 export function DockedKeyboard({
 	onSend,
-	target,
 	words,
 	onImage,
 	uploading,
 	mode,
 	onModeChange,
-	onFloat,
 	onHide,
 	textInput,
 	resetKey,
-	raised,
 }: DockedKeyboardProps) {
 	const { t } = useTranslation();
 	const [latches, setLatches] = useState(noLatches);
@@ -253,70 +245,76 @@ export function DockedKeyboard({
 
 	const shift = latches.shift.latch !== "off";
 
-	return (
-		<div
-			data-docked-keyboard
-			className={`shrink-0 border-t border-th-border bg-th-bg px-2.5 pt-1.5 pb-2.5 ${raised ? "relative z-[10002]" : ""}`}
-		>
-			<div className="flex items-center gap-1.5 mb-1.5 min-w-0">
-				<div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">
-					{word ? (
-						<>
-							<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
-								{word.kind === "slash" ? t("softKeyboard.afterSlash") : t("softKeyboard.afterAt")}
-							</span>
-							{candidates.map((c) => (
-								<Chip key={c.label} onPress={() => pick(c)}>
-									{c.label}
-								</Chip>
-							))}
-							<Chip label={t("softKeyboard.closeWord")} onPress={() => setWord(null)}>
-								<X className="w-4 h-4" />
+	// One band wherever the keyboard is: the keys are found where they were.
+	const band = (
+		<div className="flex items-center gap-1 mb-1.5 min-w-0">
+			<div className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto [scrollbar-width:none]">
+				{word ? (
+					<>
+						<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
+							{word.kind === "slash" ? t("softKeyboard.afterSlash") : t("softKeyboard.afterAt")}
+						</span>
+						{candidates.map((c) => (
+							<Chip key={c.label} onPress={() => pick(c)}>
+								{c.label}
 							</Chip>
-						</>
-					) : (
-						<>
-							{target && (
-								<span className="shrink-0 font-mono text-[11.5px] text-th-text-muted mr-1">
-									{t("softKeyboard.to", { name: target })}
-								</span>
-							)}
-							<Chip onPress={() => sendChip("\x1b[Z")}>⇧Tab {t("softKeyboard.modeChip")}</Chip>
-							<Chip danger onPress={() => sendChip("\x03")}>
-								^C
+						))}
+						<Chip label={t("softKeyboard.closeWord")} onPress={() => setWord(null)}>
+							<X className="w-4 h-4" />
+						</Chip>
+					</>
+				) : (
+					<>
+						<Chip label={t("softKeyboard.modeChip")} onPress={() => sendChip("\x1b[Z")}>
+							⇧Tab
+						</Chip>
+						<Chip danger onPress={() => sendChip("\x03")}>
+							^C
+						</Chip>
+						<Chip onPress={() => sendChip("\x12")}>^R</Chip>
+						<Chip onPress={() => sendChip("\x0f")}>^O</Chip>
+						{words?.slash && mode === "keyboard" && (
+							<Chip label={t("softKeyboard.commands")} onPress={() => begin("slash")}>
+								/
 							</Chip>
-							<Chip onPress={() => sendChip("\x12")}>^R</Chip>
-							<Chip onPress={() => sendChip("\x0f")}>^O</Chip>
-							{words?.slash && mode === "keyboard" && (
-								<Chip onPress={() => begin("slash")}>/ {t("softKeyboard.commands")}</Chip>
-							)}
-							{words?.at && mode === "keyboard" && (
-								<Chip onPress={() => begin("at")}>@ {t("softKeyboard.file")}</Chip>
-							)}
-							{onImage && (
-								<Chip
-									onPress={() => {
-										if (uploading) return;
-										// The path goes in as a paste the word does not follow.
-										setWord(null);
-										onImage();
-									}}
-								>
-									{uploading ? "…" : `+ ${t("softKeyboard.image")}`}
-								</Chip>
-							)}
-						</>
-					)}
-				</div>
-				<Chip
-					active={mode === "input"}
-					onPress={() => onModeChange(mode === "input" ? "keyboard" : "input")}
-				>
-					{mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
-				</Chip>
-				<Chip onPress={onFloat}>{t("softKeyboard.float")}</Chip>
-				<Chip onPress={onHide}>{t("softKeyboard.hide")}</Chip>
+						)}
+						{words?.at && mode === "keyboard" && (
+							<Chip label={t("softKeyboard.file")} onPress={() => begin("at")}>
+								@
+							</Chip>
+						)}
+						{onImage && (
+							<Chip
+								label={t("softKeyboard.image")}
+								onPress={() => {
+									if (uploading) return;
+									// The path goes in as a paste the word does not follow.
+									setWord(null);
+									onImage();
+								}}
+							>
+								{uploading ? "…" : <ImagePlus className="w-4 h-4" />}
+							</Chip>
+						)}
+					</>
+				)}
 			</div>
+			<Chip
+				label={mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
+				active={mode === "input"}
+				onPress={() => onModeChange(mode === "input" ? "keyboard" : "input")}
+			>
+				{mode === "input" ? t("softKeyboard.keys") : t("softKeyboard.input")}
+			</Chip>
+			<Chip label={t("softKeyboard.hide")} onPress={onHide}>
+				<KeyboardOff className="w-4 h-4" />
+			</Chip>
+		</div>
+	);
+
+	return (
+		<>
+			{band}
 			{mode === "input" ? (
 				<div className="max-w-[1000px] mx-auto">{textInput}</div>
 			) : (
@@ -352,6 +350,6 @@ export function DockedKeyboard({
 					))}
 				</div>
 			)}
-		</div>
+		</>
 	);
 }

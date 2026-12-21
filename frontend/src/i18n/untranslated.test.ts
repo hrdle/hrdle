@@ -48,7 +48,6 @@ export function untranslated(source: string): string[] {
 
 const BASELINE: Record<string, number> = {
 	"components/ConversationViewer.tsx": 12,
-	"components/FloatingKeyboard.tsx": 2,
 	"components/ImageLightbox.tsx": 1,
 	"components/InputBar.tsx": 3,
 	"components/Keyboard.tsx": 2,

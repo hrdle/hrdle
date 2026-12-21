@@ -1,19 +1,17 @@
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDERS } from "../../../shared/types";
 import { DockedKeyboard } from "../keyboard/DockedKeyboard";
+import { DockedSlot } from "../keyboard/DockedSlot";
+import { KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import { type KeyboardPane, usePaneWordSource } from "../keyboard/word-candidates";
 import { storageKey } from "../utils/app-storage";
-import { FloatingKeyboard, type TabletInputMode } from "./FloatingKeyboard";
 import { TerminalTextInput } from "./TerminalTextInput";
+
+type TabletInputMode = "keyboard" | "input";
 
 export interface TabletKeyboardRef {
 	setInputText: (text: string) => void;
 }
 
-type Placement = "docked" | "floating";
-
-const PLACEMENT_KEY = storageKey("tablet-keyboard-placement");
 const MODE_KEY = storageKey("tablet-keyboard-mode");
 
 function load<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -44,22 +42,35 @@ interface TabletKeyboardProps {
 	peerId?: string;
 	/** The pane the keys go to, once the session list has described it. */
 	pane?: KeyboardPane;
+	/** The room it may sit in (see DockedSlot), once measured. */
+	region: { width: number; height: number } | null;
+	/** Above or below the panes rather than over them (see DockedSlot). */
+	inFlow?: boolean;
+	/** The keyboard's element, for measuring what it covers. */
+	dockedRef?: (el: HTMLDivElement | null) => void;
 }
 
-/**
- * The tablet's keyboard, under the panes (which shrink to make room) or
- * floating over them. Both show the same mode and the same unsent text, so
- * moving it loses nothing.
- */
+/** The tablet's keyboard, over the panes at the place this device chose. */
 export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>(
 	function TabletKeyboard(
-		{ visible, onClose, onSend, onFilePicker, isUploading, elevated, sessionId, peerId, pane },
+		{
+			visible,
+			onClose,
+			onSend,
+			onFilePicker,
+			isUploading,
+			elevated,
+			sessionId,
+			peerId,
+			pane,
+			region,
+			inFlow,
+			dockedRef,
+		},
 		ref,
 	) {
-		const { t } = useTranslation();
-		const [placement, setPlacement] = useState<Placement>(() =>
-			load(PLACEMENT_KEY, ["docked", "floating"], "docked"),
-		);
+		const spot = useKeyboardSpot();
+		const size = useKeyboardSize();
 		const [mode, setMode] = useState<TabletInputMode>(() =>
 			// The text field, as before: the keys type no Japanese.
 			load(MODE_KEY, ["keyboard", "input"], "input"),
@@ -67,7 +78,6 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 		const [text, setText] = useState("");
 		const inputRef = useRef<HTMLTextAreaElement>(null);
 
-		useEffect(() => save(PLACEMENT_KEY, placement), [placement]);
 		useEffect(() => save(MODE_KEY, mode), [mode]);
 
 		const changeMode = useCallback((next: TabletInputMode) => {
@@ -92,7 +102,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 		// keyboard button brings them back. Only keys aimed at a terminal count, and
 		// not while the viewport is cut short, which is the system keyboard's doing.
 		// The text field is where a hardware keyboard types Japanese: it stays.
-		const docked = visible && placement === "docked" && mode === "keyboard";
+		const docked = visible && mode === "keyboard";
 		const closeRef = useRef(onClose);
 		closeRef.current = onClose;
 		useEffect(() => {
@@ -122,55 +132,37 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 
 		if (!visible) return null;
 
-		if (placement === "floating") {
-			return (
-				<FloatingKeyboard
-					visible
-					onClose={onClose}
-					onSend={onSend}
-					onFilePicker={onFilePicker}
-					isUploading={isUploading}
-					elevated={elevated}
-					inputMode={mode}
-					onInputModeChange={changeMode}
-					text={text}
-					onTextChange={setText}
-					inputRef={inputRef}
-					onDock={() => setPlacement("docked")}
-				/>
-			);
-		}
-
-		const target = pane
-			? pane.agent
-				? AGENT_PROVIDERS[pane.agent].displayName
-				: t("softKeyboard.shell")
-			: undefined;
-
 		return (
-			<DockedKeyboard
-				onSend={onSend}
-				target={target}
-				words={words}
-				onImage={onFilePicker}
-				uploading={isUploading}
-				mode={mode}
-				onModeChange={changeMode}
-				onFloat={() => setPlacement("floating")}
-				onHide={onClose}
+			<DockedSlot
+				spot={spot}
+				scale={KEYBOARD_SIZES[size]}
+				region={region}
+				inFlow={inFlow}
 				raised={elevated}
-				resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}:${pane?.agent ?? ""}`}
-				textInput={
-					<TerminalTextInput
-						value={text}
-						onChange={setText}
-						onSend={onSend}
-						onFilePicker={onFilePicker}
-						inputRef={inputRef}
-						maxRows={4}
-					/>
-				}
-			/>
+				containerRef={dockedRef}
+				onSpot={setKeyboardSpot}
+			>
+				<DockedKeyboard
+					onSend={onSend}
+					words={words}
+					onImage={onFilePicker}
+					uploading={isUploading}
+					mode={mode}
+					onModeChange={changeMode}
+					onHide={onClose}
+					resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}:${pane?.agent ?? ""}`}
+					textInput={
+						<TerminalTextInput
+							value={text}
+							onChange={setText}
+							onSend={onSend}
+							onFilePicker={onFilePicker}
+							inputRef={inputRef}
+							maxRows={4}
+						/>
+					}
+				/>
+			</DockedSlot>
 		);
 	},
 );

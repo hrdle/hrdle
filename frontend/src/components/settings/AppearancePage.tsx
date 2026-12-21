@@ -9,6 +9,7 @@ import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
+import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { resubscribeForRenderer } from "../../services/mux-connection";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
 import { Lamp } from "../Lamp";
@@ -167,6 +168,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const { noise, setNoise } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
 	const renderer = useTerminalRendererSetting();
+	const keyboardSize = useKeyboardSize();
 	const engine = useEngineState();
 	const engineProgress = useEngineProgress();
 	const { fontSize: chatFontSize, changeFontSize, resetFontSize } = useChatFontSize();
@@ -267,6 +269,18 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 					<span className="text-body text-th-text-secondary">
 						{engineLabel(t, engine, engineProgress)}
 					</span>
+				</Row>
+				<Row label={t("softKeyboard.size")} hint={t("softKeyboard.sizeHint")}>
+					<Segmented
+						label={t("softKeyboard.size")}
+						value={keyboardSize}
+						options={[
+							{ value: "small", label: t("softKeyboard.sizeSmall") },
+							{ value: "medium", label: t("softKeyboard.sizeMedium") },
+							{ value: "large", label: t("softKeyboard.sizeLarge") },
+						]}
+						onChange={setKeyboardSize}
+					/>
 				</Row>
 			</Group>
 		</>

@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import type { TmuxLayoutNode } from "../../../shared/types";
 import type { PaneNode } from "../components/PaneContainer";
 import {
+	refitLayout,
+	extractPaneFits,
 	extractPaneSizes,
 	firstLeafId,
 	getAllPaneIds,
@@ -66,6 +68,28 @@ test("extractPaneSizes reads each leaf's cols and rows", () => {
 	expect(sizes.size).toBe(3);
 });
 
+describe("fits", () => {
+	const fit = { side: "left" as const, cols: 25, rows: 41 };
+	const fitGrid: TmuxLayoutNode = {
+		...grid,
+		children: [grid.children?.[0] as TmuxLayoutNode, { ...leaf("%A", 121, 0, 40, 41), fit }],
+	};
+
+	test("a leaf a cover reaches is sized to its fit", () => {
+		expect(extractPaneSizes(fitGrid).get("%A")).toEqual({ cols: 25, rows: 41 });
+		expect(extractPaneSizes(fitGrid).get("%1")).toEqual({ cols: 120, rows: 20 });
+	});
+
+	test("the split ratios ignore the fit", () => {
+		const tree = tmuxLayoutToPaneNode(fitGrid, "local:w1");
+		expect(tree.type === "split" && tree.ratio).toEqual([75, 25]);
+	});
+
+	test("extractPaneFits lists only the panes that have one", () => {
+		expect([...extractPaneFits(fitGrid)]).toEqual([["%A", fit]]);
+	});
+});
+
 describe("session keys", () => {
 	const tree: PaneNode = tmuxLayoutToPaneNode(grid, "local:w1");
 
@@ -96,4 +120,36 @@ test("firstLeafId walks depth-first", () => {
 	const tree = tmuxLayoutToPaneNode(grid, "local:w1");
 	expect(firstLeafId(tree)).toBe("%1");
 	expect(tree.type === "split" && firstLeafId(tree.children[1])).toBe("%A");
+});
+
+describe("refitLayout", () => {
+	const leaf = (blockId: number, x: number, width: number): TmuxLayoutNode => ({
+		type: "leaf",
+		blockId,
+		x,
+		y: 0,
+		width,
+		height: 24,
+	});
+	// What a session last sent another device: 80 x 24, two panes side by side.
+	const stale: TmuxLayoutNode = {
+		type: "horizontal",
+		x: 0,
+		y: 0,
+		width: 80,
+		height: 24,
+		children: [leaf(1, 0, 40), leaf(2, 41, 39)],
+	};
+	const cover = { edge: "bottom" as const, rows: 15, col0: 94, col1: 157 };
+
+	test("scales the panes to this device and gives each the part the cover leaves", () => {
+		const out = refitLayout(stale, 157, 39, cover);
+		expect([out.width, out.height]).toEqual([157, 39]);
+		expect(extractPaneFits(out)).toEqual(new Map([["%2", { side: "top", cols: 77, rows: 24 }]]));
+	});
+
+	test("a zoomed pane is the whole window", () => {
+		const out = refitLayout(stale, 157, 39, cover, "%1");
+		expect(extractPaneFits(out).get("%1")).toEqual({ side: "top", cols: 157, rows: 24 });
+	});
 });

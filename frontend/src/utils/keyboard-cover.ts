@@ -1,0 +1,134 @@
+import type { PaneCover } from "../../../shared/types";
+
+/**
+ * The tablet's keyboard sits over the panes at the top or bottom edge, and
+ * each pane it reaches shrinks to the widest part of it the keyboard leaves
+ * (the server's `coverFit`). These turn where the keyboard is drawn into the
+ * `cover` a resize carries, and a drag into where it settles.
+ */
+
+export interface Box {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+export type KeyboardEdge = "top" | "bottom";
+export type KeyboardAlign = "left" | "center" | "right";
+
+export interface KeyboardSpot {
+	edge: KeyboardEdge;
+	align: KeyboardAlign;
+}
+
+export const KEYBOARD_SPOTS: readonly KeyboardSpot[] = (["bottom", "top"] as const).flatMap((edge) =>
+	(["left", "center", "right"] as const).map((align) => ({ edge, align })),
+);
+
+export function spotName(spot: KeyboardSpot): string {
+	return `${spot.edge}-${spot.align}`;
+}
+
+export function parseSpot(name: string | null): KeyboardSpot | null {
+	return KEYBOARD_SPOTS.find((s) => spotName(s) === name) ?? null;
+}
+
+/**
+ * A pane as both sides know it: its rect in the window's cells, from the
+ * client's tree by the server's rounding, and the box its grid is drawn in.
+ * `head` is what the pane draws above that box (its strip), which goes with
+ * the grid when the grid is drawn below the keyboard.
+ */
+export interface PaneBoxCells {
+	x: number;
+	y: number;
+	cols: number;
+	rows: number;
+	box: Box;
+	head: number;
+	cellWidth: number;
+	cellHeight: number;
+}
+
+/**
+ * The cells `keyboard` covers in a window `cols` x `rows`, from the panes it
+ * lies over. Each pane maps the keyboard's edges into its own cells, rounded
+ * outwards, so a pane given the rest of its rect never draws under it. Built
+ * from the boxes rather than from the cells on screen, so it does not move
+ * when the panes do.
+ */
+export function coverFromBoxes(
+	panes: readonly PaneBoxCells[],
+	keyboard: Box,
+	edge: KeyboardEdge,
+	cols: number,
+	rows: number,
+): PaneCover | undefined {
+	let col0 = Number.POSITIVE_INFINITY;
+	let col1 = Number.NEGATIVE_INFINITY;
+	let line = edge === "bottom" ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY;
+	for (const p of panes) {
+		if (p.cellWidth <= 0 || p.cellHeight <= 0) continue;
+		// A pane only touching the keyboard's edge is beside it, not under it.
+		if (keyboard.right <= p.box.left + 1 || keyboard.left >= p.box.right - 1) continue;
+		// Under a keyboard at the top the pane's strip is part of what it must keep clear.
+		const top = edge === "top" ? p.box.top - p.head : p.box.top;
+		if (keyboard.bottom <= top + 1 || keyboard.top >= p.box.bottom - 1) continue;
+		const inX = (c: number) => Math.min(p.x + p.cols, Math.max(p.x, c));
+		const inY = (r: number) => Math.min(p.y + p.rows, Math.max(p.y, r));
+		col0 = Math.min(col0, inX(p.x + Math.floor((keyboard.left - p.box.left) / p.cellWidth)));
+		col1 = Math.max(col1, inX(p.x + Math.ceil((keyboard.right - p.box.left) / p.cellWidth)));
+		line =
+			edge === "bottom"
+				? Math.min(line, inY(p.y + Math.floor((keyboard.top - p.box.top) / p.cellHeight)))
+				: Math.max(line, inY(p.y + Math.ceil((keyboard.bottom + p.head - p.box.top) / p.cellHeight)));
+	}
+	if (!Number.isFinite(col0) || !Number.isFinite(line)) return undefined;
+	const covered = edge === "bottom" ? rows - line : line;
+	const c0 = Math.max(0, col0);
+	const c1 = Math.min(cols, col1);
+	if (covered <= 0 || c1 <= c0) return undefined;
+	return { edge, rows: covered, col0: c0, col1: c1 };
+}
+
+/** Where a keyboard let go with its centre at (`x`, `y`) settles in `region`. */
+export function snapSpot(x: number, y: number, region: Box): KeyboardSpot {
+	const edge: KeyboardEdge = y < (region.top + region.bottom) / 2 ? "top" : "bottom";
+	const third = (region.right - region.left) / 3;
+	const align: KeyboardAlign =
+		x < region.left + third ? "left" : x > region.right - third ? "right" : "center";
+	return { edge, align };
+}
+
+/** The keyboard's left edge at `spot`, in a region `width` wide. */
+export function spotLeft(spot: KeyboardSpot, width: number, keyboardWidth: number): number {
+	const room = Math.max(0, width - keyboardWidth);
+	return spot.align === "left" ? 0 : spot.align === "right" ? room : Math.round(room / 2);
+}
+
+/**
+ * Whether the cover last sent may stand for `next`: it takes everything
+ * `next` takes, and at most a cell more on any side. Panes map the keyboard
+ * through their own boxes, so the same keyboard can measure a cell apart from
+ * one layout to the next; resending for that would resize panes for nothing.
+ */
+export function coverStillHolds(prev: PaneCover | undefined, next: PaneCover | undefined): boolean {
+	if (!prev || !next) return false;
+	return (
+		prev.edge === next.edge &&
+		prev.rows >= next.rows &&
+		prev.rows - next.rows <= 1 &&
+		prev.col0 <= next.col0 &&
+		next.col0 - prev.col0 <= 1 &&
+		prev.col1 >= next.col1 &&
+		prev.col1 - next.col1 <= 1
+	);
+}
+
+export function sameCover(a: PaneCover | undefined, b: PaneCover | undefined): boolean {
+	const ra = a && a.rows > 0 ? a : undefined;
+	const rb = b && b.rows > 0 ? b : undefined;
+	if (!ra || !rb) return !ra && !rb;
+	return ra.edge === rb.edge && ra.rows === rb.rows && ra.col0 === rb.col0 && ra.col1 === rb.col1;
+}

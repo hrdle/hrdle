@@ -17,7 +17,7 @@ import { useTranslation } from "react-i18next";
 import "@xterm/xterm/css/xterm.css";
 import { CellTerm } from "../cellwire/cell-term";
 import { useCellRenderer } from "../cellwire/setting";
-import { CTRL_ENTER_INPUT, type PaneViewport, type SessionTheme } from "../../../shared/types";
+import { CTRL_ENTER_INPUT, type PaneFit, type PaneViewport, type SessionTheme } from "../../../shared/types";
 import { useSelectionMode } from "../hooks/useSelectionMode";
 import { useTheme } from "../hooks/useTheme";
 import { bench } from "../utils/bench";
@@ -34,6 +34,7 @@ import { PreeditOverlay } from "./PreeditOverlay";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { fitInParent } from "../utils/terminal-fit";
+import type { Box } from "../utils/keyboard-cover";
 import {
 	DEFAULT_FONT_SIZE,
 	terminalColors,
@@ -87,6 +88,13 @@ export interface ControlModeConfig {
 	refreshViewport?: () => void;
 	/** Snapshot of the current scroll state for indicator UI. */
 	getScrollState?: () => { offset: number; historySize: number };
+	/** What covers part of the panes (the tablet's keyboard), in viewport
+	 *  pixels, or null. */
+	coveredBy?: () => Box | null;
+	/** The part of this pane the server's layout leaves it beside that cover. */
+	fit?: () => PaneFit | undefined;
+	/** The grid the server's last layout gives this pane. */
+	size?: () => { cols: number; rows: number } | undefined;
 }
 
 interface TerminalProps {
@@ -128,7 +136,10 @@ export interface TerminalRef {
 	getCellDimensions: () => { width: number; height: number } | null;
 	getSize: () => { cols: number; rows: number } | null;
 	getProposedSize: () => { cols: number; rows: number } | null;
-	setExactSize: (cols: number, rows: number) => void;
+	/** The box the pane's grid is drawn in, in viewport pixels. */
+	getGridBox: () => Box | null;
+	/** `side`: which side of its box the grid is drawn against, for a fit. */
+	setExactSize: (cols: number, rows: number, side?: PaneFit["side"]) => void;
 	scrollToBottom: () => void;
 	setInputText: (text: string) => void;
 	changeFontSize: (delta: number) => number;
@@ -165,6 +176,30 @@ export const TerminalComponent = memo(
 		// Re-rendered on a change of look, for the container's own background.
 		useTheme();
 		const fitAddonRef = useRef<FitAddon | null>(null);
+		const gridBoxNow = useCallback((): Box | null => {
+			const container = containerRef.current;
+			if (!container) return null;
+			const r = container.getBoundingClientRect();
+			const css = getComputedStyle(container);
+			const px = (v: string) => Number.parseFloat(v) || 0;
+			return {
+				left: r.left + px(css.paddingLeft),
+				top: r.top + px(css.paddingTop),
+				right: r.right - px(css.paddingRight),
+				bottom: r.bottom - px(css.paddingBottom),
+			};
+		}, []);
+		// The grid goes against the side of its box the server's fit names, so
+		// the cells it is short of are the ones under the keyboard.
+		const alignGrid = useCallback((side: PaneFit["side"] | undefined) => {
+			const container = containerRef.current;
+			if (!container) return;
+			const flex = side === "bottom" || side === "right";
+			container.style.display = flex ? "flex" : "";
+			container.style.flexDirection = side === "right" ? "row" : flex ? "column" : "";
+			container.style.justifyContent = flex ? "flex-end" : "";
+			container.style.alignItems = side === "right" ? "flex-start" : "";
+		}, []);
 		const sendRef = useRef<(data: string) => void>(() => {});
 		const resizeRef = useRef<(cols: number, rows: number) => void>(() => {});
 		const refreshRef = useRef<() => void>(() => {});
@@ -194,6 +229,9 @@ export const TerminalComponent = memo(
 		// login URL gets off a tablet's screen.
 		const [screenUrls, setScreenUrls] = useState<string[]>([]);
 		const [urlsOpen, setUrlsOpen] = useState(false);
+		// How far what sits in the pane's bottom-right corner moves up or left
+		// to stay out from under the keyboard.
+		const [cornerShift, setCornerShift] = useState<{ bottom: number; right: number }>({ bottom: 0, right: 0 });
 		const [urlCopied, setUrlCopied] = useState<string | null>(null);
 		const urlCopiedTimerRef = useRef<number | null>(null);
 
@@ -300,7 +338,9 @@ export const TerminalComponent = memo(
 					if (!dims || dims.cols <= 0 || dims.rows <= 0) return null;
 					return { cols: dims.cols, rows: dims.rows };
 				},
-				setExactSize: (cols: number, rows: number) => {
+				getGridBox: () => gridBoxNow(),
+				setExactSize: (cols: number, rows: number, side?: PaneFit["side"]) => {
+					alignGrid(side);
 					const term = terminalRef.current;
 					if (!term) return;
 					if (term.cols !== cols || term.rows !== rows) {
@@ -345,13 +385,18 @@ export const TerminalComponent = memo(
 			if (fit && term) {
 				const dims = fit.proposeDimensions();
 				if (dims && dims.cols > 0 && dims.rows > 0) {
-					if (term.cols !== dims.cols || term.rows !== dims.rows) {
-						term.resize(dims.cols, dims.rows);
+					const fit = controlModeRef.current?.fit?.();
+					const given = controlModeRef.current?.size?.();
+					const cols = fit?.cols ?? given?.cols ?? dims.cols;
+					const rows = fit?.rows ?? given?.rows ?? dims.rows;
+					alignGrid(fit?.side);
+					if (term.cols !== cols || term.rows !== rows) {
+						term.resize(cols, rows);
 					}
 					resizeRef.current(dims.cols, dims.rows);
 				}
 			}
-		}, []);
+		}, [alignGrid]);
 
 		// Notify parent when ready and trigger resize on connect
 		useEffect(() => {
@@ -515,6 +560,18 @@ export const TerminalComponent = memo(
 			});
 
 			fitAddon.fit();
+			// A pane mounted onto a layout that already gives it a grid (another
+			// tab, another session, the pane a split remounts) starts in it, rather
+			// than in what its box measures, under a keyboard there or past its
+			// bottom, until the layout is applied.
+			const initialFit = controlModeRef.current?.fit?.();
+			const initial = initialFit ?? controlModeRef.current?.size?.();
+			if (initial) {
+				alignGrid(initialFit?.side);
+				if (term.cols !== initial.cols || term.rows !== initial.rows) {
+					term.resize(initial.cols, initial.rows);
+				}
+			}
 
 			terminalRef.current = term;
 			fitAddonRef.current = fitAddon;
@@ -1234,15 +1291,31 @@ export const TerminalComponent = memo(
 				term.write("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l");
 			}
 
+			// A fit, or its end, always arrives as a change of size.
+			const measureCover = term.onResize(() => {
+				const container = containerRef.current;
+				const cover = controlModeRef.current?.coveredBy?.();
+				const side = controlModeRef.current?.fit?.()?.side;
+				const box = container?.getBoundingClientRect();
+				setCornerShift({
+					bottom: cover && box && side === "top" ? Math.max(0, Math.round(box.bottom - cover.top)) : 0,
+					right: cover && box && side === "left" ? Math.max(0, Math.round(box.right - cover.left)) : 0,
+				});
+			});
 			const applyResize = (cols: number, rows: number) => {
 				term.resize(cols, rows);
 				const fit = fitAddonRef.current;
 				const dims = fit?.proposeDimensions();
+				// A covered pane is short of what fits on the side the cover took,
+				// and that is the size it was given rather than a stuck one.
+				const side = cm.fit?.()?.side;
+				const colsShort = side === "left" || side === "right";
+				const rowsShort = side === "top" || side === "bottom";
 				if (
 					dims &&
 					dims.cols > 0 &&
 					dims.rows > 0 &&
-					(dims.cols !== cols || dims.rows !== rows)
+					((!colsShort && dims.cols !== cols) || (!rowsShort && dims.rows !== rows))
 				) {
 					cm.forceResize?.(dims.cols, dims.rows);
 				}
@@ -1300,6 +1373,7 @@ export const TerminalComponent = memo(
 			controlCleanupRef.current = cleanup;
 			return () => {
 				cleanup();
+				measureCover.dispose();
 				controlCleanupRef.current = null;
 				// Another pane's URLs are not this one's.
 				setScreenUrls([]);
@@ -1583,7 +1657,13 @@ export const TerminalComponent = memo(
 					{!hideTerminalArea &&
 						!selection.selectionMode &&
 						screenUrls.length > 0 && (
-							<div className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2">
+							<div
+								className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2"
+								style={{
+									...(cornerShift.bottom > 0 ? { bottom: cornerShift.bottom + 8 } : {}),
+									...(cornerShift.right > 0 ? { right: cornerShift.right + 8 } : {}),
+								}}
+							>
 								{urlsOpen && (
 									<div
 										className="w-full overflow-hidden rounded-lg border border-th-border bg-th-bg/90 shadow-xl"
