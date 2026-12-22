@@ -772,6 +772,7 @@ export function ChatComposer({
 			onKeyDownCapture={takeOver}
 			onInputCapture={takeOver}
 			data-testid="chat-composer"
+			data-keep-clear="field"
 		>
 			{progress && !question && !expanded && (
 				<div

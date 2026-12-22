@@ -36,6 +36,7 @@ import { useEnglishWords } from "./english-words";
 import { useKanaKanji } from "./kana-kanji";
 import { ModelDownloadChip } from "./ModelDownload";
 import type { KeyTarget } from "./key-target";
+import { useKeyboardOnScreen } from "./on-screen";
 import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
 import { controlCode } from "./terminal-keys";
@@ -274,6 +275,8 @@ export function SoftKeyboard({
 	className = "",
 }: SoftKeyboardProps) {
 	const { t } = useTranslation();
+	const root = useRef<HTMLDivElement>(null);
+	useKeyboardOnScreen(root);
 	const pageConverter = useKanaKanji();
 	const converter = given ?? pageConverter;
 	const stateRef = useRef<ComposerState>(initialState(defaultMode));
@@ -590,6 +593,7 @@ export function SoftKeyboard({
 
 	return (
 		<div
+			ref={root}
 			className={`bg-th-surface select-none ${className}`}
 			data-soft-keyboard
 			onContextMenu={(e) => e.preventDefault()}

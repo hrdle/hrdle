@@ -1,6 +1,7 @@
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type KeyboardSpot, snapSpot, spotLeft } from "../utils/keyboard-cover";
+import { useKeyboardOnScreen } from "./on-screen";
 import { KEYBOARD_BASE_WIDTH } from "./placement";
 
 interface DockedSlotProps {
@@ -38,6 +39,7 @@ const TOUCH_TARGET_PX = 44;
 export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, onSpot, children }: DockedSlotProps) {
 	const { t } = useTranslation();
 	const el = useRef<HTMLDivElement | null>(null);
+	useKeyboardOnScreen(el);
 	const start = useRef<{ x: number; y: number; id: number } | null>(null);
 	const [drag, setDrag] = useState<{ dx: number; dy: number } | null>(null);
 
