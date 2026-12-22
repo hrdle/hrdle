@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
-import { bootApp } from './fixtures';
+import { actionTestId } from '../../../src/actions/sessionActions';
+import { bootApp, openChatView } from './fixtures';
 
 /**
  * Every text field on a touch screen gets Hrdle's flick keyboard, not the
@@ -98,6 +99,21 @@ test.describe('the keyboard for every other field', () => {
     await expect(field).toHaveAttribute('inputmode', 'none');
   });
 
+  test("a flick's guide is drawn over the keyboard", async ({ page }) => {
+    await page.locator('#plain').tap();
+    const na = (await key(page, /^な/).boundingBox()) as Box;
+    await page.mouse.move(na.x + na.width / 2, na.y + na.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(na.x + na.width / 2 - 40, na.y + na.height / 2, { steps: 3 });
+    const z = await page.evaluate(() => {
+      const of = (el: Element | null) => Number(el ? getComputedStyle(el).zIndex : Number.NaN);
+      const guide = [...document.body.children].find((el) => el.textContent?.includes('に') && !el.querySelector('[data-soft-keyboard]') && el.id !== 'root' && el.id !== 'probe');
+      return { guide: of(guide ?? null), keyboard: of(document.querySelector('[data-field-keyboard]')) };
+    });
+    await page.mouse.up();
+    expect(z.guide).toBeGreaterThan(z.keyboard);
+  });
+
   test('it goes when the field loses the focus', async ({ page }) => {
     await page.locator('#plain').tap();
     await expect(kb(page)).toHaveCount(1);
@@ -135,5 +151,103 @@ test.describe('the app\'s own fields', () => {
     expect(overlaps((await name.boundingBox()) as Box, (await kb(page).boundingBox()) as Box)).toBe(false);
     await enter(page).tap();
     await created;
+  });
+});
+
+const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox()) as Box;
+const anyKb = (page: Page) => page.locator('[data-soft-keyboard]');
+
+test.describe('a field in the chat, and the file editor', () => {
+  test.skip(() => test.info().project.name === 'responsive-pc', 'touch screens only');
+
+  test('the answer field of a question card stays clear of it, and Enter sends', async ({ page }) => {
+    const at = '2026-01-01T00:00:00.000Z';
+    const pane = { blockId: '%1', isActive: true, agent: 'claude', agentSessionId: 'sess-1', currentCommand: 'claude', indicatorState: 'waiting_input', statusSince: at };
+    const session = { createdAt: at, lastAccessedAt: at, state: 'idle', id: 'demo', name: 'demo', currentPath: '/home/dev/project', agent: 'claude', agentSessionId: 'sess-1', blocks: [pane] };
+    const answers: unknown[] = [];
+    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
+    await bootApp(page, { sessions: [session] });
+    await page.route(/\/question$/, (r) =>
+      r.fulfill({
+        json: {
+          status: 'question',
+          question: {
+            questionId: 'q1',
+            agent: 'claude',
+            question: 'Which ones?',
+            multiSelect: true,
+            options: [
+              { index: 0, label: 'users' },
+              { index: 1, label: 'accounts' },
+              { index: 2, label: 'Type something', freeText: true },
+            ],
+          },
+        },
+      }),
+    );
+    await page.route(/\/answer$/, async (r) => {
+      answers.push(r.request().postDataJSON());
+      await r.fulfill({ json: { ok: true } });
+    });
+    await openChatView(page, { timeout: 3000 }).catch(() => {});
+    const card = page.getByTestId('chat-question');
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await card.getByRole('button', { name: /Type something/ }).tap();
+    const answer = card.getByRole('textbox');
+    await answer.tap();
+    // In a pane on a tablet, so in the panes' slot rather than a layer of its own.
+    await expect(anyKb(page)).toHaveCount(1);
+    const keyboard = await box(anyKb(page));
+    await expect.poll(async () => overlaps(await box(answer), keyboard)).toBe(false);
+    expect(overlaps(await box(card.getByRole('button', { name: '回答を送る' })), keyboard)).toBe(false);
+    await anyKb(page).locator('button').filter({ hasText: /^か/ }).first().tap();
+    await anyKb(page).getByRole('button', { name: /確定/ }).first().tap();
+    await expect(answer).toHaveValue('か');
+    await anyKb(page).getByRole('button', { name: /確定/ }).first().tap();
+    await expect.poll(() => answers).toEqual([expect.objectContaining({ choices: [2], text: 'か' })]);
+  });
+
+  test('the file editor keeps its keys, Save and the line being typed on clear of it', async ({ page }) => {
+    const path = '/home/dev/project/long.txt';
+    const content = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join('\n');
+    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+    await bootApp(page);
+    await page.route('**/api/files/**', async (route) => {
+      const endpoint = new URL(route.request().url()).pathname.split('/').pop();
+      const file = { name: 'long.txt', path, type: 'file', size: content.length, modifiedAt: '2026-01-01T00:00:00.000Z', isHidden: false, extension: 'txt' };
+      const body =
+        endpoint === 'list'
+          ? { path: '/home/dev/project', parentPath: '/home/dev', files: [file] }
+          : endpoint === 'read'
+            ? { file: { path, content, encoding: 'utf-8', mimeType: 'text/plain', size: content.length, truncated: false, hash: 'h0' } }
+            : endpoint === 'changes'
+              ? { changes: [] }
+              : {};
+      await route.fulfill({ json: body }).catch(() => {});
+    });
+    const files = page.getByTestId(actionTestId('files')).first();
+    await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
+    if (!(await files.isVisible())) await page.getByTestId(actionTestId('block-menu')).first().tap();
+    await files.tap();
+    await page.getByText('long.txt', { exact: true }).first().tap();
+    await page.getByRole('button', { name: 'Edit', exact: true }).tap();
+    const editor = page.getByTestId('file-editor');
+    const text = editor.locator('textarea');
+    await expect(text).toHaveValue(content);
+    // A line low on the screen, where the keyboard comes up.
+    const scroller = await box(editor.locator('.overflow-auto').first());
+    const viewport = page.viewportSize() as { width: number; height: number };
+    await page.touchscreen.tap(scroller.x + 60, Math.min(scroller.y + scroller.height, viewport.height) - 30);
+    await expect(kb(page)).toHaveCount(1);
+    const keyboard = await box(kb(page));
+    expect(overlaps(await box(editor.getByRole('button', { name: 'Save', exact: true })), keyboard)).toBe(false);
+    const caretRow = editor.locator('div[style*="surface-hover"]').first();
+    await expect.poll(async () => overlaps(await box(caretRow), keyboard)).toBe(false);
+    const row = await box(caretRow);
+    expect(row.y + row.height).toBeLessThanOrEqual(viewport.height);
+    await key(page, /^か/).tap();
+    await kb(page).getByRole('button', { name: 'Enter', exact: true }).tap();
+    await expect.poll(async () => (await text.inputValue()).includes('か')).toBe(true);
+    await expect.poll(async () => overlaps(await box(caretRow), keyboard)).toBe(false);
   });
 });

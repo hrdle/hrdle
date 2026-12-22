@@ -32,6 +32,12 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite, since, 
 		? question.options.find((o) => o.freeText)
 		: undefined;
 	const fieldTicked = fieldOption ? ticked.has(fieldOption.index) : false;
+	const canSubmit = !busy && ticked.size > 0 && !(fieldTicked && !fieldText.trim());
+	const submit = () =>
+		onAnswer(
+			[...ticked].sort((a, b) => a - b),
+			fieldTicked ? fieldText.trim() : undefined,
+		);
 
 	// Keyed on the id alone: the question is re-read every few seconds and each
 	// read is a new `options` array, so depending on it cleared the ticks and the
@@ -168,6 +174,12 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite, since, 
 										<input
 											value={fieldText}
 											onChange={(e) => setFieldText(e.target.value)}
+											// Enter in the answer field sends, as the button under it does.
+											onKeyDown={(e) => {
+												if (e.key !== "Enter" || e.nativeEvent.isComposing || !canSubmit) return;
+												e.preventDefault();
+												submit();
+											}}
 											lang="ja"
 											aria-label={option.label}
 											placeholder={t("conversation.questionWriteAnswer")}
@@ -192,13 +204,8 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite, since, 
 						<Button
 							variant="primary"
 							className="flex-[2]"
-							disabled={busy || ticked.size === 0 || (fieldTicked && !fieldText.trim())}
-							onClick={() =>
-								onAnswer(
-									[...ticked].sort((a, b) => a - b),
-									fieldTicked ? fieldText.trim() : undefined,
-								)
-							}
+							disabled={!canSubmit}
+							onClick={submit}
 						>
 							{t("conversation.questionSubmit")}
 						</Button>

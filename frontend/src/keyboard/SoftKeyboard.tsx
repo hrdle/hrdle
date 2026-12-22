@@ -839,12 +839,13 @@ export function SoftKeyboard({
 				</div>
 			</div>
 
+			{/* Above every layer a keyboard is drawn in, a field's over a dialog (10050) included. */}
 			{pop &&
 				popAt &&
 				createPortal(
 					<div
 						data-testid="flick-pop"
-						className="fixed z-[200] pointer-events-none"
+						className="fixed z-[10060] pointer-events-none"
 						style={{ left: popAt.x, top: popAt.y }}
 					>
 						{pop.chars.map((c, i) =>
@@ -873,7 +874,7 @@ export function SoftKeyboard({
 
 			{toast &&
 				createPortal(
-					<div className="fixed left-1/2 top-14 -translate-x-1/2 z-[200] px-3 py-1.5 rounded-lg bg-th-text text-th-bg text-[13px]">
+					<div className="fixed left-1/2 top-14 -translate-x-1/2 z-[10060] px-3 py-1.5 rounded-lg bg-th-text text-th-bg text-[13px]">
 						{toast}
 					</div>,
 					document.body,

@@ -5,32 +5,26 @@ import { isTouchDevice } from "../utils/touch-device";
 import { useDockedKeyboardHost } from "./docked-host";
 import { DockedSlot } from "./DockedSlot";
 import type { Field } from "./field";
+import { acceptsFieldKeyboard, enterAction } from "./field-choice";
+import { clearRootRoom, revealCaret, roomFor, setRootRoom } from "./field-room";
 import { fieldTarget } from "./key-target";
 import { KEYBOARD_BASE_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
 import { useSoftKeyboard } from "./setting";
 import { OwnKeyboardReturn, SoftKeyboard } from "./SoftKeyboard";
 
-/** Input types whose caret can be read and moved, which typing into a field needs. */
-const TEXT_TYPES = new Set(["text", "search", "url", "tel"]);
-
-/**
- * A field this keyboard types into: a text field nothing else looks after.
- * Not a password, so the system's password manager can fill it, and not one
- * marked `data-own-keyboard` (a field with a keyboard of its own: the chat's
- * composer, a terminal) or `data-system-keyboard`.
- */
 export function takesFieldKeyboard(el: Element | null): el is Field {
-	if (el instanceof HTMLTextAreaElement) {
-		// handled below
-	} else if (el instanceof HTMLInputElement) {
-		if (!TEXT_TYPES.has(el.type)) return false;
-	} else {
-		return false;
-	}
-	if (el.readOnly || el.disabled) return false;
-	if (el.classList.contains("xterm-helper-textarea")) return false;
-	if (/password|one-time-code/.test(el.autocomplete)) return false;
-	return !el.closest("[data-own-keyboard], [data-system-keyboard]");
+	const tag = el instanceof HTMLTextAreaElement ? "textarea" : el instanceof HTMLInputElement ? "input" : "other";
+	if (tag === "other" || !el) return false;
+	const field = el as Field;
+	return acceptsFieldKeyboard({
+		tag,
+		type: field.type,
+		readOnly: field.readOnly,
+		disabled: field.disabled,
+		terminal: field.classList.contains("xterm-helper-textarea"),
+		autocomplete: field.autocomplete,
+		optedOut: !!field.closest("[data-own-keyboard], [data-system-keyboard]"),
+	});
 }
 
 /** Fields switched to the system keyboard by its key, for this visit. */
@@ -51,9 +45,19 @@ function unquiet(el: Field) {
 	else el.setAttribute("inputmode", was);
 }
 
-/** Its parent that the page lays out over the screen: a dialog's backdrop, a sheet, a page of its own. */
-function fixedAncestor(el: Element): HTMLElement | null {
+function visibleViewport() {
+	const vv = window.visualViewport;
+	return { width: vv?.width ?? window.innerWidth, height: vv?.height ?? window.innerHeight, top: vv?.offsetTop ?? 0 };
+}
+
+/**
+ * A layer laid out over the screen outside `#root` (drawn straight into the
+ * body), which the room `#root` takes does not reach.
+ */
+function layerOutsideRoot(el: Element): HTMLElement | null {
+	const root = document.getElementById("root");
 	for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+		if (p === root) return null;
 		if (getComputedStyle(p).position === "fixed") return p;
 	}
 	return null;
@@ -158,75 +162,78 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 	}, [field, soft.active]);
 	useEffect(() => () => unquiet(field), [field]);
 
+	// The way back to this keyboard, once the system's was chosen, stands where
+	// the keyboard stood, as the terminal's does. Not after a hardware key: it
+	// needs no way back, and the strip would cover what the screen keeps there.
+	const shows = soft.active || soft.chosen;
 	const claim = host?.claim;
 	const claimId = useMemo(() => `field-${keyOf(field)}`, [field]);
 	useEffect(() => {
-		if (!inPane || !claim || !soft.active) return;
+		if (!inPane || !claim || !shows) return;
 		claim(claimId, true);
 		return () => claim(claimId, false);
-	}, [inPane, claim, claimId, soft.active]);
+	}, [inPane, claim, claimId, shows]);
 
-	// Keeps the field in sight: the layer it is drawn on makes room above (or
-	// below) the keyboard, the way the system keyboard shrinks the page.
-	const [viewport, setViewport] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
+	// Keeps the field in sight: the app is laid out clear of the keyboard, as
+	// the system keyboard does, and the caret is scrolled into what is left.
+	// The visible part of the page: with the system's keyboard up (the way
+	// back to this one is then on screen) it is the part above that keyboard.
+	const [viewport, setViewport] = useState(visibleViewport);
 	useEffect(() => {
-		const onResize = () => setViewport({ width: window.innerWidth, height: window.innerHeight });
+		const onResize = () => setViewport(visibleViewport());
 		window.addEventListener("resize", onResize);
-		return () => window.removeEventListener("resize", onResize);
+		window.visualViewport?.addEventListener("resize", onResize);
+		return () => {
+			window.removeEventListener("resize", onResize);
+			window.visualViewport?.removeEventListener("resize", onResize);
+		};
 	}, []);
 	useLayoutEffect(() => {
 		const kb = keyboardRef.current;
 		if (!soft.active || inPane || !kb) return;
-		const layer = fixedAncestor(field);
 		const k = kb.getBoundingClientRect();
-		let undo: (() => void) | null = null;
+		let undo: () => void;
+		const layer = layerOutsideRoot(field);
 		if (layer) {
-			const l = layer.getBoundingClientRect();
-			const below = k.top > l.top + l.height / 2;
-			const prop = below ? "paddingBottom" : "paddingTop";
-			const room = below ? Math.ceil(l.bottom - k.top) : Math.ceil(k.bottom - l.top);
-			const f = field.getBoundingClientRect();
-			const hidden = f.right > k.left && f.left < k.right && f.bottom > k.top && f.top < k.bottom;
-			// Under a phone's full-width keyboard the room is always made, so a
-			// page scrolls clear of it; elsewhere only for a field it would hide,
-			// since the room shows whatever the layer lets through.
-			if (room > 0 && (hidden || !docks)) {
-				const was = layer.style[prop];
-				const wasBackground = layer.style.backgroundColor;
-				layer.style[prop] = `${room}px`;
-				// A layer that draws nothing itself would show what is behind it there.
-				if (getComputedStyle(layer).backgroundColor === "rgba(0, 0, 0, 0)") {
-					layer.style.backgroundColor = "var(--color-th-bg)";
-				}
-				undo = () => {
-					layer.style[prop] = was;
-					layer.style.backgroundColor = wasBackground;
-				};
+			const room = roomFor(layer.getBoundingClientRect(), k);
+			const was = { top: layer.style.paddingTop, bottom: layer.style.paddingBottom, bg: layer.style.backgroundColor };
+			if (room.top) layer.style.paddingTop = `${room.top}px`;
+			if (room.bottom) layer.style.paddingBottom = `${room.bottom}px`;
+			// A layer that draws nothing itself would show what is behind it there.
+			if ((room.top || room.bottom) && getComputedStyle(layer).backgroundColor === "rgba(0, 0, 0, 0)") {
+				layer.style.backgroundColor = "var(--color-th-bg)";
 			}
+			undo = () => {
+				layer.style.paddingTop = was.top;
+				layer.style.paddingBottom = was.bottom;
+				layer.style.backgroundColor = was.bg;
+			};
+		} else {
+			const root = document.getElementById("root");
+			if (root) setRootRoom(roomFor(root.getBoundingClientRect(), k));
+			undo = clearRootRoom;
 		}
-		field.scrollIntoView({ block: "nearest" });
-		return () => undo?.();
-	}, [field, soft.active, inPane, docks, spot, size, viewport]);
+		// Once what holds the field has been laid out in the room left.
+		const frame = requestAnimationFrame(() => revealCaret(field));
+		const onInput = () => revealCaret(field);
+		field.addEventListener("input", onInput);
+		return () => {
+			cancelAnimationFrame(frame);
+			field.removeEventListener("input", onInput);
+			undo();
+		};
+	}, [field, soft.active, inPane, spot, size, viewport]);
 
-	if (!soft.active) {
-		// Only after the system key: a hardware keyboard needs no way back, and a
-		// strip across the bottom would cover what the field's screen keeps there.
-		return soft.chosen
-			? createPortal(
-					<div className="fixed inset-x-0 bottom-0 z-[10050]" data-field-keyboard="system">
-						<OwnKeyboardReturn
-							onReturn={() => {
-								onSystem.delete(field);
-								soft.toOwn();
-							}}
-						/>
-					</div>,
-					document.body,
-				)
-			: null;
-	}
+	if (!shows) return null;
 
-	const keyboard = (
+	const keyboard = !soft.active ? (
+		<OwnKeyboardReturn
+			onReturn={() => {
+				onSystem.delete(field);
+				soft.toOwn();
+			}}
+		/>
+	) : (
 		<SoftKeyboard
 			target={target}
 			onSubmit={() => submit(field)}
@@ -245,7 +252,8 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 			<div
 				ref={keyboardRef}
 				data-field-keyboard="under"
-				className="fixed inset-x-0 bottom-0 z-[10050] bg-th-bg border-t border-th-border px-2 pb-2 pt-1"
+				className="fixed inset-x-0 z-[10050] bg-th-bg border-t border-th-border px-2 pb-2 pt-1"
+				style={{ top: viewport.top + viewport.height, transform: "translateY(-100%)" }}
 				// A tap between its keys does not take the focus from the field.
 				onMouseDown={(e) => e.preventDefault()}
 			>
@@ -257,7 +265,11 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 
 	const scale = Math.min(KEYBOARD_SIZES[size], Math.max(0.5, viewport.height / 2 / KEYBOARD_BASE_HEIGHT));
 	return createPortal(
-		<div className="fixed inset-0 z-[10050] pointer-events-none" data-field-keyboard="over">
+		<div
+			className="fixed inset-x-0 z-[10050] pointer-events-none"
+			style={{ top: viewport.top, height: viewport.height }}
+			data-field-keyboard="over"
+		>
 			<div className="pointer-events-auto">
 				<DockedSlot
 					spot={spot}
@@ -283,11 +295,9 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 function submit(el: Field) {
 	const event = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true });
 	const handled = !el.dispatchEvent(event);
-	if (handled) return;
-	if (el instanceof HTMLInputElement) {
-		el.form?.requestSubmit();
-		return;
-	}
+	const action = enterAction(el instanceof HTMLInputElement ? "input" : "textarea", handled);
+	if (action === "submit") (el as HTMLInputElement).form?.requestSubmit();
+	if (action !== "newline") return;
 	if (document.execCommand?.("insertText", false, "\n")) return;
 	el.setRangeText("\n", el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, "end");
 	el.dispatchEvent(new Event("input", { bubbles: true }));
