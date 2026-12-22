@@ -158,6 +158,86 @@ test.describe('on a phone', () => {
     await expect(key(page, '^R')).toBeVisible();
   });
 
+  /**
+   * Presses the middle of where `^O` is, `gap` ms after the band changed hands,
+   * from inside the page: a press sent from here lands when the machine lets it.
+   */
+  const pressAfterTurn = (page: Page, to: 'keys' | 'candidates', gap: number, at: { x: number; y: number }) =>
+    page.evaluate(({ to, gap, at }) => {
+      const shown = () => [...document.querySelectorAll('[data-soft-keyboard] button')].some((b) => b.textContent === '^O');
+      return new Promise<number>((resolve) => {
+        const watch = new MutationObserver(() => {
+          if (shown() !== (to === 'keys')) return;
+          watch.disconnect();
+          const turned = performance.now();
+          setTimeout(() => {
+            const el = document.elementFromPoint(at.x, at.y) as Element;
+            const init = { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y, pointerId: 9, pointerType: 'touch', isPrimary: true };
+            const late = performance.now() - turned;
+            el.dispatchEvent(new PointerEvent('pointerdown', init));
+            el.dispatchEvent(new PointerEvent('pointerup', init));
+            el.dispatchEvent(new MouseEvent('click', init));
+            resolve(late);
+          }, gap);
+        });
+        watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+      });
+    }, { to, gap, at });
+
+  for (const [gap, taken] of [[80, false], [300, false], [500, true]] as const) {
+    const is = taken ? 'taken' : 'not';
+    const inTime = (late: number) => test.skip(!taken && late > 390, 'the page was held up past the time');
+    const middle = async (page: Page) => {
+      const o = await box(page, '^O');
+      return { x: o.x + o.width / 2, y: o.y + o.height / 2 };
+    };
+
+    test(`a press on ^O ${gap}ms after it came back in a candidate's place is ${is}`, async ({ page }) => {
+      await page.setViewportSize({ width: 393, height: 727 });
+      const sent = await open(page);
+      const at = await middle(page);
+      await key(page, '/').tap();
+      await expect(key(page, '^O')).toHaveCount(0);
+      await page.waitForTimeout(500);
+      const press = pressAfterTurn(page, 'keys', gap, at);
+      await page.touchscreen.tap(at.x, at.y);
+      inTime(await press);
+      expect(sent.filter((s) => s.startsWith('/usage'))).toHaveLength(1);
+      // Nor is it sent later.
+      await page.waitForTimeout(600);
+      const times = () => sent.filter((s) => s === '\x0f').length;
+      expect(times()).toBe(taken ? 1 : 0);
+      // The next press is its own.
+      await key(page, '^O').tap();
+      await expect.poll(times).toBe(taken ? 2 : 1);
+    });
+
+    test(`a press on a candidate ${gap}ms after it came up in ^O's place is ${is}`, async ({ page }) => {
+      await page.setViewportSize({ width: 393, height: 727 });
+      const sent = await open(page);
+      const at = await middle(page);
+      const press = pressAfterTurn(page, 'candidates', gap, at);
+      await key(page, '/').tap();
+      inTime(await press);
+      await page.waitForTimeout(600);
+      const times = () => sent.filter((s) => s.startsWith('/usage')).length;
+      expect(times()).toBe(taken ? 1 : 0);
+      if (taken) return;
+      await page.touchscreen.tap(at.x, at.y);
+      await expect.poll(times).toBe(1);
+    });
+  }
+
+  test('candidates away from their place are taken at once', async ({ page }) => {
+    await page.setViewportSize({ width: 393, height: 727 });
+    const sent = await open(page);
+    const c = { x: 140, y: (await box(page, '^O')).y + 20 };
+    const press = pressAfterTurn(page, 'candidates', 0, c);
+    await key(page, '/').tap();
+    await press;
+    await expect.poll(() => sent.some((s) => s.startsWith('/compact'))).toBe(true);
+  });
+
   test('the hint is left of them where there is room, and the first to go', async ({ page }) => {
     await page.setViewportSize({ width: 420, height: 900 });
     await open(page);

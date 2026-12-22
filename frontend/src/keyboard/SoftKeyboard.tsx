@@ -198,6 +198,8 @@ function RowButton({
 /** Between the row's keys, in px, and at each end of the row, in rem. */
 const ROW_GAP = 5;
 const ROW_PAD = 0.375;
+/** How long after the band changes hands a press is still meant for what was there. */
+const STRAY_PRESS_MS = 400;
 
 /** The width in which `side` keys are as wide as those of the row of `count` below, and right over its last ones. */
 function sideWidth(side: number, count: number): string {
@@ -638,6 +640,35 @@ export function SoftKeyboard({
 	);
 	// Candidates get the band's whole width.
 	const bandFree = !state.reading && !state.auto && english.length === 0;
+	const bandTurned = useRef<{ free: boolean; at: number }>({ free: bandFree, at: Number.NEGATIVE_INFINITY });
+	useLayoutEffect(() => {
+		const last = bandTurned.current;
+		if (last.free === bandFree) return;
+		const now = performance.now();
+		// Free for less than that, the side keys never took a press: nobody is
+		// still reaching for them, and picking candidates in a row goes on.
+		const passing = !bandFree && now - last.at < STRAY_PRESS_MS;
+		bandTurned.current = { free: bandFree, at: passing ? Number.NEGATIVE_INFINITY : now };
+	}, [bandFree]);
+	const download = bandFree && !given && <ModelDownloadChip />;
+	const row = useRef<HTMLDivElement>(null);
+	const strayPress = useRef(false);
+	// Candidates and the side keys take each other's place under the finger, and
+	// a side key pressed for a candidate runs something in the pane.
+	const dropStrayPress = (e: React.PointerEvent) => {
+		const under = sideKeys.length > 0 ? row.current?.children[row.current.children.length - sideKeys.length] : undefined;
+		strayPress.current =
+			!!under &&
+			e.timeStamp - bandTurned.current.at < STRAY_PRESS_MS &&
+			e.clientX >= under.getBoundingClientRect().left;
+		if (!strayPress.current) return;
+		e.preventDefault();
+		e.stopPropagation();
+	};
+	const dropStrayClick = (e: React.MouseEvent) => {
+		if (strayPress.current) e.stopPropagation();
+		strayPress.current = false;
+	};
 
 	const modeLabel = ctrl ? "Ctrl" : state.mode === "kana" ? "あ" : state.upper ? "ABC" : "abc";
 	const autoLabel =
@@ -660,7 +691,7 @@ export function SoftKeyboard({
 		>
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
-				<div className="flex items-center">
+				<div className="flex items-center" onPointerDownCapture={dropStrayPress} onClickCapture={dropStrayClick}>
 					{/* Beside the side keys the hint gives way first: what does not fit on the one line shown wraps out of sight. */}
 					<div className={bandFree && sideKeys.length > 0 ? "mr-[5px] flex h-12 min-w-0 flex-1 flex-wrap items-center overflow-hidden [&_[data-put-away-hint]]:pr-1" : "contents"}>
 					<div ref={band} className={`flex min-w-0 ${sideKeys.length > 0 ? "max-w-full flex-auto" : "flex-1"} items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]`}>
@@ -764,9 +795,10 @@ export function SoftKeyboard({
 									</>
 								)}
 					</div>
+					{sideKeys.length === 0 && download}
 					{bandFree && <PutAwayHint way={putAway} />}
 					</div>
-					{bandFree && !given && <ModelDownloadChip />}
+					{sideKeys.length > 0 && download}
 					{bandFree && sideKeys.length > 0 && (
 						<div
 							className="flex shrink-0"
@@ -778,7 +810,7 @@ export function SoftKeyboard({
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (
-					<div className="flex pb-1.5" style={{ gap: ROW_GAP, paddingInline: `${ROW_PAD}rem` }}>
+					<div ref={row} className="flex pb-1.5" style={{ gap: ROW_GAP, paddingInline: `${ROW_PAD}rem` }}>
 						{onControl && (
 							<RowButton
 								rowKey={{
