@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { PaneNode } from "../components/PaneContainer";
-import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, sameCover, snapSpot, spotLeft, spotName } from "./keyboard-cover";
+import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, snapSpot, spotLeft, spotName } from "./keyboard-cover";
+import { sameCover } from "../../../shared/pane-cover";
 import { paneSpans } from "./pane-boxes";
 
 // Two panes side by side in a 1280x800 stage, 8x16 cells: the left pane is
@@ -185,6 +186,13 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 		for (const rows of [23, 24, 25]) expect(besideCover(over, bottomRight, "bottom", 157, rows, 38)?.rows).toBe(15);
 	});
 
+	test("over that row it measures fewer rows, and what was sent stands", () => {
+		const over = placed(boxesOver(panes(above, 0.8), spans(column, 0.8), column), 0.8, 38);
+		const sent = besideCover(over, bottomRight, "bottom", 157, 23, 38);
+		expect(sent).toMatchObject({ rows: 15, over: 13 });
+		expect(coverStillHolds(sent, coverFromBoxes(over, bottomRight, "bottom", 157, 38))).toBe(true);
+	});
+
 	test("room under a pane's grid is not counted as the keyboard's, or it is measured away once over the panes", () => {
 		// A pane 65 rows of 18px from y 77, its grid ending 33px above the stage's bottom.
 		const tall: PaneBoxCells = { x: 0, y: 0, cols: 48, rows: 65, box: { left: 5, top: 77, right: 389, bottom: 1247 }, cellWidth: 8, cellHeight: 18, head: 21.5, foot: 33 };
@@ -228,6 +236,8 @@ test("sameCover: a change of edge or columns is a change, no rows is no cover", 
 	expect(sameCover(a, { ...a, edge: "top" })).toBe(false);
 	expect(sameCover(a, { ...a, col0: 95 })).toBe(false);
 	expect(sameCover({ ...a, rows: 0 }, undefined)).toBe(true);
+	expect(sameCover(a, { ...a, over: 16 })).toBe(true);
+	expect(sameCover(a, { ...a, over: 14 })).toBe(false);
 });
 
 test("coverStillHolds: the last cover stands for one a cell inside it, never for one past it", () => {
@@ -239,4 +249,10 @@ test("coverStillHolds: the last cover stands for one a cell inside it, never for
 	expect(coverStillHolds(prev, { ...prev, col0: 96 })).toBe(false);
 	expect(coverStillHolds(prev, { ...prev, edge: "top" })).toBe(false);
 	expect(coverStillHolds(undefined, prev)).toBe(false);
+	// Fewer rows over the panes than beside them.
+	const both = { ...prev, rows: 17, over: 14 };
+	expect(coverStillHolds(both, { ...prev, rows: 14 })).toBe(true);
+	expect(coverStillHolds(both, { ...prev, rows: 15 })).toBe(false);
+	expect(coverStillHolds(both, { ...prev, rows: 14, over: 14 })).toBe(false);
+	expect(coverStillHolds({ ...prev, rows: 14 }, both)).toBe(false);
 });

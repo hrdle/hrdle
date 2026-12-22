@@ -25,11 +25,11 @@ import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
 import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
 import { PartBoundary } from "./TerminalBoundary";
-import { coverFit, coverLayout } from "../../../shared/pane-cover";
+import { coverFit, coverLayout, sameCover } from "../../../shared/pane-cover";
 import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import { countPutAway } from "../keyboard/put-away";
 import { useDashboardSide } from "../utils/dashboard-side";
-import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
+import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells } from "../utils/keyboard-cover";
 import { FileViewer } from "./files/FileViewer";
 import {
 	type ChatInsert,

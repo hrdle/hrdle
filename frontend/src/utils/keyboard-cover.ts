@@ -1,3 +1,4 @@
+import { rowsOver } from "../../../shared/pane-cover";
 import type { PaneCover } from "../../../shared/types";
 
 /**
@@ -131,6 +132,7 @@ export function boxesOver<P extends PaneBoxCells & { id: string }>(
  * whole height, as the least that fits now grows when the panes' rows are
  * rounded again, and each growth is one more resize. Room under a pane's grid
  * is not that, and counting it would be sent once and measured away after.
+ * What it measures over them goes along as `over`, for when it gets there.
  */
 export function besideCover(
 	over: readonly PaneBoxCells[],
@@ -148,7 +150,7 @@ export function besideCover(
 		return left < p.cellHeight;
 	});
 	const whole = Math.ceil((keyboard.bottom - keyboard.top) / over[0].cellHeight);
-	return { ...cover, rows: Math.max(buried ? Math.max(whole, cover.rows) : cover.rows, overRows - rows) };
+	return { ...cover, over: cover.rows, rows: Math.max(buried ? Math.max(whole, cover.rows) : cover.rows, overRows - rows) };
 }
 
 /** Where a keyboard let go with its centre at (`x`, `y`) settles in `region`. */
@@ -171,23 +173,19 @@ export function spotLeft(spot: KeyboardSpot, width: number, keyboardWidth: numbe
  * `next` takes, and at most a cell more on any side. Panes map the keyboard
  * through their own boxes, so the same keyboard can measure a cell apart from
  * one layout to the next; resending for that would resize panes for nothing.
+ * One measured over the panes (without `over`) leaves the rows sent for beside
+ * them as they are.
  */
 export function coverStillHolds(prev: PaneCover | undefined, next: PaneCover | undefined): boolean {
 	if (!prev || !next) return false;
 	return (
 		prev.edge === next.edge &&
-		prev.rows >= next.rows &&
-		prev.rows - next.rows <= 1 &&
+		rowsOver(prev) >= rowsOver(next) &&
+		rowsOver(prev) - rowsOver(next) <= 1 &&
+		(next.over === undefined || (prev.rows >= next.rows && prev.rows - next.rows <= 1)) &&
 		prev.col0 <= next.col0 &&
 		next.col0 - prev.col0 <= 1 &&
 		prev.col1 >= next.col1 &&
 		prev.col1 - next.col1 <= 1
 	);
-}
-
-export function sameCover(a: PaneCover | undefined, b: PaneCover | undefined): boolean {
-	const ra = a && a.rows > 0 ? a : undefined;
-	const rb = b && b.rows > 0 ? b : undefined;
-	if (!ra || !rb) return !ra && !rb;
-	return ra.edge === rb.edge && ra.rows === rb.rows && ra.col0 === rb.col0 && ra.col1 === rb.col1;
 }
