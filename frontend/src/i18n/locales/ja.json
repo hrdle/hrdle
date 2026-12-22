@@ -478,6 +478,8 @@
     "composerSend": "送信",
     "composerHistory": "送信履歴",
     "composerSendFailed": "送れませんでした: {{reason}}",
+    "noAnswer": "応答がありません。届いていることもあるので、画面を確かめてください",
+    "composerNoAnswer": "応答がありません。届いていることもあるので、会話を確かめてから送り直してください",
     "composerAgentBlocked": "エージェントが画面上の質問への答えを待っています。先にそちらに答えてください",
     "composerAttachImage": "画像を添付",
     "composerRemoveImage": "画像を外す",

@@ -90,8 +90,17 @@ test('an Esc that fails says so in the card', async ({ page }) => {
   await page.route(/\/keys$/, (r) => r.fulfill({ status: 409, json: { error: 'boom' } }));
   const card = page.getByTestId('chat-question');
   await card.getByRole('button', { name: /Esc/ }).click();
-  await expect(card).toContainText(/(中断できませんでした|Not cancelled): .*boom/);
+  await expect(card).toContainText(/(中断できませんでした|Not cancelled): boom/);
+  await expect(card).not.toContainText(/(回答できませんでした|Not answered)/);
   await expect(card.getByRole('button', { name: /Esc/ })).toBeEnabled();
+});
+
+test('an Esc never answered for says so, and that it may have gone', async ({ page }) => {
+  await open(page, 'claude', 'waiting_input');
+  await page.route(/\/keys$/, () => {});
+  const card = page.getByTestId('chat-question');
+  await card.getByRole('button', { name: /Esc/ }).click();
+  await expect(card).toContainText(/(応答がありません。届いていることもあるので、画面を確かめてください|No answer\. It may have arrived)/, { timeout: 14_000 });
 });
 
 test("another agent's question offers no Esc, and a working pane's time is not its wait", async ({ page }) => {

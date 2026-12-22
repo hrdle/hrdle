@@ -4,6 +4,7 @@ import {
 	agentSupportsConversationMetadata,
 	threadAgentOf,
 } from "../../../shared/types";
+import { conversationReadAt } from "../services/mux-connection";
 import {
 	type ConversationStatus,
 	conversationStatus,
@@ -28,6 +29,9 @@ export interface UseAgentConversationOptions {
 
 export interface UseAgentConversationResult {
 	messages: ConversationMessage[];
+	/** Which reading of it `messages` are, absent before the first, and how many were put above that. */
+	window?: object;
+	above?: number;
 	/** The latest messages were said while the conversation was open. */
 	live?: boolean;
 	/**
@@ -44,7 +48,7 @@ export interface UseAgentConversationResult {
 	hasOlder?: boolean;
 	loadingOlder?: boolean;
 	loadOlder?: () => void;
-	/** When a polled conversation was last read; absent for one that is streamed. */
+	/** When the conversation was last read; for one that is streamed, now while connected. */
 	lastReadAt?: () => number;
 }
 
@@ -83,6 +87,8 @@ export function useAgentConversation({
 	if (isStream) {
 		return {
 			messages: claude.messages,
+			window: claude.window,
+			above: claude.above,
 			live: claude.live,
 			conversationId: claude.ccSessionId,
 			status: conversationStatus({
@@ -95,11 +101,14 @@ export function useAgentConversation({
 			hasOlder: claude.hasOlder,
 			loadingOlder: claude.loadingOlder,
 			loadOlder: claude.loadOlder,
+			lastReadAt: conversationReadAt,
 		};
 	}
 	if (threadAgent) {
 		return {
 			messages: thread.messages,
+			window: thread.window,
+			above: thread.above,
 			live: thread.live,
 			conversationId: agentSessionId ?? null,
 			workingDir: thread.cwd,

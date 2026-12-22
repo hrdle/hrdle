@@ -1,7 +1,6 @@
 import { createPortal, flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import type { ToolResultImage } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
 import { loadInputHistory, pushInputHistory } from "../../utils/input-history";
 import { uploadImage } from "../../utils/upload-image";
@@ -10,6 +9,7 @@ import { usePaneProgress } from "./usePaneProgress";
 import { usePaneSuggestion } from "./usePaneSuggestion";
 import { PanelCard } from "./PanelCard";
 import { usePanePanel } from "./usePanePanel";
+import { failureText } from "./failure-text";
 import { paneUrl } from "./pane-url";
 import { QuestionCard } from "./QuestionCard";
 import {
@@ -28,7 +28,7 @@ import { isTouchDevice } from "../../utils/touch-device";
 import { useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
 import { AutoSendBar } from "./AutoSendBar";
 import { ConversationStrip } from "./ConversationStrip";
-import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment } from "../../services/chat-drafts";
+import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment, type ChatDraft, type SentPrompt } from "../../services/chat-drafts";
 import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { VoiceWave } from "./VoiceWave";
@@ -90,8 +90,10 @@ interface ChatComposerProps {
 	 * Ctrl+C exits Hermes when the turn has already ended.
 	 */
 	stopCommand?: string;
-	/** A prompt went in, as written: the view shows it and follows to its end. */
-	onSent?: (prompt: string, images: ToolResultImage[]) => void;
+	/** Where the conversation is, for telling a prompt sent now from what is in it. */
+	conversation: Pick<SentPrompt, "after" | "conversationId">;
+	/** Called as a prompt goes from the box to the end of the conversation. */
+	onSend?: () => void;
 	/** Text to add to what is being written, from outside the composer. */
 	insert?: { text: string; id: number } | null;
 	/** Said once the text is in, so it is not added again on a remount. */
@@ -135,6 +137,9 @@ const QUIET_NOTICES: ReadonlySet<VoiceNotice> = new Set([
 /** How long a stop stays pending when the status does not come back to say it worked. */
 const STOP_PENDING_MS = 4000;
 
+/** Tells the prompts sent from this page apart. */
+let sentCount = 0;
+
 /**
  * The chat view's input. Sends the same way the terminal's input bar does to
  * a person typing - Enter on an empty last line sends, so a newline is one
@@ -160,29 +165,46 @@ export function ChatComposer({
 	panelAgent,
 	showProgress = false,
 	stopCommand,
-	onSent,
+	conversation,
+	onSend,
 	insert,
 	onInsertApplied,
 }: ChatComposerProps) {
 	const { t } = useTranslation();
 	const claude = modeAgent === "claude";
 	const draftOf = draftKey(blockId, peerId);
-	const { text, attachments } = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf));
+	const { text, attachments, sent } = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf));
+	const sending = sent?.some((p) => p.sending) ?? false;
+	const shownDraftRef = useRef(draftOf);
+	shownDraftRef.current = draftOf;
+	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const setText = useCallback(
 		(next: string | ((was: string) => string)) =>
 			updateDraft(draftOf, (d) => ({ text: typeof next === "function" ? next(d.text) : next })),
 		[draftOf],
 	);
+	// Written down before anything else hears of it. A render that comes between
+	// the browser changing the box and React's `onChange` writes the old value
+	// back into it, and others listen on the box itself, ahead of React.
+	useLayoutEffect(() => {
+		const ta = textareaRef.current;
+		if (!ta) return;
+		const write = () => setText(ta.value);
+		ta.addEventListener("input", write, { capture: true });
+		return () => ta.removeEventListener("input", write, { capture: true });
+	}, [setText]);
 	const setAttachments = useCallback(
 		(next: Attachment[] | ((was: Attachment[]) => Attachment[])) =>
 			updateDraft(draftOf, (d) => ({ attachments: typeof next === "function" ? next(d.attachments) : next })),
 		[draftOf],
 	);
-	const [sending, setSending] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	// The composer can be showing another block by the time an answer comes.
+	const [failure, setFailure] = useState<{ of: string; text: string } | null>(null);
+	const error = failure?.of === draftOf ? failure.text : null;
+	const setError = (text: string | null) =>
+		setFailure((was) => (text !== null ? { of: draftOf, text } : was?.of === draftOf ? null : was));
 	const [history, setHistory] = useState<string[]>(loadInputHistory);
 	const [showHistory, setShowHistory] = useState(false);
-	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const softKeyboard = useSoftKeyboard(textareaRef);
 	const keyTarget = useMemo(() => fieldTarget(textareaRef), []);
 	// `/` is the palette's here; the band offers only files.
@@ -229,6 +251,15 @@ export function ChatComposer({
 	const placeCaretRef = useRef<number | null>(null);
 	const composingRef = useRef(false);
 	const heldSpeechRef = useRef<string | null>(null);
+	const heldPutBackRef = useRef<(() => void) | null>(null);
+	const endComposition = () => {
+		composingRef.current = false;
+		heldPutBackRef.current?.();
+		heldPutBackRef.current = null;
+	};
+	// Gone from the screen mid-conversion, the box hears no end of it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the key is the cue; nothing here reads it.
+	useEffect(() => endComposition, [draftOf]);
 	const addSpoken = (spoken: string, handsFree: boolean) => {
 		// Writing the value mid-conversion breaks the IME's composition.
 		if (composingRef.current) {
@@ -525,11 +556,7 @@ export function ChatComposer({
 						}
 						setCancelledId(id);
 					} catch (err) {
-						setCancelError(
-							t("conversation.questionCancelFailed", {
-								reason: err instanceof Error ? err.message : String(err),
-							}),
-						);
+						setCancelError(failureText(t, err, "conversation.questionCancelFailed"));
 					} finally {
 						setCancelling(false);
 					}
@@ -571,16 +598,12 @@ export function ChatComposer({
 			if (!res.ok) throw await promptRefusal(res);
 			panel.watch();
 		} catch (err) {
-			setError(
-				t("conversation.composerSendFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
+			setError(failureText(t, err, "conversation.composerSendFailed"));
 		}
 	};
 	const progress = usePaneProgress(sessionId, blockId, peerId, showProgress && working);
 	const offerSuggestion =
-		suggestion !== null && text.length === 0 && attachments.length === 0 && !expanded;
+		suggestion !== null && !sending && text.length === 0 && attachments.length === 0 && !expanded;
 	const acceptSuggestion = () => {
 		if (!suggestion) return;
 		setText(suggestion);
@@ -613,7 +636,8 @@ export function ChatComposer({
 		!sending && !uploading && !speaking && (text.trim().length > 0 || images.length > 0);
 	// Something written while the agent works is sent, and Claude Code queues
 	// it; only an empty composer turns send into stop.
-	const showStop = working && text.length === 0 && attachments.length === 0;
+	// Not while one is on its way: a second touch where send was would stop the agent.
+	const showStop = working && !sending && text.length === 0 && attachments.length === 0;
 	const [stopping, setStopping] = useState(false);
 
 	useEffect(() => {
@@ -647,12 +671,83 @@ export function ChatComposer({
 			}
 		} catch (err) {
 			setStopping(false);
-			setError(
-				t("conversation.composerStopFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
+			setError(failureText(t, err, "conversation.composerStopFailed"));
 		}
+	};
+
+	/**
+	 * Moves what is being sent from the box to the end of the conversation, so
+	 * that what is written from here on is the next prompt and nothing touches it
+	 * when the answer comes.
+	 */
+	const takeOut = (raw: string, prompt: string) => {
+		const ta = textareaRef.current;
+		// A conversion under way is ended first: it would write itself back.
+		if (composingRef.current && ta) {
+			const focused = document.activeElement === ta;
+			ta.blur();
+			if (focused) ta.focus();
+		}
+		const key = ++sentCount;
+		updateDraft(draftOf, (d) => ({
+			text: d.text.startsWith(raw) ? d.text.slice(raw.length) : "",
+			attachments: d.attachments.filter((a) => !attachments.includes(a)),
+			sent: [
+				...(d.sent ?? []),
+				{
+					key,
+					text: prompt,
+					images: attachments.flatMap((a) =>
+						a.path && a.filename ? [{ mediaType: a.mediaType, filename: a.filename }] : [],
+					),
+					sending: true,
+					at: Date.now(),
+					...conversation,
+				},
+			],
+		}));
+		caretRef.current = getDraft(draftOf).text.length;
+		onSend?.();
+
+		const mark = (as: Partial<SentPrompt>) =>
+			updateDraft(draftOf, (d) => ({ sent: d.sent?.map((p) => (p.key === key ? { ...p, ...as } : p)) }));
+		const others = (d: ChatDraft) => d.sent?.filter((p) => p.key !== key);
+		const putBack = () => {
+			const typed = getDraft(draftOf).text;
+			const lead = typed ? `${raw.replace(/\n+$/, "")}\n` : raw;
+			const field = textareaRef.current;
+			if (field && shownDraftRef.current === draftOf) {
+				const caret = lead.length + (placeCaretRef.current ?? field.selectionEnd);
+				caretRef.current = caret;
+				placeCaretRef.current = caret;
+			}
+			updateDraft(draftOf, (d) => ({
+				text: lead + d.text,
+				attachments: [...attachments, ...d.attachments],
+				sent: others(d),
+			}));
+		};
+		return {
+			/** The server has it; it stays as sent until the transcript shows it. */
+			settle: () => mark({ sending: false }),
+			/** The server has it, and no transcript will show it as a prompt. */
+			withdraw: () => updateDraft(draftOf, (d) => ({ sent: others(d) })),
+			/** The transcript has it for certain, whatever became of the answer. */
+			isRecorded: () => getDraft(draftOf).sent?.find((p) => p.key === key)?.recorded === "certain",
+			/** It did not go: back in the box, in front of what was written since. */
+			putBack: () => {
+				if (composingRef.current && shownDraftRef.current === draftOf) {
+					mark({ sending: false, returning: true });
+					heldPutBackRef.current = putBack;
+				} else putBack();
+			},
+		};
+	};
+
+	// Back to the box for the next prompt, except where that would raise a
+	// keyboard nobody asked for. Sent with Enter, the box never lost focus.
+	const refocus = () => {
+		if (!isTouchDevice()) textareaRef.current?.focus();
 	};
 
 	/** Answers whether it went. */
@@ -660,60 +755,51 @@ export function ChatComposer({
 		const prompt = raw.replace(/\n+$/, "");
 		if (!canSend) return false;
 		if (freeTextOption && prompt.trim() && images.length === 0) {
-			setSending(true);
+			const taken = takeOut(raw, prompt);
 			const ok = await answer([freeTextOption.index], prompt);
-			setSending(false);
 			if (ok) {
+				taken.withdraw();
 				setHistory((prev) => pushInputHistory(prev, prompt));
-				setText("");
 				setExpanded(false);
-			}
+			} else taken.putBack();
 			return ok;
 		}
-		setSending(true);
 		setError(null);
 		setAutoSendRefused(false);
 		clearSuggestion();
+		const taken = takeOut(raw, prompt);
+		let refused = false;
 		try {
 			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ text: prompt, images }),
 			});
+			refused = !res.ok;
 			if (!res.ok) throw await promptRefusal(res);
-			if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
-			onSent?.(
-				prompt,
-				attachments.flatMap((a) =>
-					a.path && a.filename
-						? [{ mediaType: a.mediaType, filename: a.filename }]
-						: [],
-				),
-			);
-			// Claude Code's `/usage`, `/model` and the like answer with a panel on
-			// the screen rather than in the transcript, and so do Codex's pickers.
-			// The server reads each by its own agent's drawing.
-			if (panelAgent && prompt.startsWith("/")) panel.watch();
-			setText("");
-			for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
-			setAttachments([]);
-			setShowHistory(false);
-			setExpanded(false);
-			if (!voiceCanRetry) voice.dismiss();
-			return true;
 		} catch (err) {
-			setError(
-				t("conversation.composerSendFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
-			return false;
-		} finally {
-			setSending(false);
-			// Back to the box for the next prompt, except where that would raise a
-			// keyboard nobody asked for. Sent with Enter, the box never lost focus.
-			if (!isTouchDevice()) textareaRef.current?.focus();
+			// Refused, it is put back whatever the transcript says. An answer can be
+			// lost on the way of a prompt that went, and put back it would be sent
+			// twice; but where that is not certain, twice is better than not at all.
+			if (refused || !taken.isRecorded()) {
+				taken.putBack();
+				setError(failureText(t, err, "conversation.composerSendFailed", "conversation.composerNoAnswer"));
+				refocus();
+				return false;
+			}
 		}
+		taken.settle();
+		if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
+		// Claude Code's `/usage`, `/model` and the like answer with a panel on
+		// the screen rather than in the transcript, and so do Codex's pickers.
+		// The server reads each by its own agent's drawing.
+		if (panelAgent && prompt.startsWith("/")) panel.watch();
+		for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
+		setShowHistory(false);
+		setExpanded(false);
+		if (!voiceCanRetry) voice.dismiss();
+		refocus();
+		return true;
 	};
 
 	latest.current.draft = () =>
@@ -1027,6 +1113,7 @@ export function ChatComposer({
 							heldSpeechRef.current = null;
 							caretRef.current = e.currentTarget.selectionEnd;
 							if (held) addSpoken(held, false);
+							endComposition();
 						}}
 						onPaste={(e) => {
 							const files = Array.from(e.clipboardData.files).filter((f) =>
