@@ -235,7 +235,17 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 		const apply = (): (() => void) => {
 			if (region) return padBy(region, roomFor(region.getBoundingClientRect(), k, edge));
 			if (layer && part && (docks || !document.getElementById("root")?.contains(layer))) {
-				return padBy(layer, layerRoom(screen, layer.getBoundingClientRect(), part.getBoundingClientRect(), k, edge));
+				const box = layer.getBoundingClientRect();
+				const room = layerRoom(screen, box, part.getBoundingClientRect(), k, edge);
+				const undoRoom = padBy(layer, room);
+				// A page that lays itself out by its width can drop the field itself
+				// once narrowed (the session list's search), which would take the
+				// focus and with it the keyboard: then the rows, however few.
+				if ((room.left || room.right) && !field.getClientRects().length) {
+					undoRoom();
+					return padBy(layer, roomFor(box, k, edge));
+				}
+				return undoRoom;
 			}
 			const root = document.getElementById("root");
 			if (root) setRootRoom(roomFor(root.getBoundingClientRect(), k, edge));

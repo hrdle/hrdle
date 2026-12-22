@@ -335,6 +335,24 @@ test.describe('a phone held sideways', () => {
     await expect(create).toBeInViewport();
   });
 
+  test('a page that would drop the field when narrowed keeps it, above the keyboard', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('hrdle-language', 'ja');
+      localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-right');
+    });
+    await page.setViewportSize({ width: 863, height: 360 });
+    await bootApp(page);
+    await page.locator('[data-onboarding="session-list"]').first().click();
+    const search = page.getByPlaceholder('セッション…').filter({ visible: true });
+    await search.tap();
+    await expect(kb(page)).toHaveCount(1);
+    await page.waitForTimeout(500);
+    await expect(search).toBeFocused();
+    await expect(kb(page)).toHaveCount(1);
+    await page.keyboard.type('t');
+    await expect(search).toHaveValue('t');
+  });
+
   test('the file editor keeps lines of text beside it', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-right'));
     await page.setViewportSize({ width: 863, height: 360 });
