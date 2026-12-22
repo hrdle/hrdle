@@ -100,6 +100,13 @@ test('a download shows its bar over the app and in the keyboard band, moving not
   const kb = await page.locator('[data-soft-keyboard]').boundingBox();
   if (!box || !kb) throw new Error('not laid out');
   expect(box.x + box.width).toBeLessThanOrEqual(kb.x + kb.width);
+  // Beside the band's chips, never over them; and gone while there are candidates.
+  const paste = await page.locator('[data-soft-keyboard]').getByRole('button', { name: '貼り付け' }).boundingBox();
+  if (!paste) throw new Error('no paste chip');
+  expect(paste.x + paste.width).toBeLessThanOrEqual(box.x);
+  await page.locator('[data-soft-keyboard]').getByRole('button', { name: 'か', exact: true }).first().click();
+  await expect(chip).toHaveCount(0);
+  await expect(line).toBeVisible();
 });
 
 test('a download that fails says so once, and Settings that it will be fetched again', async ({ page }, info) => {
@@ -121,4 +128,17 @@ test('a download that fails says so once, and Settings that it will be fetched a
   await page.getByRole('button', { name: '設定' }).first().click();
   await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
   await expect(page.getByText('サーバーで変換（このブラウザ用は読み込めず、あとで取り直します）')).toBeVisible();
+});
+
+test('a script that did not load is the connection failing, not an engine that does not work', async ({ page }, info) => {
+  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+  let asked = 0;
+  await page.route(/wllama[^/]*\.js/, (route) => {
+    asked++;
+    return route.abort('failed');
+  });
+  await bootApp(page);
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(page.getByText('あとで取り直します')).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem('hrdle-keyboard-engine-broken'))).toBeNull();
 });

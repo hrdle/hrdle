@@ -50,8 +50,8 @@ export function ModelPreload() {
 }
 
 /**
- * The same in the keyboard's band. It stays at the band's right end and comes
- * after everything in it, so no candidate or chip moves when it goes.
+ * The same at the right end of the keyboard's band, beside what scrolls there
+ * rather than over it, so nothing under it is hidden or moves when it goes.
  */
 export function ModelDownloadChip() {
 	const { t } = useTranslation();
@@ -61,7 +61,7 @@ export function ModelDownloadChip() {
 	return (
 		<span
 			data-model-download-chip
-			className="pointer-events-none sticky right-0 ml-auto flex shrink-0 flex-col gap-1 bg-th-surface pl-2 text-[11px] text-th-text-secondary whitespace-nowrap"
+			className="flex shrink-0 flex-col gap-1 pr-2 text-[11px] text-th-text-secondary whitespace-nowrap"
 		>
 			<span className="tabular-nums">
 				{download.phase === "download"

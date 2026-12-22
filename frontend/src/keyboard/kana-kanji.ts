@@ -99,6 +99,8 @@ export async function readBody(res: Response, onBytes: (n: number) => void, stal
 
 /** A page engine whose download failed is fetched again no sooner than this, then twice as long each time: it is 31MB. */
 const RETRY_AFTER_MS = 60_000;
+/** The longest of those waits: a server back after an hour away is found again soon after. */
+const RETRY_AT_MOST_MS = 15 * 60_000;
 
 /** The first request on a new server waits while the server fetches the model from its publisher. */
 const MODEL_HEADERS_MS = 120_000;
@@ -118,10 +120,29 @@ async function openCache(): Promise<Cache | null> {
 /** The model this browser kept from an earlier visit. */
 async function cachedModel(): Promise<Blob | null> {
 	const hit = await (await openCache())?.match(MODEL_URL).catch(() => undefined);
-	return hit ? hit.blob() : null;
+	// One that can no longer be read is fetched again.
+	return (await hit?.blob().catch(() => null)) ?? null;
 }
 
-async function downloadModel(onBytes: (n: number) => void): Promise<Blob> {
+const NOT_KEPT_KEY = storageKey("keyboard-engine-not-kept");
+/** Another version of the app or the model is worth another try. */
+const engineVersion = () => `${__APP_VERSION__}/${KANA_KANJI_MODEL.revision}`;
+
+function remember(key: string, on: boolean) {
+	if (on) localStorage.setItem(key, engineVersion());
+	else localStorage.removeItem(key);
+}
+
+/** Keeps a download for the next visit; false when this browser would not (no room, or no Cache Storage). */
+async function keep(cache: Cache | null, url: string, res: Response): Promise<boolean> {
+	if (!cache) return false;
+	return cache.put(url, res).then(
+		() => true,
+		() => false,
+	);
+}
+
+async function downloadModel(onBytes: (n: number) => void): Promise<{ model: Blob; kept: boolean }> {
 	const url = MODEL_URL;
 	const cache = await openCache();
 	const res = await download(url, "model", { timeoutMs: MODEL_HEADERS_MS });
@@ -136,9 +157,8 @@ async function downloadModel(onBytes: (n: number) => void): Promise<Blob> {
 		for (const old of await cache.keys().catch(() => [] as readonly Request[])) {
 			if (![url, WASM_URL].some((u) => old.url === new URL(u, window.location.href).href)) await cache.delete(old).catch(() => {});
 		}
-		await cache.put(url, new Response(blob)).catch(() => {});
 	}
-	return blob;
+	return { model: blob, kept: await keep(cache, url, new Response(blob)) };
 }
 
 /** What would not load or answered wrongly is not read from the cache again. */
@@ -168,13 +188,20 @@ async function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
  * progress.
  */
 async function fetchEngine(progress: (p: LoadProgress) => void): Promise<{ wasm: Blob; model: Blob }> {
-	const model = await cachedModel();
+	const keptModel = await cachedModel();
 	const cache = await openCache();
 	const kept = await cache?.match(WASM_URL).catch(() => undefined);
 	const res = await download(WASM_URL, "engine", { etag: kept?.headers.get("ETag") });
-	const current = res.status === 304 && kept ? await kept.blob() : null;
+	const current =
+		res.status === 304 && kept
+			? await kept.blob().catch(async (err) => {
+					// Without it, the next try fetches it whole.
+					await cache?.delete(WASM_URL).catch(() => {});
+					throw new DownloadError(`engine: the kept copy cannot be read: ${err}`);
+				})
+			: null;
 	const expected = current ? 0 : Number(res.headers.get("Content-Length")) || 0;
-	const total = expected + (model ? 0 : KANA_KANJI_MODEL.bytes);
+	const total = expected + (keptModel ? 0 : KANA_KANJI_MODEL.bytes);
 	let loaded = 0;
 	const onBytes = (n: number) => {
 		loaded += n;
@@ -184,19 +211,25 @@ async function fetchEngine(progress: (p: LoadProgress) => void): Promise<{ wasm:
 	const wasm = current ?? (await readBody(res, onBytes).catch((err) => {
 		throw err instanceof DownloadError ? err : new DownloadError(`engine: ${err}`);
 	}));
+	let wasmKept = !!current;
 	if (!current) {
 		if (expected && wasm.size !== expected) throw new DownloadError(`engine: ${wasm.size} of ${expected} bytes`);
 		const tag = res.headers.get("ETag");
 		const headers = { "Content-Type": "application/wasm", ...(tag ? { ETag: tag } : {}) };
-		if (tag) await cache?.put(WASM_URL, new Response(wasm, { headers })).catch(() => {});
+		if (tag) wasmKept = await keep(cache, WASM_URL, new Response(wasm, { headers }));
 	}
-	return { wasm, model: model ?? (await downloadModel(onBytes)) };
+	const { model, kept: modelKept } = keptModel ? { model: keptModel, kept: true } : await downloadModel(onBytes);
+	remember(NOT_KEPT_KEY, !(wasmKept && modelKept));
+	return { wasm, model };
 }
 
 async function browserEngine(progress: (p: LoadProgress) => void): Promise<Complete> {
 	const { wasm, model } = await oneTabAtATime(() => fetchEngine(progress));
 	progress({ phase: "start" });
-	const { Wllama } = await import("@wllama/wllama");
+	// The connection's failure, not the engine's: what was fetched is kept, and it is tried again.
+	const { Wllama } = await import("@wllama/wllama").catch((err) => {
+		throw new DownloadError(`engine script: ${err instanceof Error ? err.message : String(err)}`);
+	});
 	// One thread: several need the page cross-origin isolated, which would
 	// shut out the spaces and a peer's images, and one already converts a
 	// sentence in about 100ms on a phone. No WebGPU: on a phone it answered
@@ -263,6 +296,8 @@ export interface EngineSources {
 	later?: (retry: () => void, ms: number) => void;
 	/** Remembers across visits whether the page's engine works here. */
 	broken?: { get: () => boolean; set: (broken: boolean) => void };
+	/** The browser would not keep the last download, so each visit would fetch it all again. */
+	notKept?: () => boolean;
 }
 
 /** A server that failed is asked again this soon: on a phone it is usually the connection, back in seconds. */
@@ -327,11 +362,11 @@ export class KanaKanji implements Converter {
 
 	/**
 	 * Starts before anything is typed. Not where the engine did not work last
-	 * time: every visit would fetch 21MB to find out again. A reading typed
-	 * there still tries it.
+	 * time, or could not be kept: every visit would fetch 31MB again. A reading
+	 * typed there still loads it.
 	 */
 	preload(): void {
-		if (this.sources.broken?.get()) return;
+		if (this.sources.broken?.get() || this.sources.notKept?.()) return;
 		void this.start();
 	}
 
@@ -377,7 +412,13 @@ export class KanaKanji implements Converter {
 				this.browserFailures++;
 				// At once, so that nothing reads as unavailable before the server has been asked.
 				void this.checkServer();
-				if (this.downloadFailed) this.sources.later?.(() => this.loadBrowser(true), this.browserRetryMs());
+				const failures = this.browserFailures;
+				if (this.downloadFailed) {
+					this.sources.later?.(() => {
+						// A reading typed meanwhile may have tried, and failed, already.
+						if (failures === this.browserFailures) this.loadBrowser(true);
+					}, this.browserRetryMs());
+				}
 			}
 			this.update();
 			this.notify();
@@ -387,7 +428,8 @@ export class KanaKanji implements Converter {
 	}
 
 	private browserRetryMs(): number {
-		return (this.sources.browserRetryMs ?? RETRY_AFTER_MS) * 2 ** Math.max(0, this.browserFailures - 1);
+		const wait = (this.sources.browserRetryMs ?? RETRY_AFTER_MS) * 2 ** Math.max(0, this.browserFailures - 1);
+		return Math.min(wait, RETRY_AT_MOST_MS);
 	}
 
 	/** Whether the server converts; asked again once it has been down a while. */
@@ -536,20 +578,33 @@ export class KanaKanji implements Converter {
 }
 
 const BROKEN_KEY = storageKey("keyboard-engine-broken");
-/** Another version of the app or the model is worth another try. */
-const brokenVersion = () => `${__APP_VERSION__}/${KANA_KANJI_MODEL.revision}`;
 
-/** After `ms`, once the page is in front: 31MB is not fetched for a page nobody is looking at. */
+/**
+ * After `ms`, or once the connection is back if that is sooner (though never
+ * within the first wait, or a flapping one would start 31MB over and over),
+ * and only with the page in front.
+ */
 function laterInFront(run: () => void, ms: number) {
-	setTimeout(() => {
-		const go = () => {
-			if (document.visibilityState !== "visible") return;
-			document.removeEventListener("visibilitychange", go);
-			run();
-		};
-		document.addEventListener("visibilitychange", go);
+	const since = Date.now();
+	const go = () => {
+		if (document.visibilityState !== "visible") {
+			document.addEventListener("visibilitychange", go, { once: true });
+			return;
+		}
+		run();
+	};
+	const due = () => {
+		clearTimeout(timer);
+		window.removeEventListener("online", online);
 		go();
-	}, ms);
+	};
+	let timer = setTimeout(due, ms);
+	const online = () => {
+		window.removeEventListener("online", online);
+		clearTimeout(timer);
+		timer = setTimeout(due, Math.max(0, Math.min(ms, RETRY_AFTER_MS) - (Date.now() - since)));
+	};
+	window.addEventListener("online", online);
 }
 
 export const kanaKanji = new KanaKanji({
@@ -559,9 +614,10 @@ export const kanaKanji = new KanaKanji({
 	forget: forgetModel,
 	later: laterInFront,
 	broken: {
-		get: () => localStorage.getItem(BROKEN_KEY) === brokenVersion(),
-		set: (broken) => (broken ? localStorage.setItem(BROKEN_KEY, brokenVersion()) : localStorage.removeItem(BROKEN_KEY)),
+		get: () => localStorage.getItem(BROKEN_KEY) === engineVersion(),
+		set: (broken) => remember(BROKEN_KEY, broken),
 	},
+	notKept: () => localStorage.getItem(NOT_KEPT_KEY) === engineVersion(),
 	// `?kanaKanji=server` skips the page's engine, for checking the fallback on a device.
 	serverOnly: () => new URLSearchParams(window.location.search).get("kanaKanji") === "server",
 });

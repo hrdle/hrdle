@@ -351,6 +351,68 @@ describe("preloading", () => {
 	});
 });
 
+describe("preloading, after the review of #1000", () => {
+	test("a browser that could not keep the last download loads it only once something is typed", async () => {
+		let loads = 0;
+		const kk = converter({
+			browser: async () => {
+				loads++;
+				return engine("browser");
+			},
+			notKept: () => true,
+		});
+		kk.preload();
+		await tick(5);
+		expect(loads).toBe(0);
+		await kk.convert("かんじ", "");
+		expect(loads).toBe(1);
+	});
+
+	test("the wait between tries stops doubling at a quarter of an hour", async () => {
+		const waits: number[] = [];
+		let retry: () => void = () => {};
+		const kk = converter({
+			browser: async () => {
+				throw new DownloadError("model: 503");
+			},
+			later: (run, ms) => {
+				waits.push(ms / 60_000);
+				retry = run;
+			},
+		});
+		kk.preload();
+		for (let i = 0; i < 6; i++) {
+			await tick();
+			retry();
+		}
+		await tick();
+		expect(waits).toEqual([1, 2, 4, 8, 15, 15, 15]);
+	});
+
+	test("a retry overtaken by a typed reading's own try does not start another", async () => {
+		let loads = 0;
+		const retries: (() => void)[] = [];
+		const kk = converter({
+			browser: async () => {
+				loads++;
+				throw new DownloadError("model: 503");
+			},
+			browserRetryMs: 5,
+			later: (run) => retries.push(run),
+		});
+		kk.preload();
+		await tick(10);
+		await kk.convert("かんじ", "");
+		expect(loads).toBe(2);
+		retries[0]();
+		await tick();
+		expect(loads).toBe(2);
+		retries[1]();
+		await tick();
+		expect(loads).toBe(3);
+	});
+});
+
 describe("readBody", () => {
 	test("gives up on a body that stops arriving, and counts what came", async () => {
 		const body = new ReadableStream<Uint8Array>({

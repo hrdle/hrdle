@@ -662,7 +662,7 @@
     "sizeLarge": "Large",
     "placeholder": "↵ to send",
     "conversion": "Kana-kanji conversion",
-    "engineIdle": "Not loaded yet",
+    "engineIdle": "Not loaded yet: loads when kana is typed",
     "engineLoading": "Loading",
     "engineBrowser": "In this browser",
     "engineServer": "On the server",
@@ -675,8 +675,8 @@
     "modelDownload": "Downloading the kana-kanji conversion model",
     "modelDownloadPercent": "Conversion model {{percent}}%",
     "modelStarting": "Starting conversion",
-    "modelFailedServer": "The kana-kanji model did not download. The server converts for now, and it will be fetched again later.",
-    "modelFailed": "The kana-kanji model did not download. It will be fetched again later.",
+    "modelFailedServer": "Kana-kanji conversion did not load in this browser. The server converts for now, and it will be fetched again later.",
+    "modelFailed": "Kana-kanji conversion did not load in this browser. It will be fetched again later.",
     "modelCredit": "Model: {{name}} by {{author}}, under {{license}}. The server fetches it from its publisher the first time it is used, and renames its pre-tokenizer so llama.cpp can load it; nothing else is changed."
   },
   "terminal": {
