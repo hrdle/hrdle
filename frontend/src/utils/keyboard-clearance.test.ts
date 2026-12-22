@@ -37,3 +37,12 @@ describe("chatClearance", () => {
 		expect(chatClearance({ ...area, bottom: 400 }, { left: 0, top: 500, right: 400, bottom: 800 })).toBeNull();
 	});
 });
+
+describe("chatClearance on a short pane", () => {
+	test("a part too low for the field is passed over for one beside the keyboard", () => {
+		// The middle of three panes, keyboard at the bottom center: 76px above it.
+		const pane = { left: 0, top: 442, right: 1280, bottom: 612 };
+		const kb = { left: 439, top: 518, right: 841, bottom: 800 };
+		expect(chatClearance(pane, kb)).toEqual({ top: 0, right: 841, bottom: 0, left: 0 });
+	});
+});

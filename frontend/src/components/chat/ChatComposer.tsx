@@ -946,6 +946,7 @@ export function ChatComposer({
 				>
 					<textarea
 						ref={textareaRef}
+						data-chat-field
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={onKeyDown}

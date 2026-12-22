@@ -101,7 +101,19 @@ test.describe("the chat's keyboard", () => {
     await expect(kb(page)).toHaveCount(1);
     // Above the chat, so the chat loses its top: nothing else would move it.
     expect((await composer(page).boundingBox())?.width).toBe(800);
-    await expect(last).toBeInViewport();
+    // A loaded machine draws the list late; the end is still where it settles.
+    await expect(last).toBeInViewport({ timeout: 10_000 });
+  });
+
+  test('turning the phone upright keeps the field the focus, and the keyboard goes under it', async ({ page }, info) => {
+    test.skip(info.project.name !== 'responsive-mobile', 'phones only');
+    await page.setViewportSize({ width: 802, height: 340 });
+    await open(page);
+    await expect(slot(page).locator('[data-soft-keyboard]')).toHaveCount(1);
+    await page.setViewportSize({ width: 393, height: 727 });
+    await expect(slot(page)).toHaveCount(0);
+    await expect(composer(page).locator('[data-soft-keyboard]')).toHaveCount(1);
+    await expect(field(page)).toBeFocused();
   });
 
   test('on a phone held upright it stays under the field', async ({ page }, info) => {

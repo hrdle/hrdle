@@ -2036,7 +2036,7 @@ export function DesktopLayout({
 		}
 		document
 			.querySelector<HTMLTextAreaElement>(
-				`[data-block-id="${CSS.escape(chatPaneOnScreen)}"] [data-testid="chat-composer"] textarea`,
+				`[data-block-id="${CSS.escape(chatPaneOnScreen)}"] [data-chat-field]`,
 			)
 			?.focus();
 	};
@@ -2049,8 +2049,11 @@ export function DesktopLayout({
 		setShowKeyboard(false);
 	};
 	const toggleSlotKeyboard = () => (keyboardShown ? hideSlotKeyboard() : showSlotKeyboard());
+	// The phone's bar keeps to the pane keyboard: it also puts that keyboard
+	// away when the phone is turned upright, which must not take the focus from
+	// a chat field being typed into.
 	controlModeContext.dockedKeyboard = phoneLandscape
-		? { shown: keyboardShown, show: showSlotKeyboard, hide: hideSlotKeyboard }
+		? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
 		: undefined;
 	// The dashboard is the one thing beside the panes the keyboard may sit over.
 	const dashboardBeside = showDashboard && filesDocked && !fileViewerVisible;

@@ -1772,9 +1772,6 @@ export function ConversationViewer({
 		followFromHere();
 	}, [followSignal, followFromHere]);
 
-	// Snap to bottom when the container becomes visible (e.g. unhidden after
-	// mounting under display:none). Without this, scrollToEnd above runs while
-	// the parent has 0 height and silently no-ops.
 	// The view itself made shorter (a keyboard brought up beside it, from
 	// above or below): a reader at the end stays at the end, rather than the
 	// last turn going under whatever took the room. Whether they were at the
@@ -1806,6 +1803,9 @@ export function ConversationViewer({
 		};
 	}, []);
 
+	// Snap to bottom when the container becomes visible (e.g. unhidden after
+	// mounting under display:none). Without this, scrollToEnd above runs while
+	// the parent has 0 height and silently no-ops.
 	useEffect(() => {
 		if (!scrollToBottom) return;
 		const el = parentRef.current;

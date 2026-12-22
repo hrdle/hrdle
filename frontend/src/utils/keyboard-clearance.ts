@@ -33,14 +33,29 @@ export function chatClearance(area: Box, keyboard: Box, head = 0): Insets | null
 	}
 }
 
+/**
+ * The least a part must leave the chat to be any use: its field (about 100px
+ * with its row of buttons) and some of the conversation; a field narrower
+ * than this cannot show a word being typed.
+ */
+const CHAT_MIN_HEIGHT = 160;
+const CHAT_MIN_WIDTH = 200;
+
 function largestSide(area: Box, keyboard: Box, head: number): Side {
 	const width = area.right - area.left;
 	const height = area.bottom - area.top;
-	const parts: [Side, number][] = [
-		["top", (keyboard.top - area.top) * width],
-		["bottom", (area.bottom - keyboard.bottom - head) * width],
-		["left", (keyboard.left - area.left) * height],
-		["right", (area.right - keyboard.right) * height],
+	const above = keyboard.top - area.top;
+	const below = area.bottom - keyboard.bottom - head;
+	const left = keyboard.left - area.left;
+	const right = area.right - keyboard.right;
+	const parts: [Side, number, boolean][] = [
+		["top", above * width, above >= CHAT_MIN_HEIGHT],
+		["bottom", below * width, below >= CHAT_MIN_HEIGHT],
+		["left", left * height, left >= CHAT_MIN_WIDTH],
+		["right", right * height, right >= CHAT_MIN_WIDTH],
 	];
-	return parts.reduce((best, part) => (part[1] > best[1] ? part : best))[0];
+	// Largest of the parts that hold the chat, else of them all: with none,
+	// the most room still shows the most.
+	const usable = parts.filter((p) => p[2]);
+	return (usable.length ? usable : parts).reduce((best, part) => (part[1] > best[1] ? part : best))[0];
 }
