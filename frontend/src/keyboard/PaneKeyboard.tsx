@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bracketedPaste } from "../utils/terminal-paste";
 import { paneTarget } from "./key-target";
+import type { PutAway } from "./put-away";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "./SoftKeyboard";
 import { type KeyboardPane, usePaneWordSource } from "./word-candidates";
 
@@ -54,6 +55,8 @@ interface PaneKeyboardProps {
 	/** Attaches an image, from the chip in the band. */
 	onImage?: () => void;
 	uploading?: boolean;
+	/** What puts it away, for the hint in its band. */
+	putAway: PutAway;
 }
 
 /**
@@ -70,6 +73,7 @@ export function PaneKeyboard({
 	onSystemKeyboard,
 	onImage,
 	uploading,
+	putAway,
 }: PaneKeyboardProps) {
 	const { target, send } = line;
 	const { t } = useTranslation();
@@ -97,6 +101,8 @@ export function PaneKeyboard({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
 	useEffect(() => {
 		if (!system) return;
+		// The word is typed again on the system keyboard, not taken up here later.
+		target.takeHeld?.();
 		return () => {
 			setSystem(false);
 			onSystemRef.current?.(false);
@@ -147,6 +153,7 @@ export function PaneKeyboard({
 			words={words}
 			resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}`}
 			onReading={onReading}
+			putAway={putAway}
 		/>
 	);
 }

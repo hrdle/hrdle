@@ -190,7 +190,7 @@ export function JumpSheet({
 						</div>
 						{error && <div className="ml-1 mt-1.5 text-xs text-danger">{error}</div>}
 						{suggestions.length > 0 && (
-							<div className="mt-1.5 overflow-hidden rounded-xl border border-th-border bg-th-surface">
+							<div data-keeps-keyboard className="mt-1.5 overflow-hidden rounded-xl border border-th-border bg-th-surface">
 								{suggestions.map((path) => (
 									<button
 										key={path}
