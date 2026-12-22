@@ -312,6 +312,14 @@ test.describe('a field in the chat, and the file editor', () => {
     await page.mouse.move(handle.x + handle.width / 2, 150, { steps: 8 });
     await page.mouse.up();
     await expect.poll(() => page.evaluate(() => localStorage.getItem('hrdle-tablet-keyboard-spot'))).toBe('top-right');
+    // By the handle's keys as well, which have only the two edges to go to here.
+    const move = page.locator('[data-field-keyboard] [data-keyboard-move]');
+    await move.focus();
+    for (const [key, spot] of [['ArrowLeft', 'top-right'], ['Enter', 'bottom-right'], ['ArrowUp', 'top-right']]) {
+      await page.keyboard.press(key);
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('hrdle-tablet-keyboard-spot'))).toBe(spot);
+    }
+    await expect(move).toBeFocused();
   });
 });
 

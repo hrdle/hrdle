@@ -1,7 +1,7 @@
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GrabBar } from "../components/ui/GrabBar";
-import { type KeyboardSpot, snapSpot, spotLeft } from "../utils/keyboard-cover";
+import { type KeyboardSpot, arrowSpot, nextSpot, snapSpot, spotLeft, spotName } from "../utils/keyboard-cover";
 import { useKeyboardOnScreen } from "./on-screen";
 import { KEYBOARD_BASE_WIDTH, KEYBOARD_SIZES } from "./placement";
 
@@ -24,6 +24,8 @@ interface DockedSlotProps {
 	raised?: boolean;
 	/** The element the layout measures the panes' cover by. */
 	containerRef?: (el: HTMLDivElement | null) => void;
+	/** Only its edge is chosen here: its place across, which the panes' keyboard shares, is kept. */
+	edgeOnly?: boolean;
 	onSpot: (spot: KeyboardSpot) => void;
 	children: ReactNode;
 }
@@ -38,7 +40,7 @@ const TOUCH_TARGET_PX = 44;
  * out at its own width and scaled whole, so its rows look the same wherever
  * it sits and at whatever size.
  */
-export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, onSpot, children }: DockedSlotProps) {
+export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, edgeOnly, onSpot, children }: DockedSlotProps) {
 	const { t } = useTranslation();
 	const el = useRef<HTMLDivElement | null>(null);
 	useKeyboardOnScreen(el);
@@ -70,15 +72,29 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 		setDrag(null);
 		if (!box || !column || e.type === "pointercancel") return;
 		const left = column.left + (region?.offset ?? 0);
-		onSpot(
-			snapSpot(box.left + box.width / 2, box.top + box.height / 2, {
-				left,
-				top: column.top,
-				right: left + (region?.width ?? column.width),
-				bottom: column.top + (region?.height ?? column.height),
-			}),
-		);
+		const next = snapSpot(box.left + box.width / 2, box.top + box.height / 2, {
+			left,
+			top: column.top,
+			right: left + (region?.width ?? column.width),
+			bottom: column.top + (region?.height ?? column.height),
+		});
+		onSpot(edgeOnly ? { ...next, align: spot.align } : next);
 	};
+	const onHandleKey = (e: KeyboardEvent) => {
+		if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+		const next = arrowSpot(spot, e.key, edgeOnly);
+		if (!next) return;
+		e.preventDefault();
+		onSpot(next);
+	};
+	// Taken off the page with the focus in it, it would leave no blur behind,
+	// and the field it stood in for would go on being taken as focused.
+	const handle = useRef<HTMLButtonElement>(null);
+	useLayoutEffect(() => {
+		const button = handle.current;
+		return () => button?.blur();
+	}, []);
+	const pressed = nextSpot(spot, edgeOnly);
 
 	const placed = inFlow
 		? {
@@ -118,11 +134,6 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 				data-tiny-keyboard={zoom < KEYBOARD_SIZES.medium || undefined}
 			>
 				<div
-					role="slider"
-					aria-label={t("softKeyboard.move")}
-					aria-valuetext={`${spot.edge}-${spot.align}`}
-					aria-valuenow={0}
-					tabIndex={-1}
 					data-keyboard-handle
 					className={`relative flex items-center justify-center ${drag ? "cursor-grabbing" : "cursor-grab"}`}
 					style={{ touchAction: "none", height: HANDLE_HEIGHT }}
@@ -131,8 +142,7 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 					onPointerUp={onUp}
 					onPointerCancel={onUp}
 				>
-					<GrabBar />
-					{/* The handle is the only way to move it, and drawn smaller than a
+					{/* The handle is the only way to move it by finger, and drawn smaller than a
 					    finger at the smaller sizes: what it answers to reaches up to a
 					    finger's height, above the keyboard rather than over the keys.
 					    At the top edge, above it is the header, whose buttons keep
@@ -144,6 +154,24 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 							style={{ height: Math.max(HANDLE_HEIGHT, TOUCH_TARGET_PX / zoom) }}
 						/>
 					)}
+					<button
+						ref={handle}
+						type="button"
+						data-keyboard-move
+						aria-label={t("softKeyboard.moveTo", {
+							to: t(`softKeyboard.spots.${spotName(pressed)}`),
+							from: t(`softKeyboard.spots.${spotName(spot)}`),
+						})}
+						className="absolute inset-y-0 left-1/2 flex w-16 -translate-x-1/2 cursor-[inherit] items-center justify-center rounded-lg"
+						// A key or a screen reader's activation; a finger's tap (which has a
+						// count) is a drag that went nowhere.
+						onClick={(e) => {
+							if (e.detail === 0) onSpot(pressed);
+						}}
+						onKeyDown={onHandleKey}
+					>
+						<GrabBar />
+					</button>
 				</div>
 				{children}
 			</div>

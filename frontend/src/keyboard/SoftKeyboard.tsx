@@ -40,7 +40,7 @@ import { ModelDownloadChip } from "./ModelDownload";
 import type { PutAway } from "./put-away";
 import { PutAwayHint } from "./PutAwayHint";
 import type { KeyTarget } from "./key-target";
-import { useKeyboardOnScreen } from "./on-screen";
+import { isKeyboardHandle, useKeyboardOnScreen } from "./on-screen";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
 import { type Pop, popCenter, usePressable } from "./pressable";
@@ -381,10 +381,13 @@ export function SoftKeyboard({
 			update(commit(state, "").state);
 		};
 		const field = target.blurTarget?.();
-		field?.addEventListener("blur", keep);
+		const onBlur = (e: FocusEvent) => {
+			if (!isKeyboardHandle(e.relatedTarget)) keep();
+		};
+		field?.addEventListener("blur", onBlur);
 		return () => {
 			unwatch();
-			field?.removeEventListener("blur", keep);
+			field?.removeEventListener("blur", onBlur);
 			keep();
 		};
 	}, [target, update]);

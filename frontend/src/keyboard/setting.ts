@@ -7,6 +7,7 @@ import {
 } from "react";
 import { isTouchDevice } from "../utils/touch-device";
 import type { Field } from "./field";
+import { isKeyboardHandle } from "./on-screen";
 import { systemKeyboardUp } from "./system-keyboard";
 
 const listeners = new Set<() => void>();
@@ -102,7 +103,11 @@ export function useFieldFocus(target: RefObject<Field | null>) {
 		const done = () => {
 			document.removeEventListener("click", done, true);
 			window.clearTimeout(timer);
-			window.setTimeout(() => setFocused(document.activeElement === target.current), 0);
+			window.setTimeout(() => {
+				const now = document.activeElement;
+				if (isKeyboardHandle(now)) now.addEventListener("blur", onBlur, { once: true });
+				else setFocused(now === target.current);
+			}, 0);
 		};
 		document.addEventListener("click", done, true);
 		timer = window.setTimeout(done, 400);
