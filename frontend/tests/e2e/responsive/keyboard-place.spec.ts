@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { coverFit } from '../../../../shared/pane-cover';
 import type { PaneCover } from '../../../../shared/types';
-import { bootApp } from './fixtures';
+import { answerSubscribe, bootApp } from './fixtures';
 
 // The tablet's keyboard over the panes, against a socket that answers as the
 // server does: each pane a resize's cover reaches is given the widest part of
@@ -63,7 +63,7 @@ async function serve(page: Page, opts: ServeOptions): Promise<PaneCover[]> {
     ws.onMessage((data) => {
       const msg = JSON.parse(String(data));
       if (msg.type === 'subscribe' && msg.sessionId === 'demo') {
-        ws.send(JSON.stringify({ type: 'subscribed', sessionId: 'demo' }));
+        answerSubscribe(ws, msg, ['%1', '%2']);
         layout(157, 39);
       } else if (msg.type === 'resize') {
         opts.resizes?.push(msg.cover ?? null);

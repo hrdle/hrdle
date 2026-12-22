@@ -1,6 +1,7 @@
 import type { PaneViewport } from "../../../shared/types";
 import { CellGrid } from "../../../shared/cell-grid";
-import { splitEnvelope } from "../../../shared/cellwire";
+import { FLAG_KEYFRAME, splitEnvelope } from "../../../shared/cellwire";
+import { failCells } from "./renderer";
 
 /**
  * The page's copy of every block's cells, fed by binary frames on `/ws/mux`.
@@ -32,9 +33,13 @@ let scheduled = false;
 const TEXT_INTERVAL_MS = 200;
 const textSent = new Map<string, { at: number; offset: number }>();
 let trailing: number | null = null;
+/** Blocks with a frame that could not be read, until a whole screen arrives for them. */
+const unread = new Set<string>();
 
 export interface CellSink {
 	sendAcks(acks: Array<[number, number]>): void;
+	/** Asks for whole screens again, after a frame that could not be read. */
+	resubscribe(): void;
 	/** A plain-text frame for what reads rows rather than draws them: links, the scroll badge, offsets. */
 	viewport(sessionId: string, blockId: string, viewport: PaneViewport): void;
 }
@@ -69,6 +74,7 @@ export function onCellsSlot(slot: number, sessionId: string, blockId: string): v
 	slots.set(slot, { sessionId, blockId });
 	// A new slot for a block starts from a keyframe; nothing of the old copy carries over.
 	grids.set(blockId, new CellGrid());
+	unread.delete(blockId);
 	for (const fn of watchers.get(blockId) ?? []) fn();
 }
 
@@ -76,14 +82,25 @@ export function onCellFrame(data: ArrayBuffer): void {
 	const { slot, frame } = splitEnvelope(new Uint8Array(data));
 	const target = slots.get(slot);
 	if (!target) return;
+	const whole = (frame[1] & FLAG_KEYFRAME) !== 0;
+	// Sent before the server heard: changes to a screen this page does not have.
+	if (unread.has(target.blockId) && !whole) return;
 	const grid = gridFor(target.blockId);
 	let seq: number;
 	try {
 		seq = grid.apply(frame).seq;
 	} catch (err) {
-		console.error("[cellwire] bad frame:", err);
+		// The server waits for frames to be acknowledged, so one left at that
+		// would leave the pane as it is for good.
+		if (unread.has(target.blockId)) failCells("a whole screen could not be read", err);
+		else {
+			console.warn("[cellwire] bad frame, asking again:", err);
+			unread.add(target.blockId);
+			sink?.resubscribe();
+		}
 		return;
 	}
+	unread.delete(target.blockId);
 	acks.set(slot, seq);
 	touched.set(target.blockId, target.sessionId);
 	for (const fn of watchers.get(target.blockId) ?? []) fn();
@@ -151,4 +168,5 @@ export function resetCells(): void {
 	acks.clear();
 	touched.clear();
 	textSent.clear();
+	unread.clear();
 }

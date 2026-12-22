@@ -1,7 +1,7 @@
 import { type Page, expect, test } from '@playwright/test';
 import { coverFit } from '../../../../shared/pane-cover';
 import type { PaneCover } from '../../../../shared/types';
-import { bootApp } from './fixtures';
+import { answerSubscribe, bootApp } from './fixtures';
 
 const ONE_PANE = {
   id: 'demo',
@@ -133,7 +133,7 @@ test.describe('Ctrl on an arrow', () => {
       ws.onMessage((data) => {
         const msg = JSON.parse(String(data));
         if (msg.type === 'subscribe' && msg.sessionId === ONE_PANE.id) {
-          ws.send(JSON.stringify({ type: 'subscribed', sessionId: ONE_PANE.id }));
+          answerSubscribe(ws, msg, ['%1']);
           ws.send(
             JSON.stringify({
               type: 'layout',
@@ -242,7 +242,7 @@ test.describe('a phone held sideways', () => {
       ws.onMessage((data) => {
         const msg = JSON.parse(String(data));
         if (msg.type === 'subscribe' && msg.sessionId === ONE_PANE.id) {
-          ws.send(JSON.stringify({ type: 'subscribed', sessionId: ONE_PANE.id }));
+          answerSubscribe(ws, msg, ['%1']);
           layout(100, 30);
         } else if (msg.type === 'resize') {
           sizes.push({ cols: msg.cols, rows: msg.rows });

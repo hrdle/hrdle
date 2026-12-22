@@ -278,13 +278,12 @@ async function runCase(name: string, mode: Mode, scenario: string, panes: number
 
     const prefix = IDENTITY.storagePrefix;
     await page.addInitScript(
-      ({ prefix, renderer, font, sessionId }) => {
+      ({ prefix, font, sessionId }) => {
         localStorage.setItem(`${prefix}onboarding-completed`, 'true');
         localStorage.setItem(`${prefix}onboarding-sessionlist-completed`, 'true');
-        localStorage.setItem(`${prefix}terminal-renderer`, renderer);
         localStorage.setItem(`${prefix}terminal-font-size-${sessionId}`, String(font));
       },
-      { prefix, renderer: mode.renderer, font: layout.font, sessionId },
+      { prefix, font: layout.font, sessionId },
     );
     await page.addInitScript(instrument);
     const cdp = await page.context().newCDPSession(page);
@@ -293,7 +292,7 @@ async function runCase(name: string, mode: Mode, scenario: string, panes: number
     page.on('console', (m) => {
       if (m.text().startsWith('[cellwire] renderer: ')) renderer = m.text().slice('[cellwire] renderer: '.length);
     });
-    await page.goto(`https://127.0.0.1:${proxyPort}/?workspace=${encodeURIComponent(sessionId)}`);
+    await page.goto(`https://127.0.0.1:${proxyPort}/?workspace=${encodeURIComponent(sessionId)}&renderer=${mode.renderer}`);
     await page.waitForTimeout(4000);
 
     const input = (b: string, data: string) =>

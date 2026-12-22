@@ -1,6 +1,6 @@
 import { expect, type Page, test } from '@playwright/test';
 import { FLAG_ALT_SCREEN, FLAG_KEYFRAME, MSG_FRAME, Writer } from '../../../../shared/cellwire';
-import { bootApp } from './fixtures';
+import { answerSubscribe, bootApp } from './fixtures';
 
 /**
  * A finger scrolling the terminal: a flick goes on after it lifts, a finger
@@ -36,15 +36,9 @@ function altKeyframe(cols: number, rows: number, seq: number): Buffer {
 async function open(page: Page, renderer: 'xterm' | 'cells') {
   const wheels: number[] = [];
   const state = { cells: false, drawn: false };
-  await page.addInitScript((renderer) => {
+  await page.addInitScript(() => {
     localStorage.setItem('hrdle-language', 'ja');
-    localStorage.setItem('hrdle-terminal-renderer', renderer);
-    // The app refuses a WebGL2 that runs in software, which is all a headless browser has.
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
-      return getContext.call(this, type, { ...options, failIfMajorPerformanceCaveat: false });
-    } as typeof getContext;
-  }, renderer);
+  });
   await page.routeWebSocket('**/ws/**', (ws) => {
     let seq = 0;
     let size = { cols: 80, rows: 24 };
@@ -69,9 +63,7 @@ async function open(page: Page, renderer: 'xterm' | 'cells') {
     ws.onMessage((data) => {
       const msg = JSON.parse(String(data));
       if (msg.type === 'subscribe' && msg.sessionId === 'demo') {
-        state.cells = msg.cells === true;
-        send({ type: 'subscribed', sessionId: 'demo', ...(state.cells ? { cells: true } : {}) });
-        if (state.cells) send({ type: 'cells-slot', sessionId: 'demo', blockId: '%1', slot: 1 });
+        state.cells = answerSubscribe(ws, msg, ['%1']);
         draw();
       } else if (msg.type === 'resize') {
         size = { cols: msg.cols, rows: msg.rows };
@@ -82,7 +74,7 @@ async function open(page: Page, renderer: 'xterm' | 'cells') {
     });
   });
   await bootApp(page, { sessions: [SESSION], ownsWebSocket: true });
-  await page.goto('/?workspace=demo');
+  await page.goto(`/?workspace=demo${renderer === 'xterm' ? '&renderer=xterm' : ''}`);
   await expect(page.locator('.xterm').first()).toBeVisible();
   await expect.poll(() => state.drawn).toBe(true);
   await page.waitForTimeout(500);

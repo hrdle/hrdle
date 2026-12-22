@@ -116,13 +116,23 @@ export class VtModule {
 }
 
 let loading: Promise<VtModule> | null = null;
+let failed = false;
 
 /** The module embedded in this build, compiled once. */
 export function loadVt(): Promise<VtModule> {
   loading ??= Bun.file(wasmPath)
     .arrayBuffer()
-    .then((b) => VtModule.compile(b));
+    .then((b) => VtModule.compile(b))
+    .catch((err) => {
+      failed = true;
+      throw err;
+    });
   return loading;
+}
+
+/** Whether loading it has failed, which it will again: known once something has asked. */
+export function vtFailed(): boolean {
+  return failed;
 }
 
 export interface VtScreen {

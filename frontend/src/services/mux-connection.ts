@@ -5,7 +5,7 @@ import { ViewingReporter } from "../utils/viewing";
 import { reportWsLatency } from "./latency-store";
 import { appendWsToken } from "./peer-ws";
 import { onCellFrame, onCellsSlot, resetCells, setCellSink } from "../cellwire/registry";
-import { setServerCells, wantsCells } from "../cellwire/setting";
+import { setOnCellsFailed, setServerCells, wantsCells } from "../cellwire/renderer";
 
 /**
  * The one `/ws/mux` socket a page holds, shared by every
@@ -125,10 +125,12 @@ let activeCallbacks: MuxCallbacks | null = null;
 
 setCellSink({
 	sendAcks: (acks) => sendRaw({ type: "cells-ack", acks }),
+	resubscribe: () => resubscribeForRenderer(),
 	viewport: (sessionId, blockId, viewport) => {
 		if (activeCallbacks?.sessionId === sessionId) activeCallbacks.onPaneViewport?.(blockId, viewport);
 	},
 });
+setOnCellsFailed(() => resubscribeForRenderer());
 
 function sendRaw(msg: Record<string, unknown>) {
 	if (sharedWs?.readyState === WebSocket.OPEN) {
@@ -235,8 +237,8 @@ function subscribeToSession(
 	sendRaw({ type: "subscribe", sessionId, resumed: force, ...(wantsCells() ? { cells: true } : {}) });
 }
 
-/** Subscribes again, so a renderer chosen in the settings takes effect without a reload. */
-export function resubscribeForRenderer(): void {
+/** Subscribes again, for whole screens, or for text once the page has given up on cells. */
+function resubscribeForRenderer(): void {
 	setServerCells(null);
 	if (subscribedSession && wsReady) subscribeToSession(subscribedSession, subscribedSessionInstance ?? undefined, true);
 }

@@ -3,12 +3,12 @@ import { FLAG_CURSOR_VISIBLE, FLAG_KEYFRAME, MSG_FRAME, SEG_NARROW, Writer } fro
 import { coverFit } from '../../../../shared/pane-cover';
 import type { PaneCover } from '../../../../shared/types';
 import { actionTestId } from '../../../src/actions/sessionActions';
-import { bootApp, openChatView, showConversation } from './fixtures';
+import { answerSubscribe, bootApp, openChatView, showConversation } from './fixtures';
 
 /**
- * The fast (cell) renderer behind the same panes as xterm.js: it opens, draws,
- * and gives way to the keyboard at the same places, and one that fails goes
- * back to xterm.js instead of taking the page with it.
+ * What draws the terminals: the page's own cells, or xterm.js where cells
+ * cannot be. Both open, draw and give way to the keyboard at the same places,
+ * and cells that fail leave the page to xterm.js rather than taking it along.
  */
 
 type Renderer = 'cells' | 'xterm';
@@ -85,7 +85,17 @@ function viewport(slot: number, cols: number, rows: number, offset: number): str
 
 /** Answers as the server does, the panes split at `split` and drawn in cells when they were asked for. */
 async function serve(page: Page) {
-  const server = { split: 0.5, layouts: 0, relayout: () => {}, typed: [] as string[] };
+  const server = {
+    split: 0.5,
+    layouts: 0,
+    relayout: () => {},
+    typed: [] as string[],
+    /** False for a server from before cells. */
+    cells: true,
+    subscribes: 0,
+    /** How many whole screens to come are sent as a kind of message no page knows. */
+    broken: 0,
+  };
   await page.routeWebSocket('**/ws/**', (ws: WebSocketRoute) => {
     let cells = false;
     let seq = 0;
@@ -96,7 +106,14 @@ async function serve(page: Page) {
     const shown = new Map<number, { cols: number; rows: number }>();
     const draw = (slot: number, offset: number) => {
       const at = shown.get(slot);
-      if (at) ws.send(cells ? keyframe(slot, at.cols, at.rows, ++seq, offset) : viewport(slot, at.cols, at.rows, offset));
+      if (!at) return;
+      if (!cells) ws.send(viewport(slot, at.cols, at.rows, offset));
+      else if (server.broken > 0) {
+        server.broken--;
+        const frame = keyframe(slot, at.cols, at.rows, ++seq, offset);
+        frame[2] = 99;
+        ws.send(frame);
+      } else ws.send(keyframe(slot, at.cols, at.rows, ++seq, offset));
     };
     const layout = () => {
       server.layouts++;
@@ -125,9 +142,8 @@ async function serve(page: Page) {
     ws.onMessage((data) => {
       const msg = JSON.parse(String(data));
       if (msg.type === 'subscribe' && msg.sessionId === 'demo') {
-        cells = msg.cells === true;
-        ws.send(JSON.stringify({ type: 'subscribed', sessionId: 'demo', ...(cells ? { cells: true } : {}) }));
-        if (cells) for (const slot of [1, 2]) ws.send(JSON.stringify({ type: 'cells-slot', sessionId: 'demo', blockId: `%${slot}`, slot }));
+        server.subscribes++;
+        cells = answerSubscribe(ws, server.cells ? msg : { ...msg, cells: false }, PANES);
         server.relayout = layout;
         layout();
       } else if (msg.type === 'resize') {
@@ -148,29 +164,25 @@ async function serve(page: Page) {
   return server;
 }
 
-/** Chooses the renderer, on a page that has the WebGL2 the fast one asks for unless it is taken away. */
-async function choose(page: Page, renderer: Renderer, { gl = true } = {}) {
-  await page.addInitScript(
-    ({ renderer, gl }) => {
-      localStorage.setItem('hrdle-language', 'en');
-      if (!localStorage.getItem('hrdle-terminal-renderer')) localStorage.setItem('hrdle-terminal-renderer', renderer);
-      localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
-      // The app refuses a WebGL2 that runs in software, which is all a headless browser has.
-      const getContext = HTMLCanvasElement.prototype.getContext;
-      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
-        if (type === 'webgl2' && !gl) return null;
-        return getContext.call(this, type, { ...options, failIfMajorPerformanceCaveat: false });
-      } as typeof getContext;
-    },
-    { renderer, gl },
-  );
+/** A page without the WebGL2 cells are drawn with. */
+async function withoutGl(page: Page) {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+      return type.startsWith('webgl') ? null : getContext.call(this, type, options);
+    } as typeof getContext;
+  });
 }
 
-async function open(page: Page, renderer: Renderer, options?: { gl?: boolean }) {
-  await choose(page, renderer, options);
+async function open(page: Page, renderer: Renderer) {
+  await page.addInitScript(() => {
+    localStorage.setItem('hrdle-language', 'en');
+    localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
+  });
   const server = await serve(page);
   await bootApp(page, { sessions: [SESSION], ownsWebSocket: true });
-  await page.goto('/?workspace=demo');
+  // Cells are what a page draws unless something is in the way.
+  await page.goto(`/?workspace=demo${renderer === 'xterm' ? '&renderer=xterm' : ''}`);
   return server;
 }
 
@@ -302,17 +314,139 @@ async function breakTerminal(page: Page, method: 'addEventListener' | 'load') {
   }, method);
 }
 
-test('one that fails goes back to the standard one, and says so', async ({ page }) => {
+const toasts = (page: Page) => page.locator('[data-toaster] [role]');
+const failures = (page: Page) => page.evaluate(() => localStorage.getItem('hrdle-cell-renderer-failures'));
+
+/** Drawn by `renderer`, in every pane. */
+async function expectDrawnBy(page: Page, renderer: Renderer) {
+  await screenOf(page, PANES[0]).waitFor();
+  await expect(page.locator('.cellwire')).toHaveCount(renderer === 'cells' ? visiblePanes(page).length : 0);
+}
+
+/** Fell back in front of the person, and said so once. */
+async function expectFellBack(page: Page) {
+  await expectDrawnBy(page, 'xterm');
+  await expect(toasts(page)).toHaveCount(1);
+  await expect(page.locator('[data-toaster]')).toContainText('drawn another way');
+}
+
+test('cells that fail leave the page to xterm.js, and a device where they keep failing starts there', async ({ page }) => {
   await breakTerminal(page, 'addEventListener');
   await open(page, 'cells');
-  await screenOf(page, PANES[0]).waitFor();
-  await expect(page.locator('.cellwire')).toHaveCount(0);
-  await expect(page.locator('[data-toaster] [role]')).toHaveCount(1);
-  await expect(page.locator('[data-toaster]')).toContainText('set back to standard');
-  expect(await page.evaluate(() => localStorage.getItem('hrdle-terminal-renderer'))).toBe('xterm');
-  await page.reload();
-  await screenOf(page, PANES[0]).waitFor();
-  await expect(page.locator('[data-toaster] [role]')).toHaveCount(0);
+  await expectFellBack(page);
+  // Tried again on the next load, which is the second in a row.
+  await page.goto('/?workspace=demo');
+  await expectFellBack(page);
+  expect(Object.keys(JSON.parse((await failures(page)) ?? '{}')).sort()).toEqual(['at', 'version']);
+  await page.goto('/?workspace=demo');
+  await expectDrawnBy(page, 'xterm');
+  await expect(toasts(page)).toHaveCount(0);
+});
+
+for (const [name, setUp] of [
+  ['a page without WebGL2', async (page: Page) => withoutGl(page)],
+  ['a server that sends no cells', async () => {}],
+] as const) {
+  test(`${name} draws, types and scrolls with xterm.js, and says nothing`, async ({ page }, info) => {
+    await setUp(page);
+    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+    const server = await serve(page);
+    server.cells = name !== 'a server that sends no cells';
+    await bootApp(page, { sessions: [SESSION], ownsWebSocket: true });
+    await page.goto('/?workspace=demo');
+    await expectDrawnBy(page, 'xterm');
+    await settled(page);
+    await page.locator(`[data-block-id="${PANES[0]}"] .xterm-helper-textarea`).focus();
+    await page.keyboard.press('a');
+    await expect.poll(() => server.typed.at(-1)).toBe('%1 a');
+    if (!info.project.use.isMobile) {
+      await screenOf(page, PANES[0]).hover();
+      await page.mouse.wheel(0, -400);
+      await expect(page.locator(`[data-block-id="${PANES[0]}"]`).getByText(/^\[\d+\/\d+\]$/)).toBeVisible();
+    }
+    await expect(toasts(page)).toHaveCount(0);
+    expect(await failures(page)).toBeNull();
+  });
+}
+
+/** Keeps every WebGL2 context the page makes, so that a test can take them away. */
+async function holdContexts(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { contexts: WebGL2RenderingContext[]; noMore: boolean };
+    w.contexts = [];
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+      if (type === 'webgl2' && w.noMore) return null;
+      const made = getContext.call(this, type, options);
+      if (type === 'webgl2' && made) w.contexts.push(made as WebGL2RenderingContext);
+      return made;
+    } as typeof getContext;
+  });
+  return (noMore = false) =>
+    page.evaluate((noMore) => {
+      const w = window as unknown as { contexts: WebGL2RenderingContext[]; noMore: boolean };
+      w.noMore = noMore;
+      for (const gl of w.contexts.splice(0)) gl.getExtension('WEBGL_lose_context')?.loseContext();
+    }, noMore);
+}
+
+test('a lost WebGL context is made again and drawn from', async ({ page }) => {
+  const lose = await holdContexts(page);
+  const said: string[] = [];
+  page.on('console', (m) => said.push(m.text()));
+  const server = await open(page, 'cells');
+  await expectDrawnBy(page, 'cells');
+  await expectDrawn(page);
+  await lose();
+  await expect.poll(() => said.filter((t) => t.includes('context made again')).length).toBe(1);
+  // Cleared, so that what is there afterwards was drawn afterwards.
+  await page.evaluate(() => {
+    for (const c of document.querySelectorAll<HTMLCanvasElement>('.cellwire canvas')) c.getContext('2d')?.clearRect(0, 0, c.width, c.height);
+  });
+  server.split = 0.4;
+  server.relayout();
+  await settled(page);
+  await expectDrawn(page);
+  await expectDrawnBy(page, 'cells');
+  await expect(toasts(page)).toHaveCount(0);
+});
+
+test('a WebGL context that cannot be made again leaves the page to xterm.js', async ({ page }) => {
+  const lose = await holdContexts(page);
+  await open(page, 'cells');
+  await expectDrawnBy(page, 'cells');
+  await lose(true);
+  await expectFellBack(page);
+});
+
+test('a WebGL context lost over and over leaves the page to xterm.js', async ({ page }) => {
+  const lose = await holdContexts(page);
+  const said: string[] = [];
+  page.on('console', (m) => said.push(m.text()));
+  await open(page, 'cells');
+  await expectDrawnBy(page, 'cells');
+  for (const again of [1, 2]) {
+    await lose();
+    await expect.poll(() => said.filter((t) => t.includes('context made again')).length).toBe(again);
+  }
+  await lose();
+  await expectFellBack(page);
+});
+
+test('a frame that cannot be read is asked for again, and a second one leaves the page to xterm.js', async ({ page }) => {
+  const server = await open(page, 'cells');
+  await expectDrawnBy(page, 'cells');
+  await expectDrawn(page);
+  const before = server.subscribes;
+  server.broken = 1;
+  server.relayout();
+  await expect.poll(() => server.subscribes).toBe(before + 1);
+  await expectDrawn(page);
+  await expectDrawnBy(page, 'cells');
+  await expect(toasts(page)).toHaveCount(0);
+  server.broken = 100;
+  server.relayout();
+  await expectFellBack(page);
 });
 
 test('a terminal that cannot be drawn at all leaves Settings in reach, and tries again', async ({ page }) => {
@@ -331,23 +465,22 @@ test('a terminal that cannot be drawn at all leaves Settings in reach, and tries
   await screenOf(page, PANES[0]).waitFor();
 });
 
-const saved = (page: Page) => page.evaluate(() => localStorage.getItem('hrdle-terminal-renderer'));
-
-/** Nothing said the fast renderer failed, and it is still the one chosen. */
-async function expectStillChosen(page: Page) {
-  expect(await saved(page)).toBe('cells');
-  await expect(page.locator('[data-toaster] [role]')).toHaveCount(0);
+/** Nothing said that drawing cells failed. */
+async function expectNotBlamed(page: Page) {
+  expect(await failures(page)).toBeNull();
+  await expect(toasts(page)).toHaveCount(0);
 }
 
-test('the standard one failing where the fast one cannot draw leaves the setting alone', async ({ page }) => {
+test('xterm.js failing where cells cannot be drawn is not put down to cells', async ({ page }) => {
   await breakTerminal(page, 'load');
-  await open(page, 'cells', { gl: false });
+  await withoutGl(page);
+  await open(page, 'cells');
   await expect(page.getByRole('alert').filter({ hasText: 'This terminal could not be shown' })).toHaveCount(visiblePanes(page).length);
-  await expectStillChosen(page);
+  await expectNotBlamed(page);
 });
 
 test('the chat failing is the chat, not the renderer', async ({ page }) => {
-  await choose(page, 'cells');
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
   await bootApp(page, { withAgentPane: true });
   await openChatView(page);
   await expect(page.getByTestId('chat-composer')).toBeVisible();
@@ -355,7 +488,7 @@ test('the chat failing is the chat, not the renderer', async ({ page }) => {
   await showConversation(page, [{ id: 'm', role: 'assistant', content: 'x', toolUse: 5 as never }], 'initial-conversation', false);
   const failed = page.getByRole('alert').filter({ hasText: 'could not be shown' });
   await expect(failed).toHaveText(/The chat could not be shown/);
-  await expectStillChosen(page);
+  await expectNotBlamed(page);
   await failed.getByRole('button').click();
   await expect(page.getByTestId('chat-composer')).toBeVisible();
   await expect(failed).toHaveCount(0);
@@ -377,7 +510,7 @@ test('the keyboard failing leaves the terminal and the renderer as they were', a
   await screenOf(page, PANES[0]).waitFor();
   await expect(page.locator('.cellwire').first()).toBeVisible();
   await expectDrawn(page);
-  await expectStillChosen(page);
+  await expectNotBlamed(page);
 });
 
 /** Keeps what is copied, in the order it was. */
@@ -529,3 +662,94 @@ for (const renderer of ['cells', 'xterm'] as const) {
     await types('d', '%1');
   });
 }
+
+/** What a second and a third press, a Shift+click and a right click take. */
+async function presses(page: Page, renderer: Renderer) {
+  const copies = await keepCopies(page);
+  await open(page, renderer);
+  const screen = screenOf(page, PANES[0]);
+  await screen.waitFor();
+  await settled(page);
+  const { x, y } = (await screen.boundingBox()) as Box;
+  const last = async (n: number) => {
+    await expect.poll(async () => (await copies()).length).toBeGreaterThanOrEqual(n);
+    return (await copies()).at(-1);
+  };
+  const seen: Record<string, unknown> = {};
+  await page.mouse.dblclick(x + 60, y + 100);
+  seen.word = await last(1);
+  // Apart from it in time and place, or it would be a third press.
+  await page.waitForTimeout(600);
+  await page.mouse.click(x + 60, y + 200, { clickCount: 3 });
+  const line = await last(2);
+  seen.line = line;
+  await page.waitForTimeout(600);
+  await page.mouse.click(x + 60, y + 60);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(x + 200, y + 60);
+  await page.keyboard.up('Shift');
+  await expect.poll(async () => (await copies()).at(-1)).not.toBe(line);
+  seen.reached = ((await copies()).at(-1) ?? '').length;
+  const text = (await copies()).at(-1);
+  // The browser's menu copies what the field under the pointer holds.
+  await page.mouse.click(x + 100, y + 60, { button: 'right' });
+  const field = page.locator(`[data-block-id="${PANES[0]}"] .xterm-helper-textarea`);
+  await expect(field).toHaveValue(text ?? '');
+  await expect(field).toBeFocused();
+  seen.menu = await field.evaluate(
+    (ta: HTMLTextAreaElement, at) => document.elementFromPoint(at.x, at.y) === ta && ta.selectionEnd - ta.selectionStart === ta.value.length,
+    { x: x + 100, y: y + 60 },
+  );
+  await page.keyboard.press('Escape');
+  return seen;
+}
+
+test('presses take words and lines, reach and offer a copy alike with either renderer', async ({ page, browser }, info) => {
+  test.skip(!!info.project.use.hasTouch, 'needs a mouse');
+  const cells = await presses(page, 'cells');
+  const other = await browser.newPage({ ...info.project.use, viewport: info.project.use.viewport });
+  const xterm = await presses(other, 'xterm');
+  await other.close();
+  expect(cells).toMatchObject({ word: expect.stringMatching(/^(pane|line|1|\d{3})$/), line: expect.stringMatching(/^pane 1 line/), menu: true });
+  // xterm.js counts from the nearer side of a cell, so it may reach one less.
+  expect(Math.abs((cells.reached as number) - (xterm.reached as number))).toBeLessThanOrEqual(1);
+  expect({ ...cells, reached: 0 }).toEqual({ ...xterm, reached: 0 });
+});
+
+test('a word being composed is shown at the cursor, and sent once it is chosen', async ({ page }, info) => {
+  test.skip(!!info.project.use.hasTouch, 'the field takes no typing where our own keyboard is');
+  const server = await open(page, 'cells');
+  await screenOf(page, PANES[0]).waitFor();
+  await settled(page);
+  await page.locator(`[data-block-id="${PANES[0]}"] .xterm-helper-textarea`).focus();
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.imeSetComposition', { text: 'にほんご', selectionStart: 4, selectionEnd: 4 });
+  await expect(page.getByTestId('preedit')).toHaveText('にほんご');
+  expect(server.typed).toEqual([]);
+  await cdp.send('Input.insertText', { text: '日本語' });
+  await expect(page.getByTestId('preedit')).toHaveCount(0);
+  await expect.poll(() => server.typed).toEqual(['%1 日本語']);
+});
+
+test('only a glyph its font draws in color keeps its own', async ({ page }) => {
+  await page.goto('/');
+  // Agents mark their lines with some of these, and white ones vanish on a light theme.
+  const wrong = await page.evaluate(async () => {
+    const { GlyphAtlas } = (await import('/src/cellwire/atlas.ts' as string)) as typeof import('../../../src/cellwire/atlas');
+    let inColor = false;
+    const sink = {
+      destroy() {},
+      write(_x: number, _y: number, _w: number, _h: number, px: ArrayLike<number>) {
+        inColor = false;
+        // White premultiplied: every channel is the alpha.
+        for (let i = 0; i < px.length; i += 4) if (px[i + 3] > 127 && Math.min(px[i], px[i + 1], px[i + 2]) < px[i + 3] * 0.9) inColor = true;
+      },
+    };
+    const atlas = new GlyphAtlas(sink, { cellW: 16, cellH: 32, fontPx: 26, family: 'monospace' });
+    return ['\u23fa', '\u2733', '\u2714', '\u{1f600}'].filter((sign) => {
+      const slot = atlas.slot(sign, 0, true);
+      return atlas.isColored(slot) !== inColor;
+    });
+  });
+  expect(wrong).toEqual([]);
+});

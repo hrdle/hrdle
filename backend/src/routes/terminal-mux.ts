@@ -27,6 +27,7 @@ import {
 import { seenOnGlasses, setViewing } from './mux/viewing';
 import { dropCells, handleCellsAck, resetCells } from './mux/cell-push';
 import { emitInitialViewports, pushViewport, schedulePush } from './mux/viewport-push';
+import { loadVt, vtFailed } from '../services/terminal-mirror/vt';
 
 
 export async function muxOpen(ws: ServerWebSocket<MuxData>) {
@@ -267,7 +268,9 @@ function isCurrentSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, gen
   return subscribeGenerations.get(ws)?.get(sessionId) === generation;
 }
 
-async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, cells: boolean) {
+async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, wantsCells: boolean) {
+  // A page told it gets cells waits for them, and draws nothing without.
+  let cells = wantsCells && !vtFailed();
   console.log(`[mux] subscribe: ${sessionId} (current subs: ${ws.data.subscriptions.size})`);
   // Already subscribed — reset state so the next resize re-emits initial viewports.
   let existing = ws.data.subscriptions.get(sessionId);
@@ -295,6 +298,15 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, 
   }
 
   const generation = bumpSubscribeGeneration(ws, sessionId);
+  if (cells) {
+    cells = await loadVt().then(
+      () => true,
+      (err) => {
+        console.warn('[mux] cells cannot be made, sending text:', err);
+        return false;
+      },
+    );
+  }
   const exists = await backend.sessionExists(sessionId).catch((err: unknown) => {
     console.warn(`[mux] could not look up ${sessionId}:`, err);
     return false;
