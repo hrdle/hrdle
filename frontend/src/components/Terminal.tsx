@@ -130,6 +130,8 @@ interface TerminalProps {
 	lockInputHidden?: boolean;
 	theme?: SessionTheme;
 	controlMode?: ControlModeConfig;
+	/** Something was typed for the pane, sent or still being composed. */
+	onTyped?: () => void;
 	/** When true, hides the xterm area but keeps the InputBar visible. */
 	hideTerminalArea?: boolean;
 	/** Replacement content shown in the xterm area when hideTerminalArea is true. */
@@ -175,6 +177,7 @@ export const TerminalComponent = memo(
 			hideKeyboard,
 			dockedKeyboard,
 			lockInputHidden,
+			onTyped,
 			theme: sessionTheme,
 			controlMode,
 			hideTerminalArea,
@@ -226,6 +229,11 @@ export const TerminalComponent = memo(
 		const [isInitialized, setIsInitialized] = useState(false);
 		const [inputMode, setInputMode] = useState<InputMode>("hidden");
 		const [preedit, setPreedit] = useState("");
+		const onTypedRef = useRef(onTyped);
+		onTypedRef.current = onTyped;
+		useEffect(() => {
+			if (preedit) onTypedRef.current?.();
+		}, [preedit]);
 		useEffect(() => {
 			if (lockInputHidden) setInputMode("hidden");
 		}, [lockInputHidden]);
@@ -310,6 +318,7 @@ export const TerminalComponent = memo(
 			const filtered = filterMouseTrackingInput(data);
 			if (filtered.length > 0) {
 				terminalRef.current?.clearSelection();
+				onTypedRef.current?.();
 				controlModeRef.current?.sendInput(filtered);
 				terminalRef.current?.scrollToBottom();
 			}
@@ -1067,7 +1076,9 @@ export const TerminalComponent = memo(
 					initialPinchDistance = null;
 				}
 
-				// Momentum scroll
+				// Momentum scroll. A finger at rest sends no moves, so the speeds
+				// from before it rested are dropped here.
+				while (velocityHistory.length > 0 && e.timeStamp - velocityHistory[0].t > 100) velocityHistory.shift();
 				if (touchMoved && velocityHistory.length > 0) {
 					const sum = velocityHistory.reduce((acc, s) => acc + s.v, 0);
 					let vel = sum / velocityHistory.length;
