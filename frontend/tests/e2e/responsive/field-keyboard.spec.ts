@@ -18,6 +18,8 @@ const overlaps = (a: Box, b: Box) =>
   a.x + a.width > b.x + 1 && a.x < b.x + b.width - 1 && a.y + a.height > b.y + 1 && a.y < b.y + b.height - 1;
 
 /** Fields put on the page by the test, so each case is one element and nothing else. */
+const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox()) as Box;
+
 async function addFields(page: Page) {
   await page.evaluate(() => {
     const layer = document.createElement('div');
@@ -152,9 +154,22 @@ test.describe('the app\'s own fields', () => {
     await enter(page).tap();
     await created;
   });
+
+  test('a dialog is laid out with the app, clear of it, its buttons in sight', async ({ page }) => {
+    await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
+    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+    await expect(kb(page)).toHaveCount(1);
+    // The dialog is inside #root, so the room #root gives up is what moves it,
+    // as it moves everything else.
+    await expect
+      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-room-bottom')))
+      .not.toBe('');
+    const create = page.getByRole('button', { name: '作成', exact: true });
+    await expect(create).toBeInViewport();
+    expect(overlaps(await box(create), await box(kb(page)))).toBe(false);
+  });
 });
 
-const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox()) as Box;
 const anyKb = (page: Page) => page.locator('[data-soft-keyboard]');
 
 test.describe('a field in the chat, and the file editor', () => {

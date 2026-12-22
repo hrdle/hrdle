@@ -55,9 +55,10 @@ function visibleViewport() {
  * body), which the room `#root` takes does not reach.
  */
 function layerOutsideRoot(el: Element): HTMLElement | null {
-	const root = document.getElementById("root");
+	// A fixed layer inside `#root` is laid out against it (its transform), so
+	// the room `#root` takes moves that layer too.
+	if (document.getElementById("root")?.contains(el)) return null;
 	for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-		if (p === root) return null;
 		if (getComputedStyle(p).position === "fixed") return p;
 	}
 	return null;
