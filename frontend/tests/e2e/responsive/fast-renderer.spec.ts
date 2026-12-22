@@ -29,8 +29,15 @@ const SESSION = {
   blocks: PANES.map((blockId, i) => ({ blockId, isActive: i === 0, currentCommand: 'zsh', currentPath: '/home/dev/project' })),
 };
 
-/** A whole screen of `cols` x `rows`, every row the same text, as the server sends a keyframe. */
-function keyframe(slot: number, cols: number, rows: number, seq: number): Buffer {
+const HISTORY = 500;
+
+/** The rows on screen with the pane scrolled up by `offset`, each numbered so that where it is scrolled to can be read. */
+function linesOf(slot: number, cols: number, rows: number, offset: number): string[] {
+  return Array.from({ length: rows }, (_, row) => `pane ${slot} line ${HISTORY - offset + row} `.repeat(cols).slice(0, cols));
+}
+
+/** A whole screen of `cols` x `rows`, as the server sends a keyframe. */
+function keyframe(slot: number, cols: number, rows: number, seq: number, offset: number): Buffer {
   const w = new Writer();
   w.u16(slot);
   w.u8(MSG_FRAME);
@@ -40,13 +47,13 @@ function keyframe(slot: number, cols: number, rows: number, seq: number): Buffer
   w.u16(rows);
   w.u16(0);
   w.u16(0);
-  w.u32(0);
-  w.u32(0);
+  w.u32(HISTORY);
+  w.u32(offset);
   w.varint(0);
   w.varint(0);
   w.varint(rows);
-  const text = Buffer.from(`pane ${slot} `.repeat(cols).slice(0, cols));
-  for (let row = 0; row < rows; row++) {
+  for (const [row, line] of linesOf(slot, cols, rows, offset).entries()) {
+    const text = Buffer.from(line);
     w.varint(row);
     w.varint(0);
     w.varint(1);
@@ -55,6 +62,25 @@ function keyframe(slot: number, cols: number, rows: number, seq: number): Buffer
     w.append(text);
   }
   return Buffer.from(w.written());
+}
+
+function viewport(slot: number, cols: number, rows: number, offset: number): string {
+  return JSON.stringify({
+    type: 'viewport',
+    sessionId: 'demo',
+    blockId: `%${slot}`,
+    viewport: {
+      blockId: `%${slot}`,
+      cols,
+      rows,
+      lines: linesOf(slot, cols, rows, offset),
+      cursor: { x: 0, y: 0, visible: offset === 0 },
+      modes: { altScreen: false },
+      historySize: HISTORY,
+      offset,
+      atTail: offset === 0,
+    },
+  });
 }
 
 /** Answers as the server does, the panes split at `split` and drawn in cells when they were asked for. */
@@ -67,6 +93,11 @@ async function serve(page: Page) {
     let size = { cols: 157, rows: 39, cover: undefined as PaneCover | undefined };
     ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [SESSION] }));
     ws.send(JSON.stringify({ type: 'ready' }));
+    const shown = new Map<number, { cols: number; rows: number }>();
+    const draw = (slot: number, offset: number) => {
+      const at = shown.get(slot);
+      if (at) ws.send(cells ? keyframe(slot, at.cols, at.rows, ++seq, offset) : viewport(slot, at.cols, at.rows, offset));
+    };
     const layout = () => {
       server.layouts++;
       const { cols, rows, cover } = size;
@@ -87,7 +118,8 @@ async function serve(page: Page) {
       );
       for (const c of children) {
         const at = { cols: c.width, rows: c.height, ...('fit' in c ? c.fit : {}) } as { cols: number; rows: number };
-        if (cells) ws.send(keyframe(c.blockId, at.cols, at.rows, ++seq));
+        shown.set(c.blockId, at);
+        draw(c.blockId, 0);
       }
     };
     ws.onMessage((data) => {
@@ -101,6 +133,8 @@ async function serve(page: Page) {
       } else if (msg.type === 'resize') {
         size = { cols: msg.cols, rows: msg.rows, cover: msg.cover };
         layout();
+      } else if (msg.type === 'request-viewport') {
+        draw(Number(msg.blockId.slice(1)), Math.max(0, Math.min(HISTORY, msg.offset)));
       } else if (msg.type === 'zoom-block') {
         zoomed = true;
         layout();
@@ -342,4 +376,121 @@ test('the keyboard failing leaves the terminal and the renderer as they were', a
   await expect(page.locator('.cellwire').first()).toBeVisible();
   await expectDrawn(page);
   await expectStillChosen(page);
+});
+
+/** Keeps what is copied, in the order it was. */
+async function keepCopies(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { copies: string[] };
+    w.copies = [];
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => void w.copies.push(text) } });
+  });
+  return () => page.evaluate(() => (window as unknown as { copies: string[] }).copies);
+}
+
+/** Fingers on the first pane, `at` from its middle. */
+async function fingers(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const box = (await screenOf(page, PANES[0]).boundingBox()) as Box;
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  return async (type: 'touchStart' | 'touchMove' | 'touchEnd', ...at: [number, number][]) => {
+    await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([x, y], id) => ({ x: middle.x + x, y: middle.y + y, id })) });
+    // A frame between moves, as a real finger leaves.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+}
+
+/** What each touch gesture leaves on the screen. */
+async function touches(page: Page, renderer: Renderer) {
+  const copies = await keepCopies(page);
+  await open(page, renderer);
+  await screenOf(page, PANES[0]).waitFor();
+  await settled(page);
+  const seen: Record<string, unknown> = {};
+  const touch = await fingers(page);
+  const pane = page.locator(`[data-block-id="${PANES[0]}"]`);
+
+  const spread = async (from: number, to: number) => {
+    const step = from < to ? 8 : -8;
+    for (let d = from; d !== to + step; d += step) await touch('touchMove', [-d / 2, 0], [d / 2, 0]);
+    return pane.getByText(/^\d+px$/).textContent();
+  };
+  await touch('touchStart', [-40, 0], [40, 0]);
+  seen.pinch = [await spread(80, 152), await spread(152, 80), await spread(80, 120)];
+  await touch('touchEnd');
+  // The last size sent is answered a moment after the fingers leave; until then a screen is wider than its pane.
+  await expect
+    .poll(async () => {
+      const [screen, room] = await Promise.all([screenOf(page, PANES[0]).boundingBox(), pane.boundingBox()]);
+      return !!screen && !!room && screen.width <= room.width && screen.width > room.width * 0.9;
+    })
+    .toBe(true);
+  seen.pinched = await settled(page);
+  if (renderer === 'cells') {
+    await expectDrawn(page);
+    // Redrawn at the new size, not the old one stretched.
+    const density = () => screenOf(page, PANES[0]).locator('canvas').evaluate((c: HTMLCanvasElement) => c.width / c.getBoundingClientRect().width / devicePixelRatio);
+    await expect.poll(density).toBeCloseTo(1, 1);
+  }
+
+  await touch('touchStart', [0, 0]);
+  await page.waitForTimeout(600);
+  await touch('touchMove', [30, 20]);
+  await touch('touchEnd');
+  await page.getByRole('button', { name: /copy/i }).first().click();
+  await expect.poll(async () => (await copies()).length).toBeGreaterThan(0);
+  seen.longPress = (await copies()).at(-1);
+
+  // Slow enough at the end that nothing keeps scrolling after it.
+  await touch('touchStart', [0, -60]);
+  // Off at once: the first few pixels are not reported as a move, and a finger that rests selects.
+  for (let y = -36; y <= 60; y += 3) await touch('touchMove', [0, y]);
+  await page.waitForTimeout(150);
+  seen.scroll = await pane.getByText(/^\[\d+\/\d+\]$/).textContent();
+  await touch('touchEnd');
+  return seen;
+}
+
+test('touch does the same with either renderer', async ({ page, browser }, info) => {
+  test.skip(!info.project.use.hasTouch, 'needs a touch screen');
+  // Two pages, and some eighty moves that each wait for a frame.
+  test.setTimeout(150_000);
+  const cells = await touches(page, 'cells');
+  const other = await browser.newPage({ ...info.project.use, viewport: info.project.use.viewport });
+  const xterm = await touches(other, 'xterm');
+  await other.close();
+  expect(xterm.pinch).toEqual(['27px', '14px', '21px']);
+  // What a finger's width covers there, a word or part of one, of the pane's own text.
+  expect(xterm.longPress).toMatch(/\w{2}/);
+  expect(cells).toEqual(xterm);
+});
+
+/** What the mouse has copied after a drag, and after a click and a move with no button held. */
+async function mouse(page: Page, renderer: Renderer) {
+  const copies = await keepCopies(page);
+  await open(page, renderer);
+  const screen = screenOf(page, PANES[0]);
+  await screen.waitFor();
+  await settled(page);
+  const { x, y } = (await screen.boundingBox()) as Box;
+  await page.mouse.move(x + 4, y + 100);
+  await page.mouse.down();
+  await page.mouse.move(x + 150, y + 100, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await copies()).length).toBeGreaterThan(0);
+  const dragged = await copies();
+  await page.mouse.click(x + 150, y + 200);
+  const before = (await copies()).length;
+  await page.mouse.move(x + 150, y + 300, { steps: 5 });
+  return { dragged, moved: (await copies()).length - before };
+}
+
+test('the mouse selects only while its button is held, with either renderer', async ({ page, browser }, info) => {
+  test.skip(!!info.project.use.hasTouch, 'needs a mouse');
+  const cells = await mouse(page, 'cells');
+  const other = await browser.newPage({ ...info.project.use, viewport: info.project.use.viewport });
+  const xterm = await mouse(other, 'xterm');
+  await other.close();
+  expect(cells).toEqual({ dragged: [expect.stringMatching(/pane 1 line/)], moved: 0 });
+  expect(cells).toEqual(xterm);
 });

@@ -645,6 +645,8 @@ export function DesktopLayout({
 	// Flag: true while a layout change is being processed (React re-render pending).
 	// While true, sendControlResize is suppressed to avoid sending stale proposed sizes.
 	const layoutPendingRef = useRef(false);
+	// A size was asked for in that time and not sent.
+	const resizeSkippedRef = useRef(false);
 	// The size and cover this device last sent, kept across sessions (unlike
 	// lastSentSizeRef, which another client's size clears), and whether the
 	// session open now has yet to answer one.
@@ -735,22 +737,30 @@ export function DesktopLayout({
 			if (layoutSizeTimerRef.current) {
 				clearTimeout(layoutSizeTimerRef.current);
 			}
+			const layoutApplied = () => {
+				layoutPendingRef.current = false;
+				if (!resizeSkippedRef.current) return;
+				resizeSkippedRef.current = false;
+				// The last size of a pinch can fall in that time, and nothing asks
+				// again after it. Only where the layout was the answer to this
+				// client's own size: answering another's would have the two
+				// resizing each other in turn.
+				if (lastSentSizeRef.current) sendControlResize();
+			};
 			layoutSizeTimerRef.current = window.setTimeout(() => {
 				requestAnimationFrame(() => {
 					const fits = extractPaneFits(shown);
 					for (const [blockId, size] of gridSizes(shown, serverZoomedPaneId)) {
 						terminalRefs.current?.get(blockId)?.setExactSize(size.cols, size.rows, fits.get(blockId)?.side);
 					}
-					// Re-enable sendControlResize but do NOT send one here.
-					// The layout message is the server's response to our resize — sending
-					// another resize creates a feedback loop (223→221→223→…).
-					layoutPendingRef.current = false;
+					// Nothing is sent here for the layout itself: it is the server's
+					// response to our resize, and sending another creates a feedback
+					// loop (223→221→223→…).
+					layoutApplied();
 				});
 				// Safety timeout: ensure layoutPending is cleared even if rAF doesn't fire
 				// (e.g. tab in background, browser throttling)
-				setTimeout(() => {
-					layoutPendingRef.current = false;
-				}, 500);
+				setTimeout(layoutApplied, 500);
 			}, 50);
 		},
 		onConnect: () => {
@@ -1022,6 +1032,7 @@ export function DesktopLayout({
 			// would return stale values and cause size oscillation.
 			if (layoutPendingRef.current) {
 				console.log("[Resize] Skipped: layout pending");
+				resizeSkippedRef.current = true;
 				return;
 			}
 			if (dividerDragActiveRef.current) return;
@@ -1705,9 +1716,10 @@ export function DesktopLayout({
 	);
 
 	const handleFocusPane = useCallback((blockId: string) => {
-		// Clear selection in all terminals to prevent stale selection on other panes
-		for (const [, ref] of terminalRefs.current) {
-			ref?.clearSelection();
+		// A stale selection on the other panes only: the press that focuses this
+		// one has already started a selection of its own.
+		for (const [id, ref] of terminalRefs.current) {
+			if (id !== blockId) ref?.clearSelection();
 		}
 		setDesktopState((prev) => ({ ...prev, activePane: blockId }));
 		controlTerminalRef.current.selectPane(blockId);
