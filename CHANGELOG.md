@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.38] - 2026-12-22
+
+### Added
+- The main can ask where your phone is. Switch on "Send my phone's location
+  to Hrdle" in the glasses app's settings; when a question depends on where
+  you are, the main asks the glasses app, open on the phone, for one
+  position. Nothing is taken until then, only the latest position is kept on
+  your server and sent nowhere else, and switching it off forgets it.
+  `hrdle location` asks the same way from a terminal. Needs glasses app
+  0.0.96, which asks for location access.
+
 ## [0.4.37] - 2026-12-20
 
 ### Changed

@@ -12,6 +12,7 @@ import {
   normalizeRelayText,
   postAgentRelay,
   postHookRelay,
+  requestGlassesLocation,
   resetGlassesRelayForTest,
   resolveHookTarget,
   subscribeGlassesRelay,
@@ -2331,5 +2332,22 @@ describe('an opencode question', () => {
     expect(extractQuestionLine(OPENCODE_QUESTION, optionBlockStart(OPENCODE_QUESTION))).toBe(
       'fixture.txt をどう扱いますか?',
     );
+  });
+});
+
+describe('requestGlassesLocation', () => {
+  test('asks the glasses on a device and never the simulator', async () => {
+    glassesRelayDeps.listWorkspaces = async () => [];
+    const device = new FakeSocket();
+    const simulator = new FakeSocket();
+    await subscribeGlassesRelay(device, true);
+    await subscribeGlassesRelay(simulator, false);
+    expect(requestGlassesLocation()).toBe(1);
+    expect(device.ofType('location-request')).toHaveLength(1);
+    expect(simulator.ofType('location-request')).toHaveLength(0);
+  });
+
+  test('says when there is nobody to ask', () => {
+    expect(requestGlassesLocation()).toBe(0);
   });
 });
