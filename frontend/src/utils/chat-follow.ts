@@ -31,17 +31,21 @@ export interface ScrollCause {
 	written: boolean;
 	/** A finger, wheel, key or pointer is moving the list, or did a moment ago. */
 	byHand: boolean;
+	/** What the reader was reading is where it was in the view. */
+	still?: boolean;
 }
 
 /**
  * Whether the reader scrolled the list from `before` to `now`. A move nothing
  * accounts for - not written, and no size changed - is theirs too: find in page
- * and a screen reader scroll with no input the list hears of.
+ * and a screen reader scroll with no input the list hears of. The browser does
+ * as well, when something above grows, but so that nothing in view moves; it
+ * can tell of it after the new height has been seen.
  */
-export function movedByReader(before: ScrollGeometry, now: ScrollGeometry, { written, byHand }: ScrollCause): boolean {
+export function movedByReader(before: ScrollGeometry, now: ScrollGeometry, { written, byHand, still }: ScrollCause): boolean {
 	// The browser can send a second event for a move already heard of.
 	if (written || now.scrollTop === before.scrollTop) return false;
-	return byHand || (before.scrollHeight === now.scrollHeight && before.clientHeight === now.clientHeight);
+	return byHand || (!still && before.scrollHeight === now.scrollHeight && before.clientHeight === now.clientHeight);
 }
 
 /** After the list scrolled from `before` to `now`. */
