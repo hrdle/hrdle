@@ -1,6 +1,7 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
-import type { ConversationMessage } from '../../../../shared/types';
-import { bootApp, openChatView, showConversation } from './fixtures';
+import { coverFit } from '../../../../shared/pane-cover';
+import type { ConversationMessage, PaneCover } from '../../../../shared/types';
+import { bootApp, openChatView, layOutAgainAndHold, showConversation } from './fixtures';
 
 /**
  * The chat's height is shared between the conversation and what is being
@@ -38,11 +39,12 @@ const heights = (page: Page) =>
     };
   });
 
-async function open(page: Page, size?: { width: number; height: number }) {
+async function open(page: Page, size?: { width: number; height: number }, routes?: () => Promise<unknown>) {
   test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   if (size) await page.setViewportSize(size);
   await bootApp(page, { withAgentPane: true });
+  await routes?.();
   await openChatView(page);
   await showConversation(page, turns(40));
   await field(page).tap();
@@ -194,64 +196,141 @@ for (const sideways of [false, true]) {
   });
 }
 
-test('what is typed as the layout changes is kept', async ({ page }) => {
-  await open(page);
-  await field(page).focus();
-  await page.waitForTimeout(800);
-  // The page is busy from the moment the composer hears of its new size, so the
-  // typing sent meanwhile is the first thing after it.
-  await field(page).evaluate((el) => {
-    const chat = el.closest<HTMLElement>('[data-testid="chat-composer"]')?.parentElement as HTMLElement;
-    let first = true;
-    const ro = new ResizeObserver(() => {
-      if (first) {
-        first = false;
-        setTimeout(() => { chat.style.maxHeight = `${chat.clientHeight - 60}px`; }, 200);
-        return;
-      }
-      ro.disconnect();
-      for (const until = performance.now() + 600; performance.now() < until; );
-    });
-    ro.observe(chat);
+test.describe('what is written as the layout changes is kept', () => {
+  test('typed', async ({ page }) => {
+    await open(page);
+    await field(page).focus();
+    await page.waitForTimeout(800);
+    await layOutAgainAndHold(page);
+    await page.keyboard.insertText('typed');
+    await page.waitForTimeout(300);
+    await expect(field(page)).toHaveValue('typed');
   });
-  await page.waitForTimeout(450);
-  await page.keyboard.insertText('typed');
-  await page.waitForTimeout(300);
-  await expect(field(page)).toHaveValue('typed');
+
+  test('in the middle of a conversion', async ({ page }) => {
+    await open(page);
+    await field(page).focus();
+    await page.waitForTimeout(800);
+    await field(page).evaluate((el) => {
+      const events: string[] = [];
+      Object.assign(window, { events });
+      for (const type of ['compositionstart', 'compositionend']) el.addEventListener(type, () => events.push(type));
+    });
+    const cdp = await page.context().newCDPSession(page);
+    const compose = (text: string) =>
+      cdp.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+    await page.keyboard.insertText('前');
+    await compose('か');
+    await layOutAgainAndHold(page);
+    await compose('かん');
+    await page.waitForTimeout(300);
+    await expect(field(page)).toHaveValue('前かん');
+    await layOutAgainAndHold(page);
+    await compose('かんじ');
+    await cdp.send('Input.insertText', { text: '漢字' });
+    await page.waitForTimeout(300);
+    await expect(field(page)).toHaveValue('前漢字');
+    // One conversion, not one cut short and another begun.
+    expect(await page.evaluate(() => (window as unknown as { events: string[] }).events)).toEqual(['compositionstart', 'compositionend']);
+  });
+
+  test("on Hrdle's keyboard", async ({ page }) => {
+    await open(page);
+    await field(page).tap();
+    const key = (name: string | RegExp) => page.locator('[data-soft-keyboard]').getByRole('button', { name, exact: typeof name === 'string' }).first();
+    await key('か').tap();
+    await key('な').tap();
+    await page.waitForTimeout(500);
+    const enter = await key(/確定/).boundingBox();
+    if (!enter) throw new Error('no Enter');
+    // Of its own place, not of the page: that would wait until it is no longer busy.
+    await layOutAgainAndHold(page);
+    await page.touchscreen.tap(enter.x + enter.width / 2, enter.y + enter.height / 4);
+    await page.waitForTimeout(1200);
+    await expect(field(page)).toHaveValue('かな');
+  });
+
+  test('the suggested prompt', async ({ page }) => {
+    await open(page, undefined, () =>
+      page.route('**/suggestion', (route) => route.fulfill({ json: { suggestion: 'run the tests' } })));
+    const chip = page.getByTestId('chat-suggestion').getByRole('button').or(page.getByTestId('chat-suggestion')).first();
+    await expect(chip).toBeVisible();
+    await field(page).focus();
+    await page.waitForTimeout(800);
+    await layOutAgainAndHold(page);
+    await page.keyboard.press('Tab');
+    await page.keyboard.insertText(' now');
+    await page.waitForTimeout(300);
+    await expect(field(page)).toHaveValue('run the tests now');
+  });
 });
 
-test('with a gesture bar, the field goes straight to its place as the keyboard comes and goes', async ({ page }) => {
-  await open(page);
-  await withBar(page);
-  await field(page).blur();
-  await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
-  await page.waitForTimeout(500);
-  /** The places the field was painted at while `act` was carried out. */
-  const places = async (act: () => Promise<void>) => {
-    await field(page).evaluate((el) => {
-      const seen: number[] = [];
-      Object.assign(window, { seen });
+/** A server that leaves the panes' part beside a keyboard over them, as the real one does. */
+async function serveCovers(page: Page) {
+  const pane = { blockId: '%1', isActive: true, agent: 'claude', agentSessionId: 'sess-1', currentCommand: 'claude', currentPath: '/home/dev/project' };
+  const session = {
+    id: 'demo', name: 'demo', instanceId: 'demo-1', state: 'idle', theme: 'default', currentPath: '/home/dev/project',
+    createdAt: '2026-01-01T00:00:00.000Z', lastAccessedAt: '2026-01-01T00:00:00.000Z', blocks: [pane],
+  };
+  await page.routeWebSocket('**/ws/**', (ws) => {
+    ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session] }));
+    ws.send(JSON.stringify({ type: 'ready' }));
+    const layout = (cols: number, rows: number, cover?: PaneCover) => {
+      const fit = coverFit({ x: 0, y: 0, width: cols, height: rows }, cols, rows, cover);
+      const leaf = { type: 'leaf', x: 0, y: 0, width: cols, height: rows, blockId: 1, ...(fit ? { fit } : {}) };
+      ws.send(JSON.stringify({ type: 'layout', sessionId: 'demo', layout: leaf, zoomedPaneId: null, coverApplied: true }));
+    };
+    ws.onMessage((data) => {
+      const msg = JSON.parse(String(data));
+      if (msg.type === 'subscribe' && msg.sessionId === 'demo') {
+        ws.send(JSON.stringify({ type: 'subscribed', sessionId: 'demo' }));
+        layout(100, 30);
+      } else if (msg.type === 'resize') layout(msg.cols, msg.rows, msg.cover);
+      else if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
+    });
+  });
+  await bootApp(page, { sessions: [session], ownsWebSocket: true });
+  await page.goto('/?workspace=demo');
+}
+
+for (const over of [false, true]) {
+  const where = over ? 'over the panes' : 'under them';
+  test(`with a gesture bar, the space for it comes and goes with the keyboard ${where}, never a frame later`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'responsive-tablet', "a phone's keyboard is in the composer, or beside it");
+    if (over) {
+      await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
+      await serveCovers(page);
+      await openChatView(page);
+    } else await open(page);
+    await withBar(page);
+    await field(page).blur();
+    await expect(kb(page)).toHaveCount(0);
+    await page.waitForTimeout(500);
+    // Looked at after every change of the page, before the browser has laid it
+    // out for a frame: a space decided from a measure is not there yet.
+    await composer(page).evaluate((el, bar) => {
+      const wrong: string[] = [];
+      let below = 0;
       const look = () => {
-        const y = Math.round(el.getBoundingClientRect().top);
-        if (seen.at(-1) !== y) seen.push(y);
-        // Once the frame is painted: before that, sizes are still being heard of.
-        requestAnimationFrame(() => setTimeout(look));
+        const gap = window.innerHeight - el.getBoundingClientRect().bottom;
+        const pad = Number.parseFloat(getComputedStyle(el).paddingBottom);
+        if (gap > 1) below += 1;
+        if (gap < 1 ? pad < bar : pad >= bar) wrong.push(`${Math.round(gap)}px from the bottom with ${pad}px`);
       };
       look();
-    });
-    await act();
-    await page.waitForTimeout(900);
-    return page.evaluate(() => [...(window as unknown as { seen: number[] }).seen]);
-  };
-  const up = await places(() => field(page).tap());
-  await expect(page.locator('[data-soft-keyboard]')).toBeVisible();
-  const down = await places(() => field(page).blur());
-  await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
-  // Never further than where it ends up, nor back towards where it was.
-  const straight = (ys: number[]) => {
-    const sorted = [...ys].sort((a, b) => a - b);
-    return String(ys) === String(sorted) || String(ys) === String(sorted.reverse());
-  };
-  expect(straight(up), up.join(' ')).toBe(true);
-  expect(straight(down), down.join(' ')).toBe(true);
-});
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true });
+      Object.assign(window, { seen: () => ({ wrong, below }) });
+    }, BAR);
+    for (let i = 0; i < 3; i++) {
+      await field(page).tap();
+      await expect(kb(page)).toBeVisible();
+      await page.waitForTimeout(400);
+      await field(page).blur();
+      await expect(kb(page)).toHaveCount(0);
+      await page.waitForTimeout(400);
+    }
+    const { wrong, below } = await page.evaluate(() => (window as unknown as { seen: () => { wrong: string[]; below: number } }).seen());
+    expect(wrong).toEqual([]);
+    expect(below).toBeGreaterThan(0);
+  });
+}

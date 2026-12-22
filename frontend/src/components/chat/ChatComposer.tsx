@@ -435,8 +435,11 @@ export function ChatComposer({
 			// Expanded, the composer covers the chat, and nothing is to be shared.
 			if (getComputedStyle(root).position !== "absolute") setRoom(roomForText());
 			setNoSwipeRoom(root.offsetTop < CONVERSATION_MIN_PX);
-			// Not above a pane, a docked keyboard or the system's keyboard.
-			setAtScreenEdge(window.innerHeight - root.getBoundingClientRect().bottom < 1);
+			// Not above a pane or the system's keyboard. Above a docked keyboard it
+			// stays as it was: where it is once that keyboard goes.
+			if (!root.closest("[data-keyboard-below]")) {
+				setAtScreenEdge(window.innerHeight - root.getBoundingClientRect().bottom < 1);
+			}
 		};
 		// Rendered at once, before the frame is painted. Left waiting, the render
 		// is carried out as the next typing arrives and before it is read, and
@@ -814,9 +817,11 @@ export function ChatComposer({
 			className={`bg-cv-bg px-3 ${
 				expanded ? "absolute inset-0 z-40 flex flex-col pt-3" : "shrink-0 border-t border-cv-border pt-2"
 			} ${
-				// The keyboard inside it keeps clear of the home indicator by itself.
+				// The keyboard inside it keeps clear of the home indicator by itself, and
+				// so does a docked one: its mark comes and goes in the very render that
+				// moves the composer, which a measure is a frame behind.
 				atScreenEdge && (!ownKeyboardUp || dockedKeyboard.docked)
-					? "pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
+					? "pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] in-data-keyboard-below:pb-3"
 					: "pb-3"
 			}`}
 			onPointerDownCapture={takeOver}

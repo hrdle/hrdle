@@ -2142,7 +2142,8 @@ export function DesktopLayout({
 	useEffect(() => {
 		if (phoneLandscape && keyboardShown) lastSentSizeRef.current = null;
 	}, [phoneLandscape, keyboardShown]);
-	const keyboardOverPanes = keyboardShown && layoutCoverApplied && !keyboardBeside;
+	const keyboardInFlow = !layoutCoverApplied || keyboardBeside;
+	const keyboardOverPanes = keyboardShown && !keyboardInFlow;
 	// Read after the slot has settled where its region and spot put it.
 	const boxOffsetRef = useRef(0);
 	useEffect(() => {
@@ -2515,6 +2516,7 @@ export function DesktopLayout({
 				ref={paneColumnRef}
 				className="relative flex-1 flex flex-col"
 				style={{ minWidth: `min(${PANES_MIN_PX}px, 100%)` }}
+				data-keyboard-below={(keyboardShown && keyboardInFlow && keyboardSpot.edge === "bottom") || undefined}
 			>
 				{/* Pane container */}
 				<MoveStage
@@ -2557,7 +2559,7 @@ export function DesktopLayout({
 							<TabletKeyboard
 								ref={tabletKeyboardRef}
 								region={keyboardRegion}
-								inFlow={!layoutCoverApplied || keyboardBeside}
+								inFlow={keyboardInFlow}
 								dockedRef={(el) => {
 									keyboardElRef.current = el;
 								}}
