@@ -123,6 +123,9 @@ class WebGlAtlasSink implements AtlasSink {
 	}
 }
 
+/** Sizes kept rasterized: each is a texture of 16MB, and one pinch goes through twenty. */
+const KEPT_ATLASES = 4;
+
 const UNIFORMS = ["uCell", "uView", "uCursor", "uMisc", "uSel", "uSelColor", "uFg", "uAtlas"] as const;
 
 let shared: CellwireGl | null | undefined;
@@ -250,10 +253,21 @@ export class CellwireGl {
 		const key = `${metrics.family}|${metrics.fontPx}|${metrics.cellW}|${metrics.cellH}`;
 		let a = this.atlases.get(key);
 		if (!a) {
+			this.dropUnusedAtlases();
 			a = new GlyphAtlas(new WebGlAtlasSink(this.gl), metrics);
 			this.atlases.set(key, a);
 		}
 		return a;
+	}
+
+	private dropUnusedAtlases(): void {
+		const used = new Set([...this.views].map((v) => v.atlas));
+		for (const [key, a] of this.atlases) {
+			if (this.atlases.size < KEPT_ATLASES) return;
+			if (used.has(a)) continue;
+			a.sink.destroy();
+			this.atlases.delete(key);
+		}
 	}
 
 	clearAtlases(): void {
@@ -319,7 +333,7 @@ export class CellwireGl {
 
 export class GlView {
 	private ctx: CanvasRenderingContext2D | null;
-	private atlas: GlyphAtlas<WebGlAtlasSink>;
+	readonly atlas: GlyphAtlas<WebGlAtlasSink>;
 	private cells = new CellInstances();
 	private vao: WebGLVertexArrayObject;
 	private buf: WebGLBuffer;

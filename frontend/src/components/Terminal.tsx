@@ -1642,7 +1642,6 @@ export const TerminalComponent = memo(
 				{/* Terminal area */}
 				<div
 					className={`flex-1 relative min-h-0 overflow-hidden${isTouchDevice ? " select-none" : ""}`}
-					onMouseUp={(e) => e.stopPropagation()}
 				>
 					<div
 						ref={containerRef}
