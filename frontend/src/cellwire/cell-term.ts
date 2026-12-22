@@ -540,6 +540,12 @@ export class CellTerm {
 			for (const t of ENDS_MENU) window.removeEventListener(t, back, true);
 			Object.assign(ta.style, { left, top, width, height, zIndex });
 			ta.value = "";
+			// The press that ends it was aimed at the cells the field lay over.
+			if (ev.type === "mousedown" && ev.target === ta && (ev as MouseEvent).button === 0) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				this.screen?.dispatchEvent(new MouseEvent("mousedown", ev as MouseEvent));
+			}
 		};
 		for (const t of ENDS_MENU) window.addEventListener(t, back, true);
 	}

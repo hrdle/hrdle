@@ -706,6 +706,21 @@ async function presses(page: Page, renderer: Renderer) {
   return seen;
 }
 
+test('a drag from where the menu was opened selects', async ({ page }, info) => {
+  test.skip(!!info.project.use.hasTouch, 'needs a mouse');
+  const copies = await keepCopies(page);
+  await open(page, 'cells');
+  const screen = screenOf(page, PANES[0]);
+  await screen.waitFor();
+  await settled(page);
+  const { x, y } = (await screen.boundingBox()) as Box;
+  await page.mouse.click(x + 60, y + 100, { button: 'right' });
+  await page.mouse.down();
+  await page.mouse.move(x + 200, y + 100, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await copies()).at(-1)?.length ?? 0).toBeGreaterThan(5);
+});
+
 test('presses take words and lines, reach and offer a copy alike with either renderer', async ({ page, browser }, info) => {
   test.skip(!!info.project.use.hasTouch, 'needs a mouse');
   const cells = await presses(page, 'cells');
