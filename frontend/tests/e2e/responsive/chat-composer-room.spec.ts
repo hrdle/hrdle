@@ -193,3 +193,65 @@ for (const sideways of [false, true]) {
     await expect.poll(() => above(page, page.getByRole('button', { name: '再開' }).last())).toBeGreaterThanOrEqual(BAR);
   });
 }
+
+test('what is typed as the layout changes is kept', async ({ page }) => {
+  await open(page);
+  await field(page).focus();
+  await page.waitForTimeout(800);
+  // The page is busy from the moment the composer hears of its new size, so the
+  // typing sent meanwhile is the first thing after it.
+  await field(page).evaluate((el) => {
+    const chat = el.closest<HTMLElement>('[data-testid="chat-composer"]')?.parentElement as HTMLElement;
+    let first = true;
+    const ro = new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        setTimeout(() => { chat.style.maxHeight = `${chat.clientHeight - 60}px`; }, 200);
+        return;
+      }
+      ro.disconnect();
+      for (const until = performance.now() + 600; performance.now() < until; );
+    });
+    ro.observe(chat);
+  });
+  await page.waitForTimeout(450);
+  await page.keyboard.insertText('typed');
+  await page.waitForTimeout(300);
+  await expect(field(page)).toHaveValue('typed');
+});
+
+test('with a gesture bar, the field goes straight to its place as the keyboard comes and goes', async ({ page }) => {
+  await open(page);
+  await withBar(page);
+  await field(page).blur();
+  await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  /** The places the field was painted at while `act` was carried out. */
+  const places = async (act: () => Promise<void>) => {
+    await field(page).evaluate((el) => {
+      const seen: number[] = [];
+      Object.assign(window, { seen });
+      const look = () => {
+        const y = Math.round(el.getBoundingClientRect().top);
+        if (seen.at(-1) !== y) seen.push(y);
+        // Once the frame is painted: before that, sizes are still being heard of.
+        requestAnimationFrame(() => setTimeout(look));
+      };
+      look();
+    });
+    await act();
+    await page.waitForTimeout(900);
+    return page.evaluate(() => [...(window as unknown as { seen: number[] }).seen]);
+  };
+  const up = await places(() => field(page).tap());
+  await expect(page.locator('[data-soft-keyboard]')).toBeVisible();
+  const down = await places(() => field(page).blur());
+  await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
+  // Never further than where it ends up, nor back towards where it was.
+  const straight = (ys: number[]) => {
+    const sorted = [...ys].sort((a, b) => a - b);
+    return String(ys) === String(sorted) || String(ys) === String(sorted.reverse());
+  };
+  expect(straight(up), up.join(' ')).toBe(true);
+  expect(straight(down), down.join(' ')).toBe(true);
+});

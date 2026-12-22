@@ -1,4 +1,4 @@
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolResultImage } from "../../../../shared/types";
@@ -438,7 +438,10 @@ export function ChatComposer({
 			// Not above a pane, a docked keyboard or the system's keyboard.
 			setAtScreenEdge(window.innerHeight - root.getBoundingClientRect().bottom < 1);
 		};
-		const ro = new ResizeObserver(measure);
+		// Rendered at once, before the frame is painted. Left waiting, the render
+		// is carried out as the next typing arrives and before it is read, and
+		// writes the text from before it back into the field.
+		const ro = new ResizeObserver(() => flushSync(measure));
 		ro.observe(root);
 		ro.observe(view);
 		return () => ro.disconnect();
@@ -813,7 +816,7 @@ export function ChatComposer({
 			} ${
 				// The keyboard inside it keeps clear of the home indicator by itself.
 				atScreenEdge && (!ownKeyboardUp || dockedKeyboard.docked)
-					? "pb-[calc(env(safe-area-inset-bottom,0px)+12px)]"
+					? "pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
 					: "pb-3"
 			}`}
 			onPointerDownCapture={takeOver}

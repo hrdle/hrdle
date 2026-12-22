@@ -1804,7 +1804,7 @@ export function ConversationViewer({
 
 			{/* Footer - only show in modal mode */}
 			{!inline && (
-				<div className="flex shrink-0 items-center border-t border-cv-border bg-cv-bg px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+8px)]">
+				<div className="flex shrink-0 items-center border-t border-cv-border bg-cv-bg px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)]">
 					<button
 						type="button"
 						onClick={onClose}
