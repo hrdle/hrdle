@@ -8,7 +8,7 @@ import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize"
 import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
-import { type EngineState, type LoadProgress, percentOf, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
+import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { resubscribeForRenderer } from "../../services/mux-connection";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
@@ -152,7 +152,7 @@ function ThemeCards({ phone }: { phone: boolean }) {
 }
 
 /** Where conversion runs, and how far the page's own engine has got while it loads. */
-function engineLabel(t: TFunction, engine: EngineState, progress: LoadProgress | null): string {
+function engineLabel(t: TFunction, engine: EngineState, progress: LoadProgress | null, failed: boolean): string {
 	if (progress && (engine === "loading" || engine === "server")) {
 		const server = engine === "server";
 		if (progress.phase === "start") return t(server ? "softKeyboard.engineServerWhileStarting" : "softKeyboard.engineStarting");
@@ -160,6 +160,7 @@ function engineLabel(t: TFunction, engine: EngineState, progress: LoadProgress |
 			percent: percentOf(progress),
 		});
 	}
+	if (failed && engine === "server") return t("softKeyboard.engineServerWillRetry");
 	return t(`softKeyboard.engine${engine[0].toUpperCase()}${engine.slice(1)}`);
 }
 
@@ -171,6 +172,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const keyboardSize = useKeyboardSize();
 	const engine = useEngineState();
 	const engineProgress = useEngineProgress();
+	const downloadFailed = useDownloadFailed();
 	const { fontSize: chatFontSize, changeFontSize, resetFontSize } = useChatFontSize();
 
 	const activeScale = scaleOptions.find((opt) => Math.abs(scale - opt) < 0.001) ?? scale;
@@ -267,7 +269,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 					}
 				>
 					<span className="text-body text-th-text-secondary">
-						{engineLabel(t, engine, engineProgress)}
+						{engineLabel(t, engine, engineProgress, downloadFailed)}
 					</span>
 				</Row>
 				<Row label={t("softKeyboard.size")} hint={t("softKeyboard.sizeHint")}>

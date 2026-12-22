@@ -30,6 +30,7 @@ import {
 	typeChar,
 } from "./composer";
 import { useKanaKanji } from "./kana-kanji";
+import { ModelDownloadChip } from "./ModelDownload";
 import type { KeyTarget } from "./key-target";
 import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
@@ -533,98 +534,102 @@ export function SoftKeyboard({
 		>
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
-				<div className="flex items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
-					<span
-						className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
-							autoLabel
-								? "border-th-warning text-th-text"
-								: "border-th-border text-th-text-secondary"
-						}`}
-					>
-						{modeLabel}
-						{autoLabel && ` · ${autoLabel}`}
-					</span>
-					{state.reading && (
-						<span className="shrink-0 px-0.5 text-[15px] text-th-text border-b-2 border-th-text whitespace-nowrap">
-							{state.reading}
+				<div className="flex items-center">
+					<div className="flex min-w-0 flex-1 items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
+						<span
+							className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
+								autoLabel
+									? "border-th-warning text-th-text"
+									: "border-th-border text-th-text-secondary"
+							}`}
+						>
+							{modeLabel}
+							{autoLabel && ` · ${autoLabel}`}
 						</span>
-					)}
-					{state.reading
-						? state.candidates.map((c, i) => (
-								<button
-									type="button"
-									key={c}
-									onPointerDown={(e) => e.preventDefault()}
-									onClick={() => run(commit(stateRef.current, c))}
-									className={`shrink-0 h-11 px-3 rounded-[9px] border text-[15px] whitespace-nowrap ${
-										i === state.selected
-											? "bg-th-text text-th-bg border-th-text font-semibold"
-											: "bg-th-surface-hover text-th-text border-th-border"
-									}`}
-								>
-									{c}
-								</button>
-							))
-						: state.auto
-							? wordCandidates.map((c) => (
+						{state.reading && (
+							<span className="shrink-0 px-0.5 text-[15px] text-th-text border-b-2 border-th-text whitespace-nowrap">
+								{state.reading}
+							</span>
+						)}
+						{state.reading
+							? state.candidates.map((c, i) => (
 									<button
 										type="button"
-										key={c.text}
+										key={c}
 										onPointerDown={(e) => e.preventDefault()}
-										onClick={() => {
-											// An agent's `@` stays as the mention. A shell's goes once a
-											// file is picked, and stays while folders are walked through.
-											const dropAt = words?.atIsPlain && !c.open;
-											const replaced =
-												state.auto === "at"
-													? [...(atWord(word) ?? "")].length - (dropAt ? 0 : 1)
-													: [...word].length;
-											run(complete(stateRef.current, replaced, c.text, c.open));
-										}}
-										className={CHIP_MONO}
+										onClick={() => run(commit(stateRef.current, c))}
+										className={`shrink-0 h-11 px-3 rounded-[9px] border text-[15px] whitespace-nowrap ${
+											i === state.selected
+												? "bg-th-text text-th-bg border-th-text font-semibold"
+												: "bg-th-surface-hover text-th-text border-th-border"
+										}`}
 									>
-										{c.label}
+										{c}
 									</button>
 								))
-							: (
-								<>
-									{(fieldEmpty || target.kind === "pane") && (
+							: state.auto
+								? wordCandidates.map((c) => (
 										<button
 											type="button"
-											onPointerDown={(e) => e.preventDefault()}
-											onClick={paste}
-											className={CHIP}
-										>
-											{t("softKeyboard.paste")}
-										</button>
-									)}
-									{bandKeys.map((k) => (
-										<button
-											type="button"
-											key={k.id}
-											onPointerDown={(e) => e.preventDefault()}
-											onClick={k.onPress}
-											className={CHIP}
-										>
-											{k.label}
-										</button>
-									))}
-									{words?.quick?.map((q) => (
-										<button
-											type="button"
-											key={q}
+											key={c.text}
 											onPointerDown={(e) => e.preventDefault()}
 											onClick={() => {
-												target.insert(q);
-												setFieldEmpty(target.isEmpty());
+												// An agent's `@` stays as the mention. A shell's goes once a
+												// file is picked, and stays while folders are walked through.
+												const dropAt = words?.atIsPlain && !c.open;
+												const replaced =
+													state.auto === "at"
+														? [...(atWord(word) ?? "")].length - (dropAt ? 0 : 1)
+														: [...word].length;
+												run(complete(stateRef.current, replaced, c.text, c.open));
 											}}
 											className={CHIP_MONO}
 										>
-											{q.trim() === q ? q : `␣${q.trim()}␣`}
+											{c.label}
 										</button>
-									))}
-								</>
-							)}
+									))
+								: (
+									<>
+										{(fieldEmpty || target.kind === "pane") && (
+											<button
+												type="button"
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={paste}
+												className={CHIP}
+											>
+												{t("softKeyboard.paste")}
+											</button>
+										)}
+										{bandKeys.map((k) => (
+											<button
+												type="button"
+												key={k.id}
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={k.onPress}
+												className={CHIP}
+											>
+												{k.label}
+											</button>
+										))}
+										{words?.quick?.map((q) => (
+											<button
+												type="button"
+												key={q}
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={() => {
+													target.insert(q);
+													setFieldEmpty(target.isEmpty());
+												}}
+												className={CHIP_MONO}
+											>
+												{q.trim() === q ? q : `␣${q.trim()}␣`}
+											</button>
+										))}
+									</>
+								)}
+					</div>
+					{/* Candidates get the whole width. */}
+					{!given && !state.reading && !state.auto && <ModelDownloadChip />}
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (
