@@ -39,7 +39,13 @@ const SESSION = {
   ],
 };
 
-async function serve(page: Page, opts: { coverApplied: boolean }): Promise<PaneCover[]> {
+interface ServeOptions {
+  coverApplied: boolean;
+  /** Filled with what each resize said of the cover, null for none. */
+  resizes?: (PaneCover | null)[];
+}
+
+async function serve(page: Page, opts: ServeOptions): Promise<PaneCover[]> {
   const covers: PaneCover[] = [];
   await page.routeWebSocket('**/ws/**', (ws) => {
     ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [SESSION] }));
@@ -60,6 +66,7 @@ async function serve(page: Page, opts: { coverApplied: boolean }): Promise<PaneC
         ws.send(JSON.stringify({ type: 'subscribed', sessionId: 'demo' }));
         layout(157, 39);
       } else if (msg.type === 'resize') {
+        opts.resizes?.push(msg.cover ?? null);
         if (msg.cover) covers.push(msg.cover);
         layout(msg.cols, msg.rows, msg.cover);
       } else if (msg.type === 'ping') {
@@ -72,7 +79,7 @@ async function serve(page: Page, opts: { coverApplied: boolean }): Promise<PaneC
 
 async function open(
   page: Page,
-  opts: { coverApplied: boolean; spot?: string; size?: string },
+  opts: ServeOptions & { spot?: string; size?: string },
 ): Promise<PaneCover[]> {
   await page.addInitScript(
     ({ spot, size }) => {
@@ -149,6 +156,88 @@ test.describe('keyboard over the panes', () => {
     await expect.poll(async () => (await strips(page)).some((s) => overlaps(s, kb))).toBe(false);
   });
 
+  test('the dashboard changing sides under it sends the cover the panes have now', async ({ page }) => {
+    const resizes: (PaneCover | null)[] = [];
+    await open(page, { coverApplied: true, resizes });
+    await page.getByTestId('action-dashboard').click();
+    const panel = page.locator('[data-dashboard-panel]');
+    await expect(panel).toHaveAttribute('data-dashboard-panel', 'right');
+    const keyboard = page.locator('[data-docked-keyboard]');
+    await expect.poll(async () => overlaps((await keyboard.boundingBox()) as Box, (await panel.boundingBox()) as Box)).toBe(true);
+    await page.waitForTimeout(800);
+    const over = resizes.length;
+    // None where the dashboard is wide enough to hold the whole keyboard.
+    const before = resizes[over - 1];
+
+    await page.locator('[data-dashboard-handle]').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(panel).toHaveAttribute('data-dashboard-panel', 'left');
+    // The keyboard is still at the screen's right, now over the panes alone.
+    await expect.poll(() => resizes.length).toBeGreaterThan(over);
+    const width = (c: PaneCover | null) => (c ? c.col1 - c.col0 : 0);
+    expect(width(resizes[resizes.length - 1])).toBeGreaterThan(width(before));
+    const kb = (await keyboard.boundingBox()) as Box;
+    expect(overlaps(kb, (await panel.boundingBox()) as Box)).toBe(false);
+    await expect.poll(async () => (await screens(page)).some((s) => overlaps(s, kb))).toBe(false);
+  });
+
+  // With files open too, the pane column is narrower than the keyboard under
+  // 1046, 1122 and 1222: up to that, from 1040, the least that holds all
+  // three, and once past it.
+  for (const { size, spot, widths } of [
+    { size: 'small', spot: 'bottom-left', widths: [1040] },
+    { size: 'medium', spot: 'bottom-center', widths: [1040, 1118] },
+    { size: 'large', spot: 'bottom-left', widths: [1040, 1180, 1218, 1226] },
+  ]) {
+    test(`${size}, no pane is left under it with the dashboard and the files open`, async ({ page }) => {
+      test.skip(test.info().project.name === 'responsive-pc', 'sets its own widths');
+      await page.setViewportSize({ width: 1280, height: 820 });
+      await open(page, { coverApplied: true, size, spot });
+      // After the app's own stubs, which would answer first otherwise.
+      await page.route('**/api/files/**', (route) => {
+        const list = new URL(route.request().url()).pathname.endsWith('/list');
+        return route.fulfill({ json: list ? { path: '/home/dev/project', parentPath: '/home/dev', files: [] } : { changes: [] } });
+      });
+      const slot = page.locator('[data-docked-keyboard]');
+      // What is drawn, which can be wider than the slot the cover is measured by.
+      const drawn = slot.locator('> div');
+      const files = page.locator('[data-file-viewer="docked"]');
+      const panel = page.locator('[data-dashboard-panel]');
+      await page.getByTestId('action-dashboard').click();
+      await page.getByTestId('action-files').click();
+      await expect(files).toBeVisible();
+      const wrong: string[] = [];
+      const check = async (side: string, width: number) => {
+        await page.setViewportSize({ width, height: 820 });
+        // Long enough for the resize and the layout that answers it.
+        await page.waitForTimeout(700);
+        const problems = async () => {
+          const kb = (await drawn.boundingBox()) as Box;
+          const measured = (await slot.boundingBox()) as Box;
+          return [
+            Math.abs(kb.width - measured.width) > 1 && `drawn ${kb.width} wide, measured ${measured.width}`,
+            (await screens(page)).some((s) => overlaps(s, kb)) && 'over a pane',
+            overlaps((await files.boundingBox()) as Box, kb) && 'over the files',
+          ].filter(Boolean);
+        };
+        let found = await problems();
+        for (let i = 0; found.length && i < 5; i++) {
+          await page.waitForTimeout(300);
+          found = await problems();
+        }
+        if (found.length) wrong.push(`${side}, ${width}: ${found.join(', ')}`);
+      };
+      await page.locator('[data-dashboard-handle]').focus();
+      await page.keyboard.press('ArrowLeft');
+      await expect(panel).toHaveAttribute('data-dashboard-panel', 'left');
+      for (const width of widths) await check('left', width);
+      await page.keyboard.press('ArrowRight');
+      await expect(panel).toHaveAttribute('data-dashboard-panel', 'right');
+      await check('right', widths[0]);
+      expect(wrong).toEqual([]);
+    });
+  }
+
   test('its size is the setting: small is narrower than large', async ({ page, browser }) => {
     await open(page, { coverApplied: true, size: 'small' });
     const small = (await page.locator('[data-docked-keyboard]').boundingBox())?.width ?? 0;
@@ -166,5 +255,25 @@ test.describe('keyboard over the panes', () => {
     await expect.poll(async () => (await screens(page)).some((s) => overlaps(s, kb))).toBe(false);
     const [left] = await screens(page);
     expect(left.y + left.height).toBeLessThanOrEqual(kb.y + 1);
+  });
+
+  test('below the panes it keeps to their column, whichever side the dashboard is', async ({ page }) => {
+    await page.setViewportSize({ width: 810, height: 1080 });
+    await open(page, { coverApplied: false, size: 'large' });
+    await page.getByTestId('action-dashboard').click();
+    const panel = page.locator('[data-dashboard-panel]');
+    for (const side of ['left', 'right']) {
+      await page.locator('[data-dashboard-handle]').focus();
+      await page.keyboard.press(side === 'left' ? 'ArrowLeft' : 'ArrowRight');
+      await expect(panel).toHaveAttribute('data-dashboard-panel', side);
+      await expect
+        .poll(async () =>
+          overlaps(
+            (await page.locator('[data-docked-keyboard] > div').boundingBox()) as Box,
+            (await panel.boundingBox()) as Box,
+          ),
+        )
+        .toBe(false);
+    }
   });
 });

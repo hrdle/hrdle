@@ -1717,6 +1717,13 @@ export function ConversationViewer({
 			if (len < 2000) return 320 + tools;
 			return 520 + tools;
 		},
+		// Rows are laid out one after another, and text gives them heights like
+		// 89.5px. The library's own measure rounds each, so every row kept above
+		// the screen moved what is on it by a fraction as rows came and went.
+		measureElement: (element, entry, { itemSizeCache, options, indexFromElement }) =>
+			entry?.borderBoxSize[0]?.blockSize ??
+			itemSizeCache.get(options.getItemKey(indexFromElement(element))) ??
+			element.getBoundingClientRect().height,
 		overscan: 10,
 	});
 

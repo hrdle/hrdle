@@ -80,11 +80,6 @@ async function claudeInstalled(): Promise<boolean> {
   return agents.claude?.installed === true;
 }
 
-/** For tests that point the data directory somewhere else. */
-export function resetMainSettingsCache(): void {
-  cache = null;
-}
-
 export async function updateMainSettings(
   update: (current: MainSettings) => MainSettings,
 ): Promise<MainSettings> {
