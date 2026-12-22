@@ -1512,6 +1512,9 @@ export interface TmuxLayoutNode {
   // PTY is `fit` rather than `width` x `height`, which stay the split geometry
   // so the tree's ratios are unaffected.
   fit?: PaneFit;
+  // Split only: the share of the first child the server rounds the cells from,
+  // so a client can tell what they will be in a window of another size.
+  share?: number;
   children?: TmuxLayoutNode[];
 }
 

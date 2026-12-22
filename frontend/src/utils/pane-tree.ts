@@ -184,6 +184,7 @@ export function tmuxLayoutToPaneNode(
 		children,
 		ratio,
 		cells: isHorizontal ? node.width : node.height,
+		...(node.share !== undefined && children.length === 2 ? { share: node.share } : {}),
 		id: `split-${path}`,
 	};
 }

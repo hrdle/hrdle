@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { PaneNode } from "../components/PaneContainer";
-import { childLengths, childLengthsCss, dragDivider, MIN_PANE_CELLS, paneSpans, SEAM_PX } from "./pane-boxes";
+import { MIN_PANE_CELLS } from "../../../shared/split-share";
+import { childLengths, childLengthsCss, dragDivider, paneSpans, SEAM_PX } from "./pane-boxes";
 import { layoutCells } from "./pane-cells";
+import { treeAt } from "./pane-cells";
 import { tmuxLayoutToPaneNode, totalSizeFrom } from "./pane-tree";
 
 // By path, or this package's type check would follow it into the backend.
@@ -127,6 +129,25 @@ describe("a layout as the server sends it", () => {
 			}
 		}
 	});
+	test("a tree taken to another size is drawn where the server's layout for that size puts the panes", () => {
+		for (const [name, build] of Object.entries(layouts)) {
+			for (let r = 0.12; r <= 0.88; r += 0.04) {
+				const server = new PaneLayoutTree();
+				server.setInitialTree(build(r));
+				const now = tmuxLayoutToPaneNode(server.toTmuxLayout(80, 24), "s");
+				for (const [cols, rows] of [[97, 65], [158, 39], [61, 47]]) {
+					const sent = tmuxLayoutToPaneNode(server.toTmuxLayout(cols, rows), "s");
+					const want = paneSpans(sent, STAGE.height, INSET);
+					const got = paneSpans(treeAt(now, cols, rows), STAGE.height, INSET);
+					const off = [...want].filter(([id, w]) => {
+						const g = got.get(id);
+						return !g || Math.abs(g.top - w.top) > 0.01 || Math.abs(g.bottom - w.bottom) > 0.01;
+					});
+					expect({ name, r, cols, rows, off }).toEqual({ name, r, cols, rows, off: [] });
+				}
+			}
+		}
+	});
 });
 
 describe("dragDivider", () => {
@@ -136,6 +157,11 @@ describe("dragDivider", () => {
 	const sizes = (root: PaneNode) => [...paneSpans(root, HEIGHT, INSET).values()].map((s) => s.bottom - s.top);
 	const two = split("s", "vertical", [50, 50], [leaf("a"), leaf("b")]);
 	const three = split("s", "vertical", [50, 50], [leaf("a"), split("t", "vertical", [50, 50], [leaf("b"), leaf("c")])]);
+
+	test("a split moved here no longer carries the share the server rounded it from", () => {
+		const moved = drag({ ...three, share: 0.5 } as PaneNode, "s", 0, HEIGHT * 0.3);
+		expect(moved.type === "split" && moved.share).toBeUndefined();
+	});
 
 	test("only the panes against the divider change, however deep they sit", () => {
 		const inner = split("i", "vertical", [50, 50], [leaf("b"), leaf("c")]);

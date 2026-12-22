@@ -117,9 +117,11 @@ export function boxesOver<P extends PaneBoxCells & { id: string }>(
  * the one measured there, so going there sends nothing more, but the server
  * also leaves the panes beside the keyboard the window less these rows, which
  * must not be more than the `rows` they have. That is a row more at most
- * (`coverStillHolds`), except over a row of panes lower than the keyboard:
- * there it is the keyboard's whole height, as the least that fits now grows
- * when the panes' rows are rounded again, and each growth is one more resize.
+ * (`coverStillHolds`), except where the keyboard would leave a pane it lies
+ * over no row, which is what keeps it beside them: there it is the keyboard's
+ * whole height, as the least that fits now grows when the panes' rows are
+ * rounded again, and each growth is one more resize. Room under a pane's grid
+ * is not that, and counting it would be sent once and measured away after.
  */
 export function besideCover(
 	over: readonly PaneBoxCells[],
@@ -131,8 +133,13 @@ export function besideCover(
 ): PaneCover | undefined {
 	const cover = coverFromBoxes(over, keyboard, edge, cols, overRows);
 	if (!cover) return undefined;
+	const buried = over.some((p) => {
+		if (keyboard.right <= p.box.left + 1 || keyboard.left >= p.box.right - 1) return false;
+		const left = edge === "bottom" ? keyboard.top - p.box.top : p.box.bottom - (keyboard.bottom + p.head);
+		return left < p.cellHeight;
+	});
 	const whole = Math.ceil((keyboard.bottom - keyboard.top) / over[0].cellHeight);
-	return { ...cover, rows: Math.max(whole > cover.rows + 1 ? whole : cover.rows, overRows - rows) };
+	return { ...cover, rows: Math.max(buried ? Math.max(whole, cover.rows) : cover.rows, overRows - rows) };
 }
 
 /** Where a keyboard let go with its centre at (`x`, `y`) settles in `region`. */
