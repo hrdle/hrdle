@@ -1,14 +1,21 @@
 import type { CellGrid } from "../../../shared/cell-grid";
 import type { CellMetrics } from "./atlas";
-import { GlView, sharedGl } from "./gl";
+import { GlView, onGlRevived, reportGlFailure, sharedGl } from "./gl";
 import type { CursorMode, Selection, ViewState } from "./instances";
 import { encodeKey } from "./keys";
 import { gridFor, watchGrid } from "./registry";
 import { currentTone } from "../utils/terminal-tone";
 import { ColorResolver, type TerminalTheme } from "./theme";
+import { wordAt } from "./words";
 
 type Disposable = { dispose(): void };
 type Listener<T> = (v: T) => void;
+/** What one step of a mouse selection takes. */
+type Unit = "cell" | "word" | "row";
+
+/** The field under the pointer while the browser's menu is open, in pixels a side. */
+const MENU_FIELD = 20;
+const ENDS_MENU = ["keydown", "mousedown", "mousemove"] as const;
 
 export interface CellTermOptions {
 	fontSize: number;
@@ -61,10 +68,13 @@ export class CellTerm {
 	private colors: ColorResolver;
 	private selectionColor: [number, number, number, number];
 	private selection: Selection | null = null;
+	/** What the selection grows from: where the mouse was pressed. */
+	private anchor: Selection | null = null;
 	private focused = false;
 	private unwatch: (() => void) | null = null;
 	private keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 	private dataListeners = new Set<Listener<string>>();
+	private compositionListeners = new Set<Listener<string>>();
 	private selectionListeners = new Set<Listener<void>>();
 	private resizeListeners = new Set<Listener<{ cols: number; rows: number }>>();
 	private cleanups: Array<() => void> = [];
@@ -157,6 +167,7 @@ export class CellTerm {
 		document.fonts?.addEventListener?.("loadingdone", pieceLoaded);
 		this.cleanups.push(() => document.fonts?.removeEventListener?.("loadingdone", pieceLoaded));
 		this.watchDpr();
+		this.cleanups.push(onGlRevived(() => this.mountView()));
 		this.mountView();
 	}
 
@@ -166,6 +177,7 @@ export class CellTerm {
 		this.unwatch?.();
 		this.blockId = blockId;
 		this.selection = null;
+		this.anchor = null;
 		this.unwatch = watchGrid(blockId, () => this.requestRender());
 		this.invalidate();
 	}
@@ -265,7 +277,13 @@ export class CellTerm {
 			this.canvas.style.cssText = "position:absolute;left:0;top:0;display:block;";
 			this.screen.prepend(this.canvas);
 		}
-		this.view = new GlView(gl, this.canvas, this.metrics, this.state);
+		try {
+			this.view = new GlView(gl, this.canvas, this.metrics, this.state);
+		} catch (err) {
+			this.view = null;
+			reportGlFailure("a terminal could not be set up", err);
+			return;
+		}
 		this.layoutScreen();
 		this.invalidate();
 	}
@@ -277,10 +295,6 @@ export class CellTerm {
 
 	private requestRender(): void {
 		if (!this.view || !this.blockId) return;
-		if (this.view.lost) {
-			this.mountView();
-			return;
-		}
 		sharedGl()?.requestRender();
 		this.afterFrame();
 	}
@@ -320,6 +334,22 @@ export class CellTerm {
 		return { dispose: () => this.dataListeners.delete(fn) };
 	}
 
+	/** The word the field's own IME is composing, and an empty one once it is done. */
+	onComposition(fn: Listener<string>): Disposable {
+		this.compositionListeners.add(fn);
+		return { dispose: () => this.compositionListeners.delete(fn) };
+	}
+
+	/** The system puts the IME's candidates beside the field. */
+	private fieldToCursor(): void {
+		const g = this.grid();
+		if (!g || !this.textarea) return;
+		const { width, height } = this._core._renderService.dimensions.css.cell;
+		this.textarea.style.left = `${g.cursor.x * width}px`;
+		this.textarea.style.top = `${g.cursor.y * height}px`;
+		this.textarea.style.height = `${height}px`;
+	}
+
 	private emit(data: string): void {
 		if (!data) return;
 		this.clearSelection();
@@ -344,9 +374,14 @@ export class CellTerm {
 		});
 		on("compositionstart", () => {
 			this.composing = true;
+			this.fieldToCursor();
+		});
+		on("compositionupdate", (e) => {
+			for (const fn of this.compositionListeners) fn(e.data);
 		});
 		on("compositionend", (e) => {
 			this.composing = false;
+			for (const fn of this.compositionListeners) fn("");
 			this.emit(e.data);
 			ta.value = "";
 		});
@@ -397,27 +432,41 @@ export class CellTerm {
 		return y * g.cols + x;
 	}
 
+	/** The cells a press at `at` takes: the cell, the word around it, or its row. */
+	private unitAt(at: number, unit: Unit): Selection {
+		const g = this.grid();
+		if (!g || unit === "cell") return { start: at, end: at + 1 };
+		const row = at - (at % g.cols);
+		if (unit === "row") return { start: row, end: row + g.cols };
+		const word = wordAt(g.cols, at - row, (x) => g.cellText(row + x));
+		return { start: row + word.start, end: row + word.end };
+	}
+
 	private bindMouse(screen: HTMLElement): void {
-		let anchor: number | null = null;
-		let dragged = false;
+		let unit: Unit = "cell";
+		let held = false;
+		let changed = false;
+		const reach = (to: Selection) => {
+			const from = this.anchor;
+			if (from && this.moveSelection(Math.min(from.start, to.start), Math.max(from.end, to.end))) changed = true;
+		};
 		const move = (e: MouseEvent) => {
-			if (anchor === null) return;
+			if (!held) return;
 			// Let go outside the window, where nothing says so.
 			if ((e.buttons & 1) === 0) {
 				up();
 				return;
 			}
 			const at = this.cellAt(e.clientX, e.clientY);
-			if (at === null) return;
-			if (this.moveSelection(Math.min(anchor, at), Math.max(anchor, at) + 1)) dragged = true;
+			if (at !== null) reach(this.unitAt(at, unit));
 		};
 		const up = () => {
-			anchor = null;
+			held = false;
 			window.removeEventListener("mousemove", move);
 			window.removeEventListener("mouseup", up);
 			// Told once, on release, as xterm.js does: the listener copies.
-			if (dragged) for (const fn of this.selectionListeners) fn();
-			dragged = false;
+			if (changed) for (const fn of this.selectionListeners) fn();
+			changed = false;
 		};
 		const down = (e: MouseEvent) => {
 			if (e.button !== 0) return;
@@ -427,17 +476,78 @@ export class CellTerm {
 			this.focus();
 			const at = this.cellAt(e.clientX, e.clientY);
 			if (at === null) return;
-			anchor = at;
-			if (this.selection) this.clearSelection();
+			held = true;
 			window.addEventListener("mousemove", move);
 			window.addEventListener("mouseup", up);
+			if (e.shiftKey && this.anchor) {
+				unit = "cell";
+				reach(this.unitAt(at, unit));
+				return;
+			}
+			if (this.selection) this.clearSelection();
+			unit = e.detail === 2 ? "word" : e.detail === 3 ? "row" : "cell";
+			this.anchor = this.unitAt(at, unit);
+			// A press alone selects nothing; a second and a third one do.
+			if (unit !== "cell") reach(this.anchor);
+		};
+		const menu = (e: MouseEvent) => {
+			if ((e as PointerEvent).pointerType === "touch") return;
+			const at = this.cellAt(e.clientX, e.clientY);
+			const s = this.selection;
+			// On a Mac a right click takes the word under it, as elsewhere there.
+			if (this.isMac && at !== null && !(s && at >= s.start && at < s.end) && this.grid()?.cellText(at) !== " ") {
+				const word = this.unitAt(at, "word");
+				this.anchor = word;
+				this.setSelection(word.start, word.end);
+			}
+			this.offerCopy(e);
 		};
 		screen.addEventListener("mousedown", down);
+		screen.addEventListener("contextmenu", menu);
 		this.cleanups.push(() => {
 			screen.removeEventListener("mousedown", down);
-			dragged = false;
+			screen.removeEventListener("contextmenu", menu);
+			changed = false;
 			up();
 		});
+	}
+
+	/**
+	 * Puts the field, holding the selection, under the pointer, so that the
+	 * browser's own menu offers Copy and Paste as over any text. It goes back
+	 * at the next key or press, or once the pointer has left it.
+	 */
+	private offerCopy(e: MouseEvent): void {
+		const ta = this.textarea;
+		const el = this.element;
+		if (!ta || !el) return;
+		const box = el.getBoundingClientRect();
+		const { left, top, width, height, zIndex } = ta.style;
+		const half = MENU_FIELD / 2;
+		Object.assign(ta.style, {
+			left: `${e.clientX - box.left - half}px`,
+			top: `${e.clientY - box.top - half}px`,
+			width: `${MENU_FIELD}px`,
+			height: `${MENU_FIELD}px`,
+			zIndex: "1000",
+		});
+		this.focus();
+		ta.value = this.getSelection();
+		ta.select();
+		const back = (ev: Event) => {
+			// A hand is never quite still between the press and the menu.
+			if (ev.type === "mousemove" && Math.hypot((ev as MouseEvent).clientX - e.clientX, (ev as MouseEvent).clientY - e.clientY) < half) return;
+			for (const t of ENDS_MENU) window.removeEventListener(t, back, true);
+			Object.assign(ta.style, { left, top, width, height, zIndex });
+			ta.value = "";
+			// The press that ends it was aimed at the cells the field lay over.
+			if (ev.type === "mousedown" && ev.target === ta && (ev as MouseEvent).button === 0) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				this.screen?.dispatchEvent(new MouseEvent("mousedown", ev as MouseEvent));
+			}
+		};
+		for (const t of ENDS_MENU) window.addEventListener(t, back, true);
 	}
 
 	private moveSelection(start: number, end: number): boolean {
@@ -464,6 +574,7 @@ export class CellTerm {
 	clearSelection(): void {
 		if (!this.selection) return;
 		this.selection = null;
+		this.anchor = null;
 		this.requestRender();
 		for (const fn of this.selectionListeners) fn();
 	}

@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { CellGrid } from '../../../../../shared/cell-grid';
-import { COLOR_RGB, paletteColor } from '../../../../../shared/cellwire';
+import { COLOR_RGB, FLAG_KEYFRAME, MSG_FRAME, paletteColor, SEG_NARROW, Writer } from '../../../../../shared/cellwire';
 import { CellEncoder, CellScreen } from '../cells';
 import { loadVt, type VtModule } from '../vt';
 
@@ -150,5 +150,92 @@ describe('cell frames', () => {
     if (back) grid.apply(back);
     expect(grid.offset).toBe(0);
     expect(mismatches(screen, grid)).toEqual([]);
+  });
+});
+
+describe('a frame that is not one', () => {
+  const screen = (cols: number, rows: number) => {
+    const { term, screen, encoder } = setup(cols, rows);
+    let out = '\x1b[2;3H';
+    for (let y = 0; y < rows; y++) out += `\x1b[${y + 1};1H\x1b[3${y % 8};1mrow ${y} \x1b[38;2;${y};20;30mplain\x1b[0m 日本語 e\u0301 \u{1f468}\u200d\u{1f469} ${'x'.repeat(y)}`;
+    term.write(enc.encode(out));
+    screen.sync();
+    const frame = encoder.encode(screen, 0, true);
+    if (!frame) throw new Error('no frame');
+    return frame;
+  };
+  /** Applies it to a new grid; the time it took, and whether it was refused. */
+  const read = (bytes: Uint8Array) => {
+    const at = performance.now();
+    let refused = false;
+    try {
+      new CellGrid().apply(bytes);
+    } catch {
+      refused = true;
+    }
+    return { refused, ms: performance.now() - at };
+  };
+
+  test('is refused wherever it is cut', () => {
+    const frame = screen(80, 12);
+    expect(read(frame).refused).toBe(false);
+    const accepted: number[] = [];
+    let slowest = 0;
+    for (let n = 0; n < frame.length; n++) {
+      const { refused, ms } = read(frame.subarray(0, n));
+      if (!refused) accepted.push(n);
+      slowest = Math.max(slowest, ms);
+    }
+    expect(accepted).toEqual([]);
+    expect(slowest).toBeLessThan(500);
+  });
+
+  test('comes to an end whatever its bytes are', () => {
+    // A fixed sequence, so that a failure can be run again.
+    let seed = 1;
+    const byte = () => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return seed >>> 24;
+    };
+    const frame = screen(80, 12);
+    let slowest = 0;
+    for (let i = 0; i < 3000; i++) {
+      const bytes = i % 3 === 0 ? Uint8Array.from({ length: byte() * 4 }, byte) : frame.slice();
+      if (i % 3 === 0) bytes[0] = frame[0];
+      // Past the header for some, whose sizes would refuse nearly all of them.
+      else for (let k = 0; k <= i % 7; k++) bytes[(i % 3 === 1 ? 0 : 22) + ((byte() * 256 + byte()) % (frame.length - 22))] = byte();
+      slowest = Math.max(slowest, read(bytes).ms);
+    }
+    expect(slowest).toBeLessThan(500);
+  });
+
+  test('is refused for a count or a size its bytes cannot hold', () => {
+    const header = (cols: number, rows: number) => {
+      const w = new Writer();
+      w.u8(MSG_FRAME);
+      w.u8(FLAG_KEYFRAME);
+      w.u32(1);
+      w.u16(cols);
+      w.u16(rows);
+      w.u16(0);
+      w.u16(0);
+      w.u32(0);
+      w.u32(0);
+      return w;
+    };
+    const frame = (values: number[], cols = 80, rows = 24) => {
+      const w = header(cols, rows);
+      for (const v of values) w.varint(v);
+      return w.written();
+    };
+    const huge = 2 ** 50;
+    expect(read(frame([0, 0, 0])).refused).toBe(false);
+    for (const values of [[huge], [0, 0, huge], [0, 0, 1, 0, 0, huge], [0, 0, 1, 0, 0, 1, SEG_NARROW, huge], [0, 0, 1, huge, 0, 0], [0, 0, 1, 0, huge, 0]]) {
+      expect(read(frame(values)).refused).toBe(true);
+    }
+    expect(read(frame([0, 0, 0], 65535, 65535)).refused).toBe(true);
+    const endless = header(80, 24);
+    endless.append(new Uint8Array(4000).fill(0xff));
+    expect(read(endless.written()).refused).toBe(true);
   });
 });

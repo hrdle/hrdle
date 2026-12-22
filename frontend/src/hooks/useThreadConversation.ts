@@ -28,6 +28,8 @@ interface UseThreadConversationOptions {
 
 interface UseThreadConversationResult {
 	messages: ConversationMessage[];
+	/** The latest messages were said while this was being read, not before it was opened or during a gap. */
+	live: boolean;
 	isReady: boolean;
 	/** The last request failed (a peer offline, the server down). An empty
 	 *  list then means nothing was read, not that nothing was said. */
@@ -58,6 +60,7 @@ export function useThreadConversation({
 	pollIntervalMs = 5000,
 }: UseThreadConversationOptions): UseThreadConversationResult {
 	const [parts, setParts] = useState(NO_PARTS);
+	const [live, setLive] = useState(false);
 	const [isReady, setIsReady] = useState(false);
 	const [failed, setFailed] = useState(false);
 	const [cwd, setCwd] = useState<string | undefined>(undefined);
@@ -125,7 +128,10 @@ export function useThreadConversation({
 			try {
 				const part = await ask(held.cursor ? `since=${encodeURIComponent(held.cursor)}` : "page=1");
 				if (cancelled) return;
-				hold(receivePart(held, part));
+				const next = receivePart(held, part);
+				// A poll missed, or put off while the page was hidden, leaves a gap.
+				if (next !== held) setLive(!("reset" in part) && Date.now() - readAtRef.current < pollIntervalMs * 3);
+				hold(next);
 				readAtRef.current = Date.now();
 				if (typeof part.cwd === "string") setCwd(part.cwd);
 				setFailed(false);
@@ -183,5 +189,5 @@ export function useThreadConversation({
 	const loadOlder = useCallback(() => loadOlderRef.current(), []);
 	const lastReadAt = useCallback(() => readAtRef.current, []);
 
-	return { messages, isReady, failed, cwd, hasOlder: parts.older !== undefined, loadingOlder, loadOlder, lastReadAt };
+	return { messages, live, isReady, failed, cwd, hasOlder: parts.older !== undefined, loadingOlder, loadOlder, lastReadAt };
 }

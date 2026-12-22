@@ -160,6 +160,12 @@ export class Writer {
   }
 }
 
+/**
+ * Reads what a Writer wrote. Every read past the end throws, and so does a
+ * count larger than what is left could hold: a frame cut short or of another
+ * shape has to be told apart from a screen, and one that only read on as
+ * undefined would keep the page in its loops for good.
+ */
 export class Reader {
   pos = 0;
   private view: DataView;
@@ -168,37 +174,58 @@ export class Reader {
     this.view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
   }
 
+  private short(): never {
+    throw new RangeError(`cellwire: the frame ends early, at ${this.pos} of ${this.buf.length} bytes`);
+  }
+
   u8(): number {
+    if (this.pos >= this.buf.length) this.short();
     return this.buf[this.pos++];
   }
 
   u16(): number {
+    if (this.pos + 2 > this.buf.length) this.short();
     const v = this.view.getUint16(this.pos, true);
     this.pos += 2;
     return v;
   }
 
   u32(): number {
+    if (this.pos + 4 > this.buf.length) this.short();
     const v = this.view.getUint32(this.pos, true);
     this.pos += 4;
     return v;
   }
 
   take(n: number): Uint8Array {
+    if (n > this.buf.length - this.pos) this.short();
     const v = this.buf.subarray(this.pos, this.pos + n);
     this.pos += n;
     return v;
   }
 
   varint(): number {
+    const { buf } = this;
     let result = 0;
     let mul = 1;
     for (;;) {
-      const b = this.buf[this.pos++];
+      if (this.pos >= buf.length) this.short();
+      const b = buf[this.pos++];
       result += (b & 0x7f) * mul;
-      if (b < 0x80) return result;
+      if (b < 0x80) {
+        if (result > Number.MAX_SAFE_INTEGER) throw new RangeError('cellwire: a number out of range');
+        return result;
+      }
       mul *= 0x80;
+      if (mul > Number.MAX_SAFE_INTEGER) throw new RangeError('cellwire: a number out of range');
     }
+  }
+
+  /** How many things follow, each at least `bytes` long. */
+  count(bytes: number): number {
+    const n = this.varint();
+    if (n * bytes > this.buf.length - this.pos) this.short();
+    return n;
   }
 }
 
@@ -209,7 +236,7 @@ export interface CellStyle {
 }
 
 export function readStyles(r: Reader, into: CellStyle[]): void {
-  const n = r.varint();
+  const n = r.count(4);
   for (let i = 0; i < n; i++) {
     const id = r.varint();
     into[id] = { fg: r.varint(), bg: r.varint(), attrs: r.u8() };

@@ -3,7 +3,6 @@ import { useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { KANA_KANJI_MODEL } from "../../../../shared/kana-kanji";
-import { setTerminalRenderer, useTerminalRendererSetting } from "../../cellwire/setting";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
 import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
@@ -11,7 +10,6 @@ import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { setFirstView, useFirstView } from "../../utils/first-view";
-import { resubscribeForRenderer } from "../../services/mux-connection";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
 import { Lamp } from "../Lamp";
 import {
@@ -169,7 +167,6 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const { t, i18n } = useTranslation();
 	const { noise, setNoise } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
-	const renderer = useTerminalRendererSetting();
 	const keyboardSize = useKeyboardSize();
 	const firstView = useFirstView();
 	const engine = useEngineState();
@@ -246,20 +243,6 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 							{ value: "en", label: "English" },
 						]}
 						onChange={(next) => i18n.changeLanguage(next)}
-					/>
-				</Row>
-				<Row label={t("appearance.terminalRenderer")}>
-					<Segmented
-						label={t("appearance.terminalRenderer")}
-						value={renderer}
-						options={[
-							{ value: "xterm", label: t("appearance.terminalRendererXterm") },
-							{ value: "cells", label: t("appearance.terminalRendererCells") },
-						]}
-						onChange={(next) => {
-							setTerminalRenderer(next);
-							resubscribeForRenderer();
-						}}
 					/>
 				</Row>
 			</Group>

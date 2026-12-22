@@ -118,13 +118,12 @@ export class GlyphAtlas<S extends AtlasSink = AtlasSink> {
 		ctx.clearRect(0, 0, this.staging.width, this.staging.height);
 		ctx.save();
 		ctx.font = fontString(this.metrics, variant);
-		const color = EMOJI.test(text);
-		this.colored[slot] = color ? 1 : 0;
 		ctx.fillStyle = "#ffffff";
 		const cp = text.codePointAt(0) ?? 0;
 		if (text.length === 1 && isCustomGlyph(cp) && drawCustomGlyph(ctx, cp, 0, 0, w, cellH)) {
 			ctx.restore();
 			this.upload(x, y, w, cellH);
+			this.colored[slot] = 0;
 			return;
 		}
 		const measured = ctx.measureText(text).width;
@@ -137,15 +136,21 @@ export class GlyphAtlas<S extends AtlasSink = AtlasSink> {
 			ctx.fillText(text, cells === 2 ? (w - measured) / 2 : 0, this.baseline);
 		}
 		ctx.restore();
-		this.upload(x, y, w, cellH);
+		const colors = this.upload(x, y, w, cellH);
+		// Which of them a font has in color is its own affair: a record sign or a
+		// check mark is often a plain glyph, to be drawn in the text's color.
+		this.colored[slot] = colors && EMOJI.test(text) ? 1 : 0;
 	}
 
-	private upload(x: number, y: number, w: number, cellH: number): void {
+	/** Returns whether what was drawn has a color of its own, beside the white it was asked for in. */
+	private upload(x: number, y: number, w: number, cellH: number): boolean {
 		const img = this.ctx.getImageData(0, 0, w, cellH);
 		const px = img.data;
 		// The texture holds premultiplied color; the blend in the shader expects it.
+		let colors = false;
 		for (let i = 0; i < px.length; i += 4) {
 			const a = px[i + 3];
+			if (a > 127 && Math.min(px[i], px[i + 1], px[i + 2]) < 240) colors = true;
 			if (a !== 255) {
 				px[i] = (px[i] * a) / 255;
 				px[i + 1] = (px[i + 1] * a) / 255;
@@ -153,6 +158,7 @@ export class GlyphAtlas<S extends AtlasSink = AtlasSink> {
 			}
 		}
 		this.sink.write(x, y, w, cellH, px);
+		return colors;
 	}
 
 	/** Draws again, in their slots, the glyphs whose fonts have arrived since. Returns whether any changed. */

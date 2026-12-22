@@ -128,18 +128,77 @@ const KEPT_ATLASES = 4;
 
 const UNIFORMS = ["uCell", "uView", "uCursor", "uMisc", "uSel", "uSelColor", "uFg", "uAtlas"] as const;
 
-let shared: CellwireGl | null | undefined;
+/** Lost this often within the minute, a context is not worth making again. */
+const LOSSES = 3;
+const LOSSES_WITHIN_MS = 60_000;
+/** Waits before each try at a new context: right after a GPU process dies none is given. */
+const REVIVE_AFTER_MS = [0, 500, 1500];
 
-/**
- * The page's context, made on first use and again after one is lost. Null
- * where WebGL2 cannot draw text in hardware, and such a page shows xterm.js.
- */
-export function sharedGl(): CellwireGl | null {
-	if (shared === undefined || shared?.lost) {
+let shared: CellwireGl | null | undefined;
+let losses: number[] = [];
+const revived = new Set<() => void>();
+let glFailed: (what: string, error?: unknown) => void = () => {};
+
+/** Told when the page can no longer draw with WebGL2 though it once could. */
+export function setGlFailed(fn: typeof glFailed): void {
+	glFailed = fn;
+}
+
+function made(): CellwireGl | null {
+	if (shared === undefined) {
 		shared = CellwireGl.create();
 		console.log(`[cellwire] renderer: ${shared ? "webgl" : "none"}`);
 	}
 	return shared;
+}
+
+/** For what a terminal does with WebGL2 outside React, where no boundary hears it. */
+export function reportGlFailure(what: string, error: unknown): void {
+	glFailed(what, error);
+}
+
+/** Whether this page draws with WebGL2, one whose context is being made again included. */
+export function glAvailable(): boolean {
+	return made() !== null;
+}
+
+/** The page's context, or null while there is none to draw with. */
+export function sharedGl(): CellwireGl | null {
+	const g = made();
+	return g && !g.lost ? g : null;
+}
+
+/** Calls back once a lost context has been replaced, for what was made in the old one. */
+export function onGlRevived(fn: () => void): () => void {
+	revived.add(fn);
+	return () => revived.delete(fn);
+}
+
+function onLost(g: CellwireGl): void {
+	if (shared !== g) return;
+	// A browser takes contexts from pages in the background, which says nothing about this one.
+	if (!document.hidden) {
+		const now = Date.now();
+		losses = [...losses.filter((t) => now - t < LOSSES_WITHIN_MS), now];
+	}
+	if (losses.length >= LOSSES) glFailed("WebGL context lost again and again");
+	else revive(0);
+}
+
+function revive(attempt: number): void {
+	setTimeout(() => {
+		if (document.hidden) {
+			document.addEventListener("visibilitychange", () => revive(attempt), { once: true });
+			return;
+		}
+		const next = CellwireGl.create();
+		if (next) {
+			shared = next;
+			console.log("[cellwire] WebGL context made again");
+			for (const fn of revived) fn();
+		} else if (attempt + 1 < REVIVE_AFTER_MS.length) revive(attempt + 1);
+		else glFailed("no WebGL context after losing one");
+	}, REVIVE_AFTER_MS[attempt]);
 }
 
 /**
@@ -205,7 +264,8 @@ export class CellwireGl {
 			canvas.addEventListener("webglcontextlost", (e) => {
 				e.preventDefault();
 				g.lost = true;
-				console.error("[cellwire] WebGL context lost");
+				console.warn("[cellwire] WebGL context lost");
+				onLost(g);
 			});
 			if (!g.selfTest()) {
 				console.warn("[cellwire] WebGL2 drew no text in its self-test");
@@ -294,7 +354,11 @@ export class CellwireGl {
 		this.scheduled = true;
 		requestAnimationFrame(() => {
 			this.scheduled = false;
-			for (const v of this.views) v.draw();
+			try {
+				for (const v of this.views) v.draw();
+			} catch (err) {
+				glFailed("drawing a frame failed", err);
+			}
 		});
 	}
 

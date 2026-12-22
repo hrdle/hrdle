@@ -17,6 +17,9 @@ import {
 
 const utf8 = new TextDecoder();
 
+/** Far past any screen, and little enough to make: a size is the one number the bytes after it do not bound. */
+const MAX_CELLS = 1 << 22;
+
 export interface FrameResult {
   seq: number;
   keyframe: boolean;
@@ -63,6 +66,7 @@ export class CellGrid {
     const seq = r.u32();
     const cols = r.u16();
     const rows = r.u16();
+    if (cols * rows > MAX_CELLS) throw new RangeError(`cellwire: a screen of ${cols}x${rows}`);
     const keyframe = (flags & FLAG_KEYFRAME) !== 0;
     if (keyframe || cols !== this.cols || rows !== this.rows) {
       this.resize(cols, rows);
@@ -86,10 +90,11 @@ export class CellGrid {
     readStyles(r, this.styles);
     const scroll = r.varint();
     if (scroll > 0) this.scrollUp(scroll);
-    const runs = r.varint();
+    const runs = r.count(3);
     for (let i = 0; i < runs; i++) {
       const row = r.varint();
       const col = r.varint();
+      if (row >= rows || col > cols) throw new RangeError(`cellwire: a run at ${col},${row} of ${cols}x${rows}`);
       this.readCells(r, row * this.cols + col, (row + 1) * this.cols);
       this.dirty[row] = 1;
     }
@@ -98,7 +103,7 @@ export class CellGrid {
 
   private readCells(r: Reader, at: number, limit: number): void {
     const { cp, st, wd, clusters } = this;
-    const segments = r.varint();
+    const segments = r.count(2);
     let i = at;
     const spacer = (style: number) => {
       cp[i] = 0;

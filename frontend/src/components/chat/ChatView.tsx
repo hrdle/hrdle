@@ -187,7 +187,7 @@ export function ChatView({
 	const { t } = useTranslation();
 	const [followSignal, setFollowSignal] = useState(0);
 	const [sent, setSent] = useState<SentPrompt | null>(null);
-	const { messages, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
+	const { messages, live, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
 		agent,
 		sessionId,
 		agentSessionId,
@@ -265,6 +265,7 @@ export function ChatView({
 					/* close handled by parent */
 				}}
 				scrollToBottom
+				live={live}
 				followSignal={followSignal}
 				pendingPrompt={pendingPrompt}
 				inline

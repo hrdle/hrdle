@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { bracketedPaste } from "../utils/terminal-paste";
+import { isPhone } from "../utils/device-type";
 import { paneTarget } from "./key-target";
 import type { PutAway } from "./put-away";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "./SoftKeyboard";
@@ -109,13 +110,18 @@ export function PaneKeyboard({
 		};
 	}, [system, sessionId, pane?.blockId]);
 
+	// Eleven keys in one row leave a phone's too narrow for their labels.
+	const phone = isPhone();
+	const lookups: RowKey[] = [
+		{ id: "r", label: "^R", onPress: key("\x12") },
+		{ id: "o", label: "^O", onPress: key("\x0f") },
+	];
 	const rowKeys: RowKey[] = [
 		{ id: "esc", label: "Esc", onPress: key("\x1b") },
 		{ id: "tab", label: "Tab", onPress: key("\t") },
-		{ id: "stab", label: "⇧Tab", onPress: key("\x1b[Z") },
+		{ id: "stab", label: "⇧Tab", small: phone, onPress: key("\x1b[Z") },
 		{ id: "c", label: "^C", tone: "danger", onPress: key("\x03", true) },
-		{ id: "r", label: "^R", onPress: key("\x12") },
-		{ id: "o", label: "^O", onPress: key("\x0f") },
+		...(phone ? [] : lookups),
 		{ id: "left", label: "←", repeat: true, onPress: key("\x1b[D"), withCtrl: key("\x1b[1;5D") },
 		{ id: "right", label: "→", repeat: true, onPress: key("\x1b[C"), withCtrl: key("\x1b[1;5C") },
 		{ id: "up", label: "↑", repeat: true, onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
@@ -148,6 +154,7 @@ export function PaneKeyboard({
 			onControl={(code) => key(code)()}
 			rowKeys={rowKeys}
 			bandKeys={bandKeys}
+			sideKeys={phone ? lookups : undefined}
 			// A shell takes commands and paths, an agent sentences.
 			defaultMode={pane && !pane.agent ? "alpha" : "kana"}
 			words={words}
