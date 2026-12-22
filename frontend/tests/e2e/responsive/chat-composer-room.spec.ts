@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import type { ConversationMessage } from '../../../../shared/types';
 import { bootApp, openChatView, showConversation } from './fixtures';
 
@@ -39,6 +39,7 @@ const heights = (page: Page) =>
   });
 
 async function open(page: Page, size?: { width: number; height: number }) {
+  test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   if (size) await page.setViewportSize(size);
   await bootApp(page, { withAgentPane: true });
@@ -121,7 +122,8 @@ test('the text size control, opened, is clear of the last line', async ({ page }
   expect(top).toBeGreaterThan((line as number) - 1);
 });
 
-test('a past conversation ends the same space above its footer', async ({ page }) => {
+/** A past conversation of 40 turns, opened from the history. */
+async function openPast(page: Page) {
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   await bootApp(page);
   const at = '2026-01-01T00:00:00.000Z';
@@ -132,6 +134,10 @@ test('a past conversation ends the same space above its footer', async ({ page }
   await page.locator('[data-onboarding="session-list"]').first().click();
   await page.getByRole('button', { name: '履歴', exact: true }).click();
   await page.getByText('an old prompt').first().click();
+}
+
+test('a past conversation ends the same space above its footer', async ({ page }) => {
+  await openPast(page);
   await expect(async () => {
     await list(page).evaluate((el) => {
       el.scrollTop = el.scrollHeight;
@@ -144,3 +150,46 @@ test('a past conversation ends the same space above its footer', async ({ page }
     expect(under).toBeLessThanOrEqual(30);
   }).toPass();
 });
+
+/** The gesture bar a phone or tablet draws over the bottom of the page. */
+const BAR = 34;
+const withBar = async (page: Page) => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: BAR, bottomMax: BAR } });
+};
+const above = (page: Page, what: Locator) =>
+  what.evaluate((el) => window.innerHeight - el.getBoundingClientRect().bottom);
+
+for (const sideways of [false, true]) {
+  const name = sideways ? ', the other way up' : '';
+  const size = () => {
+    const { width, height } = test.info().project.use.viewport ?? { width: 0, height: 0 };
+    return sideways ? { width: height, height: width } : { width, height };
+  };
+
+  test(`the composer is clear of the gesture bar, and only where it is over it${name}`, async ({ page }) => {
+    await withBar(page);
+    await open(page, size());
+    const send = composer(page).getByRole('button', { name: '送信', exact: true });
+    const lastKey = kb(page).locator('button').last();
+    expect(await above(page, lastKey)).toBeGreaterThanOrEqual(BAR);
+    // Above a keyboard there is no bar to keep clear of.
+    const box = await composer(page).boundingBox();
+    const keys = await kb(page).boundingBox();
+    if (box && keys && keys.y >= box.y + box.height - 1) {
+      expect(box.y + box.height - ((await send.boundingBox())?.y ?? 0)).toBeLessThan(70);
+    }
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect(kb(page)).toHaveCount(0);
+    await expect.poll(() => above(page, send)).toBeGreaterThanOrEqual(BAR);
+    await expect.poll(async () => (await heights(page)).fromEnd).toBeLessThan(2);
+    expect((await heights(page)).under).toBeLessThanOrEqual(30);
+  });
+
+  test(`a past conversation's footer is clear of the gesture bar${name}`, async ({ page }) => {
+    await withBar(page);
+    await page.setViewportSize(size());
+    await openPast(page);
+    await expect.poll(() => above(page, page.getByRole('button', { name: '再開' }).last())).toBeGreaterThanOrEqual(BAR);
+  });
+}

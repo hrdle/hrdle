@@ -365,6 +365,7 @@ export function ChatComposer({
 	const fieldRowRef = useRef<HTMLDivElement>(null);
 	const [noSwipeRoom, setNoSwipeRoom] = useState(false);
 	const [room, setRoom] = useState(0);
+	const [atScreenEdge, setAtScreenEdge] = useState(false);
 
 	useEffect(() => {
 		if (!menuOpen) return;
@@ -434,6 +435,8 @@ export function ChatComposer({
 			// Expanded, the composer covers the chat, and nothing is to be shared.
 			if (getComputedStyle(root).position !== "absolute") setRoom(roomForText());
 			setNoSwipeRoom(root.offsetTop < CONVERSATION_MIN_PX);
+			// Not above a pane, a docked keyboard or the system's keyboard.
+			setAtScreenEdge(window.innerHeight - root.getBoundingClientRect().bottom < 1);
 		};
 		const ro = new ResizeObserver(measure);
 		ro.observe(root);
@@ -805,11 +808,14 @@ export function ChatComposer({
 			ref={rootRef}
 			// Expanded, it covers the chat view and nothing outside it, so the
 			// bars around the view stay where they are.
-			className={
-				expanded
-					? "absolute inset-0 z-40 flex flex-col bg-cv-bg px-3 pt-3 pb-3"
-					: "shrink-0 border-t border-cv-border bg-cv-bg px-3 pt-2 pb-3"
-			}
+			className={`bg-cv-bg px-3 ${
+				expanded ? "absolute inset-0 z-40 flex flex-col pt-3" : "shrink-0 border-t border-cv-border pt-2"
+			} ${
+				// The keyboard inside it keeps clear of the home indicator by itself.
+				atScreenEdge && (!ownKeyboardUp || dockedKeyboard.docked)
+					? "pb-[calc(env(safe-area-inset-bottom,0px)+12px)]"
+					: "pb-3"
+			}`}
 			onPointerDownCapture={takeOver}
 			onKeyDownCapture={takeOver}
 			onInputCapture={takeOver}
