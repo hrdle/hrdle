@@ -269,7 +269,7 @@ export function CreateSessionModal({
 
 	return (
 		<div className="fixed inset-0 z-50 flex items-start justify-center pt-4 bg-[var(--color-overlay)] animate-backdrop-in">
-			<div className="bg-th-surface rounded-lg p-4 max-w-md w-full mx-4 shadow-xl max-h-[min(70vh,calc(100%-2rem))] flex flex-col animate-modal-in">
+			<div className="bg-th-surface rounded-lg p-4 max-w-md w-full mx-4 shadow-xl max-h-[min(70vh,calc(100%-2rem))] overflow-y-auto flex flex-col animate-modal-in">
 				<h3 className="text-lg font-bold text-th-text mb-3">
 					{t("session.newSession")}
 				</h3>

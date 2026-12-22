@@ -116,7 +116,7 @@ export function SessionMenuDialog({
 			onClick={onCancel}
 		>
 			<div
-				className="bg-th-surface rounded-lg p-4 max-w-sm w-full mx-4 shadow-xl animate-modal-in"
+				className="bg-th-surface rounded-lg p-4 max-w-sm w-full mx-4 max-h-[calc(100%-2rem)] overflow-y-auto shadow-xl animate-modal-in"
 				onClick={(e) => e.stopPropagation()}
 			>
 				<h3 className="text-lg font-bold text-th-text mb-3">{sessionTitle(session, t)}</h3>

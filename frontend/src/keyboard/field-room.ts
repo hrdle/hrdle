@@ -1,7 +1,8 @@
 /**
  * Room for Hrdle's keyboard when it types into a field outside the panes:
- * the app is laid out above (or below) it, the way the system keyboard
- * shortens `--vh`, and the caret is scrolled into what is left.
+ * what sits over the keyboard is laid out clear of it (the whole app only
+ * when the keyboard spans the screen, the way the system keyboard shortens
+ * `--vh`), and the caret is scrolled into what is left.
  */
 
 export interface Rect {
@@ -11,17 +12,21 @@ export interface Rect {
 	right: number;
 }
 
+export type Edge = "top" | "bottom";
+
 /**
- * What a keyboard at `keyboard` takes from an area at `area`: the rows above
- * it when it sits in the lower half, the rows below it otherwise. Nothing
- * when it does not reach the area.
+ * What a keyboard at `keyboard`, put at the screen's `edge`, takes from an
+ * area at `area`: the rows from its top down when it is at the bottom, from
+ * its bottom up when at the top. Nothing when it does not reach the area.
+ * The edge is the keyboard's, not guessed from where it falls in the area: a
+ * band along the bottom of the screen has a keyboard at the bottom reaching
+ * past its middle.
  */
-export function roomFor(area: Rect, keyboard: Rect): { top: number; bottom: number } {
+export function roomFor(area: Rect, keyboard: Rect, edge: Edge): { top: number; bottom: number } {
 	const none = { top: 0, bottom: 0 };
 	if (keyboard.right <= area.left || keyboard.left >= area.right) return none;
 	if (keyboard.bottom <= area.top || keyboard.top >= area.bottom) return none;
-	const below = keyboard.top > area.top + (area.bottom - area.top) / 2;
-	return below
+	return edge === "bottom"
 		? { top: 0, bottom: Math.ceil(area.bottom - keyboard.top) }
 		: { top: Math.ceil(keyboard.bottom - area.top), bottom: 0 };
 }
@@ -34,23 +39,39 @@ export interface Room {
 }
 
 /**
- * What a layer over the screen gives up for a keyboard reaching `part`, the
- * box in it that holds the field (a dialog rather than its backdrop): the
- * rows above or below the keyboard, as `roomFor`, unless `part` is taller
- * than they leave and fits in the width beside the keyboard, which then is
- * the room, so a dialog on a short screen keeps its height. Nothing when the
- * keyboard does not reach `part`.
+ * The least a page (a part as large as its layer, which lays itself out in
+ * whatever it is given) needs to be any use beside or above a keyboard: on
+ * a phone held sideways an editor above the keyboard was left no line of text.
  */
-export function layerRoom(layer: Rect, part: Rect, keyboard: Rect): Room {
-	const reached = roomFor(part, keyboard);
+const PAGE_MIN_WIDTH = 320;
+const PAGE_MIN_HEIGHT = 280;
+
+/**
+ * What a layer over the screen gives up for a keyboard reaching `part`, the
+ * box in it that holds the field (a dialog rather than its backdrop, or the
+ * band itself along an edge): the rows above or below the keyboard while the
+ * screen has the height `part` needs there, else the width beside the
+ * keyboard while it has the width, so a dialog on a short screen keeps its
+ * height; with neither, the larger of the two. Nothing when the keyboard does
+ * not reach `part`.
+ */
+export function layerRoom(screen: Rect, layer: Rect, part: Rect, keyboard: Rect, edge: Edge): Room {
+	const reached = roomFor(part, keyboard, edge);
 	if (!reached.top && !reached.bottom) return { top: 0, bottom: 0 };
-	const rows = roomFor(layer, keyboard);
-	const height = layer.bottom - layer.top - rows.top - rows.bottom;
-	if (part.bottom - part.top <= height) return rows;
-	const onRight = keyboard.left + (keyboard.right - keyboard.left) / 2 > layer.left + (layer.right - layer.left) / 2;
-	const side = onRight ? { right: Math.ceil(layer.right - keyboard.left) } : { left: Math.ceil(keyboard.right - layer.left) };
-	const width = layer.right - layer.left - (side.right ?? side.left ?? 0);
-	return part.right - part.left <= width ? { top: 0, bottom: 0, ...side } : rows;
+	const width = part.right - part.left;
+	const height = part.bottom - part.top;
+	const needWidth = width >= layer.right - layer.left - 2 ? Math.min(width, PAGE_MIN_WIDTH) : width;
+	const needHeight = height >= layer.bottom - layer.top - 2 ? Math.min(height, PAGE_MIN_HEIGHT) : height;
+	const rows = roomFor(layer, keyboard, edge);
+	const tall = edge === "bottom" ? keyboard.top - screen.top : screen.bottom - keyboard.bottom;
+	const onRight = keyboard.left + keyboard.right > screen.left + screen.right;
+	const wide = onRight ? keyboard.left - screen.left : screen.right - keyboard.right;
+	const beside: Room = onRight
+		? { top: 0, bottom: 0, right: Math.max(0, Math.ceil(layer.right - keyboard.left)) }
+		: { top: 0, bottom: 0, left: Math.max(0, Math.ceil(keyboard.right - layer.left)) };
+	if (needHeight <= tall) return rows;
+	if (needWidth <= wide) return beside;
+	return tall * (screen.right - screen.left) >= wide * (screen.bottom - screen.top) ? rows : beside;
 }
 
 /**

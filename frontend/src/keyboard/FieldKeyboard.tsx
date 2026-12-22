@@ -228,21 +228,42 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 		const kb = keyboardRef.current;
 		if (!soft.active || inPane || !kb) return;
 		const k = kb.getBoundingClientRect();
-		let undo: () => void;
-		if (region) {
-			undo = padBy(region, roomFor(region.getBoundingClientRect(), k));
-		} else if (layer && (docks || !document.getElementById("root")?.contains(layer))) {
-			undo = padBy(layer, layerRoom(layer.getBoundingClientRect(), partOf(layer, field).getBoundingClientRect(), k));
-		} else {
+		// Under everything, the keyboard is at the bottom whatever spot was chosen.
+		const edge = docks ? spot.edge : "bottom";
+		const screen = { top: viewport.top, left: 0, right: viewport.width, bottom: viewport.top + viewport.height };
+		const part = layer ? partOf(layer, field) : null;
+		const apply = (): (() => void) => {
+			if (region) return padBy(region, roomFor(region.getBoundingClientRect(), k, edge));
+			if (layer && part && (docks || !document.getElementById("root")?.contains(layer))) {
+				return padBy(layer, layerRoom(screen, layer.getBoundingClientRect(), part.getBoundingClientRect(), k, edge));
+			}
 			const root = document.getElementById("root");
-			if (root) setRootRoom(roomFor(root.getBoundingClientRect(), k));
-			undo = clearRootRoom;
+			if (root) setRootRoom(roomFor(root.getBoundingClientRect(), k, edge));
+			return clearRootRoom;
+		};
+		let undo = apply();
+		// Measured again when what holds the field grows (a list of matches
+		// opening under it), and once it has finished coming in: measured
+		// mid-animation, a dialog is smaller than it will be.
+		const again = () => {
+			undo();
+			undo = apply();
+		};
+		let live = true;
+		const observer = part ? new ResizeObserver(again) : null;
+		if (part) {
+			observer?.observe(part);
+			Promise.all(part.getAnimations({ subtree: true }).map((a) => a.finished))
+				.then(() => live && again())
+				.catch(() => {});
 		}
 		// Once what holds the field has been laid out in the room left.
 		const frame = requestAnimationFrame(() => revealCaret(field));
 		const onInput = () => revealCaret(field);
 		field.addEventListener("input", onInput);
 		return () => {
+			live = false;
+			observer?.disconnect();
 			cancelAnimationFrame(frame);
 			field.removeEventListener("input", onInput);
 			undo();
@@ -302,7 +323,10 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 					containerRef={(el) => {
 						keyboardRef.current = el;
 					}}
-					onSpot={setKeyboardSpot}
+					// A region is little wider than the keyboard, so where it was let go
+					// across it says nothing: only its edge is kept, which the panes'
+					// keyboard shares.
+					onSpot={regionBox ? (next) => setKeyboardSpot({ ...next, align: spot.align }) : setKeyboardSpot}
 				>
 					{keyboard}
 				</DockedSlot>

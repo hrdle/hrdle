@@ -177,6 +177,34 @@ test.describe('the app\'s own fields', () => {
 
 const anyKb = (page: Page) => page.locator('[data-soft-keyboard]');
 
+const LONG_FILE = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join('\n');
+
+/** The files beside the panes (a phone's take the screen), listing a 200-line file, opened. */
+async function openLongFile(page: Page, open = true) {
+  const path = '/home/dev/project/long.txt';
+  const content = LONG_FILE;
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  await bootApp(page);
+  await page.route('**/api/files/**', async (route) => {
+    const endpoint = new URL(route.request().url()).pathname.split('/').pop();
+    const file = { name: 'long.txt', path, type: 'file', size: content.length, modifiedAt: '2026-01-01T00:00:00.000Z', isHidden: false, extension: 'txt' };
+    const body =
+      endpoint === 'list'
+        ? { path: '/home/dev/project', parentPath: '/home/dev', files: [file] }
+        : endpoint === 'read'
+          ? { file: { path, content, encoding: 'utf-8', mimeType: 'text/plain', size: content.length, truncated: false, hash: 'h0' } }
+          : endpoint === 'changes'
+            ? { changes: [] }
+            : {};
+    await route.fulfill({ json: body }).catch(() => {});
+  });
+  const files = page.getByTestId(actionTestId('files')).first();
+  await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
+  if (!(await files.isVisible())) await page.getByTestId(actionTestId('block-menu')).first().tap();
+  await files.tap();
+  if (open) await page.getByText('long.txt', { exact: true }).first().tap();
+}
+
 test.describe('a field in the chat, and the file editor', () => {
   test.skip(() => test.info().project.name === 'responsive-pc', 'touch screens only');
 
@@ -228,32 +256,11 @@ test.describe('a field in the chat, and the file editor', () => {
   });
 
   test('the file editor keeps its keys, Save and the line being typed on clear of it', async ({ page }) => {
-    const path = '/home/dev/project/long.txt';
-    const content = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join('\n');
-    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
-    await bootApp(page);
-    await page.route('**/api/files/**', async (route) => {
-      const endpoint = new URL(route.request().url()).pathname.split('/').pop();
-      const file = { name: 'long.txt', path, type: 'file', size: content.length, modifiedAt: '2026-01-01T00:00:00.000Z', isHidden: false, extension: 'txt' };
-      const body =
-        endpoint === 'list'
-          ? { path: '/home/dev/project', parentPath: '/home/dev', files: [file] }
-          : endpoint === 'read'
-            ? { file: { path, content, encoding: 'utf-8', mimeType: 'text/plain', size: content.length, truncated: false, hash: 'h0' } }
-            : endpoint === 'changes'
-              ? { changes: [] }
-              : {};
-      await route.fulfill({ json: body }).catch(() => {});
-    });
-    const files = page.getByTestId(actionTestId('files')).first();
-    await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
-    if (!(await files.isVisible())) await page.getByTestId(actionTestId('block-menu')).first().tap();
-    await files.tap();
-    await page.getByText('long.txt', { exact: true }).first().tap();
+    await openLongFile(page);
     await page.getByRole('button', { name: 'Edit', exact: true }).tap();
     const editor = page.getByTestId('file-editor');
     const text = editor.locator('textarea');
-    await expect(text).toHaveValue(content);
+    await expect(text).toHaveValue(LONG_FILE);
     const tablet = test.info().project.name === 'responsive-tablet';
     const pane = page.locator('[data-block-id]').first();
     const paneBefore = tablet ? await box(pane) : null;
@@ -279,5 +286,66 @@ test.describe('a field in the chat, and the file editor', () => {
     await kb(page).getByRole('button', { name: 'Enter', exact: true }).tap();
     await expect.poll(async () => (await text.inputValue()).includes('か')).toBe(true);
     await expect.poll(async () => overlaps(await box(caretRow), keyboard)).toBe(false);
+  });
+
+  test('the comment on a line of code is lifted clear of it', async ({ page }) => {
+    await openLongFile(page);
+    await page.getByText('line 3', { exact: true }).first().tap();
+    const comment = page.getByPlaceholder('Add a comment…');
+    await comment.tap();
+    await expect(kb(page)).toHaveCount(1);
+    const copy = page.getByRole('button', { name: 'Copy Prompt', exact: true });
+    await expect.poll(async () => overlaps(await box(comment), await box(kb(page)))).toBe(false);
+    expect(overlaps(await box(copy), await box(kb(page)))).toBe(false);
+    await expect(copy).toBeInViewport();
+  });
+
+  test('moved within the files, it keeps the side the panes keyboard was given', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-tablet', 'the files sit beside the panes on a tablet');
+    await page.addInitScript(() => localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-right'));
+    await openLongFile(page, false);
+    await page.getByPlaceholder('Filter').tap();
+    await expect(kb(page)).toHaveCount(1);
+    const handle = await box(page.locator('[data-field-keyboard] [data-keyboard-handle]'));
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2, 150, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('hrdle-tablet-keyboard-spot'))).toBe('top-right');
+  });
+});
+
+test.describe('a phone held sideways', () => {
+  test.skip(() => test.info().project.name !== 'responsive-mobile', 'phones only');
+
+  test('a dialog too tall for the rows above the keyboard goes beside it', async ({ page }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('hrdle-language', 'ja');
+      localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-right');
+    });
+    await page.setViewportSize({ width: 863, height: 360 });
+    await bootApp(page);
+    await page.locator('[data-onboarding="session-list"]').first().click();
+    await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
+    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+    await expect(kb(page)).toHaveCount(1);
+    const keyboard = await box(kb(page));
+    const create = page.getByRole('button', { name: '作成', exact: true });
+    await expect.poll(async () => (await box(create)).x + (await box(create)).width).toBeLessThanOrEqual(keyboard.x);
+    await expect(create).toBeInViewport();
+  });
+
+  test('the file editor keeps lines of text beside it', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-right'));
+    await page.setViewportSize({ width: 863, height: 360 });
+    await openLongFile(page);
+    await page.getByRole('button', { name: 'Edit', exact: true }).tap();
+    const text = page.getByTestId('file-editor').locator('textarea');
+    await expect(text).toHaveValue(LONG_FILE);
+    await text.tap();
+    await expect(kb(page)).toHaveCount(1);
+    const keyboard = await box(kb(page));
+    await expect.poll(async () => (await box(text)).x + (await box(text)).width).toBeLessThanOrEqual(keyboard.x + 1);
+    expect((await box(text)).height).toBeGreaterThan(100);
   });
 });
