@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { bootApp, openChatView } from './fixtures';
+import { bootApp, layOutAgainAndHold, openChatView } from './fixtures';
 
 /**
  * Dictation in the chat composer, against Chromium's own fake microphone (a
@@ -102,6 +102,25 @@ test.describe('voice input', () => {
     const seconds = (body.length - 44) / 32000;
     expect(seconds).toBeGreaterThan(1);
     expect(seconds).toBeLessThan(6);
+  });
+
+  test('the words land, and none written are lost, as the layout changes', async ({ page }) => {
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    await openChat(page);
+    await page.route('**/api/glasses/stt?**', async (route) => {
+      await held;
+      await route.fulfill({ json: { text: 'リリースして' } });
+    });
+    await draft(page).fill('まず。');
+    await record(page);
+    await finish(page).click();
+    await page.waitForTimeout(500);
+    await layOutAgainAndHold(page);
+    answer();
+    await expect(draft(page)).toHaveValue('まず。リリースして');
+    await page.waitForTimeout(300);
+    await expect(draft(page)).toHaveValue('まず。リリースして');
   });
 
   test('a cancelled recording leaves the draft alone and lets go of the microphone', async ({ page }) => {

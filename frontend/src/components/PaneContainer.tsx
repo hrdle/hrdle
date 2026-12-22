@@ -642,7 +642,7 @@ function TerminalPane({
 		isMobile && sessionTarget && conversationAvailable ? (
 			<div
 				className="absolute inset-0 flex flex-col bg-cv-bg"
-				style={{ ...chatTint, ...(chatClear ?? {}) }}
+				style={{ ...chatTint, ...(chatClear ?? {}) }} data-keyboard-below={!!chatClear?.bottom || undefined}
 				data-onboarding={isMain ? "main-chat" : undefined}>
 				<div className="flex-1 min-h-0">
 					<PartBoundary message="conversation.failed" of={activeTmuxPane?.blockId}>
@@ -738,7 +738,7 @@ function TerminalPane({
 					</div>
 				)}
 				{showConversation && !isMobile && sessionTarget && (
-					<div className="absolute inset-0 flex" style={{ ...chatTint, ...(chatClear ?? {}) }}>
+					<div className="absolute inset-0 flex" style={{ ...chatTint, ...(chatClear ?? {}) }} data-keyboard-below={!!chatClear?.bottom || undefined}>
 					{spacesPanel && (
 						<nav
 							data-onboarding="spaces"

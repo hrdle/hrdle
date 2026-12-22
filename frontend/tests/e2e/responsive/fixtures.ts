@@ -248,3 +248,27 @@ export async function showConversation(
     await page.locator('[data-testid="conversation-scroll"] [data-index]').first().waitFor();
   }
 }
+
+/**
+ * Changes the chat's height and keeps the page busy from the moment the
+ * composer hears of it, so that what is sent meanwhile is the first thing after
+ * it. Resolves while the page is busy.
+ */
+export async function layOutAgainAndHold(page: Page) {
+  await page.getByTestId('chat-composer').evaluate((composer) => {
+    const chat = composer.parentElement as HTMLElement;
+    let first = true;
+    const ro = new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        const less = chat.style.maxHeight ? '' : `${chat.clientHeight - 60}px`;
+        setTimeout(() => { chat.style.maxHeight = less; }, 200);
+        return;
+      }
+      ro.disconnect();
+      for (const until = performance.now() + 600; performance.now() < until; );
+    });
+    ro.observe(chat);
+  });
+  await page.waitForTimeout(450);
+}
