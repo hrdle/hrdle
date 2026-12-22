@@ -53,9 +53,18 @@ describe("paneTarget", () => {
 		expect(changes).toBe(7);
 	});
 
-	test("a word still being composed when the keyboard goes is dropped, not typed", () => {
+	test("a word still being composed when the keyboard goes is held, not typed", () => {
 		const { sent, target } = make();
 		target.keep("かんじ");
 		expect(sent).toEqual([]);
+		expect(target.takeHeld?.()).toBe("かんじ");
+		expect(target.takeHeld?.()).toBe("");
+	});
+
+	test("a held word goes with the line it was for", () => {
+		const { target } = make();
+		target.keep("かんじ");
+		target.lineBroken(true);
+		expect(target.takeHeld?.()).toBe("");
 	});
 });
