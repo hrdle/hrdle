@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type BrowserContext, type Page, expect, test } from '@playwright/test';
 import { bootApp } from './fixtures';
 
 /**
@@ -91,14 +91,29 @@ const hintShows = (page: Page) =>
     return h.top < k.top + 40 && (el === at || el.contains(at));
   });
 
-/**
- * For the tests of a press that is dropped for a moment: where the machine held
- * it up past that moment nothing was measured, which is a failure to be run
- * again (`retries`) and not a pass.
- */
-const again = () => test.describe.configure({ retries: 4 });
+/** The machine held a press up past the time it would have been dropped in, so nothing was measured. */
+class NotMeasured extends Error {}
 const inTime = (late: number) => {
-  if (late > 390) throw new Error(`not measured: the press came ${Math.round(late)}ms after, too late to be dropped`);
+  if (late > 390) throw new NotMeasured(`not measured: the press came ${Math.round(late)}ms after, too late to be dropped`);
+};
+
+const TRIES = 5;
+
+/** A test measured again, on a page of its own, where nothing was. Anything else that fails fails it at once: a press dropped only sometimes is a failure. */
+const measured = (run: (page: Page) => Promise<void>) => async ({ context }: { context: BrowserContext }) => {
+  const { timeout } = test.info();
+  for (let n = 1; ; n++) {
+    test.setTimeout(timeout * n);
+    const page = await context.newPage();
+    try {
+      await run(page);
+      return;
+    } catch (e) {
+      if (!(e instanceof NotMeasured) || n === TRIES) throw e;
+    } finally {
+      await page.close();
+    }
+  }
 };
 
 test.describe('on a phone', () => {
@@ -195,8 +210,6 @@ test.describe('on a phone', () => {
     }, { to, gap, at });
 
   test.describe('pressed just after the band changed hands', () => {
-    again();
-
     for (const [gap, taken] of [[80, false], [300, false], [500, true]] as const) {
       const is = taken ? 'taken' : 'not';
       const middle = async (page: Page) => {
@@ -204,7 +217,7 @@ test.describe('on a phone', () => {
         return { x: o.x + o.width / 2, y: o.y + o.height / 2 };
       };
 
-      test(`a press on ^O ${gap}ms after it came back in a candidate's place is ${is}`, async ({ page }) => {
+      test(`a press on ^O ${gap}ms after it came back in a candidate's place is ${is}`, measured(async (page) => {
         await page.setViewportSize({ width: 393, height: 727 });
         const sent = await open(page);
         const at = await middle(page);
@@ -223,9 +236,9 @@ test.describe('on a phone', () => {
         // The next press is its own.
         await key(page, '^O').tap();
         await expect.poll(times).toBe(taken ? 2 : 1);
-      });
+      }));
 
-      test(`a press on a candidate ${gap}ms after it came up in ^O's place is ${is}`, async ({ page }) => {
+      test(`a press on a candidate ${gap}ms after it came up in ^O's place is ${is}`, measured(async (page) => {
         await page.setViewportSize({ width: 393, height: 727 });
         const sent = await open(page);
         const at = await middle(page);
@@ -239,12 +252,12 @@ test.describe('on a phone', () => {
         if (taken) return;
         await page.touchscreen.tap(at.x, at.y);
         await expect.poll(times).toBe(1);
-      });
+      }));
     }
 
     for (const width of [393, 360])
       for (const off of [1, 4, 8]) {
-        test(`${width}px wide, two touches ${off}px left of ^R do not send it`, async ({ page }) => {
+        test(`${width}px wide, two touches ${off}px left of ^R do not send it`, measured(async (page) => {
           await page.setViewportSize({ width, height: 727 });
           const sent = await open(page);
           const r = await box(page, '^R');
@@ -275,7 +288,7 @@ test.describe('on a phone', () => {
           await page.waitForTimeout(600);
           expect(sent.some((s) => s.startsWith('/'))).toBe(true);
           expect(sent.filter((s) => s === '\x12')).toEqual([]);
-        });
+        }));
       }
   });
 
@@ -305,9 +318,8 @@ test.describe('on a phone', () => {
 
 test.describe('a second touch at the bottom of a candidate', () => {
   test.skip(() => test.info().project.name === 'responsive-pc', 'a touch keyboard');
-  again();
 
-  /** Touches `at`, where a candidate is, and again after `gap` ms: which buttons were given the two, and how late the second was. */
+  /** Touches `at`, where a candidate is, and again after `gap` ms: which buttons were given the two. */
   async function touchTwice(page: Page, at: { x: number; y: number }, gap: number) {
     await page.evaluate(() => {
       const log = { up: 0, late: 0, given: [] as string[] };
@@ -321,7 +333,9 @@ test.describe('a second touch at the bottom of a candidate', () => {
     await page.touchscreen.tap(at.x, at.y);
     await page.waitForTimeout(gap);
     await page.touchscreen.tap(at.x, at.y);
-    return page.evaluate(() => (window as unknown as { log: { late: number; given: string[] } }).log);
+    const { late, given } = await page.evaluate(() => (window as unknown as { log: { late: number; given: string[] } }).log);
+    if (gap < 400) inTime(late);
+    return given;
   }
 
   /** Picks the candidate over `name` by a touch `off` px above that key, and touches there again after `gap` ms. */
@@ -330,26 +344,24 @@ test.describe('a second touch at the bottom of a candidate', () => {
     await key(page, '/').tap();
     await expect(kb(page).getByRole('button', { name: /^\/clear/ })).toBeVisible();
     await page.waitForTimeout(500);
-    const { late, given } = await touchTwice(page, { x: k.x + k.width / 2, y: k.y - off }, gap);
+    const given = await touchTwice(page, { x: k.x + k.width / 2, y: k.y - off }, gap);
     // The browser gives a touch this near to the key, as it does a finger.
     expect(given[1]).toBe(name);
     await expect.poll(() => sent.some((s) => s.startsWith('/'))).toBe(true);
     await page.waitForTimeout(300);
-    return late;
   }
 
   for (const [name, code] of [['→', '\x1b[C'], ['^C', '\x03']])
     for (const off of [1, 4, 8])
-      test(`${off}px above ${name} does not press it`, async ({ page }) => {
+      test(`${off}px above ${name} does not press it`, measured(async (page) => {
         test.skip(name === '^C' && off === 1, 'given to the key by the first touch already');
         const sent = await open(page);
-        const late = await twice(page, sent, name, off, 80);
-        inTime(late);
+        await twice(page, sent, name, off, 80);
         expect(sent.filter((s) => s === code)).toEqual([]);
         // The next one, on the key, is its own.
         await key(page, name).tap();
         await expect.poll(() => sent.filter((s) => s === code)).toHaveLength(1);
-      });
+      }));
 
   test('is the key\'s again after a moment', async ({ page }) => {
     const sent = await open(page);
@@ -383,7 +395,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
     { chip: 'git status', command: 'zsh', type: Array(8).fill('か'), picks: /^か{8}$/ },
   ])
     for (const [gap, taken] of [[80, false], [300, false], [500, true]] as const)
-      test(`${chip} back in a candidate's place: touched ${gap}ms after, it is ${taken ? 'pressed' : 'not'}`, async ({ page }) => {
+      test(`${chip} back in a candidate's place: touched ${gap}ms after, it is ${taken ? 'pressed' : 'not'}`, measured(async (page) => {
         if (test.info().project.name === 'responsive-mobile') await page.setViewportSize({ width: 393, height: 727 });
         const sent = await open(page, command);
         const done = await chipsDone(page, sent);
@@ -393,8 +405,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
         for (const k of type) await kb(page).getByRole('button', { name: k, exact: true }).last().tap();
         await expect(key(page, chip)).toHaveCount(0);
         await page.waitForTimeout(500);
-        const { late, given } = await touchTwice(page, at, gap);
-        if (!taken) inTime(late);
+        const given = await touchTwice(page, at, gap);
         expect(given[0]).toMatch(picks);
         expect(given[1]).toBe(chip);
         await page.waitForTimeout(300);
@@ -402,7 +413,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
         // The next one is its own.
         await key(page, chip).tap();
         await expect.poll(() => done(chip)).toBe(taken ? 2 : 1);
-      });
+      }));
 
   test('a chip is pressed at once where the candidates went without one being picked', async ({ page }) => {
     const sent = await open(page);
