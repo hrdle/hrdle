@@ -27,6 +27,7 @@ import {
 	newline,
 	pickWord,
 	receiveCandidates,
+	resumeReading,
 	setMode,
 	space,
 	toggleUpper,
@@ -36,6 +37,8 @@ import { isPhone } from "../utils/device-type";
 import { useEnglishWords } from "./english-words";
 import { useKanaKanji } from "./kana-kanji";
 import { ModelDownloadChip } from "./ModelDownload";
+import type { PutAway } from "./put-away";
+import { PutAwayHint } from "./PutAwayHint";
 import type { KeyTarget } from "./key-target";
 import { useKeyboardOnScreen } from "./on-screen";
 import { type Pop, popCenter, usePressable } from "./pressable";
@@ -100,6 +103,8 @@ interface SoftKeyboardProps {
 	 * character. Only where keys reach a program, so only with a pane.
 	 */
 	onControl?: (code: string) => void;
+	/** What puts this keyboard away, for the hint in the band. */
+	putAway?: PutAway;
 	className?: string;
 }
 
@@ -274,6 +279,7 @@ export function SoftKeyboard({
 	resetKey,
 	onReading,
 	onControl,
+	putAway = "swipe",
 	className = "",
 }: SoftKeyboardProps) {
 	const { t } = useTranslation();
@@ -348,7 +354,7 @@ export function SoftKeyboard({
 		sync();
 		const unwatch = target.watch(sync);
 		// A word being composed when the keyboard goes is the target's to keep
-		// or drop (a field keeps it, as the system's IME does), not to carry over.
+		// or hold (a field keeps it, as the system's IME does), not to carry over.
 		const keep = () => {
 			const state = stateRef.current;
 			if (!state.reading) return;
@@ -467,6 +473,13 @@ export function SoftKeyboard({
 		},
 		[ask, onSubmit, target, update],
 	);
+
+	// The word the keyboard was put away in the middle of, where the target held it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once, as the keyboard comes up
+	useEffect(() => {
+		const reading = target.takeHeld?.();
+		if (reading) run(resumeReading(stateRef.current, reading));
+	}, [target]);
 
 	/**
 	 * Enter commits the first candidate. Pressed before the conversion of the
@@ -709,7 +722,12 @@ export function SoftKeyboard({
 								)}
 					</div>
 					{/* Candidates get the whole width. */}
-					{!given && !state.reading && !state.auto && english.length === 0 && <ModelDownloadChip />}
+					{!state.reading && !state.auto && english.length === 0 && (
+						<>
+							{!given && <ModelDownloadChip />}
+							<PutAwayHint way={putAway} />
+						</>
+					)}
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (

@@ -106,5 +106,11 @@ export function useFieldFocus(target: RefObject<Field | null>) {
 		timer = window.setTimeout(done, 400);
 	}, [target]);
 
-	return { focused, onFocus, onBlur };
+	/** Takes the focus away now: nothing was tapped, so there is no click to wait for. */
+	const leave = useCallback(() => {
+		target.current?.blur();
+		setFocused(false);
+	}, [target]);
+
+	return { focused, onFocus, onBlur, leave };
 }

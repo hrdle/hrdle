@@ -1,7 +1,9 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { keyboardBox, subscribeKeyboardBox } from "../keyboard/on-screen";
 import { storageKey } from "../utils/app-storage";
+import { clearOf } from "../utils/clear-of";
 
 const ONBOARDING_KEY = storageKey("onboarding-completed");
 const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed");
@@ -23,6 +25,8 @@ interface SpotlightStep {
 	position: "top" | "bottom" | "left" | "right";
 	// Action to execute before showing this step (e.g., 'open-keyboard')
 	beforeAction?: string;
+	/** Leaves the step out where this is on screen. */
+	unless?: string;
 	/**
 	 * The tour waits, showing nothing and saving nothing, until this step's
 	 * target is on screen: without it the tour would be marked done unseen.
@@ -31,6 +35,9 @@ interface SpotlightStep {
 	/** On the last step: what its button does as the tour ends, and its label. */
 	finalAction?: { action: string; labelKey: string };
 }
+
+/** A tablet's header has the keyboard's button; a phone brings it up from the terminal. */
+const HEADER_KEYBOARD = 'button[data-onboarding="keyboard"]';
 
 // Main screen steps (terminal view)
 const mainSteps: SpotlightStep[] = [
@@ -70,6 +77,15 @@ const mainSteps: SpotlightStep[] = [
 		descriptionKey: "onboarding.step6Description",
 		position: "bottom",
 		beforeAction: "open-keyboard",
+		unless: HEADER_KEYBOARD,
+	},
+	{
+		target: HEADER_KEYBOARD,
+		titleKey: "onboarding.step6Title",
+		descriptionKey: "onboarding.keyboardButtonDescription",
+		position: "bottom",
+		beforeAction: "open-keyboard",
+		unless: ":root:not(:has(" + HEADER_KEYBOARD + "))",
 	},
 	{
 		target: '[data-onboarding="reload"]',
@@ -248,7 +264,9 @@ export function Onboarding({
 				return;
 			}
 			const filtered = stepsForType.filter(
-				(s) => found(s) || (s.beforeAction != null && onStepAction != null),
+				(s) =>
+					!(s.unless && document.querySelector(s.unless)) &&
+					(found(s) || (s.beforeAction != null && onStepAction != null)),
 			);
 			if (filtered.length > 0) {
 				if (!cancelled) {
@@ -274,6 +292,25 @@ export function Onboarding({
 	}, [stepsForType, onStepAction, onComplete]);
 
 	const step = availableSteps[currentStep];
+	const tooltipRef = useRef<HTMLDivElement>(null);
+	const [tooltipHeight, setTooltipHeight] = useState(180);
+	const [keyboard, setKeyboard] = useState(keyboardBox);
+	useEffect(() => {
+		const read = () => {
+			const now = keyboardBox();
+			setKeyboard((was) =>
+				was && now && was.left === now.left && was.top === now.top && was.right === now.right && was.bottom === now.bottom
+					? was
+					: now,
+			);
+		};
+		read();
+		return subscribeKeyboardBox(read);
+	}, []);
+	useLayoutEffect(() => {
+		const h = tooltipRef.current?.offsetHeight;
+		if (h) setTooltipHeight(h);
+	});
 	const isLastStep = currentStep === availableSteps.length - 1;
 	// Whichever tour comes first opens by saying why the terms are English.
 	const [firstTour] = useState(() => Object.values(COMPLETED_KEY).every((key) => !localStorage.getItem(key)));
@@ -388,7 +425,6 @@ export function Onboarding({
 		const padding = 16;
 		const bottomPadding = 48; // Extra padding for mobile navigation bar
 		const tooltipWidth = 280;
-		const tooltipHeight = 180; // Approximate
 		const viewportWidth = window.innerWidth;
 		const viewportHeight = window.visualViewport?.height || window.innerHeight;
 
@@ -440,6 +476,17 @@ export function Onboarding({
 			if (top + tooltipHeight > viewportHeight - bottomPadding) {
 				top = viewportHeight - tooltipHeight - bottomPadding;
 			}
+		}
+
+		// Under the keyboard its buttons could not be pressed, and over it it
+		// would hide what the step is about.
+		if (keyboard) {
+			({ left, top } = clearOf(
+				{ left, top, width: tooltipWidth, height: tooltipHeight },
+				keyboard,
+				{ width: viewportWidth, height: viewportHeight },
+				padding,
+			));
 		}
 
 		return {
@@ -526,6 +573,8 @@ export function Onboarding({
 
 			{/* Tooltip */}
 			<div
+				ref={tooltipRef}
+				data-testid="onboarding-tooltip"
 				style={getTooltipStyle()}
 				className="bg-th-surface rounded-xl shadow-2xl overflow-hidden pointer-events-auto"
 				onClick={(e) => e.stopPropagation()}

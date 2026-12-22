@@ -87,6 +87,7 @@ export const InputBar = memo(
 					onSystemKeyboard={onSystemKeyboard}
 					onImage={() => fileInputRef.current?.click()}
 					uploading={isUploading}
+					putAway="swipe"
 				/>
 			</div>
 		);
