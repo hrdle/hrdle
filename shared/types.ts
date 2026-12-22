@@ -23,16 +23,6 @@ export interface User {
   createdAt: string;
 }
 
-export interface Session {
-  id: string;
-  name: string;
-  createdAt: string;
-  lastAccessedAt: string;
-  state: SessionState;
-  ownerId: string;
-}
-
-
 // =============================================================================
 // API Response Types
 // =============================================================================
@@ -239,10 +229,6 @@ export interface SessionResponse {
   sttPrompt?: string;
 }
 
-export interface SessionListResponse {
-  sessions: SessionResponse[];
-}
-
 /** One tab of a workspace (herdr workspace > tab > pane). Surfaced so the UI
  *  can list a multi-tab workspace's tabs and switch between them. */
 export interface WindowInfo {
@@ -252,11 +238,6 @@ export interface WindowInfo {
   label: string;
   blockCount: number;
   active: boolean;
-}
-
-export interface ErrorResponse {
-  error: string;
-  code?: string;
 }
 
 // =============================================================================
@@ -519,17 +500,6 @@ export interface AgentLaunchReport {
   promptSent?: boolean;
 }
 
-export const ResizeTerminalSchema = z.object({
-  cols: z.number().int().min(1).max(500),
-  rows: z.number().int().min(1).max(200),
-});
-
-
-// Type inference from schemas
-export type LoginInput = z.infer<typeof LoginSchema>;
-export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
-export type ResizeTerminalInput = z.infer<typeof ResizeTerminalSchema>;
-
 // =============================================================================
 // Peer (multi-server) Types
 // =============================================================================
@@ -562,10 +532,6 @@ export interface PeerClientView extends Peer {
   lastSeenAt?: string;   // ISO8601
   latencyMs?: number;    // Latency measured by the most recent verify
   errorMessage?: string; // Why it is unauthorized, offline, ...
-}
-
-export interface PeerListResponse {
-  peers: PeerClientView[];
 }
 
 // An entry of the merged session list. The peer fields live directly on ExtendedSessionResponse
@@ -626,15 +592,8 @@ export const PeerOrderSchema = z.object({
   order: z.array(z.string()),  // Array of peer ids
 });
 
-// Cross-peer session display order. Each entry is `${peerId}:${sessionId}`.
-export const CrossPeerSessionOrderSchema = z.object({
-  order: z.array(z.string()),
-});
-
 export type PeerCreateInput = z.infer<typeof PeerCreateSchema>;
 export type PeerUpdateInput = z.infer<typeof PeerUpdateSchema>;
-export type PeerOrderInput = z.infer<typeof PeerOrderSchema>;
-export type CrossPeerSessionOrderInput = z.infer<typeof CrossPeerSessionOrderSchema>;
 
 // =============================================================================
 // File Viewer Types
@@ -1033,10 +992,6 @@ export interface UsageSnapshot {
   scoped?: Record<string, { utilization: number; resetsAt: string }>;
 }
 
-export interface UsageHistoryResponse {
-  snapshots: UsageSnapshot[];
-}
-
 export interface SystemMetricsSnapshot {
   timestamp: number;
   cpuPercent: number;
@@ -1371,10 +1326,6 @@ export interface HistorySession {
   peerColor?: string;
 }
 
-export interface HistorySessionsResponse {
-  sessions: HistorySession[];
-}
-
 // Multi-server: a history project (one directory under ~/.claude/projects/)
 export interface PeerHistoryProject {
   dirName: string;
@@ -1462,6 +1413,23 @@ export interface ConversationMessage {
    */
   cwd?: string;
 }
+
+/**
+ * A part of a thread agent's conversation (`GET /api/conversations/:id` with
+ * `page`, `since` or `before`). `cursor` names what the client then holds and
+ * goes back as `since`. A server that does not know these parameters answers
+ * with the whole conversation and no cursor.
+ */
+export type ConversationPart =
+  | { cursor: string; unchanged: true }
+  /** Replaces what is held from message `from` of the end that was sent. */
+  | { cursor: string; from: number; messages: ConversationMessage[] }
+  /** The conversation's end anew; `older` is where the page above is read from. */
+  | { cursor: string; reset: true; messages: ConversationMessage[]; older?: number; cwd?: string }
+  /** The page above the first message held. */
+  | { cursor: string; messages: ConversationMessage[]; older?: number }
+  /** The page asked for is of a transcript that is no longer there. */
+  | { cursor: string; stale: true };
 
 export interface ConversationResponse {
   messages: ConversationMessage[];

@@ -12,7 +12,6 @@
 [data-palette="night"] {
 	/* Brand / Accent */
 	--color-brand: #3b82f6;
-	--color-brand-dim: #2563eb;
 	--color-brand-glow: rgba(59, 130, 246, 0.3);
 
 	/* Surfaces: the conversation's warm scale, a step darker for chrome. Three
@@ -151,7 +150,6 @@
 	--color-border: #e2dfd4;
 	--color-border-dim: #ece9df;
 	--color-brand: #2563eb;
-	--color-brand-dim: #1d4ed8;
 	--color-brand-glow: rgba(37, 99, 235, 0.3);
 	/* The dark scale's hues are too pale to read on paper. */
 	--color-success: #15803d;
@@ -218,7 +216,6 @@
 	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
 	--danger-text: var(--color-text);
 	--color-brand: #5c5c5c;
-	--color-brand-dim: #4a4a4a;
 	--color-brand-glow: rgba(255, 255, 255, 0.25);
 	--color-bg: #050505;
 	--color-surface: #121212;
@@ -285,7 +282,6 @@
 	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
 	--danger-text: var(--color-text);
 	--color-brand: #2f8a55;
-	--color-brand-dim: #23703f;
 	--color-brand-glow: rgba(140, 255, 180, 0.3);
 	--color-bg: #04140a;
 	--color-surface: #0a2414;
@@ -361,7 +357,6 @@
   --color-th-border: var(--color-border);
   --color-th-border-dim: var(--color-border-dim);
   --color-th-brand: var(--color-brand);
-  --color-th-brand-dim: var(--color-brand-dim);
   --color-th-success: var(--color-success);
   --color-th-warning: var(--color-warning);
   --color-th-error: var(--color-error);
@@ -614,23 +609,6 @@ body {
 
 .move-dwell {
 	animation: move-dwell linear both;
-}
-
-/* Status glow for waiting state */
-@keyframes status-glow {
-	0%,
-	100% {
-		box-shadow: 0 0 4px var(--color-brand-glow);
-	}
-	50% {
-		box-shadow:
-			0 0 8px var(--color-brand-glow),
-			0 0 16px var(--color-brand-glow);
-	}
-}
-
-.animate-status-glow {
-	animation: status-glow 2s ease-in-out infinite;
 }
 
 /* Conversation code: re-colour highlight.js tokens against the conversation
@@ -1042,7 +1020,6 @@ body {
 	--color-th-border: var(--color-border);
 	--color-th-border-dim: var(--color-border-dim);
 	--color-th-brand: var(--color-brand);
-	--color-th-brand-dim: var(--color-brand-dim);
 	--color-th-success: var(--color-success);
 	--color-th-warning: var(--color-warning);
 	--color-th-error: var(--color-error);

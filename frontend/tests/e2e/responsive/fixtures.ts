@@ -221,7 +221,7 @@ export async function openChatView(page: Page, options: { timeout?: number } = {
 
 /**
  * Put a transcript in the open chat, as the socket these specs refuse would
- * have: needs `withAgentPane`, and the chat already on screen to hear it.
+ * have: needs `withAgentPane`, and the chat opened to hear it.
  */
 export async function showConversation(
   page: Page,

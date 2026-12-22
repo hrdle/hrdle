@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
 	AgentSessionMissing,
@@ -45,6 +45,14 @@ interface ChatViewProps {
 	insert?: { text: string; id: number } | null;
 	onInsertApplied?: (id: number) => void;
 }
+
+/**
+ * A prompt still missing from a transcript read this long after it was sent,
+ * with the agent at rest and nothing else written either, was a command of the
+ * agent's own (Codex's `/model`), which it answers on its screen and never
+ * records.
+ */
+const UNRECORDED_MS = 10_000;
 
 interface SentPrompt {
 	text: string;
@@ -179,7 +187,7 @@ export function ChatView({
 	const { t } = useTranslation();
 	const [followSignal, setFollowSignal] = useState(0);
 	const [sent, setSent] = useState<SentPrompt | null>(null);
-	const { messages, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder } = useAgentConversation({
+	const { messages, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
 		agent,
 		sessionId,
 		agentSessionId,
@@ -194,6 +202,16 @@ export function ChatView({
 				: null,
 		[sent, conversationId, messages],
 	);
+	const mayBeUnrecorded = !!pendingPrompt && !working && !waiting;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another prompt, or anything written, starts the time again
+	useEffect(() => {
+		if (!mayBeUnrecorded || !lastReadAt) return;
+		const since = Date.now();
+		const timer = setInterval(() => {
+			if (lastReadAt() - since >= UNRECORDED_MS) setSent(null);
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [mayBeUnrecorded, sent, messages, lastReadAt]);
 
 	const resolvedTitle = title ?? t("conversation.claude");
 	const resolvedSubtitle =

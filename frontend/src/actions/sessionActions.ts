@@ -158,14 +158,6 @@ export function actionsFor(
 	return SESSION_ACTIONS.filter((a) => a.surface[variant] === surface);
 }
 
-/** Whether a layout draws this action at all, on either surface. */
-export function actionSurfaceOf(
-	id: string,
-	variant: LayoutVariant,
-): ActionSurface | null {
-	return SESSION_ACTIONS.find((a) => a.id === id)?.surface[variant] ?? null;
-}
-
 /** Stable hook for the responsive e2e, which asserts that every action its
  *  definition names for a layout is actually rendered there. */
 export function actionTestId(id: string): string {

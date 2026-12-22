@@ -72,9 +72,6 @@ export const COLOR_DEFAULT = 0;
 export const COLOR_RGB = 0x1000000;
 
 export const paletteColor = (index: number): number => index + 1;
-export const isRgbColor = (c: number): boolean => c >= COLOR_RGB;
-/** The palette index of a palette color, or -1. */
-export const paletteIndex = (c: number): number => (c > 0 && c < COLOR_RGB ? c - 1 : -1);
 
 /** The slot a binary /ws/mux message is for, and the frame after it. */
 export function splitEnvelope(msg: Uint8Array): { slot: number; frame: Uint8Array } {

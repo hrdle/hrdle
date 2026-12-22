@@ -23,8 +23,3 @@ export function notifyCommandFor(execPath: string): string {
   // Hook commands go through a shell, so a path with spaces needs quoting.
   return /\s/.test(execPath) ? `"${execPath}" notify` : `${execPath} notify`;
 }
-
-/** `notifyCommandFor` against the running binary. */
-export function resolveNotifyCommand(): string {
-  return notifyCommandFor(process.execPath);
-}
