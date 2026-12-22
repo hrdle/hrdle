@@ -1158,6 +1158,8 @@ interface DisplayRow {
 	showSpeaker: boolean;
 	/** Sent from here and not yet in the transcript. */
 	pending?: boolean;
+	/** When it was sent, while the server has not answered for it. */
+	sendingSince?: number;
 	/** A turn spoken to Even AI, drawn with the main's answer as one card. */
 	evenAi?: { utterance: string; reply?: string; at?: string };
 	/** The main's work on an Even AI turn: its words are in the card above. */
@@ -1338,12 +1340,17 @@ const MessageRow = memo(function MessageRow({
 			: msg.content;
 		return (
 			<div
-				className={`flex flex-col items-end gap-1${row.pending ? " opacity-60" : ""}`}
+				className="relative flex flex-col items-end gap-1"
 				data-testid={row.pending ? "chat-pending-prompt" : undefined}
 			>
-				{!!msg.images?.length && <AttachedImages images={msg.images} />}
+				{!!msg.images?.length && (
+					<div className={row.pending ? "contents *:opacity-60" : "contents"}>
+						<AttachedImages images={msg.images} />
+					</div>
+				)}
+				{row.sendingSince !== undefined && <SendingMark since={row.sendingSince} />}
 				{words && (
-					<div className="max-w-[85%] rounded-2xl bg-cv-bubble px-4 py-2.5 text-cv-text">
+					<div className={`max-w-[85%]${row.pending ? " opacity-60" : ""} rounded-2xl bg-cv-bubble px-4 py-2.5 text-cv-text`}>
 						<Markdown content={words} />
 					</div>
 				)}
@@ -1389,6 +1396,34 @@ export interface PendingPrompt {
 	text: string;
 	/** The uploads that went with it, shown until the transcript's copies arrive. */
 	images?: ToolResultImage[];
+	/** When it was sent, while the server has not answered for it. */
+	sendingSince?: number;
+}
+
+/** An ordinary answer comes sooner than this, and a mark for it would only flash. */
+const SENDING_MARK_MS = 1000;
+
+function SendingMark({ since }: { since: number }) {
+	const { t } = useTranslation();
+	const [late, setLate] = useState(() => Date.now() - since >= SENDING_MARK_MS);
+	useEffect(() => {
+		const left = since + SENDING_MARK_MS - Date.now();
+		setLate(left <= 0);
+		if (left <= 0) return;
+		const timer = setTimeout(() => setLate(true), left);
+		return () => clearTimeout(timer);
+	}, [since]);
+	return (
+		// Out of the flow: it comes and goes without moving the conversation.
+		<div role="status" className="absolute top-full right-1 flex items-center gap-1.5 text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted">
+			{late && (
+				<>
+					<span className="h-3 w-3 animate-spin rounded-full border-2 border-cv-text-muted border-t-transparent motion-reduce:animate-none" />
+					{t("conversation.autoSendGoing")}
+				</>
+			)}
+		</div>
+	);
 }
 
 interface ConversationViewerProps {
@@ -1494,6 +1529,7 @@ export function ConversationViewer({
 			orphanResults: [],
 			showSpeaker: last?.msg.role !== "user",
 			pending: true,
+			sendingSince: pendingPrompt.sendingSince,
 		});
 		return built;
 	}, [messages, pendingPrompt]);

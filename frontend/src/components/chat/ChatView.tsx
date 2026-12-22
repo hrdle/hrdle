@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type {
 	AgentSessionMissing,
 	AgentProvider,
 	ConversationMessage,
-	ToolResultImage,
 } from "../../../../shared/types";
 import { useAgentConversation } from "../../hooks/useAgentConversation";
+import { draftKey, getDraft, type SentPrompt, subscribeDrafts, updateDraft } from "../../services/chat-drafts";
 import type { ConversationStatus } from "../../utils/conversation-status";
 import { ConversationViewer, type PendingPrompt } from "../ConversationViewer";
 import { ChatComposer } from "./ChatComposer";
@@ -53,14 +53,6 @@ interface ChatViewProps {
  * records.
  */
 const UNRECORDED_MS = 10_000;
-
-interface SentPrompt {
-	text: string;
-	images: ToolResultImage[];
-	/** The conversation's last message when it was sent. */
-	afterId: string | undefined;
-	conversationId: string | null;
-}
 
 /**
  * Whether the transcript has caught up with a prompt sent from here: a turn of
@@ -186,7 +178,8 @@ export function ChatView({
 }: ChatViewProps) {
 	const { t } = useTranslation();
 	const [followSignal, setFollowSignal] = useState(0);
-	const [sent, setSent] = useState<SentPrompt | null>(null);
+	const draftOf = blockId ? draftKey(blockId, peerId) : "";
+	const sent = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf).sent ?? null);
 	const { messages, live, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
 		agent,
 		sessionId,
@@ -196,22 +189,25 @@ export function ChatView({
 	const pendingPrompt = useMemo<PendingPrompt | null>(
 		() =>
 			sent &&
-			sent.conversationId === conversationId &&
+			// None before the agent's first prompt, which is what begins one.
+			(sent.conversationId === null || sent.conversationId === conversationId) &&
 			!hasArrived(sent, messages)
-				? { text: sent.text, images: sent.images }
+				? { text: sent.text, images: sent.images, sendingSince: sent.sending ? sent.at : undefined }
 				: null,
 		[sent, conversationId, messages],
 	);
-	const mayBeUnrecorded = !!pendingPrompt && !working && !waiting;
+	const mayBeUnrecorded = !!pendingPrompt && !sent?.sending && !working && !waiting;
+	// With no conversation there is nothing to read; the time alone decides.
+	const readAt = conversationId ? lastReadAt : Date.now;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another prompt, or anything written, starts the time again
 	useEffect(() => {
-		if (!mayBeUnrecorded || !lastReadAt) return;
+		if (!mayBeUnrecorded || !readAt) return;
 		const since = Date.now();
 		const timer = setInterval(() => {
-			if (lastReadAt() - since >= UNRECORDED_MS) setSent(null);
+			if (readAt() - since >= UNRECORDED_MS) updateDraft(draftOf, (d) => (d.sent === sent ? { sent: null } : {}));
 		}, 1000);
 		return () => clearInterval(timer);
-	}, [mayBeUnrecorded, sent, messages, lastReadAt]);
+	}, [mayBeUnrecorded, sent, messages, readAt]);
 
 	const resolvedTitle = title ?? t("conversation.claude");
 	const resolvedSubtitle =
@@ -230,8 +226,16 @@ export function ChatView({
 					: status === "no-session-id" && agent === "antigravity"
 						? ANTIGRAVITY_BEFORE_FIRST_PROMPT
 						: REASON_KEYS[status];
+	// A prompt is to be seen from the moment it leaves the box, whatever there is
+	// to read; once the server has it, what explains an unreadable pane is back.
+	const showPending =
+		!!pendingPrompt &&
+		(!!sent?.sending ||
+			status === "empty" ||
+			status === "loading" ||
+			(status === "no-session-id" && !agentSessionMissing));
 	let content: React.ReactNode;
-	if (reason) {
+	if (reason && !showPending) {
 		content = (
 			<div
 				className="flex h-full flex-col items-center justify-center px-6 text-center"
@@ -250,7 +254,7 @@ export function ChatView({
 				</div>
 			</div>
 		);
-	} else if (status === "loading") {
+	} else if (status === "loading" && !showPending) {
 		// Avoid showing a "Loading..." flash every time the view opens. Until the
 		// initial conversation arrives, render an empty container.
 		content = <div className="h-full" data-conversation-status={status} />;
@@ -305,19 +309,8 @@ export function ChatView({
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}
-					onSent={(prompt, images) => {
-						setSent(
-							prompt.trim() || images.length > 0
-								? {
-										text: prompt,
-										images,
-										afterId: messages[messages.length - 1]?.id,
-										conversationId,
-									}
-								: null,
-						);
-						setFollowSignal((n) => n + 1);
-					}}
+					conversation={{ afterId: messages[messages.length - 1]?.id, conversationId }}
+					onSend={() => setFollowSignal((n) => n + 1)}
 				/>
 			)}
 		</div>

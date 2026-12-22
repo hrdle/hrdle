@@ -1,6 +1,10 @@
+import type { ToolResultImage } from "../../../shared/types";
+
 /**
  * What is written in each block's composer and not sent yet, for as long as
- * the page lives.
+ * the page lives, and the prompt last sent from it until the transcript has it.
+ * One record, so that a prompt is in the box or in the conversation at every
+ * moment, and never in both.
  *
  * Keyed by the block and not by the session it is in: a draft belongs to the
  * conversation it was written for, which keeps its block when the block is
@@ -20,9 +24,22 @@ export interface Attachment {
 	error?: string;
 }
 
+export interface SentPrompt {
+	text: string;
+	images: ToolResultImage[];
+	/** The server has not answered for it yet. */
+	sending: boolean;
+	/** When send was pressed. */
+	at: number;
+	/** The conversation's last message then. */
+	afterId: string | undefined;
+	conversationId: string | null;
+}
+
 export interface ChatDraft {
 	text: string;
 	attachments: Attachment[];
+	sent?: SentPrompt | null;
 }
 
 const EMPTY: ChatDraft = { text: "", attachments: [] };
@@ -36,8 +53,8 @@ export const getDraft = (key: string): ChatDraft => drafts.get(key) ?? EMPTY;
 export function updateDraft(key: string, change: (draft: ChatDraft) => Partial<ChatDraft>): void {
 	const was = getDraft(key);
 	const next = { ...was, ...change(was) };
-	if (next.text === was.text && next.attachments === was.attachments) return;
-	if (next.text || next.attachments.length > 0) drafts.set(key, next);
+	if (next.text === was.text && next.attachments === was.attachments && next.sent === was.sent) return;
+	if (next.text || next.attachments.length > 0 || next.sent) drafts.set(key, next);
 	else drafts.delete(key);
 	for (const listener of listeners) listener();
 }

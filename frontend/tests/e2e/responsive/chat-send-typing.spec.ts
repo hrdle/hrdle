@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
-import { bootApp, openChatView } from './fixtures';
+import type { ConversationMessage } from '../../../../shared/types';
+import { bootApp, openChatView, showConversation } from './fixtures';
 
 /**
  * What is written while a prompt is on its way belongs to the next one: it
@@ -164,4 +165,205 @@ test('a prompt that did not go is in the box after the chat was left meanwhile',
     await expect(composer(page)).toHaveCount(0);
     await answer(false, false);
   }
+});
+
+const pending = (page: Page) => page.getByTestId('chat-pending-prompt');
+const mark = (page: Page) => pending(page).getByText('送信しています…');
+const turn = (id: string, content: string, role: 'user' | 'assistant' = 'user') =>
+  ({ id, role, content, timestamp: '2026-01-01T00:00:00.000Z' }) as ConversationMessage;
+const before = [turn('m0', 'an earlier prompt'), turn('m1', 'its reply', 'assistant')];
+
+/** Notes, at every change of the page and every frame, how many places `first` is in. */
+const watchPlaces = (page: Page) =>
+  page.evaluate(() => {
+    const seen: number[] = [];
+    const look = () => {
+      const box = document.querySelector<HTMLTextAreaElement>('[data-testid="chat-composer"] textarea');
+      const said = [...document.querySelectorAll('[data-testid="conversation-scroll"] p')].filter((p) => p.textContent === 'first').length;
+      const n = (box?.value.includes('first') ? 1 : 0) + said;
+      if (seen.at(-1) !== n) seen.push(n);
+    };
+    look();
+    new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true });
+    const frame = () => { look(); requestAnimationFrame(frame); };
+    frame();
+    Object.assign(window, { places: () => seen });
+  });
+const places = (page: Page) => page.evaluate(() => (window as unknown as { places: () => number[] }).places());
+
+test.describe('the prompt on its way is at the end of the conversation', () => {
+  for (const recorded of ['after the answer', 'before it'])
+    test(`and in one place throughout, recorded ${recorded}`, async ({ page }) => {
+      const { answer } = await open(page);
+      await showConversation(page, before);
+      await field(page).fill('first');
+      await watchPlaces(page);
+      await press(page);
+      await expect(pending(page)).toHaveText('first');
+      const record = () => showConversation(page, [turn('m2', 'first')], 'conversation-update');
+      if (recorded === 'before it') await record();
+      await answer(true);
+      if (recorded === 'after the answer') {
+        await expect(pending(page)).toHaveText('first');
+        await record();
+      }
+      await expect(pending(page)).toHaveCount(0);
+      await expect(page.getByTestId('conversation-scroll').getByText('first', { exact: true })).toHaveCount(1);
+      expect(await places(page)).toEqual([1]);
+    });
+
+  test('and back in the box, never in both, when it did not go', async ({ page }) => {
+    const { answer } = await open(page);
+    await showConversation(page, before);
+    await field(page).fill('first');
+    await watchPlaces(page);
+    await press(page);
+    await expect(pending(page)).toHaveText('first');
+    await answer(false);
+    await expect(pending(page)).toHaveCount(0);
+    await expect(field(page)).toHaveValue('first');
+    expect(await places(page)).toEqual([1]);
+  });
+
+  test('where there is no conversation yet, and in a chat left and come back to', async ({ page }) => {
+    const { answer } = await open(page);
+    await field(page).fill('first');
+    await watchPlaces(page);
+    await press(page);
+    await expect(pending(page)).toHaveText('first');
+    expect(await places(page)).toEqual([1]);
+    await page.getByTestId('action-chat').first().getByRole('button', { name: /^Term(inal)?$/ }).click();
+    await expect(composer(page)).toHaveCount(0);
+    await openChatView(page);
+    await expect(pending(page)).toHaveText('first');
+    await field(page).fill('next');
+    await expect(sendButton(page)).toBeDisabled();
+    await answer(true);
+    await expect(sendButton(page)).toBeEnabled();
+  });
+
+  test('marked as being sent only when the answer is slow, moving nothing', async ({ page }) => {
+    const { answer } = await open(page);
+    await showConversation(page, before);
+    await page.evaluate(() => {
+      const w = window as unknown as { marks: number };
+      w.marks = 0;
+      new MutationObserver(() => {
+        if (document.querySelector('[data-testid="chat-pending-prompt"] .animate-spin')) w.marks += 1;
+      }).observe(document.body, { subtree: true, childList: true });
+    });
+    await field(page).fill('quick');
+    await press(page);
+    await answer(true);
+    await page.waitForTimeout(1200);
+    expect(await page.evaluate(() => (window as unknown as { marks: number }).marks)).toBe(0);
+    await showConversation(page, [turn('m2', 'quick')], 'conversation-update');
+    await expect(pending(page)).toHaveCount(0);
+
+    await field(page).fill('slow');
+    await press(page);
+    await expect(pending(page)).toHaveText('slow');
+    await page.waitForTimeout(300);
+    const at = await pending(page).boundingBox();
+    await expect(mark(page)).toBeVisible();
+    expect(await pending(page).boundingBox()).toEqual(at);
+    // Clear of the composer under it.
+    const m = await mark(page).boundingBox();
+    const c = await composer(page).boundingBox();
+    expect(m && c && m.y + m.height <= c.y + 1).toBe(true);
+    await answer(true);
+    await expect(mark(page)).toHaveCount(0);
+    await expect(pending(page)).toHaveText('slow');
+  });
+});
+
+test('no answer at all: the prompt is back, with word that it may have arrived', async ({ page }) => {
+  await open(page);
+  await showConversation(page, before);
+  await field(page).fill('first');
+  await press(page);
+  await expect(composer(page).getByRole('alert')).toHaveText(
+    '応答がありません。届いていることもあるので、会話を確かめてから送り直してください',
+    { timeout: 14_000 },
+  );
+  await expect(field(page)).toHaveValue('first');
+  await expect(pending(page)).toHaveCount(0);
+});
+
+test('failing after another block was turned to, it goes back to its own', async ({ page }) => {
+  test.skip(test.info().project.name !== 'responsive-mobile', 'one chat on screen at a time');
+  const block = (n: 1 | 2, active: number) => ({
+    blockId: `%${n}`, isActive: n === active, agent: 'claude', agentSessionId: `sess-${n}`, currentCommand: 'claude', currentPath: '/home/dev/project',
+  });
+  const session = (active: number) => ({
+    id: 'demo', name: 'demo', instanceId: 'demo-1', state: 'idle', theme: 'default', currentPath: '/home/dev/project',
+    createdAt: '2026-01-01T00:00:00.000Z', lastAccessedAt: '2026-01-01T00:00:00.000Z', blocks: [block(1, active), block(2, active)],
+  });
+  await page.routeWebSocket('**/ws/**', (ws) => {
+    const layout = () => {
+      const leaf = (blockId: number, x: number) => ({ type: 'leaf', x, y: 0, width: 50, height: 30, blockId });
+      ws.send(JSON.stringify({ type: 'layout', sessionId: 'demo', zoomedPaneId: null, layout: { type: 'horizontal', x: 0, y: 0, width: 101, height: 30, children: [leaf(1, 0), leaf(2, 51)] } }));
+    };
+    ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session(1)] }));
+    ws.send(JSON.stringify({ type: 'ready' }));
+    ws.onMessage((data) => {
+      const msg = JSON.parse(String(data));
+      if (msg.type === 'subscribe') {
+        ws.send(JSON.stringify({ type: 'subscribed', sessionId: 'demo' }));
+        layout();
+      } else if (msg.type === 'select-block') {
+        ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session(Number(String(msg.blockId).replace('%', '')))] }));
+      } else if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
+    });
+  });
+  const { answer, prompts } = await open(page, { sessions: [session(1)] as never, ownsWebSocket: true });
+  const tab = (n: number) => page.getByTestId('pane-tabs').getByRole('tab').nth(n);
+  await field(page).fill('first');
+  await press(page);
+  await expect(pending(page)).toHaveText('first');
+  await tab(1).click();
+  await expect(tab(1)).toHaveAttribute('aria-selected', 'true');
+  await openChatView(page);
+  await expect(pending(page)).toHaveCount(0);
+  await field(page).fill('for the other');
+  await answer(false, false);
+  await expect(field(page)).toHaveValue('for the other');
+  await expect(composer(page).getByRole('alert')).toHaveCount(0);
+  await tab(0).click();
+  await expect(field(page)).toHaveValue('first');
+  await expect(pending(page)).toHaveCount(0);
+  expect(prompts).toHaveLength(1);
+});
+
+test('failing after another session was turned to, it goes back to its own', async ({ page }) => {
+  test.skip(test.info().project.name === 'responsive-mobile', 'its list is a page of its own');
+  const session = (n: number) => ({
+    id: `s${n}`, name: `s${n}`, instanceId: `s${n}-1`, state: 'idle', theme: 'default', currentPath: '/home/dev/project',
+    createdAt: '2026-01-01T00:00:00.000Z', lastAccessedAt: '2026-01-01T00:00:00.000Z', agentSessionId: `sess-${n}`,
+    blocks: [{ blockId: `%${n}`, isActive: true, agent: 'claude', agentSessionId: `sess-${n}`, currentCommand: 'claude', currentPath: '/home/dev/project' }],
+  });
+  const { answer } = await open(page, { sessions: [session(1), session(2)] as never });
+  const turnTo = async (n: 1 | 2) => {
+    await page.keyboard.press(`Control+${n}`);
+    await expect(page.getByText(`s${n}`, { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(`s${3 - n}`, { exact: true })).toHaveCount(0);
+  };
+  await turnTo(2);
+  await openChatView(page);
+  await turnTo(1);
+  // The same box throughout, turned to another session's draft.
+  await field(page).evaluate((el) => { el.dataset.same = 'yes'; });
+  await field(page).fill('first');
+  await press(page);
+  await expect(pending(page)).toHaveText('first');
+  await turnTo(2);
+  await expect(pending(page)).toHaveCount(0);
+  expect(await field(page).getAttribute('data-same')).toBe('yes');
+  await field(page).fill('for the other');
+  await answer(false, false);
+  await expect(field(page)).toHaveValue('for the other');
+  await expect(composer(page).getByRole('alert')).toHaveCount(0);
+  await turnTo(1);
+  await expect(field(page)).toHaveValue('first');
+  await expect(pending(page)).toHaveCount(0);
 });
