@@ -10,8 +10,22 @@ import { type KeyboardSpot, parseSpot, spotName } from "../utils/keyboard-cover"
 
 /** The flick keyboard at its widest (`max-w-[480px]` in SoftKeyboard) and the slot's padding and border around it. */
 export const KEYBOARD_BASE_WIDTH = 502;
-/** How tall that comes out with the band of candidates and the row of keys, and the handle above. */
-export const KEYBOARD_BASE_HEIGHT = 352;
+const LETTER_ROWS = 4;
+const PHONE_LETTER_ROW = 52;
+/** Taller on a tablet, where a key as wide as this one read as a flat strip. */
+const TABLET_LETTER_ROW = 65;
+
+/** How tall a row of letters is, before the slot scales it. */
+export function letterRowHeight(phone: boolean): number {
+	return phone ? PHONE_LETTER_ROW : TABLET_LETTER_ROW;
+}
+
+/** How tall a phone's comes out with the band of candidates and the row of keys, and the handle above. */
+export const PHONE_KEYBOARD_HEIGHT = 352;
+
+export function keyboardBaseHeight(phone: boolean): number {
+	return PHONE_KEYBOARD_HEIGHT + LETTER_ROWS * (letterRowHeight(phone) - PHONE_LETTER_ROW);
+}
 
 export type KeyboardSize = "small" | "medium" | "large";
 

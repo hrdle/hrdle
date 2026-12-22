@@ -316,7 +316,7 @@ test('the chat failing is the chat, not the renderer', async ({ page }) => {
   await openChatView(page);
   await expect(page.getByTestId('chat-composer')).toBeVisible();
   // A message no version of the server sends, which the list throws on.
-  await showConversation(page, [{ id: 'm', role: 'assistant', content: 'x', toolUse: 5 as never }]);
+  await showConversation(page, [{ id: 'm', role: 'assistant', content: 'x', toolUse: 5 as never }], 'initial-conversation', false);
   const failed = page.getByRole('alert').filter({ hasText: 'could not be shown' });
   await expect(failed).toHaveText(/The chat could not be shown/);
   await expectStillChosen(page);

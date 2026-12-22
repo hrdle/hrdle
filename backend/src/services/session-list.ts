@@ -22,6 +22,7 @@ import { mainWorkspaceIdIn } from './main-workspace';
 import { claudeLastReply } from './main-reply';
 import { blockMoves } from './block-moves';
 import { getIndicatorOverride } from '../routes/notify';
+import { oneAtATime } from '../utils/one-at-a-time';
 
 
 /** Drop the workspace-list cache so the next buildSessionsList() re-reads the backend.
@@ -202,8 +203,14 @@ export function refreshClaudeBackground(paneRef: string): Promise<void> {
   return claudeBackground.refresh(paneRef);
 }
 
-/** The full sessions list, shared by the HTTP handler and the WS push. */
-export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
+/**
+ * The full sessions list, shared by the HTTP handler and the WS push. Built one
+ * at a time; whoever asks during a build shares the next one, because the
+ * change they ask after may be later than what the current build has read.
+ */
+export const buildSessionsList = oneAtATime(readSessionsList);
+
+async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
   const running = await backend.listSessions();
   // A session whose last block was moved out is kept only for the undo.
   const listed = running.filter((s) => (s.blocks?.length ?? 0) > 0 || !blockMoves.isEmptied(s.id));

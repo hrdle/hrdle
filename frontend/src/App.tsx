@@ -29,6 +29,7 @@ import { LinkMenu } from "./components/LinkMenu";
 import { ServerUnreachableHint } from "./components/ServerUnreachable";
 import { FieldKeyboard } from "./keyboard/FieldKeyboard";
 import { authFetch, isTransientNetworkError } from "./services/api";
+import { fetchWhileAnswering } from "./services/patient-fetch";
 import {
 	findNotificationSession,
 	isSameNotificationPeer,
@@ -59,6 +60,7 @@ function LoadingScreen({
 }) {
 	const { t } = useTranslation();
 	const [elapsed, setElapsed] = useState(0);
+	const failed = error !== null;
 
 	useEffect(() => {
 		setElapsed(0);
@@ -67,7 +69,7 @@ function LoadingScreen({
 			setElapsed(Math.floor((Date.now() - start) / 1000));
 		}, 1000);
 		return () => clearInterval(timer);
-	}, [phase]);
+	}, [phase, failed]);
 
 	const phaseText =
 		phase === "auth"
@@ -95,6 +97,9 @@ function LoadingScreen({
 						<div className="text-th-text-muted text-caption">
 							{t("loading.slow", { seconds: elapsed })}
 						</div>
+					)}
+					{elapsed >= 30 && (
+						<div className="text-th-text-secondary text-caption">{t("loading.long")}</div>
 					)}
 				</>
 			)}
@@ -235,6 +240,8 @@ export function App() {
 		const timer = setTimeout(() => setFirstScreenSettled(true), 1500);
 		return () => clearTimeout(timer);
 	}, [isLoading, loadError, firstScreenSettled]);
+	const loadErrorRef = useRef(loadError);
+	loadErrorRef.current = loadError;
 	const [retryCount, setRetryCount] = useState(0);
 	const fetchingSessionsRef = useRef(false);
 	const [showSessionList, setShowSessionList] = useState(false);
@@ -375,20 +382,37 @@ export function App() {
 		// this one, which then writes nothing: answering late, it would put the
 		// error back over what the later one opened.
 		let superseded = false;
+		const given = new AbortController();
+		// A list that takes long is still loading while the server answers other
+		// requests; only one that answers none is said to be unreachable.
+		const fetchSessions = async (query: string): Promise<ExtendedSessionResponse[]> => {
+			const res = await fetchWhileAnswering(`${API_BASE}/api/sessions${query}`, given.signal, {
+				// A retry made with the error up takes it down as soon as anything answers.
+				firstProbeMs: loadErrorRef.current ? 0 : undefined,
+				onAnswering: () => {
+					if (superseded || !loadErrorRef.current) return;
+					setLoadError(null);
+					setIsLoading(true);
+				},
+			});
+			return res.ok ? (await res.json()).sessions : [];
+		};
 		const fetchAndOpenSession = async () => {
 			fetchingSessionsRef.current = true;
 			try {
-				// Fetch all sessions (including external)
-				const sessionsRes = await authFetch(`${API_BASE}/api/sessions`);
+				// This server's own first: with the peers' merged in, the answer waits
+				// for a peer that is down.
+				let allSessions = await fetchSessions("?local=1");
 				if (superseded) return;
 				// The server answered. An automatic retry got here with the error
 				// still up; the spinner covers the restore below, which would
 				// otherwise show as an empty list until it is done.
 				setLoadError(null);
 				setIsLoading(true);
-				const allSessions: ExtendedSessionResponse[] = sessionsRes.ok
-					? (await sessionsRes.json()).sessions
-					: [];
+				if (allSessions.length === 0) {
+					allSessions = await fetchSessions("");
+					if (superseded) return;
+				}
 
 				// Try to restore previously open sessions. The initial fetch only
 				// covers the local Hub, so remote-peer keys stay unresolved here —
@@ -479,6 +503,7 @@ export function App() {
 		fetchAndOpenSession();
 		return () => {
 			superseded = true;
+			given.abort();
 		};
 		// `t` (useTranslation) can change identity while i18n hydrates. If that
 		// re-runs fetchAndOpenSession it reads localStorage from before

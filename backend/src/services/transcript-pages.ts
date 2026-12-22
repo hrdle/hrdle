@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import type { ConversationMessage } from '../../../shared/types';
-import { endsLine, readBytes, readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
+import { endsLine, MARK_BYTES, markBefore, readBytes, readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
 import { externalizeImagesInPlace } from './conversation-images';
 
 /**
@@ -32,9 +32,6 @@ const MAX_WEIGHT = 64 * 1024 * 1024;
  * would push out another that is.
  */
 const IN_USE_MS = 60_000;
-
-/** How much of a file is compared to tell that it is still the one that was read. */
-const MARK_BYTES = 256;
 
 /**
  * What a record is to a page's edge. A page opens at a `turn` (the person's
@@ -170,11 +167,6 @@ async function markAt(path: string, top: number): Promise<string> {
   const newline = bytes.indexOf(NEWLINE);
   if (newline < 0 && bytes.length < MARK_BYTES) return '0';
   return Bun.hash.crc32(newline < 0 ? bytes : bytes.subarray(0, newline)).toString(16);
-}
-
-/** What comes right before `end`. */
-async function markBefore(path: string, end: number): Promise<number> {
-  return Bun.hash.crc32(await readBytes(path, Math.max(0, end - MARK_BYTES), end));
 }
 
 interface Tail {

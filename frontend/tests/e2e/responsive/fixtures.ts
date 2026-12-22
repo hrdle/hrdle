@@ -48,7 +48,7 @@ const ROUTES: Array<[RegExp, unknown]> = [
   [/\/api\/auth\/required$/, { required: false }],
   [/\/api\/auth\/me$/, { authenticated: true }],
   [/\/api\/workspaces$/, { sessions: SESSIONS }],
-  [/\/api\/sessions$/, { sessions: SESSIONS }],
+  [/\/api\/sessions(\?|$)/, { sessions: SESSIONS }],
   [/\/api\/peers$/, { peers: [] }],
   [/\/api\/notify\/hook-status$/, { missing: [] }],
 ];
@@ -158,7 +158,7 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   const sessionRoutes: Array<[RegExp, unknown]> = [
     [/\/api\/peers$/, { peers }],
     [/\/api\/workspaces$/, { sessions }],
-    [/\/api\/sessions$/, { sessions }],
+    [/\/api\/sessions(\?|$)/, { sessions }],
   ];
 
   // Before `goto`, or the app's first connection is made before this is in
@@ -227,6 +227,8 @@ export async function showConversation(
   page: Page,
   messages: ConversationMessage[],
   type: 'initial-conversation' | 'conversation-update' = 'initial-conversation',
+  /** False for one the chat is not expected to draw. */
+  drawn = true,
 ): Promise<void> {
   // The app asks for a conversation only once it listens for one; sent before
   // that, it is lost. Sent once and never again, so that a conversation the
@@ -242,7 +244,7 @@ export async function showConversation(
     { messages, type },
   );
   // Not for an update: its rows may be below the screen, which is a spec's to say.
-  if (type === 'initial-conversation' && messages.length > 0) {
+  if (drawn && type === 'initial-conversation' && messages.length > 0) {
     await page.locator('[data-testid="conversation-scroll"] [data-index]').first().waitFor();
   }
 }
