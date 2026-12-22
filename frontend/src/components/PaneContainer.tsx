@@ -134,6 +134,8 @@ export interface ControlModeContext {
 	/** A phone held sideways: its keyboard is the layout's, over the panes. */
 	dockedKeyboard?: DockedKeyboardControl;
 	onShowSessions?: () => void;
+	/** The list sessions are picked from covers the panes: coming back opens a pane anew. */
+	sessionListShown?: boolean;
 	/** A pane owns whether it is showing its transcript, because that survives
 	 *  the pane being remounted and the layout is not the thing being switched.
 	 *  These two let the layout read that state and ask for it: the phone's file
@@ -288,10 +290,20 @@ function TerminalPane({
 		: null;
 	const chatTint = useChatTint(session?.theme);
 	const controlledPaneId = controlModeContext.getControlConfig(blockId)?.blockId;
-	const activeTmuxPane =
+	const listedPane =
 		session?.blocks?.find((p) => p.blockId === controlledPaneId) ??
 		session?.blocks?.find((p) => p.isActive) ??
 		soleVisiblePane(session);
+	// A list that names a session without its blocks says nothing about them:
+	// what was last known stands, or the pane would leave its chat until the
+	// next one.
+	const knownPaneRef = useRef<{ sessionKey: string | null; pane: typeof listedPane } | null>(null);
+	if (session?.blocks) knownPaneRef.current = { sessionKey, pane: listedPane };
+	const activeTmuxPane =
+		listedPane ??
+		(session && !session.blocks && knownPaneRef.current?.sessionKey === sessionKey
+			? knownPaneRef.current.pane
+			: undefined);
 	// Persist chat-mode state per block so it survives remounts, session switches
 	// and the block being moved to another session. Keyed by the block the server
 	// names, not by this tree node's id: until the server's layout arrives the
@@ -454,32 +466,50 @@ function TerminalPane({
 		}
 	}, [sessionKey, onSessionStateChange]);
 
-	// Re-read persisted state when the pane on screen changes — e.g. the user
-	// picks a different session in this pane. Initial mount already hydrated
-	// from localStorage via useState, so this is a no-op then.
-	useEffect(() => {
-		setShowConversationState(readConversationMode(conversationModeKey, chatFirst, legacyModeKey));
-	}, [conversationModeKey, chatFirst, legacyModeKey]);
+	// Whether the terminal is being used, since the pane was opened: something
+	// was typed, or the person put the focus there (a PC's terminal takes it by
+	// itself).
+	const typedRef = useRef(false);
+	const pressedRef = useRef(false);
+	const terminalBoxRef = useRef<HTMLDivElement>(null);
+	const markTyped = useCallback(() => {
+		typedRef.current = true;
+	}, []);
 
-	// Fall back to terminal view only if pane data has loaded AND no agent is
-	// running on the active pane. Without the loaded check, the very first
-	// render after remount (e.g. after a split) sees panes=undefined and would
-	// wrongly clear chat mode.
+	// What the pane opens on, read when another pane comes on screen or an agent
+	// comes or goes. Without an agent it is the terminal: only what is on screen
+	// falls back, and the saved choice stays, because a list built while the
+	// agents could not be read carries none on any pane. An agent whose session
+	// id is not reported still gets the chat view, which says why it cannot show
+	// the conversation.
 	//
-	// Only what is on screen falls back; the saved choice stays. A list built
-	// while herdr's `agent.list` failed carries no agent on any pane, and
-	// clearing the choice then lost it for good.
-	//
-	// An agent whose session id herdr has not reported still gets the chat
-	// view: it says why it cannot show the conversation, where a disabled
-	// button only said "No agent is running", which was not true.
-	const panesLoaded = !!session?.blocks;
+	// An agent starting under someone typing leaves the terminal up until the
+	// pane is opened again: the next keys are meant for it (a folder to trust),
+	// and the chat would leave them nowhere.
+	const { sessionListShown } = controlModeContext;
+	const shownRef = useRef({ key: conversationModeKey, available: conversationAvailable });
+	const heldRef = useRef(false);
 	useEffect(() => {
-		if (!panesLoaded || !conversationModeKey) return;
+		const shown = shownRef.current;
+		const opened = shown.key !== conversationModeKey;
+		const started = !shown.available && conversationAvailable;
+		shownRef.current = { key: conversationModeKey, available: conversationAvailable };
+		if (opened || sessionListShown) {
+			typedRef.current = false;
+			pressedRef.current = false;
+		} else if (started) {
+			heldRef.current =
+				typedRef.current ||
+				(pressedRef.current && !!terminalBoxRef.current?.contains(document.activeElement));
+			if (heldRef.current) return;
+		} else if (heldRef.current && conversationAvailable) {
+			return;
+		}
+		heldRef.current = false;
 		setShowConversationState(
 			conversationAvailable && readConversationMode(conversationModeKey, chatFirst, legacyModeKey),
 		);
-	}, [conversationAvailable, panesLoaded, conversationModeKey, chatFirst, legacyModeKey]);
+	}, [conversationAvailable, conversationModeKey, chatFirst, legacyModeKey, sessionListShown]);
 
 	const { chatRequest, onChatOpenChange } = controlModeContext;
 	// A request is for the pane on screen when it was made. Pane ids repeat
@@ -758,7 +788,13 @@ function TerminalPane({
 					</div>
 				)}
 				{sessionTarget ? (
-					<div className={showConversation && !isMobile ? "hidden" : "h-full"}>
+					<div
+						ref={terminalBoxRef}
+						className={showConversation && !isMobile ? "hidden" : "h-full"}
+						onPointerDownCapture={() => {
+							pressedRef.current = true;
+						}}
+					>
 						<TerminalBoundary
 							key={`${sessionKey}-${session?.instanceId ?? "legacy"}-${globalReloadKey}`}
 						>
@@ -781,6 +817,7 @@ function TerminalPane({
 								dockedKeyboard={isMobile ? controlModeContext.dockedKeyboard : undefined}
 								// The chat has its own composer, with a keyboard of its own.
 								lockInputHidden={isMobile && showConversation}
+								onTyped={markTyped}
 								onConnect={handleConnect}
 								onDisconnect={handleDisconnect}
 								theme={session?.theme}

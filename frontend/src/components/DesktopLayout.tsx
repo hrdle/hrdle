@@ -1338,6 +1338,7 @@ export function DesktopLayout({
 		onShowSessions: isMobile
 			? onShowSessionList
 			: () => setShowSessionModal(true),
+		sessionListShown: isMobile ? sessionListOpen : showSessionModal,
 		keyboardBox,
 		chatRequest,
 		chatInsert,

@@ -13,14 +13,16 @@ const subscribe = (listener: () => void) => {
 	return () => listeners.delete(listener);
 };
 
-function current(): FirstView {
-	if (view === null) {
-		try {
-			view = localStorage.getItem(KEY) === "chat" ? "chat" : "terminal";
-		} catch {
-			view = "terminal";
-		}
+export function readFirstView(read: () => string | null): FirstView {
+	try {
+		return read() === "chat" ? "chat" : "terminal";
+	} catch {
+		return "terminal";
 	}
+}
+
+function current(): FirstView {
+	view ??= readFirstView(() => localStorage.getItem(KEY));
 	return view;
 }
 

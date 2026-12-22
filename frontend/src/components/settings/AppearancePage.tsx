@@ -200,9 +200,9 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 			)}
 
 			<Group title={t("settings.firstView")} scope="device">
-				<Row label={t("settings.firstView")} hint={t("settings.firstViewHint")} stack={phone}>
+				<Row label={t("settings.firstViewPanes")} hint={t("settings.firstViewHint")} stack={phone}>
 					<Segmented
-						label={t("settings.firstView")}
+						label={t("settings.firstViewPanes")}
 						value={firstView}
 						options={[
 							{ value: "terminal", label: t("pane.terminal") },

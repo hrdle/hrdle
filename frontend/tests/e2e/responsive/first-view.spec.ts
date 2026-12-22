@@ -26,7 +26,7 @@ test('an agent opens on its terminal until Settings say chat, at once and after 
   await page.locator('[data-onboarding="session-list"]').first().click();
   await page.getByRole('button', { name: '設定' }).first().click();
   if (info.project.name === 'responsive-mobile') await page.getByRole('button', { name: /^表示/ }).click();
-  const group = page.getByRole('radiogroup', { name: '最初の表示' }).or(page.getByRole('group', { name: '最初の表示' })).first();
+  const group = page.getByRole('radiogroup', { name: 'エージェントのいるペイン' }).or(page.getByRole('group', { name: 'エージェントのいるペイン' })).first();
   await group.getByText('Chat', { exact: true }).click();
   await page.screenshot({ path: info.outputPath('settings.png') });
   expect(await page.evaluate(() => localStorage.getItem('hrdle-first-view'))).toBe('chat');
@@ -55,20 +55,81 @@ test('a pane switched to its chat stays there with the setting on the terminal',
   await expect(chat(page)).toBeVisible();
 });
 
-test('a shell has no chat to open, and opens it once an agent runs there', async ({ page }) => {
-  await chatFirst(page);
+/** A pane whose list the spec sends: returns what sends the next one. */
+async function bootListed(page: Page, sessions: object[]) {
   // One per server and one for the terminals: the list comes over either.
   const sockets: WebSocketRoute[] = [];
+  let now = sessions;
   await page.routeWebSocket('**/ws/**', (ws) => {
     sockets.push(ws);
-    ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session(undefined)] }));
+    ws.send(JSON.stringify({ type: 'sessions-updated', sessions: now }));
   });
-  await bootApp(page, { sessions: [session(undefined)], ownsWebSocket: true });
-  await expect(page.locator('.xterm').first()).toBeVisible();
+  await bootApp(page, { sessions, ownsWebSocket: true });
+  return async (next: object[]) => {
+    now = next;
+    for (const ws of sockets) ws.send(JSON.stringify({ type: 'sessions-updated', sessions: next }));
+    await page.waitForTimeout(500);
+  };
+}
+
+const terminal = (page: Page) => page.locator('.xterm').first();
+const inTerminal = (page: Page) => page.evaluate(() => !!document.activeElement?.closest('.xterm'));
+
+test('a shell has no chat to open, and opens it once an agent runs there', async ({ page }) => {
+  await chatFirst(page);
+  const list = await bootListed(page, [session(undefined)]);
+  await expect(terminal(page)).toBeVisible();
   await page.waitForTimeout(500);
   await expect(chat(page)).toHaveCount(0);
-  for (const ws of sockets) ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session('claude')] }));
+  await list([session('claude')]);
   await expect(chat(page)).toBeVisible();
+});
+
+test('an agent starting under someone typing leaves them the terminal, until the pane is opened again', async ({ page }, info) => {
+  await chatFirst(page);
+  const list = await bootListed(page, [session(undefined)]);
+  await terminal(page).click();
+  await page.keyboard.type('claude');
+  expect(await inTerminal(page)).toBe(true);
+  await list([session('claude')]);
+  await expect(chat(page)).toHaveCount(0);
+  expect(await inTerminal(page)).toBe(true);
+  await page.keyboard.type('yes');
+  // Neither the next list, nor the agent stopping and starting, takes it either.
+  for (const next of ['claude', undefined, 'claude']) {
+    await list([session(next)]);
+    await expect(chat(page)).toHaveCount(0);
+    expect(await inTerminal(page)).toBe(true);
+  }
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('pane-conv-mode')))).toEqual([]);
+
+  await page.locator('[data-onboarding="session-list"]').first().click();
+  if (info.project.name === 'responsive-mobile') await page.getByText('demo', { exact: true }).filter({ visible: true }).last().click();
+  else await page.keyboard.press('Escape');
+  await expect(chat(page)).toBeVisible();
+});
+
+test('a terminal pressed and not yet typed into is kept as well', async ({ page }) => {
+  await chatFirst(page);
+  const list = await bootListed(page, [session(undefined)]);
+  await terminal(page).click();
+  await expect.poll(() => inTerminal(page)).toBe(true);
+  await list([session('claude')]);
+  await expect(chat(page)).toHaveCount(0);
+  expect(await inTerminal(page)).toBe(true);
+});
+
+test('a list that says nothing of the blocks changes nothing on screen', async ({ page }) => {
+  await chatFirst(page);
+  const list = await bootListed(page, [session('claude')]);
+  await expect(chat(page)).toBeVisible();
+  const field = chat(page).locator('textarea');
+  await field.fill('half written');
+  await list([session('claude', { blocks: undefined })]);
+  await expect(field).toHaveValue('half written');
+  await expect(terminal(page)).toBeHidden();
+  await list([session('claude')]);
+  await expect(field).toHaveValue('half written');
 });
 
 test('the main opens on its chat whatever the setting', async ({ page }) => {
@@ -105,6 +166,43 @@ test.describe('going back on a phone', () => {
       await expect(chat(page)).toBeVisible();
     });
   }
+
+  for (const setting of ['chat', 'terminal']) {
+    test(`the setting on ${setting}: from the dashboard, to what it was opened over`, async ({ page }) => {
+      await page.addInitScript((v) => localStorage.setItem('hrdle-first-view', v), setting);
+      await bootApp(page, { sessions: [session('claude')] });
+      const under = setting === 'chat' ? chat(page) : terminal(page);
+      await expect(under).toBeVisible();
+      const title = page.getByRole('heading', { name: 'ダッシュボード' });
+      let length = 0;
+      for (let i = 0; i < 2; i++) {
+        await page.getByTestId('action-block-menu').first().click();
+        await page.getByText('ダッシュボード', { exact: true }).last().click();
+        await expect(title).toBeVisible();
+        const opened = await page.evaluate(() => history.length);
+        if (i > 0) expect(opened).toBe(length);
+        length = opened;
+        await page.goBack();
+        await expect(title).toHaveCount(0);
+        await expect(under).toBeVisible();
+        await expect(list(page)).toHaveCount(0);
+        expect(await page.evaluate(() => history.length)).toBe(length);
+      }
+      expect(await stored(page)).toEqual([]);
+    });
+  }
+
+  test('from the dashboard opened in the list, to the list', async ({ page }) => {
+    await bootApp(page, { sessions: [session('claude')] });
+    await page.locator('[data-onboarding="session-list"]').first().click();
+    await expect(list(page)).toBeVisible();
+    await page.getByRole('button', { name: 'ダッシュボード' }).filter({ visible: true }).first().click();
+    const title = page.getByRole('heading', { name: 'ダッシュボード' });
+    await expect(title).toBeVisible();
+    await page.goBack();
+    await expect(title).toHaveCount(0);
+    await expect(list(page)).toBeVisible();
+  });
 
   test('the setting on the terminal: a chat switched to goes back to the terminal', async ({ page }) => {
     await bootApp(page, { sessions: [session('claude')] });
