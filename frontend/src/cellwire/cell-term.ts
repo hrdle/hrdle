@@ -66,6 +66,7 @@ export class CellTerm {
 	private keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 	private dataListeners = new Set<Listener<string>>();
 	private selectionListeners = new Set<Listener<void>>();
+	private resizeListeners = new Set<Listener<{ cols: number; rows: number }>>();
 	private cleanups: Array<() => void> = [];
 	private disposed = false;
 	private composing = false;
@@ -116,7 +117,8 @@ export class CellTerm {
 	open(container: HTMLElement): void {
 		const el = document.createElement("div");
 		el.className = "xterm cellwire";
-		el.style.cssText = "position:relative;width:100%;height:100%;overflow:hidden;";
+		// No size of its own, as xterm.js: the pane puts it at the end away from the keyboard.
+		el.style.cssText = "position:relative;overflow:hidden;";
 		const screen = document.createElement("div");
 		screen.className = "xterm-screen";
 		screen.style.cssText = `position:relative;background:${this.options.theme.background};`;
@@ -297,6 +299,12 @@ export class CellTerm {
 		this.cols = cols;
 		this.rows = rows;
 		this.layoutScreen();
+		for (const fn of this.resizeListeners) fn({ cols, rows });
+	}
+
+	onResize(fn: Listener<{ cols: number; rows: number }>): Disposable {
+		this.resizeListeners.add(fn);
+		return { dispose: () => this.resizeListeners.delete(fn) };
 	}
 
 	// --- input -----------------------------------------------------------
@@ -492,5 +500,6 @@ export class CellTerm {
 		this.element?.remove();
 		this.dataListeners.clear();
 		this.selectionListeners.clear();
+		this.resizeListeners.clear();
 	}
 }

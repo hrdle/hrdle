@@ -320,9 +320,6 @@ if (EMBEDDED_MODE && getStaticAsset) {
   app.get('*', serveStatic({ root: staticRoot, path: '/index.html' }));
 }
 
-// Export app type for Hono RPC
-export type AppType = typeof app;
-
 // Tailscale certificate setup (required)
 const fs = await import('node:fs');
 const path = await import('node:path');

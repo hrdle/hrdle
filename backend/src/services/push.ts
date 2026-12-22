@@ -194,8 +194,3 @@ export async function sendPush(input: PushNotificationInput): Promise<PushResult
   }
   return { sent, pruned: dead.length, failed };
 }
-
-/** Test seam: forget the cached keys so a test can point at another data dir. */
-export function resetPushCacheForTest(): void {
-  vapidCache = null;
-}

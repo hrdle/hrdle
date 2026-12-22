@@ -1,11 +1,11 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import type { Terminal } from "@xterm/xterm";
 import { memo } from "react";
 import type { SelectionRange } from "../hooks/useSelectionMode";
+import type { PaneTerm } from "./pane-term";
 import { Button } from "./ui/Button";
 
 interface SelectionOverlayProps {
-	terminalRef: React.RefObject<Terminal | null>;
+	terminalRef: React.RefObject<PaneTerm | null>;
 	containerRef: React.RefObject<HTMLDivElement | null>;
 	selectionRange: SelectionRange | null;
 	copyFeedback: string | null;

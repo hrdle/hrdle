@@ -25,7 +25,7 @@ interface TabletKeyboardProps {
 	/** Hands the pane to the system keyboard, or takes it back. */
 	onSystemKeyboard?: (on: boolean) => void;
 	/** The room it may sit in (see DockedSlot), once measured. */
-	region: { width: number; height: number } | null;
+	region: { width: number; height: number; offset?: number } | null;
 	/** Above or below the panes rather than over them (see DockedSlot). */
 	inFlow?: boolean;
 	/** What puts it away: a tablet keeps it up as the panes are scrolled, a phone does not. */
