@@ -436,7 +436,6 @@
   },
   "conversation": {
     "failed": "The chat could not be shown.",
-    "news": "From hrdle: other sessions",
     "history": "Conversation History",
     "loadingOlder": "Loading earlier messages…",
     "claude": "Claude",

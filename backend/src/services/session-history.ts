@@ -13,7 +13,6 @@ import { scanLastRecap } from '../utils/recap-scanner';
 import { homeShortPath } from '../utils/home-path';
 import { slashCommandText } from '../utils/slash-command-record';
 import { isGreeting } from './main-greeting';
-import { readWakeNews } from './main-wake-prompt';
 import { taskNotificationText } from './task-notification';
 import { stripAnsi } from './pane-state';
 
@@ -244,10 +243,6 @@ export function createConversationLineParser(): (line: string) => ConversationMe
         content = content.replace(/<\/?pasted_content\b[^>]*>/g, '').trim();
       }
       if (role === 'user' && isGreeting(content)) return null;
-      const news = role === 'user' ? readWakeNews(content) : null;
-      if (news !== null) {
-        return { id: entry.uuid, role, content: news, timestamp: entry.timestamp, system: true, news: true };
-      }
 
       const notice =
         role === 'user' &&

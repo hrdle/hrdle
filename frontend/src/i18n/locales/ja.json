@@ -431,7 +431,6 @@
   },
   "conversation": {
     "failed": "チャットを表示できませんでした。",
-    "news": "hrdle から: ほかのセッション",
     "history": "会話履歴",
     "loadingOlder": "前のメッセージを読み込み中…",
     "claude": "Claude",
