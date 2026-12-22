@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { DockedSlot } from "../keyboard/DockedSlot";
 import { PaneKeyboard, usePaneLine } from "../keyboard/PaneKeyboard";
 import { KEYBOARD_BASE_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
+import type { PutAway } from "../keyboard/put-away";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 
 export interface TabletKeyboardRef {
@@ -27,6 +28,8 @@ interface TabletKeyboardProps {
 	region: { width: number; height: number } | null;
 	/** Above or below the panes rather than over them (see DockedSlot). */
 	inFlow?: boolean;
+	/** What puts it away: a tablet keeps it up as the panes are scrolled, a phone does not. */
+	putAway: PutAway;
 	/** Set while a chat's field has the slot: its keyboard is drawn into the element this is given. */
 	chatHost?: (el: HTMLDivElement | null) => void;
 	/** The keyboard's element, for measuring what it covers. */
@@ -57,6 +60,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 			onSystemKeyboard,
 			region,
 			inFlow,
+			putAway,
 			dockedRef,
 			chatHost,
 		},
@@ -128,6 +132,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 						}}
 						onImage={onFilePicker}
 						uploading={isUploading}
+						putAway={putAway}
 					/>
 				)}
 			</DockedSlot>

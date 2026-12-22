@@ -23,6 +23,8 @@ interface SpotlightStep {
 	position: "top" | "bottom" | "left" | "right";
 	// Action to execute before showing this step (e.g., 'open-keyboard')
 	beforeAction?: string;
+	/** Leaves the step out where this is on screen. */
+	unless?: string;
 	/**
 	 * The tour waits, showing nothing and saving nothing, until this step's
 	 * target is on screen: without it the tour would be marked done unseen.
@@ -31,6 +33,9 @@ interface SpotlightStep {
 	/** On the last step: what its button does as the tour ends, and its label. */
 	finalAction?: { action: string; labelKey: string };
 }
+
+/** A tablet's header has the keyboard's button; a phone brings it up from the terminal. */
+const HEADER_KEYBOARD = 'button[data-onboarding="keyboard"]';
 
 // Main screen steps (terminal view)
 const mainSteps: SpotlightStep[] = [
@@ -70,6 +75,15 @@ const mainSteps: SpotlightStep[] = [
 		descriptionKey: "onboarding.step6Description",
 		position: "bottom",
 		beforeAction: "open-keyboard",
+		unless: HEADER_KEYBOARD,
+	},
+	{
+		target: HEADER_KEYBOARD,
+		titleKey: "onboarding.step6Title",
+		descriptionKey: "onboarding.keyboardButtonDescription",
+		position: "bottom",
+		beforeAction: "open-keyboard",
+		unless: ":root:not(:has(" + HEADER_KEYBOARD + "))",
 	},
 	{
 		target: '[data-onboarding="reload"]',
@@ -248,7 +262,9 @@ export function Onboarding({
 				return;
 			}
 			const filtered = stepsForType.filter(
-				(s) => found(s) || (s.beforeAction != null && onStepAction != null),
+				(s) =>
+					!(s.unless && document.querySelector(s.unless)) &&
+					(found(s) || (s.beforeAction != null && onStepAction != null)),
 			);
 			if (filtered.length > 0) {
 				if (!cancelled) {

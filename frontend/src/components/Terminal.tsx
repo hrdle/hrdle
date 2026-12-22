@@ -31,6 +31,7 @@ import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { PreeditOverlay } from "./PreeditOverlay";
+import { countPutAway } from "../keyboard/put-away";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { fitInParent } from "../utils/terminal-fit";
@@ -984,7 +985,10 @@ export const TerminalComponent = memo(
 				const currentY = e.touches[0].clientY;
 				const deltaY = touchStartY - currentY;
 				if (Math.abs(deltaY) > 5) {
-					if (!touchMoved) closeInputBarRef.current();
+					if (!touchMoved) {
+						if (swipeHidesRef.current) countPutAway("swipe");
+						closeInputBarRef.current();
+					}
 					touchMoved = true;
 					e.preventDefault();
 					const now = e.timeStamp;
@@ -1555,6 +1559,8 @@ export const TerminalComponent = memo(
 
 		systemKeyboardRef.current = systemKeyboard;
 
+		const swipeHidesRef = useRef(false);
+		swipeHidesRef.current = keyboardOpen && !hideKeyboard;
 		const handleCloseInputBar = useCallback(() => {
 			if (dockedKeyboardRef.current) dockedKeyboardRef.current.hide();
 			else setInputMode("hidden");

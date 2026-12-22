@@ -35,6 +35,7 @@ import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
 import { moveCaret } from "../../keyboard/field";
 import { useDockedKeyboard } from "../../keyboard/docked-host";
+import { useSwipeAway } from "../../keyboard/put-away";
 import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
 import { usePaneWordSource } from "../../keyboard/word-candidates";
 import { fieldTarget } from "../../keyboard/key-target";
@@ -189,10 +190,11 @@ export function ChatComposer({
 	const words = usePaneWordSource({ sessionId, blockId, peerId, cwd, slash: false, quick: false });
 	// Hrdle's keyboard stands where the system's would, so it is up only while
 	// the box has the focus, as the system's is.
-	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur } = useFieldFocus(textareaRef);
+	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur, leave: leaveField } = useFieldFocus(textareaRef);
 	// Over the panes, where the terminal's sits, on a screen that places it so.
 	const ownKeyboardUp = fieldFocused && softKeyboard.active;
 	const dockedKeyboard = useDockedKeyboard(ownKeyboardUp);
+	useSwipeAway(ownKeyboardUp, () => textareaRef.current, leaveField);
 	// What the clear button took out, kept until something else is written.
 	const [cleared, setCleared] = useState<string | null>(null);
 	useEffect(() => {
@@ -773,6 +775,8 @@ export function ChatComposer({
 			onInputCapture={takeOver}
 			data-testid="chat-composer"
 			data-keep-clear="field"
+			// Its history and palette offer what to write next.
+			data-keeps-keyboard
 		>
 			{progress && !question && !expanded && (
 				<div

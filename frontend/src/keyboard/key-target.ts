@@ -17,9 +17,13 @@ export interface KeyTarget {
 	watch(onChange: () => void): () => void;
 	/**
 	 * A word still being composed when the keyboard goes: a field keeps it, as
-	 * the system's IME leaves it when the field loses focus; a pane drops it.
+	 * the system's IME leaves it when the field loses focus; a pane, where it
+	 * cannot be written without being typed, holds it for when the keyboard is
+	 * back.
 	 */
 	keep(reading: string): void;
+	/** The word held by `keep`, once. */
+	takeHeld?(): string;
 	/** A field holds text to paste into; a pane is pasted into wherever its caret is. */
 	readonly kind: "field" | "pane";
 	/** The element whose losing focus ends the word being composed, when there is one. */
@@ -87,6 +91,7 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 	// take the caret back past where it was.
 	let line = "";
 	let midLine = false;
+	let held = "";
 	const listeners = new Set<() => void>();
 	const changed = () => {
 		for (const l of listeners) l();
@@ -112,8 +117,16 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 		},
 		// Sending it would type a word nobody committed into whatever the pane
 		// is at, the moment the keyboard is put away to scroll or to read.
-		keep: () => {},
+		keep: (reading) => {
+			held = reading;
+		},
+		takeHeld: () => {
+			const reading = held;
+			held = "";
+			return reading;
+		},
 		lineBroken: (atStart = false) => {
+			held = "";
 			if (line === "" && midLine === !atStart) return;
 			line = "";
 			midLine = !atStart;
