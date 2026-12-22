@@ -73,8 +73,9 @@ export function watchGrid(blockId: string, fn: () => void): () => void {
 export function onCellsSlot(slot: number, sessionId: string, blockId: string): void {
 	slots.set(slot, { sessionId, blockId });
 	// A new slot for a block starts from a keyframe; nothing of the old copy carries over.
+	// `unread` does: asking again is answered with a new slot, so forgetting it
+	// here would ask for ever instead of giving up on the second bad screen.
 	grids.set(blockId, new CellGrid());
-	unread.delete(blockId);
 	for (const fn of watchers.get(blockId) ?? []) fn();
 }
 

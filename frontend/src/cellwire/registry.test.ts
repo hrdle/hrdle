@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CellGrid } from "../../../shared/cell-grid";
-import { textViewport } from "./registry";
+import { FLAG_KEYFRAME } from "../../../shared/cellwire";
+import { onCellFrame, onCellsSlot, resetCells, setCellSink, textViewport } from "./registry";
 
 describe("textViewport", () => {
 	test("rows read as plain text, with the grid's cursor, modes and scroll position", () => {
@@ -25,5 +26,27 @@ describe("textViewport", () => {
 			offset: 5,
 			atTail: false,
 		});
+	});
+});
+
+describe("a whole screen that cannot be read", () => {
+	test("is asked for once, though the answer comes in a new slot", () => {
+		let asked = 0;
+		setCellSink({ sendAcks() {}, viewport() {}, resubscribe: () => asked++ });
+		const unreadable = (slot: number) => {
+			const data = new Uint8Array(40).fill(99);
+			data.set([slot, 0, 99, FLAG_KEYFRAME]);
+			return data.buffer;
+		};
+		try {
+			onCellsSlot(1, "s", "block:unreadable");
+			onCellFrame(unreadable(1));
+			onCellsSlot(2, "s", "block:unreadable");
+			onCellFrame(unreadable(2));
+			expect(asked).toBe(1);
+		} finally {
+			resetCells();
+			setCellSink(null);
+		}
 	});
 });

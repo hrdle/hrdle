@@ -447,6 +447,8 @@ test('a frame that cannot be read is asked for again, and a second one leaves th
   server.broken = 100;
   server.relayout();
   await expectFellBack(page);
+  // One more for each pane, then one for text.
+  expect(server.subscribes - before).toBeLessThanOrEqual(2 + visiblePanes(page).length);
 });
 
 test('a terminal that cannot be drawn at all leaves Settings in reach, and tries again', async ({ page }) => {
