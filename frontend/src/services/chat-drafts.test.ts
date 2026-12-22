@@ -31,12 +31,12 @@ test("an unchanged draft tells nobody, and an emptied one is the empty draft", (
 
 test("a prompt sent is kept with the draft, and goes from one to the other in one change", () => {
 	const key = draftKey("block:e", undefined);
-	const sent = { text: "go", images: [], sending: true, at: 1, afterId: undefined, conversationId: null };
+	const sent = [{ key: 1, text: "go", images: [], sending: true, at: 1, afterId: undefined, conversationId: null }];
 	updateDraft(key, () => ({ text: "go" }));
 	const seen: string[] = [];
-	const stop = subscribeDrafts(() => seen.push(`${getDraft(key).text}|${getDraft(key).sent?.text ?? ""}`));
+	const stop = subscribeDrafts(() => seen.push(`${getDraft(key).text}|${getDraft(key).sent?.[0]?.text ?? ""}`));
 	updateDraft(key, () => ({ text: "", sent }));
-	updateDraft(key, () => ({ text: "go", sent: null }));
+	updateDraft(key, () => ({ text: "go", sent: [] }));
 	expect(seen).toEqual(["|go", "go|"]);
 	updateDraft(key, () => ({ text: "" }));
 	expect(getDraft(key)).toBe(getDraft("never written"));

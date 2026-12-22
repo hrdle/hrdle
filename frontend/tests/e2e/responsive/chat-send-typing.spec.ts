@@ -290,6 +290,164 @@ test.describe('the prompt on its way is at the end of the conversation', () => {
   });
 });
 
+test.describe('several on their way', () => {
+  const sendAs = async (page: Page, text: string) => {
+    await field(page).fill(text);
+    await press(page);
+    await expect(field(page)).toHaveValue('');
+  };
+  const record = (page: Page, id: string, text: string) => showConversation(page, [turn(id, text)], 'conversation-update');
+
+  test('each is there until the transcript has it, in the order they went', async ({ page }) => {
+    // Sent while the agent works, they wait for the turn to end.
+    const { answer } = await open(page, WORKING);
+    await showConversation(page, before);
+    await sendAs(page, 'A');
+    await answer(true);
+    await sendAs(page, 'B');
+    await expect(pending(page)).toHaveText(['A', 'B']);
+    await record(page, 'm2', 'A');
+    await expect(pending(page)).toHaveText(['B']);
+    await answer(true);
+    await expect(pending(page)).toHaveText(['B']);
+    await record(page, 'm3', 'B');
+    await expect(pending(page)).toHaveCount(0);
+  });
+
+  test('of two alike, one goes for each turn', async ({ page }) => {
+    const { answer } = await open(page);
+    await showConversation(page, before);
+    for (let i = 0; i < 2; i++) {
+      await sendAs(page, 'go');
+      await answer(true);
+    }
+    await expect(pending(page)).toHaveText(['go', 'go']);
+    await record(page, 'm2', 'go');
+    await expect(pending(page)).toHaveText(['go']);
+    await page.waitForTimeout(500);
+    await expect(pending(page)).toHaveText(['go']);
+    await record(page, 'm3', 'go');
+    await expect(pending(page)).toHaveCount(0);
+  });
+
+  test('the second does not go: the first stays, and the second is in the box', async ({ page }) => {
+    const { answer } = await open(page);
+    await showConversation(page, before);
+    await sendAs(page, 'A');
+    await answer(true);
+    await sendAs(page, 'B');
+    await answer(false);
+    await expect(pending(page)).toHaveText(['A']);
+    await expect(field(page)).toHaveValue('B');
+  });
+
+  test('the first does not go: it is in the box, and the next is the one shown', async ({ page }) => {
+    const { answer } = await open(page);
+    await showConversation(page, before);
+    await sendAs(page, 'A');
+    await answer(false);
+    await expect(pending(page)).toHaveCount(0);
+    await expect(field(page)).toHaveValue('A');
+    await sendAs(page, 'B');
+    await answer(true);
+    await expect(pending(page)).toHaveText(['B']);
+  });
+});
+
+test('recorded and never answered for, it is not put back to be sent twice', async ({ page }) => {
+  await open(page);
+  await showConversation(page, before);
+  await field(page).fill('first');
+  await press(page);
+  await showConversation(page, [turn('m2', 'first')], 'conversation-update');
+  await expect(pending(page)).toHaveCount(0);
+  await expect(sendButton(page)).toBeDisabled();
+  await field(page).fill('next');
+  await expect(sendButton(page)).toBeEnabled({ timeout: 14_000 });
+  await expect(field(page)).toHaveValue('next');
+  await expect(composer(page).getByRole('alert')).toHaveCount(0);
+});
+
+test('one the agent never records goes once it has been at rest a while', async ({ page }) => {
+  const session = (state: string) => ({
+    ...(WORKING?.sessions as { blocks: object[] }[])[0],
+    blocks: [{ ...(WORKING?.sessions as { blocks: object[] }[])[0].blocks[0], indicatorState: state }],
+  });
+  let state = 'processing';
+  const sockets: { send: (data: string) => void }[] = [];
+  const tell = (now: string) => {
+    state = now;
+    for (const ws of sockets) ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session(state)] }));
+  };
+  await page.routeWebSocket('**/ws/**', (ws) => {
+    sockets.push(ws);
+    tell(state);
+    ws.send(JSON.stringify({ type: 'ready' }));
+    ws.onMessage((data) => {
+      const msg = JSON.parse(String(data));
+      if (msg.type === 'subscribe') ws.send(JSON.stringify({ type: 'subscribed', sessionId: 'demo' }));
+      else if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
+    });
+  });
+  const { answer } = await open(page, { ...WORKING, ownsWebSocket: true });
+  await page.route(/\/api\/sessions(\?|$)/, (r) => r.fulfill({ json: { sessions: [session(state)] } }));
+  await showConversation(page, before);
+  await field(page).fill('/quiet');
+  await field(page).press('Control+Enter');
+  await answer(true);
+  await page.waitForTimeout(12_000);
+  await expect(pending(page)).toHaveText('/quiet');
+  tell('completed');
+  await expect(pending(page)).toHaveCount(0, { timeout: 14_000 });
+});
+
+for (const [what, block, kept] of [
+  ['has not been reported', {}, true],
+  ['cannot be told', { agent: 'hermes', agentSessionMissing: 'hermes-not-configured' }, false],
+] as const)
+  test(`where the conversation ${what}, it is seen on its way, and does not stay for good`, async ({ page }) => {
+    const [session] = WORKING?.sessions as unknown as { blocks: Record<string, unknown>[] }[];
+    const { agentSessionId: _, indicatorState: __, ...rest } = session.blocks[0];
+    const { answer } = await open(page, { sessions: [{ ...session, agentSessionId: undefined, blocks: [{ ...rest, ...block }] }] as never });
+    const reason = page.locator('[data-conversation-status="no-session-id"]');
+    await expect(reason).toBeVisible();
+    await field(page).fill('first');
+    await watchPlaces(page);
+    await press(page);
+    await expect(pending(page)).toHaveText('first');
+    expect(await places(page)).toEqual([1]);
+    await answer(true);
+    if (kept) await expect(pending(page)).toHaveText('first');
+    await expect(reason).toBeVisible({ timeout: 14_000 });
+    await expect(pending(page)).toHaveCount(0);
+  });
+
+for (const ok of [true, false])
+  test(`an answer in words to a question is shown on its way, and ${ok ? 'gone once it went' : 'is back in the box when it did not go'}`, async ({ page }) => {
+    let reply = (_: boolean) => {};
+    const options = { sessions: [{ ...(WORKING?.sessions as unknown as object[])[0], blocks: [{ ...(WORKING?.sessions as { blocks: object[] }[])[0].blocks[0], indicatorState: 'waiting_input' }] }] as never };
+    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
+    await open(page, options);
+    await page.route(/\/question$/, (r) => r.fulfill({ json: { status: 'question', question: {
+      questionId: 'q1', agent: 'claude', question: 'Which name?', multiSelect: false,
+      options: [{ index: 0, label: 'users' }, { index: 1, label: 'Type something', freeText: true }],
+    } } }));
+    await page.route(/\/answer$/, async (r) => {
+      const ok = await new Promise<boolean>((resolve) => { reply = resolve; });
+      await r.fulfill(ok ? { json: { next: { status: 'none' } } } : { status: 409, json: { error: 'gone' } });
+    });
+    await showConversation(page, before);
+    await expect(page.getByTestId('chat-question')).toBeVisible({ timeout: 10_000 });
+    await field(page).fill('first');
+    await watchPlaces(page);
+    await press(page);
+    await expect(pending(page)).toHaveText('first');
+    expect(await places(page)).toEqual([1]);
+    reply(ok);
+    await expect(pending(page)).toHaveCount(0);
+    await expect(field(page)).toHaveValue(ok ? '' : 'first');
+  });
+
 test('no answer at all: the prompt is back, with word that it may have arrived', async ({ page }) => {
   await open(page);
   await showConversation(page, before);

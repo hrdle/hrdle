@@ -137,6 +137,9 @@ const QUIET_NOTICES: ReadonlySet<VoiceNotice> = new Set([
 /** How long a stop stays pending when the status does not come back to say it worked. */
 const STOP_PENDING_MS = 4000;
 
+/** Tells the prompts sent from this page apart. */
+let sentCount = 0;
+
 /**
  * The chat view's input. Sends the same way the terminal's input bar does to
  * a person typing - Enter on an empty last line sends, so a newline is one
@@ -171,7 +174,7 @@ export function ChatComposer({
 	const claude = modeAgent === "claude";
 	const draftOf = draftKey(blockId, peerId);
 	const { text, attachments, sent } = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf));
-	const sending = sent?.sending ?? false;
+	const sending = sent?.some((p) => p.sending) ?? false;
 	const shownDraftRef = useRef(draftOf);
 	shownDraftRef.current = draftOf;
 	const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -685,31 +688,34 @@ export function ChatComposer({
 			ta.blur();
 			if (focused) ta.focus();
 		}
-		const before = getDraft(draftOf).sent;
-		let mine: SentPrompt = {
-			text: prompt,
-			images: attachments.flatMap((a) =>
-				a.path && a.filename ? [{ mediaType: a.mediaType, filename: a.filename }] : [],
-			),
-			sending: true,
-			at: Date.now(),
-			...conversation,
-		};
+		const key = ++sentCount;
 		updateDraft(draftOf, (d) => ({
 			text: d.text.startsWith(raw) ? d.text.slice(raw.length) : "",
 			attachments: d.attachments.filter((a) => !attachments.includes(a)),
-			sent: mine,
+			sent: [
+				...(d.sent ?? []),
+				{
+					key,
+					text: prompt,
+					images: attachments.flatMap((a) =>
+						a.path && a.filename ? [{ mediaType: a.mediaType, filename: a.filename }] : [],
+					),
+					sending: true,
+					at: Date.now(),
+					...conversation,
+				},
+			],
 		}));
 		caretRef.current = getDraft(draftOf).text.length;
 		onSend?.();
 
-		const settle = () => {
-			const answered = { ...mine, sending: false };
-			updateDraft(draftOf, (d) => (d.sent === mine ? { sent: answered } : {}));
-			mine = answered;
-		};
-		const withdrawn = (d: ChatDraft) => (d.sent === mine ? before : d.sent);
+		const mine = () => getDraft(draftOf).sent?.find((p) => p.key === key);
+		const mark = (as: Partial<SentPrompt>) =>
+			updateDraft(draftOf, (d) => ({ sent: d.sent?.map((p) => (p.key === key ? { ...p, ...as } : p)) }));
+		const others = (d: ChatDraft) => d.sent?.filter((p) => p.key !== key);
 		const putBack = () => {
+			// Found in the transcript while it waited: it had gone after all.
+			if (!mine()) return;
 			const typed = getDraft(draftOf).text;
 			const lead = typed ? `${raw.replace(/\n+$/, "")}\n` : raw;
 			const field = textareaRef.current;
@@ -721,22 +727,30 @@ export function ChatComposer({
 			updateDraft(draftOf, (d) => ({
 				text: lead + d.text,
 				attachments: [...attachments, ...d.attachments],
-				sent: withdrawn(d),
+				sent: others(d),
 			}));
 		};
 		return {
 			/** The server has it; it stays as sent until the transcript shows it. */
-			settle,
+			settle: () => mark({ sending: false }),
 			/** The server has it, and no transcript will show it as a prompt. */
-			withdraw: () => updateDraft(draftOf, (d) => ({ sent: withdrawn(d) })),
+			withdraw: () => updateDraft(draftOf, (d) => ({ sent: others(d) })),
+			/** The transcript has it, whatever became of the answer. */
+			isRecorded: () => !!mine()?.recorded,
 			/** It did not go: back in the box, in front of what was written since. */
 			putBack: () => {
 				if (composingRef.current && shownDraftRef.current === draftOf) {
-					settle();
+					mark({ sending: false, returning: true });
 					heldPutBackRef.current = putBack;
 				} else putBack();
 			},
 		};
+	};
+
+	// Back to the box for the next prompt, except where that would raise a
+	// keyboard nobody asked for. Sent with Enter, the box never lost focus.
+	const refocus = () => {
+		if (!isTouchDevice()) textareaRef.current?.focus();
 	};
 
 	/** Answers whether it went. */
@@ -764,26 +778,28 @@ export function ChatComposer({
 				body: JSON.stringify({ text: prompt, images }),
 			});
 			if (!res.ok) throw await promptRefusal(res);
-			taken.settle();
-			if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
-			// Claude Code's `/usage`, `/model` and the like answer with a panel on
-			// the screen rather than in the transcript, and so do Codex's pickers.
-			// The server reads each by its own agent's drawing.
-			if (panelAgent && prompt.startsWith("/")) panel.watch();
-			for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
-			setShowHistory(false);
-			setExpanded(false);
-			if (!voiceCanRetry) voice.dismiss();
-			return true;
 		} catch (err) {
-			taken.putBack();
-			setError(failureText(t, err, "conversation.composerSendFailed", "conversation.composerNoAnswer"));
-			return false;
-		} finally {
-			// Back to the box for the next prompt, except where that would raise a
-			// keyboard nobody asked for. Sent with Enter, the box never lost focus.
-			if (!isTouchDevice()) textareaRef.current?.focus();
+			// An answer can be lost on the way of a prompt that went, and put back
+			// it would be sent twice.
+			if (!taken.isRecorded()) {
+				taken.putBack();
+				setError(failureText(t, err, "conversation.composerSendFailed", "conversation.composerNoAnswer"));
+				refocus();
+				return false;
+			}
 		}
+		taken.settle();
+		if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
+		// Claude Code's `/usage`, `/model` and the like answer with a panel on
+		// the screen rather than in the transcript, and so do Codex's pickers.
+		// The server reads each by its own agent's drawing.
+		if (panelAgent && prompt.startsWith("/")) panel.watch();
+		for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
+		setShowHistory(false);
+		setExpanded(false);
+		if (!voiceCanRetry) voice.dismiss();
+		refocus();
+		return true;
 	};
 
 	latest.current.draft = () =>

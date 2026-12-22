@@ -3,12 +3,12 @@ import { useTranslation } from "react-i18next";
 import type {
 	AgentSessionMissing,
 	AgentProvider,
-	ConversationMessage,
 } from "../../../../shared/types";
 import { useAgentConversation } from "../../hooks/useAgentConversation";
 import { draftKey, getDraft, type SentPrompt, subscribeDrafts, updateDraft } from "../../services/chat-drafts";
 import type { ConversationStatus } from "../../utils/conversation-status";
-import { ConversationViewer, type PendingPrompt } from "../ConversationViewer";
+import { withoutRecorded } from "../../utils/sent-prompts";
+import { ConversationViewer } from "../ConversationViewer";
 import { ChatComposer } from "./ChatComposer";
 
 interface ChatViewProps {
@@ -54,27 +54,7 @@ interface ChatViewProps {
  */
 const UNRECORDED_MS = 10_000;
 
-/**
- * Whether the transcript has caught up with a prompt sent from here: a turn of
- * the person's own after the message that was last when it went. Not matched by
- * text, since a slash command comes back reworded and images come back as
- * references.
- */
-function hasArrived(sent: SentPrompt, messages: ConversationMessage[]): boolean {
-	const from = sent.afterId
-		? messages.findIndex((m) => m.id === sent.afterId)
-		: -1;
-	if (sent.afterId && from < 0) return true;
-	return messages
-		.slice(from + 1)
-		.some(
-			(m) =>
-				m.role === "user" &&
-				!m.system &&
-				(!!m.content || !!m.images?.length) &&
-				!m.toolResult?.length,
-		);
-}
+const NONE_SENT: SentPrompt[] = [];
 
 /** Statuses that are a reason rather than a conversation. */
 /** A more specific explanation for `no-session-id`, when the server has one. */
@@ -179,24 +159,29 @@ export function ChatView({
 	const { t } = useTranslation();
 	const [followSignal, setFollowSignal] = useState(0);
 	const draftOf = blockId ? draftKey(blockId, peerId) : "";
-	const sent = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf).sent ?? null);
+	const sent = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf).sent ?? NONE_SENT);
 	const { messages, live, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
 		agent,
 		sessionId,
 		agentSessionId,
 		peerId,
 	});
-	const pendingPrompt = useMemo<PendingPrompt | null>(
+	const left = useMemo(() => withoutRecorded(sent, messages), [sent, messages]);
+	useEffect(() => {
+		if (left !== sent) updateDraft(draftOf, (d) => (d.sent === sent ? { sent: left } : {}));
+	}, [left, sent, draftOf]);
+	const pending = useMemo(
 		() =>
-			sent &&
-			// None before the agent's first prompt, which is what begins one.
-			(sent.conversationId === null || sent.conversationId === conversationId) &&
-			!hasArrived(sent, messages)
-				? { text: sent.text, images: sent.images, sendingSince: sent.sending ? sent.at : undefined }
-				: null,
-		[sent, conversationId, messages],
+			left.filter(
+				(p) =>
+					!p.recorded &&
+					// None before the agent's first prompt, which is what begins one.
+					(p.conversationId === null || conversationId === null || p.conversationId === conversationId),
+			),
+		[left, conversationId],
 	);
-	const mayBeUnrecorded = !!pendingPrompt && !sent?.sending && !working && !waiting;
+	const sending = pending.some((p) => p.sending);
+	const mayBeUnrecorded = !sending && !working && !waiting && sent.some((p) => !p.sending && !p.returning);
 	// With no conversation there is nothing to read; the time alone decides.
 	const readAt = conversationId ? lastReadAt : Date.now;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: another prompt, or anything written, starts the time again
@@ -204,10 +189,11 @@ export function ChatView({
 		if (!mayBeUnrecorded || !readAt) return;
 		const since = Date.now();
 		const timer = setInterval(() => {
-			if (readAt() - since >= UNRECORDED_MS) updateDraft(draftOf, (d) => (d.sent === sent ? { sent: null } : {}));
+			if (readAt() - since < UNRECORDED_MS) return;
+			updateDraft(draftOf, (d) => ({ sent: d.sent?.filter((p) => p.sending || p.returning) }));
 		}, 1000);
 		return () => clearInterval(timer);
-	}, [mayBeUnrecorded, sent, messages, readAt]);
+	}, [mayBeUnrecorded, sent, messages, readAt, draftOf]);
 
 	const resolvedTitle = title ?? t("conversation.claude");
 	const resolvedSubtitle =
@@ -229,8 +215,8 @@ export function ChatView({
 	// A prompt is to be seen from the moment it leaves the box, whatever there is
 	// to read; once the server has it, what explains an unreadable pane is back.
 	const showPending =
-		!!pendingPrompt &&
-		(!!sent?.sending ||
+		pending.length > 0 &&
+		(sending ||
 			status === "empty" ||
 			status === "loading" ||
 			(status === "no-session-id" && !agentSessionMissing));
@@ -271,7 +257,7 @@ export function ChatView({
 				scrollToBottom
 				live={live}
 				followSignal={followSignal}
-				pendingPrompt={pendingPrompt}
+				pendingPrompts={pending}
 				inline
 				agent={agent}
 				peerId={peerId}

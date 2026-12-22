@@ -2,7 +2,7 @@ import type { ToolResultImage } from "../../../shared/types";
 
 /**
  * What is written in each block's composer and not sent yet, for as long as
- * the page lives, and the prompt last sent from it until the transcript has it.
+ * the page lives, and the prompts sent from it until the transcript has them.
  * One record, so that a prompt is in the box or in the conversation at every
  * moment, and never in both.
  *
@@ -25,13 +25,18 @@ export interface Attachment {
 }
 
 export interface SentPrompt {
+	key: number;
 	text: string;
 	images: ToolResultImage[];
 	/** The server has not answered for it yet. */
 	sending: boolean;
+	/** It did not go, and goes back to the box once a conversion there ends. */
+	returning?: boolean;
+	/** The transcript has it, though the server has not answered yet. */
+	recorded?: boolean;
 	/** When send was pressed. */
 	at: number;
-	/** The conversation's last message then. */
+	/** The message it is looked for after: the last one then, or a later turn another was found in. */
 	afterId: string | undefined;
 	conversationId: string | null;
 }
@@ -39,7 +44,8 @@ export interface SentPrompt {
 export interface ChatDraft {
 	text: string;
 	attachments: Attachment[];
-	sent?: SentPrompt | null;
+	/** In the order they went. */
+	sent?: SentPrompt[];
 }
 
 const EMPTY: ChatDraft = { text: "", attachments: [] };
@@ -54,7 +60,7 @@ export function updateDraft(key: string, change: (draft: ChatDraft) => Partial<C
 	const was = getDraft(key);
 	const next = { ...was, ...change(was) };
 	if (next.text === was.text && next.attachments === was.attachments && next.sent === was.sent) return;
-	if (next.text || next.attachments.length > 0 || next.sent) drafts.set(key, next);
+	if (next.text || next.attachments.length > 0 || next.sent?.length) drafts.set(key, next);
 	else drafts.delete(key);
 	for (const listener of listeners) listener();
 }

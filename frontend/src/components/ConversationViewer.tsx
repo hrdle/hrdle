@@ -1156,8 +1156,8 @@ interface DisplayRow {
 	orphanResults: ToolResultInfo[];
 	/** First row of a turn. A burst of tool calls is one speaker, not twelve. */
 	showSpeaker: boolean;
-	/** Sent from here and not yet in the transcript. */
-	pending?: boolean;
+	/** Sent from here and not yet in the transcript: which one. */
+	pending?: number;
 	/** When it was sent, while the server has not answered for it. */
 	sendingSince?: number;
 	/** A turn spoken to Even AI, drawn with the main's answer as one card. */
@@ -1393,11 +1393,14 @@ const MessageRow = memo(function MessageRow({
 // =============================================================================
 
 export interface PendingPrompt {
+	key: number;
 	text: string;
 	/** The uploads that went with it, shown until the transcript's copies arrive. */
 	images?: ToolResultImage[];
-	/** When it was sent, while the server has not answered for it. */
-	sendingSince?: number;
+	/** The server has not answered for it. */
+	sending: boolean;
+	/** When it was sent. */
+	at: number;
 }
 
 /** An ordinary answer comes sooner than this, and a mark for it would only flash. */
@@ -1464,7 +1467,7 @@ interface ConversationViewerProps {
 	 * closes - and a prompt sent mid-turn only once the agent takes it in, so
 	 * without this the view shows nothing for what was just sent.
 	 */
-	pendingPrompt?: PendingPrompt | null;
+	pendingPrompts?: PendingPrompt[];
 	isActive?: boolean; // Whether the session is actively running
 	onRefresh?: () => void; // Callback to refresh conversation
 	inline?: boolean; // If true, render inline instead of fullscreen modal
@@ -1494,7 +1497,7 @@ export function ConversationViewer({
 	scrollToBottom = false,
 	live = false,
 	followSignal = 0,
-	pendingPrompt = null,
+	pendingPrompts,
 	isActive = false,
 	onRefresh,
 	inline = false,
@@ -1517,22 +1520,18 @@ export function ConversationViewer({
 
 	const rows = useMemo(() => {
 		const built = buildRows(messages);
-		if (!pendingPrompt) return built;
-		const last = built[built.length - 1];
-		built.push({
-			msg: {
-				role: "user",
-				content: pendingPrompt.text,
-				images: pendingPrompt.images,
-			},
-			results: [],
-			orphanResults: [],
-			showSpeaker: last?.msg.role !== "user",
-			pending: true,
-			sendingSince: pendingPrompt.sendingSince,
-		});
+		for (const p of pendingPrompts ?? []) {
+			built.push({
+				msg: { role: "user", content: p.text, images: p.images },
+				results: [],
+				orphanResults: [],
+				showSpeaker: built[built.length - 1]?.msg.role !== "user",
+				pending: p.key,
+				sendingSince: p.sending ? p.at : undefined,
+			});
+		}
 		return built;
-	}, [messages, pendingPrompt]);
+	}, [messages, pendingPrompts]);
 
 	// Inline images (rendered by markdownComponents) dispatch this event when
 	// tapped. Listening at the component level (rather than event delegation
@@ -1667,7 +1666,7 @@ export function ConversationViewer({
 		// folding into their call) would otherwise inherit another row's height
 		// and be measured again, and every measurement above the fold moves
 		// the scroll position.
-		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? "pending" : index),
+		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? `pending-${rows[index].pending}` : index),
 		getScrollElement: () => parentRef.current,
 		scrollToFn: (offset, options, instance) => writeScroll(() => elementScroll(offset, options, instance)),
 		estimateSize: (index) => {
