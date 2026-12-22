@@ -1535,7 +1535,7 @@ export function ConversationViewer({
 
 	usePinchFontSize(parentRef, chatFont);
 
-	const { unseen, follow, isFollowing, writeScroll, heldRow, rowSized } = useFollowEnd({
+	const { unseen, follow, isFollowing, writeScroll, heldRow, rowSized, mustRest } = useFollowEnd({
 		listRef: parentRef,
 		rowCount: isLoading ? 0 : rows.length,
 		lastKey: rows[rows.length - 1]?.msg.id ?? rows.length,
@@ -1663,15 +1663,15 @@ export function ConversationViewer({
 	// The library leaves a row that comes in as the list scrolls to be measured
 	// later. Until then what is below is off by what its height was guessed
 	// wrong; put right by the reader's place, that can take the row out again
-	// unmeasured, and so on with every frame.
+	// unmeasured, and so on with every frame. Not where that waits for rest.
 	const measureRow = useCallback(
 		(node: HTMLDivElement | null) => {
 			virtualizer.measureElement(node);
 			const index = Number(node?.dataset.index);
-			if (node && !virtualizer.itemSizeCache.has(virtualizer.options.getItemKey(index)))
+			if (node && !mustRest() && !virtualizer.itemSizeCache.has(virtualizer.options.getItemKey(index)))
 				virtualizer.resizeItem(index, node.getBoundingClientRect().height);
 		},
-		[virtualizer],
+		[virtualizer, mustRest],
 	);
 	rowResizedRef.current = (row) => {
 		const index = Number(row.dataset.index);

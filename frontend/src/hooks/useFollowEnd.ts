@@ -20,6 +20,8 @@ const CARD_RESIZE_MS = 1000;
  * there the list is put right once it has gone this long without a scroll.
  */
 const REST_MS = 250;
+/** How often, until then, it is looked at how far off the list is: each look has the browser lay it out. */
+const LOOK_MS = 200;
 const WRITE_STOPS_FLING =
 	typeof navigator !== "undefined" &&
 	(/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 0));
@@ -101,6 +103,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	const lastScroll = useRef(Number.NEGATIVE_INFINITY);
 	/** The fraction of a pixel the place is off by, which would add up over a fling. */
 	const short = useRef(0);
+	const lastLook = useRef(Number.NEGATIVE_INFINITY);
 	const restTimer = useRef<number | undefined>(undefined);
 	const settleTimer = useRef<number | undefined>(undefined);
 	const card = useRef({ at: Number.NEGATIVE_INFINITY, rowCount: 0 });
@@ -110,6 +113,12 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	const [unseen, setUnseen] = useState(false);
 
 	const byHand = useCallback(() => held.current || performance.now() - lastInput.current < FLING_MS, []);
+
+	/** Whether the position is not to be written yet. */
+	const mustRest = useCallback(
+		() => WRITE_STOPS_FLING && (held.current || performance.now() - lastScroll.current < REST_MS),
+		[],
+	);
 
 	const toEnd = useCallback(() => {
 		const el = listRef.current;
@@ -139,40 +148,51 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	 * height again. What the reader has scrolled by takes the place along; what
 	 * the browser moved the list by, fitting it to a view that grew, does not.
 	 *
-	 * False when that has to wait for the list to come to rest.
+	 * False when that has to wait for the list to come to rest. `heard` is given
+	 * for a scroll heard of: whether it was the reader's.
 	 */
-	const keepPlace = useCallback((byReader = byHand()): boolean => {
+	const keepPlace = useCallback((heard?: boolean): boolean => {
 		const el = listRef.current;
+		const waits = mustRest();
+		const looked = waits && performance.now() - lastLook.current < LOOK_MS;
+		if (waits) {
+			window.clearTimeout(restTimer.current);
+			const rest = held.current ? REST_MS : lastScroll.current + REST_MS - performance.now();
+			restTimer.current = window.setTimeout(() => {
+				if (el && keepPlaceRef.current() && staying(el)) take(el);
+			}, rest);
+			// Before anything is read: after a render, that alone is a layout.
+			if (looked && heard === undefined) return false;
+		}
 		if (!el || el.clientHeight === 0 || !staying(el)) return true;
 		const at = place.current;
 		if (!at?.mark.isConnected) {
 			take(el);
 			return true;
 		}
-		if (byReader) {
+		if (heard ?? byHand()) {
 			const by = el.scrollTop - placedAt.current;
 			at.y -= by;
 			// Written over below, their move would be heard of as the app's.
 			if (by < -1 && fromEnd(geometry(el)) > 1) following.current = false;
 		}
 		placedAt.current = el.scrollTop;
+		if (looked) return false;
 		const off = placeOf(el, at.mark).y - at.y;
 		short.current = off;
-		if (Math.abs(off) < 1) return true;
-		if (WRITE_STOPS_FLING && (held.current || performance.now() - lastScroll.current < REST_MS)) {
-			window.clearTimeout(restTimer.current);
-			const rest = held.current ? REST_MS : lastScroll.current + REST_MS - performance.now();
-			restTimer.current = window.setTimeout(() => {
-				if (keepPlaceRef.current() && staying(el)) take(el);
-			}, rest);
+		if (waits) {
+			lastLook.current = performance.now();
+			take(el);
+			if (place.current) place.current.y -= off;
 			return false;
 		}
+		if (Math.abs(off) < 1) return true;
 		el.scrollTop += off;
 		short.current = 0;
 		written.current = el.scrollTop;
 		placedAt.current = el.scrollTop;
 		return true;
-	}, [listRef, byHand, staying, take]);
+	}, [listRef, byHand, mustRest, staying, take]);
 	const keepPlaceRef = useRef(keepPlace);
 	keepPlaceRef.current = keepPlace;
 
@@ -201,13 +221,18 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	/** After the list changed size, by itself or by a card the reader opened. */
 	const listResized = useCallback(() => {
 		const el = listRef.current;
+		// Before anything is read, as in `keepPlace`.
+		if (!following.current && mustRest()) {
+			keepPlace();
+			return;
+		}
 		if (!el || el.clientHeight === 0) return;
 		const { at, rowCount: rowsThen } = card.current;
 		if (performance.now() - at < CARD_RESIZE_MS && rowsThen === rowCountRef.current) {
 			following.current = followAfterCard(following.current, geometry(el), bottomSpace);
 		} else keep();
 		keepPlace();
-	}, [listRef, bottomSpace, keep, keepPlace]);
+	}, [listRef, bottomSpace, keep, keepPlace, mustRest]);
 
 	// After every render, before it is painted: the list library renders again
 	// for each row it measures, and that is when rows move.
@@ -393,7 +418,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 				toEnd();
 				return;
 			}
-			keepPlace();
+			keepPlace(byHand());
 			write();
 			if (el) {
 				written.current = el.scrollTop;
@@ -429,5 +454,5 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		return index ? [Number(index)] : [];
 	}, []);
 
-	return { unseen, follow, isFollowing, writeScroll, heldRow, rowSized };
+	return { unseen, follow, isFollowing, writeScroll, heldRow, rowSized, mustRest };
 }

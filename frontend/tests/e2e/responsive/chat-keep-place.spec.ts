@@ -250,21 +250,29 @@ test.describe('at the end', () => {
   });
 });
 
-test('on an iPad, a picture above that comes as the list moves is made up for once it stops', async ({ page }) => {
-  test.skip(test.info().project.name !== 'responsive-tablet', 'the one that says it is an iPad');
-  await page.route('**/late.svg', async (route) => {
-    await held;
-    await route.fulfill({ contentType: 'image/svg+xml', body: PICTURE });
+// Three of them, so that some come in the row at the top of the view.
+for (const where of ['in the turn above', 'in the reply being read'] as const)
+  test(`on an iPad, pictures ${where} that come as the list moves are made up for once it stops`, async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-tablet', 'the one that says it is an iPad');
+    const shows: (() => void)[] = [];
+    await page.route('**/late.svg', async (route) => {
+      await new Promise<void>((resolve) => shows.push(resolve));
+      await route.fulfill({ contentType: 'image/svg+xml', body: PICTURE });
+    });
+    const pictures = [0, 1, 2].map((i) => `Before it.\n\n![late](https://pictures.example/${i}/late.svg)`).join('\n\n');
+    await open(page, where === 'in the turn above' ? [...turns(30), say('p', pictures), say('r', long(0))] : [...turns(30), say('r', `${pictures}\n\n${long(0)}`)]);
+    await page.waitForTimeout(1200);
+    await expect.poll(() => shows.length).toBe(3);
+    await moveUp(page, 'finger');
+    const line = await watch(page);
+    for (const show of shows) {
+      show();
+      await page.waitForTimeout(90);
+    }
+    const loaded = () => list(page).evaluate((el) => [...el.querySelectorAll('img')].filter((i) => i.clientHeight > 100).length === 3);
+    await furthest(page, line, loaded);
+    await expect.poll(() => line.evaluate((w) => w.last)).toBeLessThan(2);
+    // And it stays there.
+    await page.waitForTimeout(600);
+    expect(await line.evaluate((w) => w.last)).toBeLessThan(2);
   });
-  let show = () => {};
-  const held = new Promise<void>((resolve) => {
-    show = resolve;
-  });
-  await open(page, [...turns(30), say('p', 'Before it.\n\n![late](https://pictures.example/late.svg)\n\nBelow it.'), say('r', long(0))]);
-  await page.waitForTimeout(1200);
-  await moveUp(page, 'finger');
-  const line = await watch(page);
-  show();
-  await furthest(page, line, () => page.getByRole('img', { name: 'late' }).evaluate((i) => i.clientHeight > 100));
-  await expect.poll(() => line.evaluate((w) => w.last)).toBeLessThan(2);
-});
