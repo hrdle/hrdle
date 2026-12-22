@@ -155,18 +155,23 @@ test.describe('the app\'s own fields', () => {
     await created;
   });
 
-  test('a dialog is laid out with the app, clear of it, its buttons in sight', async ({ page }) => {
+  test('a dialog moves only when the keyboard would cover it, and its buttons stay in sight', async ({ page }) => {
     await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
+    const dialog = page.getByRole('button', { name: '作成', exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded")][1]');
+    await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
+    const before = await box(dialog);
     await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
     await expect(kb(page)).toHaveCount(1);
-    // The dialog is inside #root, so the room #root gives up is what moves it,
-    // as it moves everything else.
-    await expect
-      .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-room-bottom')))
-      .not.toBe('');
+    const keyboard = await box(kb(page));
     const create = page.getByRole('button', { name: '作成', exact: true });
+    await expect.poll(async () => overlaps(await box(create), keyboard)).toBe(false);
     await expect(create).toBeInViewport();
-    expect(overlaps(await box(create), await box(kb(page)))).toBe(false);
+    // On a tablet the keyboard sits beside it: the dialog stays, and the app
+    // behind it (the panes) keeps its size.
+    if (test.info().project.name === 'responsive-tablet' && !overlaps(before, keyboard)) {
+      expect(await box(dialog)).toEqual(before);
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--kb-room-bottom'))).toBe('');
+    }
   });
 });
 
@@ -249,12 +254,22 @@ test.describe('a field in the chat, and the file editor', () => {
     const editor = page.getByTestId('file-editor');
     const text = editor.locator('textarea');
     await expect(text).toHaveValue(content);
+    const tablet = test.info().project.name === 'responsive-tablet';
+    const pane = page.locator('[data-block-id]').first();
+    const paneBefore = tablet ? await box(pane) : null;
     // A line low on the screen, where the keyboard comes up.
     const scroller = await box(editor.locator('.overflow-auto').first());
     const viewport = page.viewportSize() as { width: number; height: number };
     await page.touchscreen.tap(scroller.x + 60, Math.min(scroller.y + scroller.height, viewport.height) - 30);
     await expect(kb(page)).toHaveCount(1);
     const keyboard = await box(kb(page));
+    if (paneBefore) {
+      // Beside the panes the files make the room themselves and hold the
+      // keyboard: the panes are not under it, and keep their size.
+      const viewer = await box(page.locator('[data-file-viewer="docked"]'));
+      expect(keyboard.x).toBeGreaterThanOrEqual(viewer.x - 1);
+      expect(await box(pane)).toEqual(paneBefore);
+    }
     expect(overlaps(await box(editor.getByRole('button', { name: 'Save', exact: true })), keyboard)).toBe(false);
     const caretRow = editor.locator('div[style*="surface-hover"]').first();
     await expect.poll(async () => overlaps(await box(caretRow), keyboard)).toBe(false);

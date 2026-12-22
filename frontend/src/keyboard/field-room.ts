@@ -26,6 +26,33 @@ export function roomFor(area: Rect, keyboard: Rect): { top: number; bottom: numb
 		: { top: Math.ceil(keyboard.bottom - area.top), bottom: 0 };
 }
 
+export interface Room {
+	top: number;
+	bottom: number;
+	left?: number;
+	right?: number;
+}
+
+/**
+ * What a layer over the screen gives up for a keyboard reaching `part`, the
+ * box in it that holds the field (a dialog rather than its backdrop): the
+ * rows above or below the keyboard, as `roomFor`, unless `part` is taller
+ * than they leave and fits in the width beside the keyboard, which then is
+ * the room, so a dialog on a short screen keeps its height. Nothing when the
+ * keyboard does not reach `part`.
+ */
+export function layerRoom(layer: Rect, part: Rect, keyboard: Rect): Room {
+	const reached = roomFor(part, keyboard);
+	if (!reached.top && !reached.bottom) return { top: 0, bottom: 0 };
+	const rows = roomFor(layer, keyboard);
+	const height = layer.bottom - layer.top - rows.top - rows.bottom;
+	if (part.bottom - part.top <= height) return rows;
+	const onRight = keyboard.left + (keyboard.right - keyboard.left) / 2 > layer.left + (layer.right - layer.left) / 2;
+	const side = onRight ? { right: Math.ceil(layer.right - keyboard.left) } : { left: Math.ceil(keyboard.right - layer.left) };
+	const width = layer.right - layer.left - (side.right ?? side.left ?? 0);
+	return part.right - part.left <= width ? { top: 0, bottom: 0, ...side } : rows;
+}
+
 /**
  * `#root` takes the room: everything in it, a dialog's backdrop included
  * (`#root`'s transform is what a `position: fixed` child is laid out
@@ -42,6 +69,30 @@ export function clearRootRoom() {
 	const style = document.documentElement.style;
 	style.removeProperty("--kb-room-top");
 	style.removeProperty("--kb-room-bottom");
+}
+
+/**
+ * One part of the screen takes the room instead of the whole app: `el` is
+ * padded by it, so what it holds is laid out clear of the keyboard while its
+ * own box, and everything beside it, stays where it is. Returns the undo.
+ */
+export function padBy(el: HTMLElement, room: Room): () => void {
+	if (!room.top && !room.bottom && !room.left && !room.right) return () => {};
+	const s = el.style;
+	const was = { top: s.paddingTop, bottom: s.paddingBottom, left: s.paddingLeft, right: s.paddingRight, bg: s.backgroundColor };
+	if (room.top) s.paddingTop = `${room.top}px`;
+	if (room.bottom) s.paddingBottom = `${room.bottom}px`;
+	if (room.left) s.paddingLeft = `${room.left}px`;
+	if (room.right) s.paddingRight = `${room.right}px`;
+	// A part that draws nothing itself would show what is behind it there.
+	if (getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)") el.style.backgroundColor = "var(--color-th-bg)";
+	return () => {
+		s.paddingTop = was.top;
+		s.paddingBottom = was.bottom;
+		s.paddingLeft = was.left;
+		s.paddingRight = was.right;
+		s.backgroundColor = was.bg;
+	};
 }
 
 /**

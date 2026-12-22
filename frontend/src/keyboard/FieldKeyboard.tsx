@@ -6,7 +6,7 @@ import { useDockedKeyboardHost } from "./docked-host";
 import { DockedSlot } from "./DockedSlot";
 import type { Field } from "./field";
 import { acceptsFieldKeyboard, enterAction } from "./field-choice";
-import { clearRootRoom, revealCaret, roomFor, setRootRoom } from "./field-room";
+import { clearRootRoom, layerRoom, padBy, revealCaret, roomFor, setRootRoom } from "./field-room";
 import { fieldTarget } from "./key-target";
 import { KEYBOARD_BASE_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
 import { useSoftKeyboard } from "./setting";
@@ -50,18 +50,19 @@ function visibleViewport() {
 	return { width: vv?.width ?? window.innerWidth, height: vv?.height ?? window.innerHeight, top: vv?.offsetTop ?? 0 };
 }
 
-/**
- * A layer laid out over the screen outside `#root` (drawn straight into the
- * body), which the room `#root` takes does not reach.
- */
-function layerOutsideRoot(el: Element): HTMLElement | null {
-	// A fixed layer inside `#root` is laid out against it (its transform), so
-	// the room `#root` takes moves that layer too.
-	if (document.getElementById("root")?.contains(el)) return null;
+/** The nearest layer drawn over the screen (`position: fixed`) holding `el`. */
+function fixedLayer(el: Element): HTMLElement | null {
 	for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
 		if (getComputedStyle(p).position === "fixed") return p;
 	}
 	return null;
+}
+
+/** The part of `layer` that holds `el`: a dialog's box rather than its backdrop. */
+function partOf(layer: HTMLElement, el: Element): Element {
+	let p = el;
+	while (p.parentElement && p.parentElement !== layer) p = p.parentElement;
+	return p;
 }
 
 /**
@@ -153,6 +154,40 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 	const docks = !phone || phoneLandscape;
 	const host = useDockedKeyboardHost();
 	const inPane = docks && !!host && !!field.closest("[data-block-id]");
+	// Where the keyboard sits beside the panes, only what is over it makes room,
+	// as a pane does for the terminal's: a layer over the screen (a dialog, a
+	// sheet, a page drawn over the app) when the part holding the field would
+	// be under it, and a part marked as a region of its own (the files beside
+	// the panes), which also holds the keyboard, so it never covers the panes.
+	// Under everything at full width, the whole app makes room.
+	const layer = useMemo(() => fixedLayer(field), [field]);
+	const region = useMemo(
+		() => (docks && !inPane && !layer ? field.closest<HTMLElement>("[data-kb-region]") : null),
+		[field, docks, inPane, layer],
+	);
+	const [regionBox, setRegionBox] = useState(() => region?.getBoundingClientRect() ?? null);
+	useLayoutEffect(() => {
+		if (!region) {
+			setRegionBox(null);
+			return;
+		}
+		const measure = () => {
+			const r = region.getBoundingClientRect();
+			setRegionBox((prev) =>
+				prev && prev.top === r.top && prev.left === r.left && prev.width === r.width && prev.height === r.height
+					? prev
+					: r,
+			);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(region);
+		window.addEventListener("resize", measure);
+		return () => {
+			observer.disconnect();
+			window.removeEventListener("resize", measure);
+		};
+	}, [region]);
 	const spot = useKeyboardSpot();
 	const size = useKeyboardSize();
 	const keyboardRef = useRef<HTMLDivElement | null>(null);
@@ -194,21 +229,10 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 		if (!soft.active || inPane || !kb) return;
 		const k = kb.getBoundingClientRect();
 		let undo: () => void;
-		const layer = layerOutsideRoot(field);
-		if (layer) {
-			const room = roomFor(layer.getBoundingClientRect(), k);
-			const was = { top: layer.style.paddingTop, bottom: layer.style.paddingBottom, bg: layer.style.backgroundColor };
-			if (room.top) layer.style.paddingTop = `${room.top}px`;
-			if (room.bottom) layer.style.paddingBottom = `${room.bottom}px`;
-			// A layer that draws nothing itself would show what is behind it there.
-			if ((room.top || room.bottom) && getComputedStyle(layer).backgroundColor === "rgba(0, 0, 0, 0)") {
-				layer.style.backgroundColor = "var(--color-th-bg)";
-			}
-			undo = () => {
-				layer.style.paddingTop = was.top;
-				layer.style.paddingBottom = was.bottom;
-				layer.style.backgroundColor = was.bg;
-			};
+		if (region) {
+			undo = padBy(region, roomFor(region.getBoundingClientRect(), k));
+		} else if (layer && (docks || !document.getElementById("root")?.contains(layer))) {
+			undo = padBy(layer, layerRoom(layer.getBoundingClientRect(), partOf(layer, field).getBoundingClientRect(), k));
 		} else {
 			const root = document.getElementById("root");
 			if (root) setRootRoom(roomFor(root.getBoundingClientRect(), k));
@@ -223,7 +247,7 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 			field.removeEventListener("input", onInput);
 			undo();
 		};
-	}, [field, soft.active, inPane, spot, size, viewport]);
+	}, [field, soft.active, inPane, spot, size, viewport, docks, layer, region, regionBox]);
 
 	if (!shows) return null;
 
@@ -265,17 +289,16 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 	}
 
 	const scale = Math.min(KEYBOARD_SIZES[size], Math.max(0.5, viewport.height / 2 / KEYBOARD_BASE_HEIGHT));
+	const box = regionBox
+		? { top: regionBox.top, left: regionBox.left, width: regionBox.width, height: regionBox.height }
+		: { top: viewport.top, left: 0, width: viewport.width, height: viewport.height };
 	return createPortal(
-		<div
-			className="fixed inset-x-0 z-[10050] pointer-events-none"
-			style={{ top: viewport.top, height: viewport.height }}
-			data-field-keyboard="over"
-		>
+		<div className="fixed z-[10050] pointer-events-none" style={box} data-field-keyboard="over">
 			<div className="pointer-events-auto">
 				<DockedSlot
 					spot={spot}
 					scale={scale}
-					region={viewport}
+					region={box}
 					containerRef={(el) => {
 						keyboardRef.current = el;
 					}}

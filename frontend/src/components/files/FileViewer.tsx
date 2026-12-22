@@ -1189,6 +1189,8 @@ export function FileViewer({
 					: "fixed inset-0 z-50 flex"
 			} ${hidden ? "hidden" : ""}`}
 			data-file-viewer={docked ? "docked" : undefined}
+			// Beside the panes it makes the room for a field's keyboard itself.
+			data-kb-region={docked ? "" : undefined}
 		>
 			<div className="flex h-full w-full flex-col overflow-hidden bg-th-bg">
 				{docked && listView && <div className="border-b border-th-border-dim">{listBar("down", false, true)}</div>}
