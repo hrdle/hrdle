@@ -80,8 +80,8 @@ test('Settings shows the server converting once the grace has passed', async ({ 
   await page.getByRole('button', { name: '設定' }).first().click();
   await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
   // How far the download got stays in view after the server has taken over.
-  const row = page.getByText(/サーバーで変換|読み込み中/).first();
-  await expect(row).toHaveText(/^サーバーで変換（このブラウザ用を読み込み中 \d+%）$/, { timeout: 15_000 });
+  const row = page.getByText(/サーバーで変換|ダウンロード中/).first();
+  await expect(row).toHaveText(/^サーバーで変換（変換モデルをダウンロード中 \d+%）$/, { timeout: 15_000 });
 });
 
 test('a download shows its bar over the app and in the keyboard band, moving nothing', async ({ page }, info) => {
@@ -122,12 +122,12 @@ test('a download that fails says so once, and Settings that it will be fetched a
     };
   }, SELF_TEST.expect);
   await bootApp(page);
-  await expect(page.getByText('サーバーで変換し、あとで取り直します')).toHaveCount(1);
+  await expect(page.getByText('サーバーで変換し、あとでもう一度ダウンロードします')).toHaveCount(1);
   await expect(page.locator('[data-model-download]')).toHaveCount(0);
   await page.locator('[data-onboarding="session-list"]').first().click();
   await page.getByRole('button', { name: '設定' }).first().click();
   await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
-  await expect(page.getByText('サーバーで変換（このブラウザ用は読み込めず、あとで取り直します）')).toBeVisible();
+  await expect(page.getByText('サーバーで変換（変換モデルは、あとでもう一度ダウンロードします）')).toBeVisible();
 });
 
 test('a script that did not load is the connection failing, not an engine that does not work', async ({ page }, info) => {
@@ -139,6 +139,6 @@ test('a script that did not load is the connection failing, not an engine that d
   });
   await bootApp(page);
   await expect.poll(() => asked).toBeGreaterThan(0);
-  await expect(page.getByText('あとで取り直します')).toHaveCount(1);
+  await expect(page.getByText('あとでもう一度ダウンロードします')).toHaveCount(1);
   expect(await page.evaluate(() => localStorage.getItem('hrdle-keyboard-engine-broken'))).toBeNull();
 });

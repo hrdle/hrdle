@@ -13,6 +13,7 @@ function percent(p: LoadProgress): number {
  * Fetches and starts the conversion engine once the app is open, on a screen
  * that shows Hrdle's keyboard, and draws how far the download has got as a
  * line along the top edge: over every screen, and thin enough to hide nothing.
+ * Its colours are those of the speech model's bar in Settings.
  */
 export function ModelPreload() {
 	const { t } = useTranslation();
@@ -29,7 +30,7 @@ export function ModelPreload() {
 	useEffect(() => {
 		if (!failed || told.current || (engine !== "server" && engine !== "none")) return;
 		told.current = true;
-		showToast({ text: t(engine === "server" ? "softKeyboard.modelFailedServer" : "softKeyboard.modelFailed"), ms: 8000 });
+		showToast({ text: t(engine === "server" ? "softKeyboard.modelFailedServer" : "softKeyboard.modelFailed"), error: true });
 	}, [failed, engine, t]);
 
 	if (!download) return null;
@@ -42,9 +43,9 @@ export function ModelPreload() {
 			aria-valuemax={100}
 			aria-valuenow={value}
 			data-model-download
-			className="pointer-events-none fixed inset-x-0 top-0 z-[10011] h-[3px] bg-th-border"
+			className="pointer-events-none fixed inset-x-0 top-0 z-[10011] h-[3px] bg-th-surface-active"
 		>
-			<div className="h-full bg-th-text transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${value}%` }} />
+			<div className="h-full bg-key transition-[width] duration-700" style={{ width: `${value}%` }} />
 		</div>
 	);
 }
@@ -61,15 +62,19 @@ export function ModelDownloadChip() {
 	return (
 		<span
 			data-model-download-chip
-			className="flex shrink-0 flex-col gap-1 pr-2 text-[11px] text-th-text-secondary whitespace-nowrap"
+			className="flex shrink-0 flex-col gap-1 pr-2 text-caption text-th-text-muted whitespace-nowrap"
 		>
-			<span className="tabular-nums">
-				{download.phase === "download"
-					? t("softKeyboard.modelDownloadPercent", { percent: value })
-					: t("softKeyboard.modelStarting")}
+			<span>
+				{download.phase === "download" ? (
+					<>
+						{t("softKeyboard.modelName")} <span className="font-mono tabular-nums">{value}%</span>
+					</>
+				) : (
+					t("softKeyboard.modelStarting")
+				)}
 			</span>
-			<span aria-hidden="true" className="h-[3px] overflow-hidden rounded-full bg-th-border">
-				<span className="block h-full bg-th-text" style={{ width: `${value}%` }} />
+			<span aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-th-surface-active">
+				<span className="block h-full rounded-full bg-key transition-[width] duration-700" style={{ width: `${value}%` }} />
 			</span>
 		</span>
 	);
