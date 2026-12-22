@@ -106,10 +106,14 @@ export class LocalSttInstall {
     if (!this.catalog) return { supported: false, installed: false };
     const { engine, model, installedBytes, memoryBytes } = this.catalog;
     const downloadBytes = engine.bytes + model.bytes;
+    const installed = await this.installed();
     return {
       supported: true,
-      installed: !!(await this.installed()),
+      installed: !!installed,
       label: model.label,
+      version: installed
+        ? { model: installed.name, engine: installed.engineVersion }
+        : { model: model.name, engine: engine.version },
       languages: model.languages,
       downloadBytes,
       installedBytes,

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDENTITY } from '../../../../../shared/identity';
@@ -72,7 +72,11 @@ beforeEach(() => {
 describe('LocalSttInstall', () => {
   it('installs on request, and a new process finds it', async () => {
     const { install, root } = setUp();
-    expect(await install.status()).toMatchObject({ supported: true, installed: false });
+    expect(await install.status()).toMatchObject({
+      supported: true,
+      installed: false,
+      version: { model: 'fake', engine: '1' },
+    });
     await install.start();
     expect((await install.status()).installing).toBeDefined();
     await install.settled();
@@ -189,6 +193,7 @@ describe('LocalSttInstall.upgrade', () => {
     const during = await next.status();
     expect(during.installed).toBe(true);
     expect(during.installing).toBeUndefined();
+    expect(during.version).toEqual({ model: 'fake', engine: '1' });
     expect(await new LocalSttInstall(null, () => root).installed()).toMatchObject({ name: 'fake' });
 
     stall = false;
@@ -204,6 +209,7 @@ describe('LocalSttInstall.upgrade', () => {
     await next.upgrade();
     await next.settled();
     expect(await next.installed()).toMatchObject({ name: 'fake-2', engineVersion: '2' });
+    expect((await next.status()).version).toEqual({ model: 'fake-2', engine: '2' });
     expect(existsSync(`${root}.partial`)).toBe(false);
   });
 
@@ -232,7 +238,18 @@ describe('LocalSttInstall.upgrade', () => {
     const status = await next.status();
     expect(status).toMatchObject({ installed: true });
     expect(status.error).toBeUndefined();
+    expect(status.version).toEqual({ model: 'fake', engine: '1' });
     expect(await next.installed()).toMatchObject({ name: 'fake' });
+  });
+
+  it('does not put the pinned engine version on an install that recorded none', async () => {
+    const { install, root } = setUp();
+    await install.start();
+    await install.settled();
+    writeFileSync(join(root, 'installed.json'), JSON.stringify({ name: 'fake', label: 'Fake', languages: ['ja'] }));
+    const { version } = await nextRelease(root).status();
+    expect(version?.model).toBe('fake');
+    expect(version?.engine).toBeUndefined();
   });
 
   it('is left alone by a server run from source on the shared data directory', async () => {

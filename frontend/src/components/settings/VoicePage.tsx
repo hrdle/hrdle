@@ -318,6 +318,11 @@ function TranscriptionGroup() {
 			: t("speech.localNone", { download: megabytes(local.downloadBytes) });
 	};
 
+	// A line too narrow for both breaks between them, not before the number.
+	const version = [local.version?.model, local.version?.engine && `speech.cpp\u00a0${local.version.engine}`]
+		.filter(Boolean)
+		.join(" · ");
+
 	const control = (p: SttProvider) => {
 		if (p === "groq") {
 			return (
@@ -370,6 +375,9 @@ function TranscriptionGroup() {
 								<div className={`min-w-0 flex-1 basis-40 ${setUp[p] ? "" : "opacity-60"}`}>
 									<div className={`text-title ${p === first ? "font-semibold" : ""} text-th-text`}>{label}</div>
 									<div className="mt-0.5 text-body text-th-text-muted [overflow-wrap:anywhere]">{detail(p)}</div>
+									{p === "local" && local.supported && version && (
+										<div className="mt-0.5 text-body text-th-text-muted [overflow-wrap:anywhere]">{version}</div>
+									)}
 								</div>
 								{/* On a phone the arrows stay beside the name and the control takes
 								    the line below, so every row's arrows are in the same place. */}

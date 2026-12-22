@@ -18,7 +18,7 @@ const UNPLACED = ['local', 'groq', 'custom'];
  */
 async function stubSpeech(
   page: Page,
-  options: { supported?: boolean; installed?: boolean; url?: string; groqKey?: boolean; gone?: boolean } = {},
+  options: { supported?: boolean; installed?: boolean; url?: string; groqKey?: boolean; gone?: boolean; version?: { model: string; engine?: string } } = {},
 ) {
   const calls: string[] = [];
   let polls = -1;
@@ -56,6 +56,7 @@ async function stubSpeech(
         supported: options.supported ?? true,
         installed,
         ...SIZES,
+        version: options.version,
         ...(polls >= 0 ? { installing: { receivedBytes: 100_000_000, totalBytes: SIZES.downloadBytes } } : {}),
       },
     });
@@ -160,6 +161,40 @@ test('install, place first, and delete', async ({ page }) => {
   await expectOrder(page, ['Haas', '1. Groq', 'カスタムサーバー']);
   await expect(speech.getByText('音声はこのマシンの外に出ません。')).toHaveCount(0);
   expect(calls).toEqual(['POST', 'order local groq custom', 'fallback off', 'DELETE']);
+});
+
+test('the Haas row names the version, and leaves out what the server did not say', async ({ page }) => {
+  await bootApp(page);
+  const options: Parameters<typeof stubSpeech>[1] = { version: { model: 'haas-ja-v1.5', engine: '0.20.0' } };
+  await stubSpeech(page, options);
+  await openSettings(page);
+  const haas = destinations(page).getByRole('listitem', { name: 'Haas' });
+  await expect(haas.getByText('haas-ja-v1.5 · speech.cpp 0.20.0', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+
+  if (test.info().project.name === 'responsive-mobile') {
+    // Too narrow for one line: the engine keeps its number beside it.
+    await page.setViewportSize({ width: 360, height: 740 });
+    const lines = await haas.getByText('speech.cpp').evaluate((el) => {
+      const text = el.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, text.data.indexOf('speech.cpp'));
+      range.setEnd(text, text.length);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(lines).toBe(1);
+  }
+
+  options.version = { model: 'haas-ja-v1.0' };
+  await page.reload();
+  await openSettings(page);
+  await expect(haas.getByText('haas-ja-v1.0', { exact: true })).toBeVisible();
+
+  options.version = undefined;
+  await page.reload();
+  await openSettings(page);
+  await expect(haas.getByText('日本語だけ')).toBeVisible();
+  await expect(haas.getByText(/haas-ja|speech\.cpp|undefined/)).toHaveCount(0);
 });
 
 test('two quick presses move a row twice', async ({ page }) => {
