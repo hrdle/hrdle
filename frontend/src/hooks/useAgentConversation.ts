@@ -28,6 +28,8 @@ export interface UseAgentConversationOptions {
 
 export interface UseAgentConversationResult {
 	messages: ConversationMessage[];
+	/** The latest messages were said while the conversation was open. */
+	live?: boolean;
 	/**
 	 * Identifier shown in the conversation header subtitle (e.g. last 8 chars).
 	 * Claude → ccSessionId resolved over the WebSocket; Codex → the rollout
@@ -81,6 +83,7 @@ export function useAgentConversation({
 	if (isStream) {
 		return {
 			messages: claude.messages,
+			live: claude.live,
 			conversationId: claude.ccSessionId,
 			status: conversationStatus({
 				agent,
@@ -97,6 +100,7 @@ export function useAgentConversation({
 	if (threadAgent) {
 		return {
 			messages: thread.messages,
+			live: thread.live,
 			conversationId: agentSessionId ?? null,
 			workingDir: thread.cwd,
 			status: conversationStatus({

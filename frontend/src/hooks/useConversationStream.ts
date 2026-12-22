@@ -38,6 +38,8 @@ interface UseConversationStreamOptions {
 
 interface UseConversationStreamResult {
 	messages: ConversationMessage[];
+	/** The latest messages were said while this was open, not read on opening or reconnecting. */
+	live: boolean;
 	isReady: boolean;
 	ccSessionId: string | null;
 	/** Whether messages precede the first one held. */
@@ -56,6 +58,7 @@ export function useConversationStream({
 	const [pages, setPages] = useState(NO_PAGES);
 	const pagesRef = useRef(pages);
 	pagesRef.current = pages;
+	const [live, setLive] = useState(false);
 	const [isReady, setIsReady] = useState(false);
 	const [ccSessionId, setCcSessionId] = useState<string | null>(null);
 
@@ -91,6 +94,7 @@ export function useConversationStream({
 					setPages((held) =>
 						receiveInitial(held, detail.messages ?? [], detail.olderCursor),
 					);
+					setLive(false);
 					setIsReady(true);
 					break;
 				case "older-conversation":
@@ -106,6 +110,7 @@ export function useConversationStream({
 					break;
 				case "conversation-update":
 					setPages((held) => receiveUpdate(held, detail.messages ?? []));
+					setLive(true);
 					break;
 			}
 		};
@@ -131,6 +136,7 @@ export function useConversationStream({
 
 	return {
 		messages: pages.messages,
+		live,
 		isReady,
 		ccSessionId,
 		hasOlder: pages.olderCursor !== null,
