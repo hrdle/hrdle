@@ -2,7 +2,7 @@ import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useStat
 import { useTranslation } from "react-i18next";
 import { type KeyboardSpot, snapSpot, spotLeft } from "../utils/keyboard-cover";
 import { useKeyboardOnScreen } from "./on-screen";
-import { KEYBOARD_BASE_WIDTH } from "./placement";
+import { KEYBOARD_BASE_WIDTH, KEYBOARD_SIZES } from "./placement";
 
 interface DockedSlotProps {
 	spot: KeyboardSpot;
@@ -109,6 +109,8 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 			<div
 				className={`border border-th-border bg-th-bg rounded-lg px-2.5 pb-2.5 ${drag ? "shadow-2xl" : "shadow-lg"}`}
 				style={{ width: KEYBOARD_BASE_WIDTH, zoom }}
+				// Smaller than the medium size its smallest text cannot be read.
+				data-tiny-keyboard={zoom < KEYBOARD_SIZES.medium || undefined}
 			>
 				<div
 					role="slider"

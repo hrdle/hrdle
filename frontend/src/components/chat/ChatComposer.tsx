@@ -35,11 +35,15 @@ import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
 import { moveCaret } from "../../keyboard/field";
 import { useDockedKeyboard } from "../../keyboard/docked-host";
+import { useSwipeAway } from "../../keyboard/put-away";
 import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
 import { usePaneWordSource } from "../../keyboard/word-candidates";
 import { fieldTarget } from "../../keyboard/key-target";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
 import { Lamp } from "../Lamp";
+
+/** Less of the conversation than this above the composer is no place to swipe. */
+const SWIPE_ROOM_PX = 96;
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
 
@@ -189,10 +193,11 @@ export function ChatComposer({
 	const words = usePaneWordSource({ sessionId, blockId, peerId, cwd, slash: false, quick: false });
 	// Hrdle's keyboard stands where the system's would, so it is up only while
 	// the box has the focus, as the system's is.
-	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur } = useFieldFocus(textareaRef);
+	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur, leave: leaveField } = useFieldFocus(textareaRef);
 	// Over the panes, where the terminal's sits, on a screen that places it so.
 	const ownKeyboardUp = fieldFocused && softKeyboard.active;
 	const dockedKeyboard = useDockedKeyboard(ownKeyboardUp);
+	useSwipeAway(ownKeyboardUp, () => textareaRef.current, leaveField);
 	// What the clear button took out, kept until something else is written.
 	const [cleared, setCleared] = useState<string | null>(null);
 	useEffect(() => {
@@ -360,6 +365,8 @@ export function ChatComposer({
 	const [tall, setTall] = useState(false);
 	const [viewHeight, setViewHeight] = useState(visibleHeight);
 	const menuRef = useRef<HTMLDivElement>(null);
+	const rootRef = useRef<HTMLDivElement>(null);
+	const [noSwipeRoom, setNoSwipeRoom] = useState(false);
 
 	useEffect(() => {
 		if (!menuOpen) return;
@@ -399,6 +406,18 @@ export function ChatComposer({
 		// `tall` is a dependency because the expand control it brings in narrows
 		// the text, which wraps it onto more lines than were just measured.
 	}, [text, expanded, viewHeight, tall]);
+
+	// A long prompt leaves little of the conversation above it, or none.
+	useEffect(() => {
+		const root = rootRef.current;
+		const view = root?.offsetParent;
+		if (!root || !view) return;
+		const measure = () => setNoSwipeRoom(root.offsetTop < SWIPE_ROOM_PX);
+		const ro = new ResizeObserver(measure);
+		ro.observe(root);
+		ro.observe(view);
+		return () => ro.disconnect();
+	}, []);
 
 	const attach = (files: Iterable<File>) => {
 		for (const file of files) {
@@ -761,6 +780,7 @@ export function ChatComposer({
 
 	return (
 		<div
+			ref={rootRef}
 			// Expanded, it covers the chat view and nothing outside it, so the
 			// bars around the view stay where they are.
 			className={
@@ -773,6 +793,9 @@ export function ChatComposer({
 			onInputCapture={takeOver}
 			data-testid="chat-composer"
 			data-keep-clear="field"
+			// Its history and palette offer what to write next.
+			data-keeps-keyboard
+			data-no-swipe-room={noSwipeRoom || undefined}
 		>
 			{progress && !question && !expanded && (
 				<div

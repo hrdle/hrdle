@@ -10,6 +10,7 @@ import { clearRootRoom, layerRoom, padBy, revealCaret, roomFor, setRootRoom } fr
 import { fieldTarget } from "./key-target";
 import { notifyKeyboardBox } from "./on-screen";
 import { KEYBOARD_BASE_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
+import { useSwipeAway } from "./put-away";
 import { useSoftKeyboard } from "./setting";
 import { OwnKeyboardReturn, SoftKeyboard } from "./SoftKeyboard";
 
@@ -132,7 +133,17 @@ export function FieldKeyboard({ phone }: { phone: boolean }) {
 	}, [field]);
 
 	if (!touch || !field) return null;
-	return <FieldSession key={keyOf(field)} field={field} phone={phone} />;
+	return (
+		<FieldSession
+			key={keyOf(field)}
+			field={field}
+			phone={phone}
+			onAway={() => {
+				field.blur();
+				setField(null);
+			}}
+		/>
+	);
 }
 
 const keys = new WeakMap<Field, number>();
@@ -146,10 +157,11 @@ function keyOf(el: Field): number {
 	return k;
 }
 
-function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
+function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; onAway: () => void }) {
 	const ref = useRef<Field | null>(field);
 	ref.current = field;
 	const soft = useSoftKeyboard(ref, onSystem.has(field));
+	useSwipeAway(soft.active, () => field, onAway);
 	const target = useMemo(() => fieldTarget(ref), []);
 	const phoneLandscape = usePhoneLandscape();
 	const docks = !phone || phoneLandscape;

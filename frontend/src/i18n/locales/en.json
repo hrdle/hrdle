@@ -633,6 +633,9 @@
     "expand": "Expand"
   },
   "softKeyboard": {
+    "putAwaySwipe": "Swipe screen to hide",
+    "putAwayButton": "to hide",
+    "putAwayButtonIcon": "The keyboard button at the top",
     "paste": "Paste",
     "pasteFailed": "Couldn't read the clipboard",
     "space": "space",
@@ -804,7 +807,8 @@
     "step5Title": "Conversation History",
     "step5Description": "View the conversation history with Claude Code. Easily review past exchanges and context.",
     "step6Title": "Keyboard",
-    "step6Description": "Tap the terminal to open the keyboard. It types straight into the pane, Japanese included; + image in the strip above the keys attaches a picture.",
+    "step6Description": "Tap the terminal to open the keyboard. It types straight into the pane, Japanese included. In the chat, a search or any other field, tap the field. To put it away, swipe the screen up or down. + image in the strip above the keys attaches a picture.",
+    "keyboardButtonDescription": "This button opens the keyboard and puts it away. In a terminal it types straight into the pane, Japanese included. In the chat, a search or any other field, tap the field to open it and swipe the screen up or down to put it away. + image in the strip above the keys attaches a picture.",
     "step7Title": "Reload",
     "step7Description": "If the terminal display gets corrupted, tap this button to reset and fix the display.",
     "phoneMenuTitle": "Pane menu",
