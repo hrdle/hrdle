@@ -76,6 +76,8 @@ export type PaneNode =
 			ratio: number[];
 			/** The cells the ratio was taken from, the split's own separators included. */
 			cells?: number;
+			/** The server's share of the first child, which it rounds those cells from. Absent once the divider moves here. */
+			share?: number;
 			id: string;
 	  };
 

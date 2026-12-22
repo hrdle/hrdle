@@ -61,10 +61,10 @@ import { storageKey } from "../utils/app-storage";
 import { authFetch } from "../services/api";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } from "../utils/open-session";
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
-import { layoutCells, shareForCells } from "../utils/pane-cells";
-import { type DividerDrag, dragDivider, MIN_PANE_CELLS, paneInsetPx, paneSpans } from "../utils/pane-boxes";
+import { layoutCells, shareForCells, treeAt } from "../utils/pane-cells";
+import { type DividerDrag, dragDivider, paneInsetPx, paneSpans } from "../utils/pane-boxes";
 import { cellSize, paneGrid } from "../utils/pane-grid";
-import { clampSplitShare } from "../../../shared/split-share";
+import { clampSplitShare, MIN_PANE_CELLS } from "../../../shared/split-share";
 import { Dialog } from "./ui/Dialog";
 import { collectPaneDemands, computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
 import { matchDesktopShortcut } from "../utils/desktop-shortcuts";
@@ -931,10 +931,12 @@ export function DesktopLayout({
 		// What the panes will measure once the keyboard is over them.
 		const now = measurePanes(cols, rows, shown);
 		if (!now.unmeasured) {
-			const spans = paneSpans(shown, column.height, paneInsetPx("vertical"));
-			const over = boxesOver(now.panes, spans, column);
 			const overRows = rowsWithin(shown, now.panes, column.height);
 			if (overRows) {
+				// Drawn from the rows the server gives the panes in that window, not
+				// the shares they have now: a pane's edge a pixel off is a row off.
+				const spans = paneSpans(treeAt(shown, cols, overRows), column.height, paneInsetPx("vertical"));
+				const over = boxesOver(now.panes, spans, column);
 				const { rects } = layoutCells(shown, cols, overRows);
 				const cover = besideCover(over.map((p) => ({ ...p, ...rects.get(p.id) })), kb, edge, cols, rows, overRows);
 				if (cover) return { cols, rows: overRows, cover };
@@ -1749,8 +1751,8 @@ export function DesktopLayout({
 				const children = node.children.map(onCells);
 				const split = node.children.length === 2 ? cells?.get(node.id) : undefined;
 				if (!split) return { ...node, children };
-				const first = shareForCells(split) * 100;
-				return { ...node, children, ratio: [first, 100 - first], cells: split.usable + 1 };
+				const share = shareForCells(split);
+				return { ...node, children, ratio: [share * 100, 100 - share * 100], cells: split.usable + 1, share };
 			};
 			const root = onCells(desktopStateRef.current.root);
 			desktopStateRef.current = { ...desktopStateRef.current, root };

@@ -175,6 +175,16 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 		for (const rows of [23, 24, 25]) expect(besideCover(over, bottomRight, "bottom", 157, rows, 38)?.rows).toBe(15);
 	});
 
+	test("room under a pane's grid is not counted as the keyboard's, or it is measured away once over the panes", () => {
+		// A pane 65 rows of 18px from y 77, its grid ending 33px above the stage's bottom.
+		const tall: PaneBoxCells = { x: 0, y: 0, cols: 48, rows: 65, box: { left: 5, top: 77, right: 389, bottom: 1247 }, cellWidth: 8, cellHeight: 18, head: 21.5, foot: 33 };
+		const keyboard = { left: 0, top: 998, right: 402, bottom: 1280 };
+		const measured = coverFromBoxes([tall], keyboard, "bottom", 97, 65);
+		expect(measured?.rows).toBe(14);
+		// The keyboard is 282 / 18 = 15.7 rows.
+		expect(coverStillHolds(besideCover([tall], keyboard, "bottom", 97, 51, 65), measured)).toBe(true);
+	});
+
 	test("a keyboard over no pane has no cover to send", () => {
 		expect(besideCover([], bottomRight, "bottom", 157, 24, 39)).toBeUndefined();
 	});

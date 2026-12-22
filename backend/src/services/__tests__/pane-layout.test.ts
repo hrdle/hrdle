@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
 import type { ExportedLayoutNode } from '../backend/transport-types';
 import { coverFit, coverLayout } from '../../../../shared/pane-cover';
+import { MIN_PANE_CELLS } from '../../../../shared/split-share';
 import { exportedLayoutToNode, type LayoutNode, PaneLayoutTree, ptySizes } from '../pane-layout';
 
 /** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
@@ -64,15 +65,15 @@ describe('PaneLayoutTree.setPaneSize', () => {
     expect(rects.get('%1')?.width).toBeCloseTo(80, -1);
   });
 
-  test('ratio is clamped so a pane cannot be sized away entirely', () => {
+  test('the other pane keeps the columns a divider would leave it', () => {
     const t = twoPane();
     t.setPaneSize('%1', 1000, 40, 160, 40);
     const rects = t.computeRects(160, 40);
-    expect(rects.get('%2')?.width ?? 0).toBeGreaterThanOrEqual(15); // >= 10% of usable
+    expect(rects.get('%2')?.width).toBe(MIN_PANE_CELLS.cols);
   });
 });
 
-describe('a pane a divider left under the keyboard stop', () => {
+describe('moving a divider by keyboard stops where a drag does', () => {
   const small = () => {
     const t = new PaneLayoutTree();
     t.setInitialPanes(['%1']);
@@ -97,11 +98,33 @@ describe('a pane a divider left under the keyboard stop', () => {
     expect(rows(t)).toEqual([60, 5]);
   });
 
-  test('a pane over the stop is still held at it', () => {
+  test('shrinking a pane takes it down to the rows a drag would, not further', () => {
     const t = small();
     t.setSplitRatio('%1', '%2', 'v', 0.85);
     t.adjust('%2', 'U', 20, 98, 66);
-    expect(rows(t)[1]).toBeGreaterThanOrEqual(6);
+    expect(rows(t)).toEqual([62, MIN_PANE_CELLS.rows]);
+    t.adjust('%1', 'U', 80, 98, 66);
+    expect(rows(t)).toEqual([MIN_PANE_CELLS.rows, 62]);
+  });
+
+  test('a pane stored under the stop is held there and can grow', () => {
+    const t = small();
+    t.setSplitRatio('%1', '%2', 'v', 63 / 65);
+    expect(rows(t)).toEqual([63, 2]);
+    t.adjust('%2', 'U', 2, 98, 66);
+    expect(rows(t)).toEqual([63, 2]);
+    t.adjust('%2', 'D', 2, 98, 66);
+    expect(rows(t)).toEqual([61, 4]);
+  });
+
+  test('every pane on the shrinking side keeps its rows, not only the one beside the divider', () => {
+    const t = new PaneLayoutTree();
+    t.setInitialPanes(['%1']);
+    t.split('%1', 'v', '%2');
+    t.split('%2', 'v', '%3');
+    t.adjust('%1', 'D', 80, 98, 66);
+    const [, two, three] = rows(t);
+    expect(Math.min(two, three)).toBe(MIN_PANE_CELLS.rows);
   });
 });
 

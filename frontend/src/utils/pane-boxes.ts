@@ -9,9 +9,6 @@ import type { PaneNode } from "../components/PaneContainer";
  * ones inside a side are not counted into its share either.
  */
 
-/** The smallest grid a divider can be dragged to leave a pane. */
-export const MIN_PANE_CELLS = { cols: 10, rows: 3 };
-
 /** The strip above a pane's grid. */
 export const PANE_RAIL_PX = 18;
 
@@ -136,11 +133,11 @@ export function dragDivider(root: PaneNode, splitId: string, index: number, { po
 		const nets = lengths.map((l, i) => Math.max(0, l - fixed[i].panes * inset - fixed[i].seams * SEAM_PX));
 		const total = nets.reduce((sum, n) => sum + n, 0);
 		if (total <= 0) return { node, cells: node.children.map(() => undefined) };
-		if (cells === undefined) return { node: { ...node, ratio: nets.map((n) => (n / total) * 100) }, cells: nets.map(() => undefined) };
+		if (cells === undefined) return { node: { ...node, share: undefined, ratio: nets.map((n) => (n / total) * 100) }, cells: nets.map(() => undefined) };
 		const drawn = cells - fixedOf(node, node.direction).seams;
 		const each = nets.map((n, i) => (n / total) * drawn + fixed[i].seams);
 		const usable = cells - (node.children.length - 1);
-		return { node: { ...node, cells, ratio: each.map((c) => (c / usable) * 100) }, cells: each };
+		return { node: { ...node, cells, share: undefined, ratio: each.map((c) => (c / usable) * 100) }, cells: each };
 	};
 
 	const resized = (
