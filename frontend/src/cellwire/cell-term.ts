@@ -53,8 +53,6 @@ export class CellTerm {
 	element: HTMLElement | null = null;
 	textarea: HTMLTextAreaElement | null = null;
 	readonly buffer = { active: { viewportY: 0 } };
-	readonly unicode = { activeVersion: "11" };
-	readonly parser = { registerOscHandler: () => ({ dispose() {} }) };
 	readonly _core = { _renderService: { dimensions: { css: { cell: { width: 0, height: 0 } } }, clear() {} } };
 	readonly options: CellTermOptions & { scrollback: number };
 	/** Called when the cell size changes on its own (a font arriving, another screen's DPR), so the owner refits. */
@@ -603,11 +601,6 @@ export class CellTerm {
 
 	// --- xterm.js calls that have nothing to do here ----------------------
 
-	/** The page draws cells, never escape sequences; viewports arrive through the registry. */
-	write(_data: string, cb?: () => void): void {
-		cb?.();
-	}
-
 	refresh(): void {
 		this.invalidate();
 	}
@@ -617,7 +610,6 @@ export class CellTerm {
 		this.invalidate();
 	}
 
-	scrollToBottom(): void {}
 	clear(): void {}
 	reset(): void {
 		this.clearSelection();

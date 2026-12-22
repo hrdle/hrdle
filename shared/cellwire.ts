@@ -65,7 +65,6 @@ export const SEG_ONE_WIDE = 5;
 
 /** Cell widths as a grid holds them. */
 export const WIDTH_SPACER = 0;
-export const WIDTH_NARROW = 1;
 export const WIDTH_WIDE = 2;
 
 export const COLOR_DEFAULT = 0;
