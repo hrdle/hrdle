@@ -43,6 +43,7 @@ describe('a size one row off', () => {
     expect(applied).toEqual(['47x19']);
   });
 
+  // The client says it is back at the size it was last laid out at.
   test('is left alone while it goes back and forth', async () => {
     const { session, applied } = await harness();
     for (let i = 0; i < 10; i++) {
@@ -80,11 +81,23 @@ describe('a size one row off', () => {
     expect(applied).toEqual([]);
   });
 
-  test('keeps a cover sent while it was held', async () => {
-    const { session, s } = await harness();
+  test('is not taken from a client that went and came back', async () => {
+    const { session, s, applied } = await harness();
+    session.setClientSize('tablet', 157, 39);
+    session.setClientSize('phone', 47, 19);
+    session.removeClientSize('phone');
+    await session.setClientSizeImmediate('phone', 47, 19);
+    await wait(400);
+    expect(applied).toEqual(['157x39']);
+    expect(s.activeClientId).toBe('tablet');
+  });
+
+  test('is taken once, with a cover sent while it was held', async () => {
+    const { session, s, applied } = await harness();
     session.setClientSize('phone', 47, 19);
     await session.setSplitRatios([], { clientId: 'phone', cover });
     await wait(400);
     expect(s.clientSize).toEqual({ cols: 47, rows: 19, cover });
+    expect(applied).toEqual(['47x19']);
   });
 });

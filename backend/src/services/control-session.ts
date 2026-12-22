@@ -227,7 +227,8 @@ export class ControlSession {
   private clientSizeKnown = false;
   private resizeTimer: Timer | null = null;
   private lastClientSize: ClientSize | null = null;
-  private heldSize: { clientId: string; cols: number; rows: number } | null = null;
+  /** What `resizeTimer` is waiting to take, and whether for being a row off. */
+  private pendingSize: { clientId: string; cols: number; rows: number; near: boolean } | null = null;
   // Active-client sizing: the shared session size is owned by whichever client
   // is currently being interacted with (input or an explicit tap claim). Other
   // clients' resizes are recorded here but do NOT move the shared size, so two
@@ -933,6 +934,7 @@ export class ControlSession {
       const next: ClientSize = { ...size, cover: withCover.cover };
       this.clientSizes.set(withCover.clientId, next);
       if (this.activeClientId === withCover.clientId) {
+        if (this.pendingSize?.clientId === withCover.clientId) this.dropPendingResize();
         this.lastClientSize = next;
         this.clientSize = next;
         changed = true;
@@ -1061,17 +1063,15 @@ export class ControlSession {
       last.cols === cols &&
       Math.abs(last.rows - rows) <= 1 &&
       sameCover(last.cover, cover);
-    const held = this.heldSize;
+    const pending = this.pendingSize;
     // Said again while it is held: the wait goes on rather than starting over.
-    if (near && this.resizeTimer && held?.clientId === clientId && held.cols === cols && held.rows === rows) return;
+    if (near && pending?.near && pending.clientId === clientId && pending.cols === cols && pending.rows === rows) return;
     this.dropPendingResize();
     if (near && last.rows === rows) return;
-    // A phone's browser can go back and forth by a row while its bars and
-    // keyboard move, and each size taken redraws the whole screen.
-    if (near) this.heldSize = { clientId, cols, rows };
+    this.pendingSize = { clientId, cols, rows, near };
     this.resizeTimer = setTimeout(() => {
       this.resizeTimer = null;
-      this.heldSize = null;
+      this.pendingSize = null;
       // Its cover may have changed meanwhile, or the client have gone.
       const now = this.clientSizes.get(clientId);
       if (!now) return;
@@ -1080,13 +1080,15 @@ export class ControlSession {
       this.clientSize = now;
       this.clientSizeKnown = true;
       void this.applyLayout();
+      // A phone's browser can go back and forth by a row while its bars and
+      // keyboard move, and each size taken redraws the whole screen.
     }, near ? ONE_ROW_HOLD_MS : RESIZE_DEBOUNCE_MS);
   }
 
   private dropPendingResize(): void {
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
     this.resizeTimer = null;
-    this.heldSize = null;
+    this.pendingSize = null;
   }
 
   async setClientSizeImmediate(
@@ -1136,6 +1138,7 @@ export class ControlSession {
   /** Drop a disconnected client's size and hand ownership to a remaining one. */
   removeClientSize(clientId: string): void {
     this.clientSizes.delete(clientId);
+    if (this.pendingSize?.clientId === clientId) this.dropPendingResize();
     if (this.activeClientId !== clientId) return;
     const next = this.clientSizes.keys().next().value ?? null;
     this.activeClientId = next;
