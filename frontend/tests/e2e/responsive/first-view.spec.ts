@@ -75,3 +75,48 @@ test('the main opens on its chat whatever the setting', async ({ page }) => {
   await bootApp(page, { sessions: [session('claude', { main: true })] });
   await expect(chat(page)).toBeVisible();
 });
+
+test.describe('going back on a phone', () => {
+  test.skip(() => test.info().project.name !== 'responsive-mobile', 'the back gesture is the phone\'s');
+  const list = (page: Page) => page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first();
+  const stored = (page: Page) =>
+    page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('pane-conv-mode')).map((k) => localStorage.getItem(k)));
+
+  /** Once the screen has put down the entry that going back takes away. */
+  const back = async (page: Page) => {
+    await expect.poll(() => page.evaluate(() => history.state?.view)).toBe('overlay');
+    await page.goBack();
+  };
+
+  for (const [name, setting, extra] of [['the setting on chat', 'chat', {}], ['the main', 'terminal', { main: true }]] as const) {
+    test(`${name}: to the list, back to the chat, and nothing chosen`, async ({ page }) => {
+      await page.addInitScript((v) => localStorage.setItem('hrdle-first-view', v), setting);
+      await bootApp(page, { sessions: [session('claude', extra)] });
+      await expect(chat(page)).toBeVisible();
+      await back(page);
+      await expect(list(page)).toBeVisible();
+      expect(await stored(page)).toEqual([]);
+      await back(page);
+      await expect(list(page)).toHaveCount(0);
+      await expect(chat(page)).toBeVisible();
+      await back(page);
+      await expect(list(page)).toBeVisible();
+      await page.reload();
+      await expect(chat(page)).toBeVisible();
+    });
+  }
+
+  test('the setting on the terminal: a chat switched to goes back to the terminal', async ({ page }) => {
+    await bootApp(page, { sessions: [session('claude')] });
+    await openChatView(page);
+    await expect(chat(page)).toBeVisible();
+    await back(page);
+    await expect(chat(page)).toHaveCount(0);
+    await expect(list(page)).toHaveCount(0);
+    expect(await stored(page)).toEqual([]);
+    await page.reload();
+    await expect(page.locator('.xterm').first()).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(chat(page)).toHaveCount(0);
+  });
+});

@@ -136,8 +136,9 @@ export interface ControlModeContext {
 	/** A pane owns whether it is showing its transcript, because that survives
 	 *  the pane being remounted and the layout is not the thing being switched.
 	 *  These two let the layout read that state and ask for it: the phone's file
-	 *  browser has a chat button, and its back gesture closes the transcript. */
-	chatRequest?: { blockId: string; open: boolean; requestId: number } | null;
+	 *  browser has a chat button, and its back gesture ("back") leaves the
+	 *  transcript for wherever this pane is left to. */
+	chatRequest?: { blockId: string; open: boolean | "back"; requestId: number } | null;
 	/** Text for the composer of the pane showing its chat, from outside it -
 	 *  the file viewer attaching a path or a prompt built from selected lines. */
 	chatInsert?: ChatInsert | null;
@@ -333,6 +334,23 @@ function TerminalPane({
 		},
 		[conversationModeKey],
 	);
+	// Going back is no choice of the terminal: recorded as one, a single press
+	// would undo the setting for this pane. Where the chat is what the pane
+	// opens on, there is only the session list to go back to.
+	const { onShowSessions } = controlModeContext;
+	const goBackFromChat = useCallback(() => {
+		if (chatFirst) {
+			onShowSessions?.();
+			return;
+		}
+		setShowConversationState(false);
+		try {
+			if (conversationModeKey) localStorage.removeItem(conversationModeKey);
+			if (legacyModeKey) localStorage.removeItem(legacyModeKey);
+		} catch {
+			/* ignore */
+		}
+	}, [chatFirst, onShowSessions, conversationModeKey, legacyModeKey]);
 	const paneSize = controlModeContext.paneSize?.(blockId);
 	// A pane the keyboard leaves only part of takes its strip along to that
 	// part (down over the space left empty above it, or in from a side), so the
@@ -471,8 +489,10 @@ function TerminalPane({
 		if (!chatRequest || chatRequest.requestId === appliedChatRequestRef.current)
 			return;
 		appliedChatRequestRef.current = chatRequest.requestId;
-		if (chatRequest.blockId === blockId) setShowConversation(chatRequest.open);
-	}, [chatRequest, blockId, setShowConversation]);
+		if (chatRequest.blockId !== blockId) return;
+		if (chatRequest.open === "back") goBackFromChat();
+		else setShowConversation(chatRequest.open);
+	}, [chatRequest, blockId, setShowConversation, goBackFromChat]);
 
 	useEffect(() => {
 		onChatOpenChange?.(blockId, showConversation);
