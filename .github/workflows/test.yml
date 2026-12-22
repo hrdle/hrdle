@@ -81,14 +81,18 @@ jobs:
         working-directory: frontend
 
       # A slow package mirror has taken 13 minutes over what is usually done in
-      # 15 seconds. Run as root so that the time limit ends apt as well, and
-      # not only the command that started it.
+      # 15 seconds. The limit is on the download alone: stopped while it installs,
+      # apt leaves a dpkg behind that holds the lock. Run as root so that the
+      # limit ends apt as well, and not only the command that started it.
       - name: Install chromium's system packages
         run: |
+          echo 'APT::Get::Download-Only "true";' > "$RUNNER_TEMP/download-only"
           for try in 1 2 3; do
-            if sudo env "PATH=$PATH" timeout --kill-after=10 180 bunx playwright install-deps chromium; then exit 0; fi
+            if sudo env "PATH=$PATH" "APT_CONFIG=$RUNNER_TEMP/download-only" timeout --kill-after=10 180 bunx playwright install-deps chromium; then
+              bunx playwright install-deps chromium
+              exit 0
+            fi
             echo "::warning::system packages: try $try did not finish"
-            sudo dpkg --configure -a
           done
           exit 1
         working-directory: frontend
