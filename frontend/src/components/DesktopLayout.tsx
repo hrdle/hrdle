@@ -948,7 +948,11 @@ export function DesktopLayout({
 			const overRows = rowsWithin(shown, now.panes, column.height);
 			if (overRows) {
 				const { rects } = layoutCells(shown, cols, overRows);
-				const cover = besideCover(over.map((p) => ({ ...p, ...rects.get(p.id) })), kb, edge, cols, rows, overRows);
+				// Left out as `currentCover` leaves them, or the cover sent from
+				// beside the panes would not be the one measured once over them.
+				const terminals = over.filter((p) => !chatOpenPanesRef.current.has(p.id));
+				if (terminals.length === 0) return { cols, rows: overRows };
+				const cover = besideCover(terminals.map((p) => ({ ...p, ...rects.get(p.id) })), kb, edge, cols, rows, overRows);
 				if (cover) return { cols, rows: overRows, cover };
 			}
 		}
