@@ -2,6 +2,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images */
 import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
 import { ImageLightbox } from "./ImageLightbox";
+import { CHAT_BOTTOM_SPACE } from "../utils/composer-height";
 import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
 import { useTheme } from "../hooks/useTheme";
@@ -101,20 +102,6 @@ import {
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
 // Conversation font size (shared across all sessions)
-/**
- * Space kept under the last message.
- *
- * Without it the transcript ends flush against the bottom edge, where a phone
- * puts its home indicator and the app puts its session bar: the last line was
- * there, and unreachable, because there was nothing left to scroll.
- *
- * It covers a second thing, measured on the way in. The virtualizer's
- * `getTotalSize()` runs a steady ~45px short of what the rows actually render
- * to, so the tail of the final message hung below the sized container and was
- * clipped. This space absorbs that too.
- */
-const CV_BOTTOM_SPACE = 128;
-
 // Convert [Image: source: <imagesDir>/xxx.png] into an actual image.
 //
 // The directory is identity's — spelled out, it stops matching the
@@ -1528,7 +1515,7 @@ export function ConversationViewer({
 		rowCount: isLoading ? 0 : rows.length,
 		lastKey: rows[rows.length - 1]?.msg.id ?? rows.length,
 		startAtEnd: scrollToBottom,
-		bottomSpace: CV_BOTTOM_SPACE,
+		bottomSpace: CHAT_BOTTOM_SPACE,
 	});
 
 	// Calls whose video or sound has been started: their rows stay rendered
@@ -1652,7 +1639,7 @@ export function ConversationViewer({
           the bottom-left hot-zone on desktop. Tap the small "Aa" badge on
           touch devices to reveal. */}
 			{inline && (
-				<div className="group absolute bottom-2 left-2 z-30">
+				<div className="group absolute bottom-1 left-2 z-30">
 					<button
 						type="button"
 						onClick={() => {
@@ -1740,9 +1727,7 @@ export function ConversationViewer({
 			>
 				<div
 					className="mx-auto w-full max-w-[46rem] px-4 pt-5"
-					style={{
-						paddingBottom: `calc(env(safe-area-inset-bottom, 0px) + ${CV_BOTTOM_SPACE}px)`,
-					}}
+					style={{ paddingBottom: CHAT_BOTTOM_SPACE }}
 				>
 					{isLoading ? (
 						<div className="py-10 text-center text-cv-text-muted">
