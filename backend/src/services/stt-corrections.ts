@@ -96,9 +96,3 @@ export function correctionReadings(): Array<{ written: string; readings: string[
   for (const [spoken, written] of SPELLINGS) readings.set(written, [...(readings.get(written) ?? []), spoken]);
   return [...readings].map(([written, spoken]) => ({ written, readings: spoken }));
 }
-
-/** The terms this module already fixes, so the prompt need not spend budget
- *  on them. Exported for the glossary's own test to assert against. */
-export function correctedTerms(): string[] {
-  return SPELLINGS.map(([, written]) => written);
-}

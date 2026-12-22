@@ -719,23 +719,6 @@ const SPINNER = ['·', '•']
  *  only whether something is alive. */
 export const SPINNER_INTERVAL_MS = 3000
 
-/**
- * How much quiet closes a microphone nobody is speaking into.
- *
- * A recording is not capped: dictating a long instruction, or stopping to
- * think in the middle of one, must not be the thing that ends it. What is
- * capped is silence, because an open microphone is far more likely to be one
- * somebody forgot to stop than one still being spoken into, and left running
- * it costs the wearer's battery and the upload.
- *
- * The screen says the number rather than counting down to it. A countdown
- * would mean redrawing the panel every second over BLE for the entire
- * recording, which is the opposite of how everything else here behaves: the
- * spinner is deliberately slow for the same reason, and an idle app sends
- * nothing at all.
- */
-export const IDLE_STOP_MS = 30_000
-
 function spinnerFrame(state: AppState): string {
   return SPINNER[(state.spinnerTick ?? 0) % SPINNER.length]
 }
