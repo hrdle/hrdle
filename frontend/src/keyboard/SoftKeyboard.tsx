@@ -655,27 +655,45 @@ export function SoftKeyboard({
 	const download = bandFree && !given && <ModelDownloadChip />;
 	const row = useRef<HTMLDivElement>(null);
 	const side = useRef<HTMLDivElement>(null);
+	const line = useRef<HTMLDivElement>(null);
+	const pickedAt = useRef(Number.NEGATIVE_INFINITY);
 	const strayPress = useRef(false);
 	// Candidates and the side keys take each other's place under the finger, and
 	// a side key pressed for a candidate runs something in the pane.
-	const dropStrayPress = (e: React.PointerEvent) => {
+	const isForWhatWasThere = (pressed: Element, at: number) => {
 		const under = sideKeys.length > 0 ? row.current?.children[row.current.children.length - sideKeys.length] : undefined;
 		// By the button that was given the press, not by where the finger was: a
 		// browser gives a touch just off a button to that button.
-		const pressed = (e.target as Element).closest("button");
-		strayPress.current =
+		return (
 			!!under &&
-			!!pressed &&
-			e.timeStamp - bandTurned.current.at < STRAY_PRESS_MS &&
+			at - bandTurned.current.at < STRAY_PRESS_MS &&
 			(bandFree
 				? !!side.current?.contains(pressed)
-				: pressed.getBoundingClientRect().right > under.getBoundingClientRect().left);
+				: pressed.getBoundingClientRect().right > under.getBoundingClientRect().left)
+		);
+	};
+	// A second touch where a candidate was finds a chip that came back there, or,
+	// near the band's bottom, nothing, and is given to the key below. One that is
+	// on that key is its own.
+	const isForPickedCandidate = (e: React.PointerEvent) =>
+		bandFree &&
+		e.timeStamp - pickedAt.current < STRAY_PRESS_MS &&
+		!!line.current?.contains(document.elementFromPoint(e.clientX, e.clientY));
+	const dropStrayPress = (e: React.PointerEvent) => {
+		const pressed = (e.target as Element).closest("button");
+		strayPress.current =
+			!!pressed &&
+			(line.current?.contains(pressed)
+				? isForWhatWasThere(pressed, e.timeStamp) || isForPickedCandidate(e)
+				: !!row.current?.contains(pressed) && isForPickedCandidate(e));
 		if (!strayPress.current) return;
 		e.preventDefault();
 		e.stopPropagation();
 	};
 	const dropStrayClick = (e: React.MouseEvent) => {
 		if (strayPress.current) e.stopPropagation();
+		// With the band not free, its buttons are the candidates.
+		else if (!bandFree && band.current?.contains((e.target as Element).closest("button"))) pickedAt.current = e.timeStamp;
 		strayPress.current = false;
 	};
 
@@ -701,8 +719,8 @@ export function SoftKeyboard({
 			onMouseDown={(e) => e.preventDefault()}
 		>
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
-			<div className="mx-auto max-w-[480px]">
-				<div className="flex items-center" onPointerDownCapture={dropStrayPress} onClickCapture={dropStrayClick}>
+			<div className="mx-auto max-w-[480px]" onPointerDownCapture={dropStrayPress} onClickCapture={dropStrayClick}>
+				<div ref={line} className="flex items-center">
 					{/* Beside the side keys the hint gives way first: what does not fit on the one line shown wraps out of sight. */}
 					<div className={bandFree && sideKeys.length > 0 ? "mr-[5px] flex h-12 min-w-0 flex-1 flex-wrap items-center overflow-hidden [&_[data-put-away-hint]]:pr-1" : "contents"}>
 					<div ref={band} className={`flex min-w-0 ${sideKeys.length > 0 ? "max-w-full flex-auto" : "flex-1"} items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]`}>
