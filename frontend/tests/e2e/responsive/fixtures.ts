@@ -227,6 +227,8 @@ export async function showConversation(
   page: Page,
   messages: ConversationMessage[],
   type: 'initial-conversation' | 'conversation-update' = 'initial-conversation',
+  /** False for one the chat is not expected to draw. */
+  drawn = true,
 ): Promise<void> {
   // The app asks for a conversation only once it listens for one; sent before
   // that, it is lost. Sent once and never again, so that a conversation the
@@ -242,7 +244,7 @@ export async function showConversation(
     { messages, type },
   );
   // Not for an update: its rows may be below the screen, which is a spec's to say.
-  if (type === 'initial-conversation' && messages.length > 0) {
+  if (drawn && type === 'initial-conversation' && messages.length > 0) {
     await page.locator('[data-testid="conversation-scroll"] [data-index]').first().waitFor();
   }
 }
