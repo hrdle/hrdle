@@ -214,7 +214,7 @@ export function QuestionCard({ question, busy, error, onAnswer, onWrite, since, 
 			)}
 			{error && (
 				<div className="border-cv-border border-t px-3.5 py-2 text-danger text-xs" role="alert">
-					{t("conversation.questionFailed", { reason: error })}
+					{error}
 				</div>
 			)}
 		</section>

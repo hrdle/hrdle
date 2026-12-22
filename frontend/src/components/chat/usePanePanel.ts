@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { authFetch } from "../../services/api";
+import { failureText } from "./failure-text";
 import { paneUrl } from "./pane-url";
 
 export type PanelKey = "up" | "down" | "left" | "right" | "enter" | "esc" | "x";
@@ -19,6 +21,7 @@ const AFTER_KEY_MS = 300;
  * read spent on nothing.
  */
 export function usePanePanel(sessionId: string, blockId: string, peerId: string | undefined) {
+	const { t } = useTranslation();
 	const [lines, setLines] = useState<string[] | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [busy, setBusy] = useState(false);
@@ -75,7 +78,7 @@ export function usePanePanel(sessionId: string, blockId: string, peerId: string 
 			await new Promise((r) => setTimeout(r, AFTER_KEY_MS));
 			await read();
 		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
+			setError(failureText(t, err, null));
 		} finally {
 			setBusy(false);
 		}

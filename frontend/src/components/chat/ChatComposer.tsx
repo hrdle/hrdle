@@ -9,6 +9,7 @@ import { usePaneProgress } from "./usePaneProgress";
 import { usePaneSuggestion } from "./usePaneSuggestion";
 import { PanelCard } from "./PanelCard";
 import { usePanePanel } from "./usePanePanel";
+import { failureText } from "./failure-text";
 import { paneUrl } from "./pane-url";
 import { QuestionCard } from "./QuestionCard";
 import {
@@ -552,11 +553,7 @@ export function ChatComposer({
 						}
 						setCancelledId(id);
 					} catch (err) {
-						setCancelError(
-							t("conversation.questionCancelFailed", {
-								reason: err instanceof Error ? err.message : String(err),
-							}),
-						);
+						setCancelError(failureText(t, err, "conversation.questionCancelFailed"));
 					} finally {
 						setCancelling(false);
 					}
@@ -598,11 +595,7 @@ export function ChatComposer({
 			if (!res.ok) throw await promptRefusal(res);
 			panel.watch();
 		} catch (err) {
-			setError(
-				t("conversation.composerSendFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
+			setError(failureText(t, err, "conversation.composerSendFailed"));
 		}
 	};
 	const progress = usePaneProgress(sessionId, blockId, peerId, showProgress && working);
@@ -675,11 +668,7 @@ export function ChatComposer({
 			}
 		} catch (err) {
 			setStopping(false);
-			setError(
-				t("conversation.composerStopFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
+			setError(failureText(t, err, "conversation.composerStopFailed"));
 		}
 	};
 
@@ -788,13 +777,7 @@ export function ChatComposer({
 			return true;
 		} catch (err) {
 			taken.putBack();
-			setError(
-				err instanceof DOMException && err.name === "AbortError"
-					? t("conversation.composerNoAnswer")
-					: t("conversation.composerSendFailed", {
-							reason: err instanceof Error ? err.message : String(err),
-						}),
-			);
+			setError(failureText(t, err, "conversation.composerSendFailed", "conversation.composerNoAnswer"));
 			return false;
 		} finally {
 			// Back to the box for the next prompt, except where that would raise a

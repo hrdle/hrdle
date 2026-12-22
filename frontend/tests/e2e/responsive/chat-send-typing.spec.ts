@@ -40,6 +40,16 @@ async function open(page: Page, options: Parameters<typeof bootApp>[1] = {}) {
   return { prompts, answer };
 }
 
+/** A chat whose agent is in the middle of a turn. */
+const WORKING = {
+  sessions: [{
+    id: 'demo', name: 'demo', instanceId: 'demo-1', state: 'idle', theme: 'default', currentPath: '/home/dev/project',
+    createdAt: '2026-01-01T00:00:00.000Z', lastAccessedAt: '2026-01-01T00:00:00.000Z', agentSessionId: 'sess-1',
+    blocks: [{ blockId: '%1', isActive: true, agent: 'claude', agentSessionId: 'sess-1', currentCommand: 'claude', currentPath: '/home/dev/project', indicatorState: 'processing' }],
+  }],
+} as unknown as Parameters<typeof bootApp>[1];
+const stopButton = (page: Page) => composer(page).getByRole('button', { name: '止める（Esc）' });
+
 async function press(page: Page) {
   if (touch()) await sendButton(page).tap();
   else await sendButton(page).click();
@@ -114,12 +124,13 @@ test('a prompt that did not go is all that is in the box when nothing was writte
 });
 
 test('the box is empty at once, and a second press neither sends nor stops', async ({ page }) => {
-  const { prompts, answer } = await open(page, { indicatorState: 'processing' });
+  const { prompts, answer } = await open(page, WORKING);
   const keys: string[] = [];
   await page.route('**/blocks/**/keys', (route) => {
     keys.push(route.request().postData() ?? '');
     return route.fulfill({ json: {} });
   });
+  await expect(stopButton(page)).toBeVisible();
   await field(page).fill('first');
   const at = await sendButton(page).boundingBox();
   if (!at) throw new Error('no send');
@@ -130,6 +141,8 @@ test('the box is empty at once, and a second press neither sends nor stops', asy
   await answer(true);
   expect(prompts).toHaveLength(1);
   expect(keys).toEqual([]);
+  // Once it has gone, stopping is offered again.
+  await expect(stopButton(page)).toBeVisible();
 });
 
 test('an image pasted meanwhile stays for the next prompt', async ({ page }) => {
@@ -288,6 +301,13 @@ test('no answer at all: the prompt is back, with word that it may have arrived',
   );
   await expect(field(page)).toHaveValue('first');
   await expect(pending(page)).toHaveCount(0);
+});
+
+test('a stop never answered for says so, and that it may have gone', async ({ page }) => {
+  await open(page, WORKING);
+  await page.route('**/blocks/**/keys', () => {});
+  await stopButton(page).click();
+  await expect(composer(page).getByRole('alert')).toHaveText('応答がありません。届いていることもあるので、画面を確かめてください', { timeout: 14_000 });
 });
 
 test('failing after another block was turned to, it goes back to its own', async ({ page }) => {
