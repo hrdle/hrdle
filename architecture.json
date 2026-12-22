@@ -397,7 +397,7 @@
       {
         "name": "AgentIntegrations",
         "file": "backend/src/services/agent-integrations.ts",
-        "summary": "What makes each agent report which conversation a pane holds, where it does not do so itself (rex/rex-integrations.ts): a SessionStart hook for Codex and Grok that writes the resume command to the agent's terminal as OSC 7577, a TUI plugin for OpenCode, and trust rules in a marked block of ~/.config/rex/init.lua (Grok, Codex's --no-daemon and detect). Missing pieces are listed on the dashboard and installed by POST /api/integrations/install or hrdle setup",
+        "summary": "What makes each agent report which conversation a pane holds, where it does not do so itself (rex/rex-integrations.ts): a SessionStart hook for Grok and a hook plugin for Antigravity CLI that write the resume command to the agent's terminal as OSC 7577, a TUI plugin for OpenCode, and trust rules in a marked block of ~/.config/rex/init.lua (Grok, Sakana Code, Antigravity CLI, Codex's --no-daemon and detect). Nothing is installed in Codex or Sakana Code, which report their own conversation; a Codex older than 0.176 is asked to update. Missing pieces are listed on the dashboard and installed by POST /api/integrations/install or hrdle setup",
         "deps": [
           "RexClient"
         ]

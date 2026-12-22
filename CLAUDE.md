@@ -76,6 +76,10 @@ So a migration is written to be removed:
 Judge the week from when the migration landed, not from when the old shape was
 last seen in the wild.
 
+The herdr migration code is kept for a month after 0.4.0 instead of a week:
+`hrdle update --auto` never crosses a release line, so an install on 0.3 reaches
+it only when someone updates by hand.
+
 **The mechanism is not the migration.** `migrateDataFileName` in
 `utils/storage.ts` carries a data file across a rename of the thing that owns
 it, and it stays — it is a utility like `atomicWriteFile`, and renaming a
