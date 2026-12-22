@@ -652,15 +652,22 @@ export function SoftKeyboard({
 	}, [bandFree]);
 	const download = bandFree && !given && <ModelDownloadChip />;
 	const row = useRef<HTMLDivElement>(null);
+	const side = useRef<HTMLDivElement>(null);
 	const strayPress = useRef(false);
 	// Candidates and the side keys take each other's place under the finger, and
 	// a side key pressed for a candidate runs something in the pane.
 	const dropStrayPress = (e: React.PointerEvent) => {
 		const under = sideKeys.length > 0 ? row.current?.children[row.current.children.length - sideKeys.length] : undefined;
+		// By the button that was given the press, not by where the finger was: a
+		// browser gives a touch just off a button to that button.
+		const pressed = (e.target as Element).closest("button");
 		strayPress.current =
 			!!under &&
+			!!pressed &&
 			e.timeStamp - bandTurned.current.at < STRAY_PRESS_MS &&
-			e.clientX >= under.getBoundingClientRect().left;
+			(bandFree
+				? !!side.current?.contains(pressed)
+				: pressed.getBoundingClientRect().right > under.getBoundingClientRect().left);
 		if (!strayPress.current) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -801,6 +808,7 @@ export function SoftKeyboard({
 					{sideKeys.length > 0 && download}
 					{bandFree && sideKeys.length > 0 && (
 						<div
+							ref={side}
 							className="flex shrink-0"
 							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: sideWidth(sideKeys.length, rowKeys.length + (onControl ? 1 : 0)) }}
 						>

@@ -228,6 +228,42 @@ test.describe('on a phone', () => {
     });
   }
 
+  for (const width of [393, 360])
+    for (const off of [1, 4, 8]) {
+      test(`${width}px wide, two touches ${off}px left of ^R do not send it`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 727 });
+        const sent = await open(page);
+        const r = await box(page, '^R');
+        const at = { x: r.x - off, y: r.y + r.height / 2 };
+        // The browser gives a touch this near to the button, as it does a finger.
+        await page.evaluate(() => {
+          const shown = () => [...document.querySelectorAll('[data-soft-keyboard] button')].some((b) => b.textContent === '^R');
+          const log = { turned: 0, late: 0, given: '' };
+          Object.assign(window, { log });
+          new MutationObserver(() => {
+            if (!shown()) log.turned = 0;
+            else if (!log.turned) log.turned = performance.now();
+          }).observe(document.body, { subtree: true, childList: true, characterData: true });
+          window.addEventListener('pointerdown', (e) => {
+            log.late = e.timeStamp - log.turned;
+            log.given = (e.target as Element).closest('button')?.textContent ?? '';
+          }, true);
+        });
+        await key(page, '/').tap();
+        await expect(key(page, '^R')).toHaveCount(0);
+        await page.waitForTimeout(500);
+        await page.touchscreen.tap(at.x, at.y);
+        await page.waitForTimeout(80);
+        await page.touchscreen.tap(at.x, at.y);
+        const { late, given } = await page.evaluate(() => (window as unknown as { log: { late: number; given: string } }).log);
+        test.skip(late > 390, 'the page was held up past the time');
+        expect(given).toBe('^R');
+        await page.waitForTimeout(600);
+        expect(sent.some((s) => s.startsWith('/'))).toBe(true);
+        expect(sent.filter((s) => s === '\x12')).toEqual([]);
+      });
+    }
+
   test('candidates away from their place are taken at once', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 727 });
     const sent = await open(page);
