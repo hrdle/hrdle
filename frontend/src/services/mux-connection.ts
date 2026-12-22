@@ -584,6 +584,11 @@ export function subscribeConversation(
  * the socket is not open: nothing was asked, and the reconnect's fresh end of
  * the conversation is what comes next.
  */
+/** When a streamed conversation was last known to be up to date: now, while connected. */
+export function conversationReadAt(): number {
+	return sharedWs?.readyState === WebSocket.OPEN && wsReady ? Date.now() : 0;
+}
+
 export function loadOlderConversation(
 	sessionId: string,
 	agentSessionId: string | null | undefined,

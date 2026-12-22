@@ -1156,8 +1156,10 @@ interface DisplayRow {
 	orphanResults: ToolResultInfo[];
 	/** First row of a turn. A burst of tool calls is one speaker, not twelve. */
 	showSpeaker: boolean;
-	/** Sent from here and not yet in the transcript. */
-	pending?: boolean;
+	/** Sent from here and not yet in the transcript: which one. */
+	pending?: number;
+	/** When it was sent, while the server has not answered for it. */
+	sendingSince?: number;
 	/** A turn spoken to Even AI, drawn with the main's answer as one card. */
 	evenAi?: { utterance: string; reply?: string; at?: string };
 	/** The main's work on an Even AI turn: its words are in the card above. */
@@ -1338,12 +1340,17 @@ const MessageRow = memo(function MessageRow({
 			: msg.content;
 		return (
 			<div
-				className={`flex flex-col items-end gap-1${row.pending ? " opacity-60" : ""}`}
+				className="relative flex flex-col items-end gap-1"
 				data-testid={row.pending ? "chat-pending-prompt" : undefined}
 			>
-				{!!msg.images?.length && <AttachedImages images={msg.images} />}
+				{!!msg.images?.length && (
+					<div className={row.pending ? "contents *:opacity-60" : "contents"}>
+						<AttachedImages images={msg.images} />
+					</div>
+				)}
+				{row.sendingSince !== undefined && <SendingMark since={row.sendingSince} />}
 				{words && (
-					<div className="max-w-[85%] rounded-2xl bg-cv-bubble px-4 py-2.5 text-cv-text">
+					<div className={`max-w-[85%]${row.pending ? " opacity-60" : ""} rounded-2xl bg-cv-bubble px-4 py-2.5 text-cv-text`}>
 						<Markdown content={words} />
 					</div>
 				)}
@@ -1386,9 +1393,40 @@ const MessageRow = memo(function MessageRow({
 // =============================================================================
 
 export interface PendingPrompt {
+	key: number;
 	text: string;
 	/** The uploads that went with it, shown until the transcript's copies arrive. */
 	images?: ToolResultImage[];
+	/** The server has not answered for it. */
+	sending: boolean;
+	/** When it was sent. */
+	at: number;
+}
+
+/** An ordinary answer comes sooner than this, and a mark for it would only flash. */
+const SENDING_MARK_MS = 1000;
+
+function SendingMark({ since }: { since: number }) {
+	const { t } = useTranslation();
+	const [late, setLate] = useState(() => Date.now() - since >= SENDING_MARK_MS);
+	useEffect(() => {
+		const left = since + SENDING_MARK_MS - Date.now();
+		setLate(left <= 0);
+		if (left <= 0) return;
+		const timer = setTimeout(() => setLate(true), left);
+		return () => clearTimeout(timer);
+	}, [since]);
+	return (
+		// Out of the flow: it comes and goes without moving the conversation.
+		<div role="status" className="absolute top-full right-1 flex items-center gap-1.5 text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted">
+			{late && (
+				<>
+					<span className="h-3 w-3 animate-spin rounded-full border-2 border-cv-text-muted border-t-transparent motion-reduce:animate-none" />
+					{t("conversation.autoSendGoing")}
+				</>
+			)}
+		</div>
+	);
 }
 
 interface ConversationViewerProps {
@@ -1429,7 +1467,7 @@ interface ConversationViewerProps {
 	 * closes - and a prompt sent mid-turn only once the agent takes it in, so
 	 * without this the view shows nothing for what was just sent.
 	 */
-	pendingPrompt?: PendingPrompt | null;
+	pendingPrompts?: PendingPrompt[];
 	isActive?: boolean; // Whether the session is actively running
 	onRefresh?: () => void; // Callback to refresh conversation
 	inline?: boolean; // If true, render inline instead of fullscreen modal
@@ -1459,7 +1497,7 @@ export function ConversationViewer({
 	scrollToBottom = false,
 	live = false,
 	followSignal = 0,
-	pendingPrompt = null,
+	pendingPrompts,
 	isActive = false,
 	onRefresh,
 	inline = false,
@@ -1482,21 +1520,18 @@ export function ConversationViewer({
 
 	const rows = useMemo(() => {
 		const built = buildRows(messages);
-		if (!pendingPrompt) return built;
-		const last = built[built.length - 1];
-		built.push({
-			msg: {
-				role: "user",
-				content: pendingPrompt.text,
-				images: pendingPrompt.images,
-			},
-			results: [],
-			orphanResults: [],
-			showSpeaker: last?.msg.role !== "user",
-			pending: true,
-		});
+		for (const p of pendingPrompts ?? []) {
+			built.push({
+				msg: { role: "user", content: p.text, images: p.images },
+				results: [],
+				orphanResults: [],
+				showSpeaker: built[built.length - 1]?.msg.role !== "user",
+				pending: p.key,
+				sendingSince: p.sending ? p.at : undefined,
+			});
+		}
 		return built;
-	}, [messages, pendingPrompt]);
+	}, [messages, pendingPrompts]);
 
 	// Inline images (rendered by markdownComponents) dispatch this event when
 	// tapped. Listening at the component level (rather than event delegation
@@ -1535,7 +1570,7 @@ export function ConversationViewer({
 
 	usePinchFontSize(parentRef, chatFont);
 
-	const { unseen, follow, isFollowing, writeScroll, heldRow } = useFollowEnd({
+	const { unseen, follow, isFollowing, writeScroll, heldRow, rowSized, mustRest } = useFollowEnd({
 		listRef: parentRef,
 		rowCount: isLoading ? 0 : rows.length,
 		lastKey: rows[rows.length - 1]?.msg.id ?? rows.length,
@@ -1631,7 +1666,7 @@ export function ConversationViewer({
 		// folding into their call) would otherwise inherit another row's height
 		// and be measured again, and every measurement above the fold moves
 		// the scroll position.
-		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? "pending" : index),
+		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? `pending-${rows[index].pending}` : index),
 		getScrollElement: () => parentRef.current,
 		scrollToFn: (offset, options, instance) => writeScroll(() => elementScroll(offset, options, instance)),
 		estimateSize: (index) => {
@@ -1654,6 +1689,25 @@ export function ConversationViewer({
 			element.getBoundingClientRect().height,
 		overscan: 10,
 	});
+	// useFollowEnd keeps the reader's place, and is the only one to. Told here
+	// as well as after the render this leads to, which comes a frame too late.
+	// True renders at once, and writes a position that `writeScroll` turns into
+	// the end.
+	virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, _, { scrollOffset }) =>
+		rowSized() && row.start < (scrollOffset ?? 0);
+	// The library leaves a row that comes in as the list scrolls to be measured
+	// later. Until then what is below is off by what its height was guessed
+	// wrong; put right by the reader's place, that can take the row out again
+	// unmeasured, and so on with every frame. Not where that waits for rest.
+	const measureRow = useCallback(
+		(node: HTMLDivElement | null) => {
+			virtualizer.measureElement(node);
+			const index = Number(node?.dataset.index);
+			if (node && !mustRest() && !virtualizer.itemSizeCache.has(virtualizer.options.getItemKey(index)))
+				virtualizer.resizeItem(index, node.getBoundingClientRect().height);
+		},
+		[virtualizer, mustRest],
+	);
 	rowResizedRef.current = (row) => {
 		const index = Number(row.dataset.index);
 		flushSync(() => virtualizer.resizeItem(index, row.getBoundingClientRect().height));
@@ -1780,7 +1834,7 @@ export function ConversationViewer({
 			{/* Messages */}
 			<div
 				ref={parentRef}
-				className="relative flex-1 select-text overflow-y-auto overscroll-contain"
+				className="relative flex-1 select-text overflow-y-auto overscroll-contain [overflow-anchor:none]"
 				data-testid="conversation-scroll"
 				style={{
 					WebkitUserSelect: "text",
@@ -1826,7 +1880,7 @@ export function ConversationViewer({
 									)}
 									<div
 										data-index={virtualRow.index}
-										ref={virtualizer.measureElement}
+										ref={measureRow}
 									>
 										<div
 											className={

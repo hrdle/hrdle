@@ -483,6 +483,8 @@
     "composerSend": "Send",
     "composerHistory": "Sent before",
     "composerSendFailed": "Not sent: {{reason}}",
+    "noAnswer": "No answer. It may have arrived all the same, so look at the screen",
+    "composerNoAnswer": "No answer. It may have arrived all the same, so look at the conversation before sending it again",
     "composerAgentBlocked": "the agent is waiting for an answer to a question on its screen. Answer that first",
     "composerAttachImage": "Attach image",
     "composerRemoveImage": "Remove image",

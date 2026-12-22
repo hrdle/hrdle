@@ -28,6 +28,9 @@ interface UseThreadConversationOptions {
 
 interface UseThreadConversationResult {
 	messages: ConversationMessage[];
+	/** Which reading of it `messages` are, absent before the first, and how many were put above that. */
+	window?: object;
+	above: number;
 	/** The latest messages were said while this was being read, not before it was opened or during a gap. */
 	live: boolean;
 	isReady: boolean;
@@ -189,5 +192,5 @@ export function useThreadConversation({
 	const loadOlder = useCallback(() => loadOlderRef.current(), []);
 	const lastReadAt = useCallback(() => readAtRef.current, []);
 
-	return { messages, live, isReady, failed, cwd, hasOlder: parts.older !== undefined, loadingOlder, loadOlder, lastReadAt };
+	return { messages, window: parts.window, above: parts.above.length, live, isReady, failed, cwd, hasOlder: parts.older !== undefined, loadingOlder, loadOlder, lastReadAt };
 }

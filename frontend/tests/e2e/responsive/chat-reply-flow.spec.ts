@@ -261,7 +261,15 @@ test.describe('the list around a reply on its way', () => {
         if (where === 'moved up on the way') {
           await list(page).hover();
           await page.mouse.wheel(0, -160);
-          await expect.poll(() => fromEnd(page)).toBeGreaterThan(100);
+          // The wheel's own scrolling is the browser's, and does not wait for the clock.
+          let at = -1;
+          await expect
+            .poll(async () => {
+              const was = at;
+              at = await fromEnd(page);
+              return at > 100 && at === was;
+            })
+            .toBe(true);
           await page.clock.runFor(300);
         }
         const text = await reading();

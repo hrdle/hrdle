@@ -38,6 +38,9 @@ interface UseConversationStreamOptions {
 
 interface UseConversationStreamResult {
 	messages: ConversationMessage[];
+	/** Which reading of it `messages` are, absent before the first, and how many were put above that. */
+	window?: object;
+	above: number;
 	/** The latest messages were said while this was open, not read on opening or reconnecting. */
 	live: boolean;
 	isReady: boolean;
@@ -136,6 +139,8 @@ export function useConversationStream({
 
 	return {
 		messages: pages.messages,
+		window: pages.window,
+		above: pages.above,
 		live,
 		isReady,
 		ccSessionId,

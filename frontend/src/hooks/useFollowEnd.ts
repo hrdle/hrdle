@@ -16,11 +16,15 @@ const FLING_MS = 1200;
 const CARD_RESIZE_MS = 1000;
 
 /**
- * How long without a scroll the list counts as at rest. Longer than the list
- * library's own 150ms, at the end of which it puts right the heights it guessed
- * for rows scrolled in: a place taken before that would undo it.
+ * WebKit on iOS stops a fling dead when the position is written during it, so
+ * there the list is put right once it has gone this long without a scroll.
  */
 const REST_MS = 250;
+/** How often, until then, it is looked at how far off the list is: each look has the browser lay it out. */
+const LOOK_MS = 200;
+const WRITE_STOPS_FLING =
+	typeof navigator !== "undefined" &&
+	(/iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 0));
 
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " ", "Tab"]);
 
@@ -35,7 +39,7 @@ const PLACE_MARKS = "p, li, pre, h1, h2, h3, h4, table, button, [data-index]";
 
 interface Place {
 	mark: Element;
-	/** From the top of the view. */
+	/** From the top of the view, as the reader's own scrolling has left it. */
 	y: number;
 }
 
@@ -91,8 +95,15 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	const written = useRef<number | null>(null);
 	const held = useRef(false);
 	const lastInput = useRef(Number.NEGATIVE_INFINITY);
-	/** Where a reader away from the end, or busy at it, is once the list is at rest. */
+	/** What a reader away from the end, or busy at it, has at the top of the view. */
 	const place = useRef<Place | null>(null);
+	/** The position `place` is good for: what it has moved by since is the reader's doing. */
+	const placedAt = useRef(0);
+	/** Of a scroll not written here. */
+	const lastScroll = useRef(Number.NEGATIVE_INFINITY);
+	/** The fraction of a pixel the place is off by, which would add up over a fling. */
+	const short = useRef(0);
+	const lastLook = useRef(Number.NEGATIVE_INFINITY);
 	const restTimer = useRef<number | undefined>(undefined);
 	const settleTimer = useRef<number | undefined>(undefined);
 	const card = useRef({ at: Number.NEGATIVE_INFINITY, rowCount: 0 });
@@ -103,6 +114,12 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 
 	const byHand = useCallback(() => held.current || performance.now() - lastInput.current < FLING_MS, []);
 
+	/** Whether the position is not to be written yet. */
+	const mustRest = useCallback(
+		() => WRITE_STOPS_FLING && (held.current || performance.now() - lastScroll.current < REST_MS),
+		[],
+	);
+
 	const toEnd = useCallback(() => {
 		const el = listRef.current;
 		if (!el || el.clientHeight === 0) return;
@@ -110,36 +127,74 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			el.scrollTop = el.scrollHeight;
 			written.current = el.scrollTop;
 		}
+		placedAt.current = el.scrollTop;
 		place.current = null;
 		seen.current = geometry(el);
 	}, [listRef]);
 
-	/** Whether the reader's place is to be kept, rather than the end. */
-	const staying = useCallback((el: HTMLElement) => !following.current || busyIn(el), []);
+	/** Whether the reader's place is to be kept: also from a wheel or a finger until the list is heard to move. */
+	const staying = useCallback((el: HTMLElement) => !following.current || byHand() || busyIn(el), [byHand]);
 
-	/** Forget the reader's place, and take it again once nothing moves. */
-	const retakePlace = useCallback(() => {
-		place.current = null;
-		window.clearTimeout(restTimer.current);
-		restTimer.current = window.setTimeout(() => {
-			const el = listRef.current;
-			if (el && !held.current && el.clientHeight > 0 && staying(el)) place.current = findPlace(el);
-		}, REST_MS);
-	}, [listRef, staying]);
+	const take = useCallback((el: HTMLElement, mark?: Element) => {
+		place.current = mark ? placeOf(el, mark) : findPlace(el);
+		placedAt.current = el.scrollTop;
+		short.current = 0;
+	}, []);
 
-	/** Put what the reader was reading back where it was. */
-	const keepPlace = useCallback(() => {
+	/**
+	 * Put what the reader was reading back where it was. The only thing that
+	 * makes up for what grows above it: the browser and the list library each do
+	 * so as well, and two of them at once carry the reader off by the same
+	 * height again. What the reader has scrolled by takes the place along; what
+	 * the browser moved the list by, fitting it to a view that grew, does not.
+	 *
+	 * False when that has to wait for the list to come to rest. `heard` is given
+	 * for a scroll heard of: whether it was the reader's.
+	 */
+	const keepPlace = useCallback((heard?: boolean): boolean => {
 		const el = listRef.current;
-		if (!el || !place.current || el.clientHeight === 0 || !staying(el)) return;
-		if (!place.current.mark.isConnected) {
-			retakePlace();
-			return;
+		const waits = mustRest();
+		const looked = waits && performance.now() - lastLook.current < LOOK_MS;
+		if (waits) {
+			window.clearTimeout(restTimer.current);
+			const rest = held.current ? REST_MS : lastScroll.current + REST_MS - performance.now();
+			restTimer.current = window.setTimeout(() => {
+				if (el && keepPlaceRef.current() && staying(el)) take(el);
+			}, rest);
+			// Before anything is read: after a render, that alone is a layout.
+			if (looked && heard === undefined) return false;
 		}
-		const off = placeOf(el, place.current.mark).y - place.current.y;
-		if (Math.abs(off) < 1) return;
+		if (!el || el.clientHeight === 0 || !staying(el)) return true;
+		const at = place.current;
+		if (!at?.mark.isConnected) {
+			take(el);
+			return true;
+		}
+		if (heard ?? byHand()) {
+			const by = el.scrollTop - placedAt.current;
+			at.y -= by;
+			// Written over below, their move would be heard of as the app's.
+			if (by < -1 && fromEnd(geometry(el)) > 1) following.current = false;
+		}
+		placedAt.current = el.scrollTop;
+		if (looked) return false;
+		const off = placeOf(el, at.mark).y - at.y;
+		short.current = off;
+		if (waits) {
+			lastLook.current = performance.now();
+			take(el);
+			if (place.current) place.current.y -= off;
+			return false;
+		}
+		if (Math.abs(off) < 1) return true;
 		el.scrollTop += off;
+		short.current = 0;
 		written.current = el.scrollTop;
-	}, [listRef, retakePlace, staying]);
+		placedAt.current = el.scrollTop;
+		return true;
+	}, [listRef, byHand, mustRest, staying, take]);
+	const keepPlaceRef = useRef(keepPlace);
+	keepPlaceRef.current = keepPlace;
 
 	/**
 	 * Back to the end if that is where the reader is. Not under a finger or the
@@ -166,13 +221,18 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	/** After the list changed size, by itself or by a card the reader opened. */
 	const listResized = useCallback(() => {
 		const el = listRef.current;
+		// Before anything is read, as in `keepPlace`.
+		if (!following.current && mustRest()) {
+			keepPlace();
+			return;
+		}
 		if (!el || el.clientHeight === 0) return;
 		const { at, rowCount: rowsThen } = card.current;
 		if (performance.now() - at < CARD_RESIZE_MS && rowsThen === rowCountRef.current) {
 			following.current = followAfterCard(following.current, geometry(el), bottomSpace);
 		} else keep();
 		keepPlace();
-	}, [listRef, bottomSpace, keep, keepPlace]);
+	}, [listRef, bottomSpace, keep, keepPlace, mustRest]);
 
 	// After every render, before it is painted: the list library renders again
 	// for each row it measures, and that is when rows move.
@@ -183,15 +243,28 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		if (!el) return;
 		// A touch that never moved leaves no fling behind it.
 		let moved = false;
+		// Taken before the list first moves: by the time that is heard of,
+		// something above may have grown as well. What has grown by now and is
+		// not drawn yet would have been followed, so the place is where the end
+		// would have it, less what the list has already moved by.
+		const ready = () => {
+			if (!following.current || busyIn(el)) return;
+			const moved = el.scrollTop - placedAt.current;
+			take(el);
+			const last = [...el.querySelectorAll("[data-index]")].at(-1);
+			if (!place.current || !last) return;
+			const end = el.getBoundingClientRect().bottom - bottomSpace;
+			const grown = last.getBoundingClientRect().bottom - end + moved;
+			if (grown > 1) place.current.y -= grown;
+		};
 		const onInput = () => {
 			lastInput.current = performance.now();
-			// Let go of the place before the list moves, or the move is undone.
-			retakePlace();
+			ready();
 		};
 		const onTouchStart = () => {
 			held.current = true;
 			moved = false;
-			place.current = null;
+			ready();
 		};
 		const onTouchMove = () => {
 			moved = true;
@@ -200,20 +273,18 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			held.current = false;
 			lastInput.current = moved ? performance.now() : Number.NEGATIVE_INFINITY;
 			keepRef.current();
-			retakePlace();
 		};
 		// A mouse holding the scrollbar, or selecting past the edge. Letting go of
 		// a scrollbar sends no pointerup, so the next move without a button ends it.
 		const onPointerDown = (e: PointerEvent) => {
 			if (e.pointerType !== "mouse") return;
 			held.current = true;
-			place.current = null;
+			ready();
 		};
 		const onPointer = (e: PointerEvent) => {
 			if (e.pointerType !== "mouse" || !held.current || (e.type === "pointermove" && e.buttons !== 0)) return;
 			held.current = false;
 			keepRef.current();
-			retakePlace();
 		};
 		const onKey = (e: KeyboardEvent) => {
 			const onList = e.target === document.body || (e.target instanceof Node && el.contains(e.target));
@@ -224,9 +295,8 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			const was = selecting;
 			selecting = selectingIn(el);
 			if (was && !selecting) keepRef.current();
-			// Under a finger, its lift takes the place.
 			const mark = document.getSelection()?.anchorNode?.parentElement;
-			if (!was && selecting && !held.current && mark && el.contains(mark)) place.current = placeOf(el, mark);
+			if (!was && selecting && mark && el.contains(mark)) take(el, mark);
 		};
 		const passive = { passive: true };
 		el.addEventListener("touchstart", onTouchStart, passive);
@@ -251,7 +321,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			window.removeEventListener("keydown", onKey, true);
 			document.removeEventListener("selectionchange", onSelection);
 		};
-	}, [listRef, retakePlace]);
+	}, [listRef, bottomSpace, take]);
 
 	useEffect(() => {
 		const el = listRef.current;
@@ -259,26 +329,28 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		const onScroll = () => {
 			if (el.clientHeight === 0) return;
 			const now = geometry(el);
-			const at = place.current;
 			const cause = {
 				written: written.current !== null && Math.abs(now.scrollTop - written.current) <= 1.5,
 				byHand: byHand(),
-				still: !!at?.mark.isConnected && Math.abs(placeOf(el, at.mark).y - at.y) <= 1.5,
 			};
 			written.current = null;
-			if (!place.current || movedByReader(seen.current, now, cause)) retakePlace();
+			if (!cause.written) lastScroll.current = performance.now();
+			const byReader = movedByReader(seen.current, now, cause);
 			following.current = followAfterScroll(following.current, seen.current, now, cause, bottomSpace);
 			if (following.current && fromEnd(now) <= bottomSpace + 8) setUnseen(false);
 			seen.current = now;
 			if (following.current && fromEnd(now) > 1) keep();
-			keepPlace();
+			if (!keepPlace(byReader || cause.byHand) || !byReader || !staying(el)) return;
+			const off = short.current;
+			take(el);
+			if (place.current) place.current.y -= off;
 		};
 		// Heard before the list library, which renders at once: by then a move by
 		// the reader must be known for one, or it is put back.
 		const first = { capture: true, passive: true };
 		el.addEventListener("scroll", onScroll, first);
 		return () => el.removeEventListener("scroll", onScroll, first);
-	}, [listRef, bottomSpace, byHand, keep, keepPlace, retakePlace]);
+	}, [listRef, bottomSpace, byHand, keep, keepPlace, staying, take]);
 
 	useEffect(() => {
 		const el = listRef.current;
@@ -291,8 +363,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			if (!control) return;
 			card.current = { at: performance.now(), rowCount: rowCountRef.current };
 			// What was tapped stays under the finger, whatever it opens.
-			window.clearTimeout(restTimer.current);
-			place.current = placeOf(el, control);
+			take(el, control);
 		};
 		const ro = new ResizeObserver((entries) => {
 			if (el.clientHeight === 0) return;
@@ -311,7 +382,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			el.removeEventListener("click", onAct, true);
 			ro.disconnect();
 		};
-	}, [listRef, keepPlace, listResized, toEnd]);
+	}, [listRef, keepPlace, listResized, take, toEnd]);
 
 	// Only rows added at the end are new to the reader; rows read in above are not.
 	const last = useRef<{ key: unknown; count: number }>({ key: undefined, count: 0 });
@@ -347,12 +418,29 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 				toEnd();
 				return;
 			}
+			keepPlace(byHand());
 			write();
-			if (el) written.current = el.scrollTop;
+			if (el) {
+				written.current = el.scrollTop;
+				placedAt.current = el.scrollTop;
+			}
 			keepPlace();
 		},
 		[listRef, byHand, keepPlace, toEnd],
 	);
+
+	/**
+	 * Before a row's new height is drawn: puts a reader away from the end right,
+	 * and says whether the library is to take the list to its end instead. Not
+	 * on iOS: there it saves up what it would write until the list has stopped,
+	 * and writes it then, wherever the reader has gone since.
+	 */
+	const rowSized = useCallback((): boolean => {
+		const el = listRef.current;
+		if (el && following.current && !byHand() && !busyIn(el)) return !WRITE_STOPS_FLING;
+		keepPlace();
+		return false;
+	}, [listRef, byHand, keepPlace]);
 
 	/** Whether the list is kept at its end, for what is only done in front of the reader. */
 	const isFollowing = useCallback(() => {
@@ -366,5 +454,5 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		return index ? [Number(index)] : [];
 	}, []);
 
-	return { unseen, follow, isFollowing, writeScroll, heldRow };
+	return { unseen, follow, isFollowing, writeScroll, heldRow, rowSized, mustRest };
 }
