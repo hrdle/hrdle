@@ -3,6 +3,7 @@
     "checkingAuth": "Checking authentication…",
     "fetchingSessions": "Fetching sessions…",
     "slow": "Waiting for server response ({{seconds}}s)",
+    "slowList": "Waiting for the list of sessions ({{seconds}}s)",
     "long": "This is taking a while",
     "connectionFailed": "Could not connect to server",
     "retry": "Retry"
@@ -818,6 +819,9 @@
     "on": "On",
     "off": "Off",
     "themeOn": "In use",
+    "firstView": "First view",
+    "firstViewPanes": "Panes with an agent",
+    "firstViewHint": "Main starts on Chat. A pane you have switched, Main included, opens on what you last chose there.",
     "text": "Text",
     "noiseHint": "The texture over Mono and Phosphor.",
     "languageHint": "Terms such as Needs you stay in English in Japanese too.",

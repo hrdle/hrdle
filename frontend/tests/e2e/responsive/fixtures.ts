@@ -189,6 +189,20 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
     });
   });
 
+  await page.addInitScript(() => {
+    const counted = window as unknown as { conversationListeners: number };
+    counted.conversationListeners = 0;
+    for (const [method, by] of [['addEventListener', 1], ['removeEventListener', -1]] as const) {
+      const native = window[method].bind(window) as (...args: unknown[]) => void;
+      Object.assign(window, {
+        [method]: (...args: unknown[]) => {
+          native(...args);
+          if (args[0] === 'hrdle-conversation') counted.conversationListeners += by;
+        },
+      });
+    }
+  });
+
   await page.goto('/');
   // The bundle is large; wait for React to have painted something real.
   await page.locator('#root > *').first().waitFor({ state: 'attached' });
@@ -213,9 +227,13 @@ export async function showConversation(
   page: Page,
   messages: ConversationMessage[],
   type: 'initial-conversation' | 'conversation-update' = 'initial-conversation',
+  /** False for one the chat is not expected to draw. */
+  drawn = true,
 ): Promise<void> {
-  // The tap that opened the chat returns before the chat is there to listen.
-  await page.getByTestId('chat-composer').first().waitFor({ state: 'attached' });
+  // The app asks for a conversation only once it listens for one; sent before
+  // that, it is lost. Sent once and never again, so that a conversation the
+  // app itself drops still fails the spec.
+  await page.waitForFunction(() => (window as unknown as { conversationListeners: number }).conversationListeners > 0);
   await page.evaluate(
     ({ messages, type }) => {
       const send = (detail: object) =>
@@ -225,4 +243,8 @@ export async function showConversation(
     },
     { messages, type },
   );
+  // Not for an update: its rows may be below the screen, which is a spec's to say.
+  if (drawn && type === 'initial-conversation' && messages.length > 0) {
+    await page.locator('[data-testid="conversation-scroll"] [data-index]').first().waitFor();
+  }
 }

@@ -127,6 +127,8 @@ test('a list that takes long is loading, not a server that cannot be reached', a
   await expect(loading).toBeVisible();
   await expect(page.getByText('Could not connect to server')).toHaveCount(0);
   await expect(page.getByText(/Tailscale/)).toHaveCount(0);
+  await expect(page.getByText(/^Waiting for the list of sessions \(\d+s\)$/)).toBeVisible();
+  await expect(page.getByText(/Waiting for server response/)).toHaveCount(0);
   const long = page.getByText('This is taking a while');
   await expect(long).toHaveCount(0);
   await expect(long).toBeVisible({ timeout: 25_000 });
@@ -147,6 +149,8 @@ test('a server that takes connections and answers nothing is said to be unreacha
     if (authChecks++ === 0) await route.fallback();
   });
   await page.reload();
+  await expect(page.getByText(/^Waiting for server response/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Waiting for the list/)).toHaveCount(0);
   await expect(page.getByText('Could not connect to server')).toBeVisible({ timeout: 15_000 });
 });
 

@@ -3,6 +3,7 @@
     "checkingAuth": "認証を確認中…",
     "fetchingSessions": "セッションを取得中…",
     "slow": "サーバーの応答を待っています（{{seconds}}秒）",
+    "slowList": "セッションの一覧を待っています（{{seconds}}秒）",
     "long": "時間がかかっています",
     "connectionFailed": "サーバーに接続できませんでした",
     "retry": "再試行"
@@ -813,6 +814,9 @@
     "on": "オン",
     "off": "オフ",
     "themeOn": "使用中",
+    "firstView": "最初の表示",
+    "firstViewPanes": "エージェントのいるペイン",
+    "firstViewHint": "Main は Chat から始まります。自分で切り替えたペインは、Main も含めて、最後に選んだほうで開きます。",
     "text": "文字",
     "noiseHint": "Mono と Phosphor の画面にかかる質感です。",
     "languageHint": "日本語でも、Needs you などの用語は英語のままです。",

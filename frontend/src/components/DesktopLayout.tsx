@@ -374,13 +374,13 @@ export function DesktopLayout({
 	}, []);
 	const [chatRequest, setChatRequest] = useState<{
 		blockId: string;
-		open: boolean;
+		open: boolean | "back";
 		requestId: number;
 	} | null>(null);
 	const chatRequestIdRef = useRef(0);
 	const [chatInsert, setChatInsert] = useState<ChatInsert | null>(null);
 	const chatInsertIdRef = useRef(0);
-	const requestPaneChat = useCallback((blockId: string, open: boolean) => {
+	const requestPaneChat = useCallback((blockId: string, open: boolean | "back") => {
 		chatRequestIdRef.current += 1;
 		setChatRequest({ blockId, open, requestId: chatRequestIdRef.current });
 	}, []);
@@ -1338,6 +1338,7 @@ export function DesktopLayout({
 		onShowSessions: isMobile
 			? onShowSessionList
 			: () => setShowSessionModal(true),
+		sessionListShown: isMobile ? sessionListOpen : showSessionModal,
 		keyboardBox,
 		chatRequest,
 		chatInsert,
@@ -2206,7 +2207,7 @@ export function DesktopLayout({
 			} else if (fileViewerVisible) {
 				if (activeFileViewerDir) closeFileViewer(activeFileViewerDir);
 			} else if (chatPaneOnScreen) {
-				requestPaneChat(chatPaneOnScreen, false);
+				requestPaneChat(chatPaneOnScreen, "back");
 			}
 			window.history.pushState({ view: "terminal" }, "", window.location.href);
 		};
