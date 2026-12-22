@@ -34,9 +34,10 @@ function placeAll() {
 	if (!placeSpots(keyboard, field, header, false) && header) placeSpots(keyboard, field, null, true);
 }
 
-/** Only the field scrolls among what a toast keeps clear of, and it is looked at only beside the keyboard. */
-function onScroll() {
-	if (keyboardBox()) placeAll();
+/** Only a scroll that carries the field: a pane or a list beside it scrolls on its own, and often. */
+function onScroll(e: Event) {
+	const field = document.activeElement;
+	if (e.target !== field && (e.target as Node).contains(field) && keyboardBox()) placeAll();
 }
 
 /** Whether every toast came out clear of everything. */
