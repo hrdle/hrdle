@@ -3,7 +3,7 @@ import { FLAG_CURSOR_VISIBLE, FLAG_KEYFRAME, MSG_FRAME, SEG_NARROW, Writer } fro
 import { coverFit } from '../../../../shared/pane-cover';
 import type { PaneCover } from '../../../../shared/types';
 import { actionTestId } from '../../../src/actions/sessionActions';
-import { bootApp } from './fixtures';
+import { bootApp, openChatView, showConversation } from './fixtures';
 
 /**
  * The fast (cell) renderer behind the same panes as xterm.js: it opens, draws,
@@ -112,17 +112,26 @@ async function serve(page: Page) {
   return server;
 }
 
-async function open(page: Page, renderer: Renderer) {
-  await page.addInitScript((r) => {
-    localStorage.setItem('hrdle-language', 'en');
-    if (!localStorage.getItem('hrdle-terminal-renderer')) localStorage.setItem('hrdle-terminal-renderer', r);
-    localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
-    // The app refuses a WebGL2 that runs in software, which is all a headless browser has.
-    const getContext = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
-      return getContext.call(this, type, { ...options, failIfMajorPerformanceCaveat: false });
-    } as typeof getContext;
-  }, renderer);
+/** Chooses the renderer, on a page that has the WebGL2 the fast one asks for unless it is taken away. */
+async function choose(page: Page, renderer: Renderer, { gl = true } = {}) {
+  await page.addInitScript(
+    ({ renderer, gl }) => {
+      localStorage.setItem('hrdle-language', 'en');
+      if (!localStorage.getItem('hrdle-terminal-renderer')) localStorage.setItem('hrdle-terminal-renderer', renderer);
+      localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
+      // The app refuses a WebGL2 that runs in software, which is all a headless browser has.
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+        if (type === 'webgl2' && !gl) return null;
+        return getContext.call(this, type, { ...options, failIfMajorPerformanceCaveat: false });
+      } as typeof getContext;
+    },
+    { renderer, gl },
+  );
+}
+
+async function open(page: Page, renderer: Renderer, options?: { gl?: boolean }) {
+  await choose(page, renderer, options);
   const server = await serve(page);
   await bootApp(page, { sessions: [SESSION], ownsWebSocket: true });
   await page.goto('/?workspace=demo');
@@ -284,4 +293,53 @@ test('a terminal that cannot be drawn at all leaves Settings in reach, and tries
   await page.evaluate(() => { (window as unknown as { broken: boolean }).broken = false; });
   await failed.first().getByRole('button').click();
   await screenOf(page, PANES[0]).waitFor();
+});
+
+const saved = (page: Page) => page.evaluate(() => localStorage.getItem('hrdle-terminal-renderer'));
+
+/** Nothing said the fast renderer failed, and it is still the one chosen. */
+async function expectStillChosen(page: Page) {
+  expect(await saved(page)).toBe('cells');
+  await expect(page.locator('[data-toaster] [role]')).toHaveCount(0);
+}
+
+test('the standard one failing where the fast one cannot draw leaves the setting alone', async ({ page }) => {
+  await breakTerminal(page, 'load');
+  await open(page, 'cells', { gl: false });
+  await expect(page.getByRole('alert').filter({ hasText: 'This terminal could not be shown' })).toHaveCount(visiblePanes(page).length);
+  await expectStillChosen(page);
+});
+
+test('the chat failing is the chat, not the renderer', async ({ page }) => {
+  await choose(page, 'cells');
+  await bootApp(page, { withAgentPane: true });
+  await openChatView(page);
+  await expect(page.getByTestId('chat-composer')).toBeVisible();
+  // A message no version of the server sends, which the list throws on.
+  await showConversation(page, [{ id: 'm', role: 'assistant', content: 'x', toolUse: 5 as never }]);
+  const failed = page.getByRole('alert').filter({ hasText: 'could not be shown' });
+  await expect(failed).toHaveText(/The chat could not be shown/);
+  await expectStillChosen(page);
+  await failed.getByRole('button').click();
+  await expect(page.getByTestId('chat-composer')).toBeVisible();
+  await expect(failed).toHaveCount(0);
+});
+
+test('the keyboard failing leaves the terminal and the renderer as they were', async ({ page }) => {
+  await page.route('**/src/keyboard/PaneKeyboard.tsx*', (route) =>
+    route.fulfill({
+      contentType: 'text/javascript',
+      body: "const broken = () => { throw new Error('broken for the test'); }; export { broken as PaneKeyboard, broken as usePaneLine };",
+    }),
+  );
+  await open(page, 'cells');
+  const failed = page.getByRole('alert').filter({ hasText: 'The keyboard could not be shown' });
+  const show = page.getByRole('button', { name: 'Show keyboard' });
+  if (isPhone(page)) await show.click();
+  await expect(failed).toHaveCount(1);
+  await expect.poll(async () => (await failed.boundingBox())?.height ?? Number.POSITIVE_INFINITY).toBeLessThan(120);
+  await screenOf(page, PANES[0]).waitFor();
+  await expect(page.locator('.cellwire').first()).toBeVisible();
+  await expectDrawn(page);
+  await expectStillChosen(page);
 });

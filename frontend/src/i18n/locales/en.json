@@ -449,7 +449,11 @@
     "backToSession": "Back to the session",
     "showChat": "Chat"
   },
+  "inputBar": {
+    "failed": "The keyboard could not be shown."
+  },
   "conversation": {
+    "failed": "The chat could not be shown.",
     "news": "From hrdle: other sessions",
     "title": "Conversation",
     "history": "Conversation History",

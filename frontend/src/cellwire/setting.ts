@@ -60,7 +60,7 @@ export function setServerCells(v: boolean | null): void {
  * Whether terminals draw from cells. A server that answered without them (an
  * older peer) gets xterm.js, whatever the setting says.
  */
-function usingCells(): boolean {
+export function usingCells(): boolean {
 	return wantsCells() && serverCells !== false;
 }
 

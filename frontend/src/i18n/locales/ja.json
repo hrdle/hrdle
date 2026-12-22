@@ -444,7 +444,11 @@
     "backToSession": "セッションに戻る",
     "showChat": "チャット"
   },
+  "inputBar": {
+    "failed": "キーボードを表示できませんでした。"
+  },
   "conversation": {
+    "failed": "チャットを表示できませんでした。",
     "news": "hrdle から: ほかのセッション",
     "title": "会話",
     "history": "会話履歴",

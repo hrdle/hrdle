@@ -24,6 +24,7 @@ import { PaneViewportStore } from "../utils/pane-viewport-store";
 import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
 import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
+import { PartBoundary } from "./TerminalBoundary";
 import { coverFit, coverLayout } from "../../../shared/pane-cover";
 import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
@@ -2509,28 +2510,30 @@ export function DesktopLayout({
 							ref={fileInputRef}
 							onChange={handleFileSelect}
 						/>
-						<TabletKeyboard
-							ref={tabletKeyboardRef}
-							region={keyboardRegion}
-							inFlow={!layoutCoverApplied || keyboardBeside}
-							dockedRef={(el) => {
-								keyboardElRef.current = el;
-							}}
-							// A chat on screen types through its composer, whose keyboard takes
-							// this slot while the field has the focus.
-							visible={keyboardShown}
-							chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
-							onClose={() => setShowKeyboard(false)}
-							onSend={handleKeyboardSend}
-							onReading={handleKeyboardReading}
-							onSystemKeyboard={handleSystemKeyboard}
-							onFilePicker={handleFilePicker}
-							isUploading={isUploading}
-							elevated={keyboardElevated}
-							sessionId={activeSession?.id}
-							peerId={activeSession?.peerId}
-							pane={keyboardPane}
-						/>
+						<PartBoundary message="inputBar.failed" of={keyboardPane?.blockId} hidden={!keyboardShown}>
+							<TabletKeyboard
+								ref={tabletKeyboardRef}
+								region={keyboardRegion}
+								inFlow={!layoutCoverApplied || keyboardBeside}
+								dockedRef={(el) => {
+									keyboardElRef.current = el;
+								}}
+								// A chat on screen types through its composer, whose keyboard takes
+								// this slot while the field has the focus.
+								visible={keyboardShown}
+								chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
+								onClose={() => setShowKeyboard(false)}
+								onSend={handleKeyboardSend}
+								onReading={handleKeyboardReading}
+								onSystemKeyboard={handleSystemKeyboard}
+								onFilePicker={handleFilePicker}
+								isUploading={isUploading}
+								elevated={keyboardElevated}
+								sessionId={activeSession?.id}
+								peerId={activeSession?.peerId}
+								pane={keyboardPane}
+							/>
+						</PartBoundary>
 					</div>
 				)}
 			</div>

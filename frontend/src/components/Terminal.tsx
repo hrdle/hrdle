@@ -34,6 +34,7 @@ import { PreeditOverlay } from "./PreeditOverlay";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 import type { PaneTerm } from "./pane-term";
 import { SelectionOverlay } from "./SelectionOverlay";
+import { PartBoundary } from "./TerminalBoundary";
 import { fitInParent } from "../utils/terminal-fit";
 import type { Box } from "../utils/keyboard-cover";
 import {
@@ -1786,18 +1787,20 @@ export const TerminalComponent = memo(
 				</div>
 
 				{/* Input bar (mobile/tablet keyboard) */}
-				<InputBar
-					ref={inputBarRef}
-					inputMode={effectiveInputMode}
-					setInputMode={setInputMode}
-					sendRef={sendRef}
-					onReading={setPreedit}
-					onSystemKeyboard={systemKeyboard}
-					hideKeyboard={hideKeyboard}
-					peerId={peerId}
-					sessionId={sessionId}
-					pane={keyboardPane}
-				/>
+				<PartBoundary message="inputBar.failed" hidden={hideKeyboard || effectiveInputMode === "hidden"}>
+					<InputBar
+						ref={inputBarRef}
+						inputMode={effectiveInputMode}
+						setInputMode={setInputMode}
+						sendRef={sendRef}
+						onReading={setPreedit}
+						onSystemKeyboard={systemKeyboard}
+						hideKeyboard={hideKeyboard}
+						peerId={peerId}
+						sessionId={sessionId}
+						pane={keyboardPane}
+					/>
+				</PartBoundary>
 
 				{/* With the keyboard put away, the strip that brings it back. In the
 				    column rather than fixed over it, so the terminal's last row is

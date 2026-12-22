@@ -26,7 +26,7 @@ import { SpacesMenu } from "./spaces/SpacesOverlay";
 import { useMarkMainChat } from "../utils/main-chat-presence";
 import type { ControlModeConfig, DockedKeyboardControl } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
-import { TerminalBoundary } from "./TerminalBoundary";
+import { PartBoundary, TerminalBoundary } from "./TerminalBoundary";
 import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
@@ -591,31 +591,33 @@ function TerminalPane({
 				style={{ ...chatTint, ...(chatClear ?? {}) }}
 				data-onboarding={isMain ? "main-chat" : undefined}>
 				<div className="flex-1 min-h-0">
-					<ChatView
-						sessionId={sessionTarget.id}
-						cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
-						active={isActive}
-						title={session ? sessionTitle(session, t) : undefined}
-						subtitle={
-							session?.currentPath
-								? toHomeShortPath(session.currentPath)
-								: undefined
-						}
-						agent={activeTmuxPane?.agent}
-						agentSessionId={activeTmuxPane?.agentSessionId}
-						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
-						peerId={sessionTarget.peerId}
-						blockId={activeTmuxPane?.blockId}
-						working={activeTmuxPane?.indicatorState === "processing"}
-						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
-						statusSince={activeTmuxPane?.statusSince}
-						// Hermes keeps the turn open while its clarify panel waits, so the
-						// pane reads `processing` and the question has to be read anyway.
-						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
-						background={activeTmuxPane?.background}
-						insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
-						onInsertApplied={controlModeContext.onChatInsertApplied}
-					/>
+					<PartBoundary message="conversation.failed" of={activeTmuxPane?.blockId}>
+						<ChatView
+							sessionId={sessionTarget.id}
+							cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
+							active={isActive}
+							title={session ? sessionTitle(session, t) : undefined}
+							subtitle={
+								session?.currentPath
+									? toHomeShortPath(session.currentPath)
+									: undefined
+							}
+							agent={activeTmuxPane?.agent}
+							agentSessionId={activeTmuxPane?.agentSessionId}
+							agentSessionMissing={activeTmuxPane?.agentSessionMissing}
+							peerId={sessionTarget.peerId}
+							blockId={activeTmuxPane?.blockId}
+							working={activeTmuxPane?.indicatorState === "processing"}
+							waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+							statusSince={activeTmuxPane?.statusSince}
+							// Hermes keeps the turn open while its clarify panel waits, so the
+							// pane reads `processing` and the question has to be read anyway.
+							mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
+							background={activeTmuxPane?.background}
+							insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
+							onInsertApplied={controlModeContext.onChatInsertApplied}
+						/>
+					</PartBoundary>
 				</div>
 			</div>
 		) : null;
@@ -705,27 +707,29 @@ function TerminalPane({
 							<Menu className="w-5 h-5" />
 						</button>
 					)}
-					<ChatView
-						sessionId={sessionTarget.id}
-						cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
-						active={isActive}
-						title={t("conversation.history")}
-						subtitle={session ? sessionTitle(session, t) : undefined}
-						agent={activeTmuxPane?.agent}
-						agentSessionId={activeTmuxPane?.agentSessionId}
-						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
-						peerId={sessionTarget.peerId}
-						blockId={activeTmuxPane?.blockId}
-						working={activeTmuxPane?.indicatorState === "processing"}
-						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
-						statusSince={activeTmuxPane?.statusSince}
-						// Hermes keeps the turn open while its clarify panel waits, so the
-						// pane reads `processing` and the question has to be read anyway.
-						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
-						background={activeTmuxPane?.background}
-						insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
-						onInsertApplied={controlModeContext.onChatInsertApplied}
-					/>
+					<PartBoundary message="conversation.failed" of={activeTmuxPane?.blockId}>
+						<ChatView
+							sessionId={sessionTarget.id}
+							cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
+							active={isActive}
+							title={t("conversation.history")}
+							subtitle={session ? sessionTitle(session, t) : undefined}
+							agent={activeTmuxPane?.agent}
+							agentSessionId={activeTmuxPane?.agentSessionId}
+							agentSessionMissing={activeTmuxPane?.agentSessionMissing}
+							peerId={sessionTarget.peerId}
+							blockId={activeTmuxPane?.blockId}
+							working={activeTmuxPane?.indicatorState === "processing"}
+							waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+							statusSince={activeTmuxPane?.statusSince}
+							// Hermes keeps the turn open while its clarify panel waits, so the
+							// pane reads `processing` and the question has to be read anyway.
+							mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
+							background={activeTmuxPane?.background}
+							insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
+							onInsertApplied={controlModeContext.onChatInsertApplied}
+						/>
+					</PartBoundary>
 					</div>
 					</div>
 				)}
