@@ -1076,7 +1076,9 @@ export const TerminalComponent = memo(
 					initialPinchDistance = null;
 				}
 
-				// Momentum scroll
+				// Momentum scroll. A finger at rest sends no moves, so the speeds
+				// from before it rested are dropped here.
+				while (velocityHistory.length > 0 && e.timeStamp - velocityHistory[0].t > 100) velocityHistory.shift();
 				if (touchMoved && velocityHistory.length > 0) {
 					const sum = velocityHistory.reduce((acc, s) => acc + s.v, 0);
 					let vel = sum / velocityHistory.length;
