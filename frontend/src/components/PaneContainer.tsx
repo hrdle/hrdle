@@ -31,6 +31,8 @@ import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
+import { chatClearance, type Insets } from "../utils/keyboard-clearance";
+import type { Box } from "../utils/keyboard-cover";
 import { PaneRail } from "./pane/PaneRail";
 import { SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
 import { childLengthsCss, SEAM_PX, type SplitDirection } from "../utils/pane-boxes";
@@ -149,6 +151,8 @@ export interface ControlModeContext {
 	paneSize?: (blockId: string) => { cols: number; rows: number } | undefined;
 	/** The part of a pane the tablet's keyboard leaves it, where it covers one. */
 	paneFit?: (blockId: string) => PaneFit | undefined;
+	/** Where the keyboard is drawn over the panes, for a chat to keep clear of. */
+	keyboardBox?: Box | null;
 }
 
 /** True inside the two sides of a divider being dragged. */
@@ -370,6 +374,35 @@ function TerminalPane({
 			observer?.disconnect();
 		};
 	}, [fit?.side, fit?.rows, fit?.cols]);
+	// A chat is drawn over its pane's whole box, so a keyboard over the pane
+	// would cover it: it keeps to the part the server left the pane's terminal.
+	const chatAreaRef = useRef<HTMLDivElement>(null);
+	const keyboardBox = controlModeContext.keyboardBox;
+	const [chatClear, setChatClear] = useState<Insets | null>(null);
+	useLayoutEffect(() => {
+		const area = chatAreaRef.current;
+		if (!showConversation || !keyboardBox || !area) {
+			setChatClear(null);
+			return;
+		}
+		const measure = () => {
+			const r = area.getBoundingClientRect();
+			const pane = containerRef.current?.getBoundingClientRect();
+			// The strip a tablet draws above the area moves with the chat; a phone's header stays.
+			const head = !isMobile && pane ? Math.max(0, r.top - pane.top) : 0;
+			const next = chatClearance(r, keyboardBox, head);
+			setChatClear((prev) =>
+				prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom && prev.left === next.left
+					? prev
+					: next,
+			);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(area);
+		return () => observer.disconnect();
+	}, [showConversation, keyboardBox, isMobile]);
+	const stripShift = showConversation && chatClear ? { top: chatClear.top, left: chatClear.left, right: chatClear.right } : railShift;
 	// While a divider beside this pane is dragged, `paneSize` is the size it
 	// will have once released, worked out the way the server will.
 	const sizing = useContext(PaneSizingContext);
@@ -552,7 +585,10 @@ function TerminalPane({
 	// which session is being read and what its agent is doing.
 	const mobileChat =
 		isMobile && sessionTarget && conversationAvailable ? (
-			<div className="h-full flex flex-col bg-cv-bg" style={chatTint} data-onboarding={isMain ? "main-chat" : undefined}>
+			<div
+				className="absolute inset-0 flex flex-col bg-cv-bg"
+				style={{ ...chatTint, ...(chatClear ?? {}) }}
+				data-onboarding={isMain ? "main-chat" : undefined}>
 				<div className="flex-1 min-h-0">
 					<ChatView
 						sessionId={sessionTarget.id}
@@ -604,13 +640,13 @@ function TerminalPane({
 					// Above the grid only when moved down over the room left empty above
 					// it; moved in from a side it overlaps nothing, and raised it would
 					// take the divider above it from the finger.
-					className={railShift?.top ? "relative z-10 shrink-0" : "shrink-0"}
+					className={stripShift?.top ? "relative z-10 shrink-0" : "shrink-0"}
 					style={
-						railShift
+						stripShift
 							? {
-									transform: `translateY(${railShift.top}px)`,
-									marginLeft: railShift.left,
-									marginRight: railShift.right,
+									transform: `translateY(${stripShift.top}px)`,
+									marginLeft: stripShift.left,
+									marginRight: stripShift.right,
 								}
 							: undefined
 					}
@@ -636,7 +672,7 @@ function TerminalPane({
 			)}
 
 			{/* Terminal, conversation, or session selector */}
-			<div className="relative flex-1 min-h-0">
+			<div ref={chatAreaRef} className="relative flex-1 min-h-0">
 				{sizingChip && (
 					<div className="pointer-events-none absolute inset-0 z-30 grid place-items-center">
 						<span className="instrument rounded-control border border-th-border bg-th-bg/85 px-3.5 py-2 font-mono text-heading font-medium text-th-text">
@@ -645,7 +681,7 @@ function TerminalPane({
 					</div>
 				)}
 				{showConversation && !isMobile && sessionTarget && (
-					<div className="h-full flex" style={chatTint}>
+					<div className="absolute inset-0 flex" style={{ ...chatTint, ...(chatClear ?? {}) }}>
 					{spacesPanel && (
 						<nav
 							data-onboarding="spaces"

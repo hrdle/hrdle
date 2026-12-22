@@ -9,6 +9,9 @@ export interface SessionActionHandler {
 	/** The action exists on this layout but not for this session - no agent to
 	 *  chat with, no Claude app session to open. */
 	hidden?: boolean;
+	/** Pressing it leaves the focus where it was: the keyboard's control must
+	 *  not close the keyboard of the field it is typing into on the way down. */
+	keepsFocus?: boolean;
 }
 
 interface SessionActionBarProps {
@@ -69,6 +72,7 @@ export function SessionActionBar({
 						<button
 							type="button"
 							onClick={handler.onSelect}
+							onMouseDown={handler.keepsFocus ? (e) => e.preventDefault() : undefined}
 							className={`${chrome.button} ${state}`}
 							title={label}
 							aria-label={label}

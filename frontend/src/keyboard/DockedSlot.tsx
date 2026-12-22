@@ -46,6 +46,8 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 
 	const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
 		if (start.current) return;
+		// Moving it leaves the field it types into with the focus.
+		e.preventDefault();
 		start.current = { x: e.clientX, y: e.clientY, id: e.pointerId };
 		e.currentTarget.setPointerCapture(e.pointerId);
 		setDrag({ dx: 0, dy: 0 });
@@ -92,6 +94,8 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 				containerRef?.(node);
 			}}
 			data-docked-keyboard={`${spot.edge}-${spot.align}`}
+			// A tap on the slot around the keyboard does not take the focus from the field it types into.
+			onMouseDown={(e) => e.preventDefault()}
 			className={`shrink-0 ${raised ? "z-[10002]" : "z-20"} ${inFlow ? "relative" : ""}`}
 			style={{
 				...placed,

@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolResultImage } from "../../../../shared/types";
@@ -33,6 +34,7 @@ import { VoiceBar } from "./VoiceBar";
 import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
 import { moveCaret } from "../../keyboard/field";
+import { useDockedKeyboard } from "../../keyboard/docked-host";
 import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
 import { usePaneWordSource } from "../../keyboard/word-candidates";
 import { fieldTarget } from "../../keyboard/key-target";
@@ -188,6 +190,9 @@ export function ChatComposer({
 	// Hrdle's keyboard stands where the system's would, so it is up only while
 	// the box has the focus, as the system's is.
 	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur } = useFieldFocus(textareaRef);
+	// Over the panes, where the terminal's sits, on a screen that places it so.
+	const ownKeyboardUp = fieldFocused && softKeyboard.active;
+	const dockedKeyboard = useDockedKeyboard(ownKeyboardUp);
 	// What the clear button took out, kept until something else is written.
 	const [cleared, setCleared] = useState<string | null>(null);
 	useEffect(() => {
@@ -941,6 +946,7 @@ export function ChatComposer({
 				>
 					<textarea
 						ref={textareaRef}
+						data-chat-field
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={onKeyDown}
@@ -1318,16 +1324,21 @@ export function ChatComposer({
 					{error}
 				</div>
 			)}
-			{fieldFocused && softKeyboard.active && (
-				<SoftKeyboard
-					className="-mx-3 -mb-3 mt-2"
-					target={keyTarget}
-					onSubmit={submitFromKeyboard}
-					onSystemKeyboard={softKeyboard.toSystem}
-					rowKeys={keyboardRow}
-					words={words}
-				/>
-			)}
+			{ownKeyboardUp &&
+				(() => {
+					const keyboard = (
+						<SoftKeyboard
+							className={dockedKeyboard.docked ? "" : "-mx-3 -mb-3 mt-2"}
+							target={keyTarget}
+							onSubmit={submitFromKeyboard}
+							onSystemKeyboard={softKeyboard.toSystem}
+							rowKeys={keyboardRow}
+							words={words}
+						/>
+					);
+					if (!dockedKeyboard.docked) return keyboard;
+					return dockedKeyboard.el ? createPortal(keyboard, dockedKeyboard.el) : null;
+				})()}
 			{fieldFocused && softKeyboard.standingIn && <OwnKeyboardReturn onReturn={softKeyboard.toOwn} />}
 		</div>
 	);

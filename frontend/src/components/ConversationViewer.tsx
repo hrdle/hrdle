@@ -1772,6 +1772,37 @@ export function ConversationViewer({
 		followFromHere();
 	}, [followSignal, followFromHere]);
 
+	// The view itself made shorter (a keyboard brought up beside it, from
+	// above or below): a reader at the end stays at the end, rather than the
+	// last turn going under whatever took the room. Whether they were at the
+	// end is taken from before the change: the browser may move the scroll
+	// first, and that reads as the reader leaving the end.
+	useEffect(() => {
+		const el = parentRef.current;
+		if (!el) return;
+		let height = el.clientHeight;
+		let atEnd = atBottomRef.current;
+		const onScroll = () => {
+			if (el.clientHeight === height) atEnd = atBottomRef.current;
+		};
+		const ro = new ResizeObserver(() => {
+			const h = el.clientHeight;
+			if (h === height) return;
+			height = h;
+			if (h === 0 || !atEnd || watchingVideo(el)) return;
+			// At once, so no frame shows the end under the keyboard; then by the
+			// list itself, once it has measured the new height.
+			el.scrollTop = el.scrollHeight - h;
+			requestAnimationFrame(() => followEndRef.current());
+		});
+		el.addEventListener("scroll", onScroll, { passive: true });
+		ro.observe(el);
+		return () => {
+			el.removeEventListener("scroll", onScroll);
+			ro.disconnect();
+		};
+	}, []);
+
 	// Snap to bottom when the container becomes visible (e.g. unhidden after
 	// mounting under display:none). Without this, scrollToEnd above runs while
 	// the parent has 0 height and silently no-ops.

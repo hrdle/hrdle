@@ -73,6 +73,8 @@ import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
+import { type DockedKeyboardHost, DockedKeyboardHostContext } from "../keyboard/docked-host";
+import type { Box } from "../utils/keyboard-cover";
 import { PaneControls, type PaneControlsProps } from "./pane/PaneControls";
 import { openClaudeAppSession } from "../utils/claude-app";
 
@@ -356,6 +358,8 @@ export function DesktopLayout({
 	// that state; this is the layout's copy of it, so the file browser's chat
 	// button and the phone's back gesture have something to act on.
 	const [chatOpenPanes, setChatOpenPanes] = useState<Set<string>>(new Set());
+	const chatOpenPanesRef = useRef(chatOpenPanes);
+	chatOpenPanesRef.current = chatOpenPanes;
 	const handleChatOpenChange = useCallback((blockId: string, open: boolean) => {
 		setChatOpenPanes((prev) => {
 			if (prev.has(blockId) === open) return prev;
@@ -388,6 +392,8 @@ export function DesktopLayout({
 	});
 	const keyboardSpot = useKeyboardSpot();
 	const keyboardSize = useKeyboardSize();
+	// Where the keyboard is drawn over the panes, for a chat to keep clear of.
+	const [keyboardBox, setKeyboardBox] = useState<Box | null>(null);
 	const keyboardSpotRef = useRef(keyboardSpot);
 	keyboardSpotRef.current = keyboardSpot;
 	// A server from before covers (a peer not yet updated) would leave the cells
@@ -888,7 +894,12 @@ export function DesktopLayout({
 		const measured = measurePanes(cols, rows, shown);
 		const { unmeasured } = measured;
 		const column = paneColumnRef.current?.getBoundingClientRect();
-		const panes = column ? panesAt(measured.panes, shown, cols, rows, column) : measured.panes;
+		const boxes = column ? panesAt(measured.panes, shown, cols, rows, column) : measured.panes;
+		// A pane showing its chat is left out: its terminal is not on screen, and
+		// the chat keeps clear of the keyboard by itself (`chatClearance`). Counted
+		// as a terminal, a short one would send every pane above or below the
+		// keyboard for want of five rows of a grid nobody sees.
+		const panes = boxes.filter((p) => !chatOpenPanesRef.current.has(p.id));
 		// A pane just mounted (another tab, another session) has no cells to
 		// measure yet. The keyboard has not moved, so the cover last sent is
 		// still where it is; without one, the pane would be given the rows
@@ -951,7 +962,11 @@ export function DesktopLayout({
 			if (overRows) {
 				const over = panesAt(now.panes, shown, cols, overRows, column);
 				const { rects } = layoutCells(shown, cols, overRows);
-				const cover = besideCover(over.map((p) => ({ ...p, ...rects.get(p.id) })), kb, edge, cols, rows, overRows);
+				// Left out as `currentCover` leaves them, or the cover sent from
+				// beside the panes would not be the one measured once over them.
+				const terminals = over.filter((p) => !chatOpenPanesRef.current.has(p.id));
+				if (terminals.length === 0) return { cols, rows: overRows };
+				const cover = besideCover(terminals.map((p) => ({ ...p, ...rects.get(p.id) })), kb, edge, cols, rows, overRows);
 				if (cover) return { cols, rows: overRows, cover };
 			}
 		}
@@ -1315,9 +1330,7 @@ export function DesktopLayout({
 		onShowSessions: isMobile
 			? onShowSessionList
 			: () => setShowSessionModal(true),
-		dockedKeyboard: phoneLandscape
-			? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
-			: undefined,
+		keyboardBox,
 		chatRequest,
 		chatInsert,
 		onChatInsertApplied: (id: number) =>
@@ -2005,7 +2018,55 @@ export function DesktopLayout({
 
 	// A phone's list, dashboard and files take the whole screen, the keyboard's too.
 	const phonePageOpen = isMobile && (!!sessionListOpen || showDashboard || fileViewerVisible);
-	const keyboardShown = docksKeyboard && showKeyboard && !chatPaneOnScreen && !phonePageOpen;
+	// A chat's field asks for the slot while it has the focus: its keyboard is
+	// drawn there, and the terminal's is not.
+	const [chatClaims, setChatClaims] = useState<ReadonlySet<string>>(() => new Set());
+	const [chatKeyboardEl, setChatKeyboardEl] = useState<HTMLElement | null>(null);
+	const claimChatKeyboard = useCallback((id: string, on: boolean) => {
+		setChatClaims((prev) => {
+			if (prev.has(id) === on) return prev;
+			const next = new Set(prev);
+			if (on) next.add(id);
+			else next.delete(id);
+			return next;
+		});
+	}, []);
+	const chatKeyboardHost = useMemo<DockedKeyboardHost | null>(
+		() => (docksKeyboard ? { el: chatKeyboardEl, claim: claimChatKeyboard } : null),
+		[docksKeyboard, chatKeyboardEl, claimChatKeyboard],
+	);
+	const chatKeyboardUp = docksKeyboard && chatClaims.size > 0;
+	const keyboardShown =
+		docksKeyboard && !phonePageOpen && (chatKeyboardUp || (showKeyboard && !chatPaneOnScreen));
+	// One keyboard in the slot, so one control for it: on a pane showing its
+	// chat the control opens and closes the chat's keyboard, which lives as
+	// long as its field has the focus.
+	const showSlotKeyboard = () => {
+		if (!chatPaneOnScreen) {
+			setShowKeyboard(true);
+			return;
+		}
+		document
+			.querySelector<HTMLTextAreaElement>(
+				`[data-block-id="${CSS.escape(chatPaneOnScreen)}"] [data-chat-field]`,
+			)
+			?.focus();
+	};
+	const hideSlotKeyboard = () => {
+		if (chatKeyboardUp) {
+			const focused = document.activeElement;
+			if (focused instanceof HTMLElement) focused.blur();
+			return;
+		}
+		setShowKeyboard(false);
+	};
+	const toggleSlotKeyboard = () => (keyboardShown ? hideSlotKeyboard() : showSlotKeyboard());
+	// The phone's bar keeps to the pane keyboard: it also puts that keyboard
+	// away when the phone is turned upright, which must not take the focus from
+	// a chat field being typed into.
+	controlModeContext.dockedKeyboard = phoneLandscape
+		? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
+		: undefined;
 	// The dashboard is the one thing beside the panes the keyboard may sit over.
 	const dashboardBeside = showDashboard && filesDocked && !fileViewerVisible;
 	useEffect(() => {
@@ -2042,6 +2103,28 @@ export function DesktopLayout({
 		if (phoneLandscape && keyboardShown) lastSentSizeRef.current = null;
 	}, [phoneLandscape, keyboardShown]);
 	const keyboardOverPanes = keyboardShown && layoutCoverApplied && !keyboardBeside;
+	// Read after the slot has settled where its region and spot put it.
+	useEffect(() => {
+		const el = keyboardElRef.current;
+		if (!keyboardOverPanes || !el) {
+			setKeyboardBox(null);
+			return;
+		}
+		const frame = requestAnimationFrame(() => {
+			const r = el.getBoundingClientRect();
+			const next = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+			setKeyboardBox((prev) =>
+				prev &&
+				prev.left === next.left &&
+				prev.top === next.top &&
+				prev.right === next.right &&
+				prev.bottom === next.bottom
+					? prev
+					: next,
+			);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [keyboardOverPanes, keyboardRegion, keyboardSpot, keyboardSize, viewportWidth]);
 	useLayoutEffect(() => {
 		keyboardOverPanesRef.current = keyboardOverPanes;
 		keyboardBesideActiveRef.current = keyboardShown && layoutCoverApplied && keyboardBeside;
@@ -2052,6 +2135,7 @@ export function DesktopLayout({
 	// once let go. Late enough for a layout behind the change to have been
 	// applied, or the resize is skipped as pending.
 	const keyboardSpotName = `${keyboardSpot.edge}-${keyboardSpot.align}`;
+	const chatOpenKey = [...chatOpenPanes].sort().join();
 	useEffect(() => {
 		if (!docksKeyboard) return;
 		const timer = window.setTimeout(() => sendControlResize(), 300);
@@ -2061,6 +2145,7 @@ export function DesktopLayout({
 		keyboardOverPanes,
 		keyboardSpotName,
 		keyboardSize,
+		chatOpenKey,
 		keyboardRegion?.keyboard,
 		keyboardRegion?.width,
 		sendControlResize,
@@ -2305,6 +2390,7 @@ export function DesktopLayout({
 	// e2e matrix asserts on it so a viewport can't silently fall through to the
 	// wrong one.
 	return (
+		<DockedKeyboardHostContext.Provider value={chatKeyboardHost}>
 		<div ref={rootRef} className="h-full flex flex-col bg-th-bg" data-layout={variant}>
 			{/* Header on a tablet. The phone has none: its bar is at the bottom,
 			    under the thumb, and a strip here would cost rows on the smallest
@@ -2363,8 +2449,9 @@ export function DesktopLayout({
 								},
 								reload: { onSelect: handleGlobalReload },
 								keyboard: {
-									active: showKeyboard,
-									onSelect: () => setShowKeyboard((prev) => !prev),
+									active: docksKeyboard ? keyboardShown : showKeyboard,
+									onSelect: docksKeyboard ? toggleSlotKeyboard : () => setShowKeyboard((prev) => !prev),
+									keepsFocus: true,
 								},
 							}}
 						/>
@@ -2426,9 +2513,10 @@ export function DesktopLayout({
 							dockedRef={(el) => {
 								keyboardElRef.current = el;
 							}}
-							// It types into the pane, and the chat has a composer of its own:
-							// with both up, the keyboard on screen is not the one being read.
+							// A chat on screen types through its composer, whose keyboard takes
+							// this slot while the field has the focus.
 							visible={keyboardShown}
+							chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
 							onClose={() => setShowKeyboard(false)}
 							onSend={handleKeyboardSend}
 							onReading={handleKeyboardReading}
@@ -2562,5 +2650,6 @@ export function DesktopLayout({
 			)}
 			</div>
 		</div>
+		</DockedKeyboardHostContext.Provider>
 	);
 }
