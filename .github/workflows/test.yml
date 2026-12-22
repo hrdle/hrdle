@@ -64,8 +64,37 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      # The image's version is in the key because the packages are those missing
+      # from that image.
+      - name: Name the browser cache
+        id: browser
+        run: echo "key=playwright-$ImageOS-$ImageVersion-$(bunx playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
+        working-directory: frontend
+
+      - name: Cache Playwright chromium
+        id: browser-cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-debs
+          key: ${{ steps.browser.outputs.key }}
+
+      # The system packages are kept too: the browser downloads in seconds, and
+      # a slow package mirror has taken most of a quarter of an hour.
       - name: Install Playwright chromium
-        run: bunx playwright install --with-deps chromium
+        run: |
+          debs=~/.cache/playwright-debs
+          if [ "$CACHED" = true ] && sudo apt-get install -y --no-download "$debs"/*.deb; then
+            bunx playwright install chromium
+          else
+            sudo apt-get clean
+            bunx playwright install --with-deps chromium
+            mkdir -p "$debs"
+            cp /var/cache/apt/archives/*.deb "$debs"/
+          fi
+        env:
+          CACHED: ${{ steps.browser-cache.outputs.cache-hit }}
         working-directory: frontend
 
       - name: Run responsive e2e (desktop / tablet / mobile)
