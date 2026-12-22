@@ -2081,8 +2081,10 @@ export function DesktopLayout({
 		? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
 		: undefined;
 	// The dashboard is the one thing beside the panes the keyboard may sit over.
-	// On the right, open files stand between the two.
-	const dashboardBeside = showDashboard && filesDocked && (dashboardSide === "left" || !fileViewerVisible);
+	// On the right, open files stand between the two; below the panes rather
+	// than over them, it has their column alone.
+	const dashboardBeside =
+		showDashboard && filesDocked && layoutCoverApplied && (dashboardSide === "left" || !fileViewerVisible);
 	useEffect(() => {
 		const column = paneColumnRef.current;
 		const row = panelRowRef.current;

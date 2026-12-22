@@ -6,8 +6,7 @@ import { setDashboardSide, snapSide, useDashboardSide } from "../utils/dashboard
 import { Dashboard } from "./dashboard/Dashboard";
 import { GrabBar } from "./ui/GrabBar";
 
-interface DashboardPanelProps {
-	isOpen: boolean;
+interface OpenPanelProps {
 	onClose: () => void;
 	/** The agent in use, shown first in the dashboard's picker. */
 	defaultAgent?: AgentProvider;
@@ -24,20 +23,13 @@ interface DashboardPanelProps {
  * keyboard does. The side is a flex `order`, not a place in the tree, because
  * moving the element would reload the files' frames and lose its scroll.
  */
-export function DashboardPanel({
-	isOpen,
-	onClose,
-	defaultAgent,
-	flat,
-}: DashboardPanelProps) {
+function OpenPanel({ onClose, defaultAgent, flat }: OpenPanelProps) {
 	const { t } = useTranslation();
 
 	const side = useDashboardSide();
 	const el = useRef<HTMLDivElement>(null);
 	const start = useRef<{ x: number; id: number } | null>(null);
 	const [dx, setDx] = useState<number | null>(null);
-
-	if (!isOpen) return null;
 
 	const onDown = (e: PointerEvent<HTMLDivElement>) => {
 		if (start.current || e.button !== 0 || (e.target as Element).closest("[data-dashboard-close]")) return;
@@ -131,4 +123,12 @@ export function DashboardPanel({
 			</div>
 		</div>
 	);
+}
+
+/**
+ * Mounted only while open: closed with a finger still on its header, it hears
+ * no release, and a drag kept from then would hold off every later one.
+ */
+export function DashboardPanel({ isOpen, ...props }: OpenPanelProps & { isOpen: boolean }) {
+	return isOpen ? <OpenPanel {...props} /> : null;
 }

@@ -105,7 +105,9 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 			style={{
 				...placed,
 				width,
-				maxWidth: "100%",
+				// Not the column's width: the region reaches past it, and a slot cut
+				// short of the keyboard in it would have the panes' cover cut too.
+				maxWidth: region ? undefined : "100%",
 				transform: drag ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined,
 			}}
 		>

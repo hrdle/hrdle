@@ -80,6 +80,22 @@ test.describe('the dashboard beside the panes', () => {
     await expect(panel(page)).toHaveCount(0);
   });
 
+  test('closed while held, it opens in its place and can be moved again', async ({ page }) => {
+    await open(page);
+    const at = await box(panel(page));
+    const title = await box(panel(page).getByRole('heading', { name: 'Dashboard' }));
+    await page.mouse.move(title.x + 20, title.y + 5);
+    await page.mouse.down();
+    await page.mouse.move(title.x - 100, title.y + 5, { steps: 4 });
+    await page.keyboard.press('Control+Shift+B');
+    await expect(panel(page)).toHaveCount(0);
+    await page.mouse.up();
+    await page.keyboard.press('Control+Shift+B');
+    await expect.poll(() => box(panel(page))).toEqual(at);
+    await drag(page, { x: title.x + 20, y: title.y + 5 }, 60);
+    await expect(panel(page)).toHaveAttribute('data-dashboard-panel', 'left');
+  });
+
   test('the handle moves it from a hardware keyboard, and says where to', async ({ page }) => {
     await open(page);
     await panel(page).getByRole('button', { name: 'Move the dashboard to the left' }).focus();
