@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { englishWordAt, matchEnglishWords } from "../../../shared/english-words";
+import { isPhone } from "../utils/device-type";
 import {
 	type ComposerState,
 	type Effect,
@@ -33,7 +34,6 @@ import {
 	toggleUpper,
 	typeChar,
 } from "./composer";
-import { isPhone } from "../utils/device-type";
 import { useEnglishWords } from "./english-words";
 import { useKanaKanji } from "./kana-kanji";
 import { ModelDownloadChip } from "./ModelDownload";
@@ -41,9 +41,9 @@ import type { PutAway } from "./put-away";
 import { PutAwayHint } from "./PutAwayHint";
 import type { KeyTarget } from "./key-target";
 import { useKeyboardOnScreen } from "./on-screen";
+import { letterRowHeight } from "./placement";
 import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
-import { letterRowHeight } from "./placement";
 import { controlCode } from "./terminal-keys";
 import {
 	ALPHA_LAYOUT,

@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import { bootApp, openChatView } from './fixtures';
 
 /**
@@ -82,6 +82,77 @@ test.describe('a tablet', () => {
     expect(rows.h).toBeCloseTo(52, 0);
     expect(rows.w).toBeCloseTo(WIDTH * 0.8, 0);
   });
+});
+
+test.describe('a new workspace on a short tablet, the keyboard above or below the dialog', () => {
+  test.skip(() => test.info().project.name !== 'responsive-tablet', 'tablets only');
+
+  const list = (page: Page) => page.getByTestId('directory-list').filter({ visible: true });
+
+  /** How much of `el` can be seen and touched: what no box around it cuts off. */
+  const seen = (el: Locator) =>
+    el.evaluate((node) => {
+      let { top, bottom } = node.getBoundingClientRect();
+      for (let p = node.parentElement; p; p = p.parentElement) {
+        if (getComputedStyle(p).overflowY === 'visible') continue;
+        const r = p.getBoundingClientRect();
+        top = Math.max(top, r.top);
+        bottom = Math.min(bottom, r.bottom);
+      }
+      for (const k of document.querySelectorAll('[data-field-keyboard] [data-soft-keyboard]')) {
+        const r = k.getBoundingClientRect();
+        if (r.top < bottom && r.bottom > top) return 0;
+      }
+      return Math.max(0, bottom - top);
+    });
+
+  for (const [width, height] of [[960, 600], [1024, 700], [800, 500]] as const) {
+    test.describe(`${width}x${height}`, () => {
+      test.use({ viewport: { width, height }, screen: { width, height } });
+      for (const spot of ['bottom-center', 'top-center']) {
+        for (const size of ['medium', 'large']) {
+          test(`${spot}, ${size}: a folder can be picked`, async ({ page }) => {
+            await page.addInitScript(
+              ([spot, size]) => {
+                localStorage.setItem('hrdle-tablet-keyboard-spot', spot);
+                localStorage.setItem('hrdle-tablet-keyboard-size', size);
+              },
+              [spot, size],
+            );
+            await bootApp(page);
+            const asked: (string | null)[] = [];
+            await page.route('**/api/files/browse**', (route) => {
+              asked.push(new URL(route.request().url()).searchParams.get('path'));
+              return route.fulfill({
+                json: {
+                  path: '/home/dev',
+                  parentPath: '/home',
+                  files: Array.from({ length: 14 }, (_, i) => ({
+                    name: `project-${i}`, path: `/home/dev/project-${i}`, type: 'directory', size: 0, modifiedAt: '2026-01-01T00:00:00.000Z', isHidden: false,
+                  })),
+                },
+              });
+            });
+            await dialogField(page);
+            await expect(page.locator('[data-field-keyboard]')).toHaveCount(1);
+            const name = page.getByPlaceholder('空欄で自動生成').filter({ visible: true });
+            const buttons = ['キャンセル', '作成'].map((n) => page.getByRole('button', { name: n, exact: true }));
+            for (const el of [name, ...buttons]) await expect.poll(() => seen(el)).toBeGreaterThan(30);
+
+            await page.getByTestId('new-session-fields').hover();
+            await page.mouse.wheel(0, 1000);
+            const row = list(page).getByRole('button', { name: '..', exact: true });
+            await expect.poll(() => seen(list(page))).toBeGreaterThanOrEqual(64);
+            await expect.poll(() => seen(row)).toBeGreaterThanOrEqual(32);
+            for (const el of buttons) expect(await seen(el)).toBeGreaterThan(30);
+            await expect(page.locator('[data-field-keyboard]')).toHaveCount(1);
+            await row.tap();
+            await expect.poll(() => asked.at(-1)).toBe('/home');
+          });
+        }
+      }
+    });
+  }
 });
 
 test.describe('a phone', () => {
