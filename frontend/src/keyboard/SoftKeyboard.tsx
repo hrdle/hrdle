@@ -672,9 +672,11 @@ export function SoftKeyboard({
 				: pressed.getBoundingClientRect().right > under.getBoundingClientRect().left)
 		);
 	};
-	// A second touch where a candidate was, near the band's bottom, finds nothing
-	// there and is given to the key below. One that is on that key is its own.
+	// A second touch where a candidate was finds a chip that came back there, or,
+	// near the band's bottom, nothing, and is given to the key below. One that is
+	// on that key is its own.
 	const isForPickedCandidate = (e: React.PointerEvent) =>
+		bandFree &&
 		e.timeStamp - pickedAt.current < STRAY_PRESS_MS &&
 		!!line.current?.contains(document.elementFromPoint(e.clientX, e.clientY));
 	const dropStrayPress = (e: React.PointerEvent) => {
@@ -682,7 +684,7 @@ export function SoftKeyboard({
 		strayPress.current =
 			!!pressed &&
 			(line.current?.contains(pressed)
-				? isForWhatWasThere(pressed, e.timeStamp)
+				? isForWhatWasThere(pressed, e.timeStamp) || isForPickedCandidate(e)
 				: !!row.current?.contains(pressed) && isForPickedCandidate(e));
 		if (!strayPress.current) return;
 		e.preventDefault();

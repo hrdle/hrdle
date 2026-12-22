@@ -91,6 +91,16 @@ const hintShows = (page: Page) =>
     return h.top < k.top + 40 && (el === at || el.contains(at));
   });
 
+/**
+ * For the tests of a press that is dropped for a moment: where the machine held
+ * it up past that moment nothing was measured, which is a failure to be run
+ * again (`retries`) and not a pass.
+ */
+const again = () => test.describe.configure({ retries: 4 });
+const inTime = (late: number) => {
+  if (late > 390) throw new Error(`not measured: the press came ${Math.round(late)}ms after, too late to be dropped`);
+};
+
 test.describe('on a phone', () => {
   phoneOnly();
 
@@ -184,85 +194,90 @@ test.describe('on a phone', () => {
       });
     }, { to, gap, at });
 
-  for (const [gap, taken] of [[80, false], [300, false], [500, true]] as const) {
-    const is = taken ? 'taken' : 'not';
-    const inTime = (late: number) => test.skip(!taken && late > 390, 'the page was held up past the time');
-    const middle = async (page: Page) => {
-      const o = await box(page, '^O');
-      return { x: o.x + o.width / 2, y: o.y + o.height / 2 };
-    };
+  test.describe('pressed just after the band changed hands', () => {
+    again();
 
-    test(`a press on ^O ${gap}ms after it came back in a candidate's place is ${is}`, async ({ page }) => {
-      await page.setViewportSize({ width: 393, height: 727 });
-      const sent = await open(page);
-      const at = await middle(page);
-      await key(page, '/').tap();
-      await expect(key(page, '^O')).toHaveCount(0);
-      await page.waitForTimeout(500);
-      const press = pressAfterTurn(page, 'keys', gap, at);
-      await page.touchscreen.tap(at.x, at.y);
-      inTime(await press);
-      expect(sent.filter((s) => s.startsWith('/usage'))).toHaveLength(1);
-      // Nor is it sent later.
-      await page.waitForTimeout(600);
-      const times = () => sent.filter((s) => s === '\x0f').length;
-      expect(times()).toBe(taken ? 1 : 0);
-      // The next press is its own.
-      await key(page, '^O').tap();
-      await expect.poll(times).toBe(taken ? 2 : 1);
-    });
+    for (const [gap, taken] of [[80, false], [300, false], [500, true]] as const) {
+      const is = taken ? 'taken' : 'not';
+      const middle = async (page: Page) => {
+        const o = await box(page, '^O');
+        return { x: o.x + o.width / 2, y: o.y + o.height / 2 };
+      };
 
-    test(`a press on a candidate ${gap}ms after it came up in ^O's place is ${is}`, async ({ page }) => {
-      await page.setViewportSize({ width: 393, height: 727 });
-      const sent = await open(page);
-      const at = await middle(page);
-      const press = pressAfterTurn(page, 'candidates', gap, at);
-      await key(page, '/').tap();
-      inTime(await press);
-      await page.waitForTimeout(600);
-      const times = () => sent.filter((s) => s.startsWith('/usage')).length;
-      expect(times()).toBe(taken ? 1 : 0);
-      if (taken) return;
-      await page.touchscreen.tap(at.x, at.y);
-      await expect.poll(times).toBe(1);
-    });
-  }
-
-  for (const width of [393, 360])
-    for (const off of [1, 4, 8]) {
-      test(`${width}px wide, two touches ${off}px left of ^R do not send it`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 727 });
+      test(`a press on ^O ${gap}ms after it came back in a candidate's place is ${is}`, async ({ page }) => {
+        await page.setViewportSize({ width: 393, height: 727 });
         const sent = await open(page);
-        const r = await box(page, '^R');
-        const at = { x: r.x - off, y: r.y + r.height / 2 };
-        // The browser gives a touch this near to the button, as it does a finger.
-        await page.evaluate(() => {
-          const shown = () => [...document.querySelectorAll('[data-soft-keyboard] button')].some((b) => b.textContent === '^R');
-          const log = { turned: 0, late: 0, given: '' };
-          Object.assign(window, { log });
-          new MutationObserver(() => {
-            if (!shown()) log.turned = 0;
-            else if (!log.turned) log.turned = performance.now();
-          }).observe(document.body, { subtree: true, childList: true, characterData: true });
-          window.addEventListener('pointerdown', (e) => {
-            log.late = e.timeStamp - log.turned;
-            log.given = (e.target as Element).closest('button')?.textContent ?? '';
-          }, true);
-        });
+        const at = await middle(page);
         await key(page, '/').tap();
-        await expect(key(page, '^R')).toHaveCount(0);
+        await expect(key(page, '^O')).toHaveCount(0);
         await page.waitForTimeout(500);
+        const press = pressAfterTurn(page, 'keys', gap, at);
         await page.touchscreen.tap(at.x, at.y);
-        await page.waitForTimeout(80);
-        await page.touchscreen.tap(at.x, at.y);
-        const { late, given } = await page.evaluate(() => (window as unknown as { log: { late: number; given: string } }).log);
-        test.skip(late > 390, 'the page was held up past the time');
-        expect(given).toBe('^R');
+        const late = await press;
+        if (!taken) inTime(late);
+        expect(sent.filter((s) => s.startsWith('/usage'))).toHaveLength(1);
+        // Nor is it sent later.
         await page.waitForTimeout(600);
-        expect(sent.some((s) => s.startsWith('/'))).toBe(true);
-        expect(sent.filter((s) => s === '\x12')).toEqual([]);
+        const times = () => sent.filter((s) => s === '\x0f').length;
+        expect(times()).toBe(taken ? 1 : 0);
+        // The next press is its own.
+        await key(page, '^O').tap();
+        await expect.poll(times).toBe(taken ? 2 : 1);
+      });
+
+      test(`a press on a candidate ${gap}ms after it came up in ^O's place is ${is}`, async ({ page }) => {
+        await page.setViewportSize({ width: 393, height: 727 });
+        const sent = await open(page);
+        const at = await middle(page);
+        const press = pressAfterTurn(page, 'candidates', gap, at);
+        await key(page, '/').tap();
+        const late = await press;
+        if (!taken) inTime(late);
+        await page.waitForTimeout(600);
+        const times = () => sent.filter((s) => s.startsWith('/usage')).length;
+        expect(times()).toBe(taken ? 1 : 0);
+        if (taken) return;
+        await page.touchscreen.tap(at.x, at.y);
+        await expect.poll(times).toBe(1);
       });
     }
+
+    for (const width of [393, 360])
+      for (const off of [1, 4, 8]) {
+        test(`${width}px wide, two touches ${off}px left of ^R do not send it`, async ({ page }) => {
+          await page.setViewportSize({ width, height: 727 });
+          const sent = await open(page);
+          const r = await box(page, '^R');
+          const at = { x: r.x - off, y: r.y + r.height / 2 };
+          // The browser gives a touch this near to the button, as it does a finger.
+          await page.evaluate(() => {
+            const shown = () => [...document.querySelectorAll('[data-soft-keyboard] button')].some((b) => b.textContent === '^R');
+            const log = { turned: 0, late: 0, given: '' };
+            Object.assign(window, { log });
+            new MutationObserver(() => {
+              if (!shown()) log.turned = 0;
+              else if (!log.turned) log.turned = performance.now();
+            }).observe(document.body, { subtree: true, childList: true, characterData: true });
+            window.addEventListener('pointerdown', (e) => {
+              log.late = e.timeStamp - log.turned;
+              log.given = (e.target as Element).closest('button')?.textContent ?? '';
+            }, true);
+          });
+          await key(page, '/').tap();
+          await expect(key(page, '^R')).toHaveCount(0);
+          await page.waitForTimeout(500);
+          await page.touchscreen.tap(at.x, at.y);
+          await page.waitForTimeout(80);
+          await page.touchscreen.tap(at.x, at.y);
+          const { late, given } = await page.evaluate(() => (window as unknown as { log: { late: number; given: string } }).log);
+          inTime(late);
+          expect(given).toBe('^R');
+          await page.waitForTimeout(600);
+          expect(sent.some((s) => s.startsWith('/'))).toBe(true);
+          expect(sent.filter((s) => s === '\x12')).toEqual([]);
+        });
+      }
+  });
 
   test('candidates away from their place are taken at once', async ({ page }) => {
     await page.setViewportSize({ width: 393, height: 727 });
@@ -290,29 +305,34 @@ test.describe('on a phone', () => {
 
 test.describe('a second touch at the bottom of a candidate', () => {
   test.skip(() => test.info().project.name === 'responsive-pc', 'a touch keyboard');
+  again();
+
+  /** Touches `at`, where a candidate is, and again after `gap` ms: which buttons were given the two, and how late the second was. */
+  async function touchTwice(page: Page, at: { x: number; y: number }, gap: number) {
+    await page.evaluate(() => {
+      const log = { up: 0, late: 0, given: [] as string[] };
+      Object.assign(window, { log });
+      window.addEventListener('pointerdown', (e) => {
+        log.late = e.timeStamp - log.up;
+        log.given.push((e.target as Element).closest('button')?.textContent ?? '');
+      }, true);
+      window.addEventListener('pointerup', (e) => { log.up = e.timeStamp; }, true);
+    });
+    await page.touchscreen.tap(at.x, at.y);
+    await page.waitForTimeout(gap);
+    await page.touchscreen.tap(at.x, at.y);
+    return page.evaluate(() => (window as unknown as { log: { late: number; given: string[] } }).log);
+  }
 
   /** Picks the candidate over `name` by a touch `off` px above that key, and touches there again after `gap` ms. */
   async function twice(page: Page, sent: string[], name: string, off: number, gap: number) {
     const k = await box(page, name);
-    const at = { x: k.x + k.width / 2, y: k.y - off };
-    await page.evaluate(() => {
-      const log = { up: 0, late: 0, given: '' };
-      Object.assign(window, { log });
-      window.addEventListener('pointerdown', (e) => {
-        log.late = e.timeStamp - log.up;
-        log.given = (e.target as Element).closest('button')?.textContent ?? '';
-      }, true);
-      window.addEventListener('pointerup', (e) => { log.up = e.timeStamp; }, true);
-    });
     await key(page, '/').tap();
     await expect(kb(page).getByRole('button', { name: /^\/clear/ })).toBeVisible();
     await page.waitForTimeout(500);
-    await page.touchscreen.tap(at.x, at.y);
-    await page.waitForTimeout(gap);
-    await page.touchscreen.tap(at.x, at.y);
-    const { late, given } = await page.evaluate(() => (window as unknown as { log: { late: number; given: string } }).log);
+    const { late, given } = await touchTwice(page, { x: k.x + k.width / 2, y: k.y - off }, gap);
     // The browser gives a touch this near to the key, as it does a finger.
-    expect(given).toBe(name);
+    expect(given[1]).toBe(name);
     await expect.poll(() => sent.some((s) => s.startsWith('/'))).toBe(true);
     await page.waitForTimeout(300);
     return late;
@@ -324,7 +344,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
         test.skip(name === '^C' && off === 1, 'given to the key by the first touch already');
         const sent = await open(page);
         const late = await twice(page, sent, name, off, 80);
-        test.skip(late > 390, 'the page was held up past the time');
+        inTime(late);
         expect(sent.filter((s) => s === code)).toEqual([]);
         // The next one, on the key, is its own.
         await key(page, name).tap();
@@ -335,6 +355,64 @@ test.describe('a second touch at the bottom of a candidate', () => {
     const sent = await open(page);
     await twice(page, sent, '→', 4, 500);
     expect(sent.filter((s) => s === '\x1b[C')).toHaveLength(1);
+  });
+
+  /** Counts what each chip does: a file chooser, a read of the clipboard, text to the pane. */
+  async function chipsDone(page: Page, sent: string[]) {
+    let choosers = 0;
+    page.on('filechooser', () => choosers++);
+    await page.evaluate(() => {
+      Object.assign(window, { pastes: 0 });
+      navigator.clipboard.readText = async () => {
+        (window as unknown as { pastes: number }).pastes++;
+        return '';
+      };
+    });
+    return async (chip: string) =>
+      chip === '+ 画像'
+        ? choosers
+        : chip === '貼り付け'
+          ? page.evaluate(() => (window as unknown as { pastes: number }).pastes)
+          : sent.filter((s) => s === chip).length;
+  }
+
+  // What is typed for a candidate to lie over the middle of the chip, and the candidate.
+  for (const { chip, command, type, picks } of [
+    { chip: '+ 画像', command: 'claude', type: ['/'], picks: /^\/compact/ },
+    { chip: '貼り付け', command: 'claude', type: ['か'], picks: /^か$/ },
+    { chip: 'git status', command: 'zsh', type: Array(8).fill('か'), picks: /^か{8}$/ },
+  ])
+    for (const [gap, taken] of [[80, false], [300, false], [500, true]] as const)
+      test(`${chip} back in a candidate's place: touched ${gap}ms after, it is ${taken ? 'pressed' : 'not'}`, async ({ page }) => {
+        if (test.info().project.name === 'responsive-mobile') await page.setViewportSize({ width: 393, height: 727 });
+        const sent = await open(page, command);
+        const done = await chipsDone(page, sent);
+        if (command === 'zsh') await kb(page).getByRole('button', { name: 'かなと英字の切り替え' }).tap();
+        const c = await box(page, chip);
+        const at = { x: c.x + c.width / 2, y: c.y + c.height / 2 };
+        for (const k of type) await kb(page).getByRole('button', { name: k, exact: true }).last().tap();
+        await expect(key(page, chip)).toHaveCount(0);
+        await page.waitForTimeout(500);
+        const { late, given } = await touchTwice(page, at, gap);
+        if (!taken) inTime(late);
+        expect(given[0]).toMatch(picks);
+        expect(given[1]).toBe(chip);
+        await page.waitForTimeout(300);
+        expect(await done(chip)).toBe(taken ? 1 : 0);
+        // The next one is its own.
+        await key(page, chip).tap();
+        await expect.poll(() => done(chip)).toBe(taken ? 2 : 1);
+      });
+
+  test('a chip is pressed at once where the candidates went without one being picked', async ({ page }) => {
+    const sent = await open(page);
+    const done = await chipsDone(page, sent);
+    const c = await box(page, '貼り付け');
+    await key(page, 'か').tap();
+    await expect(key(page, '貼り付け')).toHaveCount(0);
+    await key(page, '削除').tap();
+    await page.touchscreen.tap(c.x + c.width / 2, c.y + c.height / 2);
+    await expect.poll(() => done('貼り付け')).toBe(1);
   });
 
   for (const opener of ['/', 'か'])
