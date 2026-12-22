@@ -104,6 +104,9 @@ export function useAgentConversation({
 				messageCount: thread.messages.length,
 				failed: thread.failed,
 			}),
+			hasOlder: thread.hasOlder,
+			loadingOlder: thread.loadingOlder,
+			loadOlder: thread.loadOlder,
 		};
 	}
 	return {

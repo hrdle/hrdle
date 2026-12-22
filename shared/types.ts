@@ -1463,6 +1463,23 @@ export interface ConversationMessage {
   cwd?: string;
 }
 
+/**
+ * A part of a thread agent's conversation (`GET /api/conversations/:id` with
+ * `page`, `since` or `before`). `cursor` names what the client then holds and
+ * goes back as `since`. A server that does not know these parameters answers
+ * with the whole conversation and no cursor.
+ */
+export type ConversationPart =
+  | { cursor: string; unchanged: true }
+  /** Replaces what is held from message `from` of the end that was sent. */
+  | { cursor: string; from: number; messages: ConversationMessage[] }
+  /** The conversation's end anew; `older` is where the page above is read from. */
+  | { cursor: string; reset: true; messages: ConversationMessage[]; older?: number; cwd?: string }
+  /** The page above the first message held. */
+  | { cursor: string; messages: ConversationMessage[]; older?: number }
+  /** The page asked for is of a transcript that is no longer there. */
+  | { cursor: string; stale: true };
+
 export interface ConversationResponse {
   messages: ConversationMessage[];
 }
