@@ -226,24 +226,28 @@ test.describe('just after moving up', () => {
     });
 });
 
-test('at the end, a picture coming in above moves nothing for as much as a frame', async ({ page }) => {
-  test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
-  let show = () => {};
-  const held = new Promise<void>((resolve) => {
-    show = resolve;
+test.describe('at the end', () => {
+  test.use({ userAgent: ANDROID });
+
+  test('a picture coming in above moves nothing for as much as a frame', async ({ page }) => {
+    test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
+    let show = () => {};
+    const held = new Promise<void>((resolve) => {
+      show = resolve;
+    });
+    await page.route('**/late.svg', async (route) => {
+      await held;
+      await route.fulfill({ contentType: 'image/svg+xml', body: PICTURE });
+    });
+    await open(page, [...turns(30), say('p', 'Before it.\n\n![late](https://pictures.example/late.svg)\n\nBelow it.'), ...turns(8, 'after')]);
+    await page.waitForTimeout(1200);
+    const line = await watch(page);
+    show();
+    const picture = page.getByRole('img', { name: 'late' });
+    await furthest(page, line, () => picture.evaluate((i) => i.clientHeight > 100));
+    expect(await line.evaluate((w) => w.moved)).toBeLessThan(2);
+    expect(await fromEnd(page)).toBeLessThan(2);
   });
-  await page.route('**/late.svg', async (route) => {
-    await held;
-    await route.fulfill({ contentType: 'image/svg+xml', body: PICTURE });
-  });
-  await open(page, [...turns(30), say('p', 'Before it.\n\n![late](https://pictures.example/late.svg)\n\nBelow it.'), ...turns(8, 'after')]);
-  await page.waitForTimeout(1200);
-  const line = await watch(page);
-  show();
-  const picture = page.getByRole('img', { name: 'late' });
-  await furthest(page, line, () => picture.evaluate((i) => i.clientHeight > 100));
-  expect(await line.evaluate((w) => w.moved)).toBeLessThan(2);
-  expect(await fromEnd(page)).toBeLessThan(2);
 });
 
 test('on an iPad, a picture above that comes as the list moves is made up for once it stops', async ({ page }) => {

@@ -149,7 +149,12 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			take(el);
 			return true;
 		}
-		if (byReader) at.y -= el.scrollTop - placedAt.current;
+		if (byReader) {
+			const by = el.scrollTop - placedAt.current;
+			at.y -= by;
+			// Written over below, their move would be heard of as the app's.
+			if (by < -1 && fromEnd(geometry(el)) > 1) following.current = false;
+		}
 		placedAt.current = el.scrollTop;
 		const off = placeOf(el, at.mark).y - at.y;
 		short.current = off;
@@ -401,11 +406,13 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 
 	/**
 	 * Before a row's new height is drawn: puts a reader away from the end right,
-	 * and says whether the list is to be taken to its end instead.
+	 * and says whether the library is to take the list to its end instead. Not
+	 * on iOS: there it saves up what it would write until the list has stopped,
+	 * and writes it then, wherever the reader has gone since.
 	 */
 	const rowSized = useCallback((): boolean => {
 		const el = listRef.current;
-		if (el && following.current && !byHand() && !busyIn(el)) return true;
+		if (el && following.current && !byHand() && !busyIn(el)) return !WRITE_STOPS_FLING;
 		keepPlace();
 		return false;
 	}, [listRef, byHand, keepPlace]);
