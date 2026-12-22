@@ -269,6 +269,44 @@ test.describe('in the terminal', () => {
     await expect(kb(page)).toHaveCount(0);
   });
 
+  /** Two fingers over the terminal, apart by `from` and then by `to`, lifted one after the other. */
+  async function pinch(page: Page, from: number, to: number) {
+    const b = await terminal(page).boundingBox();
+    if (!b) throw new Error('no terminal');
+    const cdp = await page.context().newCDPSession(page);
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', apart?: number) =>
+      cdp.send('Input.dispatchTouchEvent', {
+        type,
+        touchPoints: apart === undefined ? [] : [-1, 1].map((side, id) => ({ x: b.x + b.width / 2 + (side * apart) / 2, y: b.y + 80, id })),
+      });
+    await send('touchStart', from);
+    for (let i = 1; i <= 8; i++) await send('touchMove', from + ((to - from) * i) / 8);
+    await send('touchEnd');
+    await cdp.detach();
+  }
+
+  test('a pinch neither brings it up nor puts it away', async ({ page }, info) => {
+    test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+    const size = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => /font-?size/i.test(k)).map(([, v]) => v).join());
+    const phone = info.project.name === 'responsive-mobile';
+    if (!phone) await page.getByTestId('action-keyboard').tap();
+    await expect(kb(page)).toHaveCount(0);
+    const before = await size();
+    await pinch(page, 80, 160);
+    await expect.poll(size).not.toBe(before);
+    await page.waitForTimeout(500);
+    await expect(kb(page)).toHaveCount(0);
+
+    if (phone) await terminal(page).tap();
+    else await page.getByTestId('action-keyboard').tap();
+    await expect(kb(page)).toHaveCount(1);
+    const spread = await size();
+    await pinch(page, 160, 80);
+    await expect.poll(size).not.toBe(spread);
+    await page.waitForTimeout(500);
+    await expect(kb(page)).toHaveCount(1);
+  });
+
   test('a tablet keeps it up through a swipe, and names its button', async ({ page }, info) => {
     test.skip(info.project.name !== 'responsive-tablet', 'tablets only');
     await expect(hint(page)).toHaveText('でしまう');

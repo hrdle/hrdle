@@ -29,6 +29,15 @@ const reading = (page: Page) =>
     const row = [...el.querySelectorAll('[data-index]')].find((r) => r.getBoundingClientRect().top >= top);
     return { index: row?.getAttribute('data-index') ?? null, y: Math.round((row?.getBoundingClientRect().top ?? 0) - top) };
   });
+/** The first text in view: a picture below it, in the same turn, may still push down the turns that follow. */
+const markText = (page: Page) =>
+  list(page).evaluateHandle((el) => {
+    const top = el.getBoundingClientRect().top;
+    const text = [...el.querySelectorAll('[data-index] p:not(:has(img))')].find((p) => p.getBoundingClientRect().top >= top);
+    if (!text) throw new Error('no text in view');
+    const y = () => (text.isConnected ? text.getBoundingClientRect().top - el.getBoundingClientRect().top : Number.NaN);
+    return { was: y(), y };
+  });
 const placeOf = (page: Page, index: string | null) =>
   list(page).evaluate((el, index) => {
     const row = el.querySelector(`[data-index="${index}"]`);
@@ -186,13 +195,13 @@ test.describe('a chat and its end', () => {
       // Held back in every turn, so there is one above, in and below the view.
       await open(page, turns(60, 'turn', (i) => (i % 2 ? `\n\n![late](https://pictures.example/${i}/late.svg)` : '')));
       if (where === 'further up') await readAbove(page);
-      const at = await reading(page);
+      const text = await markText(page);
       const before = await list(page).evaluate((el) => el.scrollHeight);
       show();
       await expect.poll(() => list(page).evaluate((el) => el.scrollHeight)).toBeGreaterThan(before + 300);
       await page.waitForTimeout(600);
       if (where === 'at the end') expect(await fromEnd(page)).toBeLessThan(2);
-      else expect(Math.abs(((await placeOf(page, at.index)) ?? 9999) - at.y)).toBeLessThanOrEqual(2);
+      else expect(await text.evaluate(({ was, y }) => Math.abs(y() - was))).toBeLessThanOrEqual(2);
     });
   }
 

@@ -58,6 +58,16 @@ describe("movedByReader", () => {
 		expect(movedByReader(at(3000, 400), at(3400, 400), none)).toBe(false);
 		expect(movedByReader(at(3000, 400), at(3400, 400), hand)).toBe(true);
 	});
+
+	it("is not a move that left what is being read where it was, unless by hand", () => {
+		// Recorded on a tablet: a picture above loaded, and the browser moved the
+		// list to make up for it after the new height had been seen.
+		const before = { scrollTop: 8265, scrollHeight: 13339, clientHeight: 600 };
+		const now = { ...before, scrollTop: 8665 };
+		expect(movedByReader(before, now, { ...none, still: true })).toBe(false);
+		expect(movedByReader(before, now, none)).toBe(true);
+		expect(movedByReader(before, now, { ...hand, still: true })).toBe(true);
+	});
 });
 
 describe("followAfterCard", () => {

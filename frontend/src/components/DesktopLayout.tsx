@@ -137,6 +137,15 @@ function createInitialState(sessionKey: string | null): DesktopState {
 
 /** How long a session may be missing from the list before the screen leaves it. */
 const GONE_MS = 5000;
+type SentSize = { cols: number; rows: number; cover?: PaneCover };
+
+/** By value: a size can be sent twice, and the server answers the first alone. */
+function sameSize(a: SentSize | null, b: SentSize): boolean {
+	return !!a && a.cols === b.cols && a.rows === b.rows && sameCover(a.cover, b.cover);
+}
+
+/** How long rows to spare have to stay before the panes are given them. */
+const SPARE_ROWS_SETTLE_MS = 500;
 
 // The width from which `FileViewer` lays out in two columns and can sit
 // beside the panes; below it, it covers the screen.
@@ -653,6 +662,9 @@ export function DesktopLayout({
 	// lastSentSizeRef, which another client's size clears), and whether the
 	// session open now has yet to answer one.
 	const deviceSizeRef = useRef<{ cols: number; rows: number; cover?: PaneCover } | null>(null);
+	// The size sent that the session was last laid out for. Behind the last one
+	// sent, the server is still waiting to see whether that one lasts.
+	const laidOutSizeRef = useRef<{ cols: number; rows: number; cover?: PaneCover } | null>(null);
 	const awaitingOwnLayoutRef = useRef(false);
 	const awaitingSessionRef = useRef(controlSessionKey);
 	if (awaitingSessionRef.current !== controlSessionKey) {
@@ -677,6 +689,14 @@ export function DesktopLayout({
 				!!sentNow &&
 				layout.width === sentNow.cols &&
 				layout.height === (beside && sentNow.cover ? sentNow.rows - sentNow.cover.rows : sentNow.rows);
+			const laid = laidOutSizeRef.current;
+			if (answersUs) laidOutSizeRef.current = sentNow;
+			else if (
+				laid &&
+				(layout.width !== laid.cols || layout.height !== (beside && laid.cover ? laid.rows - laid.cover.rows : laid.rows))
+			) {
+				laidOutSizeRef.current = null;
+			}
 			if (answersUs) {
 				setKeyboardBeside(beside);
 				// Ahead of the render too, for what this layout's own resize sends.
@@ -963,7 +983,7 @@ export function DesktopLayout({
 		// as long as the panes have the rows it leaves them. Rows measured here
 		// depend on how many strips the tree stacks, so adding the cover back
 		// to them would make a window a row off the one measured over the
-		// panes, which the server takes as noise and keeps. A tree that
+		// panes, and every pane would be resized for it. A tree that
 		// measures fewer is estimated afresh. Another tab of the session can
 		// measure a few columns more, which the resize tolerates.
 		const last = deviceSizeRef.current;
@@ -1021,7 +1041,11 @@ export function DesktopLayout({
 	// proposed sizes then add up to a window a cell or two off the real one.
 	// Nothing is sent until the release, which sends ratios rather than a size.
 	const dividerDragActiveRef = useRef(false);
+	// Spare rows seen, and since when; and the screen they were last sent for.
+	const spareRowsRef = useRef<{ key: string; since: number } | null>(null);
+	const settledScreenRef = useRef<string | null>(null);
 
+	const sendControlResizeRef = useRef<() => void>(() => {});
 	const sendControlResize = useCallback(() => {
 		if (controlResizeTimerRef.current) {
 			clearTimeout(controlResizeTimerRef.current);
@@ -1073,6 +1097,23 @@ export function DesktopLayout({
 			// layout messages, not by FitAddon.fit().
 			const totalSize = computeTotalSizeFromTree(root, terminalRefs, gridOf);
 			if (totalSize && totalSize.cols > 0 && totalSize.rows > 0) {
+				// Back to where the session is laid out, within the tolerance or
+				// not: unsaid, the server would take the smaller size sent since.
+				const laid = laidOutSizeRef.current;
+				const sent = lastSentSizeRef.current;
+				const laidRows = laid && keyboardBesideActiveRef.current ? laid.rows - (laid.cover?.rows ?? 0) : laid?.rows;
+				const isBack =
+					!!laid &&
+					!!sent &&
+					laidRows !== undefined &&
+					laid.cols === sent.cols &&
+					laid.rows > sent.rows &&
+					totalSize.cols >= laid.cols &&
+					totalSize.cols - laid.cols <= 3 &&
+					totalSize.rows >= laidRows &&
+					totalSize.rows - laidRows <= 3 &&
+					(!keyboardBesideActiveRef.current || sentWithKeyboardRef.current === keyboardKey());
+				if (isBack) lastSentSizeRef.current = deviceSizeRef.current = laid;
 				const last = lastSentSizeRef.current;
 				// Tolerate up to 3 spare cols/rows to prevent resize oscillation:
 				// proposeDimensions() and the server layout can disagree by 2-3
@@ -1090,19 +1131,40 @@ export function DesktopLayout({
 					target.rows >= last.rows &&
 					target.cols - last.cols <= 3 &&
 					target.rows - last.rows <= 3;
-				const cover = beside
+				let cover = beside
 					? withinTolerance && last && last.cols !== target.cols
 						? besideSize(last.cols, totalSize.rows, root).cover
 						: beside.cover
 					: withinTolerance && last
 						? currentCover(last.cols, last.rows, root)
 						: currentCover(target.cols, target.rows, root);
-				if (withinTolerance && sameCover(last.cover, cover)) {
-					return; // Within tolerance, skip
+				let rows = withinTolerance && last ? last.rows : target.rows;
+				const column = paneContainerRef.current?.getBoundingClientRect();
+				const cell = gridOf(desktopStateRef.current.activePane)?.cell.height;
+				const screen = `${column?.width}x${column?.height} ${cell} ${root.id}`;
+				if (settledScreenRef.current !== screen) settledScreenRef.current = null;
+				if (withinTolerance && !isBack && sameCover(last.cover, cover)) {
+					// Rows to spare that stay are given to the panes, once for a
+					// screen: where the rounding makes them, it would make them again.
+					if (beside || target.rows === last.rows || !sameSize(laidOutSizeRef.current, last) || settledScreenRef.current) {
+						spareRowsRef.current = null;
+						return;
+					}
+					const key = `${screen} ${target.rows}`;
+					if (spareRowsRef.current?.key !== key) {
+						spareRowsRef.current = { key, since: performance.now() };
+						window.setTimeout(() => sendControlResizeRef.current(), SPARE_ROWS_SETTLE_MS);
+						return;
+					}
+					if (performance.now() - spareRowsRef.current.since < SPARE_ROWS_SETTLE_MS) return;
+					settledScreenRef.current = screen;
+					rows = target.rows;
+					cover = currentCover(last.cols, rows, root);
 				}
+				spareRowsRef.current = null;
 				// Only the cover moved: the window keeps the size it has, or the
 				// rounding the tolerance absorbs would resize every pane with it.
-				const size = withinTolerance && last ? last : target;
+				const size = { cols: withinTolerance && last ? last.cols : target.cols, rows };
 				lastSentSizeRef.current = { cols: size.cols, rows: size.rows, cover };
 				deviceSizeRef.current = lastSentSizeRef.current;
 				sentWithKeyboardRef.current = keyboardKey();
@@ -1124,6 +1186,7 @@ export function DesktopLayout({
 			}
 		}, 50);
 	}, [currentCover, gridOf]);
+	sendControlResizeRef.current = sendControlResize;
 
 	// Compute control pane tree synchronously (not via useEffect) to avoid blockId mismatch
 	const controlPaneTree = useMemo(() => {

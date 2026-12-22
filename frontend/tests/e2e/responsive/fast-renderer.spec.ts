@@ -415,7 +415,8 @@ async function touches(page: Page, renderer: Renderer) {
   // Ahead of the pinches: xterm.js can stop taking what is written to it when
   // its size changes many times over, and there is nothing to select then.
   await touch('touchStart', [0, 6]);
-  await page.waitForTimeout(600);
+  // Not a fixed wait: a busy page can take the move before its own long press, which ends it.
+  await expect(page.getByText('Selection Mode')).toBeVisible();
   await touch('touchMove', [30, 26]);
   await touch('touchEnd');
   const handles = await page.locator('[data-selection-control]').filter({ hasText: /^[SE]$/ }).all();
@@ -447,8 +448,7 @@ async function touches(page: Page, renderer: Renderer) {
       return !!screen && !!room && screen.width <= room.width && screen.width > room.width * 0.9;
     })
     .toBe(true);
-  // Across only: a pinch can bring up a phone's keyboard, which takes from the height.
-  seen.pinched = (await settled(page)).map((b) => b.width);
+  seen.pinched = await settled(page);
   if (renderer === 'cells') {
     await expectDrawn(page);
     // Redrawn at the new size, not the old one stretched.
