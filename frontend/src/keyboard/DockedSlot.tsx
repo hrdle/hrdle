@@ -101,7 +101,7 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 			data-docked-keyboard={`${spot.edge}-${spot.align}`}
 			// A tap on the slot around the keyboard does not take the focus from the field it types into.
 			onMouseDown={(e) => e.preventDefault()}
-			className={`shrink-0 ${raised ? "z-[10002]" : "z-20"} ${inFlow ? "relative" : ""}`}
+			className={`shrink-0 has-data-aside:hidden ${raised ? "z-[10002]" : "z-20"} ${inFlow ? "relative" : ""}`}
 			style={{
 				...placed,
 				width,

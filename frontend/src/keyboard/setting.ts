@@ -7,6 +7,7 @@ import {
 } from "react";
 import { isTouchDevice } from "../utils/touch-device";
 import type { Field } from "./field";
+import { systemKeyboardUp } from "./system-keyboard";
 
 const listeners = new Set<() => void>();
 
@@ -44,9 +45,10 @@ export function useSoftKeyboard(target: RefObject<Field | null>, startOnSystem =
 	useEffect(() => {
 		const el = target.current;
 		if (!el || !active) return;
-		// With `inputmode="none"` no on-screen keyboard is up, so a key event is a physical key.
+		// With `inputmode="none"` no on-screen keyboard should be up, so a key event
+		// is a physical key, unless the system's came up all the same.
 		const onKey = (e: Event) => {
-			if (e.isTrusted && (e as KeyboardEvent).key !== "Unidentified") setHardware(true);
+			if (!systemKeyboardUp() && e.isTrusted && (e as KeyboardEvent).key !== "Unidentified") setHardware(true);
 		};
 		el.addEventListener("keydown", onKey);
 		return () => el.removeEventListener("keydown", onKey);
