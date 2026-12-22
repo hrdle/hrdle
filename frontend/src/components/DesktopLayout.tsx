@@ -62,7 +62,7 @@ import { authFetch } from "../services/api";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } from "../utils/open-session";
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
 import { layoutCells, shareForCells, treeAt } from "../utils/pane-cells";
-import { type DividerDrag, dragDivider, paneInsetPx, paneSpans } from "../utils/pane-boxes";
+import { type DividerDrag, dragDivider, paneInsetPx, paneRanges, paneSpans } from "../utils/pane-boxes";
 import { cellSize, paneGrid } from "../utils/pane-grid";
 import { clampSplitShare, MIN_PANE_CELLS } from "../../../shared/split-share";
 import { Dialog } from "./ui/Dialog";
@@ -856,10 +856,24 @@ export function DesktopLayout({
 			const pane = paneBox(id);
 			const head = pane ? Math.max(0, box.top - pane.top) : 0;
 			const foot = pane ? Math.max(0, pane.bottom - box.bottom) : 0;
-			panes.push({ id, ...rect, box, head, foot, cellWidth: cell.width, cellHeight: cell.height });
+			const sides = pane ? { lead: Math.max(0, box.left - pane.left), tail: Math.max(0, pane.right - box.right) } : {};
+			panes.push({ id, ...rect, box, head, foot, ...sides, cellWidth: cell.width, cellHeight: cell.height });
 		}
 		return { panes, unmeasured };
 	}, [gridOf, paneBox]);
+	// The measured panes as they will be drawn once the server has laid out a
+	// window `cols` x `rows`: until its layout comes back they are drawn for
+	// the last one, and the server rounds every split again for the new size,
+	// so a pane's edge a pixel off where it is now is a cell off there.
+	const panesAt = useCallback(
+		(panes: readonly (PaneBoxCells & { id: string })[], shown: PaneNode, cols: number, rows: number, column: DOMRect) => {
+			const tree = treeAt(shown, cols, rows);
+			const spans = paneSpans(tree, column.height, paneInsetPx("vertical"));
+			const across = paneRanges(tree, column.width, paneInsetPx("horizontal"), "horizontal");
+			return boxesOver(panes, spans, column, across);
+		},
+		[],
+	);
 	// The rows the measured panes of `shown` add up to when drawn `height` tall.
 	const rowsWithin = useCallback((shown: PaneNode, panes: readonly (PaneBoxCells & { id: string })[], height: number): number | undefined => {
 		const spans = paneSpans(shown, height, paneInsetPx("vertical"));
@@ -879,11 +893,13 @@ export function DesktopLayout({
 		if (!keyboard) return undefined;
 		const measured = measurePanes(cols, rows, shown);
 		const { unmeasured } = measured;
+		const column = paneColumnRef.current?.getBoundingClientRect();
+		const boxes = column ? panesAt(measured.panes, shown, cols, rows, column) : measured.panes;
 		// A pane showing its chat is left out: its terminal is not on screen, and
 		// the chat keeps clear of the keyboard by itself (`chatClearance`). Counted
 		// as a terminal, a short one would send every pane above or below the
 		// keyboard for want of five rows of a grid nobody sees.
-		const panes = measured.panes.filter((p) => !chatOpenPanesRef.current.has(p.id));
+		const panes = boxes.filter((p) => !chatOpenPanesRef.current.has(p.id));
 		// A pane just mounted (another tab, another session) has no cells to
 		// measure yet. The keyboard has not moved, so the cover last sent is
 		// still where it is; without one, the pane would be given the rows
@@ -892,14 +908,13 @@ export function DesktopLayout({
 		if (unmeasured && prev) return prev;
 		const { edge } = keyboardSpotRef.current;
 		let next = coverFromBoxes(panes, keyboard, edge, cols, rows);
-		const column = paneColumnRef.current?.getBoundingClientRect();
 		const rects = panes.map((p) => ({ x: p.x, y: p.y, width: p.cols, height: p.rows }));
 		if (column && coverLayout(rects, cols, rows, next).declined) {
 			const left = rowsWithin(shown, panes, column.height - keyboard.height);
 			if (left !== undefined) next = besideCover(panes, keyboard, edge, cols, left, rows);
 		}
 		return coverStillHolds(prev, next) ? prev : next;
-	}, [measurePanes, rowsWithin]);
+	}, [measurePanes, panesAt, rowsWithin]);
 	const panesMeasured = useCallback(
 		(shown: PaneNode) => getAllPaneIds(shown).every((id) => gridOf(id) !== null),
 		[gridOf],
@@ -945,10 +960,7 @@ export function DesktopLayout({
 		if (!now.unmeasured) {
 			const overRows = rowsWithin(shown, now.panes, column.height);
 			if (overRows) {
-				// Drawn from the rows the server gives the panes in that window, not
-				// the shares they have now: a pane's edge a pixel off is a row off.
-				const spans = paneSpans(treeAt(shown, cols, overRows), column.height, paneInsetPx("vertical"));
-				const over = boxesOver(now.panes, spans, column);
+				const over = panesAt(now.panes, shown, cols, overRows, column);
 				const { rects } = layoutCells(shown, cols, overRows);
 				// Left out as `currentCover` leaves them, or the cover sent from
 				// beside the panes would not be the one measured once over them.
@@ -965,7 +977,7 @@ export function DesktopLayout({
 		const col0 = Math.max(0, Math.min(cols, Math.floor((kb.left - column.left) / cell.width) - 1));
 		const col1 = Math.max(col0, Math.min(cols, Math.ceil((kb.right - column.left) / cell.width)));
 		return { cols, rows: windowRows, cover: { edge, rows: coverRows, col0, col1 } };
-	}, [measurePanes, rowsWithin]);
+	}, [measurePanes, panesAt, rowsWithin]);
 	// Where the keyboard is and how large, for telling whether the cover last
 	// sent still describes it.
 	const sentWithKeyboardRef = useRef<string | null>(null);

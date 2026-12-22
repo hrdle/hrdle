@@ -76,25 +76,37 @@ export function childLengths(node: SplitNode, length: number, inset: number): nu
 	return sharesOf(node).map((share, i) => px(fixedOf(node.children[i], node.direction)) + share * net);
 }
 
-/** Each pane's top and bottom when the tree is drawn `height` tall. */
-export function paneSpans(root: PaneNode, height: number, inset: number): Map<string, { top: number; bottom: number }> {
-	const spans = new Map<string, { top: number; bottom: number }>();
-	const walk = (node: PaneNode, top: number, length: number) => {
+/** Where each pane starts and ends along `direction` when the tree is drawn `length` long that way. */
+export function paneRanges(
+	root: PaneNode,
+	length: number,
+	inset: number,
+	direction: SplitDirection,
+): Map<string, { start: number; end: number }> {
+	const ranges = new Map<string, { start: number; end: number }>();
+	const walk = (node: PaneNode, start: number, size: number) => {
 		if (node.type !== "split") {
-			spans.set(node.id, { top, bottom: top + length });
+			ranges.set(node.id, { start, end: start + size });
 			return;
 		}
-		if (node.direction === "horizontal") {
-			for (const c of node.children) walk(c, top, length);
+		if (node.direction !== direction) {
+			for (const c of node.children) walk(c, start, size);
 			return;
 		}
-		let at = top;
-		childLengths(node, length, inset).forEach((l, i) => {
+		let at = start;
+		childLengths(node, size, inset).forEach((l, i) => {
 			walk(node.children[i], at, l);
 			at += l + SEAM_PX;
 		});
 	};
-	walk(root, 0, height);
+	walk(root, 0, length);
+	return ranges;
+}
+
+/** Each pane's top and bottom when the tree is drawn `height` tall. */
+export function paneSpans(root: PaneNode, height: number, inset: number): Map<string, { top: number; bottom: number }> {
+	const spans = new Map<string, { top: number; bottom: number }>();
+	for (const [id, r] of paneRanges(root, height, inset, "vertical")) spans.set(id, { top: r.start, bottom: r.end });
 	return spans;
 }
 

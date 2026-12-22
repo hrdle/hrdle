@@ -49,6 +49,9 @@ export interface PaneBoxCells {
 	head: number;
 	/** What the pane keeps under its grid's box, in pixels. */
 	foot: number;
+	/** What it keeps left and right of its grid's box, where they were measured. */
+	lead?: number;
+	tail?: number;
 	cellWidth: number;
 	cellHeight: number;
 }
@@ -95,19 +98,25 @@ export function coverFromBoxes(
 }
 
 /**
- * The panes' boxes as they will be with the keyboard over them, from where the
- * tree puts them in the whole of `column` (`paneSpans`): the strip above a grid
- * and the padding under it keep their pixels.
+ * The panes' boxes as they will be drawn in `column`, from where a tree puts
+ * them there (`paneSpans`, and `paneRanges` across): the strip above a grid
+ * and the padding around it keep their pixels.
  */
 export function boxesOver<P extends PaneBoxCells & { id: string }>(
 	panes: readonly P[],
 	spans: ReadonlyMap<string, { top: number; bottom: number }>,
 	column: Box,
+	across?: ReadonlyMap<string, { start: number; end: number }>,
 ): P[] {
 	return panes.map((p) => {
 		const span = spans.get(p.id);
 		if (!span) return p;
-		return { ...p, box: { ...p.box, top: column.top + span.top + p.head, bottom: column.top + span.bottom - p.foot } };
+		const range = across?.get(p.id);
+		const sides =
+			range && p.lead !== undefined && p.tail !== undefined
+				? { left: column.left + range.start + p.lead, right: column.left + range.end - p.tail }
+				: {};
+		return { ...p, box: { ...p.box, ...sides, top: column.top + span.top + p.head, bottom: column.top + span.bottom - p.foot } };
 	});
 }
 
