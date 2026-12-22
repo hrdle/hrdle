@@ -879,6 +879,12 @@ export interface LocalSttStatus {
   supported: boolean;
   installed: boolean;
   label?: string;
+  /**
+   * What transcribes here now, or what an install would bring when there is
+   * none. During an upgrade, and after one that failed, that is not what this
+   * release pins. `engine` is absent for an install that did not record it.
+   */
+  version?: { model: string; engine?: string };
   /** Language codes it recognizes; speech in another is refused. */
   languages?: string[];
   downloadBytes?: number;
