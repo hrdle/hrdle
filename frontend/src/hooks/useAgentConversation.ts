@@ -42,6 +42,8 @@ export interface UseAgentConversationResult {
 	hasOlder?: boolean;
 	loadingOlder?: boolean;
 	loadOlder?: () => void;
+	/** When a polled conversation was last read; absent for one that is streamed. */
+	lastReadAt?: () => number;
 }
 
 /**
@@ -104,6 +106,10 @@ export function useAgentConversation({
 				messageCount: thread.messages.length,
 				failed: thread.failed,
 			}),
+			hasOlder: thread.hasOlder,
+			loadingOlder: thread.loadingOlder,
+			loadOlder: thread.loadOlder,
+			lastReadAt: thread.lastReadAt,
 		};
 	}
 	return {
