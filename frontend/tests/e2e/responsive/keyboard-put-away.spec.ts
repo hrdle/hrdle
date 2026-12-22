@@ -16,8 +16,8 @@ const key = (page: Page, label: string) =>
 const composer = (page: Page) => page.getByTestId('chat-composer');
 const field = (page: Page) => composer(page).locator('textarea');
 
-/** A real finger, so the page scrolls (or not) as it does on a device. */
-async function swipe(page: Page, on: Locator | { x: number; y: number }, dx: number, dy: number) {
+/** A real finger, so the page scrolls (or not) as it does on a device. `rest`: how long it lies still first. */
+async function swipe(page: Page, on: Locator | { x: number; y: number }, dx: number, dy: number, rest = 0) {
   let from: { x: number; y: number };
   if ('x' in on) from = on;
   else {
@@ -29,6 +29,7 @@ async function swipe(page: Page, on: Locator | { x: number; y: number }, dx: num
   const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', x?: number, y?: number) =>
     cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined || y === undefined ? [] : [{ x, y }] });
   await send('touchStart', from.x, from.y);
+  if (rest) await page.waitForTimeout(rest);
   for (let i = 1; i <= 8; i++) await send('touchMove', from.x + (dx * i) / 8, from.y + (dy * i) / 8);
   // Lifted at rest: a fling would swallow the tap that follows it.
   await page.waitForTimeout(150);
@@ -44,6 +45,31 @@ const turns = (n: number) =>
     timestamp: '2026-01-01T00:00:00.000Z',
     content: `turn ${i} ${'words '.repeat(30)}`,
   })) as ConversationMessage[];
+
+/** Every step of the tour by its own button, which a keyboard over it would not let through. */
+async function walkTour({ page }: { page: Page }) {
+  await bootApp(page);
+  await page.addInitScript(() => localStorage.removeItem('hrdle-onboarding-completed'));
+  await page.reload();
+  const seen: string[] = [];
+  const next = page.getByRole('button', { name: '次へ', exact: true });
+  const tip = page.getByTestId('onboarding-tooltip');
+  await expect(next).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 12 && (await next.isVisible()); i++) {
+    const said = page.getByText(/キーの上の帯の「\+ 画像」/);
+    if (await said.isVisible()) {
+      seen.push(await said.innerText());
+      const [t, k] = [await tip.boundingBox(), await kb(page).first().boundingBox()];
+      if (!t || !k) throw new Error('no tooltip or keyboard');
+      expect(t.x + t.width <= k.x || k.x + k.width <= t.x || t.y + t.height <= k.y || k.y + k.height <= t.y).toBe(true);
+      await page.screenshot({ path: test.info().outputPath('tour.png') });
+    }
+    await next.tap({ timeout: 5000 });
+    await page.waitForTimeout(400);
+  }
+  expect(seen).toHaveLength(1);
+  expect(seen[0]).toContain(test.info().project.name === 'responsive-tablet' ? 'このボタンで出し入れ' : 'ターミナルの画面をタップ');
+}
 
 test.skip(() => test.info().project.name === 'responsive-pc', 'touch screens only');
 
@@ -111,6 +137,33 @@ test.describe('in the chat', () => {
     await field(page).tap();
     await expect(kb(page)).toHaveCount(1);
     await expect(hint(page)).toHaveCount(0);
+  });
+
+  test('a finger that rested first, or text being selected, leaves it up', async ({ page }) => {
+    await swipe(page, await conversation(page), 24, 60, 600);
+    await page.waitForTimeout(500);
+    await expect(kb(page)).toHaveCount(1);
+    await page.evaluate(() => {
+      const p = [...document.querySelectorAll('p')].findLast((el) => el.textContent?.includes('words'));
+      if (p) getSelection()?.selectAllChildren(p);
+    });
+    const selected = () => page.evaluate(() => String(getSelection()));
+    expect(await selected()).toContain('words');
+    await swipe(page, await conversation(page), 0, 80);
+    await page.waitForTimeout(500);
+    expect(await selected(), 'the selection outlives the swipe').toContain('words');
+    await expect(kb(page)).toHaveCount(1);
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+  });
+
+  test('no hint while the prompt leaves no conversation to swipe', async ({ page }) => {
+    await expect(hint(page)).toBeVisible();
+    await field(page).fill('line\n'.repeat(12));
+    await composer(page).getByRole('button', { name: '全画面で書く' }).tap();
+    await expect(hint(page)).toBeHidden();
+    await field(page).fill('');
+    await composer(page).getByRole('button', { name: 'チャットに戻る' }).tap();
+    await expect(hint(page)).toBeVisible();
   });
 
   test('candidates have the band to themselves', async ({ page }) => {
@@ -214,7 +267,7 @@ test.describe('in the files', () => {
     await expect(kb(page).last()).toBeVisible();
     const up = page.locator('[data-field-keyboard]');
     await expect(up).toHaveCount(1);
-    await expect(up.locator('[data-put-away-hint]')).toHaveCount(0);
+    await expect(up.locator('[data-put-away-hint]')).toBeHidden();
     await swipe(page, { x: b.x + 100, y: b.y + 130 }, 0, -80);
     await page.waitForTimeout(500);
     await expect(up).toHaveCount(1);
@@ -239,19 +292,45 @@ test.describe('in the files', () => {
   });
 });
 
-test('the tour says how the keyboard comes up on this screen, once', async ({ page }, info) => {
-  await bootApp(page);
-  await page.addInitScript(() => localStorage.removeItem('hrdle-onboarding-completed'));
-  await page.reload();
-  const seen: string[] = [];
-  const next = page.getByRole('button', { name: '次へ', exact: true });
-  await expect(next).toBeVisible({ timeout: 10_000 });
-  for (let i = 0; i < 12 && (await next.isVisible()); i++) {
-    const said = page.getByText(/キーの上の帯の「\+ 画像」/);
-    if (await said.isVisible()) seen.push(await said.innerText());
-    await next.tap();
-    await page.waitForTimeout(400);
-  }
-  expect(seen).toHaveLength(1);
-  expect(seen[0]).toContain(info.project.name === 'responsive-tablet' ? 'このボタンで出し入れ' : 'ターミナルの画面をタップ');
+test('the answer field of a question card has the hint where there is a conversation to swipe', async ({ page }) => {
+  const at = '2026-01-01T00:00:00.000Z';
+  const pane = { blockId: '%1', isActive: true, agent: 'claude', agentSessionId: 'sess-1', currentCommand: 'claude', indicatorState: 'waiting_input', statusSince: at };
+  await bootApp(page, {
+    sessions: [{ createdAt: at, lastAccessedAt: at, state: 'idle', id: 'demo', name: 'demo', currentPath: '/home/dev/project', agent: 'claude', agentSessionId: 'sess-1', blocks: [pane] }],
+  });
+  await page.route(/\/question$/, (r) =>
+    r.fulfill({
+      json: {
+        status: 'question',
+        question: { questionId: 'q1', agent: 'claude', question: 'Which ones?', multiSelect: true, options: [{ index: 0, label: 'users' }, { index: 1, label: 'Type something', freeText: true }] },
+      },
+    }),
+  );
+  await openChatView(page, { timeout: 3000 }).catch(() => {});
+  const card = page.getByTestId('chat-question');
+  await card.getByRole('button', { name: /Type something/ }).tap();
+  await card.getByRole('textbox').tap();
+  await expect(kb(page)).toHaveCount(1);
+  // On a phone the card takes the conversation's place, so there is nothing to swipe.
+  if (test.info().project.name === 'responsive-mobile') await expect(hint(page)).toBeHidden();
+  else await expect(hint(page)).toBeVisible();
 });
+
+test.describe('on a phone held sideways', () => {
+  test.skip(() => test.info().project.name !== 'responsive-mobile', 'a phone only');
+  test.use({ viewport: { width: 851, height: 393 }, screen: { width: 851, height: 393 } });
+
+  test('a dialog draws the keyboard too small for the hint to be read', async ({ page }) => {
+    await bootApp(page);
+    await page.locator('[data-onboarding="session-list"]').first().click();
+    await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
+    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+    await expect(kb(page).last()).toBeVisible();
+    await expect(page.locator('[data-tiny-keyboard]')).toHaveCount(1);
+    await expect(page.locator('[data-tiny-keyboard] [data-put-away-hint]')).toBeHidden();
+  });
+
+  test('the tour can be walked to its end beside the keyboard', walkTour);
+});
+
+test('the tour says how the keyboard comes up on this screen, once, and keeps clear of it', walkTour);

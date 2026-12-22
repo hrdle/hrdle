@@ -1092,3 +1092,9 @@ body {
 		transparent 1px 3px
 	);
 }
+
+/* Swiping there scrolls what is being written, so the keyboard does not go by
+   it. By the focus, because the keyboard is not drawn inside the field's box. */
+:root:has([data-no-swipe-room]:focus-within) [data-put-away-hint] {
+	display: none;
+}

@@ -237,7 +237,7 @@ function DraftEditor({ store, draft, filesApiBase }: DraftEditorProps) {
 					/>
 				</div>
 			) : (
-				<div className="min-h-0 flex-1 overflow-auto" data-keeps-keyboard>
+				<div className="min-h-0 flex-1 overflow-auto" data-keeps-keyboard data-no-swipe-room>
 					<div className={`relative flex py-2 ${wordWrap ? "" : "min-w-fit"}`}>
 						<div
 							aria-hidden="true"

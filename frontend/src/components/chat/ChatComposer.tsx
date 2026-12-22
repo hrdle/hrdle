@@ -42,6 +42,9 @@ import { fieldTarget } from "../../keyboard/key-target";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
 import { Lamp } from "../Lamp";
 
+/** Less of the conversation than this above the composer is no place to swipe. */
+const SWIPE_ROOM_PX = 96;
+
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
 
 /** How much of the visible height the text may take before it scrolls inside. */
@@ -362,6 +365,8 @@ export function ChatComposer({
 	const [tall, setTall] = useState(false);
 	const [viewHeight, setViewHeight] = useState(visibleHeight);
 	const menuRef = useRef<HTMLDivElement>(null);
+	const rootRef = useRef<HTMLDivElement>(null);
+	const [noSwipeRoom, setNoSwipeRoom] = useState(false);
 
 	useEffect(() => {
 		if (!menuOpen) return;
@@ -401,6 +406,18 @@ export function ChatComposer({
 		// `tall` is a dependency because the expand control it brings in narrows
 		// the text, which wraps it onto more lines than were just measured.
 	}, [text, expanded, viewHeight, tall]);
+
+	// A long prompt leaves little of the conversation above it, or none.
+	useEffect(() => {
+		const root = rootRef.current;
+		const view = root?.offsetParent;
+		if (!root || !view) return;
+		const measure = () => setNoSwipeRoom(root.offsetTop < SWIPE_ROOM_PX);
+		const ro = new ResizeObserver(measure);
+		ro.observe(root);
+		ro.observe(view);
+		return () => ro.disconnect();
+	}, []);
 
 	const attach = (files: Iterable<File>) => {
 		for (const file of files) {
@@ -763,6 +780,7 @@ export function ChatComposer({
 
 	return (
 		<div
+			ref={rootRef}
 			// Expanded, it covers the chat view and nothing outside it, so the
 			// bars around the view stay where they are.
 			className={
@@ -777,6 +795,7 @@ export function ChatComposer({
 			data-keep-clear="field"
 			// Its history and palette offer what to write next.
 			data-keeps-keyboard
+			data-no-swipe-room={noSwipeRoom || undefined}
 		>
 			{progress && !question && !expanded && (
 				<div

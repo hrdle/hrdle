@@ -101,8 +101,8 @@ interface SoftKeyboardProps {
 	 * character. Only where keys reach a program, so only with a pane.
 	 */
 	onControl?: (code: string) => void;
-	/** What puts this keyboard away, for the hint in the band; null for none. */
-	putAway?: PutAway | null;
+	/** What puts this keyboard away, for the hint in the band. */
+	putAway?: PutAway;
 	className?: string;
 }
 
@@ -723,7 +723,7 @@ export function SoftKeyboard({
 					{!state.reading && !state.auto && english.length === 0 && (
 						<>
 							{!given && <ModelDownloadChip />}
-							{putAway && <PutAwayHint way={putAway} />}
+							<PutAwayHint way={putAway} />
 						</>
 					)}
 				</div>

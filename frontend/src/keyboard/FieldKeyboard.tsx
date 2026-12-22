@@ -310,8 +310,6 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 				unquiet(field);
 				soft.toSystem();
 			}}
-			// In a page of text a swipe scrolls the text being written.
-			putAway={field.closest("[data-keeps-keyboard]") ? null : "swipe"}
 		/>
 	);
 

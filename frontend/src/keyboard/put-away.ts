@@ -56,10 +56,16 @@ export function usePutAwayLearned(way: PutAway): boolean {
 /** How far a finger goes before it is a swipe rather than an unsteady tap. */
 const SWIPE_PX = 10;
 
+/** Resting this long first, a finger is selecting text: browsers and the terminal both start a selection by it. */
+export const HOLD_MS = 400;
+
 /** Up or down far enough, and more so than sideways: a row scrolled sideways is not a swipe. */
 export function isSwipe(dx: number, dy: number): boolean {
 	return Math.abs(dy) > SWIPE_PX && Math.abs(dy) > Math.abs(dx);
 }
+
+/** The page's own selection: one inside a field is collapsed here. */
+const selecting = () => window.getSelection()?.isCollapsed === false;
 
 /**
  * Where a swipe leaves the keyboard up: on the keyboard, in the field, in a
@@ -86,18 +92,20 @@ export function useSwipeAway(up: boolean, field: () => Element | null, onAway: (
 	latest.current = { field, onAway };
 	useEffect(() => {
 		if (!up) return;
-		let from: { x: number; y: number } | null = null;
+		let from: { x: number; y: number; at: number } | null = null;
 		const onStart = (e: TouchEvent) => {
 			const start = e.target as Element | null;
 			// A second finger is a pinch.
 			from =
 				e.touches.length === 1 && start instanceof Element && !keepsKeyboard(start, latest.current.field())
-					? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+					? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: e.timeStamp }
 					: null;
 		};
 		const onMove = (e: TouchEvent) => {
 			if (!from || !isSwipe(e.touches[0].clientX - from.x, e.touches[0].clientY - from.y)) return;
+			const held = e.timeStamp - from.at >= HOLD_MS;
 			from = null;
+			if (held || selecting()) return;
 			countPutAway("swipe");
 			latest.current.onAway();
 		};

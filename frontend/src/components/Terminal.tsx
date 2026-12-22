@@ -31,7 +31,7 @@ import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { PreeditOverlay } from "./PreeditOverlay";
-import { countPutAway } from "../keyboard/put-away";
+import { countPutAway, HOLD_MS, isSwipe } from "../keyboard/put-away";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { fitInParent } from "../utils/terminal-fit";
@@ -713,6 +713,7 @@ export const TerminalComponent = memo(
 			// --- Touch handling ---
 			let touchStartY: number | null = null;
 			let touchMoved = false;
+			let swiped = false;
 			let accumulatedDelta = 0;
 			let scrollRafId: number | null = null;
 			let momentumRafId: number | null = null;
@@ -723,7 +724,7 @@ export const TerminalComponent = memo(
 			let initialFontSizeOnPinch: number = initialFontSize;
 			let longPressTimer: number | null = null;
 			let longPressTriggered = false;
-			const LONG_PRESS_DURATION = 400;
+			const LONG_PRESS_DURATION = HOLD_MS;
 
 			// rAF-coalesce scrollBy: a single wheel notch can fire several wheel
 			// events back-to-back, and touch momentum produces 50+ scroll ticks/sec.
@@ -872,6 +873,7 @@ export const TerminalComponent = memo(
 					initialPinchDistance = getPinchDistance(e.touches);
 					initialFontSizeOnPinch = term.options.fontSize || initialFontSize;
 					touchMoved = true;
+					swiped = true;
 				} else if (e.touches.length === 1) {
 					touchStartY = e.touches[0].clientY;
 					touchStartClientX = e.touches[0].clientX;
@@ -879,6 +881,7 @@ export const TerminalComponent = memo(
 					lastTouchY = e.touches[0].clientY;
 					lastTouchTime = e.timeStamp;
 					touchMoved = false;
+					swiped = false;
 					longPressTriggered = false;
 					accumulatedDelta = 0;
 					velocityHistory.length = 0;
@@ -984,11 +987,14 @@ export const TerminalComponent = memo(
 				if (touchStartY === null || e.touches.length !== 1) return;
 				const currentY = e.touches[0].clientY;
 				const deltaY = touchStartY - currentY;
+				// Scrolling starts sooner than the swipe that puts the keyboard away,
+				// which is the same here as over any other screen.
+				if (!swiped && isSwipe(e.touches[0].clientX - touchStartClientX, deltaY)) {
+					swiped = true;
+					if (swipeHidesRef.current) countPutAway("swipe");
+					closeInputBarRef.current();
+				}
 				if (Math.abs(deltaY) > 5) {
-					if (!touchMoved) {
-						if (swipeHidesRef.current) countPutAway("swipe");
-						closeInputBarRef.current();
-					}
 					touchMoved = true;
 					e.preventDefault();
 					const now = e.timeStamp;
