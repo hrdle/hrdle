@@ -625,7 +625,15 @@
     "setting": "キーボード",
     "to": "{{name}} に入力",
     "image": "画像",
-    "move": "キーボードを動かす",
+    "moveTo": "キーボードを{{to}}に移す（今は{{from}}）",
+    "spots": {
+      "bottom-left": "左下",
+      "bottom-center": "下の中央",
+      "bottom-right": "右下",
+      "top-left": "左上",
+      "top-center": "上の中央",
+      "top-right": "右上"
+    },
     "size": "キーボードの大きさ",
     "sizeHint": "タブレットと、横向きにしたスマホで、ターミナルの上に出すキーボードの大きさです。この端末だけに効きます。",
     "sizeSmall": "小",

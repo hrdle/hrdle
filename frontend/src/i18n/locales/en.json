@@ -630,7 +630,15 @@
     "setting": "Keyboard",
     "to": "to {{name}}",
     "image": "image",
-    "move": "Move the keyboard",
+    "moveTo": "Move the keyboard to the {{to}} (now {{from}})",
+    "spots": {
+      "bottom-left": "bottom left",
+      "bottom-center": "bottom center",
+      "bottom-right": "bottom right",
+      "top-left": "top left",
+      "top-center": "top center",
+      "top-right": "top right"
+    },
     "size": "Keyboard size",
     "sizeHint": "How large the keyboard over the terminal is drawn, on a tablet and on a phone held sideways. Applies to this device only.",
     "sizeSmall": "Small",
