@@ -130,7 +130,7 @@ export function JumpSheet({
 			role="presentation"
 		>
 			<div
-				className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-th-border bg-th-surface sm:max-w-md sm:rounded-2xl sm:border"
+				className="flex max-h-[min(85vh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border-t border-th-border bg-th-surface sm:max-w-md sm:rounded-2xl sm:border"
 				onClick={(e) => e.stopPropagation()}
 				onKeyDown={(e) => e.stopPropagation()}
 				role="dialog"

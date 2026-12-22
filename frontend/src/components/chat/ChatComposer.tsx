@@ -951,6 +951,7 @@ export function ChatComposer({
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={onKeyDown}
 						inputMode={softKeyboard.active ? "none" : undefined}
+						data-own-keyboard
 						onFocus={onFieldFocus}
 						onBlur={onFieldBlur}
 						onSelect={(e) => {

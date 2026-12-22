@@ -35,8 +35,8 @@ function setHardware(next: boolean) {
  * visit, because password managers, screen readers and other languages need
  * the system keyboard now and then.
  */
-export function useSoftKeyboard(target: RefObject<Field | null>) {
-	const [system, setSystem] = useState(false);
+export function useSoftKeyboard(target: RefObject<Field | null>, startOnSystem = false) {
+	const [system, setSystem] = useState(startOnSystem);
 	const available = isTouchDevice();
 	const hardwareUsed = useSyncExternalStore(subscribe, () => hardware, () => false);
 	const active = available && !system && !hardwareUsed;
@@ -75,6 +75,8 @@ export function useSoftKeyboard(target: RefObject<Field | null>) {
 		active,
 		/** The system keyboard is standing in for Hrdle's, which can come back. */
 		standingIn: available && (system || hardwareUsed),
+		/** It was asked for by the system key, not taken by a hardware key. */
+		chosen: available && system,
 		toSystem,
 		toOwn,
 	};

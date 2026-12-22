@@ -27,6 +27,7 @@ import { useWorkspaces } from "./hooks/useWorkspaces";
 import { ModelPreload } from "./keyboard/ModelDownload";
 import { LinkMenu } from "./components/LinkMenu";
 import { ServerUnreachableHint } from "./components/ServerUnreachable";
+import { FieldKeyboard } from "./keyboard/FieldKeyboard";
 import { authFetch, isTransientNetworkError } from "./services/api";
 import {
 	findNotificationSession,
@@ -886,6 +887,8 @@ export function App() {
 			<SpacesOverlay />
 
 			<MoveUi phone={deviceType === "mobile"} />
+
+			<FieldKeyboard phone={deviceType === "mobile"} />
 
 			{settingsRequest && (
 				<SettingsScreen
