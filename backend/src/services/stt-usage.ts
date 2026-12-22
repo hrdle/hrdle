@@ -7,7 +7,7 @@ import {
   type SttUsageDay,
   type SttUsageSummary,
 } from '../../../shared/types';
-import { atomicWriteFile, createMutationLock, ensureDataDir, migrateDataFileName } from '../utils/storage';
+import { atomicWriteFile, createMutationLock, ensureDataDir } from '../utils/storage';
 import { DEFAULT_STT_MODEL, resolveSttModel } from './glasses-settings';
 import { type SttTarget, groqTarget, sttHealth, sttTargets } from './stt-provider';
 import { localDateKey, startOfDayBefore } from '../utils/local-day';
@@ -48,16 +48,6 @@ import { localDateKey, startOfDayBefore } from '../utils/local-day';
 const STORE_FILE = 'stt-usage.json';
 const STORE_VERSION = 1;
 
-/**
- * The name this store had while Groq was the only destination.
- *
- * DELETE ON OR AFTER 2026-08-22, with the `migrateDataFileName` call in
- * `load()`. Worth carrying at all because this file is the only copy there is:
- * every other usage service re-derives itself from transcripts on disk, and
- * Groq has no usage endpoint, so a day not carried across is a day nobody can
- * get back.
- */
-const LEGACY_STORE_FILE = 'groq-stt-usage.json';
 /** Roughly a year. A day is ~60 bytes. */
 const RETAIN_DAYS = 400;
 /** Days of history the summary carries. Two weeks is what the chart shows. */
@@ -296,9 +286,6 @@ export class SttUsageService {
   private async load(): Promise<Map<string, StoredSttDay>> {
     if (this.days) return this.days;
     const dir = await ensureDataDir();
-    // The one caller. `load()` populates `this.days` on every path, including
-    // the failure one, so this runs once per process.
-    await migrateDataFileName(dir, LEGACY_STORE_FILE, STORE_FILE);
     try {
       const parsed = parseStore(await readFile(join(dir, STORE_FILE), 'utf-8'));
       this.days = parsed.days;

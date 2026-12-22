@@ -1,7 +1,7 @@
 {
   "name": "Hrdle",
   "version": "0.4.37",
-  "generated": "2026-12-22",
+  "generated": "2026-12-23",
   "summary": "Web-based terminal session manager for coding agents (Claude Code, Codex, Grok, OpenCode, pi, Hermes, Sakana Code, Antigravity CLI). Runs them in sessions on a Rex server and provides a web UI for remote access from tablets and phones, plus a companion app for the EVEN G2 glasses",
   "stack": {
     "backend": "Bun runtime + Hono",
@@ -413,7 +413,7 @@
       {
         "name": "NotifyHookCleanup",
         "file": "backend/src/services/rex/notify-hook-cleanup.ts",
-        "summary": "Migration code, deleted one week after the Rex release: the installed binary takes its own notify hooks out of the Claude, Codex and Kimi configs on start (each file copied aside first), because a hook still posting a Stop would notify each turn twice",
+        "summary": "Migration code, deleted a month after the Rex release: the installed binary takes its own notify hooks out of the Claude, Codex and Kimi configs on start (each file copied aside first), because a hook still posting a Stop would notify each turn twice",
         "deps": [
           "NotifyCommand"
         ]
@@ -421,7 +421,7 @@
       {
         "name": "MigrateRex",
         "file": "backend/src/commands/migrate-rex.ts",
-        "summary": "Migration code, deleted one week after the Rex release: makes each workspace in herdr's saved state again as a Rex session (label, order, tabs, splits, directories, each agent on its own conversation) and carries theme and speech vocabulary to the new id. --apply is refused while herdr runs",
+        "summary": "Migration code, deleted a month after the Rex release: makes each workspace in herdr's saved state again as a Rex session (label, order, tabs, splits, directories, each agent on its own conversation) and carries theme and speech vocabulary to the new id. --apply is refused while herdr runs",
         "deps": [
           "RexBackend",
           "SessionMetadataService"
@@ -430,7 +430,7 @@
       {
         "name": "CleanupHerdr",
         "file": "backend/src/commands/cleanup-herdr.ts",
-        "summary": "Migration code, deleted one week after the Rex release: lists what the herdr setup left (agent integrations, the supervised server, Hermes's HERDR_* passthrough entries) and takes it back only with --apply, keeping herdr itself and its state. The dashboard lists the same steps with the command to copy",
+        "summary": "Migration code, deleted a month after the Rex release: lists what the herdr setup left (agent integrations, the supervised server, Hermes's HERDR_* passthrough entries) and takes it back only with --apply, keeping herdr itself and its state. The dashboard lists the same steps with the command to copy",
         "deps": [
           "HermesPassthrough"
         ]
