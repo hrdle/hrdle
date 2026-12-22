@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { bootApp } from './fixtures';
+import { bootApp, openChatView } from './fixtures';
 
 /**
  * The page's own kana-kanji engine is 31MB of model and wasm. When that
@@ -80,7 +80,65 @@ test('Settings shows the server converting once the grace has passed', async ({ 
   await page.getByRole('button', { name: '設定' }).first().click();
   await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
   // How far the download got stays in view after the server has taken over.
-  const row = page.getByText(/サーバーで変換|読み込み中/).first();
-  await expect(row).toHaveText(/^読み込み中（\d+%）$/);
-  await expect(row).toHaveText(/^サーバーで変換（このブラウザ用を読み込み中 \d+%）$/, { timeout: 15_000 });
+  const row = page.getByText(/サーバーで変換|ダウンロード中/).first();
+  await expect(row).toHaveText(/^サーバーで変換（変換モデルをダウンロード中 \d+%）$/, { timeout: 15_000 });
+});
+
+test('a download shows its bar over the app and in the keyboard band, moving nothing', async ({ page }, info) => {
+  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+  await stallBrowserEngine(page);
+  await bootApp(page, { withAgentPane: true });
+  const line = page.locator('[data-model-download]');
+  await expect(line).toBeVisible();
+  // One megabyte of ten, plus the model's twenty-one.
+  await expect(line).toHaveAttribute('aria-valuenow', '3');
+  await openChatView(page);
+  await page.getByTestId('chat-composer').locator('textarea').click();
+  const chip = page.locator('[data-model-download-chip]');
+  await expect(chip).toHaveText('変換モデル 3%');
+  const box = await chip.boundingBox();
+  const kb = await page.locator('[data-soft-keyboard]').boundingBox();
+  if (!box || !kb) throw new Error('not laid out');
+  expect(box.x + box.width).toBeLessThanOrEqual(kb.x + kb.width);
+  // Beside the band's chips, never over them; and gone while there are candidates.
+  const paste = await page.locator('[data-soft-keyboard]').getByRole('button', { name: '貼り付け' }).boundingBox();
+  if (!paste) throw new Error('no paste chip');
+  expect(paste.x + paste.width).toBeLessThanOrEqual(box.x);
+  await page.locator('[data-soft-keyboard]').getByRole('button', { name: 'か', exact: true }).first().click();
+  await expect(chip).toHaveCount(0);
+  await expect(line).toBeVisible();
+});
+
+test('a download that fails says so once, and Settings that it will be fetched again', async ({ page }, info) => {
+  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+  // In the page: the route table answers in an order bootApp decides.
+  await page.addInitScript((selfTest) => {
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (/\/api\/keyboard\/(engine\.wasm|model)/.test(url)) return Promise.resolve(new Response('', { status: 503 }));
+      if (/\/api\/keyboard\/convert/.test(url)) return Promise.resolve(Response.json({ candidates: [selfTest] }));
+      return fetch(input, init);
+    };
+  }, SELF_TEST.expect);
+  await bootApp(page);
+  await expect(page.getByText('サーバーで変換し、あとでもう一度ダウンロードします')).toHaveCount(1);
+  await expect(page.locator('[data-model-download]')).toHaveCount(0);
+  await page.locator('[data-onboarding="session-list"]').first().click();
+  await page.getByRole('button', { name: '設定' }).first().click();
+  await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
+  await expect(page.getByText('サーバーで変換（変換モデルは、あとでもう一度ダウンロードします）')).toBeVisible();
+});
+
+test('a script that did not load is the connection failing, not an engine that does not work', async ({ page }, info) => {
+  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+  let asked = 0;
+  await page.route(/wllama[^/]*\.js/, (route) => {
+    asked++;
+    return route.abort('failed');
+  });
+  await bootApp(page);
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(page.getByText('あとでもう一度ダウンロードします')).toHaveCount(1);
+  expect(await page.evaluate(() => localStorage.getItem('hrdle-keyboard-engine-broken'))).toBeNull();
 });

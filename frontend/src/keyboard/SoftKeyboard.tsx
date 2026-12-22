@@ -4,11 +4,13 @@ import {
 	useCallback,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { englishWordAt, matchEnglishWords } from "../../../shared/english-words";
 import {
 	type ComposerState,
 	type Effect,
@@ -23,23 +25,28 @@ import {
 	enter,
 	initialState,
 	newline,
+	pickWord,
 	receiveCandidates,
 	setMode,
 	space,
 	toggleUpper,
 	typeChar,
 } from "./composer";
+import { useEnglishWords } from "./english-words";
 import { useKanaKanji } from "./kana-kanji";
+import { ModelDownloadChip } from "./ModelDownload";
 import type { KeyTarget } from "./key-target";
-import { type Pop, usePressable } from "./pressable";
+import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
 import { controlCode } from "./terminal-keys";
 import {
 	ALPHA_LAYOUT,
 	CASE_KEY,
 	DAKUTEN_KEY,
+	DASH_KEY,
 	type FlickKey,
 	KANA_LAYOUT,
+	SLASH_KEY,
 } from "./layouts";
 
 /** A key in the row above the letters, supplied by whoever hosts the keyboard. */
@@ -93,8 +100,13 @@ interface SoftKeyboardProps {
 	className?: string;
 }
 
+/** English words offered at once: past these, another letter is quicker than looking. */
+const MAX_ENGLISH = 12;
+
 /** The longest Enter waits for a conversion before committing what it has. */
 const ENTER_WAIT_MS = 800;
+
+const AT_KEY: FlickKey = ["@", "", "", "", ""];
 
 /** Pop-up slot positions around the key's center, in px, for [center, left, up, right, down]. */
 const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
@@ -177,13 +189,26 @@ const KEY_CHAR = "bg-th-surface-active text-th-text text-[21px] font-medium";
 const KEY_FN =
 	"bg-th-surface-hover text-th-text-soft text-[14px] font-semibold";
 const KEY_DOWN = "brightness-125";
+/** What is offered for the word being typed, kana or letters. */
+const CANDIDATE = "shrink-0 h-11 px-3 rounded-[9px] border text-[15px] whitespace-nowrap";
+const CANDIDATE_PLAIN = `${CANDIDATE} bg-th-surface-hover text-th-text border-th-border`;
+const CANDIDATE_SELECTED = `${CANDIDATE} bg-th-text text-th-bg border-th-text font-semibold`;
 const CHIP =
 	"shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
 const CHIP_MONO = `${CHIP} font-mono !text-[13px]`;
 
+/** Where a key writes what each flick types: at the edge the finger goes to. Left, up, right, down. */
+const HINT_AT = [
+	"left-[5px] top-1/2 -translate-y-1/2",
+	"top-[2px] inset-x-0 text-center",
+	"right-[5px] top-1/2 -translate-y-1/2",
+	"bottom-[2px] inset-x-0 text-center",
+] as const;
+
 function Key({
 	children,
 	sub,
+	hints,
 	onRelease,
 	pop,
 	className = "",
@@ -193,6 +218,8 @@ function Key({
 }: {
 	children: ReactNode;
 	sub?: string;
+	/** What it types by flick, in the order left, up, right, down; an empty string writes nothing. */
+	hints?: readonly string[];
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void;
 	pop?: { chars: readonly string[]; show: (p: Pop | null) => void };
 	className?: string;
@@ -214,6 +241,18 @@ function Key({
 				<small className="absolute bottom-[3px] inset-x-0 text-center text-[9.5px] tracking-wide text-th-text-muted">
 					{sub}
 				</small>
+			)}
+			{hints?.map(
+				(c, i) =>
+					c && (
+						<small
+							key={HINT_AT[i]}
+							aria-hidden
+							className={`absolute font-mono text-[11px] font-medium leading-none text-th-text-secondary ${HINT_AT[i]}`}
+						>
+							{c}
+						</small>
+					),
 			)}
 		</button>
 	);
@@ -465,6 +504,37 @@ export function SoftKeyboard({
 	const layout = alpha ? ALPHA_LAYOUT : KANA_LAYOUT;
 	const popTarget = { show: setPop };
 
+	const known = useEnglishWords(state.mode === "alpha");
+	const typed = state.mode === "alpha" && !state.auto && !ctrl ? englishWordAt(word) : "";
+	const english = useMemo(() => matchEnglishWords(known, typed, MAX_ENGLISH), [known, typed]);
+
+	const popAt = pop && popCenter(pop, window.innerWidth, window.innerHeight);
+
+	// Another letter is a new list, and its best is at the start.
+	const band = useRef<HTMLDivElement>(null);
+	const matched = state.reading || (state.auto ? word : typed);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: what the list is for changing is the trigger
+	useLayoutEffect(() => {
+		if (band.current) band.current.scrollLeft = 0;
+	}, [matched]);
+
+	const typeKey = (c: string) => {
+		if (takeCtrl(c)) return;
+		run(typeChar(stateRef.current, c, field()));
+	};
+	/** A key at the left edge: one character of its own, and four by flick. */
+	const edgeKey = (f: FlickKey, face: string) => (
+		<Key
+			className={`${KEY_FN} ${face} font-mono`}
+			label={f[0]}
+			hints={f.slice(1)}
+			pop={{ chars: f, ...popTarget }}
+			onRelease={(d) => typeKey(f[d] || f[0])}
+		>
+			{f[0]}
+		</Key>
+	);
+
 	const charKey = (f: FlickKey, i: number) => {
 		if (f[0] === DAKUTEN_KEY) {
 			return (
@@ -485,7 +555,9 @@ export function SoftKeyboard({
 					key={i}
 					className={`${KEY_FN} ${state.upper ? "ring-2 ring-inset ring-th-text" : ""}`}
 					label={t("softKeyboard.case")}
-					onRelease={() => run(toggleUpper(stateRef.current))}
+					hints={f.slice(1)}
+					pop={{ chars: f, ...popTarget }}
+					onRelease={(d) => (d && f[d] ? typeKey(f[d]) : run(toggleUpper(stateRef.current)))}
 				>
 					{state.upper ? "A" : "a/A"}
 				</Key>
@@ -498,13 +570,10 @@ export function SoftKeyboard({
 			<Key
 				key={i}
 				className={`${KEY_CHAR} ${alpha ? "!text-[17px]" : ""}`}
-				sub={alpha ? f[4] : undefined}
+				// Left, up and a fourth letter are on the key's face already.
+				hints={alpha ? ["", "", letters.length === 3 ? f[3] : "", f[4]] : undefined}
 				pop={{ chars, ...popTarget }}
-				onRelease={(d) => {
-					const c = f[d] || f[0];
-					if (takeCtrl(c)) return;
-					run(typeChar(stateRef.current, c, field()));
-				}}
+				onRelease={(d) => typeKey(f[d] || f[0])}
 			>
 				{state.upper ? face.toUpperCase() : face}
 			</Key>
@@ -531,98 +600,110 @@ export function SoftKeyboard({
 		>
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
-				<div className="flex items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
-					<span
-						className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
-							autoLabel
-								? "border-th-warning text-th-text"
-								: "border-th-border text-th-text-secondary"
-						}`}
-					>
-						{modeLabel}
-						{autoLabel && ` · ${autoLabel}`}
-					</span>
-					{state.reading && (
-						<span className="shrink-0 px-0.5 text-[15px] text-th-text border-b-2 border-th-text whitespace-nowrap">
-							{state.reading}
+				<div className="flex items-center">
+					<div ref={band} className="flex min-w-0 flex-1 items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
+						<span
+							className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
+								autoLabel
+									? "border-th-warning text-th-text"
+									: "border-th-border text-th-text-secondary"
+							}`}
+						>
+							{modeLabel}
+							{autoLabel && ` · ${autoLabel}`}
 						</span>
-					)}
-					{state.reading
-						? state.candidates.map((c, i) => (
-								<button
-									type="button"
-									key={c}
-									onPointerDown={(e) => e.preventDefault()}
-									onClick={() => run(commit(stateRef.current, c))}
-									className={`shrink-0 h-11 px-3 rounded-[9px] border text-[15px] whitespace-nowrap ${
-										i === state.selected
-											? "bg-th-text text-th-bg border-th-text font-semibold"
-											: "bg-th-surface-hover text-th-text border-th-border"
-									}`}
-								>
-									{c}
-								</button>
-							))
-						: state.auto
-							? wordCandidates.map((c) => (
+						{state.reading && (
+							<span className="shrink-0 px-0.5 text-[15px] text-th-text border-b-2 border-th-text whitespace-nowrap">
+								{state.reading}
+							</span>
+						)}
+						{state.reading
+							? state.candidates.map((c, i) => (
 									<button
 										type="button"
-										key={c.text}
+										key={c}
 										onPointerDown={(e) => e.preventDefault()}
-										onClick={() => {
-											// An agent's `@` stays as the mention. A shell's goes once a
-											// file is picked, and stays while folders are walked through.
-											const dropAt = words?.atIsPlain && !c.open;
-											const replaced =
-												state.auto === "at"
-													? [...(atWord(word) ?? "")].length - (dropAt ? 0 : 1)
-													: [...word].length;
-											run(complete(stateRef.current, replaced, c.text, c.open));
-										}}
-										className={CHIP_MONO}
+										onClick={() => run(commit(stateRef.current, c))}
+										className={i === state.selected ? CANDIDATE_SELECTED : CANDIDATE_PLAIN}
 									>
-										{c.label}
+										{c}
 									</button>
 								))
-							: (
-								<>
-									{(fieldEmpty || target.kind === "pane") && (
+							: state.auto
+								? wordCandidates.map((c) => (
 										<button
 											type="button"
-											onPointerDown={(e) => e.preventDefault()}
-											onClick={paste}
-											className={CHIP}
-										>
-											{t("softKeyboard.paste")}
-										</button>
-									)}
-									{bandKeys.map((k) => (
-										<button
-											type="button"
-											key={k.id}
-											onPointerDown={(e) => e.preventDefault()}
-											onClick={k.onPress}
-											className={CHIP}
-										>
-											{k.label}
-										</button>
-									))}
-									{words?.quick?.map((q) => (
-										<button
-											type="button"
-											key={q}
+											key={c.text}
 											onPointerDown={(e) => e.preventDefault()}
 											onClick={() => {
-												target.insert(q);
-												setFieldEmpty(target.isEmpty());
+												// An agent's `@` stays as the mention. A shell's goes once a
+												// file is picked, and stays while folders are walked through.
+												const dropAt = words?.atIsPlain && !c.open;
+												const replaced =
+													state.auto === "at"
+														? [...(atWord(word) ?? "")].length - (dropAt ? 0 : 1)
+														: [...word].length;
+												run(complete(stateRef.current, replaced, c.text, c.open));
 											}}
 											className={CHIP_MONO}
 										>
-											{q.trim() === q ? q : `␣${q.trim()}␣`}
+											{c.label}
 										</button>
-									))}
-								</>
-							)}
+									))
+								: english.length > 0
+									? english.map((w) => (
+											<button
+												type="button"
+												key={w}
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={() => run(pickWord(stateRef.current, typed, w))}
+												className={CANDIDATE_PLAIN}
+											>
+												{w}
+											</button>
+										))
+								: (
+									<>
+										{(fieldEmpty || target.kind === "pane") && (
+											<button
+												type="button"
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={paste}
+												className={CHIP}
+											>
+												{t("softKeyboard.paste")}
+											</button>
+										)}
+										{bandKeys.map((k) => (
+											<button
+												type="button"
+												key={k.id}
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={k.onPress}
+												className={CHIP}
+											>
+												{k.label}
+											</button>
+										))}
+										{words?.quick?.map((q) => (
+											<button
+												type="button"
+												key={q}
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={() => {
+													target.insert(q);
+													setFieldEmpty(target.isEmpty());
+												}}
+												className={CHIP_MONO}
+											>
+												{q.trim() === q ? q : `␣${q.trim()}␣`}
+											</button>
+										))}
+									</>
+								)}
+					</div>
+					{/* Candidates get the whole width. */}
+					{!given && !state.reading && !state.auto && english.length === 0 && <ModelDownloadChip />}
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (
@@ -670,16 +751,7 @@ export function SoftKeyboard({
 						gridTemplateRows: "repeat(4, 52px)",
 					}}
 				>
-					<Key
-						className={`${KEY_FN} !text-[22px] font-mono !font-bold`}
-						label="/"
-						onRelease={() => {
-							if (takeCtrl("/")) return;
-							run(typeChar(stateRef.current, "/", field()));
-						}}
-					>
-						/
-					</Key>
+					{edgeKey(SLASH_KEY, "!text-[22px] !font-bold")}
 					{charKey(layout[0], 0)}
 					{charKey(layout[1], 1)}
 					{charKey(layout[2], 2)}
@@ -728,17 +800,7 @@ export function SoftKeyboard({
 						{state.reading ? t("softKeyboard.next") : t("softKeyboard.space")}
 					</Key>
 
-					<Key
-						className={`${KEY_FN} !text-[19px] font-mono`}
-						label={state.mode === "kana" ? "@" : "-"}
-						onRelease={() => {
-							const c = stateRef.current.mode === "kana" ? "@" : "-";
-							if (takeCtrl(c)) return;
-							run(typeChar(stateRef.current, c, field()));
-						}}
-					>
-						{state.mode === "kana" ? "@" : "-"}
-					</Key>
+					{edgeKey(state.mode === "kana" ? AT_KEY : DASH_KEY, "!text-[19px]")}
 					{charKey(layout[6], 6)}
 					{charKey(layout[7], 7)}
 					{charKey(layout[8], 8)}
@@ -778,10 +840,12 @@ export function SoftKeyboard({
 			</div>
 
 			{pop &&
+				popAt &&
 				createPortal(
 					<div
+						data-testid="flick-pop"
 						className="fixed z-[200] pointer-events-none"
-						style={{ left: pop.x, top: pop.y }}
+						style={{ left: popAt.x, top: popAt.y }}
 					>
 						{pop.chars.map((c, i) =>
 							c ? (

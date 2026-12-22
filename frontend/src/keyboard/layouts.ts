@@ -4,7 +4,7 @@
  */
 export type FlickKey = readonly [string, string, string, string, string];
 
-/** Not characters: keys whose center is one of these do something instead. */
+/** Not characters: keys whose center is one of these do something instead. Their flicks, where they have any, type. */
 export const DAKUTEN_KEY = "゛゜小";
 export const CASE_KEY = "a/A";
 
@@ -24,19 +24,23 @@ export const KANA_LAYOUT: readonly FlickKey[] = [
 ];
 
 export const ALPHA_LAYOUT: readonly FlickKey[] = [
-	["@", "#", "/", "&", "_"],
-	["a", "b", "c", "", "2"],
-	["d", "e", "f", "", "3"],
-	["g", "h", "i", "", "4"],
-	["j", "k", "l", "", "5"],
-	["m", "n", "o", "", "6"],
+	["@", "#", "_", "&", "1"],
+	["a", "b", "c", ":", "2"],
+	["d", "e", "f", ";", "3"],
+	["g", "h", "i", "$", "4"],
+	["j", "k", "l", "<", "5"],
+	["m", "n", "o", ">", "6"],
 	["p", "q", "r", "s", "7"],
-	["t", "u", "v", "", "8"],
+	["t", "u", "v", "^", "8"],
 	["w", "x", "y", "z", "9"],
-	[CASE_KEY, "", "", "", ""],
+	[CASE_KEY, "[", "{", "]", "}"],
 	["'", '"', "(", ")", "0"],
 	[".", ",", "?", "!", "-"],
 ];
+
+/** The two keys at the left edge that type a character of their own, with what a shell needs around it. */
+export const SLASH_KEY: FlickKey = ["/", "\\", "|", "~", "`"];
+export const DASH_KEY: FlickKey = ["-", "+", "=", "*", "%"];
 
 /**
  * What the dakuten key steps a kana through, in order. Small kana ride on the

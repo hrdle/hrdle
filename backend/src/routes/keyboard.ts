@@ -2,7 +2,9 @@ import wasmPath from '@wllama/wllama/esm/wasm/wllama.wasm' with { type: 'file' }
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { MAX_READING } from '../../../shared/kana-kanji';
+import type { EnglishWords } from '../../../shared/english-words';
 import { serverEngine } from '../services/keyboard/engine';
+import { englishWordHistory } from '../services/keyboard/english-words';
 import { ModelUnavailable, kanaKanjiModel } from '../services/keyboard/model';
 
 export const keyboard = new Hono();
@@ -38,6 +40,16 @@ keyboard.get('/engine.wasm', async (c) => {
   const headers = { 'Cache-Control': 'private, no-cache', ETag: tag };
   if (c.req.header('If-None-Match') === tag) return new Response(null, { status: 304, headers });
   return new Response(Bun.file(wasmPath), { headers: { ...headers, 'Content-Type': 'application/wasm' } });
+});
+
+keyboard.get('/words', async (c) => {
+  try {
+    const body: EnglishWords = { words: await englishWordHistory.words() };
+    return c.json(body, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    console.error('keyboard: the sent history could not be read:', err);
+    return c.json({ error: 'history could not be read' }, 500);
+  }
 });
 
 const ConvertSchema = z.object({
