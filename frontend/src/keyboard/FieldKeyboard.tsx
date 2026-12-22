@@ -187,17 +187,26 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 			const room = below ? Math.ceil(l.bottom - k.top) : Math.ceil(k.bottom - l.top);
 			const f = field.getBoundingClientRect();
 			const hidden = f.right > k.left && f.left < k.right && f.bottom > k.top && f.top < k.bottom;
-			if (room > 0 && (hidden || phone)) {
+			// Under a phone's full-width keyboard the room is always made, so a
+			// page scrolls clear of it; elsewhere only for a field it would hide,
+			// since the room shows whatever the layer lets through.
+			if (room > 0 && (hidden || !docks)) {
 				const was = layer.style[prop];
+				const wasBackground = layer.style.backgroundColor;
 				layer.style[prop] = `${room}px`;
+				// A layer that draws nothing itself would show what is behind it there.
+				if (getComputedStyle(layer).backgroundColor === "rgba(0, 0, 0, 0)") {
+					layer.style.backgroundColor = "var(--color-th-bg)";
+				}
 				undo = () => {
 					layer.style[prop] = was;
+					layer.style.backgroundColor = wasBackground;
 				};
 			}
 		}
 		field.scrollIntoView({ block: "nearest" });
 		return () => undo?.();
-	}, [field, soft.active, inPane, phone, spot, size, viewport]);
+	}, [field, soft.active, inPane, docks, spot, size, viewport]);
 
 	if (!soft.active) {
 		// Only after the system key: a hardware keyboard needs no way back, and a
