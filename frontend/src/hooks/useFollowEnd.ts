@@ -259,9 +259,11 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		const onScroll = () => {
 			if (el.clientHeight === 0) return;
 			const now = geometry(el);
+			const at = place.current;
 			const cause = {
 				written: written.current !== null && Math.abs(now.scrollTop - written.current) <= 1.5,
 				byHand: byHand(),
+				still: !!at?.mark.isConnected && Math.abs(placeOf(el, at.mark).y - at.y) <= 1.5,
 			};
 			written.current = null;
 			if (!place.current || movedByReader(seen.current, now, cause)) retakePlace();
