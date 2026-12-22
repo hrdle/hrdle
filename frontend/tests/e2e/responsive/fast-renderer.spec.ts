@@ -93,7 +93,7 @@ async function serve(page: Page) {
     /** False for a server from before cells. */
     cells: true,
     subscribes: 0,
-    /** How many whole screens to come are sent as a kind of message no page knows. */
+    /** How many whole screens to come are cut short. */
     broken: 0,
   };
   await page.routeWebSocket('**/ws/**', (ws: WebSocketRoute) => {
@@ -111,8 +111,7 @@ async function serve(page: Page) {
       else if (server.broken > 0) {
         server.broken--;
         const frame = keyframe(slot, at.cols, at.rows, ++seq, offset);
-        frame[2] = 99;
-        ws.send(frame);
+        ws.send(frame.subarray(0, frame.length / 2));
       } else ws.send(keyframe(slot, at.cols, at.rows, ++seq, offset));
     };
     const layout = () => {
