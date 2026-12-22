@@ -25,7 +25,8 @@
 //                 doubleTap=cancel (item stays queued)
 //   voice:        tap=stop→transcribe / send  doubleTap=cancel
 
-import { getConversation, getGlassesSettings, sendPrompt, sendPaneInput, dismissRelayItem, reportLog } from './api.ts'
+import { getConversation, getGlassesSettings, putLocation, sendPrompt, sendPaneInput, dismissRelayItem, reportLog } from './api.ts'
+import { LocationReporter } from './location-reporter.ts'
 import { moveTo, type InlineChoices } from '../../shared/inline-choices'
 import { ANSWER_ECHO_MS, CHECK_MARK, MENU_SLEEP_ID, SPEECH_RMS, confirmDraftPages, micLevel, SPINNER_INTERVAL_MS, choiceRows, conversationPageBudget, hasMachineScreen, isChecked, getTotalPagesAt, getMultiCountAt, hasCheckbox, hasNotificationRow, listRowsFor, looksMultiSelect, machineGroups, machineOf, noticeScrollSteps, onChoiceSend, rowCursor, showingMachines } from './display.ts'
 import type { AppState } from './display.ts'
@@ -284,6 +285,14 @@ export interface GlassesPlatform {
    *  to the wearer, and a cancelled exit would leave the run it was called for
    *  exactly as stuck as it already was. */
   exitNow?: () => void
+  /**
+   * One position from the phone, as the host answers it (`null` for none).
+   *
+   * The device only. The simulator runs on a desk, and a desk's position sent
+   * while sharing is on would replace the phone's with somewhere the person
+   * is not.
+   */
+  getLocation?: () => Promise<unknown>
 }
 
 /** Where a reply (choice keys / voice prompt) is routed. blockId targets the
@@ -552,6 +561,8 @@ export class GlassesController {
   private exitTimer: ReturnType<typeof setTimeout> | null = null
   /** Torn down by the host. Nothing draws, nothing reconnects, nothing ticks. */
   private stopped = false
+  /** Present only where the platform can read a position. */
+  private readonly location: LocationReporter | null
   /** Last ring gesture, so the auto-advance clock can stay out of the way. */
   /**
    * Whether audio is being taken in right now.
@@ -680,6 +691,14 @@ export class GlassesController {
 
   constructor(platform: GlassesPlatform) {
     this.platform = platform
+    const getLocation = platform.getLocation
+    this.location = getLocation
+      ? new LocationReporter({
+          getFix: getLocation,
+          send: putLocation,
+          log: (message) => this.log('info', message),
+        })
+      : null
     this.ws = new WsClient({
       onSessionsUpdated: (sessions, focus) => this.onSessionsUpdated(sessions, focus),
       onTerminalOutput: () => this.maybeRefreshConversation(),
@@ -690,6 +709,7 @@ export class GlassesController {
       onRelayRemove: (id) => this.onRelayRemove(id),
       onSuperseded: (by) => this.onSuperseded(by),
       onSettingsChanged: () => this.refreshScreenOffSetting(),
+      onLocationRequest: () => void this.location?.request(),
       onGiveUp: () => this.onWsGaveUp(),
     })
   }
@@ -889,6 +909,7 @@ export class GlassesController {
       .then((view) => {
         const ms = screenOffMsFrom(view)
         if (ms !== null) this.screenOffIdleMs = ms
+        this.location?.setEnabled(view.shareLocation === true)
       })
       .catch(() => {})
   }
@@ -1301,6 +1322,7 @@ export class GlassesController {
   private shutdown(): void {
     if (this.stopped) return
     this.stopped = true
+    this.location?.stop()
     if (this.spinnerTimer) {
       clearInterval(this.spinnerTimer)
       this.spinnerTimer = null

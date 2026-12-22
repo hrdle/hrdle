@@ -14,6 +14,10 @@
     {
       "name": "g2-microphone",
       "desc": "Speak instructions to your agent sessions. The audio goes to your own Hrdle server, which turns it into text"
+    },
+    {
+      "name": "location",
+      "desc": "Send your phone's position to your own Hrdle server when your agent asks for it, only after you switch it on in the settings, so it can answer questions about where you are. It is sent nowhere else"
     }
   ],
   "supported_languages": [

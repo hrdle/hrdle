@@ -8,6 +8,7 @@
 import { setBaseUrl, transcribe, reportLog } from './api.ts'
 import { initDisplay, updateDisplay, updateHeader, setupEvents, buildSetupGuide, screenText, panelWrites, panelDrops, setPanelTrace, invalidatePanel, startMic, stopMic } from './display.ts'
 import type { AppState, Bridge } from './display.ts'
+import { AppLocationAccuracy } from '@evenrealities/even_hub_sdk'
 import { GlassesController, MIC_SAMPLE_RATE } from './controller.ts'
 import { createSetupGate } from './setup-gate.ts'
 import type { GlassesPlatform } from './controller.ts'
@@ -199,6 +200,9 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
     startMicCapture: () => startMic(bridge),
     stopMicCapture: () => stopMic(bridge),
     transcribeAudio: (pcm, sessionId) => transcribe(pcm, MIC_SAMPLE_RATE, sessionId),
+    // High: the question this answers is what is nearby, and block-level
+    // accuracy can put the person on the wrong street.
+    getLocation: () => bridge.getAppLocation({ accuracy: AppLocationAccuracy.High, timeoutMs: 15_000 }),
     requestExit() {
       // Mode 1 — the host's own confirmation, which the user can cancel. Only
       // if they confirm does `SYSTEM_EXIT_EVENT` arrive, and the cleanup goes
