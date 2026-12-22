@@ -106,6 +106,16 @@ describe("beside the panes, what they measure once the keyboard is over them", (
 	const bottomLeft = { left: 0, top: 476, right: 512, bottom: 744 };
 	const topRight = { left: 768, top: 0, right: 1280, bottom: 268 };
 
+	test("across the panes too, where the pane's sides were measured", () => {
+		const across = new Map([["a", { start: 0, end: 641 }], ["b", { start: 642, end: 1280 }]]);
+		const measured = panes(column, 0.75).map((p) => ({ ...p, lead: 6, tail: 6 }));
+		const [a, b] = boxesOver(measured, spans(column, 0.75), column, across);
+		expect([a.box.left, a.box.right, b.box.left, b.box.right]).toEqual([6, 635, 648, 1274]);
+		// Not measured: left where they are.
+		const [c] = boxesOver(panes(column, 0.75), spans(column, 0.75), column, across);
+		expect([c.box.left, c.box.right]).toEqual([5, 635]);
+	});
+
 	test("the boxes are the ones the panes will have, their strips and padding kept", () => {
 		for (const stage of [above, below]) {
 			const over = boxesOver(panes(stage, 0.75), spans(column, 0.75), column);
