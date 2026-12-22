@@ -176,6 +176,8 @@
   },
   "dashboard": {
     "title": "Dashboard",
+    "moveLeft": "Move the dashboard to the left",
+    "moveRight": "Move the dashboard to the right",
     "agentUsage": "Agent usage",
     "serverStatus": "Server status",
     "usageLimits": "Usage",

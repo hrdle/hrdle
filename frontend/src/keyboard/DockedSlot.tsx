@@ -1,5 +1,6 @@
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { GrabBar } from "../components/ui/GrabBar";
 import { type KeyboardSpot, snapSpot, spotLeft } from "../utils/keyboard-cover";
 import { useKeyboardOnScreen } from "./on-screen";
 import { KEYBOARD_BASE_WIDTH, KEYBOARD_SIZES } from "./placement";
@@ -10,9 +11,10 @@ interface DockedSlotProps {
 	scale: number;
 	/**
 	 * The room it may sit in, from the left of the pane column: the column, and
-	 * the dashboard beside it when that is open.
+	 * the dashboard beside it when that is open. `offset` is where it starts from
+	 * the column's left edge: negative with the dashboard on the left.
 	 */
-	region: { width: number; height: number } | null;
+	region: { width: number; height: number; offset?: number } | null;
 	/**
 	 * In the column's flow, above or below the panes, which then shrink whole.
 	 * For a server that cannot leave a pane the part of it beside the keyboard.
@@ -67,11 +69,12 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 		const column = el.current?.offsetParent?.getBoundingClientRect();
 		setDrag(null);
 		if (!box || !column || e.type === "pointercancel") return;
+		const left = column.left + (region?.offset ?? 0);
 		onSpot(
 			snapSpot(box.left + box.width / 2, box.top + box.height / 2, {
-				left: column.left,
+				left,
 				top: column.top,
-				right: column.left + (region?.width ?? column.width),
+				right: left + (region?.width ?? column.width),
 				bottom: column.top + (region?.height ?? column.height),
 			}),
 		);
@@ -84,7 +87,7 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 			}
 		: {
 				position: "absolute" as const,
-				left: region ? spotLeft(spot, region.width, width) : undefined,
+				left: region ? (region.offset ?? 0) + spotLeft(spot, region.width, width) : undefined,
 				right: region ? undefined : 0,
 				...(spot.edge === "top" ? { top: 0 } : { bottom: 0 }),
 			};
@@ -126,7 +129,7 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 					onPointerUp={onUp}
 					onPointerCancel={onUp}
 				>
-					<span className="h-1.5 w-12 rounded-full bg-th-border" />
+					<GrabBar />
 					{/* The handle is the only way to move it, and drawn smaller than a
 					    finger at the smaller sizes: what it answers to reaches up to a
 					    finger's height, above the keyboard rather than over the keys.

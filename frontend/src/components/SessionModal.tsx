@@ -56,7 +56,7 @@ export function SessionModal({
 
 	return (
 		<div className="fixed inset-0 z-50 flex bg-th-bg">
-			{/* Workspace list: takes the free space and shrinks to the left when the
+			{/* Workspace list: takes the free space and shrinks when the
 			    dashboard opens, so it stays fully visible beside the panel instead
 			    of being covered by it. */}
 			<div
@@ -73,7 +73,7 @@ export function SessionModal({
 				/>
 			</div>
 
-			{/* Dashboard side panel (right) */}
+			{/* Dashboard side panel, at the side it was put on */}
 			{showDashboard && (
 				<DashboardPanel
 					isOpen={true}

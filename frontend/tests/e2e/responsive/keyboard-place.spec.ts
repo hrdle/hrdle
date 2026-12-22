@@ -149,6 +149,28 @@ test.describe('keyboard over the panes', () => {
     await expect.poll(async () => (await strips(page)).some((s) => overlaps(s, kb))).toBe(false);
   });
 
+  test('the dashboard changing sides under it sends the cover the panes have now', async ({ page }) => {
+    const covers = await open(page, { coverApplied: true });
+    await page.getByTestId('action-dashboard').click();
+    const panel = page.locator('[data-dashboard-panel]');
+    await expect(panel).toHaveAttribute('data-dashboard-panel', 'right');
+    const keyboard = page.locator('[data-docked-keyboard]');
+    await expect.poll(async () => overlaps((await keyboard.boundingBox()) as Box, (await panel.boundingBox()) as Box)).toBe(true);
+    await page.waitForTimeout(800);
+    const over = covers.length;
+
+    await page.locator('[data-dashboard-handle]').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(panel).toHaveAttribute('data-dashboard-panel', 'left');
+    // The keyboard is still at the screen's right, now over the panes alone.
+    await expect.poll(() => covers.length).toBeGreaterThan(over);
+    const [before, after] = [covers[over - 1], covers[covers.length - 1]];
+    expect(after.col1 - after.col0).toBeGreaterThan(before ? before.col1 - before.col0 : 0);
+    const kb = (await keyboard.boundingBox()) as Box;
+    expect(overlaps(kb, (await panel.boundingBox()) as Box)).toBe(false);
+    await expect.poll(async () => (await screens(page)).some((s) => overlaps(s, kb))).toBe(false);
+  });
+
   test('its size is the setting: small is narrower than large', async ({ page, browser }) => {
     await open(page, { coverApplied: true, size: 'small' });
     const small = (await page.locator('[data-docked-keyboard]').boundingBox())?.width ?? 0;
