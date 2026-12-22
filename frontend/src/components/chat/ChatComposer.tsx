@@ -1,4 +1,4 @@
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type { ToolResultImage } from "../../../../shared/types";
@@ -38,17 +38,13 @@ import { useDockedKeyboard } from "../../keyboard/docked-host";
 import { useSwipeAway } from "../../keyboard/put-away";
 import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
 import { usePaneWordSource } from "../../keyboard/word-candidates";
+import { revealInField } from "../../keyboard/field-room";
+import { CONVERSATION_MIN_PX, composerTextHeight } from "../../utils/composer-height";
 import { fieldTarget } from "../../keyboard/key-target";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
 import { Lamp } from "../Lamp";
 
-/** Less of the conversation than this above the composer is no place to swipe. */
-const SWIPE_ROOM_PX = 96;
-
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
-
-/** How much of the visible height the text may take before it scrolls inside. */
-const MAX_TEXT_SHARE = 0.4;
 
 /** The visible height: the layout viewport keeps its height under the soft keyboard. */
 function visibleHeight(): number {
@@ -366,7 +362,10 @@ export function ChatComposer({
 	const [viewHeight, setViewHeight] = useState(visibleHeight);
 	const menuRef = useRef<HTMLDivElement>(null);
 	const rootRef = useRef<HTMLDivElement>(null);
+	const fieldRowRef = useRef<HTMLDivElement>(null);
 	const [noSwipeRoom, setNoSwipeRoom] = useState(false);
+	const [room, setRoom] = useState(0);
+	const [atScreenEdge, setAtScreenEdge] = useState(false);
 
 	useEffect(() => {
 		if (!menuOpen) return;
@@ -387,10 +386,21 @@ export function ChatComposer({
 		};
 	}, []);
 
+	/**
+	 * The chat's height less all of the composer but the row the text is in: a
+	 * question, a panel or the keyboard in it take from the same height.
+	 */
+	const roomForText = useCallback(() => {
+		const root = rootRef.current;
+		const row = fieldRowRef.current;
+		if (!root?.parentElement || !row) return 0;
+		return root.parentElement.clientHeight - (root.offsetHeight - row.offsetHeight);
+	}, []);
+
 	// Sized from what the text measures as wrapped: Japanese is mostly written
 	// without newlines, so a row count taken from them leaves a long prompt one
 	// line tall with its start scrolled out of sight.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: text and tall are cues to re-measure; neither is read here.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: text, tall and room are cues to re-measure; none is read here.
 	useLayoutEffect(() => {
 		const ta = textareaRef.current;
 		if (!ta) return;
@@ -400,24 +410,45 @@ export function ChatComposer({
 		}
 		ta.style.height = "auto";
 		const full = ta.scrollHeight;
-		ta.style.height = `${Math.min(full, Math.round(viewHeight * MAX_TEXT_SHARE))}px`;
-		const lineHeight = Number.parseFloat(getComputedStyle(ta).lineHeight) || 26;
-		setTall(full > lineHeight * 3.5);
+		const style = getComputedStyle(ta);
+		const line = Number.parseFloat(style.lineHeight) || 26;
+		const height = composerTextHeight({
+			full,
+			line,
+			padding: Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom),
+			view: viewHeight,
+			room: roomForText(),
+		});
+		ta.style.height = `${height}px`;
+		setTall(full > line * 3.5 || full > height);
+		if (height < full && document.activeElement === ta) revealInField(ta);
 		// `tall` is a dependency because the expand control it brings in narrows
 		// the text, which wraps it onto more lines than were just measured.
-	}, [text, expanded, viewHeight, tall]);
+	}, [text, expanded, viewHeight, tall, room, roomForText]);
 
-	// A long prompt leaves little of the conversation above it, or none.
+	// A low screen may leave little of the conversation above the composer, or none.
 	useEffect(() => {
 		const root = rootRef.current;
 		const view = root?.offsetParent;
 		if (!root || !view) return;
-		const measure = () => setNoSwipeRoom(root.offsetTop < SWIPE_ROOM_PX);
-		const ro = new ResizeObserver(measure);
+		const measure = () => {
+			// Expanded, the composer covers the chat, and nothing is to be shared.
+			if (getComputedStyle(root).position !== "absolute") setRoom(roomForText());
+			setNoSwipeRoom(root.offsetTop < CONVERSATION_MIN_PX);
+			// Not above a pane or the system's keyboard. Above a docked keyboard it
+			// stays as it was: where it is once that keyboard goes.
+			if (!root.closest("[data-keyboard-below]")) {
+				setAtScreenEdge(window.innerHeight - root.getBoundingClientRect().bottom < 1);
+			}
+		};
+		// Rendered at once, before the frame is painted. Left waiting, the render
+		// is carried out as the next typing arrives and before it is read, and
+		// writes the text from before it back into the field.
+		const ro = new ResizeObserver(() => flushSync(measure));
 		ro.observe(root);
 		ro.observe(view);
 		return () => ro.disconnect();
-	}, []);
+	}, [roomForText]);
 
 	const attach = (files: Iterable<File>) => {
 		for (const file of files) {
@@ -783,11 +814,16 @@ export function ChatComposer({
 			ref={rootRef}
 			// Expanded, it covers the chat view and nothing outside it, so the
 			// bars around the view stay where they are.
-			className={
-				expanded
-					? "absolute inset-0 z-40 flex flex-col bg-cv-bg px-3 pt-3 pb-3"
-					: "shrink-0 border-t border-cv-border bg-cv-bg px-3 pt-2 pb-3"
-			}
+			className={`bg-cv-bg px-3 ${
+				expanded ? "absolute inset-0 z-40 flex flex-col pt-3" : "shrink-0 border-t border-cv-border pt-2"
+			} ${
+				// The keyboard inside it keeps clear of the home indicator by itself, and
+				// so does a docked one: its mark comes and goes in the very render that
+				// moves the composer, which a measure is a frame behind.
+				atScreenEdge && (!ownKeyboardUp || dockedKeyboard.docked)
+					? "pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] in-data-keyboard-below:pb-3"
+					: "pb-3"
+			}`}
 			onPointerDownCapture={takeOver}
 			onKeyDownCapture={takeOver}
 			onInputCapture={takeOver}
@@ -966,6 +1002,7 @@ export function ChatComposer({
 				}`}
 			>
 				<div
+					ref={fieldRowRef}
 					className={`flex gap-1 ${expanded ? "min-h-0 flex-1 items-stretch" : "items-start"}`}
 				>
 					<textarea

@@ -196,12 +196,10 @@ test.describe('in the chat', () => {
     await expect(kb(page)).toHaveCount(1);
   });
 
-  test('no hint while the prompt leaves no conversation to swipe', async ({ page }) => {
+  test('a long prompt leaves some of the conversation to swipe, and the whole screen none', async ({ page }) => {
     await expect(hint(page)).toBeVisible();
     await field(page).fill('line\n'.repeat(12));
-    // A phone's conversation is gone by now, a tablet's is not.
-    if (test.info().project.name === 'responsive-mobile') await expect(hint(page)).toBeHidden();
-    else await expect(hint(page)).toBeVisible();
+    await expect(hint(page)).toBeVisible();
     await composer(page).getByRole('button', { name: '全画面で書く' }).tap();
     await expect(hint(page)).toBeHidden();
     await expect(kb(page)).toHaveCount(1);

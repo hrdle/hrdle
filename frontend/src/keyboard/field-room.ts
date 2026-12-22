@@ -163,6 +163,14 @@ function caretRect(field: HTMLTextAreaElement): { top: number; bottom: number } 
 	return { top, bottom: top + height };
 }
 
+/** Scrolls a text area's own text until its caret is in view, as typing in it does. */
+export function revealInField(field: HTMLTextAreaElement) {
+	const caret = caretRect(field);
+	const box = field.getBoundingClientRect();
+	if (caret.bottom > box.bottom) field.scrollTop += caret.bottom - box.bottom;
+	else if (caret.top < box.top) field.scrollTop -= box.top - caret.top;
+}
+
 /**
  * Scrolls what holds the field until its caret (a text field: the field
  * itself) is inside every scrolling box around it, as the browser does
