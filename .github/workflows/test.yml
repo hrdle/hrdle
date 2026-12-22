@@ -85,7 +85,7 @@ jobs:
       - name: Install Playwright chromium
         run: |
           debs=~/.cache/playwright-debs
-          if [ "$CACHED" = true ] && sudo apt-get install -y --no-download "$debs"/*.deb; then
+          if [ "$CACHED" = true ] && sudo apt-get install -y --no-install-recommends --no-download "$debs"/*.deb; then
             bunx playwright install chromium
           else
             sudo apt-get clean
