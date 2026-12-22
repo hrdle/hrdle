@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ const realFetch = globalThis.fetch;
 
 const { glasses } = await import('../glasses');
 const { localStt } = await import('../../services/local-stt');
+const { sttUsageService } = await import('../../services/stt-usage');
 const { resetSttHealth } = await import('../../services/stt-provider');
 const { setSessionSttPrompt } = await import('../../services/session-metadata');
 const { resetGlassesSettingsCache, updateGlassesSettings } = await import(
@@ -34,6 +35,20 @@ async function putEngine(program = FAKE_ENGINE) {
 
 let sent: Array<{ url: string; form: FormData }> = [];
 
+// The route answers without waiting for its tally to be written, and a write
+// left behind lands in the next test's count.
+const record = sttUsageService.record.bind(sttUsageService);
+let records: Promise<void>[] = [];
+const recordSpy = spyOn(sttUsageService, 'record').mockImplementation((outcome) => {
+  const written = record(outcome);
+  records.push(written);
+  return written;
+});
+const recordsWritten = async () => {
+  await Promise.all(records);
+  records = [];
+};
+
 beforeEach(async () => {
   process.env[IDENTITY.dataDirEnv] = dataDir;
   process.env.GROQ_API_KEY = 'test-key';
@@ -49,6 +64,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  await recordsWritten();
   globalThis.fetch = realFetch;
   await localStt.remove();
   await updateGlassesSettings({
@@ -65,7 +81,10 @@ afterEach(async () => {
   if (previousKey === undefined) delete process.env.GROQ_API_KEY;
   else process.env.GROQ_API_KEY = previousKey;
 });
-afterAll(() => rmSync(dataDir, { recursive: true, force: true }));
+afterAll(() => {
+  recordSpy.mockRestore();
+  rmSync(dataDir, { recursive: true, force: true });
+});
 
 /** Its files deleted by hand, as a server started after that reads it. */
 async function deleteByHand() {
@@ -222,13 +241,13 @@ describe('POST /stt with the local engine chosen', () => {
   });
 
   test('counts only what reached Groq as billed', async () => {
-    const { sttUsageService } = await import('../../services/stt-usage');
     const before = (await sttUsageService.getUsageSummary())?.today.requests ?? 0;
     await speak();
+    await recordsWritten();
     expect((await sttUsageService.getUsageSummary())?.today.requests ?? 0).toBe(before);
     await putEngine('#!/bin/sh\nexit 1\n');
     await speak();
-    await Bun.sleep(20);
+    await recordsWritten();
     expect((await sttUsageService.getUsageSummary())?.today.requests).toBe(before + 1);
   });
 });
@@ -315,7 +334,6 @@ describe('the local engine while an external one is chosen', () => {
   });
 
   test('the dashboard names it, and does not call it billed', async () => {
-    const { sttUsageService } = await import('../../services/stt-usage');
     await updateGlassesSettings({ sttProvider: 'groq' });
     groqAnswers(429);
     await speak();

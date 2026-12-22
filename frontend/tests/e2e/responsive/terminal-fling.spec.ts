@@ -104,7 +104,7 @@ async function drag(page: Page, rest: number) {
 test.skip(() => test.info().project.name === 'responsive-pc', 'touch screens only');
 
 for (const renderer of ['xterm', 'cells'] as const) {
-  test.describe(renderer === 'cells' ? 'the fast renderer' : 'the standard renderer', () => {
+  test.describe(renderer === 'cells' ? 'drawn from cells' : 'drawn by xterm.js', () => {
     test('a finger that rested starts no fling, and the next tap opens the keyboard', async ({ page }, info) => {
       const wheels = await open(page, renderer);
       await drag(page, 300);

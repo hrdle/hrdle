@@ -41,6 +41,7 @@ import type { PutAway } from "./put-away";
 import { PutAwayHint } from "./PutAwayHint";
 import type { KeyTarget } from "./key-target";
 import { useKeyboardOnScreen } from "./on-screen";
+import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
 import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
@@ -302,6 +303,7 @@ export function SoftKeyboard({
 	const { t } = useTranslation();
 	const root = useRef<HTMLDivElement>(null);
 	useKeyboardOnScreen(root);
+	const aside = useStepAside();
 	const pageConverter = useKanaKanji();
 	const converter = given ?? pageConverter;
 	const stateRef = useRef<ComposerState>(initialState(defaultMode));
@@ -688,8 +690,10 @@ export function SoftKeyboard({
 	return (
 		<div
 			ref={root}
-			className={`bg-th-surface select-none ${className}`}
+			// Hidden rather than taken away: what is being composed is kept.
+			className={`bg-th-surface select-none ${className} ${aside ? "hidden" : ""}`}
 			data-soft-keyboard
+			data-aside={aside || undefined}
 			onContextMenu={(e) => e.preventDefault()}
 			// A press between the keys leaves the field its focus. Here rather than
 			// on the slot, because a keyboard portaled into the slot reports its

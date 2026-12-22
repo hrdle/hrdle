@@ -13,7 +13,7 @@
  * read — which does consult the wrap flag — returns exactly the same
  * 120-column pieces as `visible`. Measured against its login screen on
  * 2026-08-09, which is what this exists for: `c to copy` writes an OSC 52
- * sequence that herdr's renderer consumes and never re-emits, so on a tablet
+ * sequence that Rex keeps and does not pass on, so on a tablet
  * that URL has no other way out of the pane.
  *
  * What is left is the boundary itself. A URL that ends at the last column of a

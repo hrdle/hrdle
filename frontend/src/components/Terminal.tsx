@@ -20,7 +20,6 @@ import { useCellRenderer } from "../cellwire/renderer";
 import { CTRL_ENTER_INPUT, type PaneFit, type PaneViewport, type SessionTheme } from "../../../shared/types";
 import { useSelectionMode } from "../hooks/useSelectionMode";
 import { useTheme } from "../hooks/useTheme";
-import { bench } from "../utils/bench";
 import { copyText } from "../utils/clipboard";
 import {
 	filterMouseTrackingInput,
@@ -79,9 +78,8 @@ export interface ControlModeConfig {
 	 *  control mode is responsible for clamping to [0, historySize] and
 	 *  re-requesting the viewport from the server. */
 	scrollBy?: (lines: number) => void;
-	/** Snap the viewport back to the live edge (offset=0). Equivalent to
-	 *  the old `term.scrollToBottom()` in the days of frontend scrollback.
-	 *  No-op if already at the live edge. */
+	/** Snap the viewport back to the live edge (offset=0). No-op if already
+	 *  there. */
 	scrollToLive?: () => void;
 	/** Claim the session size for this client (tap-to-resize): when the user taps
 	 *  to interact with this device, it takes ownership of the shared size so two
@@ -154,7 +152,6 @@ export interface TerminalRef {
 	getGridBox: () => Box | null;
 	/** `side`: which side of its box the grid is drawn against, for a fit. */
 	setExactSize: (cols: number, rows: number, side?: PaneFit["side"]) => void;
-	scrollToBottom: () => void;
 	setInputText: (text: string) => void;
 	changeFontSize: (delta: number) => number;
 	getFontSize: () => number;
@@ -268,7 +265,7 @@ export const TerminalComponent = memo(
 		const scrollIndicatorTimerRef = useRef<number | null>(null);
 		// URLs on the screen right now, rejoined across the rows they were
 		// wrapped over. The pane's own "c to copy" cannot reach a browser's
-		// clipboard (herdr consumes the OSC 52 it writes), so this is how a
+		// clipboard (the OSC 52 it writes stops at Rex), so this is how a
 		// login URL gets off a tablet's screen.
 		const [screenUrls, setScreenUrls] = useState<string[]>([]);
 		const [urlsOpen, setUrlsOpen] = useState(false);
@@ -320,7 +317,6 @@ export const TerminalComponent = memo(
 				terminalRef.current?.clearSelection();
 				onTypedRef.current?.();
 				controlModeRef.current?.sendInput(filtered);
-				terminalRef.current?.scrollToBottom();
 			}
 		}, []);
 
@@ -383,7 +379,6 @@ export const TerminalComponent = memo(
 						term.resize(cols, rows);
 					}
 				},
-				scrollToBottom: () => terminalRef.current?.scrollToBottom(),
 				setPreedit: (text: string) => setPreedit(text),
 				systemKeyboard: (on: boolean) => systemKeyboardRef.current(on),
 				setInputText: (text: string) => {
@@ -463,9 +458,8 @@ export const TerminalComponent = memo(
 				cursorStyle: "block",
 				cursorBlink: false,
 				cursorInactiveStyle: "outline",
-				// Server-side scrollback: tmux is the authoritative store; xterm.js
-				// is a pure render surface for the current viewport. The client
-				// re-requests previous viewports when the user scrolls up.
+				// Rex holds the history: this draws the current viewport alone, and
+				// earlier ones are asked for as the person scrolls up.
 				scrollback: 0,
 				smoothScrollDuration: 0,
 				scrollSensitivity: 3,
@@ -492,24 +486,6 @@ export const TerminalComponent = memo(
 			term.open(container);
 			if (term instanceof CellTerm && controlModeRef.current) {
 				term.attach(controlModeRef.current.blockId);
-			}
-
-			// Hide xterm.js native scrollbar
-			const xtermViewport = container.querySelector(
-				".xterm-viewport",
-			) as HTMLElement;
-			if (xtermViewport) {
-				xtermViewport.style.setProperty("scrollbar-width", "none");
-				const styleId = "xterm-hide-scrollbar";
-				if (!document.getElementById(styleId)) {
-					const style = document.createElement("style");
-					style.id = styleId;
-					style.textContent = `
-          .xterm-viewport::-webkit-scrollbar { display: none !important; }
-          .xterm, .xterm-viewport, .xterm-screen { touch-action: none !important; }
-        `;
-					document.head.appendChild(style);
-				}
 			}
 
 			// Prevent OS keyboard on touch devices
@@ -540,7 +516,7 @@ export const TerminalComponent = memo(
 							const newWebgl = new WebglAddon();
 							newWebgl.onContextLoss(() => {
 								console.warn(
-									"[Terminal] WebGL context lost again, staying on canvas",
+									"[Terminal] WebGL context lost again, drawing in the DOM",
 								);
 								newWebgl.dispose();
 							});
@@ -550,7 +526,7 @@ export const TerminalComponent = memo(
 							);
 						} catch {
 							console.warn(
-								"[Terminal] WebGL reload failed, using canvas renderer",
+								"[Terminal] WebGL reload failed, drawing in the DOM",
 							);
 						}
 						term.refresh(0, term.rows - 1);
@@ -560,39 +536,10 @@ export const TerminalComponent = memo(
 				console.log("[Terminal] WebGL renderer loaded");
 			} catch (e) {
 				console.warn(
-					"[Terminal] WebGL not available, using canvas renderer:",
+					"[Terminal] WebGL not available, drawing in the DOM:",
 					e,
 				);
 			}
-
-			// Handle OSC 52 (clipboard).
-			//
-			// Dormant, and kept anyway. Nothing reaches it today: xterm only sees
-			// what `viewportToVTSequence` writes, and the sequence is consumed by
-			// herdr's renderer well before that — it is absent from the control
-			// stream's frames and from the socket API's schema alike (measured on
-			// herdr 0.7.5, 2026-08-09). It fires the day a pane's copy is
-			// forwarded to API clients, which is asked for in
-			// herdrdev/herdr#1459; until then `terminal-links.ts` recovers URLs
-			// from the rendered rows instead.
-			term.parser.registerOscHandler(52, (data) => {
-				const parts = data.split(";");
-				if (parts.length >= 2) {
-					const base64Data = parts.slice(1).join(";");
-					try {
-						const binaryString = atob(base64Data);
-						const bytes = new Uint8Array(binaryString.length);
-						for (let i = 0; i < binaryString.length; i++) {
-							bytes[i] = binaryString.charCodeAt(i);
-						}
-						const text = new TextDecoder("utf-8").decode(bytes);
-						navigator.clipboard.writeText(text).catch(console.error);
-					} catch {
-						// Invalid base64, ignore
-					}
-				}
-				return true;
-			});
 
 			fitAddon.fit();
 			// A pane mounted onto a layout that already gives it a grid (another
@@ -612,8 +559,8 @@ export const TerminalComponent = memo(
 			fitAddonRef.current = fitAddon;
 			setIsInitialized(true);
 			// The symbol font is subset to a unicode-range, so nothing loads it until
-			// a glyph from it is drawn in the DOM, and the canvas renderer never
-			// does: it would paint tofu and keep it in its glyph atlas. Load it
+			// a glyph from it is drawn in the DOM, and a canvas never does that: it
+			// would paint tofu and keep it in its glyph atlas. Load it
 			// here and redraw once it is in.
 			document.fonts
 				?.load('16px "Noto Sans Symbols 2"', "\u23f5")
@@ -1357,7 +1304,7 @@ export const TerminalComponent = memo(
 
 			const term = terminalRef.current;
 			if (term instanceof CellTerm) term.attach(cm.blockId);
-			if (term) {
+			else {
 				// Disable any mouse tracking modes the previous tenant of this xterm
 				// may have left enabled; mouse events stay in the browser.
 				term.write("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l");
@@ -1400,11 +1347,10 @@ export const TerminalComponent = memo(
 					applyResize(viewport.cols, viewport.rows);
 				}
 				lastViewportRef.current = viewport;
-				const vt = viewportToVTSequence(viewport, terminalRenderOptions());
-				const t0 = bench.recordWriteStart();
-				term.write(vt, () => {
-					bench.recordWriteEnd(t0, vt.length);
-				});
+				// CellTerm draws from the registry; this frame is only read below.
+				if (!(term instanceof CellTerm)) {
+					term.write(viewportToVTSequence(viewport, terminalRenderOptions()));
+				}
 				// Runs on every frame, so the no-URL screen costs one substring
 				// scan and the state is only replaced when the set changes —
 				// otherwise every keystroke would re-render the chip.
@@ -1570,7 +1516,7 @@ export const TerminalComponent = memo(
 						// light mode, so the frame on screen is repainted in the new
 						// theme rather than waiting for the pane to draw again.
 						const shown = lastViewportRef.current;
-						if (shown) term.write(viewportToVTSequence(shown, terminalRenderOptions()));
+						if (shown && !(term instanceof CellTerm)) term.write(viewportToVTSequence(shown, terminalRenderOptions()));
 					}
 				}
 			});
@@ -1616,13 +1562,10 @@ export const TerminalComponent = memo(
 			else setInputMode("input");
 			// Tapping to interact claims the session size for this device.
 			controlModeRef.current?.claimActive?.();
-			// Snap back to the live edge when the user taps to interact, matching
-			// the pre-server-side-scrollback behavior. `term.scrollToBottom()` is
-			// a no-op now (xterm scrollback is 0); the actual reset goes through
-			// the control mode's offset.
+			// Snap back to the live edge when the user taps to interact.
 			if (altScreenRef.current) {
 				// Fullscreen TUIs (Claude/Codex) own their own transcript scroll, so
-				// there is no tmux offset to reset — send Ctrl+End so the app jumps
+				// there is no offset of ours to reset — send Ctrl+End so the app jumps
 				// its transcript to the bottom. No-op when already at the live edge.
 				controlModeRef.current?.sendInput("\x1b[1;5F");
 			} else {
@@ -1728,7 +1671,7 @@ export const TerminalComponent = memo(
 						</div>
 					)}
 					{/* URLs on screen. The pane's own copy key writes an OSC 52
-					    sequence that herdr consumes, so on a tablet this is the only
+					    sequence that stops at Rex, so on a tablet this is the only
 					    way a login URL reaches the browser's clipboard. Hidden in
 					    selection mode, whose panel sits over the same corner. */}
 					{!hideTerminalArea &&
