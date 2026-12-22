@@ -51,10 +51,13 @@ import { Spinner } from "./components/ui/Spinner";
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
 	phase,
+	answering,
 	error,
 	onRetry,
 }: {
 	phase: "auth" | "sessions";
+	/** The server answers other requests, so only the list is slow. */
+	answering: boolean;
 	error: string | null;
 	onRetry: () => void;
 }) {
@@ -95,7 +98,7 @@ function LoadingScreen({
 					</div>
 					{elapsed >= 5 && (
 						<div className="text-th-text-muted text-caption">
-							{t("loading.slow", { seconds: elapsed })}
+							{t(answering ? "loading.slowList" : "loading.slow", { seconds: elapsed })}
 						</div>
 					)}
 					{elapsed >= 30 && (
@@ -240,6 +243,7 @@ export function App() {
 		const timer = setTimeout(() => setFirstScreenSettled(true), 1500);
 		return () => clearTimeout(timer);
 	}, [isLoading, loadError, firstScreenSettled]);
+	const [serverAnswering, setServerAnswering] = useState(false);
 	const loadErrorRef = useRef(loadError);
 	loadErrorRef.current = loadError;
 	const [retryCount, setRetryCount] = useState(0);
@@ -390,7 +394,9 @@ export function App() {
 				// A retry made with the error up takes it down as soon as anything answers.
 				firstProbeMs: loadErrorRef.current ? 0 : undefined,
 				onAnswering: () => {
-					if (superseded || !loadErrorRef.current) return;
+					if (superseded) return;
+					setServerAnswering(true);
+					if (!loadErrorRef.current) return;
 					setLoadError(null);
 					setIsLoading(true);
 				},
@@ -399,6 +405,7 @@ export function App() {
 		};
 		const fetchAndOpenSession = async () => {
 			fetchingSessionsRef.current = true;
+			setServerAnswering(false);
 			try {
 				// This server's own first: with the peers' merged in, the answer waits
 				// for a peer that is down.
@@ -835,6 +842,7 @@ export function App() {
 		return (
 			<LoadingScreen
 				phase={auth.isLoading ? "auth" : "sessions"}
+				answering={!auth.isLoading && serverAnswering}
 				error={loadError}
 				onRetry={handleRetry}
 			/>
