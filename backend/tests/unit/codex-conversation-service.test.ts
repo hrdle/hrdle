@@ -22,7 +22,7 @@ describe('CodexConversationService', () => {
     rmSync(scratch, { recursive: true, force: true });
   });
 
-  test('parses user/agent messages in order', () => {
+  test('parses user/agent messages in order', async () => {
     writeRollout([
       { timestamp: '2026-05-07T09:47:05Z', type: 'session_meta', payload: {} },
       { timestamp: '2026-05-07T09:47:30Z', type: 'event_msg', payload: { type: 'user_message', message: 'Hello' } },
@@ -32,7 +32,7 @@ describe('CodexConversationService', () => {
     ]);
 
     const svc = new CodexConversationService();
-    const messages = svc.parseRollout(rolloutPath);
+    const messages = await svc.readRollout(rolloutPath);
     expect(messages).toEqual([
       { role: 'user', content: 'Hello', timestamp: '2026-05-07T09:47:30Z' },
       { role: 'assistant', content: 'Hey', timestamp: '2026-05-07T09:47:35Z' },
@@ -41,7 +41,7 @@ describe('CodexConversationService', () => {
     ]);
   });
 
-  test('attaches function_call/output as toolUse/toolResult', () => {
+  test('attaches function_call/output as toolUse/toolResult', async () => {
     writeRollout([
       { timestamp: '2026-05-07T09:47:30Z', type: 'event_msg', payload: { type: 'user_message', message: 'run ls' } },
       { timestamp: '2026-05-07T09:47:31Z', type: 'event_msg', payload: { type: 'agent_message', message: 'Listing them now' } },
@@ -51,7 +51,7 @@ describe('CodexConversationService', () => {
     ]);
 
     const svc = new CodexConversationService();
-    const messages = svc.parseRollout(rolloutPath);
+    const messages = await svc.readRollout(rolloutPath);
     expect(messages.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
     expect(messages[0].content).toBe('run ls');
     expect(messages[1].content).toBe('Listing them now');
@@ -60,33 +60,33 @@ describe('CodexConversationService', () => {
     expect(messages[3].content).toBe('I can see a, b, c');
   });
 
-  test('joins consecutive agent_messages with a blank line', () => {
+  test('joins consecutive agent_messages with a blank line', async () => {
     writeRollout([
       { timestamp: '2026-05-07T09:47:30Z', type: 'event_msg', payload: { type: 'user_message', message: 'go' } },
       { timestamp: '2026-05-07T09:47:31Z', type: 'event_msg', payload: { type: 'agent_message', message: 'Thinking' } },
       { timestamp: '2026-05-07T09:47:32Z', type: 'event_msg', payload: { type: 'agent_message', message: 'On to the next step' } },
     ]);
     const svc = new CodexConversationService();
-    const messages = svc.parseRollout(rolloutPath);
+    const messages = await svc.readRollout(rolloutPath);
     expect(messages).toHaveLength(2);
     expect(messages[1].role).toBe('assistant');
     expect(messages[1].content).toBe('Thinking\n\nOn to the next step');
   });
 
-  test('returns empty array on missing file', () => {
+  test('returns empty array on missing file', async () => {
     const svc = new CodexConversationService();
-    expect(svc.parseRollout(join(scratch, 'does-not-exist.jsonl'))).toEqual([]);
+    expect(await svc.readRollout(join(scratch, 'does-not-exist.jsonl'))).toEqual([]);
   });
 
-  test('tolerates malformed lines', () => {
+  test('tolerates malformed lines', async () => {
     writeFileSync(rolloutPath, [
       '{not json}',
       '',
       JSON.stringify({ timestamp: '2026-05-07T09:47:30Z', type: 'event_msg', payload: { type: 'user_message', message: 'ok' } }),
-    ].join('\n'));
+    ].map((l) => `${l}\n`).join(''));
 
     const svc = new CodexConversationService();
-    const messages = svc.parseRollout(rolloutPath);
+    const messages = await svc.readRollout(rolloutPath);
     expect(messages).toEqual([
       { role: 'user', content: 'ok', timestamp: '2026-05-07T09:47:30Z' },
     ]);
@@ -100,7 +100,7 @@ describe('CodexConversationService', () => {
       payload: { type: 'item_completed', thread_id: 't', turn_id: 'u', item: value },
     });
 
-    test('reads user and agent turns from items, not from the response_item copies', () => {
+    test('reads user and agent turns from items, not from the response_item copies', async () => {
       writeRollout([
         { timestamp: ts(0), type: 'session_meta', payload: { id: 't', cwd: '/w' } },
         { timestamp: ts(1), type: 'response_item', payload: { type: 'message', role: 'developer', content: [{ type: 'input_text', text: '<permissions instructions>' }] } },
@@ -114,13 +114,13 @@ describe('CodexConversationService', () => {
         { timestamp: ts(5), type: 'event_msg', payload: { type: 'task_complete', last_agent_message: 'OK' } },
       ]);
 
-      expect(new CodexConversationService().parseRollout(rolloutPath)).toEqual([
+      expect(await new CodexConversationService().readRollout(rolloutPath)).toEqual([
         { role: 'user', content: 'Reply with just OK.', timestamp: ts(2) },
         { role: 'assistant', content: 'OK', timestamp: ts(4) },
       ]);
     });
 
-    test('pairs a CommandExecution item as one call and its result, ignoring custom_tool_call', () => {
+    test('pairs a CommandExecution item as one call and its result, ignoring custom_tool_call', async () => {
       writeRollout([
         item(1, { type: 'UserMessage', id: 'm1', content: [{ type: 'text', text: 'what is left to do?' }] }),
         item(2, { type: 'AgentMessage', id: 'a1', content: [{ type: 'Text', text: 'Looking at the repo.' }], phase: 'commentary' }),
@@ -141,7 +141,7 @@ describe('CodexConversationService', () => {
         item(6, { type: 'AgentMessage', id: 'a2', content: [{ type: 'Text', text: 'Only the README changed.' }], phase: 'final_answer' }),
       ]);
 
-      const messages = new CodexConversationService().parseRollout(rolloutPath);
+      const messages = await new CodexConversationService().readRollout(rolloutPath);
       expect(messages.map(m => m.role)).toEqual(['user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
       expect(messages[1].content).toBe('Looking at the repo.');
       expect(messages[1].toolUse).toEqual([{ id: 'exec-1', name: 'exec_command', input: { cmd: 'git status --short', workdir: '/w' } }]);
@@ -151,7 +151,7 @@ describe('CodexConversationService', () => {
       expect(messages[5].content).toBe('Only the README changed.');
     });
 
-    test('maps FileChange and Extension items to tool calls', () => {
+    test('maps FileChange and Extension items to tool calls', async () => {
       const changes = { '/w/notes.txt': { type: 'add', content: 'hello\n' } };
       writeRollout([
         item(1, { type: 'UserMessage', id: 'm1', content: [{ type: 'text', text: 'write a note' }] }),
@@ -166,7 +166,7 @@ describe('CodexConversationService', () => {
         }),
       ]);
 
-      const messages = new CodexConversationService().parseRollout(rolloutPath);
+      const messages = await new CodexConversationService().readRollout(rolloutPath);
       expect(messages[1].toolUse).toEqual([{ id: 'exec-3', name: 'apply_patch', input: { path: '/w/notes.txt', changes } }]);
       expect(messages[2].toolResult).toEqual([{ toolUseId: 'exec-3', toolName: 'apply_patch', output: 'Success. Updated the following files:\nA /w/notes.txt\n' }]);
       expect(messages[3].toolUse).toEqual([{
@@ -177,14 +177,14 @@ describe('CodexConversationService', () => {
       expect(messages[4].toolResult).toEqual([{ toolUseId: 'exec-4', toolName: 'web.search', output: 'Scheduled tasks https://example.com/tasks' }]);
     });
 
-    test('still reads a function_call that has no item', () => {
+    test('still reads a function_call that has no item', async () => {
       writeRollout([
         item(1, { type: 'UserMessage', id: 'm1', content: [{ type: 'text', text: 'pick one' }] }),
         { timestamp: ts(2), type: 'response_item', payload: { type: 'function_call', name: 'request_user_input', arguments: '{"questions":[]}', call_id: 'c9' } },
         { timestamp: ts(3), type: 'response_item', payload: { type: 'function_call_output', call_id: 'c9', output: 'A' } },
       ]);
 
-      const messages = new CodexConversationService().parseRollout(rolloutPath);
+      const messages = await new CodexConversationService().readRollout(rolloutPath);
       expect(messages[1].toolUse).toEqual([{ id: 'c9', name: 'request_user_input', input: { questions: [] } }]);
       expect(messages[2].toolResult).toEqual([{ toolUseId: 'c9', toolName: 'request_user_input', output: 'A' }]);
     });

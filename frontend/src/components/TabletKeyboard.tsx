@@ -1,9 +1,10 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { DockedSlot } from "../keyboard/DockedSlot";
 import { PaneKeyboard, usePaneLine } from "../keyboard/PaneKeyboard";
-import { KEYBOARD_BASE_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
+import { keyboardBaseHeight, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import type { PutAway } from "../keyboard/put-away";
 import type { KeyboardPane } from "../keyboard/word-candidates";
+import { isPhone } from "../utils/device-type";
 
 export interface TabletKeyboardRef {
 	setInputText: (text: string) => void;
@@ -25,7 +26,7 @@ interface TabletKeyboardProps {
 	/** Hands the pane to the system keyboard, or takes it back. */
 	onSystemKeyboard?: (on: boolean) => void;
 	/** The room it may sit in (see DockedSlot), once measured. */
-	region: { width: number; height: number } | null;
+	region: { width: number; height: number; offset?: number } | null;
 	/** Above or below the panes rather than over them (see DockedSlot). */
 	inFlow?: boolean;
 	/** What puts it away: a tablet keeps it up as the panes are scrolled, a phone does not. */
@@ -38,7 +39,7 @@ interface TabletKeyboardProps {
 
 /** The largest it is drawn in a column this tall, a phone's held sideways being the short one: the header above it keeps its buttons. */
 function fitScale(height: number): number {
-	return Math.max(0.5, (height - HEADER_HEIGHT) / KEYBOARD_BASE_HEIGHT);
+	return Math.max(0.5, (height - HEADER_HEIGHT) / keyboardBaseHeight(isPhone()));
 }
 
 const HEADER_HEIGHT = 52;

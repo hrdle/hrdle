@@ -15,6 +15,8 @@ import { HermesHistoryService } from '../services/hermes-history';
 import { SakanaHistoryService } from '../services/sakana-history';
 import { AntigravityHistoryService } from '../services/antigravity-history';
 import type { AgentHistoryProvider } from '../services/agent-providers';
+import { conversationPart } from '../services/conversation-part';
+import { transcriptPages } from '../services/transcript-pages';
 import { PromptHistoryService } from '../services/prompt-history';
 import { forwardToPeer, parsePeerSessionId } from '../services/peer-sessions';
 import { ResumeOnce } from '../services/resume-once';
@@ -172,6 +174,8 @@ conversationRoutes.get('/conversations', async (c) => {
 // GET /conversations/:conversationId - One conversation's messages
 // ?last=N returns only the last N messages (for lightweight clients like G2 glasses)
 // ?agent=<provider> routes to that thread agent's reader instead of Claude's jsonl
+// ?page=1, ?since=<cursor> and ?before=<older>&cursor=<cursor> read a thread
+// agent's conversation in parts (`conversationPart`)
 conversationRoutes.get('/conversations/:conversationId', async (c) => {
   const sessionId = c.req.param('conversationId');
   // A conversation exists only on the host that holds its transcript. A peer's
@@ -186,6 +190,15 @@ conversationRoutes.get('/conversations/:conversationId', async (c) => {
   const last = lastQuery ? parseInt(lastQuery, 10) : undefined;
   const agent = c.req.query('agent');
   const provider = agent && isAgentProvider(agent) ? agentHistoryProviders[agent] : undefined;
+  if (provider) {
+    const { page, since, before, cursor } = c.req.query();
+    if (page || since || before) return c.json(await conversationPart(provider, sessionId, { since, before, cursor }));
+    const source = last && last > 0 ? await provider.getTranscript?.(sessionId) : undefined;
+    if (last && source) {
+      const messages = await transcriptPages.last(source, last).catch(() => []);
+      return c.json({ messages });
+    }
+  }
   const [messages, cwd] = await Promise.all([
     provider
       ? provider.getConversation(sessionId)

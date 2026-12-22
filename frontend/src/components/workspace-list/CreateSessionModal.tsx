@@ -269,70 +269,72 @@ export function CreateSessionModal({
 
 	return (
 		<div className="fixed inset-0 z-50 flex items-start justify-center pt-4 bg-[var(--color-overlay)] animate-backdrop-in">
-			<div className="bg-th-surface rounded-lg p-4 max-w-md w-full mx-4 shadow-xl max-h-[min(70vh,calc(100%-2rem))] overflow-y-auto flex flex-col animate-modal-in">
-				<h3 className="text-lg font-bold text-th-text mb-3">
-					{t("session.newSession")}
-				</h3>
+			<div className="bg-th-surface rounded-lg p-4 max-w-md w-full mx-4 shadow-xl max-h-[min(70vh,calc(100%-2rem))] flex flex-col animate-modal-in">
+				{/* Scrolls once the list is down to two rows, which a keyboard above or
+				    below it leaves no room for on a short screen; the buttons stay. */}
+				<div className="-mx-4 flex min-h-0 flex-col overflow-y-auto px-4 *:shrink-0" data-testid="new-session-fields">
+					<h3 className="text-lg font-bold text-th-text mb-3">
+						{t("session.newSession")}
+					</h3>
 
-				{/* Session name input */}
-				<label className="mb-3 block">
-					<span className="text-xs text-th-text-secondary mb-1 block">
-						{t("session.sessionName")}
-					</span>
-					<input
-						ref={inputRef}
-						type="text"
-						placeholder={t("session.sessionNamePlaceholder")}
-						value={name}
-						onChange={handleNameChange}
-						onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-						className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted text-sm"
-					/>
-				</label>
+					{/* Session name input */}
+					<label className="mb-3 block">
+						<span className="text-xs text-th-text-secondary mb-1 block">
+							{t("session.sessionName")}
+						</span>
+						<input
+							ref={inputRef}
+							type="text"
+							placeholder={t("session.sessionNamePlaceholder")}
+							value={name}
+							onChange={handleNameChange}
+							onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+							className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted text-sm"
+						/>
+					</label>
 
-				<div className="mb-3">
-					<AgentPicker label={t("session.agent")} value={agent} onChange={setAgent} isMissing={isMissing} />
-					{missingAgent && <InstallHint agent={missingAgent} />}
-					{agent === PLAIN_SHELL && (
-						<p
-							className="mt-1.5 text-xs text-th-text-muted"
-							data-testid="plain-shell-hint"
-						>
-							{t("session.plainShellHint")}
-						</p>
-					)}
-				</div>
-
-				{/* Server (peer) selector - hidden when there is only one */}
-				{peers.length > 1 && (
 					<div className="mb-3">
-						<div className="text-xs text-th-text-secondary mb-1">Server</div>
-						<div className="grid grid-cols-2 gap-2">
-							{peers.map((peer) => (
-								<button
-									key={peer.id}
-									type="button"
-									onClick={() => setSelectedPeerId(peer.id)}
-									disabled={peer.id !== LOCAL_PEER_ID && peer.status !== "online"}
-									className={`px-3 py-2 rounded border text-sm font-medium transition-colors truncate text-left ${
-										selectedPeerId === peer.id
-											? "border-key bg-th-surface-active text-th-text"
-											: "border-th-border bg-th-bg text-th-text-secondary hover:bg-th-surface-active"
-									} disabled:opacity-40 disabled:cursor-not-allowed`}
-									style={{
-										borderLeftColor: selectedPeerId === peer.id ? undefined : peer.color,
-										borderLeftWidth: 3,
-									}}
-								>
-									{peer.nickname}
-								</button>
-							))}
-						</div>
+						<AgentPicker label={t("session.agent")} value={agent} onChange={setAgent} isMissing={isMissing} />
+						{missingAgent && <InstallHint agent={missingAgent} />}
+						{agent === PLAIN_SHELL && (
+							<p
+								className="mt-1.5 text-xs text-th-text-muted"
+								data-testid="plain-shell-hint"
+							>
+								{t("session.plainShellHint")}
+							</p>
+						)}
 					</div>
-				)}
 
-				{/* Directory picker - same for local and remote (remote browses the peer's filesystem) */}
-				<div className="flex-1 min-h-0 flex flex-col">
+					{/* Server (peer) selector - hidden when there is only one */}
+					{peers.length > 1 && (
+						<div className="mb-3">
+							<div className="text-xs text-th-text-secondary mb-1">Server</div>
+							<div className="grid grid-cols-2 gap-2">
+								{peers.map((peer) => (
+									<button
+										key={peer.id}
+										type="button"
+										onClick={() => setSelectedPeerId(peer.id)}
+										disabled={peer.id !== LOCAL_PEER_ID && peer.status !== "online"}
+										className={`px-3 py-2 rounded border text-sm font-medium transition-colors truncate text-left ${
+											selectedPeerId === peer.id
+												? "border-key bg-th-surface-active text-th-text"
+												: "border-th-border bg-th-bg text-th-text-secondary hover:bg-th-surface-active"
+										} disabled:opacity-40 disabled:cursor-not-allowed`}
+										style={{
+											borderLeftColor: selectedPeerId === peer.id ? undefined : peer.color,
+											borderLeftWidth: 3,
+										}}
+									>
+										{peer.nickname}
+									</button>
+								))}
+							</div>
+						</div>
+					)}
+
+					{/* Directory picker - same for local and remote (remote browses the peer's filesystem) */}
 					<div className="flex items-center justify-between mb-2">
 						<span className="text-xs text-th-text-secondary">
 							{t("session.workingDirectory")}
@@ -413,7 +415,7 @@ export function CreateSessionModal({
 					)}
 
 					{/* Directory list */}
-					<div className="flex-1 overflow-y-auto bg-th-bg rounded border border-th-border">
+					<div className="min-h-[66px] shrink! overflow-y-auto bg-th-bg rounded border border-th-border" data-testid="directory-list">
 						{isLoading ? (
 							<div className="p-4 text-center text-th-text-muted text-sm">
 								{t("common.loading")}
@@ -462,7 +464,7 @@ export function CreateSessionModal({
 				</div>
 
 				{/* Action buttons */}
-				<div className="flex gap-3 justify-end mt-3 pt-3 border-t border-th-border">
+				<div className="flex shrink-0 gap-3 justify-end mt-3 pt-3 border-t border-th-border">
 					<button
 						type="button"
 						onClick={onCancel}

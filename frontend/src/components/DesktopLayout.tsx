@@ -24,9 +24,11 @@ import { PaneViewportStore } from "../utils/pane-viewport-store";
 import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
 import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
+import { PartBoundary } from "./TerminalBoundary";
 import { coverFit, coverLayout } from "../../../shared/pane-cover";
 import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import { countPutAway } from "../keyboard/put-away";
+import { useDashboardSide } from "../utils/dashboard-side";
 import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
 import { FileViewer } from "./files/FileViewer";
 import {
@@ -392,6 +394,7 @@ export function DesktopLayout({
 		return true; // Default to visible on tablet
 	});
 	const keyboardSpot = useKeyboardSpot();
+	const dashboardSide = useDashboardSide();
 	const keyboardSize = useKeyboardSize();
 	// Where the keyboard is drawn over the panes, for a chat to keep clear of.
 	const [keyboardBox, setKeyboardBox] = useState<Box | null>(null);
@@ -411,9 +414,13 @@ export function DesktopLayout({
 	// DockedSlot), and its own height, which a change of mode or size moves.
 	const [keyboardRegion, setKeyboardRegion] = useState<{
 		width: number;
+		/** From the pane column's left edge: negative over a dashboard on the left. */
+		offset: number;
 		height: number;
 		keyboard: number;
 	} | null>(null);
+	const keyboardOffsetRef = useRef(0);
+	keyboardOffsetRef.current = keyboardRegion?.offset ?? 0;
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [isUploading, setIsUploading] = useState(false);
 
@@ -987,7 +994,7 @@ export function DesktopLayout({
 		const column = paneColumnRef.current?.getBoundingClientRect();
 		if (!kb || !column) return null;
 		const { edge, align } = keyboardSpotRef.current;
-		return `${edge}-${align} ${Math.round(kb.width)}x${Math.round(kb.height)} ${Math.round(column.width)}x${Math.round(column.height)}`;
+		return `${edge}-${align} ${Math.round(kb.width)}x${Math.round(kb.height)} ${Math.round(column.width)}x${Math.round(column.height)} ${keyboardOffsetRef.current}`;
 	}, []);
 	// The size and cover a resize of what measures `cols` x `rows` carries.
 	const sizeToSend = useCallback(
@@ -2074,7 +2081,10 @@ export function DesktopLayout({
 		? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
 		: undefined;
 	// The dashboard is the one thing beside the panes the keyboard may sit over.
-	const dashboardBeside = showDashboard && filesDocked && !fileViewerVisible;
+	// On the right, open files stand between the two; below the panes rather
+	// than over them, it has their column alone.
+	const dashboardBeside =
+		showDashboard && filesDocked && layoutCoverApplied && (dashboardSide === "left" || !fileViewerVisible);
 	useEffect(() => {
 		const column = paneColumnRef.current;
 		const row = panelRowRef.current;
@@ -2084,13 +2094,19 @@ export function DesktopLayout({
 			return;
 		}
 		const measure = () => {
+			// The column's own edges, reaching to the row's on the dashboard's side.
+			const c = column.getBoundingClientRect();
+			const r = row.getBoundingClientRect();
+			const left = dashboardBeside && dashboardSide === "left" ? r.left : c.left;
+			const right = dashboardBeside && dashboardSide === "right" ? r.right : c.right;
 			const next = {
-				width: Math.round(dashboardBeside ? row.clientWidth - column.offsetLeft : column.clientWidth),
+				width: Math.round(right - left),
+				offset: Math.round(left - c.left),
 				height: Math.round(column.clientHeight),
 				keyboard: Math.round(keyboard.offsetHeight),
 			};
 			setKeyboardRegion((prev) =>
-				prev && prev.width === next.width && prev.height === next.height && prev.keyboard === next.keyboard
+				prev && prev.width === next.width && prev.offset === next.offset && prev.height === next.height && prev.keyboard === next.keyboard
 					? prev
 					: next,
 			);
@@ -2101,7 +2117,7 @@ export function DesktopLayout({
 		observer.observe(row);
 		observer.observe(keyboard);
 		return () => observer.disconnect();
-	}, [keyboardShown, dashboardBeside]);
+	}, [keyboardShown, dashboardBeside, dashboardSide]);
 	// On a phone the strip that opens the keyboard goes as it comes up, and the
 	// terminal gains the strip's rows. They are few enough to be taken for the
 	// rounding a resize tolerates, so the next one is sent as measured.
@@ -2110,6 +2126,7 @@ export function DesktopLayout({
 	}, [phoneLandscape, keyboardShown]);
 	const keyboardOverPanes = keyboardShown && layoutCoverApplied && !keyboardBeside;
 	// Read after the slot has settled where its region and spot put it.
+	const boxOffsetRef = useRef(0);
 	useEffect(() => {
 		const el = keyboardElRef.current;
 		if (!keyboardOverPanes || !el) {
@@ -2119,8 +2136,14 @@ export function DesktopLayout({
 		const frame = requestAnimationFrame(() => {
 			const r = el.getBoundingClientRect();
 			const next = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+			// The dashboard changing sides can move the panes under a keyboard that
+			// stays where it is: a new box, for the chats to measure against again.
+			const offset = keyboardRegion?.offset ?? 0;
+			const panesMoved = boxOffsetRef.current !== offset;
+			boxOffsetRef.current = offset;
 			setKeyboardBox((prev) =>
 				prev &&
+				!panesMoved &&
 				prev.left === next.left &&
 				prev.top === next.top &&
 				prev.right === next.right &&
@@ -2154,6 +2177,7 @@ export function DesktopLayout({
 		chatOpenKey,
 		keyboardRegion?.keyboard,
 		keyboardRegion?.width,
+		keyboardRegion?.offset,
 		sendControlResize,
 	]);
 
@@ -2511,29 +2535,31 @@ export function DesktopLayout({
 							ref={fileInputRef}
 							onChange={handleFileSelect}
 						/>
-						<TabletKeyboard
-							ref={tabletKeyboardRef}
-							region={keyboardRegion}
-							inFlow={!layoutCoverApplied || keyboardBeside}
-							dockedRef={(el) => {
-								keyboardElRef.current = el;
-							}}
-							// A chat on screen types through its composer, whose keyboard takes
-							// this slot while the field has the focus.
-							visible={keyboardShown}
-							chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
-							onClose={() => setShowKeyboard(false)}
-							putAway={isMobile ? "swipe" : "button"}
-							onSend={handleKeyboardSend}
-							onReading={handleKeyboardReading}
-							onSystemKeyboard={handleSystemKeyboard}
-							onFilePicker={handleFilePicker}
-							isUploading={isUploading}
-							elevated={keyboardElevated}
-							sessionId={activeSession?.id}
-							peerId={activeSession?.peerId}
-							pane={keyboardPane}
-						/>
+						<PartBoundary message="inputBar.failed" of={keyboardPane?.blockId} hidden={!keyboardShown}>
+							<TabletKeyboard
+								ref={tabletKeyboardRef}
+								region={keyboardRegion}
+								inFlow={!layoutCoverApplied || keyboardBeside}
+								dockedRef={(el) => {
+									keyboardElRef.current = el;
+								}}
+								// A chat on screen types through its composer, whose keyboard takes
+								// this slot while the field has the focus.
+								visible={keyboardShown}
+								chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
+								onClose={() => setShowKeyboard(false)}
+								putAway={isMobile ? "swipe" : "button"}
+								onSend={handleKeyboardSend}
+								onReading={handleKeyboardReading}
+								onSystemKeyboard={handleSystemKeyboard}
+								onFilePicker={handleFilePicker}
+								isUploading={isUploading}
+								elevated={keyboardElevated}
+								sessionId={activeSession?.id}
+								peerId={activeSession?.peerId}
+								pane={keyboardPane}
+							/>
+						</PartBoundary>
 					</div>
 				)}
 			</div>

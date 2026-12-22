@@ -134,6 +134,15 @@ describe("axisTicks", () => {
 		expect(ticks[1].anchor).toBe("end");
 	});
 
+	test("5h drops the reset once now, centred, would run into it", () => {
+		// 262 of 300 minutes: 38 minutes before the reset.
+		const near = axisTicks("fiveHour", { ...r, nowRatio: 0.873 }, "en", 0.12);
+		expect(near.map((t) => t.label)).toEqual(["09:35", "13:56"]);
+		expect(near[1].anchor).toBe("middle");
+		const clear = axisTicks("fiveHour", { ...r, nowRatio: 0.81 }, "en", 0.12);
+		expect(clear.map((t) => t.label)).toEqual(["09:35", "13:38", "14:35"]);
+	});
+
 	test("7d labels each local midnight with the day it begins", () => {
 		// Fri 18:00 to the next Fri 18:00.
 		const weekStart = new Date(2026, 11, 18, 18, 0).getTime();
