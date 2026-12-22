@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
+import { actionTestId } from '../../../src/actions/sessionActions';
 import type { ConversationMessage } from '../../../../shared/types';
 import { bootApp, openChatView, showConversation } from './fixtures';
 
@@ -175,4 +176,82 @@ test.describe('in the terminal', () => {
     }
     await expect(hint(page)).toHaveCount(0);
   });
+});
+
+test.describe('in the files', () => {
+  const TEXT = Array.from({ length: 200 }, (_, i) => `line ${i + 1}`).join('\n');
+
+  test.beforeEach(async ({ page }) => {
+    await bootApp(page);
+    await page.route('**/api/files/**', async (route) => {
+      const url = new URL(route.request().url());
+      const at = '2026-01-01T00:00:00.000Z';
+      const entry = (name: string, type: 'file' | 'directory') => ({
+        name, path: `/home/dev/project/${name}`, type, size: TEXT.length, modifiedAt: at, isHidden: false, extension: type === 'file' ? 'txt' : '',
+      });
+      const body = url.pathname.endsWith('/list')
+        ? { path: '/home/dev/project', parentPath: '/home/dev', files: [entry('alpha', 'directory'), entry('alps', 'directory'), entry('long.txt', 'file')] }
+        : url.pathname.endsWith('/read')
+          ? { file: { path: '/home/dev/project/long.txt', content: TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: TEXT.length, truncated: false, hash: 'h0' } }
+          : url.pathname.endsWith('/changes') ? { changes: [] } : {};
+      await route.fulfill({ json: body }).catch(() => {});
+    });
+    const files = page.getByTestId(actionTestId('files')).first();
+    const menu = page.getByTestId(actionTestId('block-menu')).first();
+    await files.or(menu).first().waitFor();
+    if (!(await files.isVisible())) await menu.tap();
+    await files.tap();
+  });
+
+  test('a swipe in the text being edited scrolls it and leaves the keyboard up, with no hint', async ({ page }) => {
+    await page.getByText('long.txt', { exact: true }).first().tap();
+    await page.getByRole('button', { name: '編集', exact: true }).tap();
+    const text = page.getByTestId('file-editor').locator('textarea');
+    await expect(text).toHaveValue(TEXT);
+    const b = await page.getByTestId('file-editor').boundingBox();
+    if (!b) throw new Error('no editor');
+    await page.touchscreen.tap(b.x + 100, b.y + 60);
+    await expect(kb(page).last()).toBeVisible();
+    const up = page.locator('[data-field-keyboard]');
+    await expect(up).toHaveCount(1);
+    await expect(up.locator('[data-put-away-hint]')).toHaveCount(0);
+    await swipe(page, { x: b.x + 100, y: b.y + 130 }, 0, -80);
+    await page.waitForTimeout(500);
+    await expect(up).toHaveCount(1);
+    await expect(text).toBeFocused();
+  });
+
+  test('a swipe on the paths offered leaves it up, on the rest of the sheet puts it away', async ({ page }) => {
+    await page.getByRole('button', { name: '移動', exact: true }).tap();
+    const path = page.locator('#file-jump-path');
+    await path.tap();
+    await path.fill('/home/dev/project/al');
+    const offered = page.locator('[data-keeps-keyboard]').filter({ hasText: 'alps/' });
+    await expect(offered).toBeVisible();
+    const up = page.locator('[data-field-keyboard]');
+    await expect(up).toHaveCount(1);
+    await swipe(page, offered, 0, -40);
+    await page.waitForTimeout(500);
+    await expect(up).toHaveCount(1);
+    await swipe(page, page.getByText('フォルダへ移動', { exact: true }), 0, 60);
+    await expect(up).toHaveCount(0);
+    await expect(path).toHaveValue('/home/dev/project/al');
+  });
+});
+
+test('the tour says how the keyboard comes up on this screen, once', async ({ page }, info) => {
+  await bootApp(page);
+  await page.addInitScript(() => localStorage.removeItem('hrdle-onboarding-completed'));
+  await page.reload();
+  const seen: string[] = [];
+  const next = page.getByRole('button', { name: '次へ', exact: true });
+  await expect(next).toBeVisible({ timeout: 10_000 });
+  for (let i = 0; i < 12 && (await next.isVisible()); i++) {
+    const said = page.getByText(/キーの上の帯の「\+ 画像」/);
+    if (await said.isVisible()) seen.push(await said.innerText());
+    await next.tap();
+    await page.waitForTimeout(400);
+  }
+  expect(seen).toHaveLength(1);
+  expect(seen[0]).toContain(info.project.name === 'responsive-tablet' ? 'このボタンで出し入れ' : 'ターミナルの画面をタップ');
 });
