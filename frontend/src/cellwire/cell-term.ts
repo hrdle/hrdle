@@ -258,12 +258,14 @@ export class CellTerm {
 		const gl = sharedGl();
 		if (this.disposed || !this.screen || !this.metrics || !gl) return;
 		this.view?.destroy();
-		this.canvas?.remove();
-		const canvas = document.createElement("canvas");
-		canvas.style.cssText = "position:absolute;left:0;top:0;display:block;";
-		this.screen.prepend(canvas);
-		this.canvas = canvas;
-		this.view = new GlView(gl, canvas, this.metrics, this.state);
+		// One canvas throughout: a pinch changes the font size with its fingers on
+		// it, and a touch whose element leaves the page is not heard from again.
+		if (!this.canvas) {
+			this.canvas = document.createElement("canvas");
+			this.canvas.style.cssText = "position:absolute;left:0;top:0;display:block;";
+			this.screen.prepend(this.canvas);
+		}
+		this.view = new GlView(gl, this.canvas, this.metrics, this.state);
 		this.layoutScreen();
 		this.invalidate();
 	}
@@ -397,19 +399,31 @@ export class CellTerm {
 
 	private bindMouse(screen: HTMLElement): void {
 		let anchor: number | null = null;
+		let dragged = false;
 		const move = (e: MouseEvent) => {
 			if (anchor === null) return;
+			// Let go outside the window, where nothing says so.
+			if ((e.buttons & 1) === 0) {
+				up();
+				return;
+			}
 			const at = this.cellAt(e.clientX, e.clientY);
 			if (at === null) return;
-			this.setSelection(Math.min(anchor, at), Math.max(anchor, at) + 1);
+			if (this.moveSelection(Math.min(anchor, at), Math.max(anchor, at) + 1)) dragged = true;
 		};
 		const up = () => {
 			anchor = null;
 			window.removeEventListener("mousemove", move);
 			window.removeEventListener("mouseup", up);
+			// Told once, on release, as xterm.js does: the listener copies.
+			if (dragged) for (const fn of this.selectionListeners) fn();
+			dragged = false;
 		};
 		const down = (e: MouseEvent) => {
 			if (e.button !== 0) return;
+			// The press's own default comes after this and would take the focus to
+			// the page, a canvas holding none.
+			e.preventDefault();
 			this.focus();
 			const at = this.cellAt(e.clientX, e.clientY);
 			if (at === null) return;
@@ -421,15 +435,21 @@ export class CellTerm {
 		screen.addEventListener("mousedown", down);
 		this.cleanups.push(() => {
 			screen.removeEventListener("mousedown", down);
+			dragged = false;
 			up();
 		});
 	}
 
-	private setSelection(start: number, end: number): void {
+	private moveSelection(start: number, end: number): boolean {
 		const s = this.selection;
-		if (s && s.start === start && s.end === end) return;
+		if (s && s.start === start && s.end === end) return false;
 		this.selection = end > start ? { start, end } : null;
 		this.requestRender();
+		return true;
+	}
+
+	private setSelection(start: number, end: number): void {
+		if (!this.moveSelection(start, end)) return;
 		for (const fn of this.selectionListeners) fn();
 	}
 
