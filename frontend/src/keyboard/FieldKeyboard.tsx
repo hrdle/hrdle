@@ -8,6 +8,7 @@ import type { Field } from "./field";
 import { acceptsFieldKeyboard, enterAction } from "./field-choice";
 import { clearRootRoom, layerRoom, padBy, revealCaret, roomFor, setRootRoom } from "./field-room";
 import { fieldTarget } from "./key-target";
+import { notifyKeyboardBox } from "./on-screen";
 import { KEYBOARD_BASE_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
 import { useSoftKeyboard } from "./setting";
 import { OwnKeyboardReturn, SoftKeyboard } from "./SoftKeyboard";
@@ -252,12 +253,14 @@ function FieldSession({ field, phone }: { field: Field; phone: boolean }) {
 			return clearRootRoom;
 		};
 		let undo = apply();
+		notifyKeyboardBox();
 		// Measured again when what holds the field grows (a list of matches
 		// opening under it), and once it has finished coming in: measured
 		// mid-animation, a dialog is smaller than it will be.
 		const again = () => {
 			undo();
 			undo = apply();
+			notifyKeyboardBox();
 		};
 		let live = true;
 		const observer = part ? new ResizeObserver(again) : null;
