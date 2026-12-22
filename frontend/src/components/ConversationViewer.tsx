@@ -1535,7 +1535,7 @@ export function ConversationViewer({
 
 	usePinchFontSize(parentRef, chatFont);
 
-	const { unseen, follow, isFollowing, writeScroll, heldRow } = useFollowEnd({
+	const { unseen, follow, isFollowing, writeScroll, heldRow, rowSized } = useFollowEnd({
 		listRef: parentRef,
 		rowCount: isLoading ? 0 : rows.length,
 		lastKey: rows[rows.length - 1]?.msg.id ?? rows.length,
@@ -1654,6 +1654,25 @@ export function ConversationViewer({
 			element.getBoundingClientRect().height,
 		overscan: 10,
 	});
+	// useFollowEnd keeps the reader's place, and is the only one to. Told here
+	// as well as after the render this leads to, which comes a frame too late.
+	// True renders at once, and writes a position that `writeScroll` turns into
+	// the end.
+	virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, _, { scrollOffset }) =>
+		rowSized() && row.start < (scrollOffset ?? 0);
+	// The library leaves a row that comes in as the list scrolls to be measured
+	// later. Until then what is below is off by what its height was guessed
+	// wrong; put right by the reader's place, that can take the row out again
+	// unmeasured, and so on with every frame.
+	const measureRow = useCallback(
+		(node: HTMLDivElement | null) => {
+			virtualizer.measureElement(node);
+			const index = Number(node?.dataset.index);
+			if (node && !virtualizer.itemSizeCache.has(virtualizer.options.getItemKey(index)))
+				virtualizer.resizeItem(index, node.getBoundingClientRect().height);
+		},
+		[virtualizer],
+	);
 	rowResizedRef.current = (row) => {
 		const index = Number(row.dataset.index);
 		flushSync(() => virtualizer.resizeItem(index, row.getBoundingClientRect().height));
@@ -1780,7 +1799,7 @@ export function ConversationViewer({
 			{/* Messages */}
 			<div
 				ref={parentRef}
-				className="relative flex-1 select-text overflow-y-auto overscroll-contain"
+				className="relative flex-1 select-text overflow-y-auto overscroll-contain [overflow-anchor:none]"
 				data-testid="conversation-scroll"
 				style={{
 					WebkitUserSelect: "text",
@@ -1826,7 +1845,7 @@ export function ConversationViewer({
 									)}
 									<div
 										data-index={virtualRow.index}
-										ref={virtualizer.measureElement}
+										ref={measureRow}
 									>
 										<div
 											className={

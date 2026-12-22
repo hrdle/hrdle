@@ -408,6 +408,10 @@ export function ChatComposer({
 			ta.style.height = "";
 			return;
 		}
+		// Its room is held meanwhile: given to the chat even for a moment, the
+		// browser moves a chat at its end to fit it, and leaves it short of the end.
+		const holder = ta.parentElement;
+		if (holder) holder.style.minHeight = `${holder.offsetHeight}px`;
 		ta.style.height = "auto";
 		const full = ta.scrollHeight;
 		const style = getComputedStyle(ta);
@@ -420,6 +424,7 @@ export function ChatComposer({
 			room: roomForText(),
 		});
 		ta.style.height = `${height}px`;
+		if (holder) holder.style.minHeight = "";
 		setTall(full > line * 3.5 || full > height);
 		if (height < full && document.activeElement === ta) revealInField(ta);
 		// `tall` is a dependency because the expand control it brings in narrows
