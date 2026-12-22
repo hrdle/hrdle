@@ -38,6 +38,31 @@ async function swipe(page: Page, on: Locator | { x: number; y: number }, dx: num
   await cdp.detach();
 }
 
+/**
+ * A slow finger, a pixel at a time. Made in the page: the browser folds touches
+ * sent to it into one longer step a frame, which hides what small steps do.
+ */
+async function creep(page: Page, at: { x: number; y: number }, dy: number) {
+  await page.evaluate(
+    async ({ x, y, dy }) => {
+      const target = document.elementFromPoint(x, y);
+      if (!target) throw new Error('nothing to touch');
+      const send = (type: string, to: number) => {
+        const touch = new Touch({ identifier: 1, target, clientX: x, clientY: to });
+        const touches = type === 'touchend' ? [] : [touch];
+        target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches, targetTouches: touches, changedTouches: [touch] }));
+      };
+      send('touchstart', y);
+      for (let i = 1; i <= dy; i++) {
+        await new Promise((done) => setTimeout(done, 8));
+        send('touchmove', y + i);
+      }
+      send('touchend', y + dy);
+    },
+    { ...at, dy },
+  );
+}
+
 const turns = (n: number) =>
   Array.from({ length: n }, (_, i) => ({
     id: `m${i}`,
@@ -104,6 +129,11 @@ test.describe('in the chat', () => {
     await field(page).tap();
     await expect(kb(page)).toHaveCount(1);
     await expect(field(page)).toHaveValue('かな');
+  });
+
+  test('a slow swipe puts it away too', async ({ page }) => {
+    await creep(page, await conversation(page), 60);
+    await expect(kb(page)).toHaveCount(0);
   });
 
   test('a reply scrolling the conversation by itself leaves it up', async ({ page }) => {
@@ -217,6 +247,16 @@ test.describe('in the terminal', () => {
     await expect(kb(page)).toHaveCount(0);
     await terminal(page).tap();
     await expect(page.getByTestId('preedit')).toHaveText('かな');
+  });
+
+  test('a phone puts it away by a slow swipe too', async ({ page }, info) => {
+    test.skip(info.project.name !== 'responsive-mobile', 'phones only');
+    await terminal(page).tap();
+    await expect(kb(page)).toHaveCount(1);
+    const b = await terminal(page).boundingBox();
+    if (!b) throw new Error('no terminal');
+    await creep(page, { x: b.x + 100, y: b.y + 60 }, 60);
+    await expect(kb(page)).toHaveCount(0);
   });
 
   test('a tablet keeps it up through a swipe, and names its button', async ({ page }, info) => {

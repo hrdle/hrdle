@@ -987,9 +987,9 @@ export const TerminalComponent = memo(
 				if (touchStartY === null || e.touches.length !== 1) return;
 				const currentY = e.touches[0].clientY;
 				const deltaY = touchStartY - currentY;
-				// Scrolling starts sooner than the swipe that puts the keyboard away,
-				// which is the same here as over any other screen.
-				if (!swiped && isSwipe(e.touches[0].clientX - touchStartClientX, deltaY)) {
+				// The same swipe as over any other screen, though scrolling starts
+				// sooner. From where the finger landed: touchStartY moves with it.
+				if (!swiped && isSwipe(e.touches[0].clientX - touchStartClientX, currentY - touchStartClientY)) {
 					swiped = true;
 					if (swipeHidesRef.current) countPutAway("swipe");
 					closeInputBarRef.current();
