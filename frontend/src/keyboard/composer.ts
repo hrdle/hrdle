@@ -93,6 +93,11 @@ function withReading(state: ComposerState, reading: string): Step {
 	};
 }
 
+/** A word whose composing was interrupted, taken up again where it was. */
+export function resumeReading(state: ComposerState, reading: string): Step {
+	return withReading({ ...state, mode: "kana", resume: "kana" }, reading);
+}
+
 /** Commit the reading as `text`, or as the selected candidate. */
 export function commit(state: ComposerState, text?: string): Step {
 	const out = text ?? state.candidates[state.selected] ?? state.reading;

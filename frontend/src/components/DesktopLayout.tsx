@@ -27,6 +27,7 @@ import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
 import { PartBoundary } from "./TerminalBoundary";
 import { coverFit, coverLayout } from "../../../shared/pane-cover";
 import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
+import { countPutAway } from "../keyboard/put-away";
 import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
 import { FileViewer } from "./files/FileViewer";
 import {
@@ -2063,6 +2064,7 @@ export function DesktopLayout({
 			if (focused instanceof HTMLElement) focused.blur();
 			return;
 		}
+		if (keyboardShown) countPutAway("button");
 		setShowKeyboard(false);
 	};
 	const toggleSlotKeyboard = () => (keyboardShown ? hideSlotKeyboard() : showSlotKeyboard());
@@ -2523,6 +2525,7 @@ export function DesktopLayout({
 								visible={keyboardShown}
 								chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
 								onClose={() => setShowKeyboard(false)}
+								putAway={isMobile ? "swipe" : "button"}
 								onSend={handleKeyboardSend}
 								onReading={handleKeyboardReading}
 								onSystemKeyboard={handleSystemKeyboard}
