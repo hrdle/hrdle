@@ -74,7 +74,7 @@ async function lastReplyIn(
   path: string,
   format: (markdown: string) => string,
 ): Promise<MainReply | undefined> {
-  return replyFromLines((await readLastLines(path, TAIL_LINES)).split('\n'), format);
+  return replyFromLines(await readLastLines(path, TAIL_LINES), format);
 }
 
 /** The same out of lines already read. */

@@ -13,7 +13,20 @@ const ATTEMPT_MS = 30_000;
 export async function fetchWhileAnswering(
 	url: string,
 	signal: AbortSignal,
-	{ probeEveryMs = PROBE_EVERY_MS, probeTimeoutMs = PROBE_TIMEOUT_MS, attemptMs = ATTEMPT_MS } = {},
+	{
+		onAnswering,
+		firstProbeMs,
+		probeEveryMs = PROBE_EVERY_MS,
+		probeTimeoutMs = PROBE_TIMEOUT_MS,
+		attemptMs = ATTEMPT_MS,
+	}: {
+		/** The server answered something else while this was waited for. */
+		onAnswering?: () => void;
+		firstProbeMs?: number;
+		probeEveryMs?: number;
+		probeTimeoutMs?: number;
+		attemptMs?: number;
+	} = {},
 ): Promise<Response> {
 	for (;;) {
 		const attempt = new AbortController();
@@ -22,16 +35,20 @@ export async function fetchWhileAnswering(
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		let settled = false;
 		const unanswered = new Promise<never>((_, reject) => {
-			const probe = () => {
+			const probe = (afterMs: number) => {
 				timer = setTimeout(() => {
 					// Any status is an answer.
 					fetchWithTimeout(`${API_BASE}/api/auth/required`, { signal: attempt.signal }, probeTimeoutMs).then(
-						() => !settled && probe(),
+						() => {
+							if (settled) return;
+							onAnswering?.();
+							probe(probeEveryMs);
+						},
 						reject,
 					);
-				}, probeEveryMs);
+				}, afterMs);
 			};
-			probe();
+			probe(firstProbeMs ?? probeEveryMs);
 		});
 		const started = Date.now();
 		try {

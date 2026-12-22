@@ -13,6 +13,7 @@ interface ModelsListResponse {
 
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24h
 const FALLBACK_MAX_TOKENS = 200_000;
+const FETCH_TIMEOUT_MS = 10_000;
 
 let cache: { timestamp: number; map: Map<string, number> } | null = null;
 let inflight: Promise<Map<string, number>> | null = null;
@@ -30,6 +31,7 @@ async function fetchModels(): Promise<Map<string, number>> {
         'anthropic-beta': 'oauth-2025-04-20',
         'User-Agent': userAgent(VERSION),
       },
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!response.ok) return new Map();
     const data = (await response.json()) as ModelsListResponse;
@@ -79,6 +81,11 @@ async function getModelMap(): Promise<Map<string, number>> {
  * back. A window once read is not forgotten for a listing that left it out.
  */
 const known = new Map<string, number>();
+
+/** Starts the catalog's first fetch before a model is asked about. */
+export function askForModelCatalog(): void {
+  if (!asked) void getModelMap();
+}
 
 /**
  * The same without waiting for the catalog, for the session list: undefined

@@ -28,6 +28,18 @@ export async function readBytes(filePath: string, from: number, to: number): Pro
   }
 }
 
+/** How much of a file is compared to tell that it is still the one that was read. */
+export const MARK_BYTES = 256;
+
+/**
+ * What comes right before `end`, to be compared before reading on from there:
+ * a file written over in place, or deleted and made again, can keep its inode
+ * and be longer than it was.
+ */
+export async function markBefore(filePath: string, end: number): Promise<number> {
+  return Bun.hash.crc32(await readBytes(filePath, Math.max(0, end - MARK_BYTES), end));
+}
+
 /**
  * Hands every complete line from byte `from` to the end of the file (or to
  * `to`, a line boundary) to `onLine`, and returns the offset just past the

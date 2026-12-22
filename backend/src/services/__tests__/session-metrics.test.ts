@@ -56,6 +56,29 @@ describe('claudeUsageOf', () => {
     expect((await claudeUsageOf(file))?.totalOutputTokens).toBe(9);
   });
 
+  test('a file written over in place is read from its start, wherever the old end now falls', async () => {
+    writeFileSync(file, answer(100, 1) + answer(100, 1));
+    await claudeUsageOf(file);
+    writeFileSync(file, answer(500, 1) + answer(500, 1) + answer(500, 1));
+    expect((await claudeUsageOf(file))?.totalInputTokens).toBe(1500);
+  });
+
+  test('one written over while its long read waits its turn is read as it is then', async () => {
+    const other = join(dir, 'other.jsonl');
+    writeFileSync(file, answer(100, 1));
+    await claudeUsageOf(file);
+    writeFileSync(other, prompt('x'.repeat(30_000_000)));
+    appendFileSync(file, prompt('x'.repeat(2_000_000)) + answer(100, 1));
+    await Promise.all([claudeUsageOf(other), claudeUsageOf(file)]);
+    writeFileSync(file, prompt('y'.repeat(2_500_000)) + answer(9, 1) + answer(9, 1));
+    let total: number | undefined;
+    for (let i = 0; i < 200 && total !== 18; i++) {
+      await Bun.sleep(10);
+      total = (await claudeUsageOf(file))?.totalInputTokens;
+    }
+    expect(total).toBe(18);
+  });
+
   test('a long one is not waited for, and says nothing until it is read', async () => {
     writeFileSync(file, answer(10, 1) + prompt('x'.repeat(2_000_000)) + answer(10, 1));
     expect(await claudeUsageOf(file)).toBeUndefined();

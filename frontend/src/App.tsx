@@ -60,6 +60,7 @@ function LoadingScreen({
 }) {
 	const { t } = useTranslation();
 	const [elapsed, setElapsed] = useState(0);
+	const failed = error !== null;
 
 	useEffect(() => {
 		setElapsed(0);
@@ -68,7 +69,7 @@ function LoadingScreen({
 			setElapsed(Math.floor((Date.now() - start) / 1000));
 		}, 1000);
 		return () => clearInterval(timer);
-	}, [phase]);
+	}, [phase, failed]);
 
 	const phaseText =
 		phase === "auth"
@@ -96,6 +97,9 @@ function LoadingScreen({
 						<div className="text-th-text-muted text-caption">
 							{t("loading.slow", { seconds: elapsed })}
 						</div>
+					)}
+					{elapsed >= 30 && (
+						<div className="text-th-text-secondary text-caption">{t("loading.long")}</div>
 					)}
 				</>
 			)}
@@ -236,6 +240,8 @@ export function App() {
 		const timer = setTimeout(() => setFirstScreenSettled(true), 1500);
 		return () => clearTimeout(timer);
 	}, [isLoading, loadError, firstScreenSettled]);
+	const loadErrorRef = useRef(loadError);
+	loadErrorRef.current = loadError;
 	const [retryCount, setRetryCount] = useState(0);
 	const fetchingSessionsRef = useRef(false);
 	const [showSessionList, setShowSessionList] = useState(false);
@@ -380,7 +386,15 @@ export function App() {
 		// A list that takes long is still loading while the server answers other
 		// requests; only one that answers none is said to be unreachable.
 		const fetchSessions = async (query: string): Promise<ExtendedSessionResponse[]> => {
-			const res = await fetchWhileAnswering(`${API_BASE}/api/sessions${query}`, given.signal);
+			const res = await fetchWhileAnswering(`${API_BASE}/api/sessions${query}`, given.signal, {
+				// A retry made with the error up takes it down as soon as anything answers.
+				firstProbeMs: loadErrorRef.current ? 0 : undefined,
+				onAnswering: () => {
+					if (superseded || !loadErrorRef.current) return;
+					setLoadError(null);
+					setIsLoading(true);
+				},
+			});
 			return res.ok ? (await res.json()).sessions : [];
 		};
 		const fetchAndOpenSession = async () => {

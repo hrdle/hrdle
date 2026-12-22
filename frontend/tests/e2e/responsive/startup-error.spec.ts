@@ -47,6 +47,13 @@ const DEMO = {
   theme: 'default',
 };
 
+/** The list is asked for again after a while, so an earlier request may be gone. */
+async function answerAll(held: Route[]) {
+  for (const route of held) {
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sessions: [DEMO] }) }).catch(() => {});
+  }
+}
+
 for (const withSocket of [false, true]) {
   test(`a server that comes back is picked up without Retry${withSocket ? ', with the socket pushing the list' : ''}`, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
@@ -105,12 +112,12 @@ test('a fetch that Retry overtook does not put the error back when it fails', as
 });
 
 test('a list that takes long is loading, not a server that cannot be reached', async ({ page }) => {
-  test.setTimeout(45_000);
+  test.setTimeout(60_000);
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
   await bootApp(page, { sessions: [DEMO] });
-  let held: Route | null = null;
+  const held: Route[] = [];
   await page.route(/\/api\/sessions(\?|$)/, async (route) => {
-    held ??= route;
+    held.push(route);
   });
   await page.reload();
   const loading = page.getByRole('status').filter({ hasText: 'Fetching sessions' });
@@ -120,7 +127,11 @@ test('a list that takes long is loading, not a server that cannot be reached', a
   await expect(loading).toBeVisible();
   await expect(page.getByText('Could not connect to server')).toHaveCount(0);
   await expect(page.getByText(/Tailscale/)).toHaveCount(0);
-  await (held as unknown as Route).fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sessions: [DEMO] }) });
+  const long = page.getByText('This is taking a while');
+  await expect(long).toHaveCount(0);
+  await expect(long).toBeVisible({ timeout: 25_000 });
+  await expect(loading).toBeVisible();
+  await answerAll(held);
   await expect(loading).toHaveCount(0);
   await expect(page.getByText('demo').first()).toBeVisible();
 });
@@ -137,4 +148,28 @@ test('a server that takes connections and answers nothing is said to be unreacha
   });
   await page.reload();
   await expect(page.getByText('Could not connect to server')).toBeVisible({ timeout: 15_000 });
+});
+
+test('the error goes away once the server answers anything, before its list does', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  const network = { down: true };
+  await bootApp(page, { network, sessions: [DEMO] });
+  const error = page.getByText('Could not connect to server');
+  await expect(error).toBeVisible();
+
+  const held: Route[] = [];
+  await page.route(/\/api\/sessions(\?|$)/, async (route) => {
+    held.push(route);
+  });
+  network.down = false;
+  const loading = page.getByRole('status').filter({ hasText: 'Fetching sessions' });
+  await expect(loading).toBeVisible({ timeout: 10_000 });
+  await expect(error).toHaveCount(0);
+  await page.waitForTimeout(7000);
+  await expect(loading).toBeVisible();
+  await expect(error).toHaveCount(0);
+
+  await answerAll(held);
+  await expect(page.getByText('demo').first()).toBeVisible();
 });

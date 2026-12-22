@@ -96,7 +96,5 @@ export function parseRecapFromLines(lines: string[]): RecapEntry | null {
 export async function scanLastRecap(
 	filePath: string,
 ): Promise<RecapEntry | null> {
-	const text = await readLastLines(filePath, RECAP_SCAN_LINES);
-	if (!text) return null;
-	return parseRecapFromLines(text.trim().split("\n"));
+	return parseRecapFromLines(await readLastLines(filePath, RECAP_SCAN_LINES));
 }

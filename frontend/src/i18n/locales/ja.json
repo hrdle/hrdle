@@ -3,6 +3,7 @@
     "checkingAuth": "認証を確認中…",
     "fetchingSessions": "セッションを取得中…",
     "slow": "サーバーの応答を待っています（{{seconds}}秒）",
+    "long": "時間がかかっています",
     "connectionFailed": "サーバーに接続できませんでした",
     "retry": "再試行"
   },

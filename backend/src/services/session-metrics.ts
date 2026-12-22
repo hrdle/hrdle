@@ -4,9 +4,9 @@ import * as os from 'node:os';
 import { stat } from 'node:fs/promises';
 import type { SessionMetrics } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
-import { endsLine, readCompleteLines } from '../utils/jsonl-tail';
+import { markBefore, readCompleteLines } from '../utils/jsonl-tail';
 import { locateSessionFile } from '../utils/locate-session-file';
-import { knownMaxInputTokens } from './anthropic-models';
+import { askForModelCatalog, knownMaxInputTokens } from './anthropic-models';
 
 function pathToProjectDir(workingDir: string): string {
   return path.join(os.homedir(), '.claude', 'projects', claudeProjectDirName(workingDir));
@@ -75,8 +75,11 @@ interface ClaudeUsage {
 
 interface UsageRead {
   ino: number;
-  /** Just past the last line counted. */
+  size: number;
+  mtimeMs: number;
+  /** Just past the last line counted, and the text right before it. */
   offset: number;
+  mark: number;
   usage: ClaudeUsage;
 }
 
@@ -118,11 +121,22 @@ function addUsage(usage: ClaudeUsage, line: string): void {
   if (typeof model === 'string' && model && model !== '<synthetic>') usage.latestModel = model;
 }
 
-async function readOn(filePath: string, ino: number, from: UsageRead | undefined): Promise<void> {
+/** What was read of this file, if it is still the file that was read. */
+async function readSoFar(filePath: string, ino: number, size: number): Promise<UsageRead | undefined> {
+  const last = reads.get(filePath);
+  if (last && last.ino === ino && last.offset <= size && (await markBefore(filePath, last.offset)) === last.mark) return last;
+  reads.delete(filePath);
+  return undefined;
+}
+
+async function readOn(filePath: string): Promise<void> {
+  // Looked at again here: a long read can have waited its turn while the file was replaced.
+  const { ino, size, mtimeMs } = await stat(filePath);
+  const from = await readSoFar(filePath, ino, size);
   const usage = { ...(from?.usage ?? NO_USAGE) };
   const offset = await readCompleteLines(filePath, from?.offset ?? 0, (line) => addUsage(usage, line), undefined, '"usage"');
   if (offset === null) reads.delete(filePath);
-  else reads.set(filePath, { ino, offset, usage });
+  else reads.set(filePath, { ino, size, mtimeMs, offset, mark: await markBefore(filePath, offset), usage });
 }
 
 /**
@@ -132,25 +146,23 @@ async function readOn(filePath: string, ino: number, from: UsageRead | undefined
  */
 export async function claudeUsageOf(filePath: string): Promise<ClaudeUsage | undefined> {
   try {
-    const { ino, size } = await stat(filePath);
-    if (reading.has(filePath)) return reads.get(filePath)?.usage;
-    let from = reads.get(filePath);
-    if (from?.offset === size && from.ino === ino) return from.usage;
+    const { ino, size, mtimeMs } = await stat(filePath);
+    const last = reads.get(filePath);
+    if (reading.has(filePath)) return last?.usage;
+    if (last && last.ino === ino && last.size === size && last.mtimeMs === mtimeMs) return last.usage;
     // Taken before the next await, or two callers would both read on from here.
     reading.add(filePath);
     let behind = false;
     try {
-      const sameFile = from && from.ino === ino && from.offset <= size && (from.offset === 0 || (await endsLine(filePath, from.offset)));
-      if (!sameFile) {
-        reads.delete(filePath);
-        from = undefined;
-      }
+      const from = await readSoFar(filePath, ino, size);
       if (size - (from?.offset ?? 0) <= WAIT_FOR_BYTES) {
-        await readOn(filePath, ino, from);
+        await readOn(filePath);
       } else {
         behind = true;
+        // Its context is a share of the model's, so that is asked for meanwhile.
+        askForModelCatalog();
         longReads = longReads
-          .then(() => readOn(filePath, ino, from))
+          .then(() => readOn(filePath))
           .catch((err) => console.warn('[metrics] could not read usage:', err))
           .finally(() => reading.delete(filePath));
       }

@@ -405,13 +405,12 @@ export class ClaudeCodeService {
         return cached.data;
       }
 
-      const [firstPrompt, firstMessageId, tail] = await Promise.all([
+      const [firstPrompt, firstMessageId, tailLines] = await Promise.all([
         this.readFirstPromptFromFile(filePath),
         this.readFirstMessageId(filePath),
         readLastLines(filePath, RECAP_SCAN_LINES),
       ]);
 
-      const tailLines = tail.trim().split('\n');
       const lastUserMessage = this.lastUserMessage(tailLines);
       const waitingToolName = this.waitingState(tailLines);
 
