@@ -28,6 +28,7 @@ import {
 import { handleExternalLinkClick } from "../utils/link-menu";
 import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
+import { cutRowsOnResize, NO_REWRAP } from "../utils/xterm-resize";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { PreeditOverlay } from "./PreeditOverlay";
 import { countPutAway, HOLD_MS, isSwipe } from "../keyboard/put-away";
@@ -461,6 +462,7 @@ export const TerminalComponent = memo(
 				// Rex holds the history: this draws the current viewport alone, and
 				// earlier ones are asked for as the person scrolls up.
 				scrollback: 0,
+				...NO_REWRAP,
 				smoothScrollDuration: 0,
 				scrollSensitivity: 3,
 				allowProposedApi: true,
@@ -481,6 +483,7 @@ export const TerminalComponent = memo(
 				const unicode11Addon = new Unicode11Addon();
 				term.loadAddon(unicode11Addon);
 				term.unicode.activeVersion = "11";
+				cutRowsOnResize(term);
 			}
 
 			term.open(container);
@@ -798,7 +801,6 @@ export const TerminalComponent = memo(
 			let touchStartClientX = 0;
 			let touchStartClientY = 0;
 
-			let pinchedTo: number | null = null;
 			const applyPinch = (size: number) => {
 				term.options.fontSize = size;
 				const dims = fitAddonRef.current?.proposeDimensions();
@@ -807,10 +809,6 @@ export const TerminalComponent = memo(
 					resizeRef.current(dims.cols, dims.rows);
 				}
 				announceFontSize(sessionId, size);
-			};
-			const settlePinch = () => {
-				if (pinchedTo !== null && pinchedTo !== term.options.fontSize) applyPinch(pinchedTo);
-				pinchedTo = null;
 			};
 
 			const handleTouchStart = (e: TouchEvent) => {
@@ -939,16 +937,13 @@ export const TerminalComponent = memo(
 					const currentDistance = getPinchDistance(e.touches);
 					const scale = currentDistance / initialPinchDistance;
 					const newSize = Math.round(initialFontSizeOnPinch * scale);
-					if (newSize !== (pinchedTo ?? term.options.fontSize)) {
+					if (newSize !== term.options.fontSize) {
 						const clampedSize = Math.max(
 							MIN_FONT_SIZE,
 							Math.min(MAX_FONT_SIZE, newSize),
 						);
 						setFontSize(clampedSize);
-						// xterm.js can stop taking what is written to it when its
-						// size changes many times over, so it changes once, at the end.
-						if (term instanceof Terminal) pinchedTo = clampedSize;
-						else applyPinch(clampedSize);
+						applyPinch(clampedSize);
 					}
 					return;
 				}
@@ -1030,7 +1025,6 @@ export const TerminalComponent = memo(
 					scrollRafId = null;
 				}
 
-				settlePinch();
 				if (initialPinchDistance !== null) {
 					const currentSize = term.options.fontSize || initialFontSize;
 					saveFontSize(sessionId, currentSize);
@@ -1229,7 +1223,6 @@ export const TerminalComponent = memo(
 					passive: false,
 				});
 				container.addEventListener("touchend", handleTouchEnd);
-				container.addEventListener("touchcancel", settlePinch);
 				container.addEventListener("mousedown", handleMouseDown);
 				container.addEventListener("mousemove", handleMouseMoveForLongPress);
 				container.addEventListener("mouseup", handleMouseUp);
@@ -1255,7 +1248,6 @@ export const TerminalComponent = memo(
 					container.removeEventListener("touchstart", handleTouchStart);
 					container.removeEventListener("touchmove", handleTouchMove);
 					container.removeEventListener("touchend", handleTouchEnd);
-					container.removeEventListener("touchcancel", settlePinch);
 					container.removeEventListener("mousedown", handleMouseDown);
 					container.removeEventListener(
 						"mousemove",
