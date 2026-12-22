@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Band, bandsOf, flowDuration, frontAt, saidSince } from "./reply-flow";
+import { type Band, bandsOf, flowDuration, frontAt, partAfter, saidSince } from "./reply-flow";
 
 const box = (top: number, left: number, right: number, height = 20): Band => ({ top, bottom: top + height, left, right });
 
@@ -32,6 +32,13 @@ describe("the front", () => {
 		expect(frontAt(bands, 2)).toEqual(frontAt(bands, 1));
 		expect(frontAt(bands, -1)).toEqual(frontAt(bands, 0));
 	});
+});
+
+test("lines measured again keep as much out, wherever they have moved to", () => {
+	const before = [box(0, 0, 100), box(30, 0, 100)];
+	const now = [box(0, 0, 100), box(330, 0, 100), box(360, 0, 200)];
+	expect(frontAt(now, partAfter(0.5, before, now))).toEqual({ top: 0, bottom: 20, right: 100 });
+	expect(partAfter(1, [box(0, 0, 300)], [box(0, 0, 100)])).toBe(1);
 });
 
 describe("what was said since", () => {

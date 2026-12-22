@@ -1,5 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
-import { type Band, bandsOf, flowDuration, frontAt } from "../../utils/reply-flow";
+import { type Band, bandsOf, flowDuration, frontAt, partAfter } from "../../utils/reply-flow";
 
 /** Leave for one reply to be let out line by line rather than shown at once. */
 export interface FlowLeave {
@@ -19,6 +19,9 @@ const blocksOf = (root: HTMLElement): Element[] => [...(root.firstElementChild?.
 
 /** The list is drawn again each time a row grows, which a slow phone cannot do every frame. */
 const GROW_EVERY_MS = 30;
+
+/** Everything shows this long after the start whatever happens: a release never heard of, no frames drawn. */
+const SURELY_MS = 3000;
 
 /** Where the text and pictures of `blocks` are, relative to `root`. */
 function boxesOf(root: HTMLElement, blocks: Element[]): Band[] {
@@ -48,8 +51,10 @@ function boxesOf(root: HTMLElement, blocks: Element[]): Band[] {
  */
 function letOut(root: HTMLElement, from: number, list: HTMLElement, resized: FlowLeave["resized"]): () => void {
 	const row = root.closest<HTMLElement>("[data-index]") ?? root;
-	const bands = bandsOf(boxesOf(root, blocksOf(root).slice(from)));
-	const { width, height } = root.getBoundingClientRect();
+	const measure = () => bandsOf(boxesOf(root, blocksOf(root).slice(from)));
+	let bands = measure();
+	const { width, height: before } = root.getBoundingClientRect();
+	let height = before;
 	if (bands.length === 0) return () => {};
 
 	const duration = flowDuration(bands.length);
@@ -61,11 +66,11 @@ function letOut(root: HTMLElement, from: number, list: HTMLElement, resized: Flo
 	let frame = 0;
 	let ending: ReturnType<typeof setTimeout> | undefined;
 
-	const draw = () => {
+	const draw = (measured = false) => {
 		const { top, bottom, right } = frontAt(bands, part);
 		const grew = bottom !== grownTo;
 		if (grew) {
-			if (last - grownAt < GROW_EVERY_MS) return false;
+			if (!measured && last - grownAt < GROW_EVERY_MS) return false;
 			grownTo = bottom;
 			grownAt = last;
 		}
@@ -77,6 +82,7 @@ function letOut(root: HTMLElement, from: number, list: HTMLElement, resized: Flo
 	const stop = () => {
 		cancelAnimationFrame(frame);
 		clearTimeout(ending);
+		clearTimeout(surely);
 		root.style.clipPath = "";
 		root.style.marginBottom = "";
 		row.style.overflowY = "";
@@ -85,6 +91,7 @@ function letOut(root: HTMLElement, from: number, list: HTMLElement, resized: Flo
 		root.removeEventListener("focusin", finish);
 		window.removeEventListener("pointerup", onRelease);
 		window.removeEventListener("pointercancel", onRelease);
+		window.removeEventListener("pointermove", onMove);
 		document.removeEventListener("visibilitychange", finish);
 	};
 	const finish = () => {
@@ -97,21 +104,40 @@ function letOut(root: HTMLElement, from: number, list: HTMLElement, resized: Flo
 		pressed = true;
 	};
 	const onRelease = () => {
-		if (pressed) ending = setTimeout(finish, 0);
+		if (!pressed) return;
+		clearTimeout(ending);
+		ending = setTimeout(finish, 0);
+	};
+	const onMove = (e: PointerEvent) => {
+		if (e.buttons === 0) onRelease();
 	};
 	const step = () => {
 		const now = performance.now();
 		if (!pressed) part += (now - last) / duration;
 		last = now;
 		// Turned, or its text resized: the lines are elsewhere now.
-		if (part >= 1 || !root.isConnected || Math.abs(root.getBoundingClientRect().width - width) > 1) {
+		const box = root.getBoundingClientRect();
+		if (part >= 1 || !root.isConnected || Math.abs(box.width - width) > 1) {
 			finish();
 			return;
 		}
-		if (!pressed && draw()) resized(row);
+		// A picture or a card that takes its height only now moves the lines below it.
+		const measured = Math.abs(box.height - height) > 1;
+		if (measured) {
+			const now = measure();
+			if (now.length === 0) {
+				finish();
+				return;
+			}
+			part = partAfter(part, bands, now);
+			bands = now;
+			height = box.height;
+		}
+		if ((!pressed || measured) && draw(measured)) resized(row);
 		frame = requestAnimationFrame(step);
 	};
 
+	const surely = setTimeout(finish, SURELY_MS);
 	// What is not out yet still counts as something to scroll to unless cut off here.
 	row.style.overflowY = "clip";
 	draw();
@@ -120,6 +146,7 @@ function letOut(root: HTMLElement, from: number, list: HTMLElement, resized: Flo
 	root.addEventListener("focusin", finish);
 	window.addEventListener("pointerup", onRelease);
 	window.addEventListener("pointercancel", onRelease);
+	window.addEventListener("pointermove", onMove);
 	document.addEventListener("visibilitychange", finish);
 	frame = requestAnimationFrame(step);
 	return stop;

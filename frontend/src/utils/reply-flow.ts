@@ -44,10 +44,18 @@ export interface Front {
 	right: number;
 }
 
+const lengthOf = (band: Band) => Math.max(1, band.right - band.left);
+const wholeOf = (bands: Band[]) => bands.reduce((sum, band) => sum + lengthOf(band), 0);
+
+/** The `part` that keeps as much out when lines were measured again, some of them new. */
+export function partAfter(part: number, before: Band[], now: Band[]): number {
+	return Math.min(1, (part * wholeOf(before)) / wholeOf(now));
+}
+
 /** Where the front is once `part` (0 to 1) of the lines' whole length is out. */
 export function frontAt(bands: Band[], part: number): Front {
-	const lengths = bands.map((b) => Math.max(1, b.right - b.left));
-	let left = Math.min(1, Math.max(0, part)) * lengths.reduce((a, b) => a + b, 0);
+	const lengths = bands.map(lengthOf);
+	let left = Math.min(1, Math.max(0, part)) * wholeOf(bands);
 	let i = 0;
 	while (i < bands.length - 1 && left > lengths[i]) {
 		left -= lengths[i];

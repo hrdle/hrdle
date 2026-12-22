@@ -106,7 +106,7 @@ test.describe('a reply said while the chat is open', () => {
     expect((await shown(page)).height).toBeLessThan(60);
   });
 
-  test('a tap on the chat shows the rest, and a drag that starts there does too', async ({ page }) => {
+  test('a tap on the chat shows the rest', async ({ page }) => {
     await open(page);
     await arrive(page, say('r1', LONG));
     await page.clock.runFor(200);
@@ -126,6 +126,59 @@ test.describe('a reply said while the chat is open', () => {
     await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerType: 'mouse' })));
     await page.clock.runFor(1);
     expect((await shown(page)).flowing).toBe(false);
+  });
+
+  for (const how of ['the mouse moves without a button', 'three seconds pass'] as const) {
+    test(`a press whose release is never heard of does not keep the rest hidden: ${how}`, async ({ page }) => {
+      await open(page);
+      await arrive(page, say('r1', LONG));
+      await list(page).dispatchEvent('pointerdown', { pointerType: 'mouse', buttons: 1 });
+      await page.clock.runFor(2000);
+      expect((await shown(page)).flowing).toBe(true);
+      if (how === 'three seconds pass') await page.clock.runFor(1000);
+      else {
+        await list(page).dispatchEvent('pointermove', { pointerType: 'mouse', buttons: 0 });
+        await page.clock.runFor(50);
+      }
+      expect(await parts(page)).toBe(0);
+    });
+  }
+
+  test('all of it shows after three seconds even when no frame is ever drawn', async ({ page }) => {
+    await open(page);
+    await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
+    await arrive(page, say('r1', LONG));
+    await page.clock.runFor(2900);
+    expect((await shown(page)).flowing).toBe(true);
+    await page.clock.runFor(200);
+    expect(await parts(page)).toBe(0);
+  });
+
+  test('a picture that takes its height on the way leaves no gap below the words', async ({ page }) => {
+    let show = () => {};
+    const asked = new Promise<void>((resolve) => { show = resolve; });
+    await page.route('**/late.svg', async (route) => {
+      await asked;
+      await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300"/></svg>' });
+    });
+    await open(page);
+    await arrive(page, say('r1', `Before.\n\n![late](https://pictures.example/late.svg)\n\n${LONG}`));
+    await page.clock.runFor(200);
+    const { whole } = await shown(page);
+    show();
+    await expect.poll(async () => (await shown(page)).whole).toBeGreaterThan(whole + 50);
+    await page.clock.runFor(100);
+    const { flowing, rowHeight, out } = await reply(page).evaluate((el) => {
+      const corners = el.style.clipPath.match(/-?[\d.]+px/g) ?? [];
+      return {
+        flowing: el.style.clipPath !== '',
+        rowHeight: (el.closest('[data-index]') as HTMLElement).getBoundingClientRect().bottom - el.getBoundingClientRect().top,
+        out: Number.parseFloat(corners[corners.length - 1] ?? '0'),
+      };
+    });
+    expect(flowing).toBe(true);
+    expect(rowHeight - out).toBeLessThan(40);
+    expect(await fromEnd(page)).toBeLessThan(2);
   });
 
   test('the answer in an Even AI card flows in as well', async ({ page }) => {
