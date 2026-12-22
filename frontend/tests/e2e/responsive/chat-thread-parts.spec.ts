@@ -90,7 +90,7 @@ test('opens on the end, and reads what is above without moving what is on screen
 
   const box = (await list(page).boundingBox()) as { x: number; y: number; width: number; height: number };
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  server.delay = 400;
+  server.delay = 1_500;
   await expect
     .poll(
       async () => {
@@ -101,7 +101,16 @@ test('opens on the end, and reads what is above without moving what is on screen
     )
     .toBeGreaterThan(0);
   // What is on screen while the page above is on its way is where it was once it has come.
-  await page.waitForTimeout(150);
+  // The last turn of the wheel can land after the request it caused.
+  const top = () => list(page).evaluate((el) => el.scrollTop);
+  await expect
+    .poll(async () => {
+      const before = await top();
+      await page.waitForTimeout(150);
+      return (await top()) - before;
+    })
+    .toBe(0);
+  expect(server.out).toBe(1);
   const seen = async () =>
     list(page).evaluate((el) => {
       const at = el.getBoundingClientRect().top;
@@ -114,7 +123,7 @@ test('opens on the end, and reads what is above without moving what is on screen
   await page.waitForTimeout(300);
   const row = list(page).locator('[data-index]').filter({ hasText: held?.text ?? '' }).first();
   const now = ((await row.boundingBox()) as { y: number }).y - box.y;
-  expect(Math.abs(now - (held?.y ?? 0))).toBeLessThanOrEqual(2);
+  expect(Math.abs(now - (held?.y ?? 0))).toBeLessThanOrEqual(1);
 
   server.delay = 0;
   await expect
