@@ -4,11 +4,13 @@ import {
 	useCallback,
 	useEffect,
 	useLayoutEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { englishWordAt, matchEnglishWords } from "../../../shared/english-words";
 import {
 	type ComposerState,
 	type Effect,
@@ -23,12 +25,14 @@ import {
 	enter,
 	initialState,
 	newline,
+	pickWord,
 	receiveCandidates,
 	setMode,
 	space,
 	toggleUpper,
 	typeChar,
 } from "./composer";
+import { useEnglishWords } from "./english-words";
 import { useKanaKanji } from "./kana-kanji";
 import { ModelDownloadChip } from "./ModelDownload";
 import type { KeyTarget } from "./key-target";
@@ -96,6 +100,9 @@ interface SoftKeyboardProps {
 	className?: string;
 }
 
+/** English words offered at once: past these, another letter is quicker than looking. */
+const MAX_ENGLISH = 12;
+
 /** The longest Enter waits for a conversion before committing what it has. */
 const ENTER_WAIT_MS = 800;
 
@@ -143,6 +150,10 @@ const KEY_CHAR = "bg-th-surface-active text-th-text text-[21px] font-medium";
 const KEY_FN =
 	"bg-th-surface-hover text-th-text-soft text-[14px] font-semibold";
 const KEY_DOWN = "brightness-125";
+/** What is offered for the word being typed, kana or letters. */
+const CANDIDATE = "shrink-0 h-11 px-3 rounded-[9px] border text-[15px] whitespace-nowrap";
+const CANDIDATE_PLAIN = `${CANDIDATE} bg-th-surface-hover text-th-text border-th-border`;
+const CANDIDATE_SELECTED = `${CANDIDATE} bg-th-text text-th-bg border-th-text font-semibold`;
 const CHIP =
 	"shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
 const CHIP_MONO = `${CHIP} font-mono !text-[13px]`;
@@ -454,7 +465,19 @@ export function SoftKeyboard({
 	const layout = alpha ? ALPHA_LAYOUT : KANA_LAYOUT;
 	const popTarget = { show: setPop };
 
+	const known = useEnglishWords(state.mode === "alpha");
+	const typed = state.mode === "alpha" && !state.auto && !ctrl ? englishWordAt(word) : "";
+	const english = useMemo(() => matchEnglishWords(known, typed, MAX_ENGLISH), [known, typed]);
+
 	const popAt = pop && popCenter(pop, window.innerWidth, window.innerHeight);
+
+	// Another letter is a new list, and its best is at the start.
+	const band = useRef<HTMLDivElement>(null);
+	const matched = state.reading || (state.auto ? word : typed);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: what the list is for changing is the trigger
+	useLayoutEffect(() => {
+		if (band.current) band.current.scrollLeft = 0;
+	}, [matched]);
 
 	const typeKey = (c: string) => {
 		if (takeCtrl(c)) return;
@@ -535,7 +558,7 @@ export function SoftKeyboard({
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
 				<div className="flex items-center">
-					<div className="flex min-w-0 flex-1 items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
+					<div ref={band} className="flex min-w-0 flex-1 items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
 						<span
 							className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
 								autoLabel
@@ -558,11 +581,7 @@ export function SoftKeyboard({
 										key={c}
 										onPointerDown={(e) => e.preventDefault()}
 										onClick={() => run(commit(stateRef.current, c))}
-										className={`shrink-0 h-11 px-3 rounded-[9px] border text-[15px] whitespace-nowrap ${
-											i === state.selected
-												? "bg-th-text text-th-bg border-th-text font-semibold"
-												: "bg-th-surface-hover text-th-text border-th-border"
-										}`}
+										className={i === state.selected ? CANDIDATE_SELECTED : CANDIDATE_PLAIN}
 									>
 										{c}
 									</button>
@@ -588,6 +607,18 @@ export function SoftKeyboard({
 											{c.label}
 										</button>
 									))
+								: english.length > 0
+									? english.map((w) => (
+											<button
+												type="button"
+												key={w}
+												onPointerDown={(e) => e.preventDefault()}
+												onClick={() => run(pickWord(stateRef.current, typed, w))}
+												className={CANDIDATE_PLAIN}
+											>
+												{w}
+											</button>
+										))
 								: (
 									<>
 										{(fieldEmpty || target.kind === "pane") && (
@@ -629,7 +660,7 @@ export function SoftKeyboard({
 								)}
 					</div>
 					{/* Candidates get the whole width. */}
-					{!given && !state.reading && !state.auto && <ModelDownloadChip />}
+					{!given && !state.reading && !state.auto && english.length === 0 && <ModelDownloadChip />}
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (
