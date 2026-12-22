@@ -17,7 +17,7 @@ async function load(): Promise<void> {
 		const res = await authFetch(`${API_BASE}/api/keyboard/words`);
 		if (!res.ok) throw new Error(`HTTP ${res.status}`);
 		const body = (await res.json()) as Partial<EnglishWords>;
-		if (Array.isArray(body.words)) words = body.words;
+		if (Array.isArray(body.words)) words = body.words.filter((w) => typeof w === "string");
 		loadedAt = performance.now();
 		for (const l of listeners) l();
 	} catch (err) {

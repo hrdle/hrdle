@@ -5,7 +5,12 @@ import { type ComposerState, type Effect, backspace, initialState, pickWord, set
 const at = (beforeCaret: string) => ({ beforeCaret });
 
 function type(state: ComposerState, text: string): ComposerState {
-	return [...text].reduce((s, c) => typeChar(s, c, at("x")).state, state);
+	let before = "か";
+	return [...text].reduce((s, c) => {
+		const next = typeChar(s, c, at(before)).state;
+		before += c;
+		return next;
+	}, state);
 }
 
 describe("the word being typed", () => {
@@ -42,19 +47,24 @@ describe("picking", () => {
 	const fromKana = () => setMode(initialState("kana"), "alpha").state;
 
 	test("replaces what was typed, adds no space and goes back to kana", () => {
-		const step = pickWord(type(fromKana(), "gi"), 2, "GitHub");
+		const step = pickWord(type(fromKana(), "gi"), "gi", "GitHub");
 		expect(step.effects).toEqual(replaced);
-		expect(step.state).toMatchObject({ mode: "kana", resume: "kana", detour: false });
+		expect(step.state).toMatchObject({ mode: "kana", resume: "kana", detour: null });
 	});
 
 	test("a word corrected on the way is still the one kana was left for", () => {
 		const state = backspace(type(fromKana(), "gu"), at("gu")).state;
-		expect(pickWord(type(state, "i"), 2, "GitHub").state.mode).toBe("kana");
+		expect(pickWord(typeChar(state, "i", at("かg")).state, "gi", "GitHub").state.mode).toBe("kana");
 	});
 
 	test("stays on letters for a later word, and where letters are the first face", () => {
 		const later = type(space(type(fromKana(), "ls")).state, "gi");
-		expect(pickWord(later, 2, "GitHub").state.mode).toBe("alpha");
-		expect(pickWord(type(initialState("alpha"), "gi"), 2, "GitHub").state.mode).toBe("alpha");
+		expect(pickWord(later, "gi", "GitHub").state.mode).toBe("alpha");
+		expect(pickWord(type(initialState("alpha"), "gi"), "gi", "GitHub").state.mode).toBe("alpha");
+	});
+
+	test("stays on letters once the caret has gone to another place", () => {
+		const moved = typeChar(type(fromKana(), "g"), "m", at("")).state;
+		expect(pickWord(moved, "m", "main").state.mode).toBe("alpha");
 	});
 });

@@ -20,8 +20,11 @@ export interface ComposerState {
 	candidates: string[];
 	selected: number;
 	upper: boolean;
-	/** Letters were reached from kana for the word being typed: picking it goes back. */
-	detour: boolean;
+	/**
+	 * What has been typed of a word that letters were reached from kana for, or
+	 * null: picking that word goes back to kana.
+	 */
+	detour: string | null;
 	/** Space presses since the reading last changed: the first asks for more. */
 	spaces: number;
 }
@@ -59,7 +62,7 @@ export function initialState(defaultMode: KeyboardMode): ComposerState {
 		candidates: [],
 		selected: 0,
 		upper: false,
-		detour: false,
+		detour: null,
 		spaces: 0,
 	};
 }
@@ -115,7 +118,7 @@ export function setMode(
 	const base = state.reading ? commit(state) : { state, effects: [] };
 	// A switch made by hand is what an automatic one later returns to.
 	const resume = auto ? (state.auto ? state.resume : state.mode) : mode;
-	const detour = !auto && state.mode === "kana" && mode === "alpha";
+	const detour = !auto && state.mode === "kana" && mode === "alpha" ? "" : null;
 	return {
 		state: { ...base.state, mode, auto, resume, upper: false, detour },
 		effects: base.effects,
@@ -128,9 +131,15 @@ function endAuto(state: ComposerState): ComposerState {
 	return { ...state, mode: state.resume, auto: null, upper: false };
 }
 
-/** Anything but more of the word ends it, and the next one was not what kana was left for. */
-function endDetour(state: ComposerState, typed = ""): ComposerState {
-	return state.detour && !/^[A-Za-z0-9_.-]$/.test(typed) ? { ...state, detour: false } : state;
+function endDetour(state: ComposerState): ComposerState {
+	return state.detour === null ? state : { ...state, detour: null };
+}
+
+/** Anything but more of the word, where it was being typed, ends it: the next one is not what kana was left for. */
+function extendDetour(state: ComposerState, typed: string, beforeCaret: string): ComposerState {
+	if (state.detour === null) return state;
+	if (!/^[A-Za-z0-9_.-]$/.test(typed) || !beforeCaret.endsWith(state.detour)) return endDetour(state);
+	return { ...state, detour: state.detour + typed };
 }
 
 export function typeChar(
@@ -158,7 +167,7 @@ export function typeChar(
 		});
 	}
 	return {
-		state: endDetour(base.state, c),
+		state: extendDetour(base.state, c, field.beforeCaret),
 		effects: [...base.effects, { type: "insert", text: c }],
 	};
 }
@@ -171,7 +180,8 @@ export function backspace(state: ComposerState, field: FieldContext): Step {
 	const switcher =
 		(state.auto === "slash" && /(^|\n)\/$/.test(field.beforeCaret)) ||
 		(state.auto === "at" && field.beforeCaret.endsWith("@"));
-	return { state: switcher ? endAuto(state) : state, effects };
+	const shorter = state.detour ? { ...state, detour: state.detour.slice(0, -1) } : state;
+	return { state: switcher ? endAuto(state) : shorter, effects };
 }
 
 export function space(state: ComposerState): Step {
@@ -285,14 +295,14 @@ export function complete(
 }
 
 /**
- * An English word chosen for the `typed` characters before the caret. No space
+ * An English word chosen for the one `typed` so far. No space
  * follows: Japanese does, more often than not.
  */
-export function pickWord(state: ComposerState, typed: number, word: string): Step {
+export function pickWord(state: ComposerState, typed: string, word: string): Step {
 	return {
-		state: state.detour
-			? { ...state, mode: "kana", resume: "kana", detour: false, upper: false }
+		state: state.detour !== null && typed.endsWith(state.detour)
+			? { ...state, mode: "kana", resume: "kana", detour: null, upper: false }
 			: state,
-		effects: [...deletions(typed), { type: "insert", text: word }],
+		effects: [...deletions(typed.length), { type: "insert", text: word }],
 	};
 }

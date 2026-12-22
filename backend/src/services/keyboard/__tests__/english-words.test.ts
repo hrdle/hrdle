@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test';
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { EnglishWordHistory, WordCounter, wordsOf } from '../english-words';
+import { EnglishWordHistory, WordCounter, openingOf, wordsOf } from '../english-words';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -33,6 +33,16 @@ describe('wordsOf', () => {
   });
 });
 
+describe('openingOf', () => {
+  it('is three words, or fewer up to a colon', () => {
+    expect(openingOf('The user said: 直して')).toBe('The user said');
+    expect(openingOf('Status changed: 完了')).toBe('Status changed:');
+    expect(openingOf('git push して')).toBe('');
+    expect(openingOf('https://example.com を見て')).toBe('');
+    expect(openingOf('直して the user said')).toBe('');
+  });
+});
+
 describe('WordCounter', () => {
   it('orders by use, then by the last use, in the commonest spelling', () => {
     expect(count('github を見て', 'GitHub に出す', 'GitHub の設定', 'push して', 'merge して', 'merge する', 'push する')).toEqual([
@@ -50,6 +60,12 @@ describe('WordCounter', () => {
     expect(
       count('[main] review して', '[main] review する', '<note>review', '/review main', '/review dev', 'issue 12 を見て', 'issue 13 を見て'),
     ).toEqual([]);
+  });
+
+  it('leaves out an opening a program puts before the words, and keeps the words', () => {
+    const said = Array.from({ length: 12 }, (_, i) => `The user said: ${'あ'.repeat(i + 1)}をdeployして`);
+    expect(count('user の画面', 'user の一覧', ...said)).toEqual(['deploy', 'user']);
+    expect(count(...said.slice(0, 5))).toContain('said');
   });
 
   it('ignores what a paste stood for', () => {

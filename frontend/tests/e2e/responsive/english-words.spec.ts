@@ -34,6 +34,19 @@ test.describe('English words', () => {
     await expect(key(page, 'git')).toHaveCount(0);
   });
 
+  test('another letter brings the band back to its first candidate', async ({ page }) => {
+    const many = Array.from({ length: 12 }, (_, i) => `gg-long-word-${i}`);
+    await page.route('**/api/keyboard/words', (route) => route.fulfill({ json: { words: many } }));
+    await page.reload();
+    await draft(page).click();
+    await switchFace(page);
+    await key(page, 'ghi').click();
+    await key(page, 'gg-long-word-11').scrollIntoViewIfNeeded();
+    await expect(key(page, 'gg-long-word-0')).not.toBeInViewport();
+    await key(page, 'ghi').click();
+    await expect(key(page, 'gg-long-word-0')).toBeInViewport({ ratio: 1 });
+  });
+
   test('the next word on the letters stays there', async ({ page }) => {
     await switchFace(page);
     await key(page, 'ghi').click();

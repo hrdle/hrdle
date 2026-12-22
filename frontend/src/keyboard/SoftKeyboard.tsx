@@ -471,6 +471,14 @@ export function SoftKeyboard({
 
 	const popAt = pop && popCenter(pop, window.innerWidth, window.innerHeight);
 
+	// Another letter is a new list, and its best is at the start.
+	const band = useRef<HTMLDivElement>(null);
+	const matched = state.reading || (state.auto ? word : typed);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: what the list is for changing is the trigger
+	useLayoutEffect(() => {
+		if (band.current) band.current.scrollLeft = 0;
+	}, [matched]);
+
 	const typeKey = (c: string) => {
 		if (takeCtrl(c)) return;
 		run(typeChar(stateRef.current, c, field()));
@@ -550,7 +558,7 @@ export function SoftKeyboard({
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
 				<div className="flex items-center">
-					<div className="flex min-w-0 flex-1 items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
+					<div ref={band} className="flex min-w-0 flex-1 items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
 						<span
 							className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
 								autoLabel
@@ -605,7 +613,7 @@ export function SoftKeyboard({
 												type="button"
 												key={w}
 												onPointerDown={(e) => e.preventDefault()}
-												onClick={() => run(pickWord(stateRef.current, typed.length, w))}
+												onClick={() => run(pickWord(stateRef.current, typed, w))}
 												className={CANDIDATE_PLAIN}
 											>
 												{w}

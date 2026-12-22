@@ -10,6 +10,8 @@ const MAX_LATIN_LINE_WORDS = 6;
 const MAX_WORD = 24;
 /** Once may be a typo, or a secret pasted in. */
 const MIN_PROMPTS = 2;
+/** Prompts that open with the same English before a program, not the person, is taken to have written it. */
+const FIXED_OPENING = 10;
 const MAX_WORDS = 2000;
 const READ_CHUNK = 1 << 20;
 
@@ -26,6 +28,15 @@ function looksRandom(word: string): boolean {
   if (/^[0-9a-f]{7,}$/i.test(word) && /\d/.test(word)) return true;
   const turns = word.match(/[A-Za-z](?=\d)|\d(?=[A-Za-z])/g)?.length ?? 0;
   return turns >= 3;
+}
+
+/**
+ * The English a prompt opens with, where a program could have put it before
+ * the person's own words: three words, or fewer up to a colon. `git push して`
+ * opens with nothing of the kind.
+ */
+export function openingOf(text: string): string {
+  return /^[A-Za-z][\w'-]*(?:(?: [A-Za-z][\w'-]*){2}(?![\w'-])|(?: [A-Za-z][\w'-]*)?:(?!\/))/.exec(text)?.[0] ?? '';
 }
 
 /** The English words of one prompt, each once, as written. */
@@ -46,6 +57,12 @@ export function wordsOf(text: string): string[] {
   return [...found];
 }
 
+interface Opening {
+  prompts: number;
+  /** What it added to the tallies, taken back once it proves to be fixed. */
+  added: string[];
+}
+
 interface Tally {
   count: number;
   last: number;
@@ -55,6 +72,7 @@ interface Tally {
 /** Counts words over prompts as they come, oldest first. */
 export class WordCounter {
   private readonly tallies = new Map<string, Tally>();
+  private readonly openings = new Map<string, Opening>();
   private readonly seen = new Set<number | bigint>();
 
   add(display: string, timestamp: number): void {
@@ -64,14 +82,35 @@ export class WordCounter {
     const wording = Bun.hash(text.replace(/\d+/g, '0'));
     if (this.seen.has(wording)) return;
     this.seen.add(wording);
-    for (const word of wordsOf(text)) {
-      const key = word.toLowerCase();
-      const tally = this.tallies.get(key) ?? { count: 0, last: 0, spellings: new Map() };
-      tally.count++;
-      tally.last = Math.max(tally.last, timestamp);
-      tally.spellings.set(word, (tally.spellings.get(word) ?? 0) + 1);
-      this.tallies.set(key, tally);
+    const words = wordsOf(text);
+    const head = openingOf(text);
+    if (!head) {
+      for (const word of words) this.count(word, 1, timestamp);
+      return;
     }
+    const own = new Set(wordsOf(text.slice(head.length)));
+    const opening = this.openings.get(head) ?? { prompts: 0, added: [] };
+    this.openings.set(head, opening);
+    opening.prompts++;
+    if (opening.prompts === FIXED_OPENING) {
+      for (const word of opening.added.splice(0)) this.count(word, -1, 0);
+    }
+    for (const word of words) {
+      if (!own.has(word)) {
+        if (opening.prompts >= FIXED_OPENING) continue;
+        opening.added.push(word);
+      }
+      this.count(word, 1, timestamp);
+    }
+  }
+
+  private count(word: string, by: 1 | -1, timestamp: number): void {
+    const key = word.toLowerCase();
+    const tally = this.tallies.get(key) ?? { count: 0, last: 0, spellings: new Map() };
+    tally.count += by;
+    tally.last = Math.max(tally.last, timestamp);
+    tally.spellings.set(word, (tally.spellings.get(word) ?? 0) + by);
+    this.tallies.set(key, tally);
   }
 
   /** Most used first, and of two used alike the one used last. */
