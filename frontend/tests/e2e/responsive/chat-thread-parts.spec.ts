@@ -37,6 +37,7 @@ async function serve(page: Page, count: number, { whole = false } = {}) {
     out: 0,
     most: 0,
     delay: 0,
+    down: false,
   };
   const top = Math.max(0, count - PAGE);
   await page.route(`**/api/conversations/${THREAD}?**`, async (route) => {
@@ -44,6 +45,11 @@ async function serve(page: Page, count: number, { whole = false } = {}) {
     const kind = ['since', 'before', 'page'].find((k) => q.has(k)) ?? 'whole';
     server.asked.push(kind);
     server.most = Math.max(server.most, ++server.out);
+    if (server.down) {
+      server.out--;
+      await route.abort('failed');
+      return;
+    }
     if (server.delay) await new Promise((r) => setTimeout(r, server.delay));
     const { messages } = server;
     const cursor = String(messages.length);
@@ -160,7 +166,7 @@ test('a command the agent never records does not stay as sent', async ({ page })
   await input.fill('/status');
   await page.getByTestId('chat-composer').getByRole('button', { name: 'Send', exact: true }).click();
   await expect(pending).toBeVisible();
-  await expect(pending).toHaveCount(0, { timeout: 16_000 });
+  await expect(pending).toHaveCount(0, { timeout: 18_000 });
   // A prompt it does record is shown until it is there, and once.
   await input.fill('Message 6');
   await page.getByTestId('chat-composer').getByRole('button', { name: 'Send', exact: true }).click();
@@ -169,3 +175,22 @@ test('a command the agent never records does not stay as sent', async ({ page })
   await expect(pending).toHaveCount(0, { timeout: 8_000 });
   await expect(page.getByText('Message 6', { exact: true })).toHaveCount(1);
 });
+
+for (const [what, during] of [
+  ['the agent is writing', (server) => server.messages.push({ id: `a${server.messages.length}`, role: 'assistant', content: 'Still going' })],
+  ['the conversation cannot be read', (server) => { server.down = true; }],
+] as [string, (server: Awaited<ReturnType<typeof serve>>) => void][]) {
+  test(`a prompt not recorded yet stays as sent while ${what}, whatever state the pane reports`, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+    await bootApp(page, { sessions: [SESSION] });
+    const server = await serve(page, 6);
+    await open(page);
+    await page.getByTestId('chat-composer').locator('textarea').fill('And this');
+    await page.getByTestId('chat-composer').getByRole('button', { name: 'Send', exact: true }).click();
+    for (let i = 0; i < 6; i++) {
+      during(server);
+      await page.waitForTimeout(3_000);
+    }
+    await expect(page.getByTestId('chat-pending-prompt')).toBeVisible();
+  });
+}

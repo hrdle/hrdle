@@ -47,11 +47,12 @@ interface ChatViewProps {
 }
 
 /**
- * How long an agent that does nothing is given to write down what it was sent.
- * Past two polls of its transcript, it was a command of the agent's own
- * (Codex's `/model`), which it answers on its screen and never records.
+ * A prompt still missing from a transcript read this long after it was sent,
+ * with the agent at rest and nothing else written either, was a command of the
+ * agent's own (Codex's `/model`), which it answers on its screen and never
+ * records.
  */
-const UNRECORDED_MS = 12_000;
+const UNRECORDED_MS = 10_000;
 
 interface SentPrompt {
 	text: string;
@@ -186,7 +187,7 @@ export function ChatView({
 	const { t } = useTranslation();
 	const [followSignal, setFollowSignal] = useState(0);
 	const [sent, setSent] = useState<SentPrompt | null>(null);
-	const { messages, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder } = useAgentConversation({
+	const { messages, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
 		agent,
 		sessionId,
 		agentSessionId,
@@ -201,13 +202,16 @@ export function ChatView({
 				: null,
 		[sent, conversationId, messages],
 	);
-	const mayBeUnrecorded = !!pendingPrompt && agent !== "claude" && !working && !waiting;
-	// biome-ignore lint/correctness/useExhaustiveDependencies: another prompt is given its own time
+	const mayBeUnrecorded = !!pendingPrompt && !working && !waiting;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another prompt, or anything written, starts the time again
 	useEffect(() => {
-		if (!mayBeUnrecorded) return;
-		const timer = setTimeout(() => setSent(null), UNRECORDED_MS);
-		return () => clearTimeout(timer);
-	}, [mayBeUnrecorded, sent]);
+		if (!mayBeUnrecorded || !lastReadAt) return;
+		const since = Date.now();
+		const timer = setInterval(() => {
+			if (lastReadAt() - since >= UNRECORDED_MS) setSent(null);
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [mayBeUnrecorded, sent, messages, lastReadAt]);
 
 	const resolvedTitle = title ?? t("conversation.claude");
 	const resolvedSubtitle =

@@ -39,6 +39,8 @@ interface UseThreadConversationResult {
 	loadingOlder: boolean;
 	/** Reads in the page above the first message held. */
 	loadOlder: () => void;
+	/** When the conversation was last read, whether or not it had changed. */
+	lastReadAt: () => number;
 }
 
 /**
@@ -61,6 +63,7 @@ export function useThreadConversation({
 	const [cwd, setCwd] = useState<string | undefined>(undefined);
 	const [loadingOlder, setLoadingOlder] = useState(false);
 	const loadOlderRef = useRef(() => {});
+	const readAtRef = useRef(0);
 
 	useEffect(() => {
 		setParts(NO_PARTS);
@@ -69,6 +72,7 @@ export function useThreadConversation({
 		setCwd(undefined);
 		setLoadingOlder(false);
 		loadOlderRef.current = () => {};
+		readAtRef.current = 0;
 
 		if (!enabled || !threadId || !agent) {
 			return;
@@ -122,6 +126,7 @@ export function useThreadConversation({
 				const part = await ask(held.cursor ? `since=${encodeURIComponent(held.cursor)}` : "page=1");
 				if (cancelled) return;
 				hold(receivePart(held, part));
+				readAtRef.current = Date.now();
 				if (typeof part.cwd === "string") setCwd(part.cwd);
 				setFailed(false);
 			} catch (err) {
@@ -176,6 +181,7 @@ export function useThreadConversation({
 
 	const messages = useMemo(() => (parts.above.length ? [...parts.above, ...parts.end] : parts.end), [parts]);
 	const loadOlder = useCallback(() => loadOlderRef.current(), []);
+	const lastReadAt = useCallback(() => readAtRef.current, []);
 
-	return { messages, isReady, failed, cwd, hasOlder: parts.older !== undefined, loadingOlder, loadOlder };
+	return { messages, isReady, failed, cwd, hasOlder: parts.older !== undefined, loadingOlder, loadOlder, lastReadAt };
 }
