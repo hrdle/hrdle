@@ -1,61 +1,77 @@
 import { describe, expect, it } from "bun:test";
-import {
-	type EdgeState,
-	afterReaderResize,
-	afterScroll,
-	bottomThreshold,
-	watchingVideo,
-	withKept,
-} from "./chat-follow";
+import { bottomThreshold, followAfterCard, followAfterScroll, movedByReader, watchingVideo, withKept } from "./chat-follow";
 
 const SPACE = 128;
-const VIEW = 600;
-const following: EdgeState = { leftEdge: false, atBottom: true };
 
-/** The list scrolled so that `fromEnd` pixels remain below the viewport. */
-function at(scrollHeight: number, fromEnd: number) {
-	return { scrollHeight, clientHeight: VIEW, scrollTop: scrollHeight - VIEW - fromEnd };
+/** The list scrolled so that `fromEnd` pixels remain below the view. */
+function at(scrollHeight: number, fromEnd: number, clientHeight = 600) {
+	return { scrollHeight, clientHeight, scrollTop: scrollHeight - clientHeight - fromEnd };
 }
 
-describe("afterReaderResize", () => {
-	it("stops following when a card opened near the end runs past the edge", () => {
-		// Measured on a Codex pane at 390x844: the opened card left 310px below.
-		const next = afterReaderResize(following, at(6281, 310), SPACE);
-		expect(next).toEqual({ leftEdge: true, atBottom: false });
+const hand = { written: false, byHand: true };
+const none = { written: false, byHand: false };
+const app = { written: true, byHand: false };
+
+describe("followAfterScroll", () => {
+	it("goes on following when the view shrank and the list grew before the event came", () => {
+		// Recorded on a tablet: a keyboard opened and a reply arrived.
+		const before = { scrollTop: 3139, scrollHeight: 4046, clientHeight: 907 };
+		expect(followAfterScroll(true, before, { scrollTop: 2858, scrollHeight: 4046, clientHeight: 625 }, none, SPACE)).toBe(true);
+		expect(followAfterScroll(true, before, { scrollTop: 3421, scrollHeight: 6886, clientHeight: 625 }, app, SPACE)).toBe(true);
 	});
 
-	it("keeps following when the opened card still ends within the bottom space", () => {
-		const next = afterReaderResize(following, at(2982, 148), SPACE);
-		expect(next).toEqual(following);
+	it("goes on following whatever position the app or the library wrote", () => {
+		expect(followAfterScroll(true, at(3000, 0), at(3000, 500), app, SPACE)).toBe(true);
 	});
 
-	it("does not bring back a reader who had already left the edge", () => {
-		const away: EdgeState = { leftEdge: true, atBottom: false };
-		expect(afterReaderResize(away, at(3000, 0), SPACE)).toEqual(away);
+	it("stops on a move up by hand, however small, also while the list grows", () => {
+		expect(followAfterScroll(true, at(3000, 0), at(3000, 40), hand, SPACE)).toBe(false);
+		expect(followAfterScroll(true, at(3000, 0), at(3200, 240), hand, SPACE)).toBe(false);
+	});
+
+	it("stops on a move up nothing else accounts for, as find in page makes", () => {
+		expect(followAfterScroll(true, at(3000, 0), at(3000, 900), none, SPACE)).toBe(false);
+	});
+
+	it("does not take the browser clamping the position for a move up", () => {
+		expect(followAfterScroll(true, at(3000, 0, 300), at(3000, 0, 600), hand, SPACE)).toBe(true);
+	});
+
+	it("follows again once the reader comes down into the space below the last message", () => {
+		expect(followAfterScroll(false, at(3000, 400), at(3000, SPACE + 30), hand, SPACE)).toBe(false);
+		expect(followAfterScroll(false, at(3000, 400), at(3000, SPACE), hand, SPACE)).toBe(true);
+	});
+
+	it("does not bring back a reader above the end because sizes changed", () => {
+		expect(followAfterScroll(false, at(3000, 400), at(2700, 100), none, SPACE)).toBe(false);
+		expect(followAfterScroll(false, at(3000, 400), at(3000, 100), app, SPACE)).toBe(false);
 	});
 });
 
-describe("afterScroll", () => {
-	it("leaves the edge on a move up by hand, however small", () => {
-		const next = afterScroll(following, at(3000, 40), true, SPACE);
-		expect(next).toEqual({ leftEdge: true, atBottom: false });
+describe("movedByReader", () => {
+	it("is not a second event for a position already heard of", () => {
+		expect(movedByReader(at(3000, 400), at(3000, 400), none)).toBe(false);
+		expect(movedByReader(at(3000, 400), at(3000, 400), hand)).toBe(false);
 	});
 
-	it("counts the bottom space as the end for a programmatic follow", () => {
-		const next = afterScroll(following, at(3000, bottomThreshold(SPACE)), false, SPACE);
-		expect(next.atBottom).toBe(true);
+	it("is not a move that came with a change of size and no hand", () => {
+		expect(movedByReader(at(3000, 400), at(3400, 400), none)).toBe(false);
+		expect(movedByReader(at(3000, 400), at(3400, 400), hand)).toBe(true);
+	});
+});
+
+describe("followAfterCard", () => {
+	it("stops when a card opened near the end runs past the edge", () => {
+		// Measured on a Codex pane at 390x844: the opened card left 310px below.
+		expect(followAfterCard(true, at(6281, 310), SPACE)).toBe(false);
 	});
 
-	it("stops following once scrolled beyond the threshold", () => {
-		const next = afterScroll(following, at(3000, bottomThreshold(SPACE) + 1), false, SPACE);
-		expect(next.atBottom).toBe(false);
+	it("goes on when the opened card still ends within the bottom space", () => {
+		expect(followAfterCard(true, at(2982, bottomThreshold(SPACE)), SPACE)).toBe(true);
 	});
 
-	it("follows again only once the reader reaches the very end", () => {
-		const away: EdgeState = { leftEdge: true, atBottom: false };
-		// Within the threshold, but short of the empty space below the last message.
-		expect(afterScroll(away, at(3000, SPACE + 30), false, SPACE).atBottom).toBe(false);
-		expect(afterScroll(away, at(3000, SPACE), false, SPACE)).toEqual(following);
+	it("does not bring back a reader who had left the end", () => {
+		expect(followAfterCard(false, at(3000, 0), SPACE)).toBe(false);
 	});
 });
 

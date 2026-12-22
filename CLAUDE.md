@@ -434,6 +434,7 @@ The three that take `dir` answer only for a live session's directory or one belo
 - **useUiScale.ts** - Persists and applies the global UI scale factor
 - **useNetworkLatency.ts** - WebSocket latency tracking
 - **useLineSelection.ts** - Text line selection utilities
+- **useFollowEnd.ts** - Keeps the chat at its end, or a reader further up at their place, while the keyboard, the field, the screen or the messages change size. Following is state, not worked out from the position: it ends only when the reader moves up (finger, wheel, key, scrollbar, find in page), opens a card that runs past the edge, or is watching a video. A reader's place is a paragraph on screen, held through each render and each position the list library writes; the rules are in `utils/chat-follow.ts`
 - **useSelectionMode.ts** - Touch-selection state machine for `SelectionOverlay` (start/end cell, drag handles, copy-to-clipboard)
 - **useConversationStream.ts** - Subscribes to `/ws/mux` conversation streams (`subscribe-conversation`) and exposes incremental conversation updates. The subscription carries the **pane's** `agentSessionId`, not just the workspace id: a workspace with two agent panes holds two conversations, and resolving by directory alone answers with whichever transcript was written last - a different agent from the one on screen
 - **useAgentConversation.ts** - Unified conversation hook: Claude streams over the WebSocket, thread agents (Codex/Grok) poll over HTTP — chosen from the shared `AGENT_PROVIDERS` registry
