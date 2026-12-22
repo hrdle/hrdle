@@ -652,7 +652,7 @@
   "terminal": {
     "connecting": "接続中…",
     "urlsOnScreen": "画面の URL",
-    "fastFailed": "高速の描画でエラーが起きたため、標準に戻しました。",
+    "fastFailed": "ターミナルの描画でエラーが起きました。再読み込みするまで、別の描き方で表示します。",
     "failed": "ターミナルを表示できませんでした。"
   },
   "connection": {
@@ -715,10 +715,7 @@
     "chatFontSize": "チャットの文字",
     "chatFontSmaller": "チャットの文字を小さく",
     "chatFontLarger": "チャットの文字を大きく",
-    "chatFontReset": "チャットの文字サイズを既定に戻す",
-    "terminalRenderer": "ターミナルの描画",
-    "terminalRendererXterm": "標準",
-    "terminalRendererCells": "高速（試験中）"
+    "chatFontReset": "チャットの文字サイズを既定に戻す"
   },
   "theme": {
     "red": "赤",

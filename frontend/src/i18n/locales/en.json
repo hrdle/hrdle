@@ -657,7 +657,7 @@
   "terminal": {
     "connecting": "Connecting…",
     "urlsOnScreen": "URLs on screen",
-    "fastFailed": "The fast terminal drawing failed, so it was set back to standard.",
+    "fastFailed": "Drawing the terminal failed. Until this page is reloaded, it is drawn another way.",
     "failed": "This terminal could not be shown."
   },
   "connection": {
@@ -720,10 +720,7 @@
     "chatFontSize": "Chat text",
     "chatFontSmaller": "Smaller chat text",
     "chatFontLarger": "Larger chat text",
-    "chatFontReset": "Reset chat text size",
-    "terminalRenderer": "Terminal drawing",
-    "terminalRendererXterm": "Standard",
-    "terminalRendererCells": "Fast (trial)"
+    "chatFontReset": "Reset chat text size"
   },
   "theme": {
     "red": "Red",

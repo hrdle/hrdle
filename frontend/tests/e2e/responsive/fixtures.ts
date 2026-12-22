@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
 import type { ConversationMessage } from '../../../../shared/types';
 import { NOTICES } from '../../../src/utils/notices';
 
@@ -117,7 +117,30 @@ const SECOND_AGENT_PANE = {
   currentPath: '/home/dev/project',
 };
 
+/**
+ * Lets the page draw its terminals with the WebGL2 a headless browser has. It
+ * runs in software, which the app refuses, and every spec would then be about
+ * the fallback.
+ */
+async function allowSoftwareGl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+      return getContext.call(this, type, type === 'webgl2' ? { ...options, failIfMajorPerformanceCaveat: false } : options);
+    } as typeof getContext;
+  });
+}
+
+/** Answers a subscribe as the server does, with cells for each of `panes` where the page asked for them. */
+export function answerSubscribe(ws: WebSocketRoute, msg: { sessionId: string; cells?: boolean }, panes: string[]): boolean {
+  const cells = msg.cells === true;
+  ws.send(JSON.stringify({ type: 'subscribed', sessionId: msg.sessionId, ...(cells ? { cells: true } : {}) }));
+  if (cells) for (const blockId of panes) ws.send(JSON.stringify({ type: 'cells-slot', sessionId: msg.sessionId, blockId, slot: Number(blockId.slice(1)) }));
+  return cells;
+}
+
 export async function bootApp(page: Page, options: BootOptions = {}): Promise<void> {
+  await allowSoftwareGl(page);
   // Onboarding is a full-screen overlay; skipping it exposes the real UI, which
   // is what these specs are measuring.
   // A release's notice is drawn over the header the same way.

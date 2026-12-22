@@ -16,7 +16,7 @@ import {
 import { useTranslation } from "react-i18next";
 import "@xterm/xterm/css/xterm.css";
 import { CellTerm } from "../cellwire/cell-term";
-import { useCellRenderer } from "../cellwire/setting";
+import { useCellRenderer } from "../cellwire/renderer";
 import { CTRL_ENTER_INPUT, type PaneFit, type PaneViewport, type SessionTheme } from "../../../shared/types";
 import { useSelectionMode } from "../hooks/useSelectionMode";
 import { useTheme } from "../hooks/useTheme";
@@ -659,6 +659,8 @@ export const TerminalComponent = memo(
 			});
 
 			const onDataDisposable = term.onData((data) => sendRef.current(data));
+			// xterm.js draws its own; the canvas shows it as our keyboard's is.
+			if (term instanceof CellTerm) term.onComposition(setPreedit);
 
 			// Track selection changes - auto-copy on desktop
 			const isCoarseTouch =
@@ -849,6 +851,21 @@ export const TerminalComponent = memo(
 			let touchStartClientX = 0;
 			let touchStartClientY = 0;
 
+			let pinchedTo: number | null = null;
+			const applyPinch = (size: number) => {
+				term.options.fontSize = size;
+				const dims = fitAddonRef.current?.proposeDimensions();
+				if (dims && dims.cols > 0 && dims.rows > 0) {
+					term.resize(dims.cols, dims.rows);
+					resizeRef.current(dims.cols, dims.rows);
+				}
+				announceFontSize(sessionId, size);
+			};
+			const settlePinch = () => {
+				if (pinchedTo !== null && pinchedTo !== term.options.fontSize) applyPinch(pinchedTo);
+				pinchedTo = null;
+			};
+
 			const handleTouchStart = (e: TouchEvent) => {
 				if (selection.selectionModeRef.current) {
 					const target = e.target as HTMLElement;
@@ -975,19 +992,16 @@ export const TerminalComponent = memo(
 					const currentDistance = getPinchDistance(e.touches);
 					const scale = currentDistance / initialPinchDistance;
 					const newSize = Math.round(initialFontSizeOnPinch * scale);
-					if (newSize !== term.options.fontSize) {
+					if (newSize !== (pinchedTo ?? term.options.fontSize)) {
 						const clampedSize = Math.max(
 							MIN_FONT_SIZE,
 							Math.min(MAX_FONT_SIZE, newSize),
 						);
-						term.options.fontSize = clampedSize;
 						setFontSize(clampedSize);
-						const dims = fitAddonRef.current?.proposeDimensions();
-						if (dims && dims.cols > 0 && dims.rows > 0) {
-							term.resize(dims.cols, dims.rows);
-							resizeRef.current(dims.cols, dims.rows);
-						}
-						announceFontSize(sessionId, clampedSize);
+						// xterm.js can stop taking what is written to it when its
+						// size changes many times over, so it changes once, at the end.
+						if (term instanceof Terminal) pinchedTo = clampedSize;
+						else applyPinch(clampedSize);
 					}
 					return;
 				}
@@ -1069,6 +1083,7 @@ export const TerminalComponent = memo(
 					scrollRafId = null;
 				}
 
+				settlePinch();
 				if (initialPinchDistance !== null) {
 					const currentSize = term.options.fontSize || initialFontSize;
 					saveFontSize(sessionId, currentSize);
@@ -1267,6 +1282,7 @@ export const TerminalComponent = memo(
 					passive: false,
 				});
 				container.addEventListener("touchend", handleTouchEnd);
+				container.addEventListener("touchcancel", settlePinch);
 				container.addEventListener("mousedown", handleMouseDown);
 				container.addEventListener("mousemove", handleMouseMoveForLongPress);
 				container.addEventListener("mouseup", handleMouseUp);
@@ -1292,6 +1308,7 @@ export const TerminalComponent = memo(
 					container.removeEventListener("touchstart", handleTouchStart);
 					container.removeEventListener("touchmove", handleTouchMove);
 					container.removeEventListener("touchend", handleTouchEnd);
+					container.removeEventListener("touchcancel", settlePinch);
 					container.removeEventListener("mousedown", handleMouseDown);
 					container.removeEventListener(
 						"mousemove",

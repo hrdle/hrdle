@@ -159,7 +159,6 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
     const setup = `(() => {
       localStorage.setItem('${prefix}onboarding-completed', 'true');
       localStorage.setItem('${prefix}onboarding-sessionlist-completed', 'true');
-      localStorage.setItem('${prefix}terminal-renderer', '${mode}');
       localStorage.setItem('${prefix}terminal-font-size-${sessionId}', '${FONT[panes]}');
     })();`;
     const scripts: string[] = [];
@@ -168,7 +167,7 @@ async function runCase(cdp: Cdp, mode: string, scenario: string, panes: number) 
       scripts.push(r.identifier);
     }
     cdp.console.length = 0;
-    await cdp.send('Page.navigate', { url: `${origin}/?workspace=${encodeURIComponent(sessionId)}` });
+    await cdp.send('Page.navigate', { url: `${origin}/?workspace=${encodeURIComponent(sessionId)}&renderer=${mode}` });
     await Bun.sleep(6000);
     const said = cdp.console.find((l) => l.startsWith('[cellwire] renderer: '));
     const renderer = mode === 'cells' ? (said?.slice('[cellwire] renderer: '.length) ?? 'unknown') : 'xterm';
