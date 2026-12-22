@@ -16,6 +16,18 @@ export async function endsLine(filePath: string, offset: number): Promise<boolea
   }
 }
 
+/** The bytes from `from` up to `to`, fewer where the file ends first. */
+export async function readBytes(filePath: string, from: number, to: number): Promise<Uint8Array> {
+  const handle = await open(filePath, 'r');
+  try {
+    const bytes = new Uint8Array(to - from);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, from);
+    return bytes.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Hands every complete line from byte `from` to the end of the file (or to
  * `to`, a line boundary) to `onLine`, and returns the offset just past the

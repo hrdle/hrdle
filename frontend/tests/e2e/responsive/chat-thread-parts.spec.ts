@@ -149,3 +149,23 @@ test('takes the whole conversation from a server that knows no parts', async ({ 
   await expect(said(page, 60)).toBeInViewport({ timeout: 8_000 });
   expect(asked(server, 'before')).toBe(0);
 });
+
+test('a command the agent never records does not stay as sent', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  await bootApp(page, { sessions: [SESSION] });
+  const server = await serve(page, 6);
+  await open(page);
+  const input = page.getByTestId('chat-composer').locator('textarea');
+  const pending = page.getByTestId('chat-pending-prompt');
+  await input.fill('/status');
+  await page.getByTestId('chat-composer').getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(pending).toBeVisible();
+  await expect(pending).toHaveCount(0, { timeout: 16_000 });
+  // A prompt it does record is shown until it is there, and once.
+  await input.fill('Message 6');
+  await page.getByTestId('chat-composer').getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(pending).toBeVisible();
+  server.messages.push({ id: 'm6', role: 'user', content: 'Message 6' });
+  await expect(pending).toHaveCount(0, { timeout: 8_000 });
+  await expect(page.getByText('Message 6', { exact: true })).toHaveCount(1);
+});

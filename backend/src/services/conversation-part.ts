@@ -2,6 +2,8 @@ import type { ConversationMessage, ConversationPart } from '../../../shared/type
 import type { AgentHistoryProvider } from './agent-providers';
 import { type TranscriptPages, transcriptPages } from './transcript-pages';
 
+const isMissing = (err: unknown) => (err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT';
+
 const hashOf = (messages: ConversationMessage[]) => `h${Bun.hash(JSON.stringify(messages)).toString(16)}`;
 
 /**
@@ -24,13 +26,21 @@ export async function conversationPart(
   };
   const source = await provider.getTranscript?.(conversationId);
   if (source) {
-    try {
+    const read = async () => {
       if (before) return { cursor: cursor ?? '', ...(await pages.older(source, cursor ?? '', Number(before))) };
       if (!since) return await withCwd({ reset: true as const, ...(await pages.open(source)) });
       const change = await pages.changesSince(source, since);
       return 'reset' in change ? await withCwd(change) : change;
-    } catch {
+    };
+    try {
+      return await read().catch((err) => {
+        if (isMissing(err)) throw err;
+        console.error(`[conversation] could not read ${source.path} on, reading it again:`, err);
+        return read();
+      });
+    } catch (err) {
       // Not written yet, or gone: read as any other conversation is.
+      if (!isMissing(err)) console.error(`[conversation] could not read the end of ${source.path}:`, err);
     }
   }
   if (before) return { cursor: cursor ?? '', stale: true };

@@ -191,6 +191,54 @@ describe('what changed since', () => {
     expect(words('messages' in cut ? cut.messages : [])).not.toContain('ask 502');
   });
 
+  test('a file written over in place, or made again, starts over however long it is', async () => {
+    for (const again of [() => {}, () => rmSync(path)]) {
+      writeFileSync(path, lines(turns(0, 200)));
+      const first = await pages.open(source());
+      again();
+      writeFileSync(path, lines(turns(500, 900)));
+      expect(await pages.older(source(), first.cursor, first.older as number)).toEqual({ stale: true });
+      // Asked of a server that holds it, then of one that does not.
+      for (const asked of [pages, new TranscriptPages(join(dir, 'images'))]) {
+        const part = await asked.changesSince(source(), first.cursor);
+        expect(part).toMatchObject({ reset: true });
+        const messages = 'messages' in part ? part.messages : [];
+        expect(messages.length).toBeGreaterThanOrEqual(PAGE_MESSAGES);
+        expect(bare(messages)).toEqual((await pages.all(source())).slice(-messages.length));
+      }
+    }
+  });
+
+  test('one written over that begins as it did is sent whole', async () => {
+    writeFileSync(path, lines(turns(0, 3)));
+    const first = await pages.open(source());
+    writeFileSync(path, lines([...turn(0), ...turns(20, 40)]));
+    const part = await pages.changesSince(source(), first.cursor);
+    expect(bare(apply(first.messages, part))).toEqual(await pages.all(source()));
+  });
+
+  test('a record that cannot be read leaves nothing counted twice', async () => {
+    writeFileSync(path, lines(turns(0, 3)));
+    let broken = true;
+    const format = {
+      ...codexFormat,
+      read: (line: string) => {
+        if (broken && line.includes('bad')) {
+          broken = false;
+          throw new Error('bad line');
+        }
+        return codexFormat.read(line);
+      },
+    };
+    const provider = { getTranscript: async () => ({ path, format }) } as unknown as AgentHistoryProvider;
+    const { cursor } = await conversationPart(provider, 'x', {}, pages);
+    appendFileSync(path, lines([user('good'), user('bad')]));
+    const part = await conversationPart(provider, 'x', { since: cursor }, pages);
+    expect(broken).toBe(false);
+    expect('messages' in part && words(part.messages).slice(-2)).toEqual(['good', 'bad']);
+    expect('messages' in part && words(part.messages).filter((w) => w === 'good')).toHaveLength(1);
+  });
+
   test('two askers at once do not read a line twice', async () => {
     writeFileSync(path, lines(turns(0, 3)));
     const { cursor } = await pages.open(source());
@@ -200,7 +248,7 @@ describe('what changed since', () => {
   });
 
   test('holds no more conversations than its limit, and still answers for one let go', async () => {
-    pages = new TranscriptPages(join(dir, 'images'), { tails: 2, weight: Number.POSITIVE_INFINITY });
+    pages = new TranscriptPages(join(dir, 'images'), { tails: 2, weight: Number.POSITIVE_INFINITY, inUseMs: 0 });
     const paths = [0, 1, 2].map((n) => join(dir, `${n}.jsonl`));
     const cursors: string[] = [];
     for (const p of paths) {
@@ -211,6 +259,50 @@ describe('what changed since', () => {
     expect(await at(2)).toHaveProperty('unchanged');
     expect(await at(1)).toHaveProperty('unchanged');
     expect(await at(0)).toMatchObject({ from: 0 });
+  });
+
+  test('conversations being read are kept past the limit, however they are polled', async () => {
+    pages = new TranscriptPages(join(dir, 'images'), { tails: 2, weight: 1, inUseMs: 60_000 });
+    const sources = [0, 1, 2, 3].map((n) => ({ path: join(dir, `${n}.jsonl`), format: codexFormat }));
+    const cursors: string[] = [];
+    for (const s of sources) {
+      writeFileSync(s.path, lines(turns(0, 2)));
+      cursors.push((await pages.open(s)).cursor);
+    }
+    for (let round = 0; round < 3; round++) {
+      for (const [n, s] of sources.entries()) expect(await pages.changesSince(s, cursors[n]!)).toHaveProperty('unchanged');
+    }
+  });
+
+  test('a message that grows counts for what it is', async () => {
+    writeFileSync(path, lines([user('go')]));
+    let { cursor } = await pages.open(source());
+    for (let i = 0; i < 20; i++) {
+      appendFileSync(path, lines([agent('x'.repeat(100))]));
+      ({ cursor } = await pages.changesSince(source(), cursor));
+    }
+    // biome-ignore lint/suspicious/noExplicitAny: what it counts is not otherwise seen
+    const [tail] = [...(pages as any).tails.values()];
+    expect(tail.weight).toBe(tail.feed.messages.reduce((n: number, m: object) => n + JSON.stringify(m).length, 0));
+  });
+
+  test('opened again long after, what was written meanwhile is not read', async () => {
+    let read = 0;
+    const format = {
+      ...codexFormat,
+      read: (line: string) => {
+        read++;
+        return codexFormat.read(line);
+      },
+    };
+    writeFileSync(path, lines(turns(0, 100)));
+    await pages.open({ path, format });
+    const filler = { type: 'world_state', payload: 'x'.repeat(1024 * 1024) };
+    appendFileSync(path, lines([...turns(100, 400), ...Array(9).fill(filler), ...turns(400, 500)]));
+    read = 0;
+    const tail = await pages.open({ path, format });
+    expect(read).toBeLessThan(600);
+    expect(bare(tail.messages)).toEqual((await pages.all(source())).slice(-tail.messages.length));
   });
 });
 

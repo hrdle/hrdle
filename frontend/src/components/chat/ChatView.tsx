@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
 	AgentSessionMissing,
@@ -45,6 +45,13 @@ interface ChatViewProps {
 	insert?: { text: string; id: number } | null;
 	onInsertApplied?: (id: number) => void;
 }
+
+/**
+ * How long an agent that does nothing is given to write down what it was sent.
+ * Past two polls of its transcript, it was a command of the agent's own
+ * (Codex's `/model`), which it answers on its screen and never records.
+ */
+const UNRECORDED_MS = 12_000;
 
 interface SentPrompt {
 	text: string;
@@ -194,6 +201,13 @@ export function ChatView({
 				: null,
 		[sent, conversationId, messages],
 	);
+	const mayBeUnrecorded = !!pendingPrompt && agent !== "claude" && !working && !waiting;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another prompt is given its own time
+	useEffect(() => {
+		if (!mayBeUnrecorded) return;
+		const timer = setTimeout(() => setSent(null), UNRECORDED_MS);
+		return () => clearTimeout(timer);
+	}, [mayBeUnrecorded, sent]);
 
 	const resolvedTitle = title ?? t("conversation.claude");
 	const resolvedSubtitle =

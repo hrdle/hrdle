@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises';
 import type { ConversationMessage } from '../../../shared/types';
-import { endsLine, readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
+import { endsLine, readBytes, readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
 import { externalizeImagesInPlace } from './conversation-images';
 
 /**
@@ -18,8 +18,23 @@ export const PAGE_MESSAGES_TO_TURN = 600;
 /** The same limit in bytes: a turn full of screenshots is long before it is many. */
 const PAGE_BYTES_TO_TURN = 32 * 1024 * 1024;
 
+/**
+ * A held tail this far behind is not read on from when a conversation is
+ * opened: its end is found sooner from the end.
+ */
+const MAX_CATCH_UP_BYTES = 8 * 1024 * 1024;
+
 const MAX_TAILS = 16;
 const MAX_WEIGHT = 64 * 1024 * 1024;
+/**
+ * A tail asked for this recently is on someone's screen, and kept whatever the
+ * limits say: let go, it would be read and sent whole at the next poll, which
+ * would push out another that is.
+ */
+const IN_USE_MS = 60_000;
+
+/** How much of a file is compared to tell that it is still the one that was read. */
+const MARK_BYTES = 256;
 
 /**
  * What a record is to a page's edge. A page opens at a `turn` (the person's
@@ -147,14 +162,36 @@ async function pageTop(
   return { start: hasOlder ? start : 0, hasOlder };
 }
 
+const NEWLINE = 0x0a;
+
+/** What the line at `top` starts with; '0' while there is no whole line there. */
+async function markAt(path: string, top: number): Promise<string> {
+  const bytes = await readBytes(path, top, top + MARK_BYTES);
+  const newline = bytes.indexOf(NEWLINE);
+  if (newline < 0 && bytes.length < MARK_BYTES) return '0';
+  return Bun.hash.crc32(newline < 0 ? bytes : bytes.subarray(0, newline)).toString(16);
+}
+
+/** What comes right before `end`. */
+async function markBefore(path: string, end: number): Promise<number> {
+  return Bun.hash.crc32(await readBytes(path, Math.max(0, end - MARK_BYTES), end));
+}
+
 interface Tail {
   path: string;
   ino: number;
   /** The byte the tail starts at. */
   top: number;
   hasOlder: boolean;
+  /** The file's text at `top`, for a cursor to be checked against once this tail is gone. */
+  mark: string;
   /** Bytes read; everything before it is in `messages`. */
   end: number;
+  /**
+   * The file's text right before `end`. A file written over in place, or
+   * deleted and made again, can keep its inode and be longer than it was.
+   */
+  endMark: number;
   feed: ReturnType<typeof feeder>;
   /** Tells this tail from another read of the same bytes, whose changes are counted anew. */
   epoch: string;
@@ -162,14 +199,32 @@ interface Tail {
   changes: number[];
   /** How many messages it opened with. */
   opened: number;
+  /** The size of each message, and of them all. */
+  sizes: number[];
   weight: number;
+  usedAt: number;
 }
 
-const cursorOf = (t: Tail) => `${t.epoch}.${t.changes.length}.${t.ino}.${t.top}`;
+const cursorOf = (t: Tail) => `${t.epoch}.${t.changes.length}.${t.ino}.${t.top}.${t.mark}`;
 
-function parseCursor(cursor: string): { epoch: string; rev: number; ino: number; top: number } | null {
-  const m = /^([0-9a-f]+)\.(\d+)\.(\d+)\.(\d+)$/.exec(cursor);
-  return m ? { epoch: m[1]!, rev: Number(m[2]), ino: Number(m[3]), top: Number(m[4]) } : null;
+interface Cursor {
+  epoch: string;
+  rev: number;
+  ino: number;
+  top: number;
+  mark: string;
+}
+
+function parseCursor(cursor: string): Cursor | null {
+  const m = /^([0-9a-f]+)\.(\d+)\.(\d+)\.(\d+)\.([0-9a-f]+)$/.exec(cursor);
+  return m ? { epoch: m[1]!, rev: Number(m[2]), ino: Number(m[3]), top: Number(m[4]), mark: m[5]! } : null;
+}
+
+/** Whether the file is still the one a cursor was given for. */
+async function isFileOf(path: string, at: Cursor): Promise<boolean> {
+  const { ino, size } = await stat(path);
+  if (ino !== at.ino || size < at.top) return false;
+  return (at.top === 0 || (await endsLine(path, at.top))) && (await markAt(path, at.top)) === at.mark;
 }
 
 /**
@@ -186,7 +241,7 @@ export class TranscriptPages {
 
   constructor(
     private readonly imagesDir?: string,
-    private readonly limits = { tails: MAX_TAILS, weight: MAX_WEIGHT },
+    private readonly limits = { tails: MAX_TAILS, weight: MAX_WEIGHT, inUseMs: IN_USE_MS },
   ) {}
 
   open(source: TranscriptSource): Promise<ConversationTail> {
@@ -202,12 +257,10 @@ export class TranscriptPages {
       let tail = this.tails.get(key);
       if (tail && !(await this.catchUp(tail))) return reset();
       if (!tail) {
-        const { ino, size } = await stat(source.path);
-        const same = ino === at.ino && size >= at.top && (at.top === 0 || (await endsLine(source.path, at.top)));
-        if (!same) return reset();
+        if (!(await isFileOf(source.path, at))) return reset();
         tail = await this.read(source, at.top, at.top > 0);
       }
-      if (tail.ino !== at.ino) return reset();
+      if (tail.ino !== at.ino || tail.mark !== at.mark) return reset();
       this.keep(tail);
       const next = cursorOf(tail);
       if (next === cursor) return { cursor, unchanged: true };
@@ -219,8 +272,7 @@ export class TranscriptPages {
   /** The page above byte `older`, of the file `cursor` was read from. */
   async older(source: TranscriptSource, cursor: string, older: number): Promise<OlderPage> {
     const at = parseCursor(cursor);
-    const { ino, size } = await stat(source.path);
-    if (!at || at.ino !== ino || older <= 0 || older > size || !(await endsLine(source.path, older))) return { stale: true };
+    if (!at || older <= 0 || !(await isFileOf(source.path, at)) || !(await endsLine(source.path, older))) return { stale: true };
     return this.page(source, older, PAGE_MESSAGES);
   }
 
@@ -255,7 +307,8 @@ export class TranscriptPages {
     // The last one read, unless so much has been written since that it is no
     // longer just the end.
     const held = [...this.tails.values()].reverse().find((t) => t.path === source.path);
-    let tail = held && (await this.catchUp(held)) && held.feed.messages.length <= held.opened + PAGE_MESSAGES ? held : undefined;
+    const near = held && (await stat(source.path)).size - held.end <= MAX_CATCH_UP_BYTES;
+    let tail = near && (await this.catchUp(held)) && held.feed.messages.length <= held.opened + PAGE_MESSAGES ? held : undefined;
     if (!tail) {
       const { size } = await stat(source.path);
       const { start, hasOlder } = await pageTop(source, size, PAGE_MESSAGES);
@@ -272,27 +325,38 @@ export class TranscriptPages {
       ino,
       top,
       hasOlder,
+      mark: await markAt(source.path, top),
       end: top,
+      endMark: await markBefore(source.path, top),
       feed: feeder(source, this.imagesDir),
       epoch: crypto.randomUUID().slice(0, 8),
       changes: [],
       opened: 0,
+      sizes: [],
       weight: 0,
+      usedAt: 0,
     };
-    await this.catchUp(tail);
+    if (!(await this.catchUp(tail))) throw new Error('the transcript was replaced while it was read');
     tail.opened = tail.feed.messages.length;
     return tail;
   }
 
   /** Reads what was written since; false when the file is no longer the one that was read. */
   private async catchUp(tail: Tail): Promise<boolean> {
-    const { ino, size } = await stat(tail.path);
     let end: number | null = null;
-    if (ino === tail.ino && size >= tail.end) {
-      end = size === tail.end ? size : await readCompleteLines(tail.path, tail.end, tail.feed.push);
+    try {
+      const { ino, size } = await stat(tail.path);
+      if (ino === tail.ino && size >= tail.end && (await markBefore(tail.path, tail.end)) === tail.endMark) {
+        end = size === tail.end ? size : await readCompleteLines(tail.path, tail.end, tail.feed.push);
+      }
+      if (end !== null && end > tail.end) tail.endMark = await markBefore(tail.path, end);
+    } catch (err) {
+      // Some of the lines may be in it already, and would be added again.
+      this.forget(tail.path);
+      throw err;
     }
     if (end === null) {
-      for (const [key, t] of this.tails) if (t.path === tail.path) this.tails.delete(key);
+      this.forget(tail.path);
       return false;
     }
     tail.end = end;
@@ -301,19 +365,31 @@ export class TranscriptPages {
       const { messages } = tail.feed;
       nameMessages(messages, tail.top, changed);
       tail.changes.push(changed);
-      for (let i = changed; i < messages.length; i++) tail.weight += JSON.stringify(messages[i]).length;
+      for (const size of tail.sizes.splice(changed)) tail.weight -= size;
+      for (let i = changed; i < messages.length; i++) {
+        const size = JSON.stringify(messages[i]).length;
+        tail.sizes.push(size);
+        tail.weight += size;
+      }
     }
     return true;
+  }
+
+  private forget(path: string): void {
+    for (const [key, t] of this.tails) if (t.path === path) this.tails.delete(key);
   }
 
   private keep(tail: Tail): void {
     const key = `${tail.path}\0${tail.top}`;
     this.tails.delete(key);
     this.tails.set(key, tail);
+    const now = Date.now();
+    tail.usedAt = now;
     let weight = 0;
     for (const t of this.tails.values()) weight += t.weight;
     for (const [oldest, t] of this.tails) {
-      if (t === tail || (this.tails.size <= this.limits.tails && weight <= this.limits.weight)) break;
+      if (t === tail || now - t.usedAt < this.limits.inUseMs) break;
+      if (this.tails.size <= this.limits.tails && weight <= this.limits.weight) break;
       this.tails.delete(oldest);
       weight -= t.weight;
     }
