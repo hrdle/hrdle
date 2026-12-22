@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { isPhone } from "../../utils/device-type";
 import { dismissToast, getToasts, subscribeToasts, type ToastItem } from "../../utils/toast";
 import { TOASTER_ATTR } from "./Sheet";
+import { ToastSpot } from "./ToastSpot";
 
 /**
  * A short note about something that just happened, with at most a way back.
@@ -57,22 +58,22 @@ export function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: () =>
  * Where showToast() lands. Mounted once beside <App />. Above the phone's bar
  * and the chat's composer, which own the bottom edge, and above every Sheet:
  * an Undo for something done from a sheet has to be reachable while it is
- * still open.
+ * still open. An open keyboard moves it out of the way (`ToastSpot`).
  */
 export function Toaster() {
 	const toasts = useSyncExternalStore(subscribeToasts, getToasts);
 	const [phone] = useState(isPhone);
 	if (toasts.length === 0) return null;
 	return (
-		<div
+		<ToastSpot
 			{...{ [TOASTER_ATTR]: "" }}
-			className={`pointer-events-none fixed z-[10006] flex flex-col gap-2 ${
+			className={`z-[10006] flex flex-col gap-2 ${
 				phone ? "inset-x-2.5 bottom-28" : "bottom-24 left-1/2 w-[min(480px,calc(100%-20px))] -translate-x-1/2"
 			}`}
 		>
 			{toasts.map((t) => (
 				<Toast key={t.id} toast={t} onDismiss={() => dismissToast(t.id)} />
 			))}
-		</div>
+		</ToastSpot>
 	);
 }
