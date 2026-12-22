@@ -31,6 +31,7 @@ import {
   wavSeconds,
 } from '../services/stt-usage';
 import { buildGlassesRelaySnapshot, notifyGlassesSettingsChanged } from '../services/glasses-relay';
+import { phoneLocation } from '../services/phone-location';
 import {
   glassesRecordingEnabled,
   listRecordingDays,
@@ -487,6 +488,7 @@ const GlassesSettingsPatchSchema = z.object({
   sttProvider: z.enum(STT_PROVIDERS).nullable().optional(),
   // Whether an utterance goes on past the first transcriber when it fails.
   sttFallback: z.enum(['on', 'off']).nullable().optional(),
+  shareLocation: z.boolean().nullable().optional(),
 });
 
 /**
@@ -538,6 +540,8 @@ glasses.put('/settings', async (c) => {
     return c.json({ error: parsed.error.issues[0]?.message || 'invalid settings' }, 400);
   }
   await updateGlassesSettings(parsed.data);
+  // Off means nothing is left to read, not only that nothing new arrives.
+  if (parsed.data.shareLocation === false || parsed.data.shareLocation === null) phoneLocation.clear();
   // Applied now on running glasses, not at their next poll: the first person
   // to edit the timeout from the phone read the slow pickup as a failed save.
   notifyGlassesSettingsChanged();
