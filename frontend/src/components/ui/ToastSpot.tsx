@@ -34,6 +34,11 @@ function placeAll() {
 	if (!placeSpots(keyboard, field, header, false) && header) placeSpots(keyboard, field, null, true);
 }
 
+/** Only the field scrolls among what a toast keeps clear of, and it is looked at only beside the keyboard. */
+function onScroll() {
+	if (keyboardBox()) placeAll();
+}
+
 /** Whether every toast came out clear of everything. */
 function placeSpots(keyboard: Box | null, field: Box | null, header: Box | null, pack: boolean): boolean {
 	const others: Box[] = [];
@@ -89,14 +94,16 @@ export function ToastSpot({ className, children, ...attrs }: { className: string
 		spots.add(el);
 		const unsubscribe = subscribeKeyboardBox(placeAll);
 		window.addEventListener("resize", placeAll);
-		// The field being typed into changes, and grows with its text.
+		// The field being typed into changes, grows with its text, and scrolls.
 		document.addEventListener("focusin", placeAll);
 		document.addEventListener("input", placeAll);
+		document.addEventListener("scroll", onScroll, true);
 		return () => {
 			unsubscribe();
 			window.removeEventListener("resize", placeAll);
 			document.removeEventListener("focusin", placeAll);
 			document.removeEventListener("input", placeAll);
+			document.removeEventListener("scroll", onScroll, true);
 			spots.delete(el);
 			placeAll();
 		};

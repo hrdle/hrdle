@@ -15,9 +15,10 @@ export function subscribeKeyboardBox(listener: () => void): () => void {
 	return () => listeners.delete(listener);
 }
 
-const notify = () => {
+/** Also for whoever lays the screen out clear of the keyboard, once it has: the field is somewhere else then. */
+export function notifyKeyboardBox() {
 	for (const l of listeners) l();
-};
+}
 
 /** Read from the elements each time: a docked keyboard moves without changing size. */
 export function keyboardBox(): Box | null {
@@ -43,15 +44,15 @@ export function useKeyboardOnScreen(ref: RefObject<Element | null>): void {
 		const el = ref.current;
 		if (!el) return;
 		shown.add(el);
-		const ro = new ResizeObserver(notify);
+		const ro = new ResizeObserver(notifyKeyboardBox);
 		ro.observe(el);
-		notify();
+		notifyKeyboardBox();
 		return () => {
 			ro.disconnect();
 			shown.delete(el);
-			notify();
+			notifyKeyboardBox();
 		};
 	}, [ref]);
 	// Moved to another place by a render, at the same size.
-	useLayoutEffect(notify);
+	useLayoutEffect(notifyKeyboardBox);
 }
