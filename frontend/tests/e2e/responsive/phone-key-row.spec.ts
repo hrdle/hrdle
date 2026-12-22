@@ -288,6 +288,72 @@ test.describe('on a phone', () => {
   });
 });
 
+test.describe('a second touch at the bottom of a candidate', () => {
+  test.skip(() => test.info().project.name === 'responsive-pc', 'a touch keyboard');
+
+  /** Picks the candidate over `name` by a touch `off` px above that key, and touches there again after `gap` ms. */
+  async function twice(page: Page, sent: string[], name: string, off: number, gap: number) {
+    const k = await box(page, name);
+    const at = { x: k.x + k.width / 2, y: k.y - off };
+    await page.evaluate(() => {
+      const log = { up: 0, late: 0, given: '' };
+      Object.assign(window, { log });
+      window.addEventListener('pointerdown', (e) => {
+        log.late = e.timeStamp - log.up;
+        log.given = (e.target as Element).closest('button')?.textContent ?? '';
+      }, true);
+      window.addEventListener('pointerup', (e) => { log.up = e.timeStamp; }, true);
+    });
+    await key(page, '/').tap();
+    await expect(kb(page).getByRole('button', { name: /^\/clear/ })).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.touchscreen.tap(at.x, at.y);
+    await page.waitForTimeout(gap);
+    await page.touchscreen.tap(at.x, at.y);
+    const { late, given } = await page.evaluate(() => (window as unknown as { log: { late: number; given: string } }).log);
+    // The browser gives a touch this near to the key, as it does a finger.
+    expect(given).toBe(name);
+    await expect.poll(() => sent.some((s) => s.startsWith('/'))).toBe(true);
+    await page.waitForTimeout(300);
+    return late;
+  }
+
+  for (const [name, code] of [['→', '\x1b[C'], ['^C', '\x03']])
+    for (const off of [1, 4, 8])
+      test(`${off}px above ${name} does not press it`, async ({ page }) => {
+        test.skip(name === '^C' && off === 1, 'given to the key by the first touch already');
+        const sent = await open(page);
+        const late = await twice(page, sent, name, off, 80);
+        test.skip(late > 390, 'the page was held up past the time');
+        expect(sent.filter((s) => s === code)).toEqual([]);
+        // The next one, on the key, is its own.
+        await key(page, name).tap();
+        await expect.poll(() => sent.filter((s) => s === code)).toHaveLength(1);
+      });
+
+  test('is the key\'s again after a moment', async ({ page }) => {
+    const sent = await open(page);
+    await twice(page, sent, '→', 4, 500);
+    expect(sent.filter((s) => s === '\x1b[C')).toHaveLength(1);
+  });
+
+  for (const opener of ['/', 'か'])
+    test(`${opener}: an arrow pressed right after a candidate is taken`, async ({ page }) => {
+      const sent = await open(page);
+      const arrow = await box(page, '→');
+      await key(page, opener).tap();
+      const candidate = kb(page).getByRole('button', { name: opener === '/' ? /^\/clear/ : 'カ', exact: true });
+      await expect(candidate).toBeVisible();
+      await page.waitForTimeout(500);
+      const c = await candidate.boundingBox();
+      if (!c) throw new Error('no candidate');
+      await page.touchscreen.tap(c.x + c.width / 2, c.y + c.height / 2);
+      // Right under its upper edge, the nearest a press on the key comes to the band.
+      await page.touchscreen.tap(arrow.x + arrow.width / 2, arrow.y + 1);
+      await expect.poll(() => sent.filter((s) => s === '\x1b[C')).toHaveLength(1);
+    });
+});
+
 test('a tablet keeps all eleven in the row', async ({ page }) => {
   test.skip(test.info().project.name !== 'responsive-tablet', "the tablet's keyboard");
   await open(page);
