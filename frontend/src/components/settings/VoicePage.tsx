@@ -318,10 +318,10 @@ function TranscriptionGroup() {
 			: t("speech.localNone", { download: megabytes(local.downloadBytes) });
 	};
 
-	const version = local.version && [
-		local.version.model,
-		...(local.version.engine ? [`speech.cpp ${local.version.engine}`] : []),
-	].join(" · ");
+	// A line too narrow for both breaks between them, not before the number.
+	const version = [local.version?.model, local.version?.engine && `speech.cpp\u00a0${local.version.engine}`]
+		.filter(Boolean)
+		.join(" · ");
 
 	const control = (p: SttProvider) => {
 		if (p === "groq") {

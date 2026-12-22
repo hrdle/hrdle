@@ -172,6 +172,19 @@ test('the Haas row names the version, and leaves out what the server did not say
   await expect(haas.getByText('haas-ja-v1.5 · speech.cpp 0.20.0', { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
 
+  if (test.info().project.name === 'responsive-mobile') {
+    // Too narrow for one line: the engine keeps its number beside it.
+    await page.setViewportSize({ width: 360, height: 740 });
+    const lines = await haas.getByText('speech.cpp').evaluate((el) => {
+      const text = el.firstChild as Text;
+      const range = document.createRange();
+      range.setStart(text, text.data.indexOf('speech.cpp'));
+      range.setEnd(text, text.length);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(lines).toBe(1);
+  }
+
   options.version = { model: 'haas-ja-v1.0' };
   await page.reload();
   await openSettings(page);
