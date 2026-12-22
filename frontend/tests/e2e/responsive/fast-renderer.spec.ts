@@ -546,8 +546,6 @@ async function touches(page: Page, renderer: Renderer) {
   const touch = await fingers(page);
   const pane = page.locator(`[data-block-id="${PANES[0]}"]`);
 
-  // Ahead of the pinches: xterm.js can stop taking what is written to it when
-  // its size changes many times over, and there is nothing to select then.
   await touch('touchStart', [0, 6]);
   // Not a fixed wait: a busy page can take the move before its own long press, which ends it.
   await expect(page.getByText('Selection Mode')).toBeVisible();
@@ -602,11 +600,13 @@ test('touch does the same with either renderer', async ({ page, browser }, info)
   await other.close();
   expect(xterm.seen.pinch).toEqual(['27px', '14px', '21px']);
   expect(cells.seen).toEqual(xterm.seen);
-  // The same cells, by where the two handles are. Not by the text: after a
-  // resize xterm.js can hold its rows one off from the ones it was given.
+  // The same cells, by where the two handles are and by what they copied.
   expect(cells.selected).toHaveLength(4);
   for (const [i, at] of cells.selected.entries()) expect(Math.abs(at - xterm.selected[i])).toBeLessThan(2);
   expect(cells.text).toMatch(/line \d+ pane 1/);
+  // xterm.js keeps the spaces a row ends in.
+  const trimmed = (text?: string) => text?.replace(/ +$/gm, '');
+  expect(trimmed(xterm.text)).toBe(trimmed(cells.text));
 });
 
 /** What the mouse has copied after a drag, and after a click and a move with no button held. */
