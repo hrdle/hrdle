@@ -2396,7 +2396,7 @@ export function DesktopLayout({
 			    under the thumb, and a strip here would cost rows on the smallest
 			    screen there is. */}
 			{isTablet && (
-				<div className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
+				<div data-keep-clear="header" className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
 					{/* Top bar: session selector + core actions */}
 					<div className="flex items-center gap-2 px-3 py-1.5">
 						{/* Left: Session selector */}

@@ -1,111 +1,156 @@
 import { type Page, expect, test } from '@playwright/test';
 import { bootApp, openChatView } from './fixtures';
 
-/** A toast never stands on Hrdle's keyboard: the keys under it could not be pressed while it is up. */
+/**
+ * A toast covers neither Hrdle's keyboard, the field it types into, the
+ * header, nor another toast: what is under one cannot be pressed while it is
+ * up, a minute for an undo.
+ */
 
 const SPOTS = ['bottom-left', 'bottom-center', 'bottom-right', 'top-left', 'top-center', 'top-right'];
+const SIZES = ['small', 'medium', 'large'];
 
-/** Both kinds of toast, from the modules the app itself loaded. */
-async function toasts(page: Page) {
-  await page.evaluate(async () => {
-    const module = (path: string) =>
-      performance.getEntriesByType('resource').map((e) => e.name).find((name) => name.includes(path)) ?? path;
-    const { showToast } = await import(/* @vite-ignore */ module('/src/utils/toast.ts'));
-    showToast({ text: 'A note that something did not work, and what happens next.', error: true, ms: 60_000 });
-    const moves = await import(/* @vite-ignore */ module('/src/services/block-moves.ts'));
-    moves.showMoveNotice('A move');
-    // Taken before it is drawn as one that can be undone, which stays up and is the larger of the two.
-    moves.getMoveUi().toast.record = { expiresAt: Date.now() + 60_000 };
-  });
-  await expect(page.locator('[data-toaster] [role]')).toBeVisible();
+/** From the modules the app itself loaded. */
+async function inApp(page: Page, path: string, run: string) {
+  await page.evaluate(
+    async ([p, body]) => {
+      const loaded = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(p)) ?? p;
+      new Function('m', body)(await import(/* @vite-ignore */ loaded));
+    },
+    [path, run],
+  );
+}
+
+/** An undo, then `notes` more. */
+async function toasts(page: Page, notes = 1) {
+  // Taken before it is drawn as one that can be undone, which stays up and has the buttons.
+  await inApp(
+    page,
+    '/src/services/block-moves.ts',
+    `m.showMoveNotice('Moved the block to window 2');
+     Object.assign(m.getMoveUi().toast, { record: { expiresAt: Date.now() + 600000 }, elsewhere: true });`,
+  );
   await expect(page.getByTestId('move-undo')).toBeVisible();
-}
-
-const box = async (page: Page, selector: string) => {
-  const b = await page.locator(selector).boundingBox();
-  if (!b) throw new Error(`${selector} is not on screen`);
-  return b;
-};
-
-async function expectClear(page: Page, keyboard: string, name = '') {
-  for (const toast of ['[data-toaster]', '[data-testid="move-toast"]']) {
-    await expect
-      .poll(
-        async () => {
-          const [t, k] = [await box(page, toast), await box(page, keyboard)];
-          return t.x + t.width <= k.x + 1 || k.x + k.width <= t.x + 1 || t.y + t.height <= k.y + 1 || k.y + k.height <= t.y + 1;
-        },
-        { message: `${toast} clear of the keyboard ${name}` },
-      )
-      .toBe(true);
-    const t = await box(page, toast);
-    const size = page.viewportSize();
-    expect(t.x).toBeGreaterThanOrEqual(0);
-    expect(t.y).toBeGreaterThanOrEqual(0);
-    expect(t.x + t.width).toBeLessThanOrEqual(size?.width ?? 0);
-    expect(t.y + t.height).toBeLessThanOrEqual(size?.height ?? 0);
+  for (let i = 0; i < notes; i++) {
+    await inApp(page, '/src/utils/toast.ts', `m.showToast({ text: 'Note ${i}: this did not work, and it will be tried again.', error: true, ms: 600000 });`);
   }
+  await expect(page.locator('[data-toaster] [role]')).toHaveCount(notes);
 }
 
-async function docked(page: Page) {
-  await page.addInitScript(() => {
+/** What each toast covers, and whether it is whole on the screen. */
+const covered = (page: Page, keyboard: boolean) =>
+  page.evaluate((withKeyboard) => {
+    const rect = (s: string) =>
+      [...document.querySelectorAll(s)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+    const hit = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+    const note = rect('[data-toaster]')[0];
+    const undo = rect('[data-testid="move-toast"]')[0];
+    const found: string[] = [];
+    if (!note || !undo || (withKeyboard && !rect('[data-soft-keyboard]').length)) return ['not up'];
+    if (hit(note, undo)) found.push('each other');
+    for (const [name, r] of [['note', note], ['undo', undo]] as const) {
+      const things: [string, DOMRect[]][] = withKeyboard
+        ? [
+            ['keyboard', rect('[data-docked-keyboard], [data-soft-keyboard]')],
+            ['header', rect('[data-keep-clear="header"]')],
+            ['field', document.activeElement?.closest('[data-keep-clear="field"]') ? rect('[data-keep-clear="field"]') : []],
+          ]
+        : [];
+      for (const [thing, boxes] of things) if (boxes.some((b) => hit(r, b))) found.push(`${name} on ${thing}`);
+      if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) found.push(`${name} off screen`);
+    }
+    for (const b of document.querySelectorAll('[data-toaster] button, [data-testid="move-toast"] button')) {
+      const r = b.getBoundingClientRect();
+      const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!at || !b.contains(at)) found.push(`${b.textContent} cannot be pressed`);
+    }
+    return found;
+  }, keyboard);
+
+async function boot(page: Page, chat = false, keyboard = true) {
+  await page.addInitScript((visible) => {
     localStorage.setItem('hrdle-language', 'ja');
-    localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
-  });
+    localStorage.setItem('hrdle-floating-keyboard-visible', String(visible));
+  }, keyboard);
   await bootApp(page, { withAgentPane: true });
+  if (!chat) return;
+  await openChatView(page);
+  await page.getByTestId('chat-composer').locator('textarea').click();
+  await expect(page.locator('[data-soft-keyboard]')).toBeVisible();
 }
 
-async function everySpot(page: Page) {
-  for (const spot of SPOTS) {
-    await page.evaluate(async (name) => {
-      const path = '/src/keyboard/placement.ts';
-      const loaded = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes(path)) ?? path;
-      const { setKeyboardSpot } = await import(/* @vite-ignore */ loaded);
-      const [edge, align] = name.split('-');
-      setKeyboardSpot({ edge, align });
-    }, spot);
-    await expect(page.locator(`[data-docked-keyboard="${spot}"]`)).toBeVisible();
-    await expectClear(page, '[data-docked-keyboard]', spot);
+const box = (page: Page, selector: string) => page.locator(selector).boundingBox();
+const toggleKeyboard = (page: Page) => page.getByRole('button', { name: /キーボード/ }).last().click();
+
+/** Every size and spot of the keyboard on each screen, each with what a toast covers there. */
+async function sweep(page: Page, screens: readonly (readonly [number, number])[]) {
+  const wrong: string[] = [];
+  for (const [width, height] of screens) {
+    await page.setViewportSize({ width, height });
+    for (const size of SIZES) {
+      for (const spot of SPOTS) {
+        await inApp(
+          page,
+          '/src/keyboard/placement.ts',
+          `const [edge, align] = '${spot}'.split('-'); m.setKeyboardSize('${size}'); m.setKeyboardSpot({ edge, align });`,
+        );
+        await expect(page.locator(`[data-docked-keyboard="${spot}"]`)).toBeVisible();
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+        const found = await covered(page, true);
+        if (found.length) wrong.push(`${width}x${height} ${size} ${spot}: ${found.join(', ')}`);
+      }
+    }
+  }
+  return wrong;
+}
+
+const TABLET = [[810, 1080], [1080, 810]] as const;
+const SIDEWAYS = [[851, 393], [851, 340], [800, 360], [740, 360]] as const;
+
+for (const view of ['terminal', 'chat'] as const) {
+  for (const notes of [1, 2]) {
+    test(`${view}, an undo and ${notes} more, wherever the keyboard is and at every size`, async ({ page }, info) => {
+      test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+      const phone = info.project.name === 'responsive-mobile';
+      const screens = phone ? SIDEWAYS : TABLET;
+      await page.setViewportSize({ width: screens[0][0], height: screens[0][1] });
+      await boot(page, view === 'chat');
+      if (phone && view === 'terminal') await toggleKeyboard(page);
+      await expect(page.locator('[data-soft-keyboard]')).toBeVisible();
+      await toasts(page, notes);
+      const wrong = await sweep(page, screens);
+      // Three toasts and the chat's field are taller than some of these screens
+      // under their header, which is then what gives way.
+      const tight = phone && view === 'chat' && notes === 2;
+      expect(tight ? wrong.filter((w) => !w.endsWith(': undo on header')) : wrong).toEqual([]);
+    });
   }
 }
-
-test('on a tablet, wherever the keyboard is put', async ({ page }, info) => {
-  test.skip(info.project.name !== 'responsive-tablet', "the tablet's keyboard");
-  await docked(page);
-  await expect(page.locator('[data-docked-keyboard]')).toBeVisible();
-  await toasts(page);
-  await everySpot(page);
-});
 
 test('on a phone, above the keyboard and back down once it is closed', async ({ page }, info) => {
   test.skip(info.project.name !== 'responsive-mobile', "the phone's keyboard");
-  await docked(page);
+  await boot(page);
   await toasts(page);
   const closed = await box(page, '[data-toaster]');
-  await page.getByRole('button', { name: /キーボード/ }).last().click();
+  await toggleKeyboard(page);
   await expect(page.locator('[data-soft-keyboard]')).toBeVisible();
-  await expectClear(page, '[data-soft-keyboard]');
-  await page.getByRole('button', { name: /キーボード/ }).last().click();
+  await expect.poll(() => covered(page, true)).toEqual([]);
+  await toggleKeyboard(page);
   await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
   expect(await box(page, '[data-toaster]')).toEqual(closed);
 });
 
-test('on a phone held sideways, wherever the keyboard is put', async ({ page }, info) => {
+test("on a phone, over the chat's field and its keyboard", async ({ page }, info) => {
   test.skip(info.project.name !== 'responsive-mobile', "the phone's keyboard");
-  await page.setViewportSize({ width: 851, height: 393 });
-  await docked(page);
-  await toasts(page);
-  await page.getByRole('button', { name: /キーボード/ }).last().click();
-  await expect(page.locator('[data-docked-keyboard]')).toBeVisible();
-  await everySpot(page);
+  await boot(page, true);
+  await toasts(page, 2);
+  await expect.poll(() => covered(page, true)).toEqual([]);
 });
 
-test("in the chat, with the keyboard of its field", async ({ page }, info) => {
-  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
-  await docked(page);
-  await openChatView(page);
-  await page.getByTestId('chat-composer').locator('textarea').click();
-  await expect(page.locator('[data-soft-keyboard]')).toBeVisible();
-  await toasts(page);
-  await expectClear(page, '[data-soft-keyboard]');
+test('one toast on another with the keyboard closed', async ({ page }) => {
+  await boot(page, false, false);
+  await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
+  await toasts(page, 2);
+  await expect.poll(() => covered(page, false)).toEqual([]);
 });

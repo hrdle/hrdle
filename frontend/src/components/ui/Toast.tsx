@@ -33,10 +33,10 @@ export function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: () =>
 			onPointerLeave={() => setHeld(false)}
 			onFocus={(e) => e.target.matches(":focus-visible") && setHeld(true)}
 			onBlur={() => setHeld(false)}
-			className="pointer-events-auto flex w-full items-center gap-1 rounded-card border border-th-border bg-th-surface-active py-1 pr-1 pl-4 text-body text-th-text shadow-float animate-toast-in"
+			className="pointer-events-auto flex w-full flex-wrap items-center gap-1 rounded-card border border-th-border bg-th-surface-active py-1 pr-1 pl-4 text-body text-th-text shadow-float animate-toast-in"
 		>
 			{toast.error && <span aria-hidden="true" className="mr-1.5 h-2 w-2 shrink-0 rounded-full bg-lamp glow-lamp" />}
-			<p className="min-w-0 flex-1 py-2.5 pr-2">{toast.text}</p>
+			<p className="min-w-0 flex-1 basis-16 py-2.5 pr-2">{toast.text}</p>
 			{toast.actions.map((a) => (
 				<button
 					key={a.label}
@@ -45,7 +45,7 @@ export function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: () =>
 						a.run();
 						dismiss.current();
 					}}
-					className="min-h-tap shrink-0 whitespace-nowrap rounded-control px-3 font-semibold text-th-text underline-offset-4 hover:bg-th-tint/10 hover:underline"
+					className="ml-auto min-h-tap shrink-0 whitespace-nowrap rounded-control px-3 font-semibold text-th-text underline-offset-4 hover:bg-th-tint/10 hover:underline"
 				>
 					{a.label}
 				</button>

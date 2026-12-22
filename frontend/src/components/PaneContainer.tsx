@@ -630,7 +630,7 @@ function TerminalPane({
 			    one 18px strip, and the selected pane's controls on a tablet are
 			    the app header's. */}
 			{isMobile && (
-				<div ref={phoneTopRef} className="shrink-0">
+				<div ref={phoneTopRef} data-keep-clear="header" className="shrink-0">
 					{mobileHeader}
 					{paneTabs}
 				</div>
