@@ -645,6 +645,8 @@ export function DesktopLayout({
 	// Flag: true while a layout change is being processed (React re-render pending).
 	// While true, sendControlResize is suppressed to avoid sending stale proposed sizes.
 	const layoutPendingRef = useRef(false);
+	// Counts the layouts applied, so that a timer left from one does not end the next.
+	const layoutApplyRef = useRef(0);
 	// A size was asked for in that time and not sent.
 	const resizeSkippedRef = useRef(false);
 	// The size and cover this device last sent, kept across sessions (unlike
@@ -737,7 +739,10 @@ export function DesktopLayout({
 			if (layoutSizeTimerRef.current) {
 				clearTimeout(layoutSizeTimerRef.current);
 			}
+			const apply = ++layoutApplyRef.current;
 			const layoutApplied = () => {
+				// A newer layout is being applied, and answers for itself.
+				if (apply !== layoutApplyRef.current) return;
 				layoutPendingRef.current = false;
 				if (!resizeSkippedRef.current) return;
 				resizeSkippedRef.current = false;
@@ -745,7 +750,7 @@ export function DesktopLayout({
 				// again after it. Only where the layout was the answer to this
 				// client's own size: answering another's would have the two
 				// resizing each other in turn.
-				if (lastSentSizeRef.current) sendControlResize();
+				if (answersUs) sendControlResize();
 			};
 			layoutSizeTimerRef.current = window.setTimeout(() => {
 				requestAnimationFrame(() => {

@@ -85,7 +85,7 @@ function viewport(slot: number, cols: number, rows: number, offset: number): str
 
 /** Answers as the server does, the panes split at `split` and drawn in cells when they were asked for. */
 async function serve(page: Page) {
-  const server = { split: 0.5, layouts: 0, relayout: () => {} };
+  const server = { split: 0.5, layouts: 0, relayout: () => {}, typed: [] as string[] };
   await page.routeWebSocket('**/ws/**', (ws: WebSocketRoute) => {
     let cells = false;
     let seq = 0;
@@ -133,6 +133,8 @@ async function serve(page: Page) {
       } else if (msg.type === 'resize') {
         size = { cols: msg.cols, rows: msg.rows, cover: msg.cover };
         layout();
+      } else if (msg.type === 'input') {
+        server.typed.push(`${msg.blockId} ${Buffer.from(msg.data, 'base64')}`);
       } else if (msg.type === 'request-viewport') {
         draw(Number(msg.blockId.slice(1)), Math.max(0, Math.min(HISTORY, msg.offset)));
       } else if (msg.type === 'zoom-block') {
@@ -410,6 +412,26 @@ async function touches(page: Page, renderer: Renderer) {
   const touch = await fingers(page);
   const pane = page.locator(`[data-block-id="${PANES[0]}"]`);
 
+  // Ahead of the pinches: xterm.js can stop taking what is written to it when
+  // its size changes many times over, and there is nothing to select then.
+  await touch('touchStart', [0, 6]);
+  await page.waitForTimeout(600);
+  await touch('touchMove', [30, 26]);
+  await touch('touchEnd');
+  const handles = await page.locator('[data-selection-control]').filter({ hasText: /^[SE]$/ }).all();
+  const selected = (await Promise.all(handles.map((h) => h.boundingBox()))).flatMap((b) => (b ? [b.x, b.y] : []));
+  await page.getByRole('button', { name: /copy/i }).first().click();
+  await expect.poll(async () => (await copies()).length).toBeGreaterThan(0);
+  const text = (await copies()).at(-1);
+
+  // Slow enough at the end that nothing keeps scrolling after it.
+  await touch('touchStart', [0, -60]);
+  // Off at once: the first few pixels are not reported as a move, and a finger that rests selects.
+  for (let y = -36; y <= 60; y += 3) await touch('touchMove', [0, y]);
+  await page.waitForTimeout(150);
+  seen.scroll = await pane.getByText(/^\[\d+\/\d+\]$/).textContent();
+  await touch('touchEnd');
+
   const spread = async (from: number, to: number) => {
     const step = from < to ? 8 : -8;
     for (let d = from; d !== to + step; d += step) await touch('touchMove', [-d / 2, 0], [d / 2, 0]);
@@ -425,30 +447,15 @@ async function touches(page: Page, renderer: Renderer) {
       return !!screen && !!room && screen.width <= room.width && screen.width > room.width * 0.9;
     })
     .toBe(true);
-  seen.pinched = await settled(page);
+  // Across only: a pinch can bring up a phone's keyboard, which takes from the height.
+  seen.pinched = (await settled(page)).map((b) => b.width);
   if (renderer === 'cells') {
     await expectDrawn(page);
     // Redrawn at the new size, not the old one stretched.
     const density = () => screenOf(page, PANES[0]).locator('canvas').evaluate((c: HTMLCanvasElement) => c.width / c.getBoundingClientRect().width / devicePixelRatio);
     await expect.poll(density).toBeCloseTo(1, 1);
   }
-
-  await touch('touchStart', [0, 0]);
-  await page.waitForTimeout(600);
-  await touch('touchMove', [30, 20]);
-  await touch('touchEnd');
-  await page.getByRole('button', { name: /copy/i }).first().click();
-  await expect.poll(async () => (await copies()).length).toBeGreaterThan(0);
-  seen.longPress = (await copies()).at(-1);
-
-  // Slow enough at the end that nothing keeps scrolling after it.
-  await touch('touchStart', [0, -60]);
-  // Off at once: the first few pixels are not reported as a move, and a finger that rests selects.
-  for (let y = -36; y <= 60; y += 3) await touch('touchMove', [0, y]);
-  await page.waitForTimeout(150);
-  seen.scroll = await pane.getByText(/^\[\d+\/\d+\]$/).textContent();
-  await touch('touchEnd');
-  return seen;
+  return { seen, selected, text };
 }
 
 test('touch does the same with either renderer', async ({ page, browser }, info) => {
@@ -459,10 +466,13 @@ test('touch does the same with either renderer', async ({ page, browser }, info)
   const other = await browser.newPage({ ...info.project.use, viewport: info.project.use.viewport });
   const xterm = await touches(other, 'xterm');
   await other.close();
-  expect(xterm.pinch).toEqual(['27px', '14px', '21px']);
-  // What a finger's width covers there, a word or part of one, of the pane's own text.
-  expect(xterm.longPress).toMatch(/\w{2}/);
-  expect(cells).toEqual(xterm);
+  expect(xterm.seen.pinch).toEqual(['27px', '14px', '21px']);
+  expect(cells.seen).toEqual(xterm.seen);
+  // The same cells, by where the two handles are. Not by the text: after a
+  // resize xterm.js can hold its rows one off from the ones it was given.
+  expect(cells.selected).toHaveLength(4);
+  for (const [i, at] of cells.selected.entries()) expect(Math.abs(at - xterm.selected[i])).toBeLessThan(2);
+  expect(cells.text).toMatch(/line \d+ pane 1/);
 });
 
 /** What the mouse has copied after a drag, and after a click and a move with no button held. */
@@ -494,3 +504,28 @@ test('the mouse selects only while its button is held, with either renderer', as
   expect(cells).toEqual({ dragged: [expect.stringMatching(/pane 1 line/)], moved: 0 });
   expect(cells).toEqual(xterm);
 });
+
+for (const renderer of ['cells', 'xterm'] as const) {
+  test(`a pane pressed with the mouse is the one typed into, drawn by ${renderer}`, async ({ page }, info) => {
+    test.skip(!!info.project.use.hasTouch, 'needs a mouse');
+    const server = await open(page, renderer);
+    await screenOf(page, PANES[1]).waitFor();
+    await settled(page);
+    const [one, two] = (await screens(page)).map((b) => ({ x: b.x + 40, y: b.y + 60 }));
+    const types = async (key: string, pane: string) => {
+      await page.keyboard.press(key);
+      await expect.poll(() => server.typed.at(-1)).toBe(`${pane} ${key}`);
+    };
+    await page.mouse.click(one.x, one.y);
+    await types('a', '%1');
+    await page.mouse.move(one.x, one.y);
+    await page.mouse.down();
+    await page.mouse.move(one.x + 100, one.y + 40, { steps: 4 });
+    await page.mouse.up();
+    await types('b', '%1');
+    await page.mouse.click(two.x, two.y);
+    await types('c', '%2');
+    await page.mouse.click(one.x, one.y);
+    await types('d', '%1');
+  });
+}

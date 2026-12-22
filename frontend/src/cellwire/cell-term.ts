@@ -421,6 +421,9 @@ export class CellTerm {
 		};
 		const down = (e: MouseEvent) => {
 			if (e.button !== 0) return;
+			// The press's own default comes after this and would take the focus to
+			// the page, a canvas holding none.
+			e.preventDefault();
 			this.focus();
 			const at = this.cellAt(e.clientX, e.clientY);
 			if (at === null) return;
