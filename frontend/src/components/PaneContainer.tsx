@@ -28,6 +28,7 @@ import type { ControlModeConfig, DockedKeyboardControl } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
 import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
+import { useFirstView } from "../utils/first-view";
 import { sessionTitle } from "../utils/main-session";
 import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
 import { Lamp } from "./Lamp";
@@ -37,16 +38,16 @@ import { PaneRail } from "./pane/PaneRail";
 import { SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
 import { childLengthsCss, SEAM_PX, type SplitDirection } from "../utils/pane-boxes";
 
-/** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
 const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
 
-function readConversationMode(key: string | null, isMain: boolean, legacyKey?: string): boolean {
+/** Chat or terminal for a pane, as last chosen there, else `chatFirst`. */
+function readConversationMode(key: string | null, chatFirst: boolean, legacyKey?: string): boolean {
 	if (!key) return false;
 	try {
 		// Migration: the key used to name the session too. Delete `legacyKey` on
 		// 2026-12-27.
 		const stored = localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
-		return stored === null ? isMain : stored === "1";
+		return stored === null ? chatFirst : stored === "1";
 	} catch {
 		return false;
 	}
@@ -301,11 +302,15 @@ function TerminalPane({
 	const legacyModeKey = activeTmuxPane
 		? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.blockId}`)
 		: undefined;
-	// The main opens on its chat until someone chooses the terminal there, so
-	// a choice is stored either way rather than only when it is "chat".
+	// The main opens on its chat until someone chooses the terminal there, and
+	// every other agent's pane on what the device's setting says, so a choice is
+	// stored either way rather than only when it is "chat".
 	const isMain = !!session?.main;
+	const conversationAvailable = !!activeTmuxPane?.agent;
+	const firstView = useFirstView();
+	const chatFirst = isMain || (firstView === "chat" && conversationAvailable);
 	const [showConversation, setShowConversationState] = useState<boolean>(() =>
-		readConversationMode(conversationModeKey, isMain, legacyModeKey),
+		readConversationMode(conversationModeKey, chatFirst, legacyModeKey),
 	);
 	const setShowConversation = useCallback<
 		React.Dispatch<React.SetStateAction<boolean>>
@@ -434,8 +439,8 @@ function TerminalPane({
 	// picks a different session in this pane. Initial mount already hydrated
 	// from localStorage via useState, so this is a no-op then.
 	useEffect(() => {
-		setShowConversationState(readConversationMode(conversationModeKey, isMain, legacyModeKey));
-	}, [conversationModeKey, isMain, legacyModeKey]);
+		setShowConversationState(readConversationMode(conversationModeKey, chatFirst, legacyModeKey));
+	}, [conversationModeKey, chatFirst, legacyModeKey]);
 
 	// Fall back to terminal view only if pane data has loaded AND no agent is
 	// running on the active pane. Without the loaded check, the very first
@@ -449,14 +454,13 @@ function TerminalPane({
 	// An agent whose session id herdr has not reported still gets the chat
 	// view: it says why it cannot show the conversation, where a disabled
 	// button only said "No agent is running", which was not true.
-	const conversationAvailable = !!activeTmuxPane?.agent;
 	const panesLoaded = !!session?.blocks;
 	useEffect(() => {
 		if (!panesLoaded || !conversationModeKey) return;
 		setShowConversationState(
-			conversationAvailable && readConversationMode(conversationModeKey, isMain, legacyModeKey),
+			conversationAvailable && readConversationMode(conversationModeKey, chatFirst, legacyModeKey),
 		);
-	}, [conversationAvailable, panesLoaded, conversationModeKey, isMain, legacyModeKey]);
+	}, [conversationAvailable, panesLoaded, conversationModeKey, chatFirst, legacyModeKey]);
 
 	const { chatRequest, onChatOpenChange } = controlModeContext;
 	// A request is for the pane on screen when it was made. Pane ids repeat

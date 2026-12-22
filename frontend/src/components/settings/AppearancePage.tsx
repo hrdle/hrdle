@@ -10,6 +10,7 @@ import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
+import { setFirstView, useFirstView } from "../../utils/first-view";
 import { resubscribeForRenderer } from "../../services/mux-connection";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
 import { Lamp } from "../Lamp";
@@ -170,6 +171,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const { scale, setScale, options: scaleOptions } = useUiScale();
 	const renderer = useTerminalRendererSetting();
 	const keyboardSize = useKeyboardSize();
+	const firstView = useFirstView();
 	const engine = useEngineState();
 	const engineProgress = useEngineProgress();
 	const downloadFailed = useDownloadFailed();
@@ -196,6 +198,20 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 					</Row>
 				</Group>
 			)}
+
+			<Group title={t("settings.firstView")} scope="device">
+				<Row label={t("settings.firstView")} hint={t("settings.firstViewHint")} stack={phone}>
+					<Segmented
+						label={t("settings.firstView")}
+						value={firstView}
+						options={[
+							{ value: "terminal", label: t("pane.terminal") },
+							{ value: "chat", label: t("pane.chat") },
+						]}
+						onChange={setFirstView}
+					/>
+				</Row>
+			</Group>
 
 			<Group title={t("settings.text")} scope="device">
 				<TerminalFontRow />
