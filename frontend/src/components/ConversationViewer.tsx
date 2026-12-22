@@ -48,6 +48,9 @@ import { HtmlCard } from "./chat/HtmlCard";
 import { KeepMountedContext, SentFiles } from "./chat/SentFiles";
 import { isSendFileCall, sentCaption, sentFiles, sentSummary } from "../utils/sent-files";
 import { openLightbox, zoomHandlers } from "../utils/zoom-handlers";
+import { type Reply, saidSince } from "../utils/reply-flow";
+import { type FlowLeave, ReplyWords } from "./chat/ReplyWords";
+import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { useAuthBlobUrl } from "../hooks/useAuthBlobUrl";
 import { authFetch } from "../services/api";
@@ -1227,6 +1230,16 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 	return rows;
 }
 
+/** The row holding the last thing the agent said, and its words. */
+function lastReplyOf(rows: DisplayRow[]): { index: number; reply: Reply } | null {
+	for (let index = rows.length - 1; index >= 0; index--) {
+		const { msg, evenAi, evenAiWork } = rows[index];
+		const words = evenAi ? evenAi.reply : msg.role === "assistant" && !evenAiWork ? msg.content : undefined;
+		if (words) return { index, reply: { id: msg.id, words } };
+	}
+	return null;
+}
+
 /** Images the person attached, above their words as the Claude app puts them. */
 function AttachedImages({ images }: { images: ToolResultImage[] }) {
 	const imagePeerId = useContext(ConversationPeerContext)?.peerId;
@@ -1269,7 +1282,7 @@ function evenAiTime(at: string | undefined, locale: string): string | null {
  * give. The answer is the main's last words of the turn, the ones that went
  * back; until they exist the card says it is waiting.
  */
-function EvenAiCard({ utterance, reply, at }: { utterance: string; reply?: string; at?: string }) {
+function EvenAiCard({ utterance, reply, at, flow }: { utterance: string; reply?: string; at?: string; flow?: FlowLeave }) {
 	const { t, i18n } = useTranslation();
 	const { theme } = useTheme();
 	const time = evenAiTime(at, i18n.language);
@@ -1289,9 +1302,9 @@ function EvenAiCard({ utterance, reply, at }: { utterance: string; reply?: strin
 			{/* Drawn as any reply in the chat is: only what goes back to Even is
 			    stripped to plain text, on the server. */}
 			{reply ? (
-				<div className="mt-1 text-cv-accent">
+				<ReplyWords words={reply} flow={flow} className="mt-1 text-cv-accent">
 					<Markdown content={reply} />
-				</div>
+				</ReplyWords>
 			) : (
 				<div className="mt-1 text-th-text-muted">{t("evenAgent.chatWaiting")}</div>
 			)}
@@ -1299,15 +1312,21 @@ function EvenAiCard({ utterance, reply, at }: { utterance: string; reply?: strin
 	);
 }
 
+/** What came while the page was hidden can be handed over only once it shows again. */
+const SHOWN_MS = 1000;
+
 /** How near the top, in screens, the page above is asked for: a fling should not reach the end of what is held. */
 const OLDER_WITHIN_SCREENS = 2;
 
 const MessageRow = memo(function MessageRow({
 	row,
 	agent,
+	flow,
 }: {
 	row: DisplayRow;
 	agent?: string;
+	/** Given to the row whose words have just arrived. */
+	flow?: FlowLeave;
 }) {
 	const { msg, results, orphanResults } = row;
 	const calls = msg.toolUse ?? [];
@@ -1324,7 +1343,7 @@ const MessageRow = memo(function MessageRow({
 		if (msg.summary || (msg.content && isSystemSummary(msg.content))) {
 			return <SummaryCard text={msg.content} />;
 		}
-		if (row.evenAi) return <EvenAiCard {...row.evenAi} />;
+		if (row.evenAi) return <EvenAiCard {...row.evenAi} flow={flow} />;
 		// The user's own turn: a bubble on the right, the one place in the view
 		// where text is not the full column width.
 		const words = msg.images?.length
@@ -1360,9 +1379,9 @@ const MessageRow = memo(function MessageRow({
 			)}
 			{msg.thinking && !row.evenAiWork && <ThinkingBlock text={msg.thinking} />}
 			{msg.content && !row.evenAiWork && (
-				<div className="text-cv-text">
+				<ReplyWords words={msg.content} flow={flow} className="text-cv-text">
 					<Markdown content={msg.content} />
-				</div>
+				</ReplyWords>
 			)}
 			{spaces.map((name) => (
 				<SpacePreviewCard key={name} name={name} peerId={owner?.peerId} />
@@ -1406,6 +1425,11 @@ interface ConversationViewerProps {
 	resumeError?: string | null;
 	scrollToBottom?: boolean;
 	/**
+	 * The latest change to `messages` was said while the chat was open, rather
+	 * than read when it was opened or after a gap. Words that arrive so flow in.
+	 */
+	live?: boolean;
+	/**
 	 * Changes each time the person sends from the composer. The view jumps to
 	 * the end and follows from there, even if they had scrolled up to read:
 	 * having just written, the next thing they want is the reply.
@@ -1446,6 +1470,7 @@ export function ConversationViewer({
 	isResuming,
 	resumeError,
 	scrollToBottom = false,
+	live = false,
 	followSignal = 0,
 	pendingPrompt = null,
 	isActive = false,
@@ -1523,13 +1548,48 @@ export function ConversationViewer({
 
 	usePinchFontSize(parentRef, chatFont);
 
-	const { unseen, follow, writeScroll, heldRow } = useFollowEnd({
+	const { unseen, follow, isFollowing, writeScroll, heldRow } = useFollowEnd({
 		listRef: parentRef,
 		rowCount: isLoading ? 0 : rows.length,
 		lastKey: rows[rows.length - 1]?.msg.id ?? rows.length,
 		startAtEnd: scrollToBottom,
 		bottomSpace: CV_BOTTOM_SPACE,
 	});
+
+	const shownAtRef = useRef(Number.NEGATIVE_INFINITY);
+	useEffect(() => {
+		const onVisibility = () => {
+			if (!document.hidden) shownAtRef.current = performance.now();
+		};
+		document.addEventListener("visibilitychange", onVisibility);
+		return () => document.removeEventListener("visibilitychange", onVisibility);
+	}, []);
+	const inFrontOfReader = () =>
+		isFollowing() && !document.hidden && performance.now() - shownAtRef.current >= SHOWN_MS;
+	const rowResizedRef = useRef<(row: HTMLElement) => void>(() => {});
+	// Decided while rendering, so that the reply is first drawn with none of it out.
+	const said = useMemo(() => lastReplyOf(rows), [rows]);
+	const [heard, setHeard] = useState<{ rows: DisplayRow[]; reply: Reply | null; flow?: FlowLeave }>({
+		rows,
+		reply: said?.reply ?? null,
+	});
+	if (heard.rows !== rows) {
+		const reply = said?.reply ?? null;
+		const isNew = saidSince(heard.reply, reply, rows.map((r) => r.msg.id));
+		setHeard({
+			rows,
+			reply,
+			flow: !isNew ? heard.flow : live ? { open: true, list: () => (inFrontOfReader() ? parentRef.current : null), resized: (row) => rowResizedRef.current(row) } : undefined,
+		});
+	}
+	const { flow } = heard;
+	useEffect(() => {
+		if (!flow) return;
+		const frame = requestAnimationFrame(() => {
+			flow.open = false;
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [flow]);
 
 	// Calls whose video or sound has been started: their rows stay rendered
 	// wherever the reader scrolls and however many messages arrive, because a
@@ -1607,6 +1667,10 @@ export function ConversationViewer({
 			element.getBoundingClientRect().height,
 		overscan: 10,
 	});
+	rowResizedRef.current = (row) => {
+		const index = Number(row.dataset.index);
+		flushSync(() => virtualizer.resizeItem(index, row.getBoundingClientRect().height));
+	};
 
 	useEffect(() => {
 		const el = parentRef.current;
@@ -1786,7 +1850,11 @@ export function ConversationViewer({
 													: "pb-1"
 											}
 										>
-											<MessageRow row={rows[virtualRow.index]} agent={agent} />
+											<MessageRow
+												row={rows[virtualRow.index]}
+												agent={agent}
+												flow={virtualRow.index === said?.index ? flow : undefined}
+											/>
 										</div>
 									</div>
 									</Fragment>

@@ -352,11 +352,14 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		[listRef, byHand, keepPlace, toEnd],
 	);
 
+	/** Whether the list is kept at its end, for what is only done in front of the reader. */
+	const isFollowing = useCallback(() => following.current, []);
+
 	/** The row the reader's place is in, which must stay rendered to be held to. */
 	const heldRow = useCallback((): number[] => {
 		const index = place.current?.mark.closest("[data-index]")?.getAttribute("data-index");
 		return index ? [Number(index)] : [];
 	}, []);
 
-	return { unseen, follow, writeScroll, heldRow };
+	return { unseen, follow, isFollowing, writeScroll, heldRow };
 }
