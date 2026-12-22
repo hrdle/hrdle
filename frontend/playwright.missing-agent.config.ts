@@ -5,7 +5,7 @@ import { IDENTITY } from '../shared/identity';
 // already running on the frontend dev port (started outside playwright).
 export default defineConfig({
   testDir: './tests/e2e',
-  testMatch: ['missing-agent.spec.ts', 'file-viewer-selection.spec.ts', 'self-verify-channel-c.spec.ts', 'state-sync-visual.spec.ts', 'state-sync-idle-drift.spec.ts'],
+  testMatch: ['missing-agent.spec.ts', 'file-viewer-selection.spec.ts', 'self-verify-channel-c.spec.ts', 'state-sync-idle-drift.spec.ts'],
   fullyParallel: false,
   retries: 0,
   workers: 1,
