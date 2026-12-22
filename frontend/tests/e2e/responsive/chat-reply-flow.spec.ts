@@ -191,6 +191,99 @@ test.describe('a reply said while the chat is open', () => {
   });
 });
 
+const field = (page: Page) => page.getByTestId('chat-composer').locator('textarea');
+const kb = (page: Page) => page.locator('[data-soft-keyboard]');
+const PICTURE = '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400"/></svg>';
+
+/** What changes the size of the chat, or of what is in it, while a reply flows in. */
+const CHANGES = {
+  'the keyboard comes up': {
+    before: async () => {},
+    change: async (page: Page) => {
+      await field(page).tap();
+      await expect(kb(page)).toHaveCount(1);
+    },
+  },
+  'the keyboard goes away': {
+    before: async (page: Page) => {
+      await field(page).tap();
+      await expect(kb(page)).toHaveCount(1);
+      await page.clock.runFor(2000);
+    },
+    // A press on the chat, which shows the rest of the reply as well.
+    change: async (page: Page) => {
+      await list(page).tap({ position: { x: 8, y: 60 } });
+      await page.clock.runFor(30);
+      await expect(kb(page)).toHaveCount(0);
+    },
+  },
+  'the field grows by five lines': {
+    before: async () => {},
+    change: async (page: Page) => field(page).fill('one\ntwo\nthree\nfour\nfive\nsix'),
+  },
+  'a picture in the turn before it loads': {
+    before: async () => {},
+    change: async (page: Page) => {
+      await page.evaluate(() => (window as unknown as { showPicture: () => void }).showPicture());
+    },
+  },
+};
+
+test.describe('the list around a reply on its way', () => {
+  test.skip(() => test.info().project.name === 'responsive-pc', 'drawn as on a tablet');
+
+  for (const [name, { before, change }] of Object.entries(CHANGES))
+    for (const where of ['at the end', 'moved up on the way'] as const)
+      test(`${name}, ${where}`, async ({ page }) => {
+        let show = () => {};
+        const asked = new Promise<void>((resolve) => { show = resolve; });
+        await page.exposeFunction('showPicture', () => show());
+        await page.route('**/late.svg', async (route) => {
+          await asked;
+          await route.fulfill({ contentType: 'image/svg+xml', body: PICTURE });
+        });
+        await open(page, [...history, say('p1', 'With a picture.\n\n![late](https://pictures.example/late.svg)\n\nBelow it.')]);
+        await before(page);
+        await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+        await arrive(page, say('r1', LONG));
+        // More of it out than fits the view, so that the picture is above that.
+        await page.clock.runFor(800);
+
+        const size = () => list(page).evaluate((el) => `${el.clientWidth}x${el.clientHeight} ${[...el.querySelectorAll('img')].map((i) => i.getBoundingClientRect().height)}`);
+        /** The first paragraph of the reply in view, and how far it has moved since. */
+        const reading = () =>
+          reply(page).evaluateHandle((el) => {
+            const top = () => (el.closest('[data-testid="conversation-scroll"]') as HTMLElement).getBoundingClientRect().top;
+            const p = [...el.querySelectorAll('p')].find((p) => p.getBoundingClientRect().top >= top()) as Element;
+            const y = () => (p.isConnected ? p.getBoundingClientRect().top - top() : Number.NaN);
+            return { name: p.textContent?.slice(0, 12), was: y(), y };
+          });
+        if (where === 'moved up on the way') {
+          await list(page).hover();
+          await page.mouse.wheel(0, -160);
+          await expect.poll(() => fromEnd(page)).toBeGreaterThan(100);
+          await page.clock.runFor(300);
+        }
+        const text = await reading();
+        expect(await text.evaluate(({ name }) => name)).not.toBe('Paragraph 0 ');
+        const sizeWas = await size();
+        await change(page);
+        // The keyboard takes a frame or two, and the clock stands still.
+        await expect.poll(async () => {
+          await page.clock.runFor(10);
+          return size();
+        }).not.toBe(sizeWas);
+        expect((await shown(page)).flowing).toBe(name !== 'the keyboard goes away');
+        for (let i = 0; i < 25; i++) {
+          if (where === 'at the end') expect(await fromEnd(page)).toBeLessThan(2);
+          else expect(await text.evaluate(({ was, y }) => Math.abs(y() - was))).toBeLessThanOrEqual(2);
+          await page.clock.runFor(100);
+        }
+        expect(await parts(page)).toBe(0);
+        if (where === 'at the end') await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+      });
+});
+
 test.describe('shown at once', () => {
   test.skip(() => test.info().project.name === 'responsive-pc', 'drawn as on a tablet');
 
