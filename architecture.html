@@ -216,12 +216,6 @@
         "deps": []
       },
       {
-        "name": "SessionsService",
-        "file": "backend/src/services/sessions.ts",
-        "summary": "File-based CRUD for session metadata (id, name, createdAt, lastAccessedAt, state), sorted by lastAccessedAt descending",
-        "deps": []
-      },
-      {
         "name": "PromptHistoryService",
         "file": "backend/src/services/prompt-history.ts",
         "summary": "Substring search over ~/.claude/history.jsonl (case-insensitive), returning matches newest first with their project path and session ID",
@@ -1456,8 +1450,7 @@
           "useDashboard",
           "usePeers",
           "useTheme",
-          "useUiScale",
-          "useIsLightMode"
+          "useUiScale"
         ],
         "parents": [
           "WorkspaceList",
@@ -1679,11 +1672,6 @@
         "name": "useTheme",
         "file": "frontend/src/hooks/useTheme.ts",
         "summary": "Dark and light theme switching (localStorage)"
-      },
-      {
-        "name": "useIsLightMode",
-        "file": "frontend/src/hooks/useIsLightMode.ts",
-        "summary": "Tracks the data-theme attribute the theme toggle stamps on <html>. SVG charts pick their grid and background colours in JS rather than CSS, so they need the theme as a value"
       },
       {
         "name": "useServiceWorkerUpdate",
@@ -2317,7 +2305,7 @@ function bindTabs() {
     const tabPriority = [
       ['backend-services', DATA.backend.services.some(s => s.name === name)],
       ['frontend-hooks', DATA.frontend.hooks.some(h => h.name === name)],
-      ['frontend-components', DATA.frontend.components.some(c => c.name === name)],
+      ['frontend-components', DATA.frontend.components.some(c => c.name === name)]
     ];
     for (const [tab, hit] of tabPriority) {
       if (hit) {

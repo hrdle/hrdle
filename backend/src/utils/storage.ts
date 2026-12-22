@@ -10,11 +10,6 @@ export function getDataDir(): string {
   );
 }
 
-/** `~/.config/hrdle` — service env file and other non-data config. */
-export function getConfigDir(): string {
-  return join(homedir(), '.config', IDENTITY.configDirName);
-}
-
 export async function ensureDataDir(): Promise<string> {
   const dataDir = getDataDir();
   await mkdir(dataDir, { recursive: true });
