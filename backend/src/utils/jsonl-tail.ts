@@ -28,6 +28,18 @@ export async function readBytes(filePath: string, from: number, to: number): Pro
   }
 }
 
+/** How much of a file is compared to tell that it is still the one that was read. */
+export const MARK_BYTES = 256;
+
+/**
+ * What comes right before `end`, to be compared before reading on from there:
+ * a file written over in place, or deleted and made again, can keep its inode
+ * and be longer than it was.
+ */
+export async function markBefore(filePath: string, end: number): Promise<number> {
+  return Bun.hash.crc32(await readBytes(filePath, Math.max(0, end - MARK_BYTES), end));
+}
+
 /**
  * Hands every complete line from byte `from` to the end of the file (or to
  * `to`, a line boundary) to `onLine`, and returns the offset just past the
@@ -38,13 +50,18 @@ export async function readBytes(filePath: string, from: number, to: number): Pro
  *
  * Returns `null` when the file is shorter than `from`, i.e. it was replaced or
  * truncated and an offset into it no longer means anything.
+ *
+ * With `containing`, only the lines holding those bytes are decoded and handed
+ * over, so a file that is mostly something else costs little more than its read.
  */
 export async function readCompleteLines(
   filePath: string,
   from: number,
   onLine: (line: string) => void,
   to?: number,
+  containing?: string,
 ): Promise<number | null> {
+  const wanted = containing === undefined ? null : Buffer.from(containing);
   const handle = await open(filePath, 'r');
   try {
     const { size: fileSize } = await handle.stat();
@@ -72,7 +89,10 @@ export async function readCompleteLines(
 
       let start = 0;
       for (let end = bytes.indexOf(NEWLINE); end !== -1; end = bytes.indexOf(NEWLINE, start)) {
-        if (end > start) onLine(decoder.decode(bytes.subarray(start, end)));
+        if (end > start) {
+          const line = bytes.subarray(start, end);
+          if (!wanted || Buffer.from(line.buffer, line.byteOffset, line.length).includes(wanted)) onLine(decoder.decode(line));
+        }
         start = end + 1;
       }
       lineStart = position - (bytes.length - start);
