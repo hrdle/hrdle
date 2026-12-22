@@ -963,7 +963,7 @@ export function DesktopLayout({
 		// as long as the panes have the rows it leaves them. Rows measured here
 		// depend on how many strips the tree stacks, so adding the cover back
 		// to them would make a window a row off the one measured over the
-		// panes, which the server takes as noise and keeps. A tree that
+		// panes, and every pane would be resized for it. A tree that
 		// measures fewer is estimated afresh. Another tab of the session can
 		// measure a few columns more, which the resize tolerates.
 		const last = deviceSizeRef.current;

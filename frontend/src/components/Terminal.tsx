@@ -1076,6 +1076,15 @@ export const TerminalComponent = memo(
 					initialPinchDistance = null;
 				}
 
+				// Fingers lift one after the other: until the last one does, this is
+				// still the gesture they made together, never a tap.
+				if (e.touches.length > 0) {
+					touchMoved = true;
+					touchStartY = null;
+					velocityHistory.length = 0;
+					return;
+				}
+
 				// Momentum scroll. A finger at rest sends no moves, so the speeds
 				// from before it rested are dropped here.
 				while (velocityHistory.length > 0 && e.timeStamp - velocityHistory[0].t > 100) velocityHistory.shift();

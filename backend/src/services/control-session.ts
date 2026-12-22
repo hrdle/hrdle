@@ -22,6 +22,8 @@ import { SHELL_NAMES } from '../utils/shell';
 
 const GRACE_PERIOD_MS = 30_000;
 const RESIZE_DEBOUNCE_MS = 50;
+/** How long a size one row off has to last before it is taken for one. */
+const ONE_ROW_HOLD_MS = 300;
 // Experimental per-pane smallest-wins override (opt-in via
 // HRDLE_PER_CLIENT_SIZING=1). Superseded for the common case by active-client
 // sizing (the device being used owns the session size), which fixes the
@@ -225,6 +227,7 @@ export class ControlSession {
   private clientSizeKnown = false;
   private resizeTimer: Timer | null = null;
   private lastClientSize: ClientSize | null = null;
+  private heldSize: { clientId: string; cols: number; rows: number } | null = null;
   // Active-client sizing: the shared session size is owned by whichever client
   // is currently being interacted with (input or an explicit tap claim). Other
   // clients' resizes are recorded here but do NOT move the shared size, so two
@@ -1051,24 +1054,39 @@ export class ControlSession {
     const size: ClientSize = { cols, rows, cover };
     this.clientSizes.set(clientId, size);
     if (!this.clientOwnsSize(clientId, claim)) return;
-    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    const last = this.lastClientSize;
+    const near =
+      this.activeClientId === clientId &&
+      last !== null &&
+      last.cols === cols &&
+      Math.abs(last.rows - rows) <= 1 &&
+      sameCover(last.cover, cover);
+    const held = this.heldSize;
+    // Said again while it is held: the wait goes on rather than starting over.
+    if (near && this.resizeTimer && held?.clientId === clientId && held.cols === cols && held.rows === rows) return;
+    this.dropPendingResize();
+    if (near && last.rows === rows) return;
+    // A phone's browser can go back and forth by a row while its bars and
+    // keyboard move, and each size taken redraws the whole screen.
+    if (near) this.heldSize = { clientId, cols, rows };
     this.resizeTimer = setTimeout(() => {
-      const last = this.lastClientSize;
-      if (
-        this.activeClientId === clientId &&
-        last &&
-        last.cols === cols &&
-        Math.abs(last.rows - rows) <= 1 &&
-        sameCover(last.cover, cover)
-      ) {
-        return;
-      }
+      this.resizeTimer = null;
+      this.heldSize = null;
+      // Its cover may have changed meanwhile, or the client have gone.
+      const now = this.clientSizes.get(clientId);
+      if (!now) return;
       this.activeClientId = clientId;
-      this.lastClientSize = size;
-      this.clientSize = size;
+      this.lastClientSize = now;
+      this.clientSize = now;
       this.clientSizeKnown = true;
       void this.applyLayout();
-    }, RESIZE_DEBOUNCE_MS);
+    }, near ? ONE_ROW_HOLD_MS : RESIZE_DEBOUNCE_MS);
+  }
+
+  private dropPendingResize(): void {
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    this.resizeTimer = null;
+    this.heldSize = null;
   }
 
   async setClientSizeImmediate(
@@ -1082,10 +1100,7 @@ export class ControlSession {
     // A newly-connected second client must not steal the size from the device
     // the user is on; only apply immediately when this client owns the size.
     if (!this.clientOwnsSize(clientId, false)) return;
-    if (this.resizeTimer) {
-      clearTimeout(this.resizeTimer);
-      this.resizeTimer = null;
-    }
+    this.dropPendingResize();
     this.activeClientId = clientId;
     this.lastClientSize = size;
     this.clientSize = size;
@@ -1110,10 +1125,7 @@ export class ControlSession {
     ) {
       return;
     }
-    if (this.resizeTimer) {
-      clearTimeout(this.resizeTimer);
-      this.resizeTimer = null;
-    }
+    this.dropPendingResize();
     this.activeClientId = clientId;
     this.lastClientSize = size;
     this.clientSize = size;
@@ -1268,10 +1280,7 @@ export class ControlSession {
       clearTimeout(this.graceTimer);
       this.graceTimer = null;
     }
-    if (this.resizeTimer) {
-      clearTimeout(this.resizeTimer);
-      this.resizeTimer = null;
-    }
+    this.dropPendingResize();
     if (this.unsubscribeEvents) {
       this.unsubscribeEvents();
       this.unsubscribeEvents = null;
