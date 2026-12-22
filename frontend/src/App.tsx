@@ -29,6 +29,7 @@ import { LinkMenu } from "./components/LinkMenu";
 import { ServerUnreachableHint } from "./components/ServerUnreachable";
 import { FieldKeyboard } from "./keyboard/FieldKeyboard";
 import { authFetch, isTransientNetworkError } from "./services/api";
+import { fetchWhileAnswering } from "./services/patient-fetch";
 import {
 	findNotificationSession,
 	isSameNotificationPeer,
@@ -375,20 +376,29 @@ export function App() {
 		// this one, which then writes nothing: answering late, it would put the
 		// error back over what the later one opened.
 		let superseded = false;
+		const given = new AbortController();
+		// A list that takes long is still loading while the server answers other
+		// requests; only one that answers none is said to be unreachable.
+		const fetchSessions = async (query: string): Promise<ExtendedSessionResponse[]> => {
+			const res = await fetchWhileAnswering(`${API_BASE}/api/sessions${query}`, given.signal);
+			return res.ok ? (await res.json()).sessions : [];
+		};
 		const fetchAndOpenSession = async () => {
 			fetchingSessionsRef.current = true;
 			try {
-				// Fetch all sessions (including external)
-				const sessionsRes = await authFetch(`${API_BASE}/api/sessions`);
+				// This server's own first: with the peers' merged in, the answer waits
+				// for a peer that is down.
+				let allSessions = await fetchSessions("?local=1");
 				if (superseded) return;
 				// The server answered. An automatic retry got here with the error
 				// still up; the spinner covers the restore below, which would
 				// otherwise show as an empty list until it is done.
 				setLoadError(null);
 				setIsLoading(true);
-				const allSessions: ExtendedSessionResponse[] = sessionsRes.ok
-					? (await sessionsRes.json()).sessions
-					: [];
+				if (allSessions.length === 0) {
+					allSessions = await fetchSessions("");
+					if (superseded) return;
+				}
 
 				// Try to restore previously open sessions. The initial fetch only
 				// covers the local Hub, so remote-peer keys stay unresolved here —
@@ -479,6 +489,7 @@ export function App() {
 		fetchAndOpenSession();
 		return () => {
 			superseded = true;
+			given.abort();
 		};
 		// `t` (useTranslation) can change identity while i18n hydrates. If that
 		// re-runs fetchAndOpenSession it reads localStorage from before

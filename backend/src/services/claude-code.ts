@@ -124,16 +124,12 @@ export class ClaudeCodeService {
   }
 
 
-  /**
-   * Read the last user message from a session jsonl file (for current conversation)
-   */
-  private async readLastUserMessage(filePath: string): Promise<string | null> {
+  /** The person's last message in the end of a transcript (for the current conversation). */
+  private lastUserMessage(tailLines: string[]): string | null {
     try {
-      const text = await readLastLines(filePath, 100);
-      if (!text) return null;
-
-      const lines = text.trim().split('\n').reverse();
-      for (const line of lines) {
+      for (const line of tailLines.slice(-100).reverse()) {
+        // Spares the parsing of answers, and of the screenshots tools return.
+        if (!line.includes('"user"') || line.includes('"tool_use_id"')) continue;
         try {
           const entry = JSON.parse(line);
           if (entry.type === 'user' && entry.message?.content) {
@@ -169,15 +165,11 @@ export class ClaudeCodeService {
   }
 
   /**
-   * Check if the session is waiting for user input by reading the jsonl file
+   * Check if the session is waiting for user input by the end of its transcript
    * Returns the tool name if waiting, null otherwise
    */
-  private async checkWaitingState(filePath: string): Promise<string | null> {
+  private waitingState(tailLines: string[]): string | null {
     try {
-      const text = await readLastLines(filePath, 50);
-      if (!text) return null;
-
-      const lines = text.trim().split('\n');
       interface JsonlEntry {
         type: string;
         message?: {
@@ -188,7 +180,7 @@ export class ClaudeCodeService {
       }
       const entries: JsonlEntry[] = [];
 
-      for (const line of lines) {
+      for (const line of tailLines.slice(-50)) {
         try {
           entries.push(JSON.parse(line));
         } catch {
@@ -413,15 +405,15 @@ export class ClaudeCodeService {
         return cached.data;
       }
 
-      const [firstPrompt, lastUserMessage, waitingToolName, firstMessageId, tail] = await Promise.all([
+      const [firstPrompt, firstMessageId, tail] = await Promise.all([
         this.readFirstPromptFromFile(filePath),
-        this.readLastUserMessage(filePath),
-        this.checkWaitingState(filePath),
         this.readFirstMessageId(filePath),
         readLastLines(filePath, RECAP_SCAN_LINES),
       ]);
 
       const tailLines = tail.trim().split('\n');
+      const lastUserMessage = this.lastUserMessage(tailLines);
+      const waitingToolName = this.waitingState(tailLines);
 
       const data: ClaudeCodeSession = {
         sessionId,

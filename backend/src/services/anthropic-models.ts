@@ -16,6 +16,8 @@ const FALLBACK_MAX_TOKENS = 200_000;
 
 let cache: { timestamp: number; map: Map<string, number> } | null = null;
 let inflight: Promise<Map<string, number>> | null = null;
+/** Whether a fetch of the catalog has ended, one way or the other. */
+let asked = false;
 
 async function fetchModels(): Promise<Map<string, number>> {
   const token = await getClaudeAccessToken();
@@ -55,6 +57,7 @@ async function getModelMap(): Promise<Map<string, number>> {
         return map;
       })
       .finally(() => {
+        asked = true;
         inflight = null;
       });
   }
@@ -76,6 +79,16 @@ async function getModelMap(): Promise<Map<string, number>> {
  * back. A window once read is not forgotten for a listing that left it out.
  */
 const known = new Map<string, number>();
+
+/**
+ * The same without waiting for the catalog, for the session list: undefined
+ * only until the first answer, good or bad, is in.
+ */
+export function knownMaxInputTokens(modelId: string | undefined): number | undefined {
+  if (!modelId) return FALLBACK_MAX_TOKENS;
+  void getMaxInputTokens(modelId);
+  return known.get(modelId) ?? (asked ? FALLBACK_MAX_TOKENS : undefined);
+}
 
 export async function getMaxInputTokens(modelId: string | undefined): Promise<number> {
   if (!modelId) return FALLBACK_MAX_TOKENS;

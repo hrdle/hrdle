@@ -1,13 +1,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { createInterface } from 'node:readline';
+import { stat } from 'node:fs/promises';
 import type { SessionMetrics } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
+import { endsLine, readCompleteLines } from '../utils/jsonl-tail';
 import { locateSessionFile } from '../utils/locate-session-file';
-import { getMaxInputTokens } from './anthropic-models';
-
-const CONTEXT_MAX_DEFAULT = 200_000;
+import { knownMaxInputTokens } from './anthropic-models';
 
 function pathToProjectDir(workingDir: string): string {
   return path.join(os.homedir(), '.claude', 'projects', claudeProjectDirName(workingDir));
@@ -65,9 +64,7 @@ async function getProcessTreeRSS(pid: number): Promise<number> {
   return totalBytes;
 }
 
-interface JsonlCacheEntry {
-  mtimeMs: number;
-  size: number;
+interface ClaudeUsage {
   totalInputTokens: number;
   totalCacheCreationTokens: number;
   totalCacheReadTokens: number;
@@ -76,72 +73,93 @@ interface JsonlCacheEntry {
   latestModel?: string;
 }
 
-const jsonlCache = new Map<string, JsonlCacheEntry>();
+interface UsageRead {
+  ino: number;
+  /** Just past the last line counted. */
+  offset: number;
+  usage: ClaudeUsage;
+}
 
-async function readJsonlUsage(filePath: string): Promise<{
-  totalInputTokens: number;
-  totalCacheCreationTokens: number;
-  totalCacheReadTokens: number;
-  totalOutputTokens: number;
-  contextTokens: number;
-  latestModel?: string;
-} | null> {
+const NO_USAGE: ClaudeUsage = {
+  totalInputTokens: 0,
+  totalCacheCreationTokens: 0,
+  totalCacheReadTokens: 0,
+  totalOutputTokens: 0,
+  contextTokens: 0,
+};
+
+/** Unread bytes a caller waits for; past it the read goes on without them. */
+const WAIT_FOR_BYTES = 1024 * 1024;
+
+const reads = new Map<string, UsageRead>();
+const reading = new Set<string>();
+/** The long reads, one after another: a restart finds every session's at once. */
+let longReads: Promise<void> = Promise.resolve();
+
+function addUsage(usage: ClaudeUsage, line: string): void {
+  let message: { model?: unknown; usage?: Record<string, unknown> } | undefined;
   try {
-    const stat = await fs.promises.stat(filePath);
-    const cached = jsonlCache.get(filePath);
-    if (cached && cached.mtimeMs === stat.mtimeMs && cached.size === stat.size) {
-      return cached;
-    }
-
-    let totalInputTokens = 0;
-    let totalCacheCreationTokens = 0;
-    let totalCacheReadTokens = 0;
-    let totalOutputTokens = 0;
-    let contextTokens = 0;
-    let latestModel: string | undefined;
-
-    const stream = fs.createReadStream(filePath, { encoding: 'utf-8' });
-    const rl = createInterface({ input: stream, crlfDelay: Number.POSITIVE_INFINITY });
-    for await (const line of rl) {
-      if (!line) continue;
-      try {
-        const obj = JSON.parse(line);
-        const usage = obj?.message?.usage;
-        if (usage && typeof usage === 'object') {
-          const inTok = Number(usage.input_tokens) || 0;
-          const createTok = Number(usage.cache_creation_input_tokens) || 0;
-          const readTok = Number(usage.cache_read_input_tokens) || 0;
-          const outTok = Number(usage.output_tokens) || 0;
-          totalInputTokens += inTok;
-          totalCacheCreationTokens += createTok;
-          totalCacheReadTokens += readTok;
-          totalOutputTokens += outTok;
-          // Last assistant message's effective context = in + cache_creation + cache_read
-          contextTokens = inTok + createTok + readTok;
-          const model = obj?.message?.model;
-          if (typeof model === 'string' && model && model !== '<synthetic>') {
-            latestModel = model;
-          }
-        }
-      } catch {
-        // Skip malformed lines
-      }
-    }
-
-    const entry: JsonlCacheEntry = {
-      mtimeMs: stat.mtimeMs,
-      size: stat.size,
-      totalInputTokens,
-      totalCacheCreationTokens,
-      totalCacheReadTokens,
-      totalOutputTokens,
-      contextTokens,
-      latestModel,
-    };
-    jsonlCache.set(filePath, entry);
-    return entry;
+    message = JSON.parse(line)?.message;
   } catch {
-    return null;
+    return;
+  }
+  const counts = message?.usage;
+  if (!counts || typeof counts !== 'object') return;
+  const input = Number(counts.input_tokens) || 0;
+  const created = Number(counts.cache_creation_input_tokens) || 0;
+  const cached = Number(counts.cache_read_input_tokens) || 0;
+  usage.totalInputTokens += input;
+  usage.totalCacheCreationTokens += created;
+  usage.totalCacheReadTokens += cached;
+  usage.totalOutputTokens += Number(counts.output_tokens) || 0;
+  // The latest answer's context is what it was sent.
+  usage.contextTokens = input + created + cached;
+  const model = message?.model;
+  if (typeof model === 'string' && model && model !== '<synthetic>') usage.latestModel = model;
+}
+
+async function readOn(filePath: string, ino: number, from: UsageRead | undefined): Promise<void> {
+  const usage = { ...(from?.usage ?? NO_USAGE) };
+  const offset = await readCompleteLines(filePath, from?.offset ?? 0, (line) => addUsage(usage, line), undefined, '"usage"');
+  if (offset === null) reads.delete(filePath);
+  else reads.set(filePath, { ino, offset, usage });
+}
+
+/**
+ * What a Claude transcript has used, read on from where the last call stopped.
+ * A long stretch not read yet is read behind the caller, who gets the totals
+ * as of the last read, or nothing where there has been none.
+ */
+export async function claudeUsageOf(filePath: string): Promise<ClaudeUsage | undefined> {
+  try {
+    const { ino, size } = await stat(filePath);
+    if (reading.has(filePath)) return reads.get(filePath)?.usage;
+    let from = reads.get(filePath);
+    if (from?.offset === size && from.ino === ino) return from.usage;
+    // Taken before the next await, or two callers would both read on from here.
+    reading.add(filePath);
+    let behind = false;
+    try {
+      const sameFile = from && from.ino === ino && from.offset <= size && (from.offset === 0 || (await endsLine(filePath, from.offset)));
+      if (!sameFile) {
+        reads.delete(filePath);
+        from = undefined;
+      }
+      if (size - (from?.offset ?? 0) <= WAIT_FOR_BYTES) {
+        await readOn(filePath, ino, from);
+      } else {
+        behind = true;
+        longReads = longReads
+          .then(() => readOn(filePath, ino, from))
+          .catch((err) => console.warn('[metrics] could not read usage:', err))
+          .finally(() => reading.delete(filePath));
+      }
+    } finally {
+      if (!behind) reading.delete(filePath);
+    }
+    return reads.get(filePath)?.usage;
+  } catch {
+    return undefined;
   }
 }
 
@@ -164,13 +182,12 @@ export async function computeSessionMetrics(input: MetricsInput): Promise<Sessio
     const filePath = fs.existsSync(byPath)
       ? byPath
       : ((await locateSessionFile(ccSessionId)) ?? byPath);
-    const usage = await readJsonlUsage(filePath);
+    const usage = await claudeUsageOf(filePath);
     if (usage) {
-      const max = await getMaxInputTokens(usage.latestModel ?? undefined);
-      const contextMaxTokens = max > 0 ? max : CONTEXT_MAX_DEFAULT;
+      const contextMaxTokens = knownMaxInputTokens(usage.latestModel);
       metrics.contextTokens = usage.contextTokens;
       metrics.contextMaxTokens = contextMaxTokens;
-      metrics.contextPercent = contextMaxTokens > 0
+      metrics.contextPercent = contextMaxTokens
         ? Math.min(100, Math.round((usage.contextTokens / contextMaxTokens) * 1000) / 10)
         : undefined;
       metrics.totalInputTokens = usage.totalInputTokens;

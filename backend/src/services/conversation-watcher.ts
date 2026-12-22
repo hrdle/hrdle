@@ -6,7 +6,7 @@ import { createConversationLineParser } from './session-history';
 import { ClaudeCodeService } from './claude-code';
 import type { ConversationMessage } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
-import { readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
+import { endsLine, readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
 
 type ConversationListener = (newMessages: ConversationMessage[]) => void;
 type FoundListener = (ccSessionId: string) => void;
@@ -46,17 +46,6 @@ const startsTurn = (m: ConversationMessage) => m.role === 'user' && !m.toolResul
 
 const defaultProjectsDir = join(homedir(), '.claude', 'projects');
 const defaultClaudeCode = new ClaudeCodeService();
-
-async function endsLine(filePath: string, offset: number): Promise<boolean> {
-  const handle = await open(filePath, 'r');
-  try {
-    const byte = new Uint8Array(1);
-    const { bytesRead } = await handle.read(byte, 0, 1, offset - 1);
-    return bytesRead === 1 && byte[0] === 0x0a;
-  } finally {
-    await handle.close();
-  }
-}
 
 function pathToProjectName(path: string): string {
   return claudeProjectDirName(path);

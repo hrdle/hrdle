@@ -83,7 +83,7 @@ test('a fetch that Retry overtook does not put the error back when it fails', as
   // The next automatic fetch gets no answer, as through a VPN still
   // connecting; everything after it goes through.
   let hung: Route | null = null;
-  await page.route('**/api/sessions', async (route) => {
+  await page.route(/\/api\/sessions(\?|$)/, async (route) => {
     if (!hung) {
       hung = route;
       return;
@@ -102,4 +102,39 @@ test('a fetch that Retry overtook does not put the error back when it fails', as
   // Counted once: the automatic retry would clear a wrong error within 5s.
   expect(await error.count()).toBe(0);
   expect(await retry.count()).toBe(0);
+});
+
+test('a list that takes long is loading, not a server that cannot be reached', async ({ page }) => {
+  test.setTimeout(45_000);
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  await bootApp(page, { sessions: [DEMO] });
+  let held: Route | null = null;
+  await page.route(/\/api\/sessions(\?|$)/, async (route) => {
+    held ??= route;
+  });
+  await page.reload();
+  const loading = page.getByRole('status').filter({ hasText: 'Fetching sessions' });
+  await expect(loading).toBeVisible();
+  // Past the ten seconds any other request is given.
+  await page.waitForTimeout(12_000);
+  await expect(loading).toBeVisible();
+  await expect(page.getByText('Could not connect to server')).toHaveCount(0);
+  await expect(page.getByText(/Tailscale/)).toHaveCount(0);
+  await (held as unknown as Route).fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ sessions: [DEMO] }) });
+  await expect(loading).toHaveCount(0);
+  await expect(page.getByText('demo').first()).toBeVisible();
+});
+
+test('a server that takes connections and answers nothing is said to be unreachable', async ({ page }) => {
+  test.setTimeout(45_000);
+  await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  await bootApp(page, { sessions: [DEMO] });
+  await page.route('**/api/**', () => {});
+  let authChecks = 0;
+  await page.route(/\/api\/auth\/required/, async (route) => {
+    // The first is the login check, which has to pass to reach the list.
+    if (authChecks++ === 0) await route.fallback();
+  });
+  await page.reload();
+  await expect(page.getByText('Could not connect to server')).toBeVisible({ timeout: 15_000 });
 });
