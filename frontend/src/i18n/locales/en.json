@@ -3,6 +3,7 @@
     "checkingAuth": "Checking authentication…",
     "fetchingSessions": "Fetching sessions…",
     "slow": "Waiting for server response ({{seconds}}s)",
+    "long": "This is taking a while",
     "connectionFailed": "Could not connect to server",
     "retry": "Retry"
   },

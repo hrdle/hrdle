@@ -331,12 +331,7 @@ export class SessionHistoryService {
    */
   private async readLastUserMessage(filePath: string): Promise<string | null> {
     try {
-      // readLastLines (no subprocess, split-UTF-8 safe) replaces the old
-      // `tail -n 500` spawn — same window, shell-independent.
-      const text = await readLastLines(filePath, 500);
-      if (!text) return null;
-
-      const lines = text.trim().split('\n').reverse();
+      const lines = (await readLastLines(filePath, 500)).reverse();
       for (const line of lines) {
         try {
           const entry = JSON.parse(line);

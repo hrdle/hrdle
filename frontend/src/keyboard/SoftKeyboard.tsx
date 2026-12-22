@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { englishWordAt, matchEnglishWords } from "../../../shared/english-words";
+import { isPhone } from "../utils/device-type";
 import {
 	type ComposerState,
 	type Effect,
@@ -40,6 +41,7 @@ import type { PutAway } from "./put-away";
 import { PutAwayHint } from "./PutAwayHint";
 import type { KeyTarget } from "./key-target";
 import { useKeyboardOnScreen } from "./on-screen";
+import { letterRowHeight } from "./placement";
 import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
 import { controlCode } from "./terminal-keys";
@@ -770,7 +772,7 @@ export function SoftKeyboard({
 					className="grid gap-[5px] px-1.5 pb-[calc(8px+env(safe-area-inset-bottom))] touch-none"
 					style={{
 						gridTemplateColumns: "1fr 1.32fr 1.32fr 1.32fr 1fr",
-						gridTemplateRows: "repeat(4, 52px)",
+						gridTemplateRows: `repeat(4, ${letterRowHeight(isPhone())}px)`,
 					}}
 				>
 					{edgeKey(SLASH_KEY, "!text-[22px] !font-bold")}

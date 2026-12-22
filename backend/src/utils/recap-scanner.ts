@@ -24,6 +24,13 @@ export function parseRecapFromLines(lines: string[]): RecapEntry | null {
 	let lastRecap: RecapEntry | null = null;
 
 	for (const line of lines) {
+		// Told from the text where it can be: parsing a tool's result costs the
+		// screenshot in it.
+		if (line.includes('"tool_use_id"')) {
+			pendingRecapTrigger = false;
+			continue;
+		}
+		if (!line.includes('"user"') && !line.includes('"system"')) continue;
 		let entry: Record<string, unknown>;
 		try {
 			entry = JSON.parse(line);
@@ -89,7 +96,5 @@ export function parseRecapFromLines(lines: string[]): RecapEntry | null {
 export async function scanLastRecap(
 	filePath: string,
 ): Promise<RecapEntry | null> {
-	const text = await readLastLines(filePath, RECAP_SCAN_LINES);
-	if (!text) return null;
-	return parseRecapFromLines(text.trim().split("\n"));
+	return parseRecapFromLines(await readLastLines(filePath, RECAP_SCAN_LINES));
 }

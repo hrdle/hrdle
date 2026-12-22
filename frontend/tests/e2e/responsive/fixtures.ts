@@ -48,7 +48,7 @@ const ROUTES: Array<[RegExp, unknown]> = [
   [/\/api\/auth\/required$/, { required: false }],
   [/\/api\/auth\/me$/, { authenticated: true }],
   [/\/api\/workspaces$/, { sessions: SESSIONS }],
-  [/\/api\/sessions$/, { sessions: SESSIONS }],
+  [/\/api\/sessions(\?|$)/, { sessions: SESSIONS }],
   [/\/api\/peers$/, { peers: [] }],
   [/\/api\/notify\/hook-status$/, { missing: [] }],
 ];
@@ -158,7 +158,7 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   const sessionRoutes: Array<[RegExp, unknown]> = [
     [/\/api\/peers$/, { peers }],
     [/\/api\/workspaces$/, { sessions }],
-    [/\/api\/sessions$/, { sessions }],
+    [/\/api\/sessions(\?|$)/, { sessions }],
   ];
 
   // Before `goto`, or the app's first connection is made before this is in

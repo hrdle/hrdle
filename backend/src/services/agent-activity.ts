@@ -85,10 +85,7 @@ export async function claudeActivity(
 ): Promise<AgentActivity | undefined> {
   const path = await locateSessionFile(sessionId, projectsDir);
   if (!path) return undefined;
-  const text = await readLastLines(path, TAIL_LINES);
-  if (!text) return undefined;
-
-  const lines = text.split('\n');
+  const lines = await readLastLines(path, TAIL_LINES);
   // Backwards: the newest call is the one it is on.
   for (let i = lines.length - 1; i >= 0; i--) {
     const trimmed = lines[i]?.trim();
