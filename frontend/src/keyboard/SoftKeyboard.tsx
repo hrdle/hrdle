@@ -32,6 +32,7 @@ import {
 	toggleUpper,
 	typeChar,
 } from "./composer";
+import { isPhone } from "../utils/device-type";
 import { useEnglishWords } from "./english-words";
 import { useKanaKanji } from "./kana-kanji";
 import { ModelDownloadChip } from "./ModelDownload";
@@ -39,6 +40,7 @@ import type { KeyTarget } from "./key-target";
 import { useKeyboardOnScreen } from "./on-screen";
 import { type Pop, popCenter, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
+import { letterRowHeight } from "./placement";
 import { controlCode } from "./terminal-keys";
 import {
 	ALPHA_LAYOUT,
@@ -752,7 +754,7 @@ export function SoftKeyboard({
 					className="grid gap-[5px] px-1.5 pb-[calc(8px+env(safe-area-inset-bottom))] touch-none"
 					style={{
 						gridTemplateColumns: "1fr 1.32fr 1.32fr 1.32fr 1fr",
-						gridTemplateRows: "repeat(4, 52px)",
+						gridTemplateRows: `repeat(4, ${letterRowHeight(isPhone())}px)`,
 					}}
 				>
 					{edgeKey(SLASH_KEY, "!text-[22px] !font-bold")}
