@@ -9,16 +9,27 @@ const DAY = 24 * 60 * 60 * 1000;
 
 let dir: string;
 let file: string;
+let opened: SeenState[];
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'seen-state-'));
   file = join(dir, 'seen.json');
+  opened = [];
 });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(async () => {
+  // The path is asked for as a save is written, so one still waiting would
+  // land in the next test's file.
+  await Promise.all(opened.map((s) => s.saved()));
+  rmSync(dir, { recursive: true, force: true });
+});
 
 const pane = (blockId: string, finishedAt?: number) => ({ blockId, finishedAt });
 const session = (...panes: Array<ReturnType<typeof pane>>) => [{ blocks: panes as never }];
-const open = () => new SeenState(() => file);
+const open = () => {
+  const seen = new SeenState(() => file);
+  opened.push(seen);
+  return seen;
+};
 
 describe('SeenState', () => {
   test('a finish is unseen until its pane has been on a screen', () => {
