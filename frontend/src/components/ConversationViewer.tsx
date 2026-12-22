@@ -5,7 +5,7 @@ import { ImageLightbox } from "./ImageLightbox";
 import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
 import { useTheme } from "../hooks/useTheme";
-import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
+import { defaultRangeExtractor, elementScroll, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import {
 	ArrowDown,
 	Bell,
@@ -86,13 +86,8 @@ import {
 	languageFromClassName,
 } from "../utils/codeHighlight";
 import { getToolSummary } from "../utils/toolSummary";
-import {
-	type EdgeState,
-	afterReaderResize,
-	afterScroll,
-	watchingVideo,
-	withKept,
-} from "../utils/chat-follow";
+import { useFollowEnd } from "../hooks/useFollowEnd";
+import { withKept } from "../utils/chat-follow";
 import { ansiSegments } from "../utils/ansi-segments";
 import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
 import {
@@ -1304,14 +1299,8 @@ function EvenAiCard({ utterance, reply, at }: { utterance: string; reply?: strin
 	);
 }
 
-/** How long after the last touch or wheel the list may still be moving on its own. */
-const FLING_MS = 1200;
-
 /** How near the top, in screens, the page above is asked for: a fling should not reach the end of what is held. */
 const OLDER_WITHIN_SCREENS = 2;
-
-/** How long after a tap a resize of the list is still the tap's doing. */
-const READER_RESIZE_MS = 1000;
 
 const MessageRow = memo(function MessageRow({
 	row,
@@ -1477,7 +1466,6 @@ export function ConversationViewer({
 		return { peerId: id, origin: peerOrigin(peers.find((p) => p.id === id)?.url) };
 	}, [peerId, peers]);
 	const parentRef = useRef<HTMLDivElement>(null);
-	const [prevRowCount, setPrevRowCount] = useState(0);
 	const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
 	const rows = useMemo(() => {
@@ -1535,122 +1523,13 @@ export function ConversationViewer({
 
 	usePinchFontSize(parentRef, chatFont);
 
-	// Whether the reader is at the live edge. Streaming output only follows the
-	// scroll when they are — otherwise reading older output yanks them back.
-	const atBottomRef = useRef(true);
-	// A finger on the list, or the fling it left behind. Moving the scroll
-	// position under either stops the gesture dead on a phone, which while an
-	// agent works and rows keep arriving reads as a list that will not scroll.
-	const touchingRef = useRef(false);
-	const lastInputRef = useRef(0);
-	const followPendingRef = useRef(false);
-	// Set by a move up by hand and cleared only back at the very end, so the
-	// slack below the last message cannot quietly put the reader back on the
-	// live edge they just left.
-	const leftEdgeRef = useRef(false);
-	const userScrolling = useCallback(
-		() => touchingRef.current || performance.now() - lastInputRef.current < FLING_MS,
-		[],
-	);
-	useEffect(() => {
-		const el = parentRef.current;
-		if (!el) return;
-		const onInput = () => {
-			lastInputRef.current = performance.now();
-		};
-		const onTouchStart = () => {
-			touchingRef.current = true;
-			onInput();
-		};
-		const onTouchEnd = () => {
-			touchingRef.current = false;
-			onInput();
-		};
-		el.addEventListener("touchstart", onTouchStart, { passive: true });
-		el.addEventListener("touchend", onTouchEnd, { passive: true });
-		el.addEventListener("touchcancel", onTouchEnd, { passive: true });
-		el.addEventListener("wheel", onInput, { passive: true });
-		return () => {
-			el.removeEventListener("touchstart", onTouchStart);
-			el.removeEventListener("touchend", onTouchEnd);
-			el.removeEventListener("touchcancel", onTouchEnd);
-			el.removeEventListener("wheel", onInput);
-		};
-	}, []);
-	// New rows arrived while the reader was away from the end.
-	const [unseen, setUnseen] = useState(false);
-	const applyEdge = useCallback((next: EdgeState) => {
-		leftEdgeRef.current = next.leftEdge;
-		atBottomRef.current = next.atBottom;
-		if (next.atBottom) setUnseen(false);
-	}, []);
-	const edgeState = useCallback(
-		(): EdgeState => ({
-			leftEdge: leftEdgeRef.current,
-			atBottom: atBottomRef.current,
-		}),
-		[],
-	);
-	useEffect(() => {
-		const el = parentRef.current;
-		if (!el) return;
-		let lastTop = el.scrollTop;
-		const onScroll = () => {
-			const top = el.scrollTop;
-			const movedUp = top < lastTop - 1;
-			const movedUpByHand = userScrolling() && movedUp;
-			lastTop = top;
-			applyEdge(afterScroll(edgeState(), el, movedUpByHand, CV_BOTTOM_SPACE));
-			settleRef.current();
-			if (movedUp && top < el.clientHeight * OLDER_WITHIN_SCREENS) loadOlderRef.current();
-		};
-		el.addEventListener("scroll", onScroll, { passive: true });
-		return () => el.removeEventListener("scroll", onScroll);
-	}, [userScrolling, applyEdge, edgeState]);
-
-	// Opening a card grows the list under the reader without scrolling it, so
-	// the scroll handler never hears of it. The column is resized only once the
-	// virtualizer has measured the row, a frame or two after the tap.
-	const readerActedAtRef = useRef(-Infinity);
-	useEffect(() => {
-		const el = parentRef.current;
-		const column = el?.firstElementChild;
-		if (!el || !column) return;
-		const onAct = () => {
-			readerActedAtRef.current = performance.now();
-		};
-		const ro = new ResizeObserver(() => {
-			if (performance.now() - readerActedAtRef.current > READER_RESIZE_MS) return;
-			applyEdge(afterReaderResize(edgeState(), el, CV_BOTTOM_SPACE));
-		});
-		el.addEventListener("click", onAct, true);
-		el.addEventListener("keydown", onAct, true);
-		ro.observe(column);
-		return () => {
-			el.removeEventListener("click", onAct, true);
-			el.removeEventListener("keydown", onAct, true);
-			ro.disconnect();
-		};
-	}, [applyEdge, edgeState]);
-
-	// A row that arrived mid-gesture was not followed; once the list comes to
-	// rest at the bottom, catch up with it. Armed by the deferral itself as
-	// well as by scrolling, because a tap moves nothing and fires no scroll.
-	const settleTimerRef = useRef<number | undefined>(undefined);
-	const settleRef = useRef(() => {});
-	settleRef.current = () => {
-		window.clearTimeout(settleTimerRef.current);
-		settleTimerRef.current = window.setTimeout(() => {
-			if (!followPendingRef.current) return;
-			if (userScrolling()) {
-				settleRef.current();
-				return;
-			}
-			followPendingRef.current = false;
-			if (atBottomRef.current && !(parentRef.current && watchingVideo(parentRef.current))) followEndRef.current();
-		}, FLING_MS);
-	};
-	useEffect(() => () => window.clearTimeout(settleTimerRef.current), []);
+	const { unseen, follow, writeScroll, heldRow } = useFollowEnd({
+		listRef: parentRef,
+		rowCount: isLoading ? 0 : rows.length,
+		lastKey: rows[rows.length - 1]?.msg.id ?? rows.length,
+		startAtEnd: scrollToBottom,
+		bottomSpace: CV_BOTTOM_SPACE,
+	});
 
 	// Calls whose video or sound has been started: their rows stay rendered
 	// wherever the reader scrolls and however many messages arrive, because a
@@ -1664,8 +1543,9 @@ export function ConversationViewer({
 		return rows.flatMap((row, i) => (row.msg.toolUse?.some((c) => keptCalls.has(c.id)) ? [i] : []));
 	}, [rows, keptCalls]);
 	const rangeExtractor = useCallback(
-		(range: Range) => withKept(defaultRangeExtractor(range), keptRows),
-		[keptRows],
+		(range: Range) =>
+			withKept(defaultRangeExtractor(range), [...keptRows, ...heldRow().filter((i) => i < range.count)]),
+		[keptRows, heldRow],
 	);
 
 	// Read in what precedes the first row: as the reader nears the top, and at
@@ -1706,6 +1586,7 @@ export function ConversationViewer({
 		// the scroll position.
 		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? "pending" : index),
 		getScrollElement: () => parentRef.current,
+		scrollToFn: (offset, options, instance) => writeScroll(() => elementScroll(offset, options, instance)),
 		estimateSize: (index) => {
 			// Better estimate based on content length to reduce scroll jank
 			const row = rows[index];
@@ -1727,109 +1608,24 @@ export function ConversationViewer({
 		overscan: 10,
 	});
 
-	const scrollToEnd = useCallback(() => {
-		if (rows.length > 0) {
-			virtualizer.scrollToIndex(rows.length - 1, { align: "end" });
-		}
-	}, [virtualizer, rows.length]);
-
-	// Only rows added at the end are new to the reader; rows read in above are not.
-	const lastRowKeyRef = useRef<unknown>(undefined);
 	useEffect(() => {
-		if (scrollToBottom && rows.length > 0 && !isLoading) {
-			const lastKey = rows[rows.length - 1]?.msg.id ?? rows.length;
-			const appended = lastKey !== lastRowKeyRef.current;
-			lastRowKeyRef.current = lastKey;
-			if (rows.length > prevRowCount && (appended || prevRowCount === 0)) {
-				if (atBottomRef.current && parentRef.current && watchingVideo(parentRef.current)) {
-					setUnseen(true);
-				} else if (atBottomRef.current) {
-					if (userScrolling()) {
-						followPendingRef.current = true;
-						settleRef.current();
-					} else {
-						requestAnimationFrame(() => {
-							scrollToEnd();
-						});
-					}
-				} else if (prevRowCount > 0) {
-					setUnseen(true);
-				}
-			}
-			setPrevRowCount(rows.length);
-		}
-	}, [rows.length, isLoading, scrollToBottom, prevRowCount, scrollToEnd]);
-
-	const rowsLenRef = useRef(rows.length);
-	rowsLenRef.current = rows.length;
-	const followEndRef = useRef(scrollToEnd);
-	followEndRef.current = scrollToEnd;
-
-	const followFromHere = useCallback(() => {
-		applyEdge({ leftEdge: false, atBottom: true });
-		requestAnimationFrame(() => {
-			if (rowsLenRef.current > 0) {
-				virtualizer.scrollToIndex(rowsLenRef.current - 1, { align: "end" });
-			}
-		});
-	}, [applyEdge, virtualizer]);
+		const el = parentRef.current;
+		if (!el) return;
+		let lastTop = el.scrollTop;
+		const onScroll = () => {
+			const top = el.scrollTop;
+			const movedUp = top < lastTop - 1;
+			lastTop = top;
+			if (movedUp && top < el.clientHeight * OLDER_WITHIN_SCREENS) loadOlderRef.current();
+		};
+		el.addEventListener("scroll", onScroll, { passive: true });
+		return () => el.removeEventListener("scroll", onScroll);
+	}, []);
 
 	useEffect(() => {
 		if (followSignal === 0) return;
-		followFromHere();
-	}, [followSignal, followFromHere]);
-
-	// The view itself made shorter (a keyboard brought up beside it, from
-	// above or below): a reader at the end stays at the end, rather than the
-	// last turn going under whatever took the room. Whether they were at the
-	// end is taken from before the change: the browser may move the scroll
-	// first, and that reads as the reader leaving the end.
-	useEffect(() => {
-		const el = parentRef.current;
-		if (!el) return;
-		let height = el.clientHeight;
-		let atEnd = atBottomRef.current;
-		const onScroll = () => {
-			if (el.clientHeight === height) atEnd = atBottomRef.current;
-		};
-		const ro = new ResizeObserver(() => {
-			const h = el.clientHeight;
-			if (h === height) return;
-			height = h;
-			if (h === 0 || !atEnd || watchingVideo(el)) return;
-			// At once, so no frame shows the end under the keyboard; then by the
-			// list itself, once it has measured the new height.
-			el.scrollTop = el.scrollHeight - h;
-			requestAnimationFrame(() => followEndRef.current());
-		});
-		el.addEventListener("scroll", onScroll, { passive: true });
-		ro.observe(el);
-		return () => {
-			el.removeEventListener("scroll", onScroll);
-			ro.disconnect();
-		};
-	}, []);
-
-	// Snap to bottom when the container becomes visible (e.g. unhidden after
-	// mounting under display:none). Without this, scrollToEnd above runs while
-	// the parent has 0 height and silently no-ops.
-	useEffect(() => {
-		if (!scrollToBottom) return;
-		const el = parentRef.current;
-		if (!el) return;
-		let prevHeight = el.clientHeight;
-		const ro = new ResizeObserver(() => {
-			const h = el.clientHeight;
-			if (h > 0 && prevHeight === 0 && rowsLenRef.current > 0) {
-				requestAnimationFrame(() => {
-					virtualizer.scrollToIndex(rowsLenRef.current - 1, { align: "end" });
-				});
-			}
-			prevHeight = h;
-		});
-		ro.observe(el);
-		return () => ro.disconnect();
-	}, [scrollToBottom, virtualizer]);
+		follow();
+	}, [followSignal, follow]);
 
 	// Auto-refresh when session is active (silently in background)
 	useEffect(() => {
@@ -2004,7 +1800,7 @@ export function ConversationViewer({
 			{unseen && (
 				<button
 					type="button"
-					onClick={followFromHere}
+					onClick={follow}
 					className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-cv-border bg-cv-surface px-3 py-1.5 text-[12px] font-medium text-cv-text shadow-md transition-colors hover:bg-cv-surface-hover"
 				>
 					<ArrowDown className="h-3.5 w-3.5" />
