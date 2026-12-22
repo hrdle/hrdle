@@ -353,7 +353,10 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	);
 
 	/** Whether the list is kept at its end, for what is only done in front of the reader. */
-	const isFollowing = useCallback(() => following.current, []);
+	const isFollowing = useCallback(() => {
+		const el = listRef.current;
+		return following.current && el !== null && !busyIn(el);
+	}, [listRef]);
 
 	/** The row the reader's place is in, which must stay rendered to be held to. */
 	const heldRow = useCallback((): number[] => {

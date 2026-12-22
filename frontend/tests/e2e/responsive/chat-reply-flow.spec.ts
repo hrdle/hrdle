@@ -168,6 +168,13 @@ test.describe('shown at once', () => {
     expect(await parts(page)).toBe(0);
   });
 
+  test('a reply that comes while text is selected, which holds the list where it is', async ({ page }) => {
+    await open(page);
+    await page.getByText('turn 29').evaluate((el) => document.getSelection()?.selectAllChildren(el));
+    await arrive(page, say('r1', LONG));
+    expect(await parts(page)).toBe(0);
+  });
+
   test('with reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(page);
