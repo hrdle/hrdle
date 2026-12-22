@@ -12,6 +12,8 @@ interface Played {
   /** The field's policy at each request to close it. */
   asked: (string | null)[];
   obeys: boolean;
+  /** Up again this long after it was closed. */
+  back?: number;
 }
 type PlayedWindow = Window & { played: Played };
 
@@ -44,7 +46,10 @@ async function boot(page: Page, obeys: boolean, beside = false) {
       value: {
         hide: () => {
           played.asked.push(document.activeElement?.getAttribute('virtualkeyboardpolicy') ?? null);
-          if (played.obeys) setTimeout(() => played.up(0), 50);
+          if (played.obeys) setTimeout(() => {
+            played.up(0);
+            if (played.back) setTimeout(() => played.up(300), played.back);
+          }, 50);
         },
       },
     });
@@ -90,6 +95,27 @@ test.describe('one keyboard at a time', () => {
     await expect(field(page)).toHaveAttribute('inputmode', 'none');
     await kb(page).getByRole('button', { name: /確定/ }).first().tap();
     await expect(field(page)).toHaveValue('か');
+  });
+
+  test('one that keeps coming back is closed twice and then given way to, until it goes', async ({ page }) => {
+    await openChat(page, true);
+    const back = (ms?: number) => page.evaluate((ms) => { (window as unknown as PlayedWindow).played.back = ms; }, ms);
+    await back(250);
+    await system(page, 300);
+    await expect(kb(page)).toBeHidden();
+    // Focused again, as whatever brings it up may do.
+    await field(page).evaluate((el: HTMLElement) => { el.blur(); el.focus(); });
+    await page.waitForTimeout(3500);
+    expect(await asked(page)).toHaveLength(2);
+    await expect(kb(page)).toBeHidden();
+    // Gone, Hrdle's is back, and the next one is closed again.
+    await back();
+    await system(page, 0);
+    await expect(kb(page)).toBeVisible();
+    await system(page, 300);
+    await expect.poll(async () => (await asked(page)).length).toBe(3);
+    await page.waitForTimeout(700);
+    await expect(kb(page)).toBeVisible();
   });
 
   test('any other field: the app takes back the room it made', async ({ page }) => {

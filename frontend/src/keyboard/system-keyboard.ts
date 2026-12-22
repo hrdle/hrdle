@@ -9,6 +9,12 @@ const SETTLE_MS = 300;
 /** How long the system's keyboard is given to go once closed from here. */
 const CLOSING_MS = 500;
 
+/** One back within this long of going is the same one, brought up again by whatever did before. */
+const BACK_MS = 3000;
+
+/** Closed this often and still back, it is given way to, or the two would take turns for good. */
+const MAX_CLOSINGS = 2;
+
 /** Whether what is hidden below the visible part of the page is a keyboard. A pinch makes that part smaller by its scale. */
 export function coversLikeKeyboard(layoutHeight: number, view: { height: number; scale: number }): boolean {
 	return layoutHeight - view.height * view.scale > KEYBOARD_MIN_PX;
@@ -41,7 +47,7 @@ function closeOver(field: Element): boolean {
 /**
  * Keeps Hrdle's keyboard and the system's from being up together. The system's
  * is closed when the field in use is not meant to have it. Where it is (a
- * password), or it does not close, this is true and Hrdle's is to step aside
+ * password), or it does not close or keeps coming back, this is true and Hrdle's is to step aside
  * until it is gone.
  */
 export function useStepAside(): boolean {
@@ -51,40 +57,53 @@ export function useStepAside(): boolean {
 		const view = window.visualViewport;
 		if (!view) return;
 		let timer: number | undefined;
-		let closed = false;
+		let up = false;
+		let goneAt = Number.NEGATIVE_INFINITY;
+		let closings = 0;
+		// Once true, the system's is not closed again until it has gone.
+		let givenWay = false;
+		let closing = false;
 
 		const act = () => {
 			timer = undefined;
 			if (!systemKeyboardUp()) return;
 			const field = document.activeElement;
-			if (!closed && field?.getAttribute("inputmode") === "none" && closeOver(field)) {
-				closed = true;
+			const quiet = field?.getAttribute("inputmode") === "none";
+			if (quiet && !givenWay && !closing && closings < MAX_CLOSINGS && closeOver(field)) {
+				closing = true;
+				closings++;
 				timer = window.setTimeout(act, CLOSING_MS);
-			} else setAside(true);
+				return;
+			}
+			// Over a field meant to have it, nothing was tried: the next field's is closed.
+			if (quiet) givenWay = true;
+			setAside(true);
 		};
 		const check = () => {
-			if (systemKeyboardUp()) {
+			const was = up;
+			up = systemKeyboardUp();
+			if (up) {
+				if (!was && performance.now() - goneAt > BACK_MS) closings = 0;
 				timer ??= window.setTimeout(act, SETTLE_MS);
 				return;
 			}
+			if (was) goneAt = performance.now();
 			window.clearTimeout(timer);
 			timer = undefined;
-			closed = false;
+			closing = false;
+			if (givenWay) closings = 0;
+			givenWay = false;
 			setAside(false);
-		};
-		const onFocus = () => {
-			closed = false;
-			check();
 		};
 		check();
 		view.addEventListener("resize", check);
 		window.addEventListener("resize", check);
-		document.addEventListener("focusin", onFocus);
+		document.addEventListener("focusin", check);
 		return () => {
 			window.clearTimeout(timer);
 			view.removeEventListener("resize", check);
 			window.removeEventListener("resize", check);
-			document.removeEventListener("focusin", onFocus);
+			document.removeEventListener("focusin", check);
 		};
 	}, []);
 
