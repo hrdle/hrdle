@@ -219,8 +219,8 @@ export function axisTicks(
 	field: CycleField,
 	reading: Pick<CycleReading, "cycleStart" | "resetAt" | "nowRatio">,
 	locale: string,
-	/** The least distance, as a share of the plot, two labels can sit apart. */
-	minGap: number,
+	/** A label's width with the space after it, as a share of the plot. */
+	labelWidth: number,
 ): AxisTick[] {
 	const { cycleStart, resetAt, nowRatio } = reading;
 	if (field === "sevenDay") {
@@ -236,23 +236,26 @@ export function axisTicks(
 			ticks.push({
 				ratio,
 				label: formatWeekday(day.getTime(), locale),
-				anchor: ratio < minGap / 2 ? "start" : 1 - ratio < minGap / 2 ? "end" : "middle",
+				anchor: ratio < labelWidth / 2 ? "start" : 1 - ratio < labelWidth / 2 ? "end" : "middle",
 			});
 		}
 		return ticks;
 	}
+	// An edge's label runs inwards from it and now's is centred on it, so they
+	// clear each other only a label and a half apart.
+	const clear = labelWidth * 1.5;
 	const now = cycleStart + nowRatio * CYCLE_MS[field];
 	const ticks: AxisTick[] = [];
-	if (nowRatio >= minGap) {
+	if (nowRatio >= clear) {
 		ticks.push({ ratio: 0, label: formatClock(cycleStart, locale), anchor: "start" });
 	}
 	ticks.push({
 		ratio: nowRatio,
 		label: formatClock(now, locale),
 		now: true,
-		anchor: nowRatio < minGap ? "start" : 1 - nowRatio < minGap ? "end" : "middle",
+		anchor: nowRatio < labelWidth / 2 ? "start" : 1 - nowRatio < labelWidth / 2 ? "end" : "middle",
 	});
-	if (1 - nowRatio >= minGap) {
+	if (1 - nowRatio >= clear) {
 		ticks.push({ ratio: 1, label: formatClock(resetAt, locale), anchor: "end" });
 	}
 	return ticks;

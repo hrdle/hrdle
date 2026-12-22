@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePhoneLandscape } from "../hooks/usePhoneLandscape";
+import { useDashboardSide } from "../utils/dashboard-side";
 import { isTouchDevice } from "../utils/touch-device";
 import { useDockedKeyboardHost } from "./docked-host";
 import { DockedSlot } from "./DockedSlot";
@@ -178,6 +179,7 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 		() => (docks && !inPane && !layer ? field.closest<HTMLElement>("[data-kb-region]") : null),
 		[field, docks, inPane, layer],
 	);
+	const dashboardSide = useDashboardSide();
 	const [regionBox, setRegionBox] = useState(() => region?.getBoundingClientRect() ?? null);
 	useLayoutEffect(() => {
 		if (!region) {
@@ -200,7 +202,8 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 			observer.disconnect();
 			window.removeEventListener("resize", measure);
 		};
-	}, [region]);
+		// The dashboard changing sides moves the files without resizing them.
+	}, [region, dashboardSide]);
 	const spot = useKeyboardSpot();
 	const size = useKeyboardSize();
 	const keyboardRef = useRef<HTMLDivElement | null>(null);

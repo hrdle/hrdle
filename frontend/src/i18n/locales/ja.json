@@ -173,6 +173,8 @@
   },
   "dashboard": {
     "title": "ダッシュボード",
+    "moveLeft": "ダッシュボードを左に移す",
+    "moveRight": "ダッシュボードを右に移す",
     "agentUsage": "エージェント使用状況",
     "serverStatus": "サーバー状況",
     "usageLimits": "使用量",

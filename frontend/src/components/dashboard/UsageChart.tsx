@@ -44,6 +44,9 @@ const WIDTH_STEP = 10;
 // sample came this late provably began at the origin.
 const FIRST_GAP = 0.02;
 
+// An axis label at its widest ("16:42" in 9.5px figures) with the space after it.
+const LABEL_WIDTH = 34;
+
 const MUTED = "var(--color-text-muted)";
 const FAINT = "var(--color-text-faint)";
 
@@ -185,7 +188,7 @@ export function UsageChart({
 					t("dashboard.usageAtReset", { percent: Math.floor(projection.endUtilization) })
 				: null;
 
-	const ticks = axisTicks(field, reading, locale, 34 / innerW);
+	const ticks = axisTicks(field, reading, locale, LABEL_WIDTH / innerW);
 	const fadeId = `fade-${uid}`;
 	const lineId = `line-${uid}`;
 	const stripeId = `stripe-${uid}`;
