@@ -116,7 +116,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 				{chatHost ? (
 					<div ref={chatHost} />
 				) : (
-									<PaneKeyboard
+					<PaneKeyboard
 						line={line}
 						sessionId={sessionId}
 						peerId={peerId}

@@ -109,21 +109,41 @@ const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
  * A key of the host's row. It fires on release, and a finger slid off it
  * cancels: `^C` sits between `⇧Tab` and `^R`, and a slip must not send it.
  */
-function RowButton({ rowKey: k, takeCtrl }: { rowKey: RowKey; takeCtrl?: () => boolean }) {
+function RowButton({
+	rowKey: k,
+	takeCtrl,
+	giveCtrl,
+}: {
+	rowKey: RowKey;
+	takeCtrl?: () => boolean;
+	giveCtrl?: () => void;
+}) {
 	// Ctrl taken as the finger goes down holds for every repeat of that press,
-	// so a held Ctrl+arrow goes on moving by words.
+	// so a held Ctrl+arrow goes on moving by words. A press that sent nothing
+	// (slid off, or taken back by the system) hands it back.
 	const heldCtrl = useRef(false);
+	const sentWithCtrl = useRef(false);
+	const handBack = () => {
+		if (heldCtrl.current && !sentWithCtrl.current) giveCtrl?.();
+	};
 	const { down, handlers: pressHandlers } = usePressable(
 		(dir) => {
-			if (dir !== 0) return;
-			if (heldCtrl.current && k.withCtrl) k.withCtrl();
-			else k.onPress();
+			if (dir !== 0) {
+				handBack();
+				return;
+			}
+			if (heldCtrl.current && k.withCtrl) {
+				sentWithCtrl.current = true;
+				k.withCtrl();
+			} else k.onPress();
 		},
 		undefined,
 		k.repeat,
 		() => {
+			sentWithCtrl.current = false;
 			heldCtrl.current = takeCtrl?.() ?? false;
 		},
+		handBack,
 	);
 	const handlers = {
 		...pressHandlers,
@@ -504,6 +524,10 @@ export function SoftKeyboard({
 			className={`bg-th-surface select-none ${className}`}
 			data-soft-keyboard
 			onContextMenu={(e) => e.preventDefault()}
+			// A press between the keys leaves the field its focus. Here rather than
+			// on the slot, because a keyboard portaled into the slot reports its
+			// events to the component that rendered it, not to the slot.
+			onMouseDown={(e) => e.preventDefault()}
 		>
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
@@ -621,6 +645,7 @@ export function SoftKeyboard({
 									armCtrl(false);
 									return true;
 								}}
+								giveCtrl={() => armCtrl(true)}
 								rowKey={{
 									...k,
 									onPress: () => {

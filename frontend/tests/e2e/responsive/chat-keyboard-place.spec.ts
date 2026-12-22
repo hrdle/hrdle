@@ -1,5 +1,6 @@
 import { type Page, expect, test } from '@playwright/test';
-import { bootApp, openChatView } from './fixtures';
+import type { ConversationMessage } from '../../../../shared/types';
+import { bootApp, openChatView, showConversation } from './fixtures';
 
 /**
  * The chat's keyboard goes where the terminal's does: over the panes on a
@@ -52,6 +53,55 @@ test.describe("the chat's keyboard", () => {
     expect(overlaps((await composer(page).boundingBox()) as Box, keyboard)).toBe(false);
     await expect(field(page)).toBeFocused();
     await expect(kb(page)).toHaveCount(1);
+  });
+
+  test('in the middle of a short screen it leaves the field and the conversation a side', async ({ page }, info) => {
+    test.skip(info.project.name !== 'responsive-mobile', 'phones only');
+    await page.setViewportSize({ width: 863, height: 360 });
+    await page.addInitScript(() => localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-center'));
+    await open(page);
+    await expect(slot(page)).toHaveAttribute('data-docked-keyboard', 'bottom-center');
+    const keyboard = (await slot(page).boundingBox()) as Box;
+    const box = (await composer(page).boundingBox()) as Box;
+    expect(overlaps(box, keyboard)).toBe(false);
+    expect(box.height).toBeGreaterThanOrEqual(60);
+    await expect(field(page)).toBeFocused();
+  });
+
+  test("the header's keyboard control says it is up, and puts it away and back", async ({ page }, info) => {
+    test.skip(info.project.name !== 'responsive-tablet', 'the header control is the tablet\'s');
+    await open(page);
+    const control = page.getByTestId('action-keyboard');
+    await expect(control).toHaveAttribute('aria-label', 'キーボードを隠す');
+    await control.click();
+    await expect(kb(page)).toHaveCount(0);
+    await expect(control).toHaveAttribute('aria-label', 'キーボードを表示');
+    await control.click();
+    await expect(kb(page)).toHaveCount(1);
+    await expect(field(page)).toBeFocused();
+  });
+
+  test('a reader at the end of the conversation stays there as the keyboard comes up', async ({ page }, info) => {
+    test.skip(info.project.name !== 'responsive-tablet', 'tablets only');
+    await page.setViewportSize({ width: 800, height: 1280 });
+    await page.addInitScript(() => localStorage.setItem('hrdle-tablet-keyboard-spot', 'top-center'));
+    await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
+    await bootApp(page, { withAgentPane: true });
+    await openChatView(page);
+    const messages = Array.from({ length: 30 }, (_, i) => ({
+      id: `m${i}`,
+      role: i % 2 ? 'assistant' : 'user',
+      timestamp: '2026-01-01T00:00:00.000Z',
+      content: `turn ${i} ${'words '.repeat(30)}`,
+    })) as ConversationMessage[];
+    await showConversation(page, messages);
+    const last = page.getByText('turn 29', { exact: false });
+    await expect(last).toBeInViewport();
+    await field(page).click();
+    await expect(kb(page)).toHaveCount(1);
+    // Above the chat, so the chat loses its top: nothing else would move it.
+    expect((await composer(page).boundingBox())?.width).toBe(800);
+    await expect(last).toBeInViewport();
   });
 
   test('on a phone held upright it stays under the field', async ({ page }, info) => {

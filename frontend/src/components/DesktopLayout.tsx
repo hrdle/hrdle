@@ -358,6 +358,8 @@ export function DesktopLayout({
 	// that state; this is the layout's copy of it, so the file browser's chat
 	// button and the phone's back gesture have something to act on.
 	const [chatOpenPanes, setChatOpenPanes] = useState<Set<string>>(new Set());
+	const chatOpenPanesRef = useRef(chatOpenPanes);
+	chatOpenPanesRef.current = chatOpenPanes;
 	const handleChatOpenChange = useCallback((blockId: string, open: boolean) => {
 		setChatOpenPanes((prev) => {
 			if (prev.has(blockId) === open) return prev;
@@ -875,7 +877,13 @@ export function DesktopLayout({
 	const currentCover = useCallback((cols: number, rows: number, shown: PaneNode): PaneCover | undefined => {
 		const keyboard = keyboardOverPanesRef.current ? keyboardElRef.current?.getBoundingClientRect() : undefined;
 		if (!keyboard) return undefined;
-		const { panes, unmeasured } = measurePanes(cols, rows, shown);
+		const measured = measurePanes(cols, rows, shown);
+		const { unmeasured } = measured;
+		// A pane showing its chat is left out: its terminal is not on screen, and
+		// the chat keeps clear of the keyboard by itself (`chatClearance`). Counted
+		// as a terminal, a short one would send every pane above or below the
+		// keyboard for want of five rows of a grid nobody sees.
+		const panes = measured.panes.filter((p) => !chatOpenPanesRef.current.has(p.id));
 		// A pane just mounted (another tab, another session) has no cells to
 		// measure yet. The keyboard has not moved, so the cover last sent is
 		// still where it is; without one, the pane would be given the rows
@@ -1304,9 +1312,6 @@ export function DesktopLayout({
 		onShowSessions: isMobile
 			? onShowSessionList
 			: () => setShowSessionModal(true),
-		dockedKeyboard: phoneLandscape
-			? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
-			: undefined,
 		keyboardBox,
 		chatRequest,
 		chatInsert,
@@ -2015,6 +2020,32 @@ export function DesktopLayout({
 	const chatKeyboardUp = docksKeyboard && chatClaims.size > 0;
 	const keyboardShown =
 		docksKeyboard && !phonePageOpen && (chatKeyboardUp || (showKeyboard && !chatPaneOnScreen));
+	// One keyboard in the slot, so one control for it: on a pane showing its
+	// chat the control opens and closes the chat's keyboard, which lives as
+	// long as its field has the focus.
+	const showSlotKeyboard = () => {
+		if (!chatPaneOnScreen) {
+			setShowKeyboard(true);
+			return;
+		}
+		document
+			.querySelector<HTMLTextAreaElement>(
+				`[data-block-id="${CSS.escape(chatPaneOnScreen)}"] [data-testid="chat-composer"] textarea`,
+			)
+			?.focus();
+	};
+	const hideSlotKeyboard = () => {
+		if (chatKeyboardUp) {
+			const focused = document.activeElement;
+			if (focused instanceof HTMLElement) focused.blur();
+			return;
+		}
+		setShowKeyboard(false);
+	};
+	const toggleSlotKeyboard = () => (keyboardShown ? hideSlotKeyboard() : showSlotKeyboard());
+	controlModeContext.dockedKeyboard = phoneLandscape
+		? { shown: keyboardShown, show: showSlotKeyboard, hide: hideSlotKeyboard }
+		: undefined;
 	// The dashboard is the one thing beside the panes the keyboard may sit over.
 	const dashboardBeside = showDashboard && filesDocked && !fileViewerVisible;
 	useEffect(() => {
@@ -2083,6 +2114,7 @@ export function DesktopLayout({
 	// once let go. Late enough for a layout behind the change to have been
 	// applied, or the resize is skipped as pending.
 	const keyboardSpotName = `${keyboardSpot.edge}-${keyboardSpot.align}`;
+	const chatOpenKey = [...chatOpenPanes].sort().join();
 	useEffect(() => {
 		if (!docksKeyboard) return;
 		const timer = window.setTimeout(() => sendControlResize(), 300);
@@ -2092,6 +2124,7 @@ export function DesktopLayout({
 		keyboardOverPanes,
 		keyboardSpotName,
 		keyboardSize,
+		chatOpenKey,
 		keyboardRegion?.keyboard,
 		keyboardRegion?.width,
 		sendControlResize,
@@ -2395,8 +2428,9 @@ export function DesktopLayout({
 								},
 								reload: { onSelect: handleGlobalReload },
 								keyboard: {
-									active: showKeyboard,
-									onSelect: () => setShowKeyboard((prev) => !prev),
+									active: docksKeyboard ? keyboardShown : showKeyboard,
+									onSelect: docksKeyboard ? toggleSlotKeyboard : () => setShowKeyboard((prev) => !prev),
+									keepsFocus: true,
 								},
 							}}
 						/>

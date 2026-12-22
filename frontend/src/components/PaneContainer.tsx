@@ -388,7 +388,7 @@ function TerminalPane({
 			const pane = containerRef.current?.getBoundingClientRect();
 			// The strip a tablet draws above the area moves with the chat; a phone's header stays.
 			const head = !isMobile && pane ? Math.max(0, r.top - pane.top) : 0;
-			const next = chatClearance(r, keyboardBox, fit?.side, head);
+			const next = chatClearance(r, keyboardBox, head);
 			setChatClear((prev) =>
 				prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom && prev.left === next.left
 					? prev
@@ -399,7 +399,7 @@ function TerminalPane({
 		const observer = new ResizeObserver(measure);
 		observer.observe(area);
 		return () => observer.disconnect();
-	}, [showConversation, fit?.side, keyboardBox, isMobile]);
+	}, [showConversation, keyboardBox, isMobile]);
 	const stripShift = showConversation && chatClear ? { top: chatClear.top, left: chatClear.left, right: chatClear.right } : railShift;
 	// While a divider beside this pane is dragged, `paneSize` is the size it
 	// will have once released, worked out the way the server will.
