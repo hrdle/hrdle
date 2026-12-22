@@ -5,6 +5,7 @@ import {
 	fromEnd,
 	movedByReader,
 	type ScrollGeometry,
+	selectingIn,
 	watchingVideo,
 } from "../utils/chat-follow";
 
@@ -64,6 +65,9 @@ function findPlace(el: HTMLElement): Place | null {
 	return filling && placeOf(el, filling);
 }
 
+/** At the end or not, the reader is not to be moved from a video playing or text they have selected. */
+const busyIn = (el: HTMLElement) => watchingVideo(el) || selectingIn(el);
+
 interface FollowEndOptions {
 	/** The scrolling list; its first child is the column whose size is watched. */
 	listRef: RefObject<HTMLElement | null>;
@@ -87,7 +91,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	const written = useRef<number | null>(null);
 	const held = useRef(false);
 	const lastInput = useRef(Number.NEGATIVE_INFINITY);
-	/** Where a reader away from the end is, once the list is at rest. */
+	/** Where a reader away from the end, or busy at it, is once the list is at rest. */
 	const place = useRef<Place | null>(null);
 	const restTimer = useRef<number | undefined>(undefined);
 	const settleTimer = useRef<number | undefined>(undefined);
@@ -96,11 +100,6 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	rowCountRef.current = rowCount;
 	// New rows arrived while the reader was away from the end.
 	const [unseen, setUnseen] = useState(false);
-
-	const setFollowing = useCallback((next: boolean) => {
-		following.current = next;
-		if (next) setUnseen(false);
-	}, []);
 
 	const byHand = useCallback(() => held.current || performance.now() - lastInput.current < FLING_MS, []);
 
@@ -111,8 +110,12 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			el.scrollTop = el.scrollHeight;
 			written.current = el.scrollTop;
 		}
+		place.current = null;
 		seen.current = geometry(el);
 	}, [listRef]);
+
+	/** Whether the reader's place is to be kept, rather than the end. */
+	const staying = useCallback((el: HTMLElement) => !following.current || busyIn(el), []);
 
 	/** Forget the reader's place, and take it again once nothing moves. */
 	const retakePlace = useCallback(() => {
@@ -120,14 +123,14 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		window.clearTimeout(restTimer.current);
 		restTimer.current = window.setTimeout(() => {
 			const el = listRef.current;
-			if (el && !following.current && !held.current && el.clientHeight > 0) place.current = findPlace(el);
+			if (el && !held.current && el.clientHeight > 0 && staying(el)) place.current = findPlace(el);
 		}, REST_MS);
-	}, [listRef]);
+	}, [listRef, staying]);
 
 	/** Put what the reader was reading back where it was. */
 	const keepPlace = useCallback(() => {
 		const el = listRef.current;
-		if (!el || following.current || !place.current || el.clientHeight === 0) return;
+		if (!el || !place.current || el.clientHeight === 0 || !staying(el)) return;
 		if (!place.current.mark.isConnected) {
 			retakePlace();
 			return;
@@ -136,7 +139,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		if (Math.abs(off) < 1) return;
 		el.scrollTop += off;
 		written.current = el.scrollTop;
-	}, [listRef, retakePlace]);
+	}, [listRef, retakePlace, staying]);
 
 	/**
 	 * Back to the end if that is where the reader is. Not under a finger or the
@@ -147,7 +150,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	const keep = useCallback(() => {
 		const el = listRef.current;
 		window.clearTimeout(settleTimer.current);
-		if (!el || !following.current || watchingVideo(el)) return;
+		if (!el || !following.current || busyIn(el)) return;
 		if (byHand()) settleTimer.current = window.setTimeout(() => keepRef.current(), FLING_MS);
 		else toEnd();
 	}, [listRef, byHand, toEnd]);
@@ -216,6 +219,15 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			const onList = e.target === document.body || (e.target instanceof Node && el.contains(e.target));
 			if (onList && SCROLL_KEYS.has(e.key)) onInput();
 		};
+		let selecting = selectingIn(el);
+		const onSelection = () => {
+			const was = selecting;
+			selecting = selectingIn(el);
+			if (was && !selecting) keepRef.current();
+			// Under a finger, its lift takes the place.
+			const mark = document.getSelection()?.anchorNode?.parentElement;
+			if (!was && selecting && !held.current && mark && el.contains(mark)) place.current = placeOf(el, mark);
+		};
 		const passive = { passive: true };
 		el.addEventListener("touchstart", onTouchStart, passive);
 		el.addEventListener("touchmove", onTouchMove, passive);
@@ -226,6 +238,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		window.addEventListener("pointermove", onPointer);
 		window.addEventListener("pointerup", onPointer);
 		window.addEventListener("keydown", onKey, true);
+		document.addEventListener("selectionchange", onSelection);
 		return () => {
 			el.removeEventListener("touchstart", onTouchStart);
 			el.removeEventListener("touchmove", onTouchMove);
@@ -236,6 +249,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			window.removeEventListener("pointermove", onPointer);
 			window.removeEventListener("pointerup", onPointer);
 			window.removeEventListener("keydown", onKey, true);
+			document.removeEventListener("selectionchange", onSelection);
 		};
 	}, [listRef, retakePlace]);
 
@@ -251,18 +265,18 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			};
 			written.current = null;
 			if (!place.current || movedByReader(seen.current, now, cause)) retakePlace();
-			setFollowing(followAfterScroll(following.current, seen.current, now, cause, bottomSpace));
+			following.current = followAfterScroll(following.current, seen.current, now, cause, bottomSpace);
+			if (following.current && fromEnd(now) <= bottomSpace + 8) setUnseen(false);
 			seen.current = now;
-			if (following.current) {
-				if (fromEnd(now) > 1) keep();
-			} else keepPlace();
+			if (following.current && fromEnd(now) > 1) keep();
+			keepPlace();
 		};
 		// Heard before the list library, which renders at once: by then a move by
 		// the reader must be known for one, or it is put back.
 		const first = { capture: true, passive: true };
 		el.addEventListener("scroll", onScroll, first);
 		return () => el.removeEventListener("scroll", onScroll, first);
-	}, [listRef, bottomSpace, byHand, keep, keepPlace, retakePlace, setFollowing]);
+	}, [listRef, bottomSpace, byHand, keep, keepPlace, retakePlace]);
 
 	useEffect(() => {
 		const el = listRef.current;
@@ -283,7 +297,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			// The view itself: a keyboard beside it, a field growing, a turned
 			// screen. At once, so that no frame shows the end under the keyboard.
 			if (entries.some((entry) => entry.target === el)) {
-				if (following.current && !watchingVideo(el)) toEnd();
+				if (following.current && !busyIn(el)) toEnd();
 				keepPlace();
 			} else listResized();
 			seen.current = geometry(el);
@@ -305,15 +319,19 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		const el = listRef.current;
 		if (!startAtEnd || !el || rowCount <= count) return;
 		const appended = count > 0 && lastKey !== key;
-		if (appended && (!following.current || watchingVideo(el))) setUnseen(true);
+		if (appended && (!following.current || busyIn(el))) setUnseen(true);
 		else keep();
 	}, [listRef, rowCount, lastKey, startAtEnd, keep]);
 
 	/** Follow from here on, wherever the reader is. */
 	const follow = useCallback(() => {
-		setFollowing(true);
+		// Left selected, it would hold the list back from the next reply.
+		const el = listRef.current;
+		if (el && selectingIn(el)) document.getSelection()?.removeAllRanges();
+		following.current = true;
+		setUnseen(false);
 		requestAnimationFrame(toEnd);
-	}, [setFollowing, toEnd]);
+	}, [listRef, toEnd]);
 
 	/**
 	 * Carries out a position the list library writes, then puts right what it got
@@ -323,7 +341,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	const writeScroll = useCallback(
 		(write: () => void) => {
 			const el = listRef.current;
-			if (el && following.current && !byHand() && !watchingVideo(el)) {
+			if (el && following.current && !byHand() && !busyIn(el)) {
 				toEnd();
 				return;
 			}

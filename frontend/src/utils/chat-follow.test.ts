@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { bottomThreshold, followAfterCard, followAfterScroll, movedByReader, watchingVideo, withKept } from "./chat-follow";
+import { bottomThreshold, followAfterCard, followAfterScroll, movedByReader, selectingIn, watchingVideo, withKept } from "./chat-follow";
 
 const SPACE = 128;
 
@@ -102,5 +102,23 @@ describe("what a started video keeps", () => {
 	it("its row stays in the rendered set, in order and once", () => {
 		expect(withKept([10, 11, 12], [])).toEqual([10, 11, 12]);
 		expect(withKept([10, 11, 12], [2, 11, 30])).toEqual([2, 10, 11, 12, 30]);
+	});
+});
+
+describe("selecting text", () => {
+	const inside = {} as Node;
+	const list = { contains: (node: Node | null) => node === inside } as unknown as Element;
+	const selection = (isCollapsed: boolean, anchorNode: Node | null, focusNode: Node | null) =>
+		({ isCollapsed, anchorNode, focusNode }) as Selection;
+
+	it("is some of the list's text selected, from either end", () => {
+		expect(selectingIn(list, selection(false, inside, inside))).toBe(true);
+		expect(selectingIn(list, selection(false, {} as Node, inside))).toBe(true);
+	});
+
+	it("is not a caret, nor a selection elsewhere", () => {
+		expect(selectingIn(list, selection(true, inside, inside))).toBe(false);
+		expect(selectingIn(list, selection(false, {} as Node, null))).toBe(false);
+		expect(selectingIn(list, null)).toBe(false);
 	});
 });

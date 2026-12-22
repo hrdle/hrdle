@@ -83,6 +83,11 @@ export function watchingVideo(list: Element): boolean {
 	return false;
 }
 
+/** Whether some of the list's text is selected, which stays so after the finger or the mouse lets go. */
+export function selectingIn(list: Element, selection = document.getSelection()): boolean {
+	return !!selection && !selection.isCollapsed && (list.contains(selection.anchorNode) || list.contains(selection.focusNode));
+}
+
 /** The rows to render with the ones that must stay rendered, in order. */
 export function withKept(inRange: number[], kept: number[]): number[] {
 	if (kept.length === 0) return inRange;

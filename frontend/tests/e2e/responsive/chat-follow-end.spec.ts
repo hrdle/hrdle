@@ -285,4 +285,65 @@ test.describe('a chat and its end', () => {
       await expect(news(page)).toHaveCount(0);
     });
   }
+
+  test.describe('text selected at the end', () => {
+    /** Selects a word of the last message, as a long press leaves it, and says where it is. */
+    const select = (page: Page) =>
+      list(page).evaluate((el) => {
+        const row = [...el.querySelectorAll('[data-index]')].at(-1) as Element;
+        const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        while (texts.nextNode()) {
+          const at = texts.currentNode.textContent?.indexOf('words') ?? -1;
+          if (at >= 0) document.getSelection()?.setBaseAndExtent(texts.currentNode, at, texts.currentNode, at + 5);
+        }
+      });
+    const selectedAt = (page: Page) =>
+      page.evaluate(() => {
+        const s = document.getSelection();
+        return s && !s.isCollapsed ? Math.round(s.getRangeAt(0).getBoundingClientRect().top) : null;
+      });
+    const reply = (page: Page, name: string) => showConversation(page, turns(3, name), 'conversation-update');
+
+    test('stays where it is as replies arrive, and the end is back once it is let go', async ({ page }) => {
+      await open(page);
+      await select(page);
+      const at = await selectedAt(page);
+      expect(at).not.toBeNull();
+      for (const name of ['one', 'two']) {
+        await reply(page, name);
+        await page.waitForTimeout(400);
+        expect(await selectedAt(page)).toBe(at);
+      }
+      await expect(news(page)).toBeVisible();
+      await page.evaluate(() => document.getSelection()?.removeAllRanges());
+      await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+      await expect(news(page)).toHaveCount(0);
+      await reply(page, 'three');
+      await expect(list(page).getByText('three 2')).toBeVisible();
+      await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+    });
+
+    test('the button goes to the end, and replies are followed again', async ({ page }) => {
+      await open(page);
+      await select(page);
+      await reply(page, 'one');
+      await news(page).tap();
+      await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+      await reply(page, 'two');
+      await expect(list(page).getByText('two 2')).toBeVisible();
+      await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+    });
+
+    test('a reader who moves up with it selected is not taken back', async ({ page }) => {
+      await open(page);
+      await select(page);
+      await drag(page, 200);
+      await page.waitForTimeout(1400);
+      const away = await fromEnd(page);
+      expect(away).toBeGreaterThan(100);
+      await page.evaluate(() => document.getSelection()?.removeAllRanges());
+      await page.waitForTimeout(400);
+      expect(Math.abs((await fromEnd(page)) - away)).toBeLessThan(2);
+    });
+  });
 });
