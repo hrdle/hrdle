@@ -9,7 +9,7 @@ import type { Field } from "./field";
 import { acceptsFieldKeyboard, enterAction } from "./field-choice";
 import { clearRootRoom, layerRoom, padBy, revealCaret, roomFor, setRootRoom } from "./field-room";
 import { fieldTarget } from "./key-target";
-import { notifyKeyboardBox } from "./on-screen";
+import { isKeyboardHandle, notifyKeyboardBox } from "./on-screen";
 import { PHONE_KEYBOARD_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
 import { useSwipeAway } from "./put-away";
 import { useSoftKeyboard } from "./setting";
@@ -103,11 +103,12 @@ export function FieldKeyboard({ phone }: { phone: boolean }) {
 			window.clearTimeout(timer);
 			window.setTimeout(() => {
 				const now = document.activeElement;
+				if (isKeyboardHandle(now)) return;
 				setField(takesFieldKeyboard(now) ? now : null);
 			}, 0);
 		};
 		const onFocusOut = (e: FocusEvent) => {
-			if (!takesFieldKeyboard(e.target as Element | null)) return;
+			if (!takesFieldKeyboard(e.target as Element | null) && !isKeyboardHandle(e.target)) return;
 			document.addEventListener("click", settle, true);
 			window.clearTimeout(timer);
 			timer = window.setTimeout(settle, 400);
@@ -360,7 +361,8 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 					// A region is little wider than the keyboard, so where it was let go
 					// across it says nothing: only its edge is kept, which the panes'
 					// keyboard shares.
-					onSpot={regionBox ? (next) => setKeyboardSpot({ ...next, align: spot.align }) : setKeyboardSpot}
+					edgeOnly={!!regionBox}
+					onSpot={setKeyboardSpot}
 				>
 					{keyboard}
 				</DockedSlot>

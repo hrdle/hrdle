@@ -7,6 +7,15 @@ import type { Box } from "../utils/keyboard-cover";
  * clear of it (a toast) need not know which screens have one.
  */
 
+/**
+ * Whether `el` is the handle the keyboard is moved by. A field whose focus
+ * went there keeps its keyboard: a screen reader focuses what it presses, and
+ * the keyboard would go as it was being moved.
+ */
+export function isKeyboardHandle(el: EventTarget | null): el is HTMLElement {
+	return el instanceof HTMLElement && el.hasAttribute("data-keyboard-move");
+}
+
 const shown = new Set<Element>();
 const listeners = new Set<() => void>();
 

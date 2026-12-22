@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { PaneNode } from "../components/PaneContainer";
-import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, parseSpot, snapSpot, spotLeft, spotName } from "./keyboard-cover";
 import { sameCover } from "../../../shared/pane-cover";
+import { arrowSpot, besideCover, boxesOver, coverFromBoxes, coverStillHolds, KEYBOARD_SPOTS, type KeyboardSpot, nextSpot, type PaneBoxCells, parseSpot, snapSpot, spotLeft, spotName } from "./keyboard-cover";
 import { paneSpans } from "./pane-boxes";
 
 // Two panes side by side in a 1280x800 stage, 8x16 cells: the left pane is
@@ -255,4 +255,34 @@ test("coverStillHolds: the last cover stands for one a cell inside it, never for
 	expect(coverStillHolds(both, { ...prev, rows: 15 })).toBe(false);
 	expect(coverStillHolds(both, { ...prev, rows: 14, over: 14 })).toBe(false);
 	expect(coverStillHolds({ ...prev, rows: 14 }, both)).toBe(false);
+});
+
+describe("the handle without a finger", () => {
+	const at = (name: string) => parseSpot(name) as KeyboardSpot;
+
+	test("pressed, it goes through every place and back", () => {
+		const seen = [at("bottom-right")];
+		for (let i = 0; i < KEYBOARD_SPOTS.length; i++) seen.push(nextSpot(seen[i]));
+		expect(new Set(seen.map(spotName)).size).toBe(KEYBOARD_SPOTS.length);
+		expect(spotName(seen[KEYBOARD_SPOTS.length])).toBe("bottom-right");
+	});
+
+	test("an arrow moves it that way, and no further than the end", () => {
+		const go = (from: string, key: string) => spotName(arrowSpot(at(from), key) as KeyboardSpot);
+		expect(go("bottom-right", "ArrowLeft")).toBe("bottom-center");
+		expect(go("bottom-center", "ArrowLeft")).toBe("bottom-left");
+		expect(go("bottom-left", "ArrowLeft")).toBe("bottom-left");
+		expect(go("top-center", "ArrowRight")).toBe("top-right");
+		expect(go("top-right", "ArrowRight")).toBe("top-right");
+		expect(go("bottom-center", "ArrowUp")).toBe("top-center");
+		expect(go("top-center", "ArrowDown")).toBe("bottom-center");
+		expect(arrowSpot(at("top-center"), "Tab")).toBeNull();
+	});
+
+	test("where only the edge is its own, its place across stays", () => {
+		expect(spotName(nextSpot(at("bottom-right"), true))).toBe("top-right");
+		expect(spotName(nextSpot(at("top-right"), true))).toBe("bottom-right");
+		expect(spotName(arrowSpot(at("bottom-right"), "ArrowLeft", true) as KeyboardSpot)).toBe("bottom-right");
+		expect(spotName(arrowSpot(at("bottom-right"), "ArrowUp", true) as KeyboardSpot)).toBe("top-right");
+	});
 });

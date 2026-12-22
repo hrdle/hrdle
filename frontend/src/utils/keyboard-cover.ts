@@ -35,6 +35,27 @@ export function parseSpot(name: string | null): KeyboardSpot | null {
 	return KEYBOARD_SPOTS.find((s) => spotName(s) === name) ?? null;
 }
 
+/** Round the screen from place to place, so each is beside the one before it. */
+const ROUND: readonly string[] = ["bottom-left", "top-left", "top-center", "top-right", "bottom-right", "bottom-center"];
+
+/** Where pressing the keyboard's handle takes it. `edgeOnly`: where only the edge is its own to choose. */
+export function nextSpot(spot: KeyboardSpot, edgeOnly = false): KeyboardSpot {
+	if (edgeOnly) return { ...spot, edge: spot.edge === "top" ? "bottom" : "top" };
+	return parseSpot(ROUND[(ROUND.indexOf(spotName(spot)) + 1) % ROUND.length]) ?? spot;
+}
+
+const ALIGNS: readonly KeyboardAlign[] = ["left", "center", "right"];
+
+/** Where an arrow key on the handle takes it: `spot` itself at the end that way, null for another key. */
+export function arrowSpot(spot: KeyboardSpot, key: string, edgeOnly = false): KeyboardSpot | null {
+	if (key === "ArrowUp") return { ...spot, edge: "top" };
+	if (key === "ArrowDown") return { ...spot, edge: "bottom" };
+	if (key !== "ArrowLeft" && key !== "ArrowRight") return null;
+	if (edgeOnly) return spot;
+	const at = ALIGNS.indexOf(spot.align) + (key === "ArrowLeft" ? -1 : 1);
+	return { ...spot, align: ALIGNS[at] ?? spot.align };
+}
+
 /**
  * A pane as both sides know it: its rect in the window's cells, from the
  * client's tree by the server's rounding, and the box its grid is drawn in.
