@@ -169,21 +169,31 @@ test.describe('in the chat', () => {
     await expect(hint(page)).toHaveCount(0);
   });
 
-  test('a finger that rested first, or text being selected, leaves it up', async ({ page }) => {
+  test('a finger that rested first leaves it up', async ({ page }) => {
     await swipe(page, await conversation(page), 24, 60, 600);
     await page.waitForTimeout(500);
     await expect(kb(page)).toHaveCount(1);
-    await page.evaluate(() => {
-      const p = [...document.querySelectorAll('p')].findLast((el) => el.textContent?.includes('words'));
-      if (p) getSelection()?.selectAllChildren(p);
-    });
-    const selected = () => page.evaluate(() => String(getSelection()));
-    expect(await selected()).toContain('words');
-    await swipe(page, await conversation(page), 0, 80);
+  });
+
+  test('a swipe while text is selected leaves it up', async ({ page }) => {
+    const at = await conversation(page);
+    // In one go with the selection, which a redraw in between would take away.
+    const selected = await page.evaluate(({ x, y }) => {
+      const target = document.elementFromPoint(x, y);
+      const text = [...document.querySelectorAll('p')].findLast((el) => el.textContent?.includes('words'));
+      if (!target || !text) throw new Error('no conversation');
+      getSelection()?.selectAllChildren(text);
+      const send = (type: string, to: number) => {
+        const touches = [new Touch({ identifier: 1, target, clientX: x, clientY: to })];
+        target.dispatchEvent(new TouchEvent(type, { bubbles: true, touches, changedTouches: touches }));
+      };
+      send('touchstart', y);
+      send('touchmove', y + 40);
+      return String(getSelection());
+    }, at);
+    expect(selected).toContain('words');
     await page.waitForTimeout(500);
-    expect(await selected(), 'the selection outlives the swipe').toContain('words');
     await expect(kb(page)).toHaveCount(1);
-    await page.evaluate(() => getSelection()?.removeAllRanges());
   });
 
   test('no hint while the prompt leaves no conversation to swipe', async ({ page }) => {
