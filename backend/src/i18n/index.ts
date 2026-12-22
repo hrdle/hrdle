@@ -115,10 +115,6 @@ const translations: Record<string, Translations> = {
       rateLimitHintAnon: "Hint: Authenticate to raise the limit to 5000/hr",
       rateLimitResetAt: "Resets at: {{time}}"
     },
-    usage: {
-      limitReached: "Limit reached",
-      willHitLimit: "Will hit limit in {{time}} at this pace"
-    },
     widget: {
       needsYou: "Needs you {{count}}",
       needsNone: "Needs you: none",
@@ -249,10 +245,6 @@ const translations: Record<string, Translations> = {
       rateLimitedAuth: "GitHub API のレート制限に到達しました",
       rateLimitHintAnon: "ヒント: 認証すると上限が 5000/時 に拡大されます",
       rateLimitResetAt: "リセット時刻: {{time}}"
-    },
-    usage: {
-      limitReached: "リミット到達中",
-      willHitLimit: "このペースで{{time}}後にリミット到達"
     },
     widget: {
       needsYou: "Needs you {{count}}",

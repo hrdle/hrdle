@@ -81,7 +81,7 @@ export function blockNames(session: MoveSession, t: TFunction): Map<string, stri
 	const blocks = session.blocks ?? [];
 	const plain = (b: BlockInfo) => {
 		const command = b.currentCommand;
-		const shell = !b.label && !b.agentName && !b.agent && !b.program;
+		const shell = !b.label && !b.agent && !b.program;
 		return shell && command && !/^-?(ba|z|fi|da|k)?sh$/.test(command) ? command : paneName(b, t);
 	};
 	const count = new Map<string, number>();

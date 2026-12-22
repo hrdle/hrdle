@@ -28,7 +28,6 @@ describe('AnthropicUsageService', () => {
         expect(limits.fiveHour).toHaveProperty('resetsAt');
         expect(limits.fiveHour).toHaveProperty('timeRemaining');
         expect(limits.fiveHour).toHaveProperty('status');
-        expect(limits.fiveHour).toHaveProperty('statusMessage');
         expect(typeof limits.fiveHour.utilization).toBe('number');
       }
     });
@@ -41,7 +40,6 @@ describe('AnthropicUsageService', () => {
         expect(limits.sevenDay).toHaveProperty('resetsAt');
         expect(limits.sevenDay).toHaveProperty('timeRemaining');
         expect(limits.sevenDay).toHaveProperty('status');
-        expect(limits.sevenDay).toHaveProperty('statusMessage');
         expect(typeof limits.sevenDay.utilization).toBe('number');
       }
     });

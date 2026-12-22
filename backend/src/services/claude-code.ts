@@ -13,12 +13,10 @@ interface ClaudeCodeSession {
   sessionId: string;
   summary?: string;
   firstPrompt?: string;
-  messageCount?: number;
   modified?: string;
   gitBranch?: string;
   projectPath?: string;
   waitingToolName?: string;
-  firstMessageId?: string;  // For session matching with history
   lastRecap?: RecapEntry;
   /** The last thing Claude said, as plain text. */
   lastReply?: MainReply;
@@ -348,46 +346,6 @@ export class ClaudeCodeService {
   }
 
   /**
-   * Read the first user message UUID (for session matching with history)
-   */
-  private async readFirstMessageId(filePath: string): Promise<string | null> {
-    return new Promise((resolve) => {
-      try {
-        const stream = createReadStream(filePath, { encoding: 'utf-8' });
-        const rl = createInterface({ input: stream, crlfDelay: Infinity });
-        let resolved = false;
-
-        const done = (value: string | null) => {
-          if (resolved) return;
-          resolved = true;
-          rl.close();
-          stream.destroy();
-          resolve(value);
-        };
-
-        rl.on('line', (line) => {
-          if (resolved) return;
-          try {
-            const entry = JSON.parse(line);
-            // Use first user message uuid (same as session-history.ts)
-            if (entry.type === 'user' && entry.uuid) {
-              done(entry.uuid);
-              return;
-            }
-          } catch {
-            // Skip invalid JSON lines
-          }
-        });
-
-        rl.on('close', () => done(null));
-        rl.on('error', () => done(null));
-      } catch {
-        resolve(null);
-      }
-    });
-  }
-
-  /**
    * Read session data from a JSONL file with mtime-based caching.
    * Returns cached data if file mtime hasn't changed and cache is within TTL.
    */
@@ -405,9 +363,8 @@ export class ClaudeCodeService {
         return cached.data;
       }
 
-      const [firstPrompt, firstMessageId, tailLines] = await Promise.all([
+      const [firstPrompt, tailLines] = await Promise.all([
         this.readFirstPromptFromFile(filePath),
-        this.readFirstMessageId(filePath),
         readLastLines(filePath, RECAP_SCAN_LINES),
       ]);
 
@@ -424,7 +381,6 @@ export class ClaudeCodeService {
         projectPath,
 
         waitingToolName: waitingToolName || undefined,
-        firstMessageId: firstMessageId || undefined,
         lastRecap: parseRecapFromLines(tailLines) || undefined,
         lastReply: replyFromLines(tailLines),
       };

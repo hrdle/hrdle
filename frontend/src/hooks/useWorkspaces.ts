@@ -190,14 +190,14 @@ export function useWorkspaces(): UseWorkspacesReturn {
 				throw err;
 			}
 
-			const { agentName, agentReady, agentError, promptSent, ...session } =
+			const { agentReady, agentError, promptSent, ...session } =
 				(await response.json()) as CreatedSession;
 			// Stamp the peerId when it was created on a peer, so the UI can tell
 			const enriched: ExtendedSessionResponse = peerId
 				? { ...session, peerId }
 				: session;
 			setSessions((prev) => [enriched, ...prev]);
-			return { ...enriched, agentName, agentReady, agentError, promptSent };
+			return { ...enriched, agentReady, agentError, promptSent };
 		},
 		[peers],
 	);

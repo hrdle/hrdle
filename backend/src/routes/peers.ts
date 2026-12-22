@@ -8,9 +8,6 @@ import {
   SELF_PEER_URL,
   type PeerClientView,
   type PeerStatus,
-  type PeerSession,
-  type PeerSessionsResponse,
-  type ExtendedSessionResponse,
   type PeerHistoryProject,
   type PeerHistoryProjectsResponse,
 } from '../../../shared/types';
@@ -24,9 +21,7 @@ import {
 } from '../services/peer-registry';
 import { loginToPeer, verifyPeer, peerFetch, PeerAuthError } from '../services/peer-auth';
 import { isSafePeerUrl } from '../services/peer-url';
-import { isPeerSessionId } from '../services/peer-sessions';
 import { discoverPeers } from '../services/peer-discovery';
-import { buildSessionsList } from '../services/session-list';
 import { agentHistoryProviders, sessionHistoryService } from './conversations';
 
 export const peers = new Hono();
@@ -257,59 +252,6 @@ peers.get('/projects', async (c) => {
   return c.json(response);
 });
 
-// GET /api/peers/sessions - merge and return the session list of every peer
-peers.get('/sessions', async (c) => {
-  const allPeers = await listPeers();
-  const errors: { peerId: string; message: string }[] = [];
-
-  const results = await Promise.all(allPeers.map(async (peer): Promise<PeerSession[]> => {
-    const enrich = (s: ExtendedSessionResponse): PeerSession => ({
-      ...s,
-      peerId: peer.id,
-      peerNickname: peer.nickname,
-      peerColor: peer.color,
-    });
-
-    if (peer.url === SELF_PEER_URL) {
-      try {
-        const local = await buildSessionsList();
-        return local.map(enrich);
-      } catch (err) {
-        errors.push({ peerId: peer.id, message: err instanceof Error ? err.message : 'Local sessions failed' });
-        return [];
-      }
-    }
-
-    try {
-      // `?local=1`: that host's own sessions. `/api/sessions` answers with the
-      // peers' sessions too by default (for the glasses), so without it the
-      // peer would hand back this server's own sessions and they would show twice.
-      const res = await peerFetch(peer.id, peer.url, peer.wsToken, '/api/sessions?local=1');
-      if (!res.ok) {
-        errors.push({ peerId: peer.id, message: `HTTP ${res.status}` });
-        return [];
-      }
-      const data = (await res.json()) as { sessions?: ExtendedSessionResponse[] };
-      if (!data || !Array.isArray(data.sessions)) {
-        errors.push({ peerId: peer.id, message: 'Invalid response' });
-        return [];
-      }
-      // A peer from before `?local=1` still answers with a merged list; its
-      // borrowed sessions are not this server's to show.
-      return data.sessions.filter(s => !isPeerSessionId(s.id)).map(enrich);
-    } catch (err) {
-      errors.push({ peerId: peer.id, message: err instanceof Error ? err.message : 'Fetch failed' });
-      return [];
-    }
-  }));
-
-  const merged = results.flat();
-  const response: PeerSessionsResponse = errors.length > 0
-    ? { sessions: merged, errors }
-    : { sessions: merged };
-  return c.json(response);
-});
-
 // -----------------------------------------------------------------------------
 // One proxy for everything else
 // -----------------------------------------------------------------------------
@@ -321,7 +263,7 @@ peers.get('/sessions', async (c) => {
 // We bypass peerFetch (5s timeout) so that streamed responses such as
 // /files/raw on a large image or video don't get cut off mid-flight.
 
-const PROXIED_AREAS = new Set(['sessions', 'conversations', 'projects', 'prompts', 'files', 'images', 'dashboard', 'agents', 'main']);
+const PROXIED_AREAS = new Set(['sessions', 'conversations', 'projects', 'files', 'images', 'dashboard', 'agents', 'main']);
 
 type LocalApi = (req: Request) => Response | Promise<Response>;
 let localApi: LocalApi | null = null;

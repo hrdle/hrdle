@@ -1446,7 +1446,6 @@ interface ConversationViewerProps {
 	 */
 	pendingPrompts?: PendingPrompt[];
 	isActive?: boolean; // Whether the session is actively running
-	onRefresh?: () => void; // Callback to refresh conversation
 	inline?: boolean; // If true, render inline instead of fullscreen modal
 	/** Agent that produced these messages. Switches the assistant label. */
 	agent?: string;
@@ -1476,7 +1475,6 @@ export function ConversationViewer({
 	followSignal = 0,
 	pendingPrompts,
 	isActive = false,
-	onRefresh,
 	inline = false,
 	agent,
 	peerId,
@@ -1708,15 +1706,6 @@ export function ConversationViewer({
 		if (followSignal === 0) return;
 		follow();
 	}, [followSignal, follow]);
-
-	// Auto-refresh when session is active (silently in background)
-	useEffect(() => {
-		if (!isActive || !onRefresh) return;
-		const interval = setInterval(() => {
-			onRefresh();
-		}, 3000);
-		return () => clearInterval(interval);
-	}, [isActive, onRefresh]);
 
 	const containerClass = inline
 		? "h-full flex flex-col relative bg-cv-bg"

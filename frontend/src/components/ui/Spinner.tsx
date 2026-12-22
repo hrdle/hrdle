@@ -16,18 +16,16 @@ export function Spinner({
 	label,
 	children,
 	size = "sm",
-	className = "",
 }: {
 	/** What is busy, read aloud. Shown beside the lamp when there are no children. */
 	label: string;
 	/** Words beside the lamp, when they say more than `label`. */
 	children?: ReactNode;
 	size?: LampSize;
-	className?: string;
 }) {
 	const text = children ?? label;
 	return (
-		<span className={`inline-flex items-center gap-2.5 text-body text-th-text-secondary ${className}`}>
+		<span className="inline-flex items-center gap-2.5 text-body text-th-text-secondary">
 			<Lamp state="working" scan="idle" size={size} />
 			<span>{text}</span>
 			{children !== undefined && <span className="sr-only">{label}</span>}

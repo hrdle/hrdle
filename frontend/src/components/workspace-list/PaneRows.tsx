@@ -34,27 +34,13 @@ function formatTokenCount(n: number): string {
 	return `${(n / 1_000_000).toFixed(1)}M`;
 }
 
-/** The colors a team gives its agents, as a swatch beside the name. */
-const AGENT_SWATCH: Record<string, string> = {
-	red: "bg-red-400",
-	orange: "bg-orange-400",
-	amber: "bg-amber-400",
-	green: "bg-green-400",
-	teal: "bg-teal-400",
-	blue: "bg-blue-400",
-	cyan: "bg-cyan-400",
-	indigo: "bg-indigo-400",
-	purple: "bg-purple-400",
-	pink: "bg-pink-400",
-};
-
 function agentLabel(pane: BlockInfo, t: TFunction): string | undefined {
 	return pane.agent ? t(AGENT_PROVIDERS[pane.agent]?.labelKey ?? pane.agent) : pane.program;
 }
 
 /** A name the person typed outranks one we derived. */
 export function paneName(pane: BlockInfo, t: TFunction): string {
-	return pane.label || pane.agentName || agentLabel(pane, t) || t("session.shell");
+	return pane.label || agentLabel(pane, t) || t("session.shell");
 }
 
 /** What runs in the pane, beside its name: the model, or a shell's command. */
@@ -324,12 +310,6 @@ export function PaneRow({
 						<span className="text-[15px] font-semibold text-th-text truncate max-w-[60%] shrink-0">
 							{name}
 						</span>
-						{pane.agentColor && AGENT_SWATCH[pane.agentColor] && (
-							<span
-								aria-hidden="true"
-								className={`w-2 h-2 rounded-[2px] shrink-0 -ml-1 ${AGENT_SWATCH[pane.agentColor]}`}
-							/>
-						)}
 						<span className="text-[13px] text-th-text-muted truncate min-w-0">{detail}</span>
 						{reports && (
 							<StateLabel

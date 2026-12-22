@@ -367,10 +367,8 @@ async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
           ? bridgeSessionIds.get(s.agentSessionId)
           : undefined,
       agentSessionId: includeThreadInfo ? s.agentSessionId : undefined,
-      messageCount: includeClaudeInfo ? ccSession?.messageCount : undefined,
       gitBranch: includeClaudeInfo ? ccSession?.gitBranch : agentThread?.gitBranch,
       durationMinutes: includeClaudeInfo ? durationMinutes : agentThread?.updatedAt ? Math.round((Date.now() - new Date(agentThread.updatedAt).getTime()) / 60000) : undefined,
-      firstMessageId: includeClaudeInfo ? ccSession?.firstMessageId : undefined,
       theme: sessionMetadata[s.id]?.theme,
       // No customTitle: the workspace label (= name) is the title. A stored
       // legacy title would only shadow the label the rename now writes to.
@@ -498,10 +496,8 @@ async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
       ccSessionId: lost.ccSessionId,
       bridgeSessionId: undefined,
       agentSessionId: lost.agentSessionId,
-      messageCount: undefined,
       gitBranch: undefined,
       durationMinutes: undefined,
-      firstMessageId: undefined,
       theme: lost.theme,
       // The workspace is gone but its metadata file is not, and a resumed
       // session keeps its id - so the vocabulary it was given survives with it.

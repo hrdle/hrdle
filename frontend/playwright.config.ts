@@ -25,13 +25,6 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
   },
   projects: [
-    // Existing specs drive a live backend with real herdr sessions, so they
-    // stay desktop-only and local-only.
-    {
-      name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
-      testIgnore: RESPONSIVE,
-    },
     // The responsive specs stub the backend, so they run anywhere — including
     // CI. A PC is given the tablet layout, so it is checked as one.
     {

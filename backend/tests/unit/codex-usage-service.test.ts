@@ -91,9 +91,8 @@ describe('CodexUsageService', () => {
     const result = svc.computeUsageLimits(Date.UTC(2026, 4, 7, 9, 47, 35));
     expect(result?.fiveHour?.utilization).toBe(80.0);
     // 80% used 47m into a 5h cycle projects to 100% well before reset, so the
-    // status should be `danger` (matches the chart's hit-time marker).
+    // status should be `danger`.
     expect(result?.fiveHour?.status).toBe('danger');
-    expect(result?.fiveHour?.estimatedHitTime).toBeDefined();
     expect(result?.sevenDay?.utilization).toBe(30.0);
     expect(result?.planType).toBe('plus');
   });
@@ -114,7 +113,6 @@ describe('CodexUsageService', () => {
     const result = svc.computeUsageLimits(Date.UTC(2026, 4, 7, 13, 0, 0));
     expect(result?.fiveHour?.utilization).toBe(1.0);
     expect(result?.fiveHour?.status).toBe('safe');
-    expect(result?.fiveHour?.estimatedHitTime).toBeUndefined();
   });
 
   test('walks back through older rollouts when newest has no rate_limits', () => {

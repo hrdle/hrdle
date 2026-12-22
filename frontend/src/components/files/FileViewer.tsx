@@ -77,7 +77,6 @@ interface FileViewerProps {
 	/** The focused pane's Claude session, whose edits the changes list shows. */
 	claudeSessionId?: string;
 	onClose: () => void;
-	initialPath?: string;
 	/** A file to show, asked for from outside (a link in the chat); `seq` repeats the ask. */
 	openFile?: { path: string; seq: number };
 	onCopyPrompt?: (text: string) => void;
@@ -128,7 +127,6 @@ export function FileViewer({
 	peerId,
 	claudeSessionId,
 	onClose,
-	initialPath,
 	openFile,
 	onCopyPrompt,
 	hidden,
@@ -580,9 +578,8 @@ export function FileViewer({
 
 	// Initialize
 	useEffect(() => {
-		const initPath = initialPath || sessionWorkingDir;
-		listDirectory(initPath);
-	}, [initialPath, sessionWorkingDir, listDirectory]);
+		listDirectory(sessionWorkingDir);
+	}, [sessionWorkingDir, listDirectory]);
 
 	useEffect(() => {
 		if (!openFile) return;

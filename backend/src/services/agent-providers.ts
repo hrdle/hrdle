@@ -48,7 +48,6 @@ export interface AgentThreadService {
 export interface AgentHistoryProvider {
   getProjects(): Promise<ProjectInfo[]>;
   getProjectSessions(dirName: string): Promise<HistorySession[]>;
-  getRecentSessions(limit?: number): Promise<HistorySession[]>;
   searchSessions(query: string, limit?: number): Promise<HistorySession[]>;
   getConversation(sessionId: string): Promise<ConversationMessage[]>;
   /**

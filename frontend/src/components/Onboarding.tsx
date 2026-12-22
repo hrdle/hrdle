@@ -690,19 +690,6 @@ export function useOnboarding() {
 		setShowMainCardOnboarding(false);
 	}, []);
 
-	const resetOnboarding = useCallback(() => {
-		localStorage.removeItem(ONBOARDING_KEY);
-		localStorage.removeItem(ONBOARDING_SESSIONLIST_KEY);
-		localStorage.removeItem(ONBOARDING_MAIN_CARD_KEY);
-		localStorage.removeItem(ONBOARDING_MAIN_CHAT_KEY);
-		localStorage.removeItem(ONBOARDING_LAMPS_KEY);
-		setShowMainChatOnboarding(true);
-		setShowLampsOnboarding(true);
-		setShowOnboarding(true);
-		setShowSessionListOnboarding(true);
-		setShowMainCardOnboarding(true);
-	}, []);
-
 	return {
 		showOnboarding,
 		completeOnboarding,
@@ -714,6 +701,5 @@ export function useOnboarding() {
 		completeMainChatOnboarding,
 		showLampsOnboarding,
 		completeLampsOnboarding,
-		resetOnboarding,
 	};
 }

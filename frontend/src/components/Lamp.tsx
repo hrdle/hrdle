@@ -46,7 +46,6 @@ export interface LampProps {
 	 * working lamp is drawn still, so it does not look like work going on.
 	 */
 	still?: boolean;
-	className?: string;
 }
 
 /**
@@ -62,7 +61,6 @@ export function Lamp({
 	scan = "lamp",
 	label,
 	still = false,
-	className = "",
 }: LampProps) {
 	const ref = useRef<HTMLSpanElement>(null);
 	const moving = state === "working" && !still;
@@ -89,7 +87,7 @@ export function Lamp({
 				{...a11y}
 				data-lamp={state}
 				data-scan={moving ? scan : undefined}
-				className={`relative inline-block shrink-0 ${className}`}
+				className="relative inline-block shrink-0"
 				style={{ width: w, height: h }}
 			>
 				<svg viewBox={viewBox} width={w} height={h} className="absolute inset-0 overflow-visible" aria-hidden="true">
@@ -138,7 +136,7 @@ export function Lamp({
 			{...a11y}
 			data-lamp={state}
 			data-scan={moving ? scan : undefined}
-			className={`relative inline-block shrink-0 ${className}`}
+			className="relative inline-block shrink-0"
 			style={{ width: w, height: h }}
 		>
 			<svg viewBox={viewBox} width={w} height={h} className="absolute inset-0" aria-hidden="true">

@@ -87,8 +87,6 @@ interface SoftKeyboardProps {
 	onSubmit: () => void;
 	/** The system key: the host hands the field to the system keyboard. */
 	onSystemKeyboard: () => void;
-	/** Backspace with the field empty: a terminal deletes in the pane instead. */
-	onEmptyBackspace?: () => void;
 	defaultMode?: KeyboardMode;
 	rowKeys?: RowKey[];
 	/** Chips in the band while nothing is being composed, beside paste. */
@@ -287,7 +285,6 @@ export function SoftKeyboard({
 	target,
 	onSubmit,
 	onSystemKeyboard,
-	onEmptyBackspace,
 	defaultMode = "kana",
 	rowKeys = [],
 	bandKeys = [],
@@ -857,10 +854,6 @@ export function SoftKeyboard({
 						repeat
 						onRelease={() => {
 							takeCtrl();
-							if (onEmptyBackspace && !stateRef.current.reading && target.isEmpty()) {
-								onEmptyBackspace();
-								return;
-							}
 							run(backspace(stateRef.current, field()));
 						}}
 					>

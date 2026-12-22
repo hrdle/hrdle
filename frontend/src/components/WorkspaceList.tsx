@@ -67,7 +67,6 @@ interface SessionListProps {
 	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 	onBack?: () => void;
 	onClose?: () => void; // Close button in header (used in modal)
-	contentScale?: number; // Scale factor for content (tabs remain fixed)
 	isOnboarding?: boolean; // Show dummy session for onboarding
 	onToggleDashboard?: () => void; // Show a dashboard toggle in the header when provided
 	dashboardOpen?: boolean; // Active state for the dashboard toggle button
@@ -88,7 +87,6 @@ export function WorkspaceList({
 	onSelectPane,
 	onBack,
 	onClose,
-	contentScale,
 	isOnboarding = false,
 	onToggleDashboard,
 	dashboardOpen = false,
@@ -374,7 +372,7 @@ export function WorkspaceList({
 			);
 			if (attempt !== createAttemptRef.current) return;
 			if (created) {
-				const { agentName, agentReady, agentError, promptSent, ...session } = created;
+				const { agentReady, agentError, promptSent, ...session } = created;
 				if (agentError && agent !== PLAIN_SHELL) {
 					setAgentFailure({
 						session,
@@ -776,19 +774,7 @@ export function WorkspaceList({
 
 			{/* ─── Content ─── */}
 			<div className="flex-1 min-h-0 overflow-hidden">
-				<div
-					className="h-full"
-					style={
-						contentScale
-							? {
-									transform: `scale(${contentScale})`,
-									transformOrigin: "top left",
-									width: `${100 / contentScale}%`,
-									height: `${100 / contentScale}%`,
-								}
-							: undefined
-					}
-				>
+				<div className="h-full">
 					{activeTab === "sessions" && (
 						<div className="h-full overflow-y-auto overscroll-contain">
 							<div className={fullScreen ? "px-3 pt-3 scroll-bottom-room" : "px-3 py-3"}>

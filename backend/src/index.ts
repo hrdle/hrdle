@@ -39,7 +39,6 @@ import { parseArgs, runCli, VERSION } from './cli';
 import { conditionalAuthMiddleware, isAuthRequired, getJwtSecret, initJwtSecret } from './middleware/auth';
 import { fileAuthMiddleware } from './services/media-ticket';
 import { AuthService } from './services/auth';
-import { getDataDir } from './utils/storage';
 import { backend } from './services/backend';
 import { t } from './i18n';
 import { IDENTITY, PASSWORD_ENV, TMP_PATHS, envVar } from '../../shared/identity';
@@ -204,7 +203,6 @@ app.use('/api/conversations', conditionalAuthMiddleware);
 app.use('/api/conversations/*', conditionalAuthMiddleware);
 app.use('/api/projects', conditionalAuthMiddleware);
 app.use('/api/projects/*', conditionalAuthMiddleware);
-app.use('/api/prompts/*', conditionalAuthMiddleware);
 // The upload only: a stored image is read without a token (`/api/images/:filename` above).
 app.use('/api/images', conditionalAuthMiddleware);
 app.use('/api/files/*', fileAuthMiddleware);
@@ -542,7 +540,7 @@ const serverOptions = {
           return new Response('Authentication required', { status: 401 });
         }
         try {
-          const authService = new AuthService(getDataDir(), getJwtSecret());
+          const authService = new AuthService(getJwtSecret());
           await authService.verifyToken(token);
         } catch {
           return new Response('Invalid or expired token', { status: 401 });

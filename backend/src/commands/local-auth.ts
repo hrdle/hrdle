@@ -34,7 +34,7 @@ function readSecret(): string | null {
 export async function localAuthHeaders(): Promise<Record<string, string>> {
   const secret = readSecret();
   if (!secret) return {};
-  const token = await new AuthService(getDataDir(), secret).generateTokenForUser(CLI_USER);
+  const token = await new AuthService(secret).generateTokenForUser(CLI_USER);
   return { Authorization: `Bearer ${token}` };
 }
 

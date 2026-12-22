@@ -48,7 +48,6 @@ export interface Session {
    *  those workspaces with no conversation at all. */
   agentSessionId?: string
   durationMinutes?: number
-  messageCount?: number
   gitBranch?: string
   metrics?: RowMetrics
   blocks?: Pane[]

@@ -8,7 +8,7 @@ import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
 import { stat } from 'node:fs/promises';
 import { z } from 'zod';
-import { AGENT_PROVIDERS, AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PLAIN_SHELL, PaneIdSchema, SessionIdSchema, agentResumeCommand, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
+import { AGENT_PROVIDER_IDS, CreateSessionSchema, DEFAULT_AGENT_PROVIDER, PLAIN_SHELL, PaneIdSchema, SessionIdSchema, type AgentLaunchReport, type AgentProvider } from '../../../shared/types';
 import { findSessionByAddress } from '../services/session-address';
 import { setSessionTheme, setSessionSttPrompt, setSessionSttGlossary, addSessionSttTerms, removeLastKnownSession } from '../services/session-metadata';
 import { localStt } from '../services/local-stt';

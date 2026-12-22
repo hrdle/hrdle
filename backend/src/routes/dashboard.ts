@@ -100,7 +100,6 @@ export async function buildDashboard(): Promise<DashboardResponse> {
   }
 
   return {
-    limits: null, // Deprecated
     usageLimits,
     usageLimitsStatus: anthropicUsageService.getStatus(),
     codexUsageLimits,

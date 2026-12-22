@@ -67,11 +67,6 @@ export class RelayQueue {
     return this.items.get(id)
   }
 
-  /** Active waiting items for one session (usually 0 or 1). */
-  waitingForSession(sessionId: string): GlassesRelayItem | undefined {
-    return this.waitingItems().find((i) => i.sessionId === sessionId)
-  }
-
   get waitingCount(): number {
     let n = 0
     for (const item of this.items.values()) if (item.kind === 'waiting') n++
