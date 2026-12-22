@@ -368,6 +368,94 @@ test('recorded and never answered for, it is not put back to be sent twice', asy
   await expect(composer(page).getByRole('alert')).toHaveCount(0);
 });
 
+test.describe('the same words said before', () => {
+  const said = [turn('m0', 'first'), turn('m1', 'done', 'assistant'), turn('m2', 'something else'), turn('m3', 'done too', 'assistant')];
+  /** As the agents whose records have neither ids nor times. */
+  const bare = said.map(({ role, content }) => ({ role, content }) as ConversationMessage);
+
+  for (const [what, held, unread] of [
+    ['with ids', said, false],
+    ['without', bare, false],
+    ['and sent before the conversation was read', said, true],
+    ['and sent before one without ids was read', bare, true],
+  ] as const) {
+    const start = async (page: Page) => {
+      const chat = await open(page);
+      if (!unread) await showConversation(page, held);
+      await field(page).fill('first');
+      await press(page);
+      await expect(pending(page)).toHaveText('first');
+      if (unread) {
+        await showConversation(page, held);
+        await expect(page.getByTestId('conversation-scroll').getByText('done too')).toBeVisible();
+      }
+      await expect(pending(page)).toHaveText('first');
+      return chat;
+    };
+
+    test(`${what}: refused, the prompt is back in the box`, async ({ page }) => {
+      const { answer } = await start(page);
+      await answer(false);
+      await expect(field(page)).toHaveValue('first');
+      await expect(pending(page)).toHaveCount(0);
+    });
+
+    test(`${what}: gone, it stays until the transcript has it`, async ({ page }) => {
+      const { answer } = await start(page);
+      await answer(true);
+      await page.waitForTimeout(500);
+      await expect(pending(page)).toHaveText('first');
+      const { id: _, ...again } = turn('m4', 'first');
+      await showConversation(page, [held === bare ? again : turn('m4', 'first')], 'conversation-update');
+      await expect(pending(page)).toHaveCount(0);
+      await expect(page.getByTestId('conversation-scroll').getByText('first', { exact: true })).toHaveCount(2);
+    });
+  }
+
+  test('without ids: never answered for, the prompt is back in the box', async ({ page }) => {
+    await open(page);
+    await showConversation(page, bare);
+    await field(page).fill('first');
+    await press(page);
+    await expect(composer(page).getByRole('alert')).toContainText('応答がありません', { timeout: 14_000 });
+    await expect(field(page)).toHaveValue('first');
+  });
+
+  test("a refusal puts it back even with the prompt in the transcript", async ({ page }) => {
+    const { answer } = await open(page);
+    await showConversation(page, said);
+    await field(page).fill('first');
+    await press(page);
+    await showConversation(page, [turn('m4', 'first')], 'conversation-update');
+    await expect(pending(page)).toHaveCount(0);
+    await answer(false);
+    await expect(field(page)).toHaveValue('first');
+  });
+
+  test('in a conversation that is polled, as Codex\'s is', async ({ page }) => {
+    const [session] = WORKING?.sessions as unknown as { blocks: object[] }[];
+    const messages = said.map(({ role, content }, i) => ({ role, content, timestamp: `2026-01-01T00:0${i}:00.000Z` }));
+    const { answer } = await open(page, { sessions: [{ ...session, blocks: [{ ...session.blocks[0], agent: 'codex', agentSessionId: 'thread-1', currentCommand: 'codex', indicatorState: 'completed' }] }] as never });
+    await page.route('**/api/conversations/thread-1?**', (r) => {
+      const since = new URL(r.request().url()).searchParams.get('since');
+      const cursor = String(messages.length);
+      return r.fulfill({ json: since === null ? { cursor, reset: true, messages } : since === cursor ? { cursor, unchanged: true } : { cursor, from: Number(since), messages: messages.slice(Number(since)) } });
+    });
+    await expect(page.getByTestId('conversation-scroll').getByText('done too')).toBeVisible({ timeout: 10_000 });
+    await field(page).fill('first');
+    await press(page);
+    await expect(pending(page)).toHaveText('first');
+    await answer(false);
+    await expect(field(page)).toHaveValue('first');
+    await press(page);
+    await answer(true);
+    await expect(pending(page)).toHaveText('first');
+    messages.push({ role: 'user', content: 'first', timestamp: '2026-01-01T00:09:00.000Z' });
+    await expect(pending(page)).toHaveCount(0, { timeout: 8_000 });
+    await expect(page.getByTestId('conversation-scroll').getByText('first', { exact: true })).toHaveCount(2);
+  });
+});
+
 test('one the agent never records goes once it has been at rest a while', async ({ page }) => {
   const session = (state: string) => ({
     ...(WORKING?.sessions as { blocks: object[] }[])[0],

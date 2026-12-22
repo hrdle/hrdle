@@ -91,7 +91,7 @@ interface ChatComposerProps {
 	 */
 	stopCommand?: string;
 	/** Where the conversation is, for telling a prompt sent now from what is in it. */
-	conversation: Pick<SentPrompt, "afterId" | "conversationId">;
+	conversation: Pick<SentPrompt, "after" | "conversationId">;
 	/** Called as a prompt goes from the box to the end of the conversation. */
 	onSend?: () => void;
 	/** Text to add to what is being written, from outside the composer. */
@@ -709,13 +709,10 @@ export function ChatComposer({
 		caretRef.current = getDraft(draftOf).text.length;
 		onSend?.();
 
-		const mine = () => getDraft(draftOf).sent?.find((p) => p.key === key);
 		const mark = (as: Partial<SentPrompt>) =>
 			updateDraft(draftOf, (d) => ({ sent: d.sent?.map((p) => (p.key === key ? { ...p, ...as } : p)) }));
 		const others = (d: ChatDraft) => d.sent?.filter((p) => p.key !== key);
 		const putBack = () => {
-			// Found in the transcript while it waited: it had gone after all.
-			if (!mine()) return;
 			const typed = getDraft(draftOf).text;
 			const lead = typed ? `${raw.replace(/\n+$/, "")}\n` : raw;
 			const field = textareaRef.current;
@@ -735,8 +732,8 @@ export function ChatComposer({
 			settle: () => mark({ sending: false }),
 			/** The server has it, and no transcript will show it as a prompt. */
 			withdraw: () => updateDraft(draftOf, (d) => ({ sent: others(d) })),
-			/** The transcript has it, whatever became of the answer. */
-			isRecorded: () => !!mine()?.recorded,
+			/** The transcript has it for certain, whatever became of the answer. */
+			isRecorded: () => getDraft(draftOf).sent?.find((p) => p.key === key)?.recorded === "certain",
 			/** It did not go: back in the box, in front of what was written since. */
 			putBack: () => {
 				if (composingRef.current && shownDraftRef.current === draftOf) {
@@ -771,17 +768,20 @@ export function ChatComposer({
 		setAutoSendRefused(false);
 		clearSuggestion();
 		const taken = takeOut(raw, prompt);
+		let refused = false;
 		try {
 			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ text: prompt, images }),
 			});
+			refused = !res.ok;
 			if (!res.ok) throw await promptRefusal(res);
 		} catch (err) {
-			// An answer can be lost on the way of a prompt that went, and put back
-			// it would be sent twice.
-			if (!taken.isRecorded()) {
+			// Refused, it is put back whatever the transcript says. An answer can be
+			// lost on the way of a prompt that went, and put back it would be sent
+			// twice; but where that is not certain, twice is better than not at all.
+			if (refused || !taken.isRecorded()) {
 				taken.putBack();
 				setError(failureText(t, err, "conversation.composerSendFailed", "conversation.composerNoAnswer"));
 				refocus();

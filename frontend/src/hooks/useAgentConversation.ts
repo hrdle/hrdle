@@ -29,6 +29,9 @@ export interface UseAgentConversationOptions {
 
 export interface UseAgentConversationResult {
 	messages: ConversationMessage[];
+	/** Which reading of it `messages` are, absent before the first, and how many were put above that. */
+	window?: object;
+	above?: number;
 	/** The latest messages were said while the conversation was open. */
 	live?: boolean;
 	/**
@@ -84,6 +87,8 @@ export function useAgentConversation({
 	if (isStream) {
 		return {
 			messages: claude.messages,
+			window: claude.window,
+			above: claude.above,
 			live: claude.live,
 			conversationId: claude.ccSessionId,
 			status: conversationStatus({
@@ -102,6 +107,8 @@ export function useAgentConversation({
 	if (threadAgent) {
 		return {
 			messages: thread.messages,
+			window: thread.window,
+			above: thread.above,
 			live: thread.live,
 			conversationId: agentSessionId ?? null,
 			workingDir: thread.cwd,

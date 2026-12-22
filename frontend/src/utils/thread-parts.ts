@@ -7,6 +7,8 @@ import type { ConversationMessage, ConversationPart } from "../../../shared/type
 export interface ThreadParts {
 	above: ConversationMessage[];
 	end: ConversationMessage[];
+	/** Another object each time `end` may no longer be what it was with more after it. */
+	window?: object;
 	/** Names what `end` is to the server; absent when it answers only with the whole conversation. */
 	cursor?: string;
 	/** Where the page above the first message is read from. */
@@ -20,11 +22,20 @@ export function receivePart(
 	held: ThreadParts,
 	part: ConversationPart | { messages?: ConversationMessage[] },
 ): ThreadParts {
-	if (!("cursor" in part)) return { above: [], end: part.messages ?? [] };
-	if ("from" in part) {
-		return { ...held, end: [...held.end.slice(0, part.from), ...part.messages], cursor: part.cursor };
+	if (!("cursor" in part)) {
+		const end = part.messages ?? [];
+		return { above: [], end, window: end.length >= held.end.length ? (held.window ?? {}) : {} };
 	}
-	if ("reset" in part) return { above: [], end: part.messages, cursor: part.cursor, older: part.older };
+	if ("from" in part) {
+		return {
+			...held,
+			end: [...held.end.slice(0, part.from), ...part.messages],
+			// The last one grows as it is written; a change above it can have moved the rest.
+			window: part.from < held.end.length - 1 ? {} : held.window,
+			cursor: part.cursor,
+		};
+	}
+	if ("reset" in part) return { above: [], end: part.messages, window: {}, cursor: part.cursor, older: part.older };
 	return held;
 }
 

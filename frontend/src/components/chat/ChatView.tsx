@@ -7,7 +7,7 @@ import type {
 import { useAgentConversation } from "../../hooks/useAgentConversation";
 import { draftKey, getDraft, type SentPrompt, subscribeDrafts, updateDraft } from "../../services/chat-drafts";
 import type { ConversationStatus } from "../../utils/conversation-status";
-import { withoutRecorded } from "../../utils/sent-prompts";
+import { endOf, withoutRecorded } from "../../utils/sent-prompts";
 import { ConversationViewer } from "../ConversationViewer";
 import { ChatComposer } from "./ChatComposer";
 
@@ -160,13 +160,13 @@ export function ChatView({
 	const [followSignal, setFollowSignal] = useState(0);
 	const draftOf = blockId ? draftKey(blockId, peerId) : "";
 	const sent = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf).sent ?? NONE_SENT);
-	const { messages, live, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
+	const { messages, window: reading, above, live, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
 		agent,
 		sessionId,
 		agentSessionId,
 		peerId,
 	});
-	const left = useMemo(() => withoutRecorded(sent, messages), [sent, messages]);
+	const left = useMemo(() => withoutRecorded(sent, { messages, window: reading, above }), [sent, messages, reading, above]);
 	useEffect(() => {
 		if (left !== sent) updateDraft(draftOf, (d) => (d.sent === sent ? { sent: left } : {}));
 	}, [left, sent, draftOf]);
@@ -295,7 +295,10 @@ export function ChatView({
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}
-					conversation={{ afterId: messages[messages.length - 1]?.id, conversationId }}
+					conversation={{
+						after: status === "no-session-id" ? { begins: true } : endOf({ messages, window: reading, above }),
+						conversationId,
+					}}
 					onSend={() => setFollowSignal((n) => n + 1)}
 				/>
 			)}

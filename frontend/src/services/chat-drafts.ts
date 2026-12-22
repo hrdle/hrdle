@@ -24,6 +24,21 @@ export interface Attachment {
 	error?: string;
 }
 
+/**
+ * Where a conversation ended at some moment, in every way that can be told
+ * later: not all agents' records have ids, and some have no times either.
+ * All absent for one not read yet, of which nothing can be said.
+ */
+export interface SentAfter {
+	/** How many messages one reading of it held, without those put above since. */
+	place?: { window: object; count: number };
+	id?: string;
+	/** The latest time in it, on the transcript's own clock. */
+	time?: number;
+	/** The agent had none to report, so the prompt is what begins it. */
+	begins?: boolean;
+}
+
 export interface SentPrompt {
 	key: number;
 	text: string;
@@ -32,12 +47,15 @@ export interface SentPrompt {
 	sending: boolean;
 	/** It did not go, and goes back to the box once a conversion there ends. */
 	returning?: boolean;
-	/** The transcript has it, though the server has not answered yet. */
-	recorded?: boolean;
+	/**
+	 * The transcript has it, though the server has not answered yet: for certain,
+	 * or as far as can be told.
+	 */
+	recorded?: "certain" | "likely";
 	/** When send was pressed. */
 	at: number;
-	/** The message it is looked for after: the last one then, or a later turn another was found in. */
-	afterId: string | undefined;
+	/** What it is looked for after. */
+	after: SentAfter;
 	conversationId: string | null;
 }
 
