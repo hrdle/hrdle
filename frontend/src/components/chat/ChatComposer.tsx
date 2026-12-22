@@ -168,11 +168,24 @@ export function ChatComposer({
 	const claude = modeAgent === "claude";
 	const draftOf = draftKey(blockId, peerId);
 	const { text, attachments } = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf));
+	const shownDraftRef = useRef(draftOf);
+	shownDraftRef.current = draftOf;
+	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const setText = useCallback(
 		(next: string | ((was: string) => string)) =>
 			updateDraft(draftOf, (d) => ({ text: typeof next === "function" ? next(d.text) : next })),
 		[draftOf],
 	);
+	// Written down before anything else hears of it. A render that comes between
+	// the browser changing the box and React's `onChange` writes the old value
+	// back into it, and others listen on the box itself, ahead of React.
+	useLayoutEffect(() => {
+		const ta = textareaRef.current;
+		if (!ta) return;
+		const write = () => setText(ta.value);
+		ta.addEventListener("input", write, { capture: true });
+		return () => ta.removeEventListener("input", write, { capture: true });
+	}, [setText]);
 	const setAttachments = useCallback(
 		(next: Attachment[] | ((was: Attachment[]) => Attachment[])) =>
 			updateDraft(draftOf, (d) => ({ attachments: typeof next === "function" ? next(d.attachments) : next })),
@@ -182,7 +195,6 @@ export function ChatComposer({
 	const [error, setError] = useState<string | null>(null);
 	const [history, setHistory] = useState<string[]>(loadInputHistory);
 	const [showHistory, setShowHistory] = useState(false);
-	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const softKeyboard = useSoftKeyboard(textareaRef);
 	const keyTarget = useMemo(() => fieldTarget(textareaRef), []);
 	// `/` is the palette's here; the band offers only files.
@@ -229,6 +241,15 @@ export function ChatComposer({
 	const placeCaretRef = useRef<number | null>(null);
 	const composingRef = useRef(false);
 	const heldSpeechRef = useRef<string | null>(null);
+	const heldPutBackRef = useRef<(() => void) | null>(null);
+	const endComposition = () => {
+		composingRef.current = false;
+		heldPutBackRef.current?.();
+		heldPutBackRef.current = null;
+	};
+	// Gone from the screen mid-conversion, the box hears no end of it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the key is the cue; nothing here reads it.
+	useEffect(() => endComposition, [draftOf]);
 	const addSpoken = (spoken: string, handsFree: boolean) => {
 		// Writing the value mid-conversion breaks the IME's composition.
 		if (composingRef.current) {
@@ -580,7 +601,7 @@ export function ChatComposer({
 	};
 	const progress = usePaneProgress(sessionId, blockId, peerId, showProgress && working);
 	const offerSuggestion =
-		suggestion !== null && text.length === 0 && attachments.length === 0 && !expanded;
+		suggestion !== null && !sending && text.length === 0 && attachments.length === 0 && !expanded;
 	const acceptSuggestion = () => {
 		if (!suggestion) return;
 		setText(suggestion);
@@ -613,7 +634,8 @@ export function ChatComposer({
 		!sending && !uploading && !speaking && (text.trim().length > 0 || images.length > 0);
 	// Something written while the agent works is sent, and Claude Code queues
 	// it; only an empty composer turns send into stop.
-	const showStop = working && text.length === 0 && attachments.length === 0;
+	// Not while one is on its way: a second touch where send was would stop the agent.
+	const showStop = working && !sending && text.length === 0 && attachments.length === 0;
 	const [stopping, setStopping] = useState(false);
 
 	useEffect(() => {
@@ -655,25 +677,62 @@ export function ChatComposer({
 		}
 	};
 
+	/**
+	 * Empties the box of what is being sent, so that what is written from here on
+	 * is the next prompt and nothing touches it when the answer comes. Answers
+	 * how to put the prompt back, in front of that, should it not go.
+	 */
+	const takeOut = (raw: string): (() => void) => {
+		const ta = textareaRef.current;
+		// A conversion under way is ended first: it would write itself back.
+		if (composingRef.current && ta) {
+			const focused = document.activeElement === ta;
+			ta.blur();
+			if (focused) ta.focus();
+		}
+		const left = (now: string) => (now.startsWith(raw) ? now.slice(raw.length) : "");
+		updateDraft(draftOf, (d) => ({
+			text: left(d.text),
+			attachments: d.attachments.filter((a) => !attachments.includes(a)),
+		}));
+		caretRef.current = getDraft(draftOf).text.length;
+		const putBack = () => {
+			const typed = getDraft(draftOf).text;
+			const before = typed ? `${raw.replace(/\n+$/, "")}\n` : raw;
+			const field = textareaRef.current;
+			if (field && shownDraftRef.current === draftOf) {
+				const caret = before.length + (placeCaretRef.current ?? field.selectionEnd);
+				caretRef.current = caret;
+				placeCaretRef.current = caret;
+			}
+			updateDraft(draftOf, (d) => ({ text: before + d.text, attachments: [...attachments, ...d.attachments] }));
+		};
+		return () => {
+			if (composingRef.current && shownDraftRef.current === draftOf) heldPutBackRef.current = putBack;
+			else putBack();
+		};
+	};
+
 	/** Answers whether it went. */
 	const send = async (raw: string): Promise<boolean> => {
 		const prompt = raw.replace(/\n+$/, "");
 		if (!canSend) return false;
 		if (freeTextOption && prompt.trim() && images.length === 0) {
+			const putBack = takeOut(raw);
 			setSending(true);
 			const ok = await answer([freeTextOption.index], prompt);
 			setSending(false);
 			if (ok) {
 				setHistory((prev) => pushInputHistory(prev, prompt));
-				setText("");
 				setExpanded(false);
-			}
+			} else putBack();
 			return ok;
 		}
 		setSending(true);
 		setError(null);
 		setAutoSendRefused(false);
 		clearSuggestion();
+		const putBack = takeOut(raw);
 		try {
 			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
 				method: "POST",
@@ -694,14 +753,13 @@ export function ChatComposer({
 			// the screen rather than in the transcript, and so do Codex's pickers.
 			// The server reads each by its own agent's drawing.
 			if (panelAgent && prompt.startsWith("/")) panel.watch();
-			setText("");
 			for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
-			setAttachments([]);
 			setShowHistory(false);
 			setExpanded(false);
 			if (!voiceCanRetry) voice.dismiss();
 			return true;
 		} catch (err) {
+			putBack();
 			setError(
 				t("conversation.composerSendFailed", {
 					reason: err instanceof Error ? err.message : String(err),
@@ -1027,6 +1085,7 @@ export function ChatComposer({
 							heldSpeechRef.current = null;
 							caretRef.current = e.currentTarget.selectionEnd;
 							if (held) addSpoken(held, false);
+							endComposition();
 						}}
 						onPaste={(e) => {
 							const files = Array.from(e.clipboardData.files).filter((f) =>
