@@ -1,6 +1,7 @@
 import { BarChart3, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AgentProvider } from "../../../../shared/types";
+import { useBackCloses } from "../../hooks/useBackCloses";
 import { Dashboard } from "./Dashboard";
 
 interface MobileDashboardProps {
@@ -19,6 +20,7 @@ interface MobileDashboardProps {
  */
 export function MobileDashboard({ onClose, defaultAgent }: MobileDashboardProps) {
 	const { t } = useTranslation();
+	useBackCloses(onClose);
 
 	return (
 		<div className="fixed inset-0 z-[70] flex flex-col bg-th-bg animate-modal-in">
