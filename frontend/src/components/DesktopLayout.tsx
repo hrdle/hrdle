@@ -24,13 +24,14 @@ import { PaneViewportStore } from "../utils/pane-viewport-store";
 import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
 import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
-import { coverFit } from "../../../shared/pane-cover";
+import { coverFit, coverLayout } from "../../../shared/pane-cover";
 import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells, sameCover } from "../utils/keyboard-cover";
 import { FileViewer } from "./files/FileViewer";
 import {
 	type ChatInsert,
 	type ControlModeContext,
+	type DividerMove,
 	PaneContainer,
 	type PaneNode,
 } from "./PaneContainer";
@@ -60,9 +61,12 @@ import { storageKey } from "../utils/app-storage";
 import { authFetch } from "../services/api";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } from "../utils/open-session";
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
-import { layoutCells, shareForCells } from "../utils/pane-cells";
+import { layoutCells, shareForCells, treeAt } from "../utils/pane-cells";
+import { type DividerDrag, dragDivider, paneInsetPx, paneRanges, paneSpans } from "../utils/pane-boxes";
+import { cellSize, paneGrid } from "../utils/pane-grid";
+import { clampSplitShare, MIN_PANE_CELLS } from "../../../shared/split-share";
 import { Dialog } from "./ui/Dialog";
-import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
+import { collectPaneDemands, computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
 import { matchDesktopShortcut } from "../utils/desktop-shortcuts";
 import { loadDefaultFontSize } from "./terminal-themes";
 import { isPeerMain, sessionTitle } from "../utils/main-session";
@@ -826,50 +830,83 @@ export function DesktopLayout({
 	// Whether the keyboard is drawn over the panes now, for the cover a resize
 	// carries.
 	const keyboardOverPanesRef = useRef(false);
+	const paneBox = useCallback(
+		(id: string) =>
+			paneContainerRef.current?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)?.getBoundingClientRect() ?? null,
+		[],
+	);
+	const gridOf = useCallback((id: string) => paneGrid(id, terminalRefs.current ?? new Map(), paneBox), [paneBox]);
 	// Each pane's grid on screen, with its place in a window `cols` x `rows`.
 	const measurePanes = useCallback((cols: number, rows: number, shown: PaneNode) => {
 		const panes: (PaneBoxCells & { id: string })[] = [];
 		let unmeasured = false;
 		for (const [id, rect] of layoutCells(shown, cols, rows).rects) {
-			const ref = terminalRefs.current?.get(id);
-			const box = ref?.getGridBox();
-			const cell = ref?.getCellDimensions();
-			if (!box || !cell) {
+			const grid = gridOf(id);
+			if (!grid) {
 				unmeasured = true;
 				continue;
 			}
-			const pane = paneContainerRef.current
-				?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)
-				?.getBoundingClientRect();
+			const { box, cell } = grid;
+			const pane = paneBox(id);
 			const head = pane ? Math.max(0, box.top - pane.top) : 0;
 			const foot = pane ? Math.max(0, pane.bottom - box.bottom) : 0;
-			panes.push({ id, ...rect, box, head, foot, cellWidth: cell.width, cellHeight: cell.height });
+			const sides = pane ? { lead: Math.max(0, box.left - pane.left), tail: Math.max(0, pane.right - box.right) } : {};
+			panes.push({ id, ...rect, box, head, foot, ...sides, cellWidth: cell.width, cellHeight: cell.height });
 		}
 		return { panes, unmeasured };
+	}, [gridOf, paneBox]);
+	// The measured panes as they will be drawn once the server has laid out a
+	// window `cols` x `rows`: until its layout comes back they are drawn for
+	// the last one, and the server rounds every split again for the new size,
+	// so a pane's edge a pixel off where it is now is a cell off there.
+	const panesAt = useCallback(
+		(panes: readonly (PaneBoxCells & { id: string })[], shown: PaneNode, cols: number, rows: number, column: DOMRect) => {
+			const tree = treeAt(shown, cols, rows);
+			const spans = paneSpans(tree, column.height, paneInsetPx("vertical"));
+			const across = paneRanges(tree, column.width, paneInsetPx("horizontal"), "horizontal");
+			return boxesOver(panes, spans, column, across);
+		},
+		[],
+	);
+	// The rows the measured panes of `shown` add up to when drawn `height` tall.
+	const rowsWithin = useCallback((shown: PaneNode, panes: readonly (PaneBoxCells & { id: string })[], height: number): number | undefined => {
+		const spans = paneSpans(shown, height, paneInsetPx("vertical"));
+		return totalSizeFrom(shown, (id) => {
+			const p = panes.find((q) => q.id === id);
+			const span = spans.get(id);
+			return p && span ? { cols: p.cols, rows: (span.bottom - span.top - p.head - p.foot) / p.cellHeight } : null;
+		})?.rows;
 	}, []);
 	// The cover a resize of a window `cols` x `rows` carries, for the panes of
 	// `shown` on screen now: the cells under the keyboard, mapped through each
-	// pane's box and its place in the window by the server's rounding.
+	// pane's box and its place in the window by the server's rounding. Where the
+	// server will put the keyboard beside the panes for it, it is the one sent
+	// from there, or the panes would be resized again once they are measured.
 	const currentCover = useCallback((cols: number, rows: number, shown: PaneNode): PaneCover | undefined => {
 		const keyboard = keyboardOverPanesRef.current ? keyboardElRef.current?.getBoundingClientRect() : undefined;
 		if (!keyboard) return undefined;
-		const { panes, unmeasured } = measurePanes(cols, rows, shown);
+		const measured = measurePanes(cols, rows, shown);
+		const { unmeasured } = measured;
+		const column = paneColumnRef.current?.getBoundingClientRect();
+		const panes = column ? panesAt(measured.panes, shown, cols, rows, column) : measured.panes;
 		// A pane just mounted (another tab, another session) has no cells to
 		// measure yet. The keyboard has not moved, so the cover last sent is
 		// still where it is; without one, the pane would be given the rows
 		// under it.
 		const prev = lastSentSizeRef.current?.cover;
 		if (unmeasured && prev) return prev;
-		const next = coverFromBoxes(panes, keyboard, keyboardSpotRef.current.edge, cols, rows);
+		const { edge } = keyboardSpotRef.current;
+		let next = coverFromBoxes(panes, keyboard, edge, cols, rows);
+		const rects = panes.map((p) => ({ x: p.x, y: p.y, width: p.cols, height: p.rows }));
+		if (column && coverLayout(rects, cols, rows, next).declined) {
+			const left = rowsWithin(shown, panes, column.height - keyboard.height);
+			if (left !== undefined) next = besideCover(panes, keyboard, edge, cols, left, rows);
+		}
 		return coverStillHolds(prev, next) ? prev : next;
-	}, [measurePanes]);
+	}, [measurePanes, panesAt, rowsWithin]);
 	const panesMeasured = useCallback(
-		(shown: PaneNode) =>
-			getAllPaneIds(shown).every((id) => {
-				const ref = terminalRefs.current?.get(id);
-				return !!ref?.getGridBox() && !!ref.getCellDimensions();
-			}),
-		[],
+		(shown: PaneNode) => getAllPaneIds(shown).every((id) => gridOf(id) !== null),
+		[gridOf],
 	);
 	// Whether the server laid the panes out with the keyboard above or below
 	// them (`keyboardBeside` on the layout): over them it would leave a pane no
@@ -885,8 +922,7 @@ export function DesktopLayout({
 	const besideSize = useCallback((cols: number, rows: number, shown: PaneNode): { cols: number; rows: number; cover?: PaneCover } => {
 		const kb = keyboardElRef.current?.getBoundingClientRect();
 		const column = paneColumnRef.current?.getBoundingClientRect();
-		const firstPane = getAllPaneIds(desktopStateRef.current.root)[0];
-		const cell = firstPane ? terminalRefs.current?.get(firstPane)?.getCellDimensions() : null;
+		const cell = cellSize(terminalRefs.current ?? new Map());
 		if (!kb || !column || !cell) return { cols, rows };
 		// The keyboard and the panes' column as they were when this device last
 		// sent a size (to this session or another): that size and cover stand,
@@ -909,19 +945,14 @@ export function DesktopLayout({
 		}
 		const edge = keyboardSpotRef.current.edge;
 		// What the panes will measure once the keyboard is over them.
-		const stage = paneContainerRef.current?.getBoundingClientRect();
 		const now = measurePanes(cols, rows, shown);
-		if (stage && stage.height > 0 && !now.unmeasured) {
-			const over = new Map(boxesOver(now.panes, stage, column).map((p, i) => [now.panes[i].id, p]));
-			const total = totalSizeFrom(shown, (id) => {
-				const p = over.get(id);
-				return p ? { cols: p.cols, rows: Math.floor((p.box.bottom - p.box.top) / p.cellHeight) } : null;
-			});
-			if (total) {
-				const { rects } = layoutCells(shown, cols, total.rows);
-				const placed = [...over].map(([id, p]) => ({ ...p, ...rects.get(id) }));
-				const cover = besideCover(placed, kb, edge, cols, rows, total.rows);
-				if (cover) return { cols, rows: total.rows, cover };
+		if (!now.unmeasured) {
+			const overRows = rowsWithin(shown, now.panes, column.height);
+			if (overRows) {
+				const over = panesAt(now.panes, shown, cols, overRows, column);
+				const { rects } = layoutCells(shown, cols, overRows);
+				const cover = besideCover(over.map((p) => ({ ...p, ...rects.get(p.id) })), kb, edge, cols, rows, overRows);
+				if (cover) return { cols, rows: overRows, cover };
 			}
 		}
 		// A pane just mounted has no cells to measure yet: counted from the
@@ -931,7 +962,7 @@ export function DesktopLayout({
 		const col0 = Math.max(0, Math.min(cols, Math.floor((kb.left - column.left) / cell.width) - 1));
 		const col1 = Math.max(col0, Math.min(cols, Math.ceil((kb.right - column.left) / cell.width)));
 		return { cols, rows: windowRows, cover: { edge, rows: coverRows, col0, col1 } };
-	}, [measurePanes]);
+	}, [measurePanes, panesAt, rowsWithin]);
 	// Where the keyboard is and how large, for telling whether the cover last
 	// sent still describes it.
 	const sentWithKeyboardRef = useRef<string | null>(null);
@@ -1001,7 +1032,7 @@ export function DesktopLayout({
 			// Use proposed dimensions (what fits each container) instead of actual
 			// xterm size, since in control mode xterm size is set by the server's
 			// layout messages, not by FitAddon.fit().
-			const totalSize = computeTotalSizeFromTree(root, terminalRefs, true);
+			const totalSize = computeTotalSizeFromTree(root, terminalRefs, gridOf);
 			if (totalSize && totalSize.cols > 0 && totalSize.rows > 0) {
 				const last = lastSentSizeRef.current;
 				// Tolerate up to 3 spare cols/rows to prevent resize oscillation:
@@ -1053,7 +1084,7 @@ export function DesktopLayout({
 				);
 			}
 		}, 50);
-	}, [currentCover]);
+	}, [currentCover, gridOf]);
 
 	// Compute control pane tree synchronously (not via useEffect) to avoid blockId mismatch
 	const controlPaneTree = useMemo(() => {
@@ -1690,12 +1721,21 @@ export function DesktopLayout({
 	// During a drag, only the local (optimistic) tree updates — nothing is
 	// sent. On release, handleSplitDragStateChange syncs the ratios once.
 	const handleSplitRatioChange = useCallback(
-		(nodeId: string, ratio: number[], dividerIndex: number) => {
+		(nodeId: string, dividerIndex: number, { pos, length, direction }: DividerMove) => {
 			dividerDragDirtyRef.current = true;
-			setDesktopState((prev) => ({
-				...prev,
-				root: applyBoundaryDrag(prev.root, nodeId, ratio, dividerIndex),
-			}));
+			setDesktopState((prev) => {
+				const cell = cellSize(terminalRefs.current ?? new Map());
+				const drag: DividerDrag = {
+					pos,
+					length,
+					inset: paneInsetPx(direction),
+					min:
+						direction === "horizontal"
+							? MIN_PANE_CELLS.cols * (cell?.width ?? 8)
+							: MIN_PANE_CELLS.rows * (cell?.height ?? 18),
+				};
+				return { ...prev, root: dragDivider(prev.root, nodeId, dividerIndex, drag) };
+			});
 		},
 		[],
 	);
@@ -1724,8 +1764,8 @@ export function DesktopLayout({
 				const children = node.children.map(onCells);
 				const split = node.children.length === 2 ? cells?.get(node.id) : undefined;
 				if (!split) return { ...node, children };
-				const first = shareForCells(split) * 100;
-				return { ...node, children, ratio: [first, 100 - first] };
+				const share = shareForCells(split);
+				return { ...node, children, ratio: [share * 100, 100 - share * 100], cells: split.usable + 1, share };
 			};
 			const root = onCells(desktopStateRef.current.root);
 			desktopStateRef.current = { ...desktopStateRef.current, root };
@@ -1754,7 +1794,7 @@ export function DesktopLayout({
 					paneA,
 					paneB,
 					dir: node.direction === "horizontal" ? "h" : "v",
-					ratio: Math.min(0.9, Math.max(0.1, share)),
+					ratio: clampSplitShare(share),
 				});
 			};
 			collect(desktopStateRef.current.root);

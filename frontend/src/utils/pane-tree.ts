@@ -2,6 +2,7 @@ import { coverFit } from "../../../shared/pane-cover";
 import { type PaneCover, type PaneFit, paneIdFromLayout, type TmuxLayoutNode } from "../../../shared/types";
 import { type PaneNode } from "../components/PaneContainer";
 import type { TerminalRef } from "../components/Terminal";
+import type { PaneGrid } from "./pane-grid";
 
 // First terminal (leaf) pane id under a node, in depth-first order.
 export function firstLeafId(node: PaneNode): string | null {
@@ -15,50 +16,53 @@ export function firstLeafId(node: PaneNode): string | null {
 	return null;
 }
 
-// Compute the session's total window size by summing pane sizes from the
-// layout tree, following the wire layout's tmux-convention geometry:
-// horizontal splits → sum cols + 1-cell borders, vertical → sum rows + borders.
-// When useProposed=true, uses proposeDimensions() (what fits the container) instead of
-// actual xterm size. This is needed in control mode where xterm size is set by the
-// server's layout, not by FitAddon.
+// Compute the session's total window size from what each pane's box fits,
+// following the wire layout's tmux-convention geometry: horizontal splits ->
+// sum cols + 1-cell borders, vertical -> sum rows + borders. Measured rather than
+// read off xterm, whose size is set by the server's layout; that size counts only
+// for a pane that cannot be measured.
 export function computeTotalSizeFromTree(
 	root: PaneNode,
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>,
-	useProposed = false,
+	gridOf: (id: string) => PaneGrid | null,
 ): { cols: number; rows: number } | null {
 	return totalSizeFrom(root, (id) => {
-		const ref = terminalRefs.current?.get(id);
-		return (useProposed ? (ref?.getProposedSize?.() ?? ref?.getSize?.()) : ref?.getSize?.()) ?? null;
+		const grid = gridOf(id);
+		if (!grid) return terminalRefs.current?.get(id)?.getSize?.() ?? null;
+		const { box, cell } = grid;
+		return { cols: (box.right - box.left) / cell.width, rows: (box.bottom - box.top) / cell.height };
 	});
 }
 
-/** The window the panes of `root` add up to, each `sizeOf` its id. */
+/**
+ * The window the panes of `root` add up to, each `sizeOf` its id, in cells and
+ * parts of one: the parts the panes are left with add up to cells the server can
+ * give, and a sum of whole cells would change with where a divider stands.
+ * Across a split the smaller side counts: every side is given the same length,
+ * and the one with more panes in it has more strips to fit in.
+ */
 export function totalSizeFrom(
 	root: PaneNode,
 	sizeOf: (id: string) => { cols: number; rows: number } | null,
 ): { cols: number; rows: number } | null {
-	if (root.type === "terminal") return sizeOf(root.id);
-
-	if (root.type === "split") {
-		const childSizes = root.children.map((c) => totalSizeFrom(c, sizeOf));
-		if (childSizes.some((s) => s === null)) return null;
-		const sizes = childSizes as { cols: number; rows: number }[];
-
-		if (root.direction === "horizontal") {
-			// Panes side by side: total cols = sum + borders
-			return {
-				cols: sizes.reduce((sum, s) => sum + s.cols, 0) + (sizes.length - 1),
-				rows: Math.max(...sizes.map((s) => s.rows)),
-			};
+	const add = (node: PaneNode): { cols: number; rows: number } | null => {
+		if (node.type === "terminal") return sizeOf(node.id);
+		const sizes: { cols: number; rows: number }[] = [];
+		for (const child of node.children) {
+			const size = add(child);
+			if (!size) return null;
+			sizes.push(size);
 		}
-		// Panes stacked: total rows = sum + borders
-		return {
-			cols: Math.max(...sizes.map((s) => s.cols)),
-			rows: sizes.reduce((sum, s) => sum + s.rows, 0) + (sizes.length - 1),
-		};
-	}
-
-	return null;
+		const cols = sizes.map((s) => s.cols);
+		const rows = sizes.map((s) => s.rows);
+		const sum = (cells: number[]) => cells.reduce((total, c) => total + c, cells.length - 1);
+		return node.direction === "horizontal"
+			? { cols: sum(cols), rows: Math.min(...rows) }
+			: { cols: Math.min(...cols), rows: sum(rows) };
+	};
+	const total = add(root);
+	// A hair under a whole cell is a whole cell, as `fitCells` has it.
+	return total && { cols: Math.floor(total.cols + 0.01), rows: Math.floor(total.rows + 0.01) };
 }
 
 // Per-pane render sizes to report as per-client demands. Sourced from each
@@ -106,91 +110,6 @@ export function getAllPaneIds(node: PaneNode): string[] {
 	}
 	// terminal, sessions, dashboard, empty are all leaf nodes
 	return [node.id];
-}
-
-// Boundary-style divider drag. Moving the divider between children[i] and
-// children[i+1] of `splitId` must move ONLY that boundary on screen: the two
-// panes touching it absorb the delta, every other pane keeps its absolute
-// size. Inside each adjacent child, same-direction splits
-// along the touching edge renormalize their ratios to hold the interior
-// boundaries still; cross-direction splits pass the change through to all
-// children (each of their rows/columns touches the dragged boundary).
-// Returns the original root unchanged when any resulting ratio would leave
-// [10, 90] — the drag hard-stops at the limit instead of crushing a pane.
-export function applyBoundaryDrag(
-	root: PaneNode,
-	splitId: string,
-	newRatio: number[],
-	dividerIndex: number,
-): PaneNode {
-	let valid = true;
-
-	// `node`'s extent along `dir` changes oldExtent→newExtent (any consistent
-	// unit); only the pane touching the dragged boundary — via `edge` — absorbs
-	// the difference.
-	const renormalize = (
-		node: PaneNode,
-		dir: "horizontal" | "vertical",
-		edge: "start" | "end",
-		oldExtent: number,
-		newExtent: number,
-	): PaneNode => {
-		if (node.type !== "split" || oldExtent <= 0 || newExtent <= 0) return node;
-		if (node.direction !== dir) {
-			return {
-				...node,
-				children: node.children.map((c) =>
-					renormalize(c, dir, edge, oldExtent, newExtent),
-				),
-			};
-		}
-		const abs = node.ratio.map((r) => (r / 100) * oldExtent);
-		const idx = edge === "end" ? abs.length - 1 : 0;
-		const absorbedOld = abs[idx] ?? 0;
-		const absorbedNew = absorbedOld + (newExtent - oldExtent);
-		abs[idx] = absorbedNew;
-		const ratio = abs.map((w) => (w / newExtent) * 100);
-		for (const r of ratio) {
-			if (r < 10 || r > 90) valid = false;
-		}
-		return {
-			...node,
-			ratio,
-			children: node.children.map((c, i) =>
-				i === idx ? renormalize(c, dir, edge, absorbedOld, absorbedNew) : c,
-			),
-		};
-	};
-
-	const walk = (node: PaneNode): PaneNode => {
-		if (node.type !== "split") return node;
-		if (node.id !== splitId) {
-			return { ...node, children: node.children.map(walk) };
-		}
-		const i = dividerIndex;
-		const oldA = node.ratio[i];
-		const oldB = node.ratio[i + 1];
-		const newA = newRatio[i];
-		const newB = newRatio[i + 1];
-		if (
-			oldA === undefined ||
-			oldB === undefined ||
-			newA === undefined ||
-			newB === undefined
-		) {
-			return node;
-		}
-		const children = node.children.map((c, ci) => {
-			if (ci === i) return renormalize(c, node.direction, "end", oldA, newA);
-			if (ci === i + 1)
-				return renormalize(c, node.direction, "start", oldB, newB);
-			return c;
-		});
-		return { ...node, ratio: newRatio, children };
-	};
-
-	const next = walk(root);
-	return valid ? next : root;
 }
 
 // Update one pane's session key in the tree
@@ -264,6 +183,8 @@ export function tmuxLayoutToPaneNode(
 		direction: isHorizontal ? "horizontal" : "vertical",
 		children,
 		ratio,
+		cells: isHorizontal ? node.width : node.height,
+		...(node.share !== undefined && children.length === 2 ? { share: node.share } : {}),
 		id: `split-${path}`,
 	};
 }

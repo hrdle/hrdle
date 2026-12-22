@@ -24,6 +24,7 @@
 
 import type { ExportedLayoutNode } from './backend/transport-types';
 import { coverFit } from '../../../shared/pane-cover';
+import { clampSplitShare, MIN_PANE_CELLS } from '../../../shared/split-share';
 import type { PaneCover, TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
@@ -53,9 +54,6 @@ export interface PaneRect {
   height: number;
 }
 
-const MIN_RATIO = 0.1;
-const MAX_RATIO = 0.9;
-
 /**
  * Convert a transport's exported split tree into a Hrdle `LayoutNode`.
  * `mapPaneId` maps a backend pane ref to the pane id the tree is keyed by,
@@ -77,7 +75,7 @@ export function exportedLayoutToNode(
   const b = exportedLayoutToNode(node.second, mapPaneId);
   if (!a || !b) return null;
   const rawRatio = Number.isFinite(node.ratio) ? node.ratio : 0.5;
-  const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, rawRatio));
+  const ratio = clampSplitShare(rawRatio);
   return {
     type: 'split',
     dir: node.direction === 'right' ? 'h' : 'v',
@@ -272,7 +270,7 @@ export class PaneLayoutTree {
       const node = found as SplitNode;
       // Growing the pane means growing whichever child it sits in.
       const signed = foundInFirst ? delta : -delta;
-      node.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, node.ratio + signed));
+      this.moveSplit(node, node.ratio + signed, totalCols, totalRows);
     }
   }
 
@@ -325,7 +323,69 @@ export class PaneLayoutTree {
     const f = found as { node: SplitNode; extent: number; inFirst: boolean };
     const share = desired / f.extent;
     const ratio = f.inFirst ? share : 1 - share;
-    f.node.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
+    this.moveSplit(f.node, ratio, totalCols, totalRows);
+  }
+
+  /**
+   * Take `node` to `ratio`, or as far toward it as leaves every pane under it
+   * `MIN_PANE_CELLS` along the split, as a dragged divider does. A pane already
+   * under that is held where it is rather than grown to it.
+   */
+  private moveSplit(node: SplitNode, ratio: number, totalCols: number, totalRows: number): void {
+    const min = node.dir === 'h' ? MIN_PANE_CELLS.cols : MIN_PANE_CELLS.rows;
+    const extent = (r: PaneRect | undefined) => (r ? (node.dir === 'h' ? r.width : r.height) : 0);
+    const leaves: string[] = [];
+    const collect = (n: LayoutNode): void => {
+      if (n.type === 'leaf') leaves.push(n.blockId);
+      else {
+        collect(n.a);
+        collect(n.b);
+      }
+    };
+    collect(node);
+    const from = node.ratio;
+    const before = this.computeRects(totalCols, totalRows, { ignoreZoom: true });
+    const keeps = (r: number): boolean => {
+      node.ratio = r;
+      const after = this.computeRects(totalCols, totalRows, { ignoreZoom: true });
+      return leaves.every((id) => {
+        const size = extent(after.get(id));
+        return size >= min || size >= extent(before.get(id));
+      });
+    };
+    const to = clampSplitShare(ratio);
+    if (keeps(to)) return;
+    // The panes only shrink further along the way, so the last ratio that
+    // keeps them is found by halving.
+    let ok = from;
+    let bad = to;
+    for (let i = 0; i < 24; i++) {
+      const mid = (ok + bad) / 2;
+      if (keeps(mid)) ok = mid;
+      else bad = mid;
+    }
+    // Found that way the ratio sits on the edge of a rounding, so it is taken
+    // again from the cells it gives the first side.
+    const first = (r: number) => {
+      node.ratio = r;
+      const rects = this.computeRects(totalCols, totalRows, { ignoreZoom: true });
+      const span = (n: LayoutNode): [number, number] => {
+        if (n.type === 'leaf') {
+          const rect = rects.get(n.blockId);
+          const start = rect ? (node.dir === 'h' ? rect.x : rect.y) : 0;
+          return [start, start + extent(rect)];
+        }
+        const [a0, a1] = span(n.a);
+        const [b0, b1] = span(n.b);
+        return [Math.min(a0, b0), Math.max(a1, b1)];
+      };
+      const [a0, a1] = span(node.a);
+      const [, b1] = span(node.b);
+      return { cells: a1 - a0, usable: b1 - a0 - 1 };
+    };
+    const held = first(from);
+    const settled = first(ok);
+    node.ratio = settled.cells === held.cells || settled.usable <= 0 ? from : settled.cells / settled.usable;
   }
 
   /**
@@ -369,7 +429,7 @@ export class PaneLayoutTree {
     const split = target as SplitNode;
     if (split.dir !== dir) return false;
     const share = aInFirst ? ratio : 1 - ratio;
-    split.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, share));
+    split.ratio = clampSplitShare(share);
     return true;
   }
 
@@ -457,6 +517,7 @@ export class PaneLayoutTree {
         height: rect.height,
         x: rect.x,
         y: rect.y,
+        share: n.ratio,
         children: [convert(n.a, childRect(n.a)), convert(n.b, childRect(n.b))],
       };
     };

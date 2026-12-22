@@ -1,8 +1,5 @@
+import { clampSplitShare } from "../../../shared/split-share";
 import type { PaneNode } from "../components/PaneContainer";
-
-// The share the server is sent for a split, and clamps to.
-const MIN_SHARE = 0.1;
-const MAX_SHARE = 0.9;
 
 export interface SplitCells {
 	/** Cells the split divides between its sides: its extent less the 1-cell separator. */
@@ -19,9 +16,10 @@ export interface PaneCells {
 }
 
 function firstShare(node: Extract<PaneNode, { type: "split" }>): number {
+	if (node.share !== undefined && node.children.length === 2) return clampSplitShare(node.share);
 	const total = node.ratio.reduce((sum, r) => sum + r, 0);
 	const share = total > 0 ? (node.ratio[0] ?? 0) / total : 0.5;
-	return Math.min(MAX_SHARE, Math.max(MIN_SHARE, share));
+	return clampSplitShare(share);
 }
 
 /**
@@ -50,7 +48,7 @@ export function layoutCells(root: PaneNode, cols: number, rows: number): PaneCel
 		}
 		const [first, ...rest] = node.children;
 		const second: PaneNode =
-			rest.length === 1 ? rest[0] : { ...node, id: `${node.id}+`, children: rest, ratio: node.ratio.slice(1) };
+			rest.length === 1 ? rest[0] : { ...node, id: `${node.id}+`, children: rest, ratio: node.ratio.slice(1), share: undefined };
 		const horizontal = node.direction === "horizontal";
 		const usable = (horizontal ? width : height) - 1;
 		const a = Math.max(1, Math.round(usable * firstShare(node)));
@@ -74,5 +72,38 @@ export function layoutCells(root: PaneNode, cols: number, rows: number): PaneCel
  */
 export function shareForCells({ usable, first }: SplitCells): number {
 	if (usable <= 0) return 0.5;
-	return Math.min(MAX_SHARE, Math.max(MIN_SHARE, first / usable));
+	return clampSplitShare(first / usable);
+}
+
+/**
+ * `root` as the server lays it out in a window `cols` x `rows`: each split's
+ * ratio taken from the cells it gives its children there, as a layout from
+ * the server would set it (`tmuxLayoutToPaneNode`).
+ */
+export function treeAt(root: PaneNode, cols: number, rows: number): PaneNode {
+	const fit = (node: PaneNode, width: number, height: number): PaneNode => {
+		if (node.type === "terminal") return node;
+		const horizontal = node.direction === "horizontal";
+		const extent = horizontal ? width : height;
+		const lengths: number[] = [];
+		let rest = extent;
+		node.children.forEach((_, i) => {
+			if (i === node.children.length - 1) {
+				lengths.push(rest);
+				return;
+			}
+			const usable = rest - 1;
+			const a = Math.max(1, Math.round(usable * firstShare({ ...node, ratio: node.ratio.slice(i) })));
+			lengths.push(a);
+			rest = Math.max(1, usable - a);
+		});
+		const total = lengths.reduce((sum, l) => sum + l, 0);
+		return {
+			...node,
+			cells: extent,
+			ratio: lengths.map((l) => (total > 0 ? (l / total) * 100 : 100 / lengths.length)),
+			children: node.children.map((c, i) => (horizontal ? fit(c, lengths[i], height) : fit(c, width, lengths[i]))),
+		};
+	};
+	return fit(root, cols, rows);
 }
