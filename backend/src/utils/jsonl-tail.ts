@@ -4,6 +4,30 @@ const CHUNK_BYTES = 4 * 1024 * 1024;
 const BACKWARD_CHUNK_BYTES = 256 * 1024;
 const NEWLINE = 0x0a;
 
+/** Whether byte `offset` is just past a newline, i.e. a line starts there. */
+export async function endsLine(filePath: string, offset: number): Promise<boolean> {
+  const handle = await open(filePath, 'r');
+  try {
+    const byte = new Uint8Array(1);
+    const { bytesRead } = await handle.read(byte, 0, 1, offset - 1);
+    return bytesRead === 1 && byte[0] === NEWLINE;
+  } finally {
+    await handle.close();
+  }
+}
+
+/** The bytes from `from` up to `to`, fewer where the file ends first. */
+export async function readBytes(filePath: string, from: number, to: number): Promise<Uint8Array> {
+  const handle = await open(filePath, 'r');
+  try {
+    const bytes = new Uint8Array(to - from);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, from);
+    return bytes.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * Hands every complete line from byte `from` to the end of the file (or to
  * `to`, a line boundary) to `onLine`, and returns the offset just past the
@@ -92,7 +116,9 @@ export async function readLinesBackward(
     let terminated = false;
 
     while (position > 0) {
-      const length = Math.min(BACKWARD_CHUNK_BYTES, position);
+      // Doubled while one line goes on: each read copies what is pending, and
+      // a line can be tens of megabytes.
+      const length = Math.min(Math.max(BACKWARD_CHUNK_BYTES, pending.length), position);
       position -= length;
       const chunk = new Uint8Array(length + pending.length);
       const { bytesRead } = await handle.read(chunk, 0, length, position);
@@ -114,17 +140,6 @@ export async function readLinesBackward(
       pending = pending.slice();
     }
     if (terminated && pending.length > 0) onLine(decoder.decode(pending), 0);
-  } finally {
-    await handle.close();
-  }
-}
-
-export async function endsLine(filePath: string, offset: number): Promise<boolean> {
-  const handle = await open(filePath, 'r');
-  try {
-    const byte = new Uint8Array(1);
-    const { bytesRead } = await handle.read(byte, 0, 1, offset - 1);
-    return bytesRead === 1 && byte[0] === 0x0a;
   } finally {
     await handle.close();
   }

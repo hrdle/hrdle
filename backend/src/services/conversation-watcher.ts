@@ -1,5 +1,5 @@
 import { watch, type FSWatcher } from 'node:fs';
-import { open, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { createConversationLineParser } from './session-history';
@@ -7,6 +7,7 @@ import { ClaudeCodeService } from './claude-code';
 import type { ConversationMessage } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
 import { endsLine, readCompleteLines, readLinesBackward } from '../utils/jsonl-tail';
+import { PAGE_MESSAGES, PAGE_MESSAGES_TO_TURN } from './transcript-pages';
 
 type ConversationListener = (newMessages: ConversationMessage[]) => void;
 type FoundListener = (ccSessionId: string) => void;
@@ -21,19 +22,6 @@ const AWAIT_TRANSCRIPT_FOR_MS = 10 * 60_000;
  * restarts on each one holds the chat back for as long as the burst lasts.
  */
 const READ_AFTER_WRITE_MS = 50;
-
-/**
- * How many messages a page of the conversation holds: the first one sent and
- * each one read in above it. A long session's transcript runs to tens of
- * megabytes and four thousand messages, which a phone on mobile data took
- * seconds to receive before it drew anything; the reader is looking at the end.
- */
-const PAGE_MESSAGES = 150;
-/**
- * How far past a page's size its top is moved to reach the start of a turn,
- * so a tool's result does not open the page without the call it answers.
- */
-const PAGE_MESSAGES_TO_TURN = 600;
 
 /** Messages and, when there are more above them, where to read them from. */
 export interface ConversationPage {

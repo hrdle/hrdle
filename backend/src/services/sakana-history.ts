@@ -6,6 +6,7 @@ import { ListedHistoryProvider } from './agent-history-listing';
 import { TOOL_IMAGE_PREFIX } from './conversation-images';
 import { attachedImage, splitAttachedImages } from './sakana-images';
 import { assistantText, isoTime, isToolImageTurn, parseSakanaRecord, type SakanaRecord, type SakanaSessionInfo, SakanaSessionStore } from './sakana';
+import { parseTranscript, type TranscriptFormat, type TranscriptParser, type TranscriptSource } from './transcript-pages';
 
 type Attachment = NonNullable<SakanaRecord['tool_output_attachments']>[number];
 /** The picture a tool showed the model, given the path its call named. */
@@ -94,45 +95,47 @@ function reasoningOf(record: SakanaRecord): string {
     .trim();
 }
 
-/**
- * A Sakana Code transcript as the conversation viewer draws it. Messages are
- * OpenAI chat messages, so a tool's result is its own `tool` message, which
- * becomes the user turn the viewer pairs by `toolUseId`. The system prompt,
- * the middleware records and the token counts are not conversation.
- */
-export function parseSakanaSession(
-  text: string,
-  resolveImage: ImageResolver = () => undefined,
-  resolveAttached: AttachedResolver = () => undefined,
-): ConversationMessage[] {
+function createSakanaParser(resolveImage: ImageResolver, resolveAttached: AttachedResolver): TranscriptParser<SakanaRecord> {
   const messages: ConversationMessage[] = [];
   const calls = new Map<string, ToolUseInfo>();
-  const results = new Map<string, ToolResultInfo>();
-  for (const line of text.split('\n')) {
-    const record = parseSakanaRecord(line);
-    if (!record) continue;
+  const results = new Map<string, { result: ToolResultInfo; at: number }>();
+  let first: number | undefined;
+
+  const touch = (at: number) => {
+    first = first === undefined ? at : Math.min(first, at);
+  };
+  const add = (message: ConversationMessage) => {
+    messages.push(message);
+    touch(messages.length - 1);
+  };
+
+  const read = (record: SakanaRecord): void => {
     const timestamp = isoTime(record.ts);
     if (record.type === 'compaction' && typeof record.summary === 'string') {
-      messages.push({ role: 'user', content: record.summary, summary: true, timestamp });
-      continue;
+      add({ role: 'user', content: record.summary, summary: true, timestamp });
+      return;
     }
     if (record.type === 'turn_failed' && typeof record.message === 'string') {
-      messages.push({ role: 'assistant', content: `Error: ${record.message}`, timestamp });
-      continue;
+      add({ role: 'assistant', content: `Error: ${record.message}`, timestamp });
+      return;
     }
-    if (record.type !== 'message') continue;
+    if (record.type !== 'message') return;
 
     if (record.role === 'user' && isToolImageTurn(record)) {
       for (const attachment of record.tool_output_attachments ?? []) {
         const path = calls.get(attachment.call_id ?? '')?.input.path;
-        const result = results.get(attachment.call_id ?? '');
+        const held = results.get(attachment.call_id ?? '');
+        const result = held?.result;
         const image = result && typeof path === 'string' ? resolveImage(path, attachment) : undefined;
-        if (result && image) result.images = [...(result.images ?? []), image];
+        if (held && image) {
+          held.result.images = [...(held.result.images ?? []), image];
+          touch(held.at);
+        }
       }
     } else if (record.role === 'user') {
       const { names, text: content } = splitAttachedImages(typeof record.content === 'string' ? record.content : '');
       const images = names.map(resolveAttached).filter((image) => image !== undefined);
-      messages.push({ role: 'user', content, timestamp, ...(images.length > 0 ? { images } : {}) });
+      add({ role: 'user', content, timestamp, ...(images.length > 0 ? { images } : {}) });
     } else if (record.role === 'assistant') {
       const toolUse: ToolUseInfo[] = [];
       for (const call of record.tool_calls ?? []) {
@@ -143,7 +146,7 @@ export function parseSakanaSession(
         toolUse.push(use);
       }
       const thinking = reasoningOf(record);
-      messages.push({
+      add({
         role: 'assistant',
         content: assistantText(record),
         timestamp,
@@ -152,12 +155,51 @@ export function parseSakanaSession(
       });
     } else if (record.role === 'tool' && typeof record.tool_call_id === 'string') {
       const result = toolResult(record, calls.get(record.tool_call_id)?.name);
-      results.set(record.tool_call_id, result);
-      messages.push({ role: 'user', content: '', timestamp, toolResult: [result] });
+      results.set(record.tool_call_id, { result, at: messages.length });
+      add({ role: 'user', content: '', timestamp, toolResult: [result] });
     }
-  }
-  return messages;
+  };
+
+  return {
+    messages,
+    push(record) {
+      first = undefined;
+      read(record);
+      return first;
+    },
+  };
 }
+
+/**
+ * A Sakana Code transcript as the conversation viewer draws it. Messages are
+ * OpenAI chat messages, so a tool's result is its own `tool` message, which
+ * becomes the user turn the viewer pairs by `toolUseId`. The system prompt,
+ * the middleware records and the token counts are not conversation.
+ */
+export const sakanaFormat = (
+  resolveImage: ImageResolver = () => undefined,
+  resolveAttached: AttachedResolver = () => undefined,
+): TranscriptFormat<SakanaRecord> => ({
+  read: parseSakanaRecord,
+  place(record) {
+    if (record.type === 'compaction' || record.type === 'turn_failed') return 'message';
+    if (record.type !== 'message') return undefined;
+    if (record.role === 'user') return isToolImageTurn(record) ? 'result' : 'turn';
+    if (record.role === 'assistant') return 'message';
+    return record.role === 'tool' ? 'result' : undefined;
+  },
+  calls: (record) => ({
+    made: (record.tool_calls ?? []).flatMap((call) => call?.id ?? []),
+    answered: [record.tool_call_id, ...(record.tool_output_attachments ?? []).map((a) => a.call_id)].filter((id) => id !== undefined),
+  }),
+  parser: () => createSakanaParser(resolveImage, resolveAttached),
+});
+
+export const parseSakanaSession = (
+  text: string,
+  resolveImage?: ImageResolver,
+  resolveAttached?: AttachedResolver,
+): ConversationMessage[] => parseTranscript(sakanaFormat(resolveImage, resolveAttached), text);
 
 /** Reads Sakana Code's session history, from its own list and each project's transcripts. */
 export class SakanaHistoryService extends ListedHistoryProvider<SakanaSessionInfo> {
@@ -176,11 +218,7 @@ export class SakanaHistoryService extends ListedHistoryProvider<SakanaSessionInf
     const session = await this.store.findSession(sessionId);
     if (!session) return [];
     try {
-      return parseSakanaSession(
-        await this.store.readTranscript(session),
-        imageFromDisk(session.cwd, this.imagesDir),
-        (name) => attachedImage(session.cwd, name, this.imagesDir),
-      );
+      return parseTranscript(this.format(session), await this.store.readTranscript(session));
     } catch {
       return [];
     }
@@ -189,5 +227,14 @@ export class SakanaHistoryService extends ListedHistoryProvider<SakanaSessionInf
   /** Its answers name files relative to the directory it runs in. */
   async getConversationCwd(sessionId: string): Promise<string | undefined> {
     return (await this.store.findSession(sessionId))?.cwd;
+  }
+
+  async getTranscript(sessionId: string): Promise<TranscriptSource | undefined> {
+    const session = await this.store.findSession(sessionId);
+    return session ? { path: session.path, format: this.format(session) } : undefined;
+  }
+
+  private format({ cwd }: SakanaSessionInfo): TranscriptFormat<SakanaRecord> {
+    return sakanaFormat(imageFromDisk(cwd, this.imagesDir), (name) => attachedImage(cwd, name, this.imagesDir));
   }
 }

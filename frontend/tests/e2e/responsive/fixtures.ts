@@ -207,13 +207,15 @@ export async function openChatView(page: Page, options: { timeout?: number } = {
 
 /**
  * Put a transcript in the open chat, as the socket these specs refuse would
- * have: needs `withAgentPane`, and the chat already on screen to hear it.
+ * have: needs `withAgentPane`, and the chat opened to hear it.
  */
 export async function showConversation(
   page: Page,
   messages: ConversationMessage[],
   type: 'initial-conversation' | 'conversation-update' = 'initial-conversation',
 ): Promise<void> {
+  // The tap that opened the chat returns before the chat is there to listen.
+  await page.getByTestId('chat-composer').first().waitFor({ state: 'attached' });
   await page.evaluate(
     ({ messages, type }) => {
       const send = (detail: object) =>
