@@ -3,7 +3,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal } from "@xterm/xterm";
+import { type ITerminalOptions, Terminal } from "@xterm/xterm";
 import {
 	forwardRef,
 	memo,
@@ -32,6 +32,7 @@ import { viewportToVTSequence } from "../utils/viewport-render";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { PreeditOverlay } from "./PreeditOverlay";
 import type { KeyboardPane } from "../keyboard/word-candidates";
+import type { PaneTerm } from "./pane-term";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { fitInParent } from "../utils/terminal-fit";
 import type { Box } from "../utils/keyboard-cover";
@@ -181,7 +182,7 @@ export const TerminalComponent = memo(
 	) {
 		const containerRef = useRef<HTMLDivElement>(null);
 		const overlayRef = useRef<HTMLDivElement>(null);
-		const terminalRef = useRef<Terminal | null>(null);
+		const terminalRef = useRef<PaneTerm | null>(null);
 		// Cells from the server drawn by the page, or xterm.js; CellTerm takes
 		// xterm's place behind the same calls.
 		const cells = useCellRenderer();
@@ -464,24 +465,22 @@ export const TerminalComponent = memo(
 				convertEol: false,
 				ignoreBracketedPasteMode: false,
 				theme: terminalTheme(sessionTheme),
-			};
-			const term = cells
-				? (new CellTerm(options) as unknown as Terminal)
-				: new Terminal(options as ConstructorParameters<typeof Terminal>[0]);
+			} satisfies ITerminalOptions;
+			const term: PaneTerm = cells ? new CellTerm(options) : new Terminal(options);
 
 			const fitAddon = new FitAddon();
 			term.loadAddon(fitAddon);
 			fitAddon.proposeDimensions = () => fitInParent(term);
 
-			if (!cells) {
+			if (term instanceof Terminal) {
 				const unicode11Addon = new Unicode11Addon();
 				term.loadAddon(unicode11Addon);
 				term.unicode.activeVersion = "11";
 			}
 
 			term.open(container);
-			if (cells && controlModeRef.current) {
-				(term as unknown as CellTerm).attach(controlModeRef.current.blockId);
+			if (term instanceof CellTerm && controlModeRef.current) {
+				term.attach(controlModeRef.current.blockId);
 			}
 
 			// Hide xterm.js native scrollbar
@@ -517,7 +516,7 @@ export const TerminalComponent = memo(
 			}
 
 			// Load WebGL addon
-			if (!cells) try {
+			if (term instanceof Terminal) try {
 				const webglAddon = new WebglAddon();
 				webglAddon.onContextLoss(() => {
 					console.warn(
@@ -615,7 +614,7 @@ export const TerminalComponent = memo(
 				.catch(() => {});
 			// Dev-only: expose the xterm instance for browser-console debugging.
 			if (import.meta.env.DEV) {
-				(window as unknown as { __hrdle_term?: Terminal }).__hrdle_term = term;
+				(window as unknown as { __hrdle_term?: PaneTerm }).__hrdle_term = term;
 			}
 			console.log(
 				`[Terminal] Initialized for session ${sessionId}, size: ${term.cols}x${term.rows}`,
@@ -690,7 +689,7 @@ export const TerminalComponent = memo(
 				}, 50);
 			};
 
-			if (cells) (term as unknown as CellTerm).onMetricsChange = doResize;
+			if (term instanceof CellTerm) term.onMetricsChange = doResize;
 			const resizeObserver = new ResizeObserver(doResize);
 			resizeObserver.observe(container);
 
@@ -1309,7 +1308,7 @@ export const TerminalComponent = memo(
 			prevControlPaneIdRef.current = cm.blockId;
 
 			const term = terminalRef.current;
-			if (cells) (term as unknown as CellTerm).attach(cm.blockId);
+			if (term instanceof CellTerm) term.attach(cm.blockId);
 			if (term) {
 				// Disable any mouse tracking modes the previous tenant of this xterm
 				// may have left enabled; mouse events stay in the browser.

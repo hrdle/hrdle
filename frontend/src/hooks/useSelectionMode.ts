@@ -1,6 +1,6 @@
-import type { Terminal } from "@xterm/xterm";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../utils/clipboard";
+import type { PaneTerm } from "../components/pane-term";
 
 export interface SelectionRange {
 	startCol: number;
@@ -16,7 +16,7 @@ export interface SelectionStart {
 }
 
 interface UseSelectionModeOptions {
-	terminalRef: React.RefObject<Terminal | null>;
+	terminalRef: React.RefObject<PaneTerm | null>;
 	containerRef: React.RefObject<HTMLDivElement | null>;
 }
 

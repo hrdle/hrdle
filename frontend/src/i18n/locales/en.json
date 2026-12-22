@@ -683,7 +683,9 @@
     "connecting": "Connecting…",
     "disconnected": "Disconnected",
     "reconnect": "Reconnect",
-    "urlsOnScreen": "URLs on screen"
+    "urlsOnScreen": "URLs on screen",
+    "fastFailed": "The fast terminal drawing failed, so it was set back to standard.",
+    "failed": "This terminal could not be shown."
   },
   "connection": {
     "unreachable": "Can't reach the server",

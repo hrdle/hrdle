@@ -678,7 +678,9 @@
     "connecting": "接続中…",
     "disconnected": "切断されました",
     "reconnect": "再接続",
-    "urlsOnScreen": "画面の URL"
+    "urlsOnScreen": "画面の URL",
+    "fastFailed": "高速の描画でエラーが起きたため、標準に戻しました。",
+    "failed": "ターミナルを表示できませんでした。"
   },
   "connection": {
     "unreachable": "サーバーに接続できません",

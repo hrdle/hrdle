@@ -1,8 +1,9 @@
-import type { Terminal } from "@xterm/xterm";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CellTerm } from "../cellwire/cell-term";
+import type { PaneTerm } from "./pane-term";
 
 interface PreeditOverlayProps {
-	terminalRef: React.RefObject<Terminal | null>;
+	terminalRef: React.RefObject<PaneTerm | null>;
 	containerRef: React.RefObject<HTMLDivElement | null>;
 	/** The word Hrdle's keyboard is composing for this pane; empty draws nothing. */
 	text: string;
@@ -17,18 +18,8 @@ interface CursorBox {
 	right: number;
 }
 
-/** What the cell renderer offers in place of xterm.js's buffer and render events. */
-interface CellCursor {
-	cursorBox(): CursorBox | null;
-	onFrame(fn: () => void): { dispose(): void };
-}
-
-function isCellTerm(term: unknown): term is CellCursor {
-	return typeof (term as CellCursor).cursorBox === "function";
-}
-
-function cursorBox(term: Terminal, container: HTMLElement): CursorBox | null {
-	if (isCellTerm(term)) return term.cursorBox();
+function cursorBox(term: PaneTerm, container: HTMLElement): CursorBox | null {
+	if (term instanceof CellTerm) return term.cursorBox();
 	// biome-ignore lint/suspicious/noExplicitAny: xterm.js exposes cell dimensions via undocumented _core API
 	const core = (term as any)._core;
 	const w: number | undefined = core?._renderService?.dimensions?.css?.cell?.width;
@@ -42,8 +33,8 @@ function cursorBox(term: Terminal, container: HTMLElement): CursorBox | null {
 	return { left: r.left + x * w, top: r.top + y * h, width: w, height: h, right: r.left + term.cols * w };
 }
 
-function onFrame(term: Terminal, fn: () => void): () => void {
-	if (isCellTerm(term)) {
+function onFrame(term: PaneTerm, fn: () => void): () => void {
+	if (term instanceof CellTerm) {
 		const sub = term.onFrame(fn);
 		return () => sub.dispose();
 	}

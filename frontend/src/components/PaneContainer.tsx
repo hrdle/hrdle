@@ -26,6 +26,7 @@ import { SpacesMenu } from "./spaces/SpacesOverlay";
 import { useMarkMainChat } from "../utils/main-chat-presence";
 import type { ControlModeConfig, DockedKeyboardControl } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
+import { TerminalBoundary } from "./TerminalBoundary";
 import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
 import { sessionTitle } from "../utils/main-session";
@@ -730,37 +731,40 @@ function TerminalPane({
 				)}
 				{sessionTarget ? (
 					<div className={showConversation && !isMobile ? "hidden" : "h-full"}>
-						<TerminalComponent
+						<TerminalBoundary
 							key={`${sessionKey}-${session?.instanceId ?? "legacy"}-${globalReloadKey}`}
-							ref={terminalRef}
-							sessionId={sessionTarget.id}
-							peerId={sessionTarget.peerId}
-							keyboardPane={
-								activeTmuxPane
-									? {
-											blockId: activeTmuxPane.blockId,
-											agent: activeTmuxPane.agent,
-											cwd: activeTmuxPane.currentPath ?? session?.currentPath,
-										}
-									: undefined
-							}
-							// The phone keeps its InputBar and soft keyboard; the other two
-							// type into the pane directly or through the tablet keyboard.
-							hideKeyboard={!isMobile}
-							dockedKeyboard={isMobile ? controlModeContext.dockedKeyboard : undefined}
-							// The chat has its own composer, with a keyboard of its own.
-							lockInputHidden={isMobile && showConversation}
-							onConnect={handleConnect}
-							onDisconnect={handleDisconnect}
-							theme={session?.theme}
-							controlMode={controlModeContext.getControlConfig(blockId)}
-							hideTerminalArea={isMobile && showConversation}
-							terminalAreaOverlay={
-								isMobile && showConversation ? (
-									mobileChat
-								) : undefined
-							}
-						/>
+						>
+							<TerminalComponent
+								ref={terminalRef}
+								sessionId={sessionTarget.id}
+								peerId={sessionTarget.peerId}
+								keyboardPane={
+									activeTmuxPane
+										? {
+												blockId: activeTmuxPane.blockId,
+												agent: activeTmuxPane.agent,
+												cwd: activeTmuxPane.currentPath ?? session?.currentPath,
+											}
+										: undefined
+								}
+								// The phone keeps its InputBar and soft keyboard; the other two
+								// type into the pane directly or through the tablet keyboard.
+								hideKeyboard={!isMobile}
+								dockedKeyboard={isMobile ? controlModeContext.dockedKeyboard : undefined}
+								// The chat has its own composer, with a keyboard of its own.
+								lockInputHidden={isMobile && showConversation}
+								onConnect={handleConnect}
+								onDisconnect={handleDisconnect}
+								theme={session?.theme}
+								controlMode={controlModeContext.getControlConfig(blockId)}
+								hideTerminalArea={isMobile && showConversation}
+								terminalAreaOverlay={
+									isMobile && showConversation ? (
+										mobileChat
+									) : undefined
+								}
+							/>
+						</TerminalBoundary>
 					</div>
 				) : (
 					!showConversation && (
