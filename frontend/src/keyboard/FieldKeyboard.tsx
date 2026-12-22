@@ -10,7 +10,7 @@ import { acceptsFieldKeyboard, enterAction } from "./field-choice";
 import { clearRootRoom, layerRoom, padBy, revealCaret, roomFor, setRootRoom } from "./field-room";
 import { fieldTarget } from "./key-target";
 import { notifyKeyboardBox } from "./on-screen";
-import { KEYBOARD_BASE_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
+import { PHONE_KEYBOARD_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
 import { useSwipeAway } from "./put-away";
 import { useSoftKeyboard } from "./setting";
 import { OwnKeyboardReturn, SoftKeyboard } from "./SoftKeyboard";
@@ -337,7 +337,10 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 		);
 	}
 
-	const scale = Math.min(KEYBOARD_SIZES[size], Math.max(0.5, viewport.height / 2 / KEYBOARD_BASE_HEIGHT));
+	// Half the screen at most on a phone. By the phone's height on a tablet too:
+	// its taller keys take a little more rather than narrowing the keyboard,
+	// which would then be another width than the panes' one.
+	const scale = Math.min(KEYBOARD_SIZES[size], Math.max(0.5, viewport.height / 2 / PHONE_KEYBOARD_HEIGHT));
 	const box = regionBox
 		? { top: regionBox.top, left: regionBox.left, width: regionBox.width, height: regionBox.height }
 		: { top: viewport.top, left: 0, width: viewport.width, height: viewport.height };
