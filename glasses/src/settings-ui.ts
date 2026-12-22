@@ -75,6 +75,16 @@ export function settingsPanelHtml(): string {
         <button type="button" id="screen-off-save" style="${S.btn}">${t('settings.screenOffSave')}</button>
       </div>
       <div id="screen-off-status" style="${S.status}"></div>
+
+      <div id="location-settings" hidden>
+        <span style="${S.label}">${t('settings.location')}</span>
+        <label style="${S.toggle}">
+          <input type="checkbox" id="share-location" />
+          <span>${t('settings.locationToggle')}</span>
+        </label>
+        <p style="${S.sub}">${t('settings.locationHint')}</p>
+        <div id="location-status" style="${S.status}"></div>
+      </div>
     </div>
 
     <div id="stt-settings" style="${S.section}">
@@ -187,6 +197,17 @@ function describeBias(p: SttRequestPreview, v: GlassesSettingsView | null): stri
  * the panel shows is what the next transcription will use rather than what was
  * typed.
  */
+/** Whether a position has arrived, and when - never where. */
+export function describeLocation(v: Pick<GlassesSettingsView, 'shareLocation' | 'lastLocation'>, now = Date.now()): string {
+  if (!v.shareLocation) return t('settings.locationOff')
+  const last = v.lastLocation
+  if (!last) return t('settings.locationWaiting')
+  const minutes = Math.max(0, Math.floor((now - last.receivedAt) / 60_000))
+  return last.accuracy !== undefined
+    ? t('settings.locationLastAccuracy', { minutes: String(minutes), meters: String(Math.round(last.accuracy)) })
+    : t('settings.locationLast', { minutes: String(minutes) })
+}
+
 export async function wireSettingsPanel(): Promise<void> {
   const key = el<HTMLInputElement>('stt-key')
   const lang = el<HTMLSelectElement>('stt-lang')
@@ -208,6 +229,9 @@ export async function wireSettingsPanel(): Promise<void> {
   const destination = el('stt-destination')
   const biasStatus = el('stt-bias-status')
   const biasPreview = el('stt-bias-preview')
+  const shareLocation = el<HTMLInputElement>('share-location')
+  const locationSection = el('location-settings')
+  const locationStatus = el('location-status')
 
   // The last view, for the one thing the preview cannot say on its own: why it
   // is off. `off` looks the same from down there whoever switched it.
@@ -262,6 +286,11 @@ export async function wireSettingsPanel(): Promise<void> {
             ? t('settings.screenOffOn', { seconds: String(v.screenOffSeconds) })
             : t('settings.screenOffNever')
     }
+
+    // Offered only by a server that can take a position.
+    if (locationSection) locationSection.hidden = v.shareLocation === undefined
+    if (shareLocation) shareLocation.checked = v.shareLocation === true
+    if (locationStatus) locationStatus.textContent = describeLocation(v)
 
     // Offered only by a server that has its own engine installed.
     const local = provider.querySelector<HTMLOptionElement>('option[value="local"]')
@@ -380,6 +409,14 @@ export async function wireSettingsPanel(): Promise<void> {
       await renderPreview()
     } catch (err) {
       fail(biasStatus, err)
+    }
+  })
+
+  shareLocation?.addEventListener('change', async () => {
+    try {
+      render(await putGlassesSettings({ shareLocation: shareLocation.checked }))
+    } catch (err) {
+      fail(locationStatus, err)
     }
   })
 

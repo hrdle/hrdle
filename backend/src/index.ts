@@ -28,6 +28,7 @@ import { VIEWER_FRAME_PREFIX } from './services/viewers/viewer-frame';
 import { SPACE_PORT_OFFSET, setSpaceOrigin } from './services/spaces/space-auth';
 import { loadTemplate, setMainServerUrl, startTemplateUpdates } from './services/main-folder';
 import { glasses } from './routes/glasses';
+import { location } from './routes/location';
 import { evenAgent } from './routes/even-agent';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -217,6 +218,7 @@ app.use('/api/agents/*', conditionalAuthMiddleware);
 app.use('/api/keyboard/*', conditionalAuthMiddleware);
 app.use('/api/rex/*', conditionalAuthMiddleware);
 app.use('/api/main', conditionalAuthMiddleware);
+app.use('/api/location', conditionalAuthMiddleware);
 app.use('/api/main/*', conditionalAuthMiddleware);
 // Posts to `/api/glasses/relay*` stay OUTSIDE the auth glob: local agents post
 // self-notes via `hrdle glasses` from inside panes where no token exists —
@@ -258,6 +260,7 @@ app.route(VIEWER_FRAME_PREFIX, viewerFrame);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
+app.route('/api/location', location);
 // Its own bearer token, checked in the route: the password middleware does
 // not cover it.
 app.route('/api/even-agent', evenAgent);

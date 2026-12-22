@@ -357,6 +357,26 @@ export function notifyGlassesSettingsChanged(): void {
   sendToSubscribers({ type: 'glasses-settings-changed' });
 }
 
+/**
+ * Ask the glasses app on the phone for a position. Only devices: the simulator
+ * runs at a desk, and its position would answer for the phone's. Returns how
+ * many were asked, so a caller with nobody to ask need not wait.
+ */
+export function requestGlassesLocation(): number {
+  const payload = JSON.stringify({ type: 'location-request' });
+  let asked = 0;
+  for (const ws of deviceSubscribers) {
+    try {
+      ws.send(payload);
+      asked++;
+    } catch {
+      subscribers.delete(ws);
+      deviceSubscribers.delete(ws);
+    }
+  }
+  return asked;
+}
+
 function broadcastRemove(id: string): void {
   sendToSubscribers({ type: 'glasses-relay-remove', id });
 }
