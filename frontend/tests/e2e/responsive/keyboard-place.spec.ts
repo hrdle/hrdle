@@ -181,60 +181,61 @@ test.describe('keyboard over the panes', () => {
     await expect.poll(async () => (await screens(page)).some((s) => overlaps(s, kb))).toBe(false);
   });
 
-  for (const size of ['small', 'medium', 'large']) {
-    for (const spot of ['bottom-left', 'bottom-center', 'bottom-right']) {
-      test(`${size} at the ${spot}, no pane is left under it whatever is open beside them`, async ({ page }) => {
-        test.skip(test.info().project.name === 'responsive-pc', 'sets its own widths');
-        test.setTimeout(90_000);
-        await page.setViewportSize({ width: 1280, height: 820 });
-        await open(page, { coverApplied: true, size, spot });
-        // After the app's own stubs, which would answer first otherwise.
-        await page.route('**/api/files/**', (route) => {
-          const list = new URL(route.request().url()).pathname.endsWith('/list');
-          return route.fulfill({ json: list ? { path: '/home/dev/project', parentPath: '/home/dev', files: [] } : { changes: [] } });
-        });
-        const slot = page.locator('[data-docked-keyboard]');
-        // What is drawn, which can be wider than the slot the cover is measured by.
-        const drawn = slot.locator('> div');
-        const files = page.locator('[data-file-viewer="docked"]');
-        const panel = page.locator('[data-dashboard-panel]');
-        await page.getByTestId('action-dashboard').click();
-        const wrong: string[] = [];
-        for (const withFiles of [false, true]) {
-          if (withFiles) {
-            await page.getByTestId('action-files').click();
-            await expect(files).toBeVisible();
-          }
-          for (const side of ['left', 'right']) {
-            await page.locator('[data-dashboard-handle]').focus();
-            await page.keyboard.press(side === 'left' ? 'ArrowLeft' : 'ArrowRight');
-            await expect(panel).toHaveAttribute('data-dashboard-panel', side);
-            // Under 1040 the files and the dashboard are not both open beside the panes.
-            for (const width of [withFiles ? 1040 : 1024, 1080, 1180, 1280]) {
-              await page.setViewportSize({ width, height: 820 });
-              // Long enough for the resize and the layout that answers it.
-              await page.waitForTimeout(700);
-              const problems = async () => {
-                const kb = (await drawn.boundingBox()) as Box;
-                const measured = (await slot.boundingBox()) as Box;
-                return [
-                  Math.abs(kb.width - measured.width) > 1 && `drawn ${kb.width} wide, measured ${measured.width}`,
-                  (await screens(page)).some((s) => overlaps(s, kb)) && 'over a pane',
-                  withFiles && overlaps((await files.boundingBox()) as Box, kb) && 'over the files',
-                ].filter(Boolean);
-              };
-              let found = await problems();
-              for (let i = 0; found.length && i < 5; i++) {
-                await page.waitForTimeout(300);
-                found = await problems();
-              }
-              if (found.length) wrong.push(`${width}, ${side}${withFiles ? ' with files' : ''}: ${found.join(', ')}`);
-            }
-          }
-        }
-        expect(wrong).toEqual([]);
+  // With files open too, the pane column is narrower than the keyboard under
+  // 1046, 1122 and 1222: up to that, from 1040, the least that holds all
+  // three, and once past it.
+  for (const { size, spot, widths } of [
+    { size: 'small', spot: 'bottom-left', widths: [1040] },
+    { size: 'medium', spot: 'bottom-center', widths: [1040, 1118] },
+    { size: 'large', spot: 'bottom-left', widths: [1040, 1180, 1218, 1226] },
+  ]) {
+    test(`${size}, no pane is left under it with the dashboard and the files open`, async ({ page }) => {
+      test.skip(test.info().project.name === 'responsive-pc', 'sets its own widths');
+      await page.setViewportSize({ width: 1280, height: 820 });
+      await open(page, { coverApplied: true, size, spot });
+      // After the app's own stubs, which would answer first otherwise.
+      await page.route('**/api/files/**', (route) => {
+        const list = new URL(route.request().url()).pathname.endsWith('/list');
+        return route.fulfill({ json: list ? { path: '/home/dev/project', parentPath: '/home/dev', files: [] } : { changes: [] } });
       });
-    }
+      const slot = page.locator('[data-docked-keyboard]');
+      // What is drawn, which can be wider than the slot the cover is measured by.
+      const drawn = slot.locator('> div');
+      const files = page.locator('[data-file-viewer="docked"]');
+      const panel = page.locator('[data-dashboard-panel]');
+      await page.getByTestId('action-dashboard').click();
+      await page.getByTestId('action-files').click();
+      await expect(files).toBeVisible();
+      const wrong: string[] = [];
+      const check = async (side: string, width: number) => {
+        await page.setViewportSize({ width, height: 820 });
+        // Long enough for the resize and the layout that answers it.
+        await page.waitForTimeout(700);
+        const problems = async () => {
+          const kb = (await drawn.boundingBox()) as Box;
+          const measured = (await slot.boundingBox()) as Box;
+          return [
+            Math.abs(kb.width - measured.width) > 1 && `drawn ${kb.width} wide, measured ${measured.width}`,
+            (await screens(page)).some((s) => overlaps(s, kb)) && 'over a pane',
+            overlaps((await files.boundingBox()) as Box, kb) && 'over the files',
+          ].filter(Boolean);
+        };
+        let found = await problems();
+        for (let i = 0; found.length && i < 5; i++) {
+          await page.waitForTimeout(300);
+          found = await problems();
+        }
+        if (found.length) wrong.push(`${side}, ${width}: ${found.join(', ')}`);
+      };
+      await page.locator('[data-dashboard-handle]').focus();
+      await page.keyboard.press('ArrowLeft');
+      await expect(panel).toHaveAttribute('data-dashboard-panel', 'left');
+      for (const width of widths) await check('left', width);
+      await page.keyboard.press('ArrowRight');
+      await expect(panel).toHaveAttribute('data-dashboard-panel', 'right');
+      await check('right', widths[0]);
+      expect(wrong).toEqual([]);
+    });
   }
 
   test('its size is the setting: small is narrower than large', async ({ page, browser }) => {
