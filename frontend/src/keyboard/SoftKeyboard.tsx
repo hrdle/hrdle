@@ -65,6 +65,8 @@ export interface RowKey {
 	active?: boolean;
 	/** Held down, it goes on pressing. */
 	repeat?: boolean;
+	/** A label too wide for a phone's key at the size of the others. */
+	small?: boolean;
 	/** What the key does with Ctrl held (Ctrl+arrow moves by a word). Without it Ctrl is let go and the key does what it always does. */
 	withCtrl?: () => void;
 }
@@ -90,6 +92,8 @@ interface SoftKeyboardProps {
 	rowKeys?: RowKey[];
 	/** Chips in the band while nothing is being composed, beside paste. */
 	bandKeys?: RowKey[];
+	/** Keys of the row that have no room in it: at the band's right end, over the row's last ones, while no candidates are shown. */
+	sideKeys?: RowKey[];
 	/** Defaults to the page's kana-kanji conversion. */
 	converter?: Converter;
 	/** Candidates for a `/` or `@` word, and text to offer with nothing typed. */
@@ -127,7 +131,7 @@ const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 
 /**
  * A key of the host's row. It fires on release, and a finger slid off it
- * cancels: `^C` sits between `⇧Tab` and `^R`, and a slip must not send it.
+ * cancels: `^C` sits between `⇧Tab` and another key, and a slip must not send it.
  */
 function RowButton({
 	rowKey: k,
@@ -181,7 +185,7 @@ function RowButton({
 			type="button"
 			tabIndex={-1}
 			aria-pressed={k.active ?? undefined}
-			className={`flex-1 min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono text-[12.5px] font-medium select-none touch-none ${
+			className={`flex-1 min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono ${k.small ? "text-[10px]" : "text-[12.5px]"} font-medium select-none touch-none ${
 				down ? KEY_DOWN : ""
 			} ${k.active ? "ring-2 ring-inset ring-th-text text-th-text" : ""} ${k.tone === "danger" ? "text-th-error border-th-error/40" : "text-th-text-soft border-th-border"}`}
 			{...handlers}
@@ -189,6 +193,16 @@ function RowButton({
 			{k.label}
 		</button>
 	);
+}
+
+/** Between the row's keys, in px, and at each end of the row, in rem. */
+const ROW_GAP = 5;
+const ROW_PAD = 0.375;
+
+/** The width in which `side` keys are as wide as those of the row of `count` below, and right over its last ones. */
+function sideWidth(side: number, count: number): string {
+	const keys = `(100% - ${2 * ROW_PAD}rem - ${(count - 1) * ROW_GAP}px)`;
+	return `calc(${keys} * ${side / count} + ${(side - 1) * ROW_GAP}px + ${ROW_PAD}rem)`;
 }
 
 const KEY_BASE =
@@ -274,6 +288,7 @@ export function SoftKeyboard({
 	defaultMode = "kana",
 	rowKeys = [],
 	bandKeys = [],
+	sideKeys = [],
 	converter: given,
 	words,
 	resetKey,
@@ -598,6 +613,32 @@ export function SoftKeyboard({
 		);
 	};
 
+	const hostKey = (k: RowKey) => (
+		<RowButton
+			key={k.id}
+			takeCtrl={() => {
+				if (!ctrlRef.current || !k.withCtrl) return false;
+				armCtrl(false);
+				return true;
+			}}
+			giveCtrl={() => armCtrl(true)}
+			rowKey={{
+				...k,
+				onPress: () => {
+					if (ctrlRef.current && k.withCtrl) {
+						armCtrl(false);
+						k.withCtrl();
+						return;
+					}
+					takeCtrl();
+					k.onPress();
+				},
+			}}
+		/>
+	);
+	// Candidates get the band's whole width.
+	const bandFree = !state.reading && !state.auto && english.length === 0;
+
 	const modeLabel = ctrl ? "Ctrl" : state.mode === "kana" ? "あ" : state.upper ? "ABC" : "abc";
 	const autoLabel =
 		state.auto === "slash"
@@ -620,7 +661,9 @@ export function SoftKeyboard({
 			{/* A flick pad is sized for a thumb, so a wide screen centers it rather than stretching it. */}
 			<div className="mx-auto max-w-[480px]">
 				<div className="flex items-center">
-					<div ref={band} className="flex min-w-0 flex-1 items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]">
+					{/* Beside the side keys the hint gives way first: what does not fit on the one line shown wraps out of sight. */}
+					<div className={bandFree && sideKeys.length > 0 ? "mr-[5px] flex h-12 min-w-0 flex-1 flex-wrap items-center overflow-hidden [&_[data-put-away-hint]]:pr-1" : "contents"}>
+					<div ref={band} className={`flex min-w-0 ${sideKeys.length > 0 ? "max-w-full flex-auto" : "flex-1"} items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]`}>
 						<span
 							className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
 								autoLabel
@@ -721,17 +764,21 @@ export function SoftKeyboard({
 									</>
 								)}
 					</div>
-					{/* Candidates get the whole width. */}
-					{!state.reading && !state.auto && english.length === 0 && (
-						<>
-							{!given && <ModelDownloadChip />}
-							<PutAwayHint way={putAway} />
-						</>
+					{bandFree && <PutAwayHint way={putAway} />}
+					</div>
+					{bandFree && !given && <ModelDownloadChip />}
+					{bandFree && sideKeys.length > 0 && (
+						<div
+							className="flex shrink-0"
+							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: sideWidth(sideKeys.length, rowKeys.length + (onControl ? 1 : 0)) }}
+						>
+							{sideKeys.map(hostKey)}
+						</div>
 					)}
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (
-					<div className="flex gap-[5px] px-1.5 pb-1.5">
+					<div className="flex pb-1.5" style={{ gap: ROW_GAP, paddingInline: `${ROW_PAD}rem` }}>
 						{onControl && (
 							<RowButton
 								rowKey={{
@@ -742,29 +789,7 @@ export function SoftKeyboard({
 								}}
 							/>
 						)}
-						{rowKeys.map((k) => (
-							<RowButton
-								key={k.id}
-								takeCtrl={() => {
-									if (!ctrlRef.current || !k.withCtrl) return false;
-									armCtrl(false);
-									return true;
-								}}
-								giveCtrl={() => armCtrl(true)}
-								rowKey={{
-									...k,
-									onPress: () => {
-										if (ctrlRef.current && k.withCtrl) {
-											armCtrl(false);
-											k.withCtrl();
-											return;
-										}
-										takeCtrl();
-										k.onPress();
-									},
-								}}
-							/>
-						))}
+						{rowKeys.map(hostKey)}
 					</div>
 				)}
 
