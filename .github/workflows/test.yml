@@ -91,7 +91,7 @@ jobs:
             sudo apt-get clean
             bunx playwright install --with-deps chromium
             mkdir -p "$debs"
-            cp /var/cache/apt/archives/*.deb "$debs"/
+            find /var/cache/apt/archives -maxdepth 1 -name '*.deb' -exec cp -t "$debs" {} +
           fi
         env:
           CACHED: ${{ steps.browser-cache.outputs.cache-hit }}
