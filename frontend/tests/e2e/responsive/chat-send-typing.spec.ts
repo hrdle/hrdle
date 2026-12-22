@@ -160,9 +160,7 @@ test('a prompt that did not go is in the box after the chat was left meanwhile',
   await expect(field(page)).toHaveValue('first\nnew');
 
   async function answerOffScreen() {
-    const control = page.getByTestId('action-chat').first();
-    const terminal = control.getByRole('button', { name: 'Terminal', exact: true });
-    await ((await terminal.count()) > 0 ? terminal : control).click();
+    await page.getByTestId('action-chat').first().getByRole('button', { name: /^Term(inal)?$/ }).click();
     await expect(composer(page)).toHaveCount(0);
     await answer(false, false);
   }
