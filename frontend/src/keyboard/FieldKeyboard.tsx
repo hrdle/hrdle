@@ -243,12 +243,14 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 	useLayoutEffect(() => {
 		const kb = keyboardRef.current;
 		if (!soft.active || inPane || !kb) return;
-		const k = kb.getBoundingClientRect();
 		// Under everything, the keyboard is at the bottom whatever spot was chosen.
 		const edge = docks ? spot.edge : "bottom";
 		const screen = { top: viewport.top, left: 0, right: viewport.width, bottom: viewport.top + viewport.height };
 		const part = layer ? partOf(layer, field) : null;
 		const apply = (): (() => void) => {
+			const k = kb.getBoundingClientRect();
+			// Stepped aside for the system's keyboard, it covers nothing.
+			if (k.height === 0) return () => {};
 			if (region) return padBy(region, roomFor(region.getBoundingClientRect(), k, edge));
 			if (layer && part && (docks || !document.getElementById("root")?.contains(layer))) {
 				const box = layer.getBoundingClientRect();
@@ -278,9 +280,10 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 			notifyKeyboardBox();
 		};
 		let live = true;
-		const observer = part ? new ResizeObserver(again) : null;
+		const observer = new ResizeObserver(again);
+		observer.observe(kb);
 		if (part) {
-			observer?.observe(part);
+			observer.observe(part);
 			Promise.all(part.getAnimations({ subtree: true }).map((a) => a.finished))
 				.then(() => live && again())
 				.catch(() => {});
@@ -291,7 +294,7 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 		field.addEventListener("input", onInput);
 		return () => {
 			live = false;
-			observer?.disconnect();
+			observer.disconnect();
 			cancelAnimationFrame(frame);
 			field.removeEventListener("input", onInput);
 			undo();
@@ -326,7 +329,7 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 			<div
 				ref={keyboardRef}
 				data-field-keyboard="under"
-				className="fixed inset-x-0 z-[10050] bg-th-bg border-t border-th-border px-2 pb-2 pt-1"
+				className="fixed inset-x-0 z-[10050] has-data-aside:hidden bg-th-bg border-t border-th-border px-2 pb-2 pt-1"
 				style={{ top: viewport.top + viewport.height, transform: "translateY(-100%)" }}
 				// A tap between its keys does not take the focus from the field.
 				onMouseDown={(e) => e.preventDefault()}
