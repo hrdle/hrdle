@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { ControlSession, sameCover } from '../control-session';
+import { sameCover } from '../../../../shared/pane-cover';
+import { ControlSession } from '../control-session';
 
 describe('sameCover', () => {
   test('a cover of no rows is no cover', () => {

@@ -1388,10 +1388,16 @@ export interface ConversationResponse {
  * bottom `edge`. Sent as a rectangle rather than per pane because the server
  * applies it to whatever it shows next (another tab, a zoom, a split, a closed
  * pane) before the client has seen that layout to measure it.
+ *
+ * `rows` is also what the panes give up when it goes beside them instead
+ * (`coverLayout`). The two can differ, as the panes' rows are rounded to other
+ * boxes there; then `over` is what it covers over them. A server that does not
+ * know `over` takes `rows` for both.
  */
 export interface PaneCover {
   edge: 'top' | 'bottom';
   rows: number;
+  over?: number;
   col0: number;
   col1: number;
 }
@@ -2011,6 +2017,7 @@ const WsOffset = z.number().int().min(0).max(10_000_000);
 const PaneCoverSchema = z.object({
   edge: z.enum(['top', 'bottom']),
   rows: z.number().int().min(0).max(2000),
+  over: z.number().int().min(1).max(2000).optional(),
   col0: z.number().int().min(0).max(2000),
   col1: z.number().int().min(0).max(2000),
 });
