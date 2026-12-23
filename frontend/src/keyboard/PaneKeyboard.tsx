@@ -113,9 +113,10 @@ export function PaneKeyboard({
 		// Until the session list says which pane this is, what runs in it is not known.
 		if (combo && pane) countCombo({ combo, program: pane.agent ?? PLAIN_SHELL });
 	};
-	const held = (named: NamedKey) => (mods: Held) => {
+	const held = (named: NamedKey) => (mods: Held, again: boolean) => {
 		key(keySequence({ named }, { ...NO_MODIFIERS, ...mods }))();
-		count(comboOf(named, mods));
+		// Held down, it is used once.
+		if (!again) count(comboOf(named, mods));
 	};
 
 	const onSystemRef = useRef(onSystemKeyboard);
@@ -153,7 +154,9 @@ export function PaneKeyboard({
 			),
 			onPress: key("\t"),
 			withModifiers: held("tab"),
-			flicks: [{ face: "⇧Tab", onPress: () => held("tab")({ ctrl: false, shift: true }) }],
+			// Well past a tap that slipped: Shift+Tab changes an agent's permission mode.
+			flickPx: 28,
+			flicks: [{ face: "⇧Tab", onPress: () => held("tab")({ ctrl: false, shift: true }, false) }],
 		},
 		{ id: "shift", name: "Shift", label: <span className="text-[17px] leading-none">⇧</span>, latchesShift: true },
 	];

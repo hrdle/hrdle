@@ -33,7 +33,7 @@ export class KeyComboStore {
   counts(): Promise<KeyComboCount[]> {
     return this.withLock(async () => {
       const totals = new Map<string, KeyComboCount>();
-      for (const [day, programs] of Object.entries(await this.load()).sort(([a], [b]) => a.localeCompare(b))) {
+      for (const [day, programs] of Object.entries(this.kept(await this.load())).sort(([a], [b]) => a.localeCompare(b))) {
         for (const [program, combos] of Object.entries(programs)) {
           for (const [combo, count] of Object.entries(combos)) {
             const key = `${program} ${combo}`;
@@ -52,8 +52,7 @@ export class KeyComboStore {
 
   used({ program, combo }: KeyComboUse): Promise<void> {
     return this.withLock(async () => {
-      const oldest = dayOf(this.now() - KEPT_DAYS * DAY_MS);
-      const days = Object.fromEntries(Object.entries(await this.load()).filter(([day]) => day > oldest));
+      const days = this.kept(await this.load());
       const today = dayOf(this.now());
       const programs = days[today] ?? {};
       const combos = programs[program] ?? {};
@@ -62,6 +61,11 @@ export class KeyComboStore {
       await atomicWriteFile(this.path(), JSON.stringify({ days }), 0o600);
       this.days = days;
     });
+  }
+
+  private kept(days: Days): Days {
+    const oldest = dayOf(this.now() - KEPT_DAYS * DAY_MS);
+    return Object.fromEntries(Object.entries(days).filter(([day]) => day > oldest));
   }
 
   /** A file that is there and cannot be read is an error, never an empty one: the next use would be written over it. */

@@ -39,6 +39,7 @@ describe('the key combinations', () => {
     const s = store();
     await s.used({ program: 'shell', combo: 'C-r' });
     now += 90 * DAY;
+    expect(await s.counts()).toEqual([]);
     await s.used({ program: 'shell', combo: 'C-c' });
     expect((await s.counts()).map((c) => c.combo)).toEqual(['C-c']);
   });

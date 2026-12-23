@@ -54,8 +54,10 @@ const REPEAT_AFTER_MS = 420;
 const REPEAT_EVERY_MS = 70;
 
 export function usePressable(
-	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void,
-	pop?: { chars: readonly string[]; show: ShowPop },
+	/** `again`: this press has already sent it, and is held. */
+	onRelease: (dir: 0 | 1 | 2 | 3 | 4, again: boolean) => void,
+	/** `flickPx`: how far a flick is, on a key that has to be slid further than the others. */
+	pop?: { chars: readonly string[]; show: ShowPop; flickPx?: number },
 	/** Held down, it goes on firing: from the press on, or, for `"flick"`, once flicked and in that direction. */
 	repeat: boolean | "flick" = false,
 	/** Called as the finger goes down, for a key whose effect starts there (a modifier). */
@@ -102,8 +104,9 @@ export function usePressable(
 	const startRepeat = (to: 0 | 1 | 2 | 3 | 4) => {
 		const tick = (delay: number) => {
 			timer.current = window.setTimeout(() => {
+				const again = repeated.current;
 				repeated.current = true;
-				release.current(to);
+				release.current(to, again);
 				tick(REPEAT_EVERY_MS);
 			}, delay);
 		};
@@ -159,7 +162,9 @@ export function usePressable(
 	const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
 		const s = start.current;
 		if (!s || s.id !== e.pointerId) return;
-		const d = flickDirection(e.clientX - s.x, e.clientY - s.y, s.downAt);
+		const [dx, dy] = [e.clientX - s.x, e.clientY - s.y];
+		let d = flickDirection(dx, dy, s.downAt);
+		if (pop?.chars[d] && Math.hypot(dx, dy) < (pop.flickPx ?? 0)) d = 0;
 		if (d === dir.current) return;
 		dir.current = d;
 		if (d || repeat === "flick") stopRepeat();
@@ -179,7 +184,7 @@ export function usePressable(
 		stopRepeat();
 		takeDown();
 		lastPress = performance.now();
-		if (fire && !repeated.current) onRelease(dir.current);
+		if (fire && !repeated.current) onRelease(dir.current, false);
 		if (!fire) onCancel?.();
 	};
 	return {
@@ -188,7 +193,7 @@ export function usePressable(
 			// Assistive technology that only clicks still presses the key.
 			onClick: () => {
 				if (performance.now() - lastPress < 1000) return;
-				onRelease(0);
+				onRelease(0, false);
 			},
 			onPointerDown,
 			onPointerMove,

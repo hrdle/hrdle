@@ -76,8 +76,8 @@ export interface RowFlick {
 	/** Shown in the guide. */
 	face: string;
 	onPress: () => void;
-	/** What it does with Ctrl or Shift held (Ctrl+arrow moves by a word). */
-	withModifiers?: (held: Held) => void;
+	/** What it does with Ctrl or Shift held (Ctrl+arrow moves by a word), and `again` while the key is held. */
+	withModifiers?: (held: Held, again: boolean) => void;
 }
 
 /** The modifiers latched for the next key. */
@@ -94,13 +94,15 @@ export interface RowKey {
 	label: ReactNode;
 	/** Left out by a key that does nothing tapped. */
 	onPress?: () => void;
-	withModifiers?: (held: Held) => void;
+	withModifiers?: (held: Held, again: boolean) => void;
 	/** The key that latches Shift, instead of anything of its own. */
 	latchesShift?: boolean;
 	/** Latched: the key's effect waits on the next one. */
 	active?: boolean;
 	/** Left, up, right, down. A side without one cancels the press. */
 	flicks?: readonly (RowFlick | undefined)[];
+	/** How far a flick is, where it must not be made by a tap that slipped. */
+	flickPx?: number;
 	/** Goes on pressing while held to a side. */
 	repeats?: boolean;
 	/** Its share of the row, where a key's is 1. */
@@ -193,12 +195,14 @@ function RowButton({
 	// so a held Ctrl+arrow goes on moving by words. A press that sent nothing
 	// (slid off, or taken back by the system) hands it back.
 	const held = useRef<Held | null>(null);
+	/** The finger pressing the key: the last of those put on it. */
+	const finger = useRef<number | null>(null);
 	const sentWithIt = useRef(false);
 	const handBack = () => {
 		if (held.current && !sentWithIt.current) giveHeld?.(held.current);
 	};
 	const { down, handlers: pressHandlers } = usePressable(
-		(dir) => {
+		(dir, again) => {
 			const action = dir === 0 ? k : k.flicks?.[dir - 1];
 			if (!action?.onPress) {
 				handBack();
@@ -206,12 +210,14 @@ function RowButton({
 			}
 			if (held.current && action.withModifiers) {
 				sentWithIt.current = true;
-				action.withModifiers(held.current);
+				action.withModifiers(held.current, again);
 			} else action.onPress();
 		},
-		k.flicks && showPop && { chars: ["", ...k.flicks.map((f) => f?.face ?? "")], show: showPop },
+		k.flicks && showPop && { chars: ["", ...k.flicks.map((f) => f?.face ?? "")], show: showPop, flickPx: k.flickPx },
 		k.repeats && "flick",
 		() => {
+			// A second finger on the key takes over what the first one held.
+			if (held.current && !sentWithIt.current) return;
 			sentWithIt.current = false;
 			held.current = takeHeld?.() ?? null;
 		},
@@ -219,13 +225,17 @@ function RowButton({
 	);
 	const handlers = {
 		...pressHandlers,
+		onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+			finger.current = e.pointerId;
+			pressHandlers.onPointerDown(e);
+		},
 		onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
 			pressHandlers.onPointerUp(e);
-			held.current = null;
+			if (e.pointerId === finger.current) held.current = null;
 		},
 		onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
 			pressHandlers.onPointerCancel(e);
-			held.current = null;
+			if (e.pointerId === finger.current) held.current = null;
 		},
 	};
 	return (
@@ -422,8 +432,18 @@ export function SoftKeyboard({
 		heldRef.current = next;
 		setHeld(next);
 	}, []);
+	/** Goes up with every key that uses a latch up. */
+	const keyCount = useRef(0);
+	const takenAt = useRef(0);
+	/** Back from a press that did nothing, unless another finger's key has been typed since. */
+	const giveBack = (held: Held) => {
+		if (keyCount.current !== takenAt.current) return;
+		const now = heldRef.current;
+		hold({ ctrl: held.ctrl || now.ctrl, shift: held.shift || now.shift });
+	};
 	/** Lets go of what is latched, and says what it was. A latch is never left waiting on a key it did not apply to. */
 	const letGo = (): Held => {
+		keyCount.current++;
 		const held = heldRef.current;
 		if (held.ctrl || held.shift) hold(NONE_HELD);
 		return held;
@@ -874,7 +894,7 @@ export function SoftKeyboard({
 			letGo();
 			keys.press({ after: onPress });
 		},
-		withModifiers: withModifiers && ((held: Held) => keys.press({ after: () => withModifiers(held) })),
+		withModifiers: withModifiers && ((held: Held, again: boolean) => keys.press({ after: () => withModifiers(held, again) })),
 	});
 	const hostKey = (k: RowKey) => (
 		<RowButton
@@ -882,9 +902,12 @@ export function SoftKeyboard({
 			takeHeld={() => {
 				const { ctrl, shift } = heldRef.current;
 				if (!ctrl && !shift) return null;
-				return k.withModifiers || k.flicks?.some((f) => f?.withModifiers) ? letGo() : null;
+				if (!k.withModifiers && !k.flicks?.some((f) => f?.withModifiers)) return null;
+				const held = letGo();
+				takenAt.current = keyCount.current;
+				return held;
 			}}
-			giveHeld={hold}
+			giveHeld={giveBack}
 			showPop={popTarget.show}
 			rowKey={{
 				...k,
@@ -1138,9 +1161,11 @@ export function SoftKeyboard({
 					<Key
 						className={KEY_FN}
 						label={t("softKeyboard.switchMode")}
-						onRelease={() =>
-							press((s) => setMode(s, s.mode === "kana" ? "alpha" : "kana"))
-						}
+						onRelease={() => {
+							// Letters are shown while one is latched, whichever mode is under them.
+							letGo();
+							press((s) => setMode(s, s.mode === "kana" ? "alpha" : "kana"));
+						}}
 					>
 						{face.mode === "kana" ? "abc" : "あ"}
 					</Key>
