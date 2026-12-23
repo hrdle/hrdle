@@ -13,6 +13,7 @@ import { usePeers } from "../hooks/usePeers";
 import { authFetch } from "../services/api";
 import { Group, fieldClass } from "./settings/parts";
 import { Button } from "./ui/Button";
+import { ColorSwatch } from "./ui/ColorSwatch";
 import { Dialog } from "./ui/Dialog";
 import { ErrorBanner } from "./ui/ErrorBanner";
 import { IconButton } from "./ui/IconButton";
@@ -42,26 +43,6 @@ function StatusTag({ peer }: { peer: PeerClientView }) {
 		>
 			{t(`peers.status.${known ? status : "unknown"}`)}
 		</span>
-	);
-}
-
-function ColorSwatch({ color, selected, onClick }: { color: string; selected: boolean; onClick: () => void }) {
-	const { t } = useTranslation();
-	return (
-		<button
-			type="button"
-			onClick={onClick}
-			aria-pressed={selected}
-			aria-label={t("peers.color", { color })}
-			className="grid h-tap w-tap place-items-center rounded-full"
-		>
-			<span
-				className={`block h-7 w-7 rounded-full border-2 transition-transform ${
-					selected ? "scale-110 border-th-text" : "border-transparent"
-				}`}
-				style={{ backgroundColor: color }}
-			/>
-		</button>
 	);
 }
 
@@ -168,7 +149,7 @@ function AddPeerForm({ onSubmit, onCancel, initialNickname, initialUrl }: AddFor
 			<Field label={t("peers.colorOptional")}>
 				<div className="flex flex-wrap">
 					{COLOR_OPTIONS.map((c) => (
-						<ColorSwatch key={c} color={c} selected={color === c} onClick={() => setColor(c === color ? undefined : c)} />
+						<ColorSwatch key={c} color={c} label={t("peers.color", { color: c })} selected={color === c} onClick={() => setColor(c === color ? undefined : c)} />
 					))}
 				</div>
 			</Field>
@@ -233,7 +214,7 @@ function EditPeerForm({ peer, onSubmit, onCancel }: EditFormProps) {
 			<Field label={t("peers.colorLabel")}>
 				<div className="flex flex-wrap">
 					{COLOR_OPTIONS.map((c) => (
-						<ColorSwatch key={c} color={c} selected={color === c} onClick={() => setColor(c)} />
+						<ColorSwatch key={c} color={c} label={t("peers.color", { color: c })} selected={color === c} onClick={() => setColor(c)} />
 					))}
 				</div>
 			</Field>

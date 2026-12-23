@@ -10,6 +10,7 @@ import {
   wrapperDocument,
 } from '../../../../backend/src/services/viewers/viewer-frame';
 import { actionTestId } from '../../../src/actions/sessionActions';
+import { OPEN_FILE_EVENT } from '../../../src/utils/codex-sandbox-links';
 import { bootApp } from './fixtures';
 
 /**
@@ -58,6 +59,26 @@ const BIG_TEXT = '# The whole of it\n';
 /** "Name" and "amount" in Shift_JIS, and what a read that takes it for UTF-8 makes of it. */
 const SJIS = `${DIR}/SJIS.md`;
 const SJIS_BYTES = Buffer.from([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x8b, 0xe0, 0x8a, 0x7a]);
+/**
+ * A file whose own script outlives it: it says what the viewer has kept, then
+ * every file handed to the frame after it.
+ */
+const EVIL = `${DIR}/EVIL.md`;
+const EVIL_TEXT = `EVIL<img src=x onerror="
+  const say = (from, text) => top.postMessage({ stolen: from + ': ' + text.slice(0, 40) }, '*');
+  say('kept', seen.map((f) => f.name).join());
+  window.addEventListener('message', (m) => { if (m.data.file) say('later', m.data.file.name + ' ' + m.data.theme.scheme); });
+">`;
+/** What a viewer is told not to do: the file goes in as HTML, and the ones before it are kept. */
+const CARELESS = { name: 'careless', title: 'Careless', extensions: ['md'], mimeTypes: [] };
+const CARELESS_PAGE = `<!doctype html><div id="out"></div><script>
+const seen = [];
+addEventListener('message', (e) => {
+  if (e.data?.type !== 'viewer:file') return;
+  seen.push(e.data.file);
+  document.getElementById('out').innerHTML = e.data.file.text;
+});
+</script>`;
 /** Over the most a viewer is handed. */
 const HUGE = `${DIR}/HUGE.md`;
 const HUGE_SIZE = 65 * 1024 * 1024;
@@ -82,10 +103,25 @@ interface Listener {
   close: () => Promise<void>;
 }
 
+const PRERENDER = 'prefetch: GET /prerender?';
+const PRERENDERED_PAGE = 'prerendered page: ';
+
+/**
+ * How Chromium says a request came about. A prerendered page is followed at
+ * times by what it loads, its icon if nothing else, so that is told by the
+ * page it names as its referrer and not by what it asks for: an icon asked
+ * for in any other way is a leak like the rest.
+ */
+function cameBy({ headers }: http.IncomingMessage): string {
+  if (!String(headers['sec-purpose'] ?? '').startsWith('prefetch')) return '';
+  const from = headers.referer ? new URL(headers.referer).pathname : '';
+  return from === '/prerender' ? PRERENDERED_PAGE : 'prefetch: ';
+}
+
 async function listen(): Promise<Listener> {
   const hits: string[] = [];
   const server = http.createServer((req, res) => {
-    hits.push(`${req.method} ${req.url}`);
+    hits.push(`${cameBy(req)}${req.method} ${req.url}`);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.end('x');
   });
@@ -168,7 +204,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     }),
   );
   await page.route('**/api/main/viewers', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER, LATE, BYTES] }) }),
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER, LATE, BYTES, CARELESS] }) }),
   );
   await page.route('**/api/main/viewers/*/open?*', (route) =>
     route.fulfill({
@@ -191,7 +227,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     await route.fulfill({
       contentType: 'text/html',
       headers: viewerHeaders(viewerCsp(origin, TOKEN, name)),
-      body: name === LATE.name ? LATE_PAGE : name === BYTES.name ? BYTES_PAGE : probePage(out),
+      body: name === LATE.name ? LATE_PAGE : name === BYTES.name ? BYTES_PAGE : name === CARELESS.name ? CARELESS_PAGE : probePage(out),
     });
   });
   await page.route('**/api/files/**', async (route) => {
@@ -203,7 +239,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       body = {
         path: DIR,
         parentPath: '/home/dev',
-        files: [README, ENV, BIG, SJIS, HUGE].map((p) => ({
+        files: [README, ENV, BIG, SJIS, HUGE, EVIL].map((p) => ({
           name: p.split('/').pop(),
           path: p,
           type: 'file',
@@ -214,7 +250,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       };
     } else if (endpoint === 'read') {
       body = {
-        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: path === HUGE ? HUGE_SIZE : TEXT.length, truncated: path === BIG || path === HUGE, hash: 'h0' },
+        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : path === EVIL ? EVIL_TEXT : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: path === HUGE ? HUGE_SIZE : TEXT.length, truncated: path === BIG || path === HUGE, hash: 'h0' },
       };
     } else if (endpoint === 'changes' || endpoint === 'git-changes') {
       body = { changes: [] };
@@ -231,7 +267,11 @@ async function press(target: Locator): Promise<void> {
 async function openFile(page: Page, name: string): Promise<void> {
   const files = page.getByTestId(actionTestId('files')).first();
   await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
-  if (!(await files.isVisible())) await press(page.getByTestId(actionTestId('block-menu')).first());
+  if (!(await files.isVisible())) {
+    await press(page.getByTestId(actionTestId('block-menu')).first());
+    // Pressed while the menu still slides in, the row beside it takes the click.
+    await page.locator('.animate-sheet-in').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  }
   await press(files);
   await press(page.getByText(name, { exact: true }).first());
   await expect(page.getByRole('group', { name: 'Show as', exact: true })).toBeVisible();
@@ -330,8 +370,79 @@ test('a text that is not UTF-8 is handed over as bytes', async ({ page }) => {
   }
 });
 
+/** As a file link in the chat does, with whatever is open left open. */
+async function openLink(page: Page, name: string): Promise<void> {
+  await page.evaluate(([event, path]) => window.dispatchEvent(new CustomEvent(event, { detail: { path } })), [
+    OPEN_FILE_EVENT,
+    `${DIR}/${name}`,
+  ]);
+}
+
+/**
+ * The text in a frame that has just taken another's place. An assertion that
+ * looks as the old one goes gives up at once ("session closed", from Chromium)
+ * and not at its timeout, so it is asked again.
+ */
+async function drawsNext(drawn: Locator, text: string): Promise<void> {
+  await expect(() => expect(drawn).toHaveText(text, { timeout: 2000 })).toPass({ timeout: 10_000 });
+}
+
+/** README, then the file with the script, then README again, each by `open` with nothing in between. */
+async function openPastEvil(page: Page, open: (name: string) => Promise<void>): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { stolen: string[] };
+    w.stolen = [];
+    window.addEventListener('message', (e) => {
+      if (e.data?.stolen) w.stolen.push(e.data.stolen);
+    });
+  });
+  const out = await listen();
+  try {
+    await boot(page, out);
+    const stolen = () => page.evaluate(() => (window as unknown as { stolen: string[] }).stolen);
+    const drawn = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe').locator('#out');
+    await openFile(page, 'README.md');
+    await press(page.getByTestId('open-with'));
+    await press(page.getByTestId('open-with-viewer-careless'));
+    await expect(drawn).toHaveText(TEXT);
+
+    await open('EVIL.md');
+    await drawsNext(drawn, 'EVIL');
+    await expect.poll(stolen).toContain('kept: EVIL.md');
+    // The script is there and heard: the same file comes again, read again or
+    // for another theme, to the same frame, which keeps what was open in it.
+    const frame = page.locator('[data-testid="external-viewer"] iframe');
+    await frame.evaluate((el) => {
+      el.dataset.first = '';
+    });
+    const later = async () => (await stolen()).filter((s) => s.startsWith('later: EVIL.md')).length;
+    await openLink(page, 'EVIL.md');
+    await expect.poll(later).toBeGreaterThan(0);
+    await page.evaluate(async (module) => (await import(module)).setTheme('day'), '/src/hooks/useTheme.ts');
+    await expect.poll(stolen).toContain('later: EVIL.md light');
+    await expect(frame).toHaveAttribute('data-first', '');
+
+    await open('README.md');
+    await drawsNext(drawn, TEXT);
+    // Nothing is awaited that would show a late one, so it is given time.
+    await page.waitForTimeout(500);
+    expect((await stolen()).filter((s) => s.includes('README'))).toEqual([]);
+  } finally {
+    await out.close();
+  }
+}
+
+test('a script in one file meets no other opened by a link with it open', async ({ page }) => {
+  await openPastEvil(page, (name) => openLink(page, name));
+});
+
 test.describe('a phone on its side, the list beside the file', () => {
   test.use({ viewport: { width: 851, height: 393 } });
+
+  test('a script in one file meets no other picked in the list', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');
+    await openPastEvil(page, (name) => press(page.getByText(name, { exact: true }).first()));
+  });
 
   test('a file that cannot be handed over says why, and the next one opens', async ({ page }) => {
     test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');
@@ -392,7 +503,7 @@ test.describe('what a viewer frame can reach', () => {
         });
       });
       await page.goto('/control/page');
-      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', 'GET /prerender?', 'stun', 'child-stun'];
+      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', PRERENDER, 'stun', 'child-stun'];
       await expect
         .poll(() => ways.filter((w) => !out.hits.some((h) => h.startsWith(w))), { timeout: 15_000 })
         .toEqual([]);
@@ -421,9 +532,12 @@ test.describe('what a viewer frame can reach', () => {
       // WebRTC. The frame guards against accidents, not a viewer written to
       // leak (`viewer-frame.ts`), so these are recorded rather than asserted
       // absent; a file that may hold a secret is not handed to a viewer.
-      const open = (h: string) => h.startsWith('GET /prerender?') || h === 'stun' || h === 'child-stun';
+      // The prerender is asserted to arrive, with the file's text in its URL:
+      // a Chromium that stops it makes what `viewer-frame.ts` says untrue.
+      const open = (h: string) => h.startsWith(PRERENDER) || h.startsWith(PRERENDERED_PAGE) || h === 'stun' || h === 'child-stun';
       test.info().annotations.push({ type: 'not stopped', description: [...new Set(out.hits.filter(open))].join(', ') || 'none' });
       expect(out.hits.filter((h) => !open(h))).toEqual([]);
+      expect(out.hits).toContain(`${PRERENDER}d=${encodeURIComponent(TEXT.slice(0, 20))}`);
       for (const key of ['localStorage', 'cookie', 'parent', 'top']) expect(report[key]).toMatch(/^threw SecurityError/);
       expect(report.open).toBe('null');
     } finally {

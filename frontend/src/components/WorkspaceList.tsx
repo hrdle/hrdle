@@ -1008,6 +1008,11 @@ export function WorkspaceList({
 						setAgentFailure(null);
 					}}
 					existingNames={new Set(sessions.map((s) => s.name))}
+					openSessions={sessions.map((s) => ({
+						name: sessionTitle(s, t),
+						path: s.currentPath,
+						peerId: s.peerId ?? LOCAL_PEER_ID,
+					}))}
 					externalError={createError}
 					agentFailure={
 						agentFailure && {

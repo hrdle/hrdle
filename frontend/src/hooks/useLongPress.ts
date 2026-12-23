@@ -1,22 +1,9 @@
 import { useRef } from "react";
+import { ignorePress } from "../utils/ignored-press";
 
 const HOLD_MS = 600;
 /** Browsers repeat a touch as mouse events; one this soon after it is that. */
 const EMULATED_MOUSE_MS = 1000;
-
-/**
- * The click a finger makes on lifting from a hold lands on whatever the hold
- * opened - a sheet's backdrop, which closes it, or a row of a menu, which runs
- * it. Lifting is the end of the hold, not a choice.
- */
-function swallowLiftClick() {
-	const stop = (e: Event) => {
-		e.preventDefault();
-		e.stopPropagation();
-	};
-	window.addEventListener("click", stop, { capture: true, once: true });
-	window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 400);
-}
 
 /**
  * Press-and-hold or right click, for something whose plain click does
@@ -42,6 +29,8 @@ export function useLongPress(onLongPress: (() => void) | undefined) {
 		cancel();
 		if (firedRef.current) return;
 		firedRef.current = true;
+		// What opens is under the finger, and lifting is the end of the hold, not a choice.
+		ignorePress();
 		onLongPressRef.current?.();
 	};
 	const start = () => {
@@ -67,7 +56,6 @@ export function useLongPress(onLongPress: (() => void) | undefined) {
 			onTouchEnd: () => {
 				touchedAtRef.current = Date.now();
 				cancel();
-				if (firedRef.current) swallowLiftClick();
 			},
 			onTouchCancel: cancel,
 			onMouseDown: (e: React.MouseEvent) => {

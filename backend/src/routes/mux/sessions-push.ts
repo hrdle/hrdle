@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from 'bun';
 import { VERSION } from '../../cli';
 import { backend } from '../../services/backend';
+import { withPaneNames } from '../../services/glasses-pane-names';
 import { resetGlassesRelayTracker, trackGlassesRelay } from '../../services/glasses-relay';
 import { recordGlassesFocus } from '../../services/glasses-screen-recorder';
 import { sessionsWithPeers } from '../../services/peer-sessions';
@@ -79,7 +80,7 @@ async function glassesSessions(local: ExtendedSessionResponse[]): Promise<Glasse
   // No glasses, no fanout: nobody would read the result.
   if (!anyGlassesConnected()) return null;
   try {
-    return await sessionsWithPeers(local);
+    return withPaneNames(await sessionsWithPeers(local));
   } catch {
     return null;
   }
@@ -137,7 +138,7 @@ export async function sendSessionsTo(
   }
   let merged: ExtendedSessionResponse[];
   try {
-    merged = await merge(local);
+    merged = withPaneNames(await merge(local));
   } catch {
     return; // the rule: no merged list, no frame
   }

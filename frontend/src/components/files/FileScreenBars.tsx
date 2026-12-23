@@ -1,5 +1,5 @@
 import { ChevronLeft, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FileChange } from "../../../../shared/types";
 import { Button } from "../ui/Button";
@@ -204,3 +204,26 @@ export function FileListBar({
 	);
 }
 
+/**
+ * In place of the files of a session whose folder is not known. The folder may
+ * still come, and the files with it, so the home is offered and not opened: a
+ * session whose machine is away would otherwise wait here for good.
+ */
+export function FolderUnknown({ onOpenHome }: { onOpenHome: () => Promise<void> }) {
+	const { t } = useTranslation();
+	const [opening, setOpening] = useState(false);
+	return (
+		<div className="flex flex-col items-center gap-4 px-6 text-center">
+			<p className="text-body text-th-text-secondary">{t("files.folderUnknown")}</p>
+			<Button
+				disabled={opening}
+				onClick={() => {
+					setOpening(true);
+					void onOpenHome().finally(() => setOpening(false));
+				}}
+			>
+				{t("files.openHome")}
+			</Button>
+		</div>
+	);
+}
