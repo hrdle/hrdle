@@ -27,7 +27,7 @@ export function arrowsKey(
 				{face}
 			</span>
 		)),
-		onPress: () => {},
+		repeats: true,
 		flicks: [left, up, right, down].map((a, i) => ({ ...a, face: FACE[i][0] })),
 	};
 }
