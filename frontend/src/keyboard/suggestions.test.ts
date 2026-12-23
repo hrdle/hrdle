@@ -1,0 +1,154 @@
+import { describe, expect, test } from "bun:test";
+import { KanaDictionary, packWords } from "../../../shared/kana-dictionary";
+import { LearnedList } from "../../../shared/learned-words";
+import {
+	type ComposerState,
+	enter,
+	initialState,
+	receiveCandidates,
+	receiveMore,
+	receiveSuggestions,
+	space,
+	typeChar,
+} from "./composer";
+import { LearnedStore } from "./learned-words";
+import { suggestFrom } from "./suggestions";
+
+const words = await KanaDictionary.unpack(
+	packWords([
+		{ reading: "おね", word: "尾根", cost: 5000 },
+		{ reading: "おねえさん", word: "お姉さん", cost: 6000 },
+		{ reading: "おねがい", word: "お願い", cost: 3000 },
+		{ reading: "おねがいします", word: "お願いします", cost: 3500 },
+		{ reading: "こうせい", word: "構成", cost: 3000 },
+		{ reading: "こうせい", word: "公正", cost: 3500 },
+		{ reading: "こうせい", word: "校正", cost: 4000 },
+		{ reading: "こうせいのう", word: "高性能", cost: 4000 },
+	]),
+);
+
+function picked(...picks: [reading: string, word: string][]): LearnedList {
+	const list = new LearnedList();
+	picks.forEach(([reading, word], i) => {
+		list.apply({ id: `change-${i}`, kind: "use", reading, word, chosen: true }, i);
+	});
+	return list;
+}
+
+function typed(reading: string, list = new LearnedList()): ComposerState {
+	let s = initialState("kana");
+	for (const c of reading) s = typeChar(s, c, { beforeCaret: "" }).state;
+	return receiveSuggestions(s, reading, suggestFrom(words, list, reading));
+}
+
+const inserted = (s: ComposerState) => enter(s).effects.find((e) => e.type === "insert");
+
+describe("words before their reading is typed out", () => {
+	test("follow the reading, three of them, and Enter still commits what was typed", () => {
+		const s = typed("おね");
+		expect(s.candidates).toEqual(["おね", "お願い", "お願いします", "お姉さん", "尾根", "オネ"]);
+		expect(inserted(s)).toEqual({ type: "insert", text: "おね" });
+	});
+
+	test("the conversion takes the reading's place and moves nothing else", () => {
+		const before = typed("おね");
+		const after = receiveCandidates(before, "おね", ["お根"]);
+		expect(after.candidates).toEqual(["お根", ...before.candidates.slice(1), "おね"]);
+		expect(after.selected).toBe(0);
+	});
+
+	test("a conversion that is on the band already changes places with the reading", () => {
+		const after = receiveCandidates(typed("おね"), "おね", ["尾根"]);
+		expect(after.candidates).toEqual(["尾根", "お願い", "お願いします", "お姉さん", "おね", "オネ"]);
+	});
+
+	test("space drops them and goes through the reading's own words", () => {
+		const s = space(receiveCandidates(typed("こうせい"), "こうせい", ["構成"])).state;
+		expect(s.candidates).toEqual(["構成", "こうせい", "公正", "校正", "コウセイ"]);
+		expect(s.selected).toBe(1);
+	});
+
+	test("one kana asks the learned words alone", () => {
+		expect(typed("お").candidates).toEqual(["お", "オ"]);
+		expect(typed("お", picked(["おねがいします", "お願いします"])).candidates).toEqual(["お", "お願いします", "オ"]);
+	});
+});
+
+describe("more candidates after a space", () => {
+	test("go before the kana, and the first of them is chosen when space had only kana", () => {
+		let s = receiveCandidates(typed("おねが"), "おねが", ["お値が"]);
+		s = space(s).state;
+		expect(s.candidates).toEqual(["お値が", "オネガ", "おねが"]);
+		s = receiveMore(s, "おねが", ["お値が", "お寝が"]);
+		expect(s.candidates).toEqual(["お値が", "お寝が", "オネガ", "おねが"]);
+		expect(s.candidates[s.selected]).toBe("お寝が");
+	});
+
+	test("leave what space stopped on chosen", () => {
+		let s = space(typed("こうせい")).state;
+		s = space(s).state;
+		const chosen = s.candidates[s.selected];
+		s = receiveMore(s, "こうせい", ["構成", "厚生", "恒星"]);
+		expect(s.candidates[s.selected]).toBe(chosen);
+		expect(s.candidates).toEqual(expect.arrayContaining(["厚生", "恒星"]));
+	});
+});
+
+describe("learned words", () => {
+	test("come before the dictionary's, and before the conversion once picked twice", () => {
+		const once = receiveCandidates(typed("こうせい", picked(["こうせい", "校正"])), "こうせい", ["構成"]);
+		expect(once.candidates.slice(0, 2)).toEqual(["構成", "校正"]);
+		const twice = typed("こうせい", picked(["こうせい", "校正"], ["こうせい", "校正"]));
+		expect(twice.candidates.slice(0, 2)).toEqual(["校正", "こうせい"]);
+		const converted = receiveCandidates(twice, "こうせい", ["構成"]);
+		expect(converted.candidates.slice(0, 2)).toEqual(["校正", "構成"]);
+		expect(inserted(converted)).toEqual({ type: "insert", text: "校正" });
+	});
+
+	test("kana picked twice stays first when the conversion comes", () => {
+		const s = typed("おね", picked(["おね", "おね"], ["おね", "おね"]));
+		expect(receiveCandidates(s, "おね", ["お根"]).candidates[0]).toBe("おね");
+	});
+
+	test("take the places of the words run ahead, up to three", () => {
+		const s = typed("おね", picked(["おねだり", "おねだり"], ["おねむ", "お眠"]));
+		expect(s.candidates.slice(0, 4)).toEqual(["おね", "お眠", "おねだり", "お願い"]);
+	});
+});
+
+describe("LearnedStore", () => {
+	const answer = (body: unknown = {}) => Response.json(body);
+
+	test("sends a pick and its undo in that order, and counts both at once", async () => {
+		const sent: string[] = [];
+		const store = new LearnedStore(async (path, init) => {
+			await new Promise((r) => setTimeout(r, init?.method === "POST" ? 10 : 0));
+			sent.push(`${init?.method} ${path.replace(/[0-9a-f]{24}/, "id")}`);
+			return answer();
+		});
+		const id = store.use("おねがい", "お願い", true);
+		expect(store.words().map((w) => w.word)).toEqual(["お願い"]);
+		store.undo(id as string);
+		expect(store.words()).toEqual([]);
+		await new Promise((r) => setTimeout(r, 30));
+		expect(sent).toEqual(["POST /changes", "DELETE /changes/id"]);
+	});
+
+	test("a list asked for before a pick does not undo it", async () => {
+		const store = new LearnedStore(async (_path, init) => {
+			await new Promise((r) => setTimeout(r, 5));
+			return answer(init ? {} : { words: [] });
+		});
+		const loading = store.load();
+		store.use("おねがい", "お願い", true);
+		await loading;
+		expect(store.words().map((w) => w.word)).toEqual(["お願い"]);
+	});
+
+	test("forgets nothing here when the server did not", async () => {
+		const store = new LearnedStore(async (_path, init) => new Response(null, { status: init?.method === "DELETE" ? 500 : 201 }));
+		store.use("おねがい", "お願い", true);
+		await expect(store.clear()).rejects.toThrow();
+		expect(store.words()).toHaveLength(1);
+	});
+});

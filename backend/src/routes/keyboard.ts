@@ -1,10 +1,13 @@
 import wasmPath from '@wllama/wllama/esm/wasm/wllama.wasm' with { type: 'file' };
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { z } from 'zod';
 import { MAX_READING } from '../../../shared/kana-kanji';
+import { LearnedChangeSchema, type LearnedWords } from '../../../shared/learned-words';
 import type { EnglishWords } from '../../../shared/english-words';
 import { serverEngine } from '../services/keyboard/engine';
 import { englishWordHistory } from '../services/keyboard/english-words';
+import { learnedWords } from '../services/keyboard/learned-words';
+import dictionaryPath from '../services/keyboard/mozc-words.txt.gz' with { type: 'file' };
 import { ModelUnavailable, kanaKanjiModel } from '../services/keyboard/model';
 
 export const keyboard = new Hono();
@@ -42,6 +45,20 @@ keyboard.get('/engine.wasm', async (c) => {
   return new Response(Bun.file(wasmPath), { headers: { ...headers, 'Content-Type': 'application/wasm' } });
 });
 
+/**
+ * The word list, gzipped as it is kept: the browser unpacks it off the page's
+ * thread. The page asks for it by revision, so its copy never needs checking.
+ */
+keyboard.get('/dictionary', () => {
+  return new Response(Bun.file(dictionaryPath), {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Encoding': 'gzip',
+      'Cache-Control': 'private, max-age=31536000, immutable',
+    },
+  });
+});
+
 keyboard.get('/words', async (c) => {
   try {
     const body: EnglishWords = { words: await englishWordHistory.words() };
@@ -73,5 +90,49 @@ keyboard.post('/convert', async (c) => {
     if (err instanceof ModelUnavailable) return c.json({ error: err.message }, 503);
     console.error('keyboard: conversion failed:', err);
     return c.json({ error: 'conversion failed' }, 500);
+  }
+});
+
+/** The words themselves stay out of the log, and out of URLs, which the log carries. */
+function learnedFailed(c: Context, err: unknown) {
+  console.error('keyboard: learned words:', err instanceof Error ? err.message : 'failed');
+  return c.json({ error: 'learned words are not available' }, 500);
+}
+
+keyboard.get('/learned', async (c) => {
+  try {
+    const body: LearnedWords = { words: [...(await learnedWords.words())] };
+    return c.json(body, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    return learnedFailed(c, err);
+  }
+});
+
+keyboard.delete('/learned', async (c) => {
+  try {
+    await learnedWords.clear();
+    return c.json({ success: true });
+  } catch (err) {
+    return learnedFailed(c, err);
+  }
+});
+
+keyboard.post('/learned/changes', async (c) => {
+  const parsed = LearnedChangeSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid request' }, 400);
+  try {
+    await learnedWords.apply(parsed.data);
+    return c.json({ success: true }, 201);
+  } catch (err) {
+    return learnedFailed(c, err);
+  }
+});
+
+keyboard.delete('/learned/changes/:id', async (c) => {
+  try {
+    if (await learnedWords.undo(c.req.param('id'))) return c.json({ success: true });
+    return c.json({ error: 'no such change' }, 404);
+  } catch (err) {
+    return learnedFailed(c, err);
   }
 });

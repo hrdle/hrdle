@@ -166,7 +166,7 @@ describe("composer", () => {
 		const after = receiveCandidates(s, "きょ", ["巨"]);
 		expect(after).toBe(s);
 		const fresh = receiveCandidates(s, "きょう", ["今日", "きょう"]);
-		expect(fresh.candidates).toEqual(["今日", "きょう", "キョウ"]);
+		expect(fresh.candidates).toEqual(["今日", "キョウ", "きょう"]);
 	});
 
 	test("commit takes an explicit candidate", () => {

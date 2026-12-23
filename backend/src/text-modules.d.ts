@@ -8,3 +8,8 @@ declare module '*.wasm' {
   const path: string;
   export default path;
 }
+
+declare module '*.txt.gz' {
+  const path: string;
+  export default path;
+}

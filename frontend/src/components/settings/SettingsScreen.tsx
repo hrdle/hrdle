@@ -22,7 +22,7 @@ import { ScopeTag, type SettingScope } from "./parts";
 import { VoicePage } from "./VoicePage";
 
 const SCOPE: Record<SettingsPage, SettingScope> = {
-	appearance: "device",
+	appearance: "both",
 	voice: "both",
 	main: "server",
 	glasses: "server",
