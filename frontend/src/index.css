@@ -553,6 +553,28 @@ body {
 	animation: sheet-in 0.2s ease-out;
 }
 
+@keyframes keyboard-in {
+	from {
+		transform: translateY(var(--keyboard-from));
+	}
+	to {
+		transform: translateY(0);
+	}
+}
+
+[data-keyboard-in] {
+	animation: keyboard-in 0.2s ease-out;
+}
+
+/* A docked one comes from behind its edge, not over what is past it (the header). */
+[data-docked-keyboard^="top"]:has(> [data-keyboard-in]) {
+	clip-path: inset(0 -50px -50px);
+}
+
+[data-docked-keyboard^="bottom"]:has(> [data-keyboard-in]) {
+	clip-path: inset(-50px -50px 0);
+}
+
 @keyframes toast-in {
 	from {
 		opacity: 0;
@@ -572,6 +594,7 @@ body {
 	.animate-modal-in,
 	.animate-backdrop-in,
 	.animate-sheet-in,
+	[data-keyboard-in],
 	.animate-toast-in {
 		animation: none;
 	}

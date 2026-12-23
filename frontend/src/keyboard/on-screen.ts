@@ -47,11 +47,44 @@ export function keyboardBox(): Box | null {
 	return box;
 }
 
+/** A keyboard taking over from another within this long is the same one still up: focus went from field to field. */
+const HANDOVER_MS = 150;
+let goneAt = Number.NEGATIVE_INFINITY;
+/** It has just come up, and nothing has slid it in yet. */
+let arriving = false;
+
+/**
+ * Slides the keyboard in from the edge it sits at, when it was not up already.
+ * What moves is the nearest `data-keyboard-slides` around `keys`: the keyboard's
+ * own surface, or (`with`) what stands on it and rides up with it. The boxes the
+ * layout measures are outside of what moves, so they are in place from the start.
+ */
+export function slideKeyboardIn(keys: HTMLElement): void {
+	if (!arriving) return;
+	arriving = false;
+	const el = keys.closest<HTMLElement>("[data-keyboard-slides]");
+	if (!el) return;
+	const rides = el.dataset.keyboardSlides === "with";
+	const down = !keys.closest('[data-docked-keyboard^="top"]');
+	el.style.setProperty("--keyboard-from", rides ? `${keys.offsetHeight}px` : down ? "100%" : "-100%");
+	el.dataset.keyboardIn = "";
+	const done = () => {
+		delete el.dataset.keyboardIn;
+		el.style.removeProperty("--keyboard-from");
+		notifyKeyboardBox();
+	};
+	const slide = el.getAnimations().find((a) => a instanceof CSSAnimation && a.animationName === "keyboard-in");
+	// None under reduced motion.
+	if (slide) slide.finished.then(done, done);
+	else done();
+}
+
 /** Counts `ref`'s element as part of the keyboard for as long as it is mounted. */
 export function useKeyboardOnScreen(ref: RefObject<Element | null>): void {
 	useLayoutEffect(() => {
 		const el = ref.current;
 		if (!el) return;
+		if (shown.size === 0 && performance.now() - goneAt > HANDOVER_MS) arriving = true;
 		shown.add(el);
 		const ro = new ResizeObserver(notifyKeyboardBox);
 		ro.observe(el);
@@ -59,6 +92,7 @@ export function useKeyboardOnScreen(ref: RefObject<Element | null>): void {
 		return () => {
 			ro.disconnect();
 			shown.delete(el);
+			if (shown.size === 0) goneAt = performance.now();
 			notifyKeyboardBox();
 		};
 	}, [ref]);
