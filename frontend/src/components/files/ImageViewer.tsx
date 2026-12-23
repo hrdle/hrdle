@@ -90,14 +90,14 @@ export function ImageViewer({
 			{/* Image */}
 			<div className="flex-1 overflow-auto flex items-center justify-center p-4 bg-th-bg">
 				<div
-					className="flex items-center justify-center"
+					className="flex items-center justify-center [--checker:#374151] mono:[--checker:var(--color-border)] phosphor:[--checker:var(--color-border)]"
 					style={{
 						// Checkered background for transparency
 						backgroundImage: `
-              linear-gradient(45deg, #374151 25%, transparent 25%),
-              linear-gradient(-45deg, #374151 25%, transparent 25%),
-              linear-gradient(45deg, transparent 75%, #374151 75%),
-              linear-gradient(-45deg, transparent 75%, #374151 75%)
+              linear-gradient(45deg, var(--checker) 25%, transparent 25%),
+              linear-gradient(-45deg, var(--checker) 25%, transparent 25%),
+              linear-gradient(45deg, transparent 75%, var(--checker) 75%),
+              linear-gradient(-45deg, transparent 75%, var(--checker) 75%)
             `,
 						backgroundSize: "20px 20px",
 						backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0px",
