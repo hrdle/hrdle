@@ -722,14 +722,36 @@ body {
 /* Mono and Phosphor have brightness alone to tell tokens apart, and the
    brightest of them, the keyword, is next to the plain text's own. Weight
    says it instead. `:root`, because the Even AI card carries the phosphor
-   palette inside Night and Day. */
-:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-built_in, .hljs-name) {
+   palette inside Night and Day, and because it outranks github-dark, whose
+   remaining hues the rules after this one take. */
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-built_in, .hljs-name, .hljs-template-tag, .hljs-variable.language_) {
+	color: var(--conv-tok-keyword);
 	font-weight: 700;
 }
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-selector-attr, .hljs-selector-pseudo) {
+	color: var(--conv-tok-attr);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-meta .hljs-string) {
+	color: var(--conv-tok-string);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-code, .hljs-formula) {
+	color: var(--conv-tok-comment);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-subst, .hljs-emphasis, .hljs-strong) {
+	color: inherit;
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) .hljs-addition {
+	background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) .hljs-deletion {
+	background: transparent;
+}
 
-/* The browser's own selection is blue. */
+/* The browser's own selection is blue. Turned over rather than tinted: the
+   dimmest tokens sink into a tint. */
 :root:is([data-palette="mono"], [data-palette="phosphor"]) ::selection {
-	background: color-mix(in srgb, var(--color-text) 30%, transparent);
+	background: var(--color-text);
+	color: var(--color-bg);
 }
 
 /* Math. KaTeX draws in currentColor, so it inherits the transcript's ink and
