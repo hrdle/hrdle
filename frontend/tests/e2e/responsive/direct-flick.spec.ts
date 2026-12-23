@@ -178,15 +178,17 @@ test.describe('Ctrl on an arrow', () => {
   test('held to a side, it goes on moving by words', async ({ page }) => {
     const ctrl = kb(page).getByRole('button', { name: 'Ctrl', exact: true }).first();
     await ctrl.click();
-    await flickArrow(page, -30, 0, () =>
-      expect.poll(() => sent.length, { timeout: 3_000 }).toBeGreaterThanOrEqual(4),
-    );
+    let held = 0;
+    await flickArrow(page, -30, 0, async () => {
+      await expect.poll(() => sent.length, { timeout: 3_000 }).toBeGreaterThanOrEqual(4);
+      held = sent.length;
+    });
     expect(new Set(sent)).toEqual(new Set(['\x1b[1;5D']));
     await expect(ctrl).toHaveAttribute('aria-pressed', 'false');
-    // Let go, it stops, and the next flick is a plain arrow.
-    const count = sent.length;
+    // Let go, it stops, and the next flick is a plain arrow. One more may have gone out before the finger lifted.
     await page.waitForTimeout(300);
-    expect(sent).toHaveLength(count);
+    const count = sent.length;
+    expect(count - held).toBeLessThanOrEqual(1);
     await flickArrow(page, -30, 0);
     await expect.poll(() => sent.slice(count)).toEqual(['\x1b[D']);
   });
@@ -218,6 +220,24 @@ test.describe('the arrows key', () => {
     await page.waitForTimeout(600);
     expect(sent).toHaveLength(4);
   });
+
+  for (const [name, end] of [
+    ['the system takes the press back', (page: Page) => arrows(page).dispatchEvent('pointercancel', { pointerId: 21, bubbles: true })],
+    ['the keyboard gives way to the system\'s', (page: Page) => kb(page).getByRole('button', { name: /^OS|システム/ }).first().dispatchEvent('click')],
+  ] as const) {
+    test(`held, it stops once ${name}`, async ({ page }) => {
+      const press = { pointerId: 21, pointerType: 'touch', bubbles: true, cancelable: true, clientY: 300 };
+      await arrows(page).dispatchEvent('pointerdown', { ...press, clientX: 300 });
+      await arrows(page).dispatchEvent('pointermove', { ...press, clientX: 330 });
+      await expect.poll(() => sent.length).toBeGreaterThanOrEqual(2);
+      await end(page);
+      await expect(page.getByTestId('flick-pop')).toHaveCount(0);
+      await page.waitForTimeout(100);
+      const count = sent.length;
+      await page.waitForTimeout(400);
+      expect(sent).toHaveLength(count);
+    });
+  }
 
   test('turned while held, it goes the new way, and brought back to the middle it stops', async ({ page }) => {
     const box = (await arrows(page).boundingBox()) as Box;

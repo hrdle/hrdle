@@ -151,6 +151,8 @@ export function usePressable(
 		onDown?.();
 		vibrate();
 		repeated.current = false;
+		// A second finger on the same key takes it over from the first.
+		stopRepeat();
 		// As the system's backspace does.
 		if (repeat === true) startRepeat(0);
 	};

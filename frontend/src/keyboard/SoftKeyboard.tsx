@@ -62,7 +62,7 @@ export interface RowFlick {
 	/** Shown in the guide. */
 	face: string;
 	onPress: () => void;
-	/** What it does with Ctrl held (Ctrl+arrow moves by a word). Without it Ctrl is let go and it does what it always does. */
+	/** What it does with Ctrl held (Ctrl+arrow moves by a word). Given for all of a key's sides or for none. */
 	withCtrl?: () => void;
 }
 
