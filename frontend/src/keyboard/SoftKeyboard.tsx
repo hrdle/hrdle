@@ -158,7 +158,7 @@ interface SoftKeyboardProps {
 	 * Offers Ctrl: latched by its key, the next letter goes out as its control
 	 * character. Only where keys reach a program, so only with a pane.
 	 */
-	onControl?: (code: string) => void;
+	onControl?: (code: string, char: string) => void;
 	/** What puts this keyboard away, for the hint in the band. */
 	putAway?: PutAway;
 	className?: string;
@@ -427,7 +427,7 @@ export function SoftKeyboard({
 	const sendControl = (held: Held, c: string): boolean => {
 		const code = held.ctrl && onControl ? controlCode(c) : null;
 		if (!code || !onControl) return false;
-		keys.press({ after: () => onControl(code) });
+		keys.press({ after: () => onControl(code, c) });
 		return true;
 	};
 	const submitRef = useRef(onSubmit);

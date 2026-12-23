@@ -405,4 +405,24 @@ test.describe('Shift', () => {
     await key(page, '/').tap();
     await expect(slash).toBeVisible();
   });
+
+  test('what a modifier was held for is counted, and nothing else', async ({ page }) => {
+    const used: unknown[] = [];
+    const sent = await open(page, 'zsh');
+    await page.route('**/api/keyboard/combos', (route) => {
+      used.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { success: true } });
+    });
+    await flick(page, 'Tab', -40, 0);
+    await key(page, 'Ctrl').tap();
+    await flick(page, ARROWS, -40, 0);
+    await key(page, 'Ctrl').tap();
+    await key(page, 'abc').last().tap();
+    await key(page, 'Shift').tap();
+    await key(page, 'ABC').tap();
+    await key(page, 'Tab').tap();
+    await flick(page, ARROWS, -40, 0);
+    await expect.poll(() => sent.length).toBe(6);
+    await expect.poll(() => used).toEqual(['S-Tab', 'C-Left', 'C-a'].map((combo) => ({ combo, program: 'shell' })));
+  });
 });

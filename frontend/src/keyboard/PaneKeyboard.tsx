@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PLAIN_SHELL } from "../../../shared/types";
 import type { CursorText } from "../components/pane-term";
 import { bracketedPaste } from "../utils/terminal-paste";
 import { LEFT, RIGHT, paneTarget } from "./key-target";
+import { comboOf, controlCombo, countCombo } from "./key-combos";
 import type { PutAway } from "./put-away";
 import { arrowsKey } from "./arrows-key";
 import { type Held, OwnKeyboardReturn, type RowKey, SoftKeyboard } from "./SoftKeyboard";
@@ -107,7 +109,14 @@ export function PaneKeyboard({
 		send(data);
 	};
 
-	const held = (named: NamedKey) => (mods: Held) => key(keySequence({ named }, { ...NO_MODIFIERS, ...mods }))();
+	const count = (combo: string | null) => {
+		// Until the session list says which pane this is, what runs in it is not known.
+		if (combo && pane) countCombo({ combo, program: pane.agent ?? PLAIN_SHELL });
+	};
+	const held = (named: NamedKey) => (mods: Held) => {
+		key(keySequence({ named }, { ...NO_MODIFIERS, ...mods }))();
+		count(comboOf(named, mods));
+	};
 
 	const onSystemRef = useRef(onSystemKeyboard);
 	onSystemRef.current = onSystemKeyboard;
@@ -137,7 +146,7 @@ export function PaneKeyboard({
 			),
 			onPress: key("\t"),
 			withModifiers: held("tab"),
-			flicks: [{ face: "⇧Tab", onPress: key(keySequence({ named: "tab" }, { ...NO_MODIFIERS, shift: true })) }],
+			flicks: [{ face: "⇧Tab", onPress: () => held("tab")({ ctrl: false, shift: true }) }],
 		},
 		{ id: "shift", name: "Shift", label: <span className="text-[17px] leading-none">⇧</span>, latchesShift: true },
 		arrowsKey(t("softKeyboard.arrows"), {
@@ -171,7 +180,10 @@ export function PaneKeyboard({
 				onSystemKeyboard?.(true);
 				setSystem(true);
 			}}
-			onControl={(code) => key(code, code === CTRL_C)()}
+			onControl={(code, char) => {
+				key(code, code === CTRL_C)();
+				count(controlCombo(char));
+			}}
 			rowKeys={rowKeys}
 			bandKeys={bandKeys}
 			// A shell takes commands and paths, an agent sentences.

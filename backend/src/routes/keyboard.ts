@@ -4,8 +4,10 @@ import { z } from 'zod';
 import { MAX_READING } from '../../../shared/kana-kanji';
 import { LearnedChangeSchema, type LearnedWords } from '../../../shared/learned-words';
 import type { EnglishWords } from '../../../shared/english-words';
+import { type KeyComboCount, KeyComboUseSchema } from '../../../shared/key-combos';
 import { serverEngine } from '../services/keyboard/engine';
 import { englishWordHistory } from '../services/keyboard/english-words';
+import { keyCombos } from '../services/keyboard/key-combos';
 import { learnedWords } from '../services/keyboard/learned-words';
 import dictionaryPath from '../services/keyboard/mozc-words.txt.gz' with { type: 'file' };
 import { ModelUnavailable, kanaKanjiModel } from '../services/keyboard/model';
@@ -134,5 +136,27 @@ keyboard.delete('/learned/changes/:id', async (c) => {
     return c.json({ error: 'no such change' }, 404);
   } catch (err) {
     return learnedFailed(c, err);
+  }
+});
+
+keyboard.get('/combos', async (c) => {
+  try {
+    const body: { combos: KeyComboCount[] } = { combos: await keyCombos.counts() };
+    return c.json(body, 200, { 'Cache-Control': 'no-store' });
+  } catch (err) {
+    console.error('keyboard: key combinations:', err);
+    return c.json({ error: 'key combinations are not available' }, 500);
+  }
+});
+
+keyboard.post('/combos', async (c) => {
+  const parsed = KeyComboUseSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: 'invalid request' }, 400);
+  try {
+    await keyCombos.used(parsed.data);
+    return c.json({ success: true }, 201);
+  } catch (err) {
+    console.error('keyboard: key combinations:', err);
+    return c.json({ error: 'key combinations are not available' }, 500);
   }
 });
