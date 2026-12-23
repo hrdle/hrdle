@@ -84,7 +84,7 @@ export async function turnMessage(body: Record<string, unknown>): Promise<string
   }
   if (typeof body.turn_summary === 'string') return body.turn_summary;
   // Codex reports no summary with its status, but its rollout has the answer
-  // that ended the turn. Only on a Stop: on a question it would be the answer
+  // that ended the turn, or the error it ended in. Only on a Stop: on a question it would be the answer
   // to the turn before.
   if (body.agent === 'codex' && body.hook_event_name === 'Stop' && typeof body.session_id === 'string') {
     const end = turnMessageDeps.readCodexTurnEnd(body.session_id);

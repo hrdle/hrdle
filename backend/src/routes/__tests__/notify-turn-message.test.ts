@@ -93,6 +93,11 @@ describe('a Codex turn', () => {
       JSON.stringify({ timestamp, type: 'event_msg', payload: { type: 'task_complete', last_agent_message: answer } });
     expect(latestTaskComplete([line('before', 't1'), line(null, 't2')].join('\n'))).toEqual({ at: 't2' });
   });
+
+  test('a turn that ended in an error is described by the error', () => {
+    const payload = { type: 'task_complete', last_agent_message: null, error: { message: 'Made-up limit reached.', codex_error_info: 'usage_limit_exceeded' } };
+    expect(latestTaskComplete(JSON.stringify({ timestamp: 't1', type: 'event_msg', payload }))).toEqual({ text: 'Made-up limit reached.', at: 't1' });
+  });
 });
 
 describe('a Sakana turn', () => {

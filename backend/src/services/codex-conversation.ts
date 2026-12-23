@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import type { ConversationMessage, ToolResultImage, ToolUseInfo, ToolResultInfo } from '../../../shared/types';
+import { codexErrorText } from './codex';
 import { type RecordPlace, type TranscriptFormat, type TranscriptParser, TranscriptPages, transcriptPages } from './transcript-pages';
 
 interface RolloutEvent {
@@ -21,6 +22,8 @@ interface RolloutEvent {
     summary?: Array<{ type?: string; text?: string }>;
     local_images?: unknown;
     images?: unknown;
+    error?: unknown;
+    last_agent_message?: unknown;
   };
 }
 
@@ -164,6 +167,7 @@ function placeOf({ type, payload }: RolloutEvent): RecordPlace | undefined {
   if (type === 'event_msg') {
     if (payload?.type === 'user_message') return 'turn';
     if (payload?.type === 'agent_message') return 'message';
+    if (payload?.type === 'task_complete') return payload.error ? 'message' : undefined;
     if (payload?.type !== 'item_completed') return undefined;
     const item = payload.item?.type ?? '';
     if (item === 'UserMessage') return 'turn';
@@ -189,6 +193,7 @@ function createCodexParser(): TranscriptParser<RolloutEvent> {
   const callIdToName = new Map<string, string>();
   let userImages: ToolResultImage[] = [];
   const awaitingImage: { result: ToolResultInfo; at: number }[] = [];
+  let reported: string | undefined;
   let first: number | undefined;
 
   const touch = (at: number) => {
@@ -212,6 +217,25 @@ function createCodexParser(): TranscriptParser<RolloutEvent> {
     const payload = event.payload;
     if (!payload) return;
     const ts = event.timestamp;
+
+    if (event.type === 'event_msg' && (payload.type === 'task_started' || payload.type === 'turn_aborted')) {
+      reported = undefined;
+      return;
+    }
+
+    if (event.type === 'event_msg' && payload.type === 'error') {
+      reported = codexErrorText(payload);
+      return;
+    }
+
+    if (event.type === 'event_msg' && payload.type === 'task_complete') {
+      const error = codexErrorText(payload.error) ?? (payload.last_agent_message ? undefined : reported);
+      reported = undefined;
+      if (!error) return;
+      add({ role: 'assistant', content: `Error: ${error}`, timestamp: ts });
+      current = null;
+      return;
+    }
 
     if (event.type === 'response_item' && payload.type === 'message') {
       if (payload.role === 'user') userImages = partImages(payload.content);
@@ -353,6 +377,9 @@ function createCodexParser(): TranscriptParser<RolloutEvent> {
  * user `message` before its `UserMessage` item, and a `view_image`'s from the
  * `input_image` in the script output that follows it; a script's image with
  * no `view_image` waiting for it is not shown, since nothing says what it is.
+ * A turn that ended in an error says so in its `task_complete`; older CLIs
+ * (0.128) write an `error` event instead and then a `task_complete` with no
+ * words, so that event is shown only once the turn has ended that way.
  * `reasoning` summaries become the turn's thinking. `function_call` stays read, because a tool such as
  * `request_user_input` still arrives that way and has no item.
  */

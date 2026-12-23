@@ -58,7 +58,7 @@ export function agentOfProgram(program: string | undefined): AgentProvider | und
 }
 
 /** The agents that end a turn that failed with `error`, and keep it until the next prompt. */
-const ENDS_WITH_ERROR = new Set<AgentProvider | undefined>(['sakana', 'antigravity']);
+const ENDS_WITH_ERROR = new Set<AgentProvider | undefined>(['codex', 'sakana', 'antigravity']);
 
 /**
  * The state a program status record stands for. A turn that ended with an error

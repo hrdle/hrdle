@@ -109,6 +109,23 @@ describe('a conversation read from its end', () => {
     expect(readdirSync(join(dir, 'images'))).toHaveLength(1);
   });
 
+  test('an error that ended a Codex turn is there from the end, from a page above, and once when it arrives live', async () => {
+    const failed = (text: string) => ({ type: 'event_msg', payload: { type: 'task_complete', last_agent_message: null, error: { message: text } } });
+    writeFileSync(path, lines([...turns(0, 40), user('early'), failed('early error'), ...turns(40, 100), user('late')]));
+    const tail = await pages.open(source());
+    expect(words(tail.messages)).not.toContain('Error: early error');
+    const page = await pages.older(source(), tail.cursor, tail.older as number);
+    if ('stale' in page) throw new Error('stale');
+    expect(words(page.messages).filter((w) => w === 'Error: early error')).toHaveLength(1);
+
+    appendFileSync(path, lines([failed('late error')]));
+    const change = await pages.changesSince(source(), tail.cursor);
+    if (!('from' in change)) throw new Error('no change');
+    expect(words(change.messages)).toEqual(['Error: late error']);
+    expect(await pages.changesSince(source(), change.cursor)).toEqual({ cursor: change.cursor, unchanged: true });
+    expect(words((await new TranscriptPages(join(dir, 'images')).open(source())).messages).at(-1)).toBe('Error: late error');
+  });
+
   test('last reads as far back as the count asks', async () => {
     writeFileSync(path, lines(turns(0, 300)));
     const whole = await pages.all(source());
