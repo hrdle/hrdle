@@ -283,8 +283,10 @@ describe("a pair no longer known", () => {
 				{ press: "insert", sends: "」" },
 			] as const) {
 				const sent: string[] = [];
-				const target = paneTarget((d) => sent.push(d), () => screen);
+				let drawn: typeof screen = { before: "❯ ", after: "" };
+				const target = paneTarget((d) => sent.push(d), () => drawn);
 				target.insertPair("「」");
+				drawn = screen;
 				sent.length = 0;
 				expect(target.canRemove("「」")).toBe(false);
 				target[act.press]("」");
@@ -300,6 +302,93 @@ describe("a pair no longer known", () => {
 		target.insert("中");
 		target.insert("」");
 		expect(sent).toEqual(["「」", LEFT, "中", RIGHT]);
+	});
+
+	/** A program whose screen is `lag` keys behind what it was sent. */
+	const lagging = (lag: number) => {
+		let [text, at] = ["", 0];
+		const screens = [{ before: "❯ ", after: "" }];
+		const target = paneTarget((d) => {
+			if (d === LEFT) at--;
+			else if (d === RIGHT) at++;
+			else if (d === DEL) {
+				text = text.slice(0, Math.max(0, at - 1)) + text.slice(at);
+				at = Math.max(0, at - 1);
+			} else {
+				text = text.slice(0, at) + d + text.slice(at);
+				at += d.length;
+			}
+			screens.push({ before: `❯ ${text.slice(0, at)}`, after: text.slice(at) });
+		}, () => screens[Math.max(0, screens.length - 1 - lag)]);
+		return { target, screens, shown: () => `${text.slice(0, at)}|${text.slice(at)}` };
+	};
+
+	test("a held delete takes both halves on its way, however late the screen is", () => {
+		for (const lag of [0, 1, 2, 3, 5, 9]) {
+			const { target, shown } = lagging(lag);
+			target.insert("abc");
+			target.insertPair("「」");
+			target.insert("あい");
+			for (const left of ["abc「あ|」", "abc「|」", "abc|", "ab|"]) {
+				target.deleteBackward();
+				expect(shown()).toBe(left);
+			}
+		}
+	});
+
+	test("so does one through a pair in another", () => {
+		for (const lag of [0, 1, 2, 3, 4, 7]) {
+			const { target, shown } = lagging(lag);
+			target.insertPair("「」");
+			target.insertPair("()");
+			target.insert("あ");
+			for (const left of ["「(|)」", "「|」", "|"]) {
+				target.deleteBackward();
+				expect(shown()).toBe(left);
+			}
+		}
+	});
+
+	test("a pair just put in is deleted whole, and closed, before it is drawn", () => {
+		for (const lag of [1, 2]) {
+			const deleted = lagging(lag);
+			deleted.target.insertPair("()");
+			deleted.target.deleteBackward();
+			expect(deleted.shown()).toBe("|");
+			const closed = lagging(lag);
+			closed.target.insertPair("()");
+			closed.target.insert("a");
+			closed.target.insert(")");
+			expect(closed.shown()).toBe("(a)|");
+		}
+	});
+
+	test("a question drawn in the middle of a held delete is given one delete a press", () => {
+		const sent: string[] = [];
+		let screen = { before: "❯ 「あ", after: "」" };
+		const target = paneTarget((d) => sent.push(d), () => screen);
+		target.insertPair("「」");
+		target.insert("あ");
+		sent.length = 0;
+		screen = { before: "❯ 1. Yes", after: "" };
+		target.deleteBackward();
+		target.deleteBackward();
+		expect(sent).toEqual([DEL, DEL]);
+	});
+
+	test("a screen that stays as it was is believed in the end", () => {
+		const now = Date.now;
+		const sent: string[] = [];
+		const target = paneTarget((d) => sent.push(d), () => ({ before: "❯ ", after: "" }));
+		target.insertPair("「」");
+		sent.length = 0;
+		try {
+			Date.now = () => now() + 5000;
+			target.deleteBackward();
+		} finally {
+			Date.now = now;
+		}
+		expect(sent).toEqual([DEL]);
 	});
 
 	test("nothing beyond the one character goes from a field rewritten from outside", () => {

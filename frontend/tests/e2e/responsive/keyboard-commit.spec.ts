@@ -385,6 +385,8 @@ test.describe('brackets in a pane that draws its line', () => {
   let sent: string[] = [];
   let draw = () => {};
   let cells = false;
+  /** How late the page is shown each key. */
+  let lagMs = 0;
   const COLS = 40;
 
   const pickBrackets = async (page: Page) => {
@@ -429,17 +431,19 @@ test.describe('brackets in a pane that draws its line', () => {
   const open = async (page: Page, mobile: boolean, renderer: 'cells' | 'xterm') => {
     line = { text: '', at: 0 };
     sent = [];
+    lagMs = 0;
     await page.routeWebSocket('**/ws/**', (ws) => {
       let seq = 0;
       ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [PANES[0]] }));
       ws.send(JSON.stringify({ type: 'ready' }));
       draw = () => {
-        if (cells) return ws.send(frame(++seq));
+        const show = (data: string | Buffer) => (lagMs ? setTimeout(() => ws.send(data), lagMs) : ws.send(data));
+        if (cells) return show(frame(++seq));
         const viewport = {
           blockId: '%1', cols: COLS, rows: 10, lines: [PROMPT + line.text], cursor: { x: PROMPT.length + line.at * 2, y: 0, visible: true },
           modes: { altScreen: false }, historySize: 0, offset: 0, atTail: true,
         };
-        ws.send(JSON.stringify({ type: 'viewport', sessionId: PANES[0].id, blockId: '%1', viewport }));
+        show(JSON.stringify({ type: 'viewport', sessionId: PANES[0].id, blockId: '%1', viewport }));
       };
       ws.onMessage((data) => {
         const msg = JSON.parse(String(data));
@@ -488,6 +492,25 @@ test.describe('brackets in a pane that draws its line', () => {
       await named(page, '削除').click();
       await expect.poll(() => line).toEqual({ text: 'あ', at: 1 });
       expect(sent).toEqual(['\x7f']);
+    });
+  }
+
+  for (const renderer of ['cells', 'xterm'] as const) {
+    test(`${renderer}: a held delete takes both halves on its way, with the screen some keys behind`, async ({ page }, info) => {
+      await open(page, info.project.name === 'responsive-mobile', renderer);
+      lagMs = 200;
+      await kana(page, 'さ').click();
+      await kana(page, 'は').click();
+      await enter(page).click();
+      await expect.poll(() => line).toEqual({ text: '「さは」', at: 3 });
+      await page.waitForTimeout(500);
+      const box = (await named(page, '削除').boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(1500);
+      await page.mouse.up();
+      expect(line).toEqual({ text: '', at: 0 });
+      expect(sent.join('')).toContain('さは\x7f\x7f\x1b[C\x7f\x7f');
     });
   }
 

@@ -196,6 +196,17 @@ export interface PaneTarget extends KeyTarget {
  */
 const MID_LINE = " ";
 
+/** How long a pane may take to draw a key. Past it, a screen that shows the line as it was is taken to mean it. */
+const DRAWN_WITHIN_MS = 2000;
+
+/** The line as a key of this keyboard left it behind, and the screen when that key was pressed. */
+interface LeftBehind {
+	before: string;
+	after: string;
+	screen: CursorText | null;
+	at: number;
+}
+
 /**
  * A pane, typed into directly. Nothing on this side holds the pane's line,
  * so the text before the caret is what this keyboard has sent since the line
@@ -205,7 +216,10 @@ const MID_LINE = " ";
  *
  * `cursorText` is the pane's screen, asked before anything past the caret is
  * touched: an agent may have drawn a question there since, or somebody typed
- * from elsewhere, and no key on this side says so.
+ * from elsewhere, and no key on this side says so. The screen is also late:
+ * a held delete sends several before the first is drawn. So a screen showing
+ * the line as one of the last keys left it behind is waited for, and what this
+ * keyboard knows of the line holds meanwhile.
  */
 export function paneTarget(send: (data: string) => void, cursorText: () => CursorText | null = () => null): PaneTarget {
 	// What this keyboard sent since the line was broken, and whether that
@@ -222,7 +236,33 @@ export function paneTarget(send: (data: string) => void, cursorText: () => Curso
 		for (const l of listeners) l();
 	};
 	const pairs = new OpenPairs();
+	let leftBehind: LeftBehind[] = [];
+	const isLate = (screen: CursorText) => {
+		const row = screen.before.trimStart();
+		return leftBehind.some((was) => {
+			if (Date.now() - was.at > DRAWN_WITHIN_MS) return false;
+			if (was.screen?.before === screen.before && was.screen.after === screen.after) return true;
+			// The row may start with a prompt, or with the rest of a line broken over two.
+			const shown = row.endsWith(was.before) || (row !== "" && was.before.endsWith(row));
+			return was.before !== "" && shown && screen.after.startsWith(was.after);
+		});
+	};
+	/** Called before each key that changes the line. */
+	const leaveBehind = () => {
+		const { top } = pairs;
+		const screen = cursorText();
+		// A question standing there now is not what a key of ours will change.
+		const ours = !!screen && (!top || isLate(screen) || (screen.before.includes(top.open) && screen.after.startsWith(top.close)));
+		const now = Date.now();
+		leftBehind = leftBehind.filter((was) => now - was.at <= DRAWN_WITHIN_MS);
+		leftBehind.push({ before: line, after: pairs.closers, screen: ours ? screen : null, at: now });
+	};
+	/** A step on the way of a change sent in several, which the program may draw. */
+	const passing = (before: string, after: string) => {
+		leftBehind.push({ before, after, screen: null, at: Date.now() });
+	};
 	const lineBroken = (atStart = false) => {
+		leftBehind = [];
 		held = "";
 		pairs.clear();
 		edits++;
@@ -232,37 +272,47 @@ export function paneTarget(send: (data: string) => void, cursorText: () => Curso
 		changed();
 	};
 	const deleteText = (text: string) => {
-		for (const _ of text) send(DEL);
-		line = line.slice(0, Math.max(0, line.length - text.length));
+		leaveBehind();
+		for (const c of [...text].reverse()) {
+			send(DEL);
+			line = line.slice(0, Math.max(0, line.length - c.length));
+			passing(line, pairs.closers);
+		}
 		pairs.deleted(text.length);
 		changed();
 	};
-	/** Whether the caret is between the halves on the screen too, with nothing in them. */
+	/** Whether the caret is between the halves with nothing in them, and the screen does not say otherwise. */
 	const inEmptyPair = (text?: string) => {
 		const { top } = pairs;
 		if (!top || !pairs.empty(text)) return false;
 		const at = cursorText();
-		return !!at && at.before.endsWith(top.open) && at.after.startsWith(top.close);
+		return !!at && ((at.before.endsWith(top.open) && at.after.startsWith(top.close)) || isLate(at));
 	};
 	/** What was typed inside may not be drawn yet, so the opening half need only be somewhere before the cursor. */
 	const closesOnScreen = (text: string) => {
 		const { top } = pairs;
 		if (!top || !pairs.closes(text)) return false;
 		const at = cursorText();
-		return !!at && at.before.includes(top.open) && at.after.startsWith(text);
+		return !!at && ((at.before.includes(top.open) && at.after.startsWith(text)) || isLate(at));
 	};
 	/** Past the closing half and back over both, the way they were written. */
 	const removePair = () => {
+		leaveBehind();
+		const close = pairs.top?.close ?? "";
+		pairs.taken();
 		send(RIGHT);
+		passing(line + close, pairs.closers);
 		send(DEL);
+		passing(line, pairs.closers);
 		send(DEL);
 		line = line.slice(0, -1);
-		pairs.taken();
 		changed();
 	};
 	return {
 		insert: (text) => {
-			if (closesOnScreen(text)) {
+			const closes = closesOnScreen(text);
+			leaveBehind();
+			if (closes) {
 				send(RIGHT);
 				line = (line + text).slice(-LINE_KEPT);
 				pairs.stepOut();
@@ -276,7 +326,9 @@ export function paneTarget(send: (data: string) => void, cursorText: () => Curso
 			changed();
 		},
 		insertPair: (text) => {
+			leaveBehind();
 			send(text);
+			passing(line + text, pairs.closers);
 			send(LEFT);
 			line = (line + text[0]).slice(-LINE_KEPT);
 			pairs.open(text);
@@ -287,6 +339,7 @@ export function paneTarget(send: (data: string) => void, cursorText: () => Curso
 				removePair();
 				return;
 			}
+			leaveBehind();
 			send(DEL);
 			const last = [...line].at(-1) ?? "";
 			line = line.slice(0, line.length - last.length);

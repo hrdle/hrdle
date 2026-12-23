@@ -29,6 +29,11 @@ export class OpenPairs {
 		return this.stack.at(-1);
 	}
 
+	/** The closing halves after the caret, nearest first. */
+	get closers(): string {
+		return this.stack.map((p) => p.close).reverse().join("");
+	}
+
 	open(text: string): void {
 		const [open, close] = text;
 		this.stack.push({ open, close, inside: "" });
