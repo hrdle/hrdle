@@ -267,7 +267,11 @@ async function press(target: Locator): Promise<void> {
 async function openFile(page: Page, name: string): Promise<void> {
   const files = page.getByTestId(actionTestId('files')).first();
   await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
-  if (!(await files.isVisible())) await press(page.getByTestId(actionTestId('block-menu')).first());
+  if (!(await files.isVisible())) {
+    await press(page.getByTestId(actionTestId('block-menu')).first());
+    // Pressed while the menu still slides in, the row beside it takes the click.
+    await page.locator('.animate-sheet-in').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  }
   await press(files);
   await press(page.getByText(name, { exact: true }).first());
   await expect(page.getByRole('group', { name: 'Show as', exact: true })).toBeVisible();
@@ -374,6 +378,15 @@ async function openLink(page: Page, name: string): Promise<void> {
   ]);
 }
 
+/**
+ * The text in a frame that has just taken another's place. An assertion that
+ * looks as the old one goes gives up at once ("session closed", from Chromium)
+ * and not at its timeout, so it is asked again.
+ */
+async function drawsNext(drawn: Locator, text: string): Promise<void> {
+  await expect(() => expect(drawn).toHaveText(text, { timeout: 2000 })).toPass({ timeout: 10_000 });
+}
+
 /** README, then the file with the script, then README again, each by `open` with nothing in between. */
 async function openPastEvil(page: Page, open: (name: string) => Promise<void>): Promise<void> {
   await page.addInitScript(() => {
@@ -394,7 +407,7 @@ async function openPastEvil(page: Page, open: (name: string) => Promise<void>): 
     await expect(drawn).toHaveText(TEXT);
 
     await open('EVIL.md');
-    await expect(drawn).toHaveText('EVIL');
+    await drawsNext(drawn, 'EVIL');
     await expect.poll(stolen).toContain('kept: EVIL.md');
     // The script is there and heard: the same file comes again, read again or
     // for another theme, to the same frame, which keeps what was open in it.
@@ -410,7 +423,7 @@ async function openPastEvil(page: Page, open: (name: string) => Promise<void>): 
     await expect(frame).toHaveAttribute('data-first', '');
 
     await open('README.md');
-    await expect(drawn).toHaveText(TEXT);
+    await drawsNext(drawn, TEXT);
     // Nothing is awaited that would show a late one, so it is given time.
     await page.waitForTimeout(500);
     expect((await stolen()).filter((s) => s.includes('README'))).toEqual([]);
