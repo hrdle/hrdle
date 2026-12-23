@@ -88,6 +88,8 @@ async function serve(page: Page) {
   const server = {
     split: 0.5,
     layouts: 0,
+    /** Whether the page has been laid out at a size of its own. Until then the panes have the server's. */
+    sized: false,
     relayout: () => {},
     typed: [] as string[],
     /** False for a server from before cells. */
@@ -148,6 +150,7 @@ async function serve(page: Page) {
       } else if (msg.type === 'resize') {
         size = { cols: msg.cols, rows: msg.rows, cover: msg.cover };
         layout();
+        server.sized = true;
       } else if (msg.type === 'input') {
         server.typed.push(`${msg.blockId} ${Buffer.from(msg.data, 'base64')}`);
       } else if (msg.type === 'request-viewport') {
@@ -251,6 +254,7 @@ async function walk(page: Page, renderer: Renderer) {
     seen[name] = await settled(page);
     if (renderer === 'cells') await expectDrawn(page);
   };
+  await expect.poll(() => server.sized, { timeout: 30_000 }).toBe(true);
   await look('opened');
   if (isPhone(page)) {
     await page.getByRole('button', { name: /keyboard/i }).last().click();
