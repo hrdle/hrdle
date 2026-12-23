@@ -27,6 +27,24 @@
  * directive Chromium enforces over it), `<link rel=prerender>`
  * (NoStatePrefetch ignores `default-src`), and `postMessage` to the other
  * frames on the page (a space, a chat card), which may reach the network.
+ *
+ * The prerendered URL can carry the file's text, is requested as soon as the
+ * link is in the page, however it got there, and may be followed by requests
+ * from the page it answers with (its icon). No header or kind of frame tried
+ * stopped it: `prefetch-src`, Permissions-Policy, Connection-Allowlist,
+ * COOP/COEP, `credentialless`, or a `srcdoc`, `blob:` or `data:` frame.
+ * Firefox does not prerender; Safari was not measured.
+ *
+ * Inline script runs, so a viewer that puts a file in with `innerHTML` runs
+ * the script in it (`onerror`), which can send out that way:
+ * - the file it is in;
+ * - what the viewer kept of the files drawn before it in the same frame;
+ * - every file drawn after it in the same frame.
+ * The app keeps one frame while the same viewer goes from file to file
+ * without the list in between (a file link pressed with a file open, or the
+ * list beside the file on a phone on its side). The script cannot read the
+ * app, the wrapper or `localStorage`.
+ *
  * A file that may hold a secret is therefore never handed to a viewer
  * unless the person picks one for that file.
  *
