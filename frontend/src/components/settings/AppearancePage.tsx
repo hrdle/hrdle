@@ -4,12 +4,13 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { KANA_DICTIONARY } from "../../../../shared/kana-dictionary";
 import { KANA_KANJI_MODEL } from "../../../../shared/kana-kanji";
+import { API_BASE } from "../../services/api";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
 import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
-import { learned, useLearnedWords } from "../../keyboard/learned-words";
+import { learned, useLearnedWords, useLearnedWordsFailed } from "../../keyboard/learned-words";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { setFirstView, useFirstView } from "../../utils/first-view";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
@@ -172,6 +173,7 @@ function engineLabel(t: TFunction, engine: EngineState, progress: LoadProgress |
 function LearnedWordsGroup() {
 	const { t } = useTranslation();
 	const count = useLearnedWords().length;
+	const failed = useLearnedWordsFailed();
 	const [asking, setAsking] = useState(false);
 	const [clearing, setClearing] = useState(false);
 	useEffect(() => void learned.load(true), []);
@@ -189,15 +191,15 @@ function LearnedWordsGroup() {
 	};
 	return (
 		<Group title={t("softKeyboard.learned")} scope="server">
-			<Row label={t("softKeyboard.learnedCount", { count })} hint={t("softKeyboard.learnedHint")}>
-				<Button variant="danger" onClick={() => setAsking(true)} disabled={count === 0}>
+			<Row label={failed ? t("softKeyboard.learnedUnread") : t("softKeyboard.learnedCount", { count })} hint={t("softKeyboard.learnedHint")}>
+				<Button variant="danger" onClick={() => setAsking(true)} disabled={count === 0 && !failed}>
 					{t("softKeyboard.learnedClear")}
 				</Button>
 			</Row>
 			{asking && (
 				<Dialog
 					title={t("softKeyboard.learnedClearTitle")}
-					message={t("softKeyboard.learnedClearMessage", { count })}
+					message={failed ? t("softKeyboard.learnedClearUnread") : t("softKeyboard.learnedClearMessage", { count })}
 					confirmLabel={t("softKeyboard.learnedClearVerb")}
 					danger
 					busy={clearing}
@@ -316,7 +318,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 									{KANA_DICTIONARY.name}
 								</a>
 								{" · "}
-								<a href={KANA_DICTIONARY.licenseUrl} target="_blank" rel="noreferrer" className="underline">
+								<a href={`${API_BASE}${KANA_DICTIONARY.licensePath}`} target="_blank" rel="noreferrer" className="underline">
 									{KANA_DICTIONARY.license}
 								</a>
 							</div>

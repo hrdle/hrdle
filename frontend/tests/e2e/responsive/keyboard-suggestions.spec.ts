@@ -52,11 +52,13 @@ test.describe('words before their reading is typed out', () => {
   let sent: LearnedChange[];
   let undone: string[];
   let convert: () => Promise<void>;
+  let converted: string;
 
   async function open(page: Page, words: LearnedWord[] = [], chat = true) {
     sent = [];
     undone = [];
     convert = async () => {};
+    converted = 'お根';
     await page.addInitScript(() => {
       localStorage.setItem('hrdle-language', 'ja');
       const fetch = window.fetch.bind(window);
@@ -76,7 +78,7 @@ test.describe('words before their reading is typed out', () => {
     await page.route('**/api/keyboard/convert', async (route) => {
       const { reading } = route.request().postDataJSON() as { reading: string };
       if (reading === 'おね') await convert();
-      const known: Record<string, string> = { きょうはいいてんきですね: '今日はいい天気ですね', おね: 'お根' };
+      const known: Record<string, string> = { きょうはいいてんきですね: '今日はいい天気ですね', おね: converted };
       await route.fulfill({ json: { candidates: known[reading] ? [known[reading]] : [] } });
     });
     const loaded = page.waitForEvent('console', (m) => m.text().includes('words to suggest'));
@@ -101,6 +103,20 @@ test.describe('words before their reading is typed out', () => {
     await key(page, 'お願い').click();
     await expect(draft(page)).toHaveValue('お願い');
     await expect.poll(() => sent).toMatchObject([{ kind: 'use', reading: 'おねがい', word: 'お願い', chosen: true }]);
+  });
+
+  test('a conversion the band has already leaves that place as it was', async ({ page }) => {
+    await open(page);
+    converted = '尾根';
+    let answer = () => {};
+    convert = () => new Promise((resolve) => { answer = resolve; });
+    await typeOne(page);
+    await expect.poll(() => band(page)).toEqual(['おね', 'お願い', 'お願いします', 'お姉さん', '尾根', 'オネ']);
+    answer();
+    await expect.poll(() => band(page)).toEqual(['尾根', 'お願い', 'お願いします', 'お姉さん', '尾根', 'オネ', 'おね']);
+    await kb(page).locator('[data-candidate]').nth(4).click();
+    await expect(draft(page)).toHaveValue('尾根');
+    await expect.poll(() => sent).toMatchObject([{ reading: 'おね', word: '尾根' }]);
   });
 
   test('space goes through what was typed, never to a longer word', async ({ page }) => {
@@ -150,6 +166,22 @@ test.describe('words before their reading is typed out', () => {
     await page.getByRole('button', { name: '全部消す…' }).click();
     await page.getByRole('button', { name: '全部消す', exact: true }).click();
     await cleared;
+    await expect(page.getByText('0 語', { exact: true })).toBeVisible();
+  });
+
+  test('words the server cannot read are said to be, and can still be cleared', async ({ page }) => {
+    await open(page, [], false);
+    await page.route('**/api/keyboard/learned', (route) =>
+      route.request().method() === 'GET' ? route.fulfill({ status: 500, json: {} }) : route.fulfill({ json: { success: true } }),
+    );
+    await page.reload();
+    await page.locator('[data-onboarding="session-list"]').first().click();
+    await pressInListHeader(page, '設定');
+    await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
+    await expect(page.getByText('学習した語を読めませんでした')).toBeVisible();
+    await expect(page.getByRole('link', { name: 'BSD 3-Clause' })).toHaveAttribute('href', '/licenses');
+    await page.getByRole('button', { name: '全部消す…' }).click();
+    await page.getByRole('button', { name: '全部消す', exact: true }).click();
     await expect(page.getByText('0 語', { exact: true })).toBeVisible();
   });
 });

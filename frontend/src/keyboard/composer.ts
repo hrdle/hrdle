@@ -273,14 +273,16 @@ export function afterWordDeleted(state: ComposerState, { beforeCaret }: FieldCon
  */
 export function space(state: ComposerState): Step {
 	if (state.reading) {
-		const candidates = state.candidates.filter((c) => !state.ahead.some((a) => a.word === c));
-		const at = candidates.indexOf(state.candidates[state.selected]);
+		const all = state.candidates;
+		// A word the conversion brought in twice is gone through once.
+		const kept = all.map((_, i) => i).filter((i) => all.indexOf(all[i]) === i && !state.ahead.some((a) => a.word === all[i]));
+		const next = kept.findIndex((i) => i > state.selected);
 		return {
 			state: {
 				...state,
-				candidates,
+				candidates: kept.map((i) => all[i]),
 				ahead: [],
-				selected: (at + 1) % candidates.length,
+				selected: Math.max(0, next),
 				spaces: state.spaces + 1,
 			},
 			effects:
@@ -339,11 +341,12 @@ export function receiveSuggestions(state: ComposerState, reading: string, found:
 }
 
 /**
- * The converter's answer for `reading`, in the place kept for it. Nothing else
- * on the band moves, since a finger may be on its way to it: the kana that kept
- * the place goes to the end, or to where the answer already was. Dropped when
- * the reading has changed since it was asked for, because a late answer would
- * replace the candidates of a word the person has gone on typing.
+ * The converter's answer for `reading`, in the place kept for it; the kana that
+ * kept it goes to the end. No other place changes what it types, since a finger
+ * may be on its way to it: an answer that is on the band already stays there
+ * too. Dropped when the reading has changed since it was asked for, because a
+ * late answer would replace the candidates of a word the person has gone on
+ * typing.
  */
 export function receiveCandidates(state: ComposerState, reading: string, found: string[]): ComposerState {
 	if (state.reading !== reading) return state;
@@ -351,32 +354,26 @@ export function receiveCandidates(state: ComposerState, reading: string, found: 
 	if (!best) return state;
 	const candidates = [...state.candidates];
 	const place = state.conversionAt;
-	const at = candidates.indexOf(best);
-	if (candidates[place] !== reading) {
-		// The place was never free (kana leads), or has its answer already.
-		candidates.push(best);
-	} else if (at < 0) {
+	// Not free when kana leads, and not wanted when a learned word before it is the answer.
+	const free = candidates[place] === reading && best !== reading && !candidates.slice(0, place).includes(best);
+	if (free) {
 		candidates[place] = best;
 		candidates.push(reading);
-	} else if (at > place) {
-		candidates[place] = best;
-		candidates[at] = reading;
 	}
-	const chosen = state.candidates[state.selected];
-	const next = unique([...candidates, ...others]);
+	candidates.push(...[best, ...others].filter((c) => !candidates.includes(c)));
 	return {
 		...state,
-		candidates: next,
+		candidates,
 		ahead: state.ahead.filter((a) => a.word !== best),
-		// What space stopped on stays chosen, wherever it is now.
-		selected: state.spaces > 0 ? next.indexOf(chosen) : state.selected,
+		// Kana that space came round to stays chosen where it went.
+		selected: free && state.spaces > 0 && state.selected === place ? candidates.indexOf(reading) : state.selected,
 	};
 }
 
 /**
  * More candidates for `reading`, asked for by a space. They go before the kana
- * and katakana, and the first of them is chosen if space had found nothing
- * better than those.
+ * at the end, and the first of them is chosen if space had found nothing better
+ * than that.
  */
 export function receiveMore(state: ComposerState, reading: string, found: string[]): ComposerState {
 	if (state.reading !== reading) return state;
@@ -384,14 +381,13 @@ export function receiveMore(state: ComposerState, reading: string, found: string
 	const added = unique(found).filter((c) => !base.candidates.includes(c));
 	if (added.length === 0) return base;
 	const kana = plainCandidates(reading);
-	const isTail = (c: string, i: number) => i > base.conversionAt && kana.includes(c);
-	const words = base.candidates.filter((c, i) => !isTail(c, i));
-	const candidates = [...words, ...added, ...base.candidates.filter(isTail)];
-	const chosen = base.candidates[base.selected];
+	let end = base.candidates.length;
+	while (end - 1 > base.conversionAt && kana.includes(base.candidates[end - 1])) end--;
+	const inKana = base.selected >= end;
 	return {
 		...base,
-		candidates,
-		selected: base.spaces === 1 && isTail(chosen, base.selected) ? words.length : candidates.indexOf(chosen),
+		candidates: [...base.candidates.slice(0, end), ...added, ...base.candidates.slice(end)],
+		selected: !inKana ? base.selected : base.spaces === 1 ? end : base.selected + added.length,
 	};
 }
 

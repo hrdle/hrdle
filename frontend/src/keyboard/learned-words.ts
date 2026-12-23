@@ -25,6 +25,7 @@ export class LearnedStore {
 	private queue: Promise<unknown> = Promise.resolve();
 	private readonly listeners = new Set<() => void>();
 	private snapshot: readonly LearnedWord[] = [];
+	private unread = false;
 	private waiting = 0;
 	/** Counts changes made here, to tell an answer that has not heard of the latest. */
 	private changes = 0;
@@ -37,6 +38,9 @@ export class LearnedStore {
 	};
 
 	words = (): readonly LearnedWord[] => this.snapshot;
+
+	/** The server did not give its list, so nothing here says how many there are. */
+	failed = (): boolean => this.unread;
 
 	private changed(): void {
 		this.snapshot = this.list.words;
@@ -68,11 +72,14 @@ export class LearnedStore {
 		const { changes } = this;
 		try {
 			const body = (await (await this.send("")).json()) as Partial<LearnedWords>;
+			this.unread = false;
 			if (changes !== this.changes || !Array.isArray(body.words)) return;
 			this.list.replace(body.words);
 			this.changed();
 		} catch (err) {
 			this.loadedAt = Number.NEGATIVE_INFINITY;
+			this.unread = true;
+			this.changed();
 			console.warn("keyboard: the learned words did not load:", String(err));
 		}
 	}
@@ -98,17 +105,21 @@ export class LearnedStore {
 		return this.change({ kind: "forget", reading, word, chosen: false });
 	}
 
+	/** Asked of the server also when this copy cannot tell: the list may have been read again since. */
 	undo(id: string): void {
-		if (!this.list.undo(id)) return;
-		this.changedHere();
-		this.send(`/changes/${id}`, { method: "DELETE" }).catch((err) =>
-			console.warn("keyboard: a learned word was not taken back:", String(err)),
-		);
+		const undone = this.list.undo(id);
+		if (undone) this.changedHere();
+		this.send(`/changes/${id}`, { method: "DELETE" })
+			.then(async () => {
+				if (!undone) await this.load(true);
+			})
+			.catch((err) => console.warn("keyboard: a learned word was not taken back:", String(err)));
 	}
 
 	/** Rejects when the server did not, and then nothing is forgotten here either. */
 	async clear(): Promise<void> {
 		await this.send("", { method: "DELETE" });
+		this.unread = false;
 		this.list.clear();
 		this.changedHere();
 	}
@@ -123,4 +134,8 @@ export const learned = new LearnedStore((path, init) => authFetch(`${URL_BASE}${
 
 export function useLearnedWords(): readonly LearnedWord[] {
 	return useSyncExternalStore(learned.subscribe, learned.words);
+}
+
+export function useLearnedWordsFailed(): boolean {
+	return useSyncExternalStore(learned.subscribe, learned.failed);
 }

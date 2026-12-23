@@ -4,18 +4,16 @@
  * `scripts/build-kana-dictionary.ts`.
  */
 
-import { IDENTITY } from "./identity";
-
 export const KANA_DICTIONARY = {
 	/** Of the unpacked list. In its URL, so a kept copy is never read for another version's. */
-	revision: "b9659c9b9395",
+	revision: "1f144d921b1c",
 	/** A list of any other length is not the list: an error page unpacks too. */
 	words: 100_000,
 	name: "Mozc",
 	source: "https://github.com/google/mozc",
 	license: "BSD 3-Clause",
-	/** With the terms of what the dictionary itself was made from. */
-	licenseUrl: `https://github.com/${IDENTITY.repo}/blob/main/backend/src/services/keyboard/mozc-words.NOTICE.md`,
+	/** Where a server gives the licenses of what is embedded in it (`routes/licenses.ts`). */
+	licensePath: "/licenses",
 } as const;
 
 /** Unpacked between two breaths: a few milliseconds' worth on a phone, so a key pressed meanwhile is not held up. */

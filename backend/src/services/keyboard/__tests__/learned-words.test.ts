@@ -52,6 +52,16 @@ describe('LearnedList', () => {
     expect(list.undo(slip.id)).toBe(false);
   });
 
+  it('does not take back a change once its reading was used again', () => {
+    const list = new LearnedList();
+    const first = use('こうせい', '校正');
+    list.apply(first, 1);
+    list.apply(use('おねがい', 'お願い'), 2);
+    list.apply(use('こうせい', '構成'), 3);
+    expect(list.undo(first.id)).toBe(false);
+    expect(list.exact('こうせい')).toEqual(['構成', '校正']);
+  });
+
   it('forgets one word and leaves the others of its reading', () => {
     const list = new LearnedList();
     list.apply(use('こうせい', '校正'), 1);

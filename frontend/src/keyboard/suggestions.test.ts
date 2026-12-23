@@ -57,14 +57,30 @@ describe("words before their reading is typed out", () => {
 		expect(after.selected).toBe(0);
 	});
 
-	test("a conversion that is on the band already changes places with the reading", () => {
+	test("no place but the conversion's own types another word once it arrives, on the band already or not", () => {
+		for (const list of [new LearnedList(), picked(["こうせい", "校正"]), picked(["こうせい", "校正"], ["こうせい", "校正"])]) {
+			for (const found of [["構成"], ["公正", "後世"], ["校正"], ["高性能"], ["コウセイ"], ["こうせい"], ["恒星", "構成"]]) {
+				const before = typed("こうせい", list);
+				const after = receiveCandidates(before, "こうせい", found);
+				const others = (s: ComposerState) => before.candidates.map((_, i) => (i === before.conversionAt ? "" : s.candidates[i]));
+				expect(others(after)).toEqual(others(before));
+				expect(after.candidates).toContain("こうせい");
+				expect(after.candidates).toContain(found[0]);
+			}
+		}
+	});
+
+	test("a conversion that is on the band already is there twice, until a space", () => {
 		const after = receiveCandidates(typed("おね"), "おね", ["尾根"]);
-		expect(after.candidates).toEqual(["尾根", "お願い", "お願いします", "お姉さん", "おね", "オネ"]);
+		expect(after.candidates).toEqual(["尾根", "お願い", "お願いします", "お姉さん", "尾根", "オネ", "おね"]);
+		const spaced = space(after).state;
+		expect(spaced.candidates).toEqual(["尾根", "オネ", "おね"]);
+		expect(spaced.selected).toBe(1);
 	});
 
 	test("space drops them and goes through the reading's own words", () => {
 		const s = space(receiveCandidates(typed("こうせい"), "こうせい", ["構成"])).state;
-		expect(s.candidates).toEqual(["構成", "こうせい", "公正", "校正", "コウセイ"]);
+		expect(s.candidates).toEqual(["構成", "公正", "校正", "コウセイ", "こうせい"]);
 		expect(s.selected).toBe(1);
 	});
 
@@ -143,6 +159,14 @@ describe("LearnedStore", () => {
 		store.use("おねがい", "お願い", true);
 		await loading;
 		expect(store.words().map((w) => w.word)).toEqual(["お願い"]);
+	});
+
+	test("a list that cannot be read is known as such, until it is cleared", async () => {
+		const store = new LearnedStore(async (_path, init) => new Response("{}", { status: init?.method === "DELETE" ? 200 : 500 }));
+		await store.load();
+		expect(store.failed()).toBe(true);
+		await store.clear();
+		expect(store.failed()).toBe(false);
 	});
 
 	test("forgets nothing here when the server did not", async () => {

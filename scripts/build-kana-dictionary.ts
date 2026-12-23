@@ -22,11 +22,11 @@ const FILES = ['id.def', ...Array.from({ length: 10 }, (_, i) => `dictionary0${i
 const PER_READING = 6;
 /**
  * Parts of speech left out: names, which outrank ordinary words of the same
- * reading (おね is a given name), and forms that only stand before or after
- * another word.
+ * reading (おね is a given name), forms that only stand before or after another
+ * word, and those nobody writes any more (よろしゅう).
  */
 const LEFT_OUT =
-  /固有名詞|未然|仮定|命令|連用タ|体言接続|ガル接続|文語|接尾|接頭|フィラー|アルファベット/;
+  /固有名詞|未然|仮定|命令|連用タ|連用ゴザイ|体言接続|ガル接続|文語|接尾|接頭|フィラー|アルファベット/;
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'backend/src/services/keyboard/mozc-words.txt.gz');

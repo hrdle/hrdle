@@ -48,7 +48,7 @@ export function worthLearning(reading: string, word: string, chosen: boolean): b
 
 /** The learned words, most recently used first. Every change can be taken back for a while. */
 export class LearnedList {
-	private readonly before = new Map<string, { reading: string; words: LearnedWord[] }>();
+	private readonly made = new Map<string, { reading: string; before: LearnedWord[]; after: LearnedWord[] }>();
 
 	constructor(private list: LearnedWord[] = []) {
 		this.replace(list);
@@ -64,12 +64,7 @@ export class LearnedList {
 
 	apply(change: LearnedChange, now: number): void {
 		const { id, kind, reading, word, chosen } = change;
-		const same = this.list.filter((w) => w.reading === reading);
-		this.before.set(id, { reading, words: same });
-		for (const old of this.before.keys()) {
-			if (this.before.size <= UNDOABLE) break;
-			this.before.delete(old);
-		}
+		const same = this.of(reading);
 		const known = same.find((w) => w.word === word);
 		const others = same
 			.filter((w) => w.word !== word)
@@ -77,20 +72,38 @@ export class LearnedList {
 			.map((w) => (kind === 'use' && chosen ? { ...w, picks: Math.min(w.picks, PICKS_TO_LEAD - 1) } : w));
 		const used = { reading, word, picks: (known?.picks ?? 0) + (chosen ? 1 : 0), last: now };
 		this.put(reading, kind === 'use' ? [used, ...others] : others);
+		this.made.set(id, { reading, before: same, after: this.of(reading) });
+		for (const old of this.made.keys()) {
+			if (this.made.size <= UNDOABLE) break;
+			this.made.delete(old);
+		}
 	}
 
-	/** Puts the words of the change's reading back as they were; false for a change no longer known. */
+	/**
+	 * Puts the words of the change's reading back as they were. False, and nothing
+	 * done, for a change no longer known, or once the reading was used again: what
+	 * was picked since would go with it.
+	 */
 	undo(id: string): boolean {
-		const was = this.before.get(id);
-		if (!was) return false;
-		this.before.delete(id);
-		this.put(was.reading, was.words);
+		const change = this.made.get(id);
+		this.made.delete(id);
+		if (!change) return false;
+		const { reading, before, after } = change;
+		const now = this.of(reading);
+		const untouched =
+			now.length === after.length && now.every((w, i) => w.word === after[i].word && w.picks === after[i].picks && w.last === after[i].last);
+		if (!untouched) return false;
+		this.put(reading, before);
 		return true;
+	}
+
+	private of(reading: string): LearnedWord[] {
+		return this.list.filter((w) => w.reading === reading);
 	}
 
 	clear(): void {
 		this.list = [];
-		this.before.clear();
+		this.made.clear();
 	}
 
 	private put(reading: string, words: LearnedWord[]): void {
@@ -103,7 +116,7 @@ export class LearnedList {
 	}
 
 	exact(reading: string): string[] {
-		return this.list.filter((w) => w.reading === reading).map((w) => w.word);
+		return this.of(reading).map((w) => w.word);
 	}
 
 	/** Words whose reading goes on from `typed`, most recently used first. */
