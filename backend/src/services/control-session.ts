@@ -10,7 +10,7 @@
 
 import type { CellScreen } from './terminal-mirror/cells';
 import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCover, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
-import { coverLayout } from '../../../shared/pane-cover';
+import { coverLayout, sameCover } from '../../../shared/pane-cover';
 import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
 import type { ControlTransport, PaneStream, TransportPane, TransportScreen } from './backend/transport-types';
 import { rexTransport } from './backend/rex-transport';
@@ -77,13 +77,6 @@ interface ClientSize {
   cols: number;
   rows: number;
   cover?: PaneCover;
-}
-
-export function sameCover(a: PaneCover | undefined, b: PaneCover | undefined): boolean {
-  const ra = a && a.rows > 0 ? a : undefined;
-  const rb = b && b.rows > 0 ? b : undefined;
-  if (!ra || !rb) return !ra && !rb;
-  return ra.edge === rb.edge && ra.rows === rb.rows && ra.col0 === rb.col0 && ra.col1 === rb.col1;
 }
 
 type LayoutListener = (layout: TmuxLayoutNode, zoomedPaneId: string | null) => void;

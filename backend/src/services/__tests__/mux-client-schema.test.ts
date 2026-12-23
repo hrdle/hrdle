@@ -150,3 +150,18 @@ describe('the screen mirror carries the build that drew it', () => {
     expect(MuxClientMessageSchema.parse(frame())).toMatchObject({ screen: { mode: 'conversation' } });
   });
 });
+
+describe('MuxClientMessageSchema - cover', () => {
+  const cover = { edge: 'bottom', rows: 15, over: 13, col0: 0, col1: 50 };
+
+  test('keeps the rows a cover takes over the panes, on both messages that carry one', () => {
+    const entries = [{ paneA: '%1', paneB: '%2', dir: 'h', ratio: 0.5 }];
+    expect(MuxClientMessageSchema.parse({ type: 'resize', sessionId: 's', cols: 157, rows: 39, cover })).toMatchObject({ cover });
+    expect(MuxClientMessageSchema.parse({ type: 'set-split-ratios', sessionId: 's', entries, cover })).toMatchObject({ cover });
+  });
+
+  test('a cover without them still parses', () => {
+    const { over: _, ...older } = cover;
+    expect(MuxClientMessageSchema.parse({ type: 'resize', sessionId: 's', cols: 157, rows: 39, cover: older })).toMatchObject({ cover: older });
+  });
+});

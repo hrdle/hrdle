@@ -549,6 +549,16 @@ describe('cover', () => {
       });
     });
 
+    test('the rows it takes over them are its own, apart from the ones it takes beside them', () => {
+      const two = { ...cover, rows: 15, over: 13 };
+      // Row 26 is the first under it: 26 - 21 = 5 rows, where 15 would leave 3.
+      expect(coverFit(lower(21), 157, 39, two)).toEqual({ side: 'top', cols: 78, rows: 5 });
+      expect(coverFit(lower(21), 157, 39, { ...two, edge: 'top' })).toBeNull();
+      expect(coverLayout([left, upper, lower(21)], 157, 39, two)).toEqual({ cols: 157, rows: 39, cover: two, declined: false });
+      expect(coverLayout([left, upper, lower(21)], 157, 39, two, true)).toEqual({ cols: 157, rows: 24, declined: true });
+      expect(coverLayout([left, upper, lower(20)], 157, 39, two, true).declined).toBe(false);
+    });
+
     test('no cover is laid out as it is', () => {
       expect(coverLayout([left], 157, 39, undefined)).toEqual({ cols: 157, rows: 39, declined: false });
     });
