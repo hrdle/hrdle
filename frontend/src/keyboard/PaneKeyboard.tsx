@@ -135,6 +135,13 @@ export function PaneKeyboard({
 
 	const rowKeys: RowKey[] = [
 		{ id: "esc", label: "Esc", onPress: key("\x1b") },
+		// In the middle, where a thumb reaches it.
+		arrowsKey(t("softKeyboard.arrows"), {
+			left: { onPress: key(LEFT), withModifiers: held("left") },
+			up: { onPress: key("\x1b[A"), withModifiers: held("up") },
+			right: { onPress: key(RIGHT), withModifiers: held("right") },
+			down: { onPress: key("\x1b[B"), withModifiers: held("down") },
+		}),
 		{
 			id: "tab",
 			name: "Tab",
@@ -149,12 +156,6 @@ export function PaneKeyboard({
 			flicks: [{ face: "⇧Tab", onPress: () => held("tab")({ ctrl: false, shift: true }) }],
 		},
 		{ id: "shift", name: "Shift", label: <span className="text-[17px] leading-none">⇧</span>, latchesShift: true },
-		arrowsKey(t("softKeyboard.arrows"), {
-			left: { onPress: key(LEFT), withModifiers: held("left") },
-			up: { onPress: key("\x1b[A"), withModifiers: held("up") },
-			right: { onPress: key(RIGHT), withModifiers: held("right") },
-			down: { onPress: key("\x1b[B"), withModifiers: held("down") },
-		}),
 	];
 	const bandKeys: RowKey[] = onImage
 		? [

@@ -30,7 +30,7 @@ const key = (page: Page, name: string) => kb(page).getByRole('button', { name, e
 const hint = (page: Page) => page.locator('[data-put-away-hint]');
 const phoneOnly = () => test.skip(() => test.info().project.name !== 'responsive-mobile', "the phone's keyboard");
 const ARROWS = '矢印（動かす向きにフリック）';
-const ROW = ['Ctrl', 'Esc', 'Tab', 'Shift', ARROWS];
+const ROW = ['Ctrl', 'Esc', ARROWS, 'Tab', 'Shift'];
 
 /** What the keyboard sent the pane, decoded. */
 async function open(page: Page, command = 'claude', lang = 'ja') {
@@ -192,35 +192,35 @@ test.describe('a second touch at the bottom of a candidate', () => {
   }
 
   /** Picks the candidate over `name` by a touch `off` px above that key, and touches there again after `gap` ms. */
-  async function twice(page: Page, sent: string[], name: 'Shift', off: number, gap: number) {
+  async function twice(page: Page, sent: string[], name: 'Tab', off: number, gap: number) {
     const k = await box(page, name);
     await key(page, '/').tap();
     await expect(kb(page).getByRole('button', { name: /^\/clear/ })).toBeVisible();
     await page.waitForTimeout(500);
     const given = await touchTwice(page, { x: k.x + k.width / 2, y: k.y - off }, gap);
     // The browser gives a touch this near to the key, as it does a finger.
-    expect(given[1]).toBe('⇧');
+    expect(given[1]).toContain('Tab');
     await expect.poll(() => sent.some((s) => s.startsWith('/'))).toBe(true);
     await page.waitForTimeout(PAST_DROPPING);
   }
 
-  // Shift, because nothing in the band is over it to be given the touch.
-  const latched = (page: Page) => key(page, 'Shift').getAttribute('aria-pressed');
+  // Tab, because nothing in the band is over it to be given the touch.
+  const tabs = (sent: string[]) => sent.filter((d) => d === '\t').length;
 
   for (const off of [4, 8])
     test(`${off}px above a key does not press it`, measured(async (page) => {
       const sent = await open(page);
-      await twice(page, sent, 'Shift', off, 80);
-      expect(await latched(page)).toBe('false');
+      await twice(page, sent, 'Tab', off, 80);
+      expect(tabs(sent)).toBe(0);
       // The next one, on the key, is its own.
-      await key(page, 'Shift').tap();
-      await expect.poll(() => latched(page)).toBe('true');
+      await key(page, 'Tab').tap();
+      await expect.poll(() => tabs(sent)).toBe(1);
     }));
 
   test('is the key\'s again after a moment', async ({ page }) => {
     const sent = await open(page);
-    await twice(page, sent, 'Shift', 4, 500);
-    expect(await latched(page)).toBe('true');
+    await twice(page, sent, 'Tab', 4, 500);
+    await expect.poll(() => tabs(sent)).toBe(1);
   });
 
   /** Counts what each chip does: a file chooser, a read of the clipboard, text to the pane. */
