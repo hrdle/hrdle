@@ -49,7 +49,8 @@ export function FlickGuide({ ref }: { ref: Ref<ShowPop> }) {
 							transform: `translate(calc(-50% + ${SLOTS[i][0]}px), calc(-50% + ${SLOTS[i][1]}px))`,
 						}}
 					>
-						{c}
+						{/* ゛ and ゜ are drawn in the top left of their square. */}
+						{/^[゛゜]/.test(c) ? <span className="translate-x-[0.3em] translate-y-[0.3em]">{c}</span> : c}
 					</span>
 				);
 			})}

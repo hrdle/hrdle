@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { paneTarget } from "./key-target";
+import { fieldTarget, paneTarget } from "./key-target";
 
 describe("paneTarget", () => {
 	const make = () => {
@@ -51,6 +51,65 @@ describe("paneTarget", () => {
 		expect(target.beforeCaret()).toBe(" ");
 		// The second break said nothing new.
 		expect(changes).toBe(7);
+	});
+
+	test("taking text back deletes it a character at a time", () => {
+		const { sent, target } = make();
+		target.insert("前の");
+		target.insert("漢字");
+		sent.length = 0;
+		target.remove("漢字");
+		expect(sent).toEqual(["\x7f", "\x7f"]);
+		expect(target.beforeCaret()).toBe("前の");
+	});
+
+	test("text is taken back only while it ends the line and each of its characters is one delete", () => {
+		const { target } = make();
+		for (const text of ["確認", "𠮷野家", "😀"]) {
+			target.insert(text);
+			expect(target.canRemove(text)).toBe(true);
+		}
+		expect(target.canRemove("確認")).toBe(false);
+		for (const text of ["❤️", "👨‍👩‍👧", "か\u3099", "🇯🇵", "👍🏽", "ｶﾞ"]) {
+			target.insert(text);
+			expect(target.canRemove(text)).toBe(false);
+		}
+	});
+
+	test("a field that did not take the text whole has nothing to take back", () => {
+		const el = { value: "確認しま", selectionStart: 4, selectionEnd: 4 } as unknown as HTMLInputElement;
+		const target = fieldTarget({ current: el });
+		expect(target.canRemove("しま")).toBe(true);
+		expect(target.canRemove("します")).toBe(false);
+	});
+
+	test("a word deleted leaves the caret nowhere known, except at a line's start", () => {
+		const { sent, target } = make();
+		target.deleteWord();
+		expect(target.beforeCaret()).toBe("");
+		target.insert("ab cd");
+		target.deleteWord();
+		expect(sent.at(-1)).toBe("\x17");
+		expect(target.beforeCaret()).toBe(" ");
+	});
+
+	test("anything done to the line changes its mark, a second arrow included", () => {
+		const { target } = make();
+		const seen = new Set([target.mark()]);
+		const acts = [
+			() => target.insert("a"),
+			() => target.deleteBackward(),
+			() => target.lineBroken(true),
+			() => target.lineBroken(true),
+			() => target.lineBroken(),
+			() => target.lineBroken(),
+			() => target.deleteWord(),
+		];
+		for (const act of acts) {
+			act();
+			seen.add(target.mark());
+		}
+		expect(seen.size).toBe(acts.length + 1);
 	});
 
 	test("a word still being composed when the keyboard goes is held, not typed", () => {
