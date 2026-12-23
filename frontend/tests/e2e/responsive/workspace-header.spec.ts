@@ -144,6 +144,68 @@ test.describe("a phone's list header", () => {
     await expect(search).toHaveValue('');
   });
 
+  test('clearing the search keeps the field, and Escape leaves it', async ({ page }) => {
+    await openList(page);
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    const search = page.getByPlaceholder('セッション…');
+    await search.fill('notes');
+    const clear = page.getByRole('button', { name: 'クリア', exact: true });
+    if (test.info().project.use.hasTouch) await clear.tap();
+    else await clear.click();
+    await expect(search).toHaveValue('');
+    // Cleared to be typed again: the focus, and the keyboard with it, stay.
+    await expect(search).toBeFocused();
+    await search.fill('notes');
+    // Escape while a word is being converted cancels the conversion, not the search.
+    await search.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true })));
+    await expect(search).toHaveValue('notes');
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(page.locator('[data-onboarding="new-session"]').filter({ visible: true })).toHaveCount(1);
+  });
+
+  test("the device's back leaves the search before it leaves the list", async ({ page }) => {
+    await openList(page);
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    const search = page.getByPlaceholder('セッション…');
+    await search.fill('notes');
+    await page.goBack();
+    await expect(search).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '履歴', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(search).toHaveValue('');
+  });
+
+  // Only that nothing is cut, in this machine's own font: how much room is
+  // left over depends on the font, and CI's is about 5% wider than a desk's.
+  for (const [lang, width, scale] of [['en', 320, '1.3'], ['en', 360, '1'], ['ja', 360, '1'], ['en', 320, '1'], ['ja', 393, '1.15']] as const)
+    test(`${lang} at ${width}px and ${scale}: neither tab is cut short`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript(([l, s]) => {
+        localStorage.setItem('hrdle-language', l);
+        localStorage.setItem('hrdle-ui-scale', s);
+      }, [lang, scale]);
+      await bootApp(page);
+      await clickListOpener(page);
+      await expect(header(page)).toBeVisible();
+      const cut = await header(page).evaluate((el) => {
+        const row = el.firstElementChild as HTMLElement;
+        const tabs = el.querySelector('fieldset') as HTMLElement;
+        return Math.max(row.scrollWidth - row.clientWidth, tabs.scrollWidth - tabs.clientWidth);
+      });
+      expect(cut).toBeLessThanOrEqual(0);
+    });
+
+  test('too narrow for the search button, the search is in the menu', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.addInitScript(() => localStorage.setItem('hrdle-ui-scale', '1.3'));
+    await openList(page);
+    await expect(page.getByRole('button', { name: '検索', exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'そのほか', exact: true }).click();
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByPlaceholder('セッション…')).toBeFocused();
+  });
+
   test('the history tab has its filters where the view switch was', async ({ page }) => {
     await openList(page);
     const at = (await viewSwitch(page).boundingBox())?.x;

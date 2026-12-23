@@ -326,7 +326,7 @@ export function SessionHistoryV2({
 							<SlidersHorizontal className="h-3.5 w-3.5" />
 							{t("history.filters")}
 							{chips.length > 0 && (
-								<span className="rounded-full bg-cv-accent px-1.5 text-[10px] tabular-nums text-white">
+								<span className="rounded-full bg-th-text px-1.5 text-[10px] tabular-nums text-th-bg">
 									{chips.length}
 								</span>
 							)}
