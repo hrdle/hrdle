@@ -17,6 +17,26 @@ type Box = { x: number; y: number; width: number; height: number };
 const overlaps = (a: Box, b: Box) =>
   a.x + a.width > b.x + 1 && a.x < b.x + b.width - 1 && a.y + a.height > b.y + 1 && a.y < b.y + b.height - 1;
 
+/**
+ * Whether the field is clear of the keyboard, once the browser has drawn. The
+ * chat makes room between the keyboard's move and the drawing of it, and a read
+ * in between sees them overlap, which is never on screen.
+ */
+async function fieldIsClear(page: Page) {
+  await slot(page).evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        const seen = new IntersectionObserver(() => {
+          seen.disconnect();
+          resolve();
+        });
+        seen.observe(el);
+      }),
+  );
+  const keyboard = (await slot(page).boundingBox()) as Box;
+  return !overlaps((await composer(page).boundingBox()) as Box, keyboard);
+}
+
 async function open(page: Page) {
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   await bootApp(page, { withAgentPane: true });
@@ -32,8 +52,7 @@ test.describe("the chat's keyboard", () => {
     if (info.project.name === 'responsive-mobile') await page.setViewportSize({ width: 802, height: 340 });
     await open(page);
     await expect(slot(page).locator('[data-soft-keyboard]')).toHaveCount(1);
-    const keyboard = (await slot(page).boundingBox()) as Box;
-    expect(overlaps((await composer(page).boundingBox()) as Box, keyboard)).toBe(false);
+    expect(await fieldIsClear(page)).toBe(true);
     await kb(page).locator('button').filter({ hasText: /^か/ }).first().click();
     await kb(page).getByRole('button', { name: /確定/ }).first().click();
     await expect(field(page)).toHaveValue('か');
@@ -49,8 +68,7 @@ test.describe("the chat's keyboard", () => {
     await page.mouse.move(60, handle.y + handle.height / 2, { steps: 6 });
     await page.mouse.up();
     await expect(slot(page)).toHaveAttribute('data-docked-keyboard', /-left$/);
-    const keyboard = (await slot(page).boundingBox()) as Box;
-    expect(overlaps((await composer(page).boundingBox()) as Box, keyboard)).toBe(false);
+    expect(await fieldIsClear(page)).toBe(true);
     await expect(field(page)).toBeFocused();
     await expect(kb(page)).toHaveCount(1);
   });
@@ -61,10 +79,8 @@ test.describe("the chat's keyboard", () => {
     await page.addInitScript(() => localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-center'));
     await open(page);
     await expect(slot(page)).toHaveAttribute('data-docked-keyboard', 'bottom-center');
-    const keyboard = (await slot(page).boundingBox()) as Box;
-    const box = (await composer(page).boundingBox()) as Box;
-    expect(overlaps(box, keyboard)).toBe(false);
-    expect(box.height).toBeGreaterThanOrEqual(60);
+    expect(await fieldIsClear(page)).toBe(true);
+    expect(((await composer(page).boundingBox()) as Box).height).toBeGreaterThanOrEqual(60);
     await expect(field(page)).toBeFocused();
   });
 
