@@ -1,4 +1,5 @@
 import type { RefObject } from "react";
+import type { CursorText } from "../components/pane-term";
 import { bracketedPaste } from "../utils/terminal-paste";
 import { type Field, beforeCaret, deleteAround, deleteBackward, deleteBefore, insertText, lastWord, placeText } from "./field";
 import { OpenPairs } from "./pairs";
@@ -201,8 +202,12 @@ const MID_LINE = " ";
  * was last broken: enough for a conversion's context and for a `/` typed at
  * its start. After anything that moves the caret it is unknown, and taken to
  * be somewhere in the middle of a line.
+ *
+ * `cursorText` is the pane's screen, asked before anything past the caret is
+ * touched: an agent may have drawn a question there since, or somebody typed
+ * from elsewhere, and no key on this side says so.
  */
-export function paneTarget(send: (data: string) => void): PaneTarget {
+export function paneTarget(send: (data: string) => void, cursorText: () => CursorText | null = () => null): PaneTarget {
 	// What this keyboard sent since the line was broken, and whether that
 	// break left the caret at a line's start. Deleting what was sent does not
 	// take the caret back past where it was.
@@ -232,10 +237,21 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 		pairs.deleted(text.length);
 		changed();
 	};
-	/**
-	 * Past the closing half and back over both, the way they were written: a
-	 * program that takes no arrow has the caret after them already.
-	 */
+	/** Whether the caret is between the halves on the screen too, with nothing in them. */
+	const inEmptyPair = (text?: string) => {
+		const { top } = pairs;
+		if (!top || !pairs.empty(text)) return false;
+		const at = cursorText();
+		return !!at && at.before.endsWith(top.open) && at.after.startsWith(top.close);
+	};
+	/** What was typed inside may not be drawn yet, so the opening half need only be somewhere before the cursor. */
+	const closesOnScreen = (text: string) => {
+		const { top } = pairs;
+		if (!top || !pairs.closes(text)) return false;
+		const at = cursorText();
+		return !!at && at.before.includes(top.open) && at.after.startsWith(text);
+	};
+	/** Past the closing half and back over both, the way they were written. */
 	const removePair = () => {
 		send(RIGHT);
 		send(DEL);
@@ -246,7 +262,7 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 	};
 	return {
 		insert: (text) => {
-			if (pairs.closes(text)) {
+			if (closesOnScreen(text)) {
 				send(RIGHT);
 				line = (line + text).slice(-LINE_KEPT);
 				pairs.stepOut();
@@ -267,7 +283,7 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 			changed();
 		},
 		deleteBackward: () => {
-			if (pairs.empty()) {
+			if (inEmptyPair()) {
 				removePair();
 				return;
 			}
@@ -279,13 +295,13 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 		},
 		// A character of several code points (an emoji's family, a flag) is one
 		// delete to some programs and several to others, and one too many eats the text before it.
-		canRemove: (text) => pairs.empty(text) || (line.endsWith(text) && eachIsOneCodePoint(text)),
+		canRemove: (text) => inEmptyPair(text) || (line.endsWith(text) && eachIsOneCodePoint(text)),
 		remove: (text) => {
-			if (pairs.empty(text)) removePair();
+			if (inEmptyPair(text)) removePair();
 			else deleteText(text);
 		},
 		deleteWord: () => {
-			if (pairs.empty()) {
+			if (inEmptyPair()) {
 				removePair();
 				return;
 			}

@@ -2,6 +2,7 @@ import { forwardRef, memo, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PaneKeyboard, usePaneLine } from "../keyboard/PaneKeyboard";
 import type { KeyboardPane } from "../keyboard/word-candidates";
+import type { CursorText } from "./pane-term";
 import { imagePastePayload } from "../utils/terminal-paste";
 import { showToast } from "../utils/toast";
 import { uploadImage } from "../utils/upload-image";
@@ -23,6 +24,8 @@ interface InputBarProps {
 	pane?: KeyboardPane;
 	/** The word being composed, drawn by the terminal at its cursor. */
 	onReading?: (reading: string) => void;
+	/** What the terminal shows either side of its cursor. */
+	cursorTextRef: React.RefObject<() => CursorText | null>;
 	/** Hands the pane to the system keyboard, or takes it back. */
 	onSystemKeyboard?: (on: boolean) => void;
 }
@@ -30,12 +33,12 @@ interface InputBarProps {
 /** The phone's keyboard for a pane, under the terminal. */
 export const InputBar = memo(
 	forwardRef<InputBarRef, InputBarProps>(function InputBar(
-		{ inputMode, setInputMode, sendRef, hideKeyboard, peerId, sessionId, pane, onReading, onSystemKeyboard },
+		{ inputMode, setInputMode, sendRef, hideKeyboard, peerId, sessionId, pane, onReading, cursorTextRef, onSystemKeyboard },
 		ref,
 	) {
 		const { t } = useTranslation();
 		const fileInputRef = useRef<HTMLInputElement>(null);
-		const line = usePaneLine((data) => sendRef.current(data), sessionId, pane?.blockId);
+		const line = usePaneLine((data) => sendRef.current(data), () => cursorTextRef.current(), sessionId, pane?.blockId);
 		const [isUploading, setIsUploading] = useState(false);
 
 		useImperativeHandle(

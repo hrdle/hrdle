@@ -143,7 +143,7 @@ function program() {
 			text = text.slice(0, at) + data + text.slice(at);
 			at += data.length;
 		}
-	});
+	}, () => ({ before: text.slice(0, at), after: text.slice(at) }));
 	return { target, shown: () => `${text.slice(0, at)}|${text.slice(at)}` };
 }
 
@@ -252,7 +252,7 @@ describe("a pair no longer known", () => {
 	test("is plain text once the pane's caret moved, by a key of ours or by anything else", () => {
 		for (const moved of ["lineBroken", "forgetPairs"] as const) {
 			const sent: string[] = [];
-			const target = paneTarget((d) => sent.push(d));
+			const target = paneTarget((d) => sent.push(d), () => ({ before: "「", after: "」" }));
 			target.insertPair("「」");
 			target[moved]?.();
 			sent.length = 0;
@@ -273,6 +273,42 @@ describe("a pair no longer known", () => {
 		el.setSelectionRange(1, 1);
 		target.insert("」");
 		expect(shown()).toBe("「」|」で");
+	});
+
+	test("is plain text where the pane does not show it around its cursor", () => {
+		for (const screen of [null, { before: "abc", after: "" }, { before: "❯ 1. Yes", after: "   " }, { before: "「", after: "x" }, { before: "x", after: "」" }]) {
+			for (const act of [
+				{ press: "deleteBackward", sends: DEL },
+				{ press: "deleteWord", sends: "\x17" },
+				{ press: "insert", sends: "」" },
+			] as const) {
+				const sent: string[] = [];
+				const target = paneTarget((d) => sent.push(d), () => screen);
+				target.insertPair("「」");
+				sent.length = 0;
+				expect(target.canRemove("「」")).toBe(false);
+				target[act.press]("」");
+				expect(sent).toEqual([act.sends]);
+			}
+		}
+	});
+
+	test("the closing half typed goes past the one there before what is inside has been drawn", () => {
+		const sent: string[] = [];
+		const target = paneTarget((d) => sent.push(d), () => ({ before: "❯ 「", after: "」   " }));
+		target.insertPair("「」");
+		target.insert("中");
+		target.insert("」");
+		expect(sent).toEqual(["「」", LEFT, "中", RIGHT]);
+	});
+
+	test("nothing beyond the one character goes from a field rewritten from outside", () => {
+		const { el, target, shown } = field();
+		target.insertPair("()");
+		el.value = "あ(い)";
+		el.setSelectionRange(3, 3);
+		target.deleteBackward();
+		expect(shown()).toBe("あ(|)");
 	});
 
 	test("a field too full for both halves keeps the caret after what it took", () => {

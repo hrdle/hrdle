@@ -1,3 +1,4 @@
+import type { CursorText } from "../components/pane-term";
 import type { CellGrid } from "../../../shared/cell-grid";
 import type { CellMetrics } from "./atlas";
 import { GlView, onGlRevived, reportGlFailure, sharedGl } from "./gl";
@@ -178,6 +179,19 @@ export class CellTerm {
 		this.anchor = null;
 		this.unwatch = watchGrid(blockId, () => this.requestRender());
 		this.invalidate();
+	}
+
+	/** The cursor's row, either side of it. Null while the pane is scrolled away from it. */
+	cursorText(): CursorText | null {
+		const g = this.grid();
+		if (!g || g.offset > 0 || g.cursor.y >= g.rows) return null;
+		const row = g.cursor.y * g.cols;
+		const text = (from: number, to: number) => {
+			let s = "";
+			for (let x = from; x < to; x++) s += g.cellText(row + x);
+			return s;
+		};
+		return { before: text(0, g.cursor.x), after: text(g.cursor.x, g.cols) };
 	}
 
 	/**

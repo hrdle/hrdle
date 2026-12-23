@@ -1,4 +1,5 @@
 import { type Locator, type Page, expect, test } from '@playwright/test';
+import { FLAG_CURSOR_VISIBLE, FLAG_KEYFRAME, MSG_FRAME, SEG_NARROW, SEG_WIDE, Writer } from '../../../../shared/cellwire';
 import { answerSubscribe, bootApp, openChatView } from './fixtures';
 
 /**
@@ -343,27 +344,6 @@ test.describe('in a pane', () => {
     await expect.poll(typed).toBe('仮名\x17');
   });
 
-  test('brackets go in with the caret between them, and a tap on the terminal makes them plain text', async ({ page }) => {
-    const pickBrackets = async () => {
-      await kana(page, 'か').click();
-      await flick(page, kana(page, 'た'), 'up');
-      await named(page, '濁点と小さい文字').click();
-      await flick(page, kana(page, 'か'), 'down');
-      await kb(page).getByRole('button', { name: '「」', exact: true }).click();
-    };
-    await flick(page, named(page, '削除'), 'left');
-    await pickBrackets();
-    await expect.poll(typed).toBe('「」\x1b[D');
-    await named(page, '削除').click();
-    await expect.poll(typed).toBe('「」\x1b[D\x1b[C\x7f\x7f');
-    await pickBrackets();
-    sent = [];
-    await page.mouse.click(60, 120);
-    sent = [];
-    await named(page, '削除').click();
-    await expect.poll(typed).toBe('\x7f');
-  });
-
   test('a tap on the terminal ends the chance to take a commit back', async ({ page }) => {
     await enter(page).click();
     await expect.poll(typed).toBe('仮名');
@@ -395,5 +375,140 @@ test.describe('in a pane', () => {
     await page.waitForTimeout(CONVERT_MS * 2);
     expect(typed()).toBe('仮名、さか、');
     expect(new Set(sent.map((s) => s.session))).toEqual(new Set(['demo0']));
+  });
+});
+
+/** A pane whose program is a line of its own: what is typed is written at its caret and drawn, as a shell does. */
+test.describe('brackets in a pane that draws its line', () => {
+  const PROMPT = '> ';
+  let line = { text: '', at: 0 };
+  let sent: string[] = [];
+  let draw = () => {};
+  let cells = false;
+  const COLS = 40;
+
+  const pickBrackets = async (page: Page) => {
+    await kana(page, 'か').click();
+    await flick(page, kana(page, 'た'), 'up');
+    await named(page, '濁点と小さい文字').click();
+    await flick(page, kana(page, 'か'), 'down');
+    await kb(page).getByRole('button', { name: '「」', exact: true }).click();
+    await expect.poll(() => line).toEqual({ text: '「」', at: 1 });
+    // Until the page has been given and has drawn the row.
+    await page.waitForTimeout(300);
+    sent = [];
+  };
+
+  const frame = (seq: number) => {
+    const w = new Writer();
+    w.u16(1);
+    w.u8(MSG_FRAME);
+    w.u8(FLAG_KEYFRAME | FLAG_CURSOR_VISIBLE);
+    w.u32(seq);
+    w.u16(COLS);
+    w.u16(10);
+    w.u16(PROMPT.length + line.at * 2);
+    w.u16(0);
+    w.u32(0);
+    w.u32(0);
+    w.varint(0);
+    w.varint(0);
+    w.varint(1);
+    w.varint(0);
+    w.varint(0);
+    w.varint(line.text ? 2 : 1);
+    for (const [kind, text] of [[SEG_NARROW, PROMPT], [SEG_WIDE, line.text]] as const) {
+      if (!text) continue;
+      w.varint(kind);
+      w.varint(Buffer.from(text).length);
+      w.append(Buffer.from(text));
+    }
+    return Buffer.from(w.written());
+  };
+
+  const open = async (page: Page, mobile: boolean, renderer: 'cells' | 'xterm') => {
+    line = { text: '', at: 0 };
+    sent = [];
+    await page.routeWebSocket('**/ws/**', (ws) => {
+      let seq = 0;
+      ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [PANES[0]] }));
+      ws.send(JSON.stringify({ type: 'ready' }));
+      draw = () => {
+        if (cells) return ws.send(frame(++seq));
+        const viewport = {
+          blockId: '%1', cols: COLS, rows: 10, lines: [PROMPT + line.text], cursor: { x: PROMPT.length + line.at * 2, y: 0, visible: true },
+          modes: { altScreen: false }, historySize: 0, offset: 0, atTail: true,
+        };
+        ws.send(JSON.stringify({ type: 'viewport', sessionId: PANES[0].id, blockId: '%1', viewport }));
+      };
+      ws.onMessage((data) => {
+        const msg = JSON.parse(String(data));
+        if (msg.type === 'subscribe') {
+          cells = answerSubscribe(ws, msg, ['%1']);
+          const layout = { type: 'leaf', x: 0, y: 0, width: COLS, height: 10, blockId: 1 };
+          ws.send(JSON.stringify({ type: 'layout', sessionId: msg.sessionId, layout, zoomedPaneId: null, coverApplied: true }));
+          draw();
+        } else if (msg.type === 'input') {
+          const bytes = Buffer.from(msg.data, 'base64').toString();
+          sent.push(bytes);
+          for (const [key] of bytes.matchAll(/\x1b\[[CD]|./gsu)) {
+            const { text, at } = line;
+            if (key === '\x1b[D') line = { text, at: Math.max(0, at - 1) };
+            else if (key === '\x1b[C') line = { text, at: Math.min(text.length, at + 1) };
+            else if (key === '\x7f') line = { text: text.slice(0, Math.max(0, at - 1)) + text.slice(at), at: Math.max(0, at - 1) };
+            else line = { text: text.slice(0, at) + key + text.slice(at), at: at + 1 };
+          }
+          draw();
+        } else if (msg.type === 'request-viewport') draw();
+        else if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
+      });
+    });
+    await bootApp(page, { sessions: [PANES[0]], ownsWebSocket: true });
+    await convertsSlowly(page);
+    // Cells are what a page draws unless something is in the way.
+    if (renderer === 'xterm') await page.goto(`/?workspace=${PANES[0].id}&renderer=xterm`);
+    if (mobile) await page.getByRole('button', { name: 'キーボードを表示' }).click();
+    await expect(kb(page)).toBeVisible();
+    await expect.poll(() => cells).toBe(renderer === 'cells');
+    await pickBrackets(page);
+  };
+
+  for (const renderer of ['cells', 'xterm'] as const) {
+    test(`${renderer}: both go while the pane shows them around its cursor, and one character where it does not`, async ({ page }, info) => {
+      await open(page, info.project.name === 'responsive-mobile', renderer);
+      await named(page, '削除').click();
+      await expect.poll(() => line).toEqual({ text: '', at: 0 });
+      expect(sent.join('')).toBe('\x1b[C\x7f\x7f');
+
+      // Another device wrote the line anew; no key was pressed here.
+      await pickBrackets(page);
+      line = { text: 'あい', at: 2 };
+      draw();
+      await page.waitForTimeout(300);
+      await named(page, '削除').click();
+      await expect.poll(() => line).toEqual({ text: 'あ', at: 1 });
+      expect(sent).toEqual(['\x7f']);
+    });
+  }
+
+  test('a tap on the terminal makes them plain text', async ({ page }, info) => {
+    await open(page, info.project.name === 'responsive-mobile', 'cells');
+    await page.mouse.click(60, 120);
+    sent = [];
+    await named(page, '削除').click();
+    await expect.poll(() => sent).toEqual(['\x7f']);
+  });
+
+  test('so does putting the keyboard away, with no tap to say so', async ({ page }, info) => {
+    test.skip(info.project.name !== 'responsive-tablet', 'a phone puts it away by a touch on the terminal');
+    await open(page, false, 'cells');
+    const toggle = page.getByTestId('action-keyboard');
+    // A click without a press: any other press is one outside the keyboard, which is the test above.
+    await toggle.evaluate((b: HTMLElement) => b.click());
+    await expect(kb(page)).toHaveCount(0);
+    await toggle.evaluate((b: HTMLElement) => b.click());
+    await expect(kb(page)).toBeVisible();
+    await named(page, '削除').click();
+    await expect.poll(() => sent).toEqual(['\x7f']);
   });
 });

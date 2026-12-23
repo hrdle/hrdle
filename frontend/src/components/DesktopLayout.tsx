@@ -1746,6 +1746,11 @@ export function DesktopLayout({
 		preeditTerminalRef.current = text ? terminal : null;
 	}, []);
 
+	const keyboardCursorText = useCallback(
+		() => terminalRefs.current?.get(headerBlockIdRef.current)?.cursorText() ?? null,
+		[],
+	);
+
 	const systemTerminalRef = useRef<TerminalRef | null>(null);
 	const handleSystemKeyboard = useCallback((on: boolean) => {
 		const terminal = on ? (terminalRefs.current?.get(headerBlockIdRef.current) ?? null) : systemTerminalRef.current;
@@ -2637,6 +2642,7 @@ export function DesktopLayout({
 								putAway={isMobile ? "swipe" : "button"}
 								onSend={handleKeyboardSend}
 								onReading={handleKeyboardReading}
+								cursorText={keyboardCursorText}
 								onSystemKeyboard={handleSystemKeyboard}
 								onFilePicker={handleFilePicker}
 								isUploading={isUploading}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { CursorText } from "../components/pane-term";
 import { bracketedPaste } from "../utils/terminal-paste";
 import { isPhone } from "../utils/device-type";
 import { LEFT, RIGHT, paneTarget } from "./key-target";
@@ -21,11 +22,18 @@ export interface PaneLine {
  * keyboard: put away and brought back in the middle of a line, it is still in
  * the middle of that line.
  */
-export function usePaneLine(send: (data: string) => void, sessionId?: string, blockId?: string): PaneLine {
+export function usePaneLine(
+	send: (data: string) => void,
+	cursorText: () => CursorText | null,
+	sessionId?: string,
+	blockId?: string,
+): PaneLine {
 	const sendRef = useRef(send);
 	sendRef.current = send;
 	const forward = useCallback((data: string) => sendRef.current(data), []);
-	const target = useMemo(() => paneTarget(forward), [forward]);
+	const cursorTextRef = useRef(cursorText);
+	cursorTextRef.current = cursorText;
+	const target = useMemo(() => paneTarget(forward, () => cursorTextRef.current()), [forward]);
 	// Another pane is another line: what was typed into the last one is not before this caret.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
 	useEffect(() => {

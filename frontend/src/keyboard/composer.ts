@@ -148,11 +148,12 @@ export function resumeReading(state: ComposerState, reading: string): Step {
 }
 
 /**
- * Commit the reading as `text`, or as the selected candidate. Brackets asked for
- * (`opens`) are opened for what goes in them; the first candidate that something
- * else typed took with it stays plain text, so かっこ and a 。 is `()。`.
+ * Commit the reading as `text`, or as the selected candidate. Brackets picked on
+ * the band or taken by Enter (`opens`) are opened for what goes in them; ones
+ * that something else typed took with it are plain text, stopped on by space
+ * or not, so that the 。 after them is not inside.
  */
-export function commit(state: ComposerState, text?: string, opens = text !== undefined || state.spaces > 0): Step {
+export function commit(state: ComposerState, text?: string, opens = text !== undefined): Step {
 	const out = text ?? state.candidates[state.selected] ?? state.reading;
 	const wordReading = state.ahead.find((a) => a.word === out)?.reading;
 	return {

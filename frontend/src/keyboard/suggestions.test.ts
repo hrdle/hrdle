@@ -185,7 +185,7 @@ describe("brackets", () => {
 		expect(typed("かぎかっこ").candidates).toEqual(["かぎかっこ", "「」", "『』", "カギカッコ"]);
 	});
 
-	test("open when picked, stopped on by space, learned or taken by Enter, and not when something typed took them", () => {
+	test("open when picked, learned or taken by Enter, and not when something typed took them", () => {
 		const insert = (step: { effects: unknown[] }) => step.effects[0];
 		const s = receiveCandidates(typed("かっこ"), "かっこ", ["()"]);
 		expect(insert(commit(s, "「」"))).toEqual({ type: "insert", text: "「」", pair: true });
@@ -194,6 +194,7 @@ describe("brackets", () => {
 		const learnt = typed("かっこ", picked(["かっこ", "『』"], ["かっこ", "『』"]));
 		expect(insert(enter(learnt))).toEqual({ type: "insert", text: "『』", pair: true });
 		expect(insert(typeChar(s, "。", { beforeCaret: "" }))).toEqual({ type: "insert", text: "()" });
+		expect(insert(typeChar(space(s).state, "、", { beforeCaret: "" }))).toEqual({ type: "insert", text: "「」" });
 	});
 });
 
