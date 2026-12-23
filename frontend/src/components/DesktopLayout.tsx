@@ -285,7 +285,10 @@ export function DesktopLayout({
 	const [fileViewerOpenDirs, setFileViewerOpenDirs] = useState<Set<string>>(
 		new Set(),
 	);
+	const paneSessionKeyRef = useRef<string | null>(null);
 	const openFileViewer = useCallback((dir: string, peerId?: string) => {
+		// Asked for, so it is what the session on screen shows, wherever that session is.
+		followedSessionKeyRef.current = paneSessionKeyRef.current;
 		const key = fileViewerKey(dir, peerId);
 		setFileViewerDirs((prev) =>
 			prev.some((d) => d.key === key) ? prev : [...prev, { key, dir, peerId }],
@@ -303,11 +306,12 @@ export function DesktopLayout({
 			const dir = sessionDir(session);
 			if (dir) return openFileViewer(dir, peerId);
 			// The home is the machine's the session runs on, so that machine is asked.
+			const askedFor = paneSessionKeyRef.current;
 			try {
 				const base = peerId && peerId !== LOCAL_PEER_ID ? `/api/peers/${encodeURIComponent(peerId)}/files` : "/api/files";
 				const res = await authFetch(`${import.meta.env.VITE_API_URL || ""}${base}/browse`);
 				const home = res.ok ? ((await res.json()) as { path?: string }).path : undefined;
-				if (home) openFileViewer(home, peerId);
+				if (home && paneSessionKeyRef.current === askedFor) openFileViewer(home, peerId);
 			} catch (err) {
 				console.warn("Could not open the home directory:", err);
 			}
@@ -2049,6 +2053,13 @@ export function DesktopLayout({
 			) ?? null)
 		: null;
 	activeIsMainRef.current = !!activeSession?.main;
+	paneSessionKeyRef.current = activePaneSessionKey;
+	/** The session the file viewer was last opened for or followed to. */
+	const followedSessionKeyRef = useRef<string | null>(activePaneSessionKey);
+	// Another session is on screen and its directory is not known yet. The open
+	// viewer is still the last one's, maybe on another machine, and would save
+	// there under this one's name.
+	const filesAwaitDir = followedSessionKeyRef.current !== activePaneSessionKey && !sessionDir(activeSession);
 
 	// The phone's back gesture closes what is on top rather than leaving the app.
 	// Once something has been opened there is always a history entry to pop, and
@@ -2056,12 +2067,11 @@ export function DesktopLayout({
 	//
 	// Desktop and tablet are left alone: nothing here ever pushes on those, so
 	// back has always walked out of the app and this would silently change that.
-	const fileViewerVisible = activeFileViewerDir
-		? fileViewerOpenDirs.has(activeFileViewerDir)
-		: false;
 	// Files sit beside the panes from the width the viewer lays out in two
 	// columns (`FileViewer`'s own test); below it they cover the screen.
 	const filesDocked = !isMobile && viewportWidth >= FILES_DOCK_MIN_PX;
+	const fileViewerVisible =
+		!!activeFileViewerDir && fileViewerOpenDirs.has(activeFileViewerDir) && (filesDocked || !filesAwaitDir);
 	// Files and the dashboard side by side need their least widths and the
 	// panes' together. Short of that, the one opened last stays.
 	const lastPanelRef = useRef<"files" | "dashboard" | null>(null);
@@ -2332,7 +2342,6 @@ export function DesktopLayout({
 	// Keyed on the session, not on its currentPath: currentPath is the pane's
 	// foreground cwd, so keying on it would yank the panel elsewhere the moment
 	// someone typed `cd` in the terminal.
-	const followedSessionKeyRef = useRef<string | null>(activePaneSessionKey);
 	useEffect(() => {
 		if (followedSessionKeyRef.current === activePaneSessionKey) return;
 		const dir = sessionDir(activeSession);
@@ -2655,8 +2664,10 @@ export function DesktopLayout({
 					hidden={
 						!fileViewerOpenDirs.has(key) ||
 						key !== activeFileViewerDir ||
-						(isMobile && sessionListOpen)
+						(isMobile && sessionListOpen) ||
+						(!filesDocked && filesAwaitDir)
 					}
+					waiting={filesDocked && filesAwaitDir}
 					onCopyPrompt={(text) => {
 						controlModeContext.onCopyPrompt?.(text);
 						closeFileViewer(key);
