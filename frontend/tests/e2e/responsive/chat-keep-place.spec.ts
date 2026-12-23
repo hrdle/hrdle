@@ -244,7 +244,9 @@ test.describe('at the end', () => {
 
   test('a card opened stays under the finger when its message begins above the view', async ({ page }) => {
     test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
-    await open(page, called(Array.from({ length: 6 }, (_, i) => `Part ${i}. ${'words '.repeat(12)}`).join('\n\n')));
+    // More paragraphs than the screen has room for, whatever the width of its letters.
+    const parts = Math.ceil((page.viewportSize()?.height ?? 0) / 16);
+    await open(page, called(Array.from({ length: parts }, (_, i) => `Part ${i}.`).join('\n\n')));
     await page.waitForTimeout(1200);
     const card = await cardInView(page);
     const above = await card.evaluate((c) => (c.closest('[data-index]') as Element).getBoundingClientRect().top - (c.closest('[data-testid="conversation-scroll"]') as Element).getBoundingClientRect().top);
