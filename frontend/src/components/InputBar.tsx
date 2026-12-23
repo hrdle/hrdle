@@ -73,7 +73,7 @@ export const InputBar = memo(
 		if (hideKeyboard || inputMode === "hidden") return null;
 
 		return (
-			<div className="shrink-0 bg-th-surface border-t border-th-border" data-onboarding="keyboard">
+			<div className="shrink-0 bg-th-surface border-t border-th-border" data-onboarding="keyboard" data-keyboard-slides>
 				<input
 					type="file"
 					accept="image/png,image/jpeg,image/gif,image/webp"

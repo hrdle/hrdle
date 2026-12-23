@@ -128,6 +128,7 @@ export function DockedSlot({ spot, scale, region, inFlow, raised, containerRef, 
 			}}
 		>
 			<div
+				data-keyboard-slides
 				className={`border border-th-border bg-th-bg rounded-lg px-2.5 pb-2.5 ${drag ? "shadow-2xl" : "shadow-lg"}`}
 				style={{ width: KEYBOARD_BASE_WIDTH, zoom }}
 				// Smaller than the medium size its smallest text cannot be read.

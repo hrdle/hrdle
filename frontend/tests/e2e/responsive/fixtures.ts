@@ -84,6 +84,8 @@ export interface BootOptions {
    *  a press that begins while one moves is ignored, and a spec presses sooner
    *  than anyone can. */
   sheetsMove?: boolean;
+  /** The same for the keyboard, whose keys a spec measures as soon as it is up. */
+  keyboardSlides?: boolean;
   /** The sessions list whole, in place of `demo` and `notes`. The list screen
    *  hears its sessions from a socket per server and nowhere else, so this
    *  answers those sockets with it. */
@@ -146,6 +148,13 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
     await page.addInitScript(() => {
       const still = new CSSStyleSheet();
       still.replaceSync('.animate-sheet-in, .animate-modal-in { animation: none !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    });
+  }
+  if (!options.keyboardSlides) {
+    await page.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync('[data-keyboard-in] { animation: none !important; }');
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
     });
   }

@@ -926,6 +926,8 @@ export function ChatComposer({
 			onInputCapture={takeOver}
 			data-testid="chat-composer"
 			data-keep-clear="field"
+			// Rides up with the keyboard inside it.
+			data-keyboard-slides="with"
 			// Its history and palette offer what to write next.
 			data-keeps-keyboard
 			data-no-swipe-room={noSwipeRoom || undefined}
