@@ -9,6 +9,22 @@ import { bootApp, openChatView, showConversation } from './fixtures';
 
 const list = (page: Page) => page.getByTestId('conversation-scroll');
 const reply = (page: Page) => page.getByTestId('chat-reply').last();
+/**
+ * Waits for the browser to draw, which the stopped clock does not hold. The list
+ * is put right between a change of size and the drawing of it, and a read in
+ * between sees what is never on screen.
+ */
+const drawn = (page: Page) =>
+  list(page).evaluate(
+    (el) =>
+      new Promise<void>((resolve) => {
+        const seen = new IntersectionObserver(() => {
+          seen.disconnect();
+          resolve();
+        });
+        seen.observe(el);
+      }),
+  );
 const fromEnd = (page: Page) => list(page).evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
 
 const say = (id: string, content: string, role: 'user' | 'assistant' = 'assistant', more = {}) =>
@@ -283,6 +299,7 @@ test.describe('the list around a reply on its way', () => {
         }).not.toBe(sizeWas);
         expect((await shown(page)).flowing).toBe(name !== 'the keyboard goes away');
         for (let i = 0; i < 25; i++) {
+          await drawn(page);
           if (where === 'at the end') expect(await fromEnd(page)).toBeLessThan(2);
           else expect(await text.evaluate(({ was, y }) => Math.abs(y() - was))).toBeLessThanOrEqual(2);
           await page.clock.runFor(100);

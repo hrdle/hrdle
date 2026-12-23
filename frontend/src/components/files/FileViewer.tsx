@@ -48,6 +48,7 @@ import { FileActionsSheet } from "./FileActionsSheet";
 import { type ChangeKind, FileBrowser } from "./FileBrowser";
 import { FileContentView } from "./FileContentView";
 import { FileEditor } from "./FileEditor";
+import { askBeforeLeaving } from "../../utils/leave-page";
 import { DraftStore, isDirty } from "./editor-draft";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
@@ -59,6 +60,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { ErrorBanner } from "../ui/ErrorBanner";
 import { IconButton } from "../ui/IconButton";
+import { Spinner } from "../ui/Spinner";
 import type { BoardGroup } from "../../../../shared/board-groups";
 import { Lamp } from "../Lamp";
 import {
@@ -81,6 +83,8 @@ interface FileViewerProps {
 	openFile?: { path: string; seq: number };
 	onCopyPrompt?: (text: string) => void;
 	hidden?: boolean;
+	/** The session on screen is not known to be this viewer's: its place is kept, and nothing in it can be read or pressed. */
+	waiting?: boolean;
 	/** Beside the panes, which shrink to make room, rather than over them:
 	 *  half the row, or its least when the dashboard sits beside it too. */
 	docked?: "half" | "narrow";
@@ -130,6 +134,7 @@ export function FileViewer({
 	openFile,
 	onCopyPrompt,
 	hidden,
+	waiting = false,
 	docked,
 	onShowSessions,
 	sessionName,
@@ -227,7 +232,7 @@ export function FileViewer({
 			// FileBrowser can highlight the most recently opened file.
 		},
 		onClose,
-		active: !hidden,
+		active: !hidden && !waiting,
 		holdBack: (prev) => holdBackRef.current(prev),
 		// Escape in the editor is the text's: an IME cancels with it.
 		escapeGoesBack: !editing,
@@ -581,15 +586,6 @@ export function FileViewer({
 		listDirectory(sessionWorkingDir);
 	}, [sessionWorkingDir, listDirectory]);
 
-	useEffect(() => {
-		if (!openFile) return;
-		void readFile(openFile.path);
-		setViewMode("file");
-		setPreviewMode(false);
-		setAgentDiff(false);
-		scrollRatioRef.current = 0;
-	}, [openFile?.seq]);
-
 	// A row picked in the list beside an open editor (two panes): unsaved text
 	// is kept by refusing, as it always was for a file.
 	const leaveEditorForList = (): boolean => {
@@ -761,7 +757,7 @@ export function FileViewer({
 	const editingNow = draft !== null;
 
 	// Leaving the editor drops its draft, so unsaved text is asked about first.
-	const [pendingLeave, setPendingLeave] = useState<{ next: () => void } | null>(null);
+	const [pendingLeave, setPendingLeave] = useState<{ next: () => void; toFile?: boolean } | null>(null);
 	const leaveEditorThen = useCallback(
 		(next: () => void) => {
 			if (!editing) {
@@ -777,6 +773,31 @@ export function FileViewer({
 		},
 		[editing, draftStore, closeEditor],
 	);
+	useEffect(() => {
+		if (!openFile) return;
+		// Already being edited: read again it would be the same text, or, when
+		// the read fails, none.
+		if (editing && draftStore.get()?.path === openFile.path) {
+			setViewMode("file");
+			return;
+		}
+		const show = () => {
+			setEditing(false);
+			void readFile(openFile.path);
+			setViewMode("file");
+			setPreviewMode(false);
+			setAgentDiff(false);
+			scrollRatioRef.current = 0;
+		};
+		if (editing && isDirty(draftStore.get())) setPendingLeave({ next: show, toFile: true });
+		else show();
+	}, [openFile?.seq]);
+
+	// Reloading the page drops the draft.
+	useEffect(() => {
+		if (editing) return askBeforeLeaving(() => isDirty(draftStore.get()));
+	}, [editing, draftStore]);
+
 	const goBack = useCallback(() => leaveEditorThen(handleBack), [leaveEditorThen, handleBack]);
 	// A folder picked while editing: beside the file the list moves on its own;
 	// otherwise the list replaces the file, which is leaving the editor.
@@ -1087,9 +1108,10 @@ export function FileViewer({
 					danger
 					onClose={() => setPendingLeave(null)}
 					onConfirm={() => {
-						const { next } = pendingLeave;
+						const { next, toFile } = pendingLeave;
 						setPendingLeave(null);
-						closeEditor();
+						// Another file is read next, and this one's answer could come after it.
+						if (!toFile) closeEditor();
 						next();
 					}}
 				/>
@@ -1184,11 +1206,16 @@ export function FileViewer({
 				docked
 					? `relative flex h-full ${docked === "half" ? "w-1/2" : "w-[360px]"} min-w-[360px] shrink border-l border-th-border`
 					: "fixed inset-0 z-50 flex"
-			} ${hidden ? "hidden" : ""}`}
+			} ${hidden ? "hidden" : ""} ${waiting ? "invisible" : ""}`}
 			data-file-viewer={docked ? "docked" : undefined}
 			// Beside the panes it makes the room for a field's keyboard itself.
 			data-kb-region={docked ? "" : undefined}
 		>
+			{waiting && (
+				<div aria-busy className="visible absolute inset-0 z-10 flex items-center justify-center bg-th-bg">
+					<Spinner label={t("common.loading")} />
+				</div>
+			)}
 			<div className="flex h-full w-full flex-col overflow-hidden bg-th-bg">
 				{docked && listView && <div className="border-b border-th-border-dim">{listBar("down", false, true)}</div>}
 				{!docked && listView && phoneHeader}

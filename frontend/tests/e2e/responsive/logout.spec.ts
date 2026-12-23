@@ -62,6 +62,20 @@ for (const [how, answers] of [['the server answers', true], ['the server cannot 
     expect(await stored(page)).toEqual([null, 'day', null, null, null]);
   });
 
+test('an editor that asks before a reload does not hold a logout up', async ({ page }) => {
+  await loggedIn(page);
+  await page.evaluate(async (module) => (await import(module)).askBeforeLeaving(() => true), '/src/utils/leave-page.ts');
+  let asked = 0;
+  page.on('dialog', (d) => {
+    asked++;
+    void d.dismiss();
+  });
+  await ask(page).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Log out' }).click();
+  await expect(password(page)).toBeVisible();
+  expect(asked).toBe(0);
+});
+
 test('another tab goes back to the password too', async ({ page, context }) => {
   await loggedIn(page);
   const other = await context.newPage();
