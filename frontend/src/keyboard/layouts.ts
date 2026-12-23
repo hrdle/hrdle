@@ -19,7 +19,7 @@ export const KANA_LAYOUT: readonly FlickKey[] = [
 	["や", "（", "ゆ", "）", "よ"],
 	["ら", "り", "る", "れ", "ろ"],
 	[DAKUTEN_KEY, "", "", "", ""],
-	["わ", "を", "ん", "ー", ""],
+	["わ", "を", "ん", "ー", "〜"],
 	["、", "。", "？", "！", "…"],
 ];
 
@@ -99,11 +99,26 @@ export function isReading(c: string): boolean {
 export const FLICK_THRESHOLD = 18;
 
 /**
+ * The same, downwards, for a key at the bottom of the screen: from its lower
+ * part the finger runs out of glass before the full distance. Still more than
+ * the 6 to 10px a finger wanders in a tap.
+ */
+export const SHORT_DOWN_THRESHOLD = 12;
+
+/** A key's lower edge this close to the screen's, in px, is at the bottom of it. The row above is over 60 away. */
+const NEAR_EDGE = 32;
+
+export function downThreshold(keyBottom: number, screenHeight: number): number {
+	return screenHeight - keyBottom < NEAR_EDGE ? SHORT_DOWN_THRESHOLD : FLICK_THRESHOLD;
+}
+
+/**
  * Which of a key's five slots a finger travel of (dx, dy) lands on: 0 for a
  * tap, then left, up, right, down. The longer axis wins, so a diagonal goes
  * where it mostly went.
  */
-export function flickDirection(dx: number, dy: number): 0 | 1 | 2 | 3 | 4 {
+export function flickDirection(dx: number, dy: number, down = FLICK_THRESHOLD): 0 | 1 | 2 | 3 | 4 {
+	if (dy >= down && dy >= Math.abs(dx)) return 4;
 	if (Math.hypot(dx, dy) < FLICK_THRESHOLD) return 0;
 	if (Math.abs(dx) > Math.abs(dy)) return dx < 0 ? 1 : 3;
 	return dy < 0 ? 2 : 4;

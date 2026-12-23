@@ -15,7 +15,7 @@ import {
 	typeChar,
 	type ComposerState,
 } from "./composer";
-import { flickDirection, nextDakuten, toKatakana } from "./layouts";
+import { downThreshold, flickDirection, nextDakuten, toKatakana } from "./layouts";
 
 const empty = { beforeCaret: "" };
 const midLine = { beforeCaret: "abc" };
@@ -175,6 +175,17 @@ describe("layouts", () => {
 		expect(flickDirection(4, -30)).toBe(2);
 		expect(flickDirection(30, 10)).toBe(3);
 		expect(flickDirection(-10, 30)).toBe(4);
+	});
+
+	test("goes down sooner from a key at the bottom of the screen, and only down", () => {
+		const bottom = downThreshold(719, 727);
+		expect(flickDirection(2, 13, bottom)).toBe(4);
+		expect(flickDirection(2, 13, downThreshold(662, 727))).toBe(0);
+		// A finger wandering in a tap.
+		expect(flickDirection(3, 10, bottom)).toBe(0);
+		expect(flickDirection(8, 10, bottom)).toBe(0);
+		for (const [dx, dy] of [[13, 2], [-13, 2], [2, -13]]) expect(flickDirection(dx, dy, bottom)).toBe(0);
+		expect(flickDirection(15, 12, bottom)).toBe(3);
 	});
 
 	test("dakuten cycles and katakana", () => {
