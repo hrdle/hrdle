@@ -47,6 +47,9 @@ async function boot(page: Page): Promise<Disks> {
         name, path: `${DIR}/${name}`, type: 'file', size: 8, modifiedAt: at, isHidden: false, extension: 'txt',
       }));
       body = { path: DIR, parentPath: '/home/dev', files };
+    } else if (endpoint === 'browse') {
+      if (disks.down) return route.abort('internetdisconnected');
+      body = { path: '/home/dev', directories: [] };
     } else if (endpoint === 'read') {
       if (disks.down) return route.abort('internetdisconnected');
       const path = url.searchParams.get('path');
@@ -87,9 +90,17 @@ async function press(target: Locator): Promise<void> {
 async function openFiles(page: Page): Promise<void> {
   // Pressed before the session's directory has come, it opens the home instead.
   if (test.info().project.name === 'responsive-mobile') await expect(shown(page, /~\/project$/)).toHaveCount(1);
+  await pressFiles(page);
+}
+
+async function pressFiles(page: Page): Promise<void> {
   const files = page.getByTestId(actionTestId('files')).first();
   await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
-  if (!(await files.isVisible())) await press(page.getByTestId(actionTestId('block-menu')).first());
+  if (!(await files.isVisible())) {
+    await press(page.getByTestId(actionTestId('block-menu')).first());
+    // Pressed while the menu still slides in, the row beside it takes the click.
+    await page.locator('.animate-sheet-in').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  }
   await press(files);
 }
 
@@ -350,4 +361,28 @@ test('a file on a machine other than the open session\'s says which machine', as
 
   await fileLink(page, 'notes.txt');
   await expect(machine.first()).toHaveText('here');
+});
+
+test("a session whose directory stays unknown offers its machine's home", async ({ page }) => {
+  const disks = await boot(page);
+  await openFiles(page);
+  await followLink(page, 'nowhere', PEER.id);
+  await expect(page.getByText('nowhere').filter({ visible: true }).first()).toBeVisible();
+  // The files cover a phone and are put away there, so their own control is what opens the home.
+  const phone = test.info().project.name === 'responsive-mobile';
+  const openHome = async () => {
+    if (phone) await pressFiles(page);
+    else await press(button(page, "Open this machine's home"));
+  };
+  if (!phone) await expect(shown(page, "This session's folder is not known.")).toHaveCount(1);
+
+  disks.down = true;
+  await openHome();
+  await expect(shown(page, 'Could not open the home folder. The machine may not be connected.')).toHaveCount(1);
+  await expect(shown(page, 'only-there.txt')).toHaveCount(0);
+
+  disks.down = false;
+  await openHome();
+  await expect(shown(page, 'only-there.txt')).toHaveCount(1);
+  await expect(shown(page, 'only-here.txt')).toHaveCount(0);
 });

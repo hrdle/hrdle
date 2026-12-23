@@ -53,7 +53,7 @@ import { DraftStore, isDirty } from "./editor-draft";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
 import { changeStats } from "./DiffViewer";
-import { AgentChangeStrip, FileHeader, FileListBar, type FileMode, FileModeBar } from "./FileScreenBars";
+import { AgentChangeStrip, FileHeader, FileListBar, type FileMode, FileModeBar, FolderUnknown } from "./FileScreenBars";
 import { ExternalViewer } from "./ExternalViewer";
 import { OpenWithMenu } from "./OpenWithMenu";
 import { Button } from "../ui/Button";
@@ -87,6 +87,8 @@ interface FileViewerProps {
 	hidden?: boolean;
 	/** The session on screen is not known to be this viewer's: its place is kept, and nothing in it can be read or pressed. */
 	waiting?: boolean;
+	/** While waiting, once the session is listed with no directory: opens its machine's home instead. */
+	onOpenHome?: () => Promise<void>;
 	/** Beside the panes, which shrink to make room, rather than over them:
 	 *  half the row, or its least when the dashboard sits beside it too. */
 	docked?: "half" | "narrow";
@@ -138,6 +140,7 @@ export function FileViewer({
 	onCopyPrompt,
 	hidden,
 	waiting = false,
+	onOpenHome,
 	docked,
 	onShowSessions,
 	sessionName,
@@ -1218,8 +1221,8 @@ export function FileViewer({
 			data-kb-region={docked ? "" : undefined}
 		>
 			{waiting && (
-				<div aria-busy className="visible absolute inset-0 z-10 flex items-center justify-center bg-th-bg">
-					<Spinner label={t("common.loading")} />
+				<div aria-busy={!onOpenHome} className="visible absolute inset-0 z-10 flex items-center justify-center bg-th-bg">
+					{onOpenHome ? <FolderUnknown onOpenHome={onOpenHome} /> : <Spinner label={t("common.loading")} />}
 				</div>
 			)}
 			<div className="flex h-full w-full flex-col overflow-hidden bg-th-bg">

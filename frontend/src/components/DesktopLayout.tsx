@@ -311,12 +311,15 @@ export function DesktopLayout({
 				const base = peerId && peerId !== LOCAL_PEER_ID ? `/api/peers/${encodeURIComponent(peerId)}/files` : "/api/files";
 				const res = await authFetch(`${import.meta.env.VITE_API_URL || ""}${base}/browse`);
 				const home = res.ok ? ((await res.json()) as { path?: string }).path : undefined;
-				if (home && paneSessionKeyRef.current === askedFor) openFileViewer(home, peerId);
+				if (paneSessionKeyRef.current !== askedFor) return;
+				if (!home) throw new Error(`browse answered ${res.status}`);
+				openFileViewer(home, peerId);
 			} catch (err) {
 				console.warn("Could not open the home directory:", err);
+				if (paneSessionKeyRef.current === askedFor) showToast({ text: t("files.homeFailed"), error: true });
 			}
 		},
-		[openFileViewer],
+		[openFileViewer, t],
 	);
 	// A file linked from the chat: the viewer opens on its directory and shows it.
 	const [fileViewerOpenFile, setFileViewerOpenFile] = useState<{
@@ -2675,6 +2678,7 @@ export function DesktopLayout({
 						(!filesDocked && filesAwaitDir)
 					}
 					waiting={filesDocked && filesAwaitDir}
+					onOpenHome={activeSession ? () => openSessionFiles(activeSession) : undefined}
 					onCopyPrompt={(text) => {
 						controlModeContext.onCopyPrompt?.(text);
 						closeFileViewer(key);
