@@ -99,9 +99,9 @@ export function isReading(c: string): boolean {
 export const FLICK_THRESHOLD = 18;
 
 /**
- * The same, downwards, for a key at the bottom of the screen: from its lower
- * part the finger runs out of glass before the full distance. Still more than
- * the 6 to 10px a finger wanders in a tap.
+ * The same, downwards, for a key at the bottom of the screen, where a finger
+ * has little glass left under it. Still more than the 6 to 10px one wanders in
+ * a tap.
  */
 export const SHORT_DOWN_THRESHOLD = 12;
 

@@ -24,7 +24,7 @@ async function drag(page: Page, face: string, dx: number, dy: number, end: End =
   await cdp.detach();
 }
 
-/** What a finger from there can go on a phone, 8px of key and 8 of margin under it, less the edge itself. */
+/** Less than a flick takes anywhere else, more than a tap wanders. */
 const SHORT = 14;
 
 test.describe('a flick down from the bottom row', () => {
@@ -67,4 +67,56 @@ test.describe('a flick down from the bottom row', () => {
     await drag(page, 'わ', 0, SHORT, 'touchCancel');
     await expect(draft(page)).toHaveValue('〜');
   });
+});
+
+/** From the last row's lower edge to the screen's, or to the edge of the slot the keyboard floats in. */
+const under = (page: Page) =>
+  kb(page).evaluate((el) => {
+    const key = [...el.querySelectorAll('button')].filter((b) => /^(わ|w|'|OS)/.test(b.textContent ?? '')).at(-1) as Element;
+    const slot = el.closest('[data-docked-keyboard]');
+    const edge = slot ? (el.getBoundingClientRect().bottom - key.getBoundingClientRect().bottom) / (key.getBoundingClientRect().height / (key as HTMLElement).offsetHeight) : innerHeight - key.getBoundingClientRect().bottom;
+    return { docked: !!slot, px: Math.round(edge) };
+  });
+
+const PLACES: Record<string, (page: Page) => Promise<void>> = {
+  'the chat': async (page) => {
+    await openChatView(page);
+    await draft(page).tap();
+  },
+  // A tablet's is up as it was left, by the setting below; a phone's is asked for.
+  'the terminal': async (page) => {
+    if (test.info().project.name === 'responsive-mobile') await page.getByRole('button', { name: 'キーボードを表示' }).click();
+  },
+  'a field': async (page) => {
+    await page.locator('[data-onboarding="session-list"]').first().click();
+    await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
+    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+  },
+};
+
+test.describe('the space under the keys', () => {
+  test.skip(() => test.info().project.name === 'responsive-pc', 'touch screens only');
+
+  for (const [place, open] of Object.entries(PLACES)) {
+    test(`in ${place}: 20px on a phone, the gesture bar's space not added to it, and none added where the keyboard floats`, async ({ page }) => {
+      const phone = test.info().project.name === 'responsive-mobile';
+      await page.addInitScript((up) => {
+        localStorage.setItem('hrdle-language', 'ja');
+        if (up) localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
+      }, place === 'the terminal');
+      await bootApp(page, { withAgentPane: place === 'the chat' });
+      await open(page);
+      await expect(kb(page)).toBeVisible();
+      await expect.poll(() => under(page)).toEqual(phone ? { docked: false, px: 20 } : { docked: true, px: 8 });
+      if (!phone) return;
+
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 34 } });
+      await expect.poll(() => under(page)).toEqual({ docked: false, px: 42 });
+      await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 0 } });
+
+      await page.setViewportSize({ width: 863, height: 360 });
+      await expect.poll(() => under(page)).toEqual({ docked: true, px: 8 });
+    });
+  }
 });
