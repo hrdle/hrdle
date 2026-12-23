@@ -449,8 +449,11 @@ test.describe('Shift', () => {
       if (name) {
         const b = await box(page, name);
         points.set(id, { x: b.x + b.width / 2 + dx, y: b.y + b.height / 2 });
-      } else points.delete(id);
-      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, at]) => ({ id, ...at })) });
+      }
+      // An end names the fingers that lift, the others every finger there is.
+      const named = [...points].filter(([p]) => type !== 'touchEnd' || p === id);
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: named.map(([id, at]) => ({ id, ...at })) });
+      if (type === 'touchEnd') points.delete(id);
     };
     // Ctrl waits on the arrows while another finger latches Shift: both are held after.
     await key(page, 'Ctrl').tap();
