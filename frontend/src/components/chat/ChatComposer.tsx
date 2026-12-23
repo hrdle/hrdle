@@ -842,7 +842,7 @@ export function ChatComposer({
 		void send(textareaRef.current?.value ?? text);
 	};
 
-	const keyboardRow: RowKey[] = [
+	const keyboardKeys: RowKey[] = [
 		{
 			id: "esc",
 			label: "Esc",
@@ -1500,7 +1500,9 @@ export function ChatComposer({
 							onWaiting={setWordsComing}
 							onSubmit={submitFromKeyboard}
 							onSystemKeyboard={softKeyboard.toSystem}
-							rowKeys={keyboardRow}
+							sideKeys={keyboardKeys}
+							// The arrows go through the palette, and Esc closes it.
+							sideKeysStay={query !== null}
 							words={words}
 						/>
 					);
