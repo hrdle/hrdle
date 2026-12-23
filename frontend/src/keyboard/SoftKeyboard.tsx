@@ -128,8 +128,10 @@ interface SoftKeyboardProps {
 	rowKeys?: RowKey[];
 	/** Chips in the band while nothing is being composed, beside paste. */
 	bandKeys?: RowKey[];
-	/** Keys of the row that have no room in it: at the band's right end, over the row's last key, while no candidates are shown. */
+	/** Keys at the band's right end while no candidates are shown: over the row's last key, or, with no row, instead of one. */
 	sideKeys?: RowKey[];
+	/** Leaves them there beside the candidates of a `/` or `@` word. */
+	sideKeysStay?: boolean;
 	/** Defaults to the page's kana-kanji conversion. */
 	converter?: Converter;
 	/** Candidates for a `/` or `@` word, and text to offer with nothing typed. */
@@ -232,6 +234,15 @@ const ROW_GAP = 5;
 const ROW_PAD = 0.375;
 /** How long after the band changes hands a press is still meant for what was there. */
 const STRAY_PRESS_MS = 400;
+
+/** How wide a key at the band's end is for each of its spans, with no row to line up with. */
+const SIDE_KEY_PX = 50;
+
+/** The width of keys at the band's end with no row below, with the padding after them. */
+function sideKeysWidth(spans: readonly number[]): string {
+	const keys = spans.reduce((a, b) => a + b, 0) * SIDE_KEY_PX + (spans.length - 1) * ROW_GAP;
+	return `calc(${keys}px + ${ROW_PAD}rem)`;
+}
 
 /** The width of the last key of a row whose keys have these spans, with the row's padding after it. */
 function lastKeyWidth(spans: readonly number[]): string {
@@ -363,6 +374,7 @@ export function SoftKeyboard({
 	rowKeys = [],
 	bandKeys = [],
 	sideKeys = [],
+	sideKeysStay = false,
 	converter: given,
 	words,
 	resetKey,
@@ -852,36 +864,37 @@ export function SoftKeyboard({
 	);
 	// Candidates get the band's whole width.
 	const bandFree = !state.reading && !state.auto && english.length === 0;
-	const bandTurned = useRef<{ free: boolean; at: number }>({ free: bandFree, at: Number.NEGATIVE_INFINITY });
+	const sideShown = sideKeys.length > 0 && (bandFree || (!!state.auto && !state.reading && (sideKeysStay || wordCandidates.length === 0)));
+	const sideTurned = useRef<{ shown: boolean; at: number }>({ shown: sideShown, at: Number.NEGATIVE_INFINITY });
 	useLayoutEffect(() => {
-		const last = bandTurned.current;
-		if (last.free === bandFree) return;
+		const last = sideTurned.current;
+		if (last.shown === sideShown) return;
 		const now = performance.now();
 		// Free for less than that, the side keys never took a press: nobody is
 		// still reaching for them, and picking candidates in a row goes on.
-		const passing = !bandFree && now - last.at < STRAY_PRESS_MS;
-		bandTurned.current = { free: bandFree, at: passing ? Number.NEGATIVE_INFINITY : now };
-	}, [bandFree]);
-	const download = bandFree && !given && <ModelDownloadChip />;
-	const row = useRef<HTMLDivElement>(null);
+		const passing = !sideShown && now - last.at < STRAY_PRESS_MS;
+		sideTurned.current = { shown: sideShown, at: passing ? Number.NEGATIVE_INFINITY : now };
+	}, [sideShown]);
+	const rowSpans = [...(onControl ? [1] : []), ...rowKeys.map((k) => k.span ?? 1)];
+	const sideWidth = rowSpans.length > 0 ? lastKeyWidth(rowSpans) : sideKeysWidth(sideKeys.map((k) => k.span ?? 1));
+	const download = bandFree && !given && <ModelDownloadChip short={sideKeys.length > 0 && rowSpans.length === 0} />;
 	const side = useRef<HTMLDivElement>(null);
 	const line = useRef<HTMLDivElement>(null);
+	/**
+	 * Where the side keys began at the last press with them there. Only over a
+	 * row: with none they take half the band, and a learned word offered from
+	 * the first kana is picked sooner than a late press for a key is over.
+	 */
+	const sideLeft = useRef(Number.POSITIVE_INFINITY);
 	const pickedAt = useRef(Number.NEGATIVE_INFINITY);
 	const strayPress = useRef(false);
 	// Candidates and the side keys take each other's place under the finger, and
 	// a side key pressed for a candidate runs something in the pane.
-	const isForWhatWasThere = (pressed: Element, at: number) => {
-		const under = sideKeys.length > 0 ? row.current?.lastElementChild : undefined;
+	const isForWhatWasThere = (pressed: Element, at: number) =>
 		// By the button that was given the press, not by where the finger was: a
 		// browser gives a touch just off a button to that button.
-		return (
-			!!under &&
-			at - bandTurned.current.at < STRAY_PRESS_MS &&
-			(bandFree
-				? !!side.current?.contains(pressed)
-				: pressed.getBoundingClientRect().right > under.getBoundingClientRect().left)
-		);
-	};
+		at - sideTurned.current.at < STRAY_PRESS_MS &&
+		(sideShown ? !!side.current?.contains(pressed) : pressed.getBoundingClientRect().right > sideLeft.current);
 	// A second touch where a candidate was finds a chip that came back there, or,
 	// near the band's bottom, nothing, and is given to the key below. One that is
 	// on that key is its own.
@@ -891,11 +904,12 @@ export function SoftKeyboard({
 		!!line.current?.contains(document.elementFromPoint(e.clientX, e.clientY));
 	const dropStrayPress = (e: React.PointerEvent) => {
 		const pressed = (e.target as Element).closest("button");
+		if (side.current && rowSpans.length > 0) sideLeft.current = side.current.getBoundingClientRect().left;
 		strayPress.current =
 			!!pressed &&
 			(line.current?.contains(pressed)
 				? isForWhatWasThere(pressed, e.timeStamp) || isForPickedCandidate(e)
-				: !!row.current?.contains(pressed) && isForPickedCandidate(e));
+				: isForPickedCandidate(e));
 		if (!strayPress.current) return;
 		e.preventDefault();
 		e.stopPropagation();
@@ -934,7 +948,7 @@ export function SoftKeyboard({
 			<div className="mx-auto max-w-[480px]" onPointerDownCapture={dropStrayPress} onClickCapture={dropStrayClick}>
 				<div ref={line} className="flex items-center">
 					{/* Beside the side keys the hint gives way first: what does not fit on the one line shown wraps out of sight. */}
-					<div className={bandFree && sideKeys.length > 0 ? "mr-[5px] flex h-12 min-w-0 flex-1 flex-wrap items-center overflow-hidden [&_[data-put-away-hint]]:pr-1" : "contents"}>
+					<div className={sideShown ? "mr-[5px] flex h-12 min-w-0 flex-1 flex-wrap items-center overflow-hidden [&_[data-put-away-hint]]:pr-1" : "contents"}>
 					<div ref={band} className={`flex min-w-0 ${sideKeys.length > 0 ? "max-w-full flex-auto" : "flex-1"} items-center gap-1.5 h-12 px-2 overflow-x-auto [scrollbar-width:none]`}>
 						<span
 							className={`shrink-0 px-1.5 py-0.5 rounded-md border font-mono text-[11px] font-semibold ${
@@ -1040,11 +1054,11 @@ export function SoftKeyboard({
 					{bandFree && <PutAwayHint way={putAway} />}
 					</div>
 					{sideKeys.length > 0 && download}
-					{bandFree && sideKeys.length > 0 && (
+					{sideShown && (
 						<div
 							ref={side}
 							className="flex shrink-0"
-							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: lastKeyWidth([...(onControl ? [1] : []), ...rowKeys.map((k) => k.span ?? 1)]) }}
+							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: sideWidth }}
 						>
 							{sideKeys.map(hostKey)}
 						</div>
@@ -1052,7 +1066,7 @@ export function SoftKeyboard({
 				</div>
 
 				{(rowKeys.length > 0 || onControl) && (
-					<div ref={row} className="flex pb-1.5" style={{ gap: ROW_GAP, paddingInline: `${ROW_PAD}rem` }}>
+					<div className="flex pb-1.5" style={{ gap: ROW_GAP, paddingInline: `${ROW_PAD}rem` }}>
 						{onControl && (
 							<RowButton
 								rowKey={{
