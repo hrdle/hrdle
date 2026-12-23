@@ -617,105 +617,119 @@ body {
    otherwise paint the transcript in another theme's colours (and its dark
    greys into light mode).
 
-   The same palette serves the file viewer in light mode: github-dark's tokens
-   are pale pinks and blues chosen for a black ground, and on paper they barely
-   read. In dark the file viewer keeps github-dark. */
-[data-theme="light"] .hljs {
+   The same palette serves the file viewer in Day, Mono and Phosphor:
+   github-dark's tokens are pale pinks and blues chosen for a black ground, so
+   on paper they barely read, and they are hues the other two do not have. In
+   Night the file viewer keeps github-dark. */
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs {
 	color: var(--color-text);
 	background: transparent;
 }
 .cv-code .hljs-comment,
-[data-theme="light"] .hljs-comment,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-comment,
 .cv-code .hljs-quote,
-[data-theme="light"] .hljs-quote {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-quote {
 	color: var(--conv-tok-comment);
 	font-style: italic;
 }
 .cv-code .hljs-keyword,
-[data-theme="light"] .hljs-keyword,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-keyword,
 .cv-code .hljs-selector-tag,
-[data-theme="light"] .hljs-selector-tag,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-selector-tag,
 .cv-code .hljs-literal,
-[data-theme="light"] .hljs-literal,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-literal,
 .cv-code .hljs-type,
-[data-theme="light"] .hljs-type,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-type,
 .cv-code .hljs-built_in,
-[data-theme="light"] .hljs-built_in,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-built_in,
 .cv-code .hljs-name,
-[data-theme="light"] .hljs-name {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-name {
 	color: var(--conv-tok-keyword);
 }
 .cv-code .hljs-string,
-[data-theme="light"] .hljs-string,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-string,
 .cv-code .hljs-regexp,
-[data-theme="light"] .hljs-regexp,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-regexp,
 .cv-code .hljs-symbol,
-[data-theme="light"] .hljs-symbol,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-symbol,
 .cv-code .hljs-template-string,
-[data-theme="light"] .hljs-template-string {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-template-string {
 	color: var(--conv-tok-string);
 }
 .cv-code .hljs-number,
-[data-theme="light"] .hljs-number,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-number,
 .cv-code .hljs-variable,
-[data-theme="light"] .hljs-variable,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-variable,
 .cv-code .hljs-template-variable,
-[data-theme="light"] .hljs-template-variable,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-template-variable,
 .cv-code .hljs-bullet,
-[data-theme="light"] .hljs-bullet,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-bullet,
 .cv-code .hljs-link,
-[data-theme="light"] .hljs-link {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-link {
 	color: var(--conv-tok-number);
 }
 .cv-code .hljs-title,
-[data-theme="light"] .hljs-title,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-title,
 .cv-code .hljs-title.function_,
-[data-theme="light"] .hljs-title.function_,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-title.function_,
 .cv-code .hljs-title.class_,
-[data-theme="light"] .hljs-title.class_,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-title.class_,
 .cv-code .hljs-section,
-[data-theme="light"] .hljs-section,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-section,
 .cv-code .hljs-selector-id,
-[data-theme="light"] .hljs-selector-id,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-selector-id,
 .cv-code .hljs-selector-class,
-[data-theme="light"] .hljs-selector-class {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-selector-class {
 	color: var(--conv-tok-title);
 }
 .cv-code .hljs-attr,
-[data-theme="light"] .hljs-attr,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-attr,
 .cv-code .hljs-attribute,
-[data-theme="light"] .hljs-attribute,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-attribute,
 .cv-code .hljs-property,
-[data-theme="light"] .hljs-property,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-property,
 .cv-code .hljs-params,
-[data-theme="light"] .hljs-params {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-params {
 	color: var(--conv-tok-attr);
 }
 .cv-code .hljs-meta,
-[data-theme="light"] .hljs-meta,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-meta,
 .cv-code .hljs-doctag,
-[data-theme="light"] .hljs-doctag,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-doctag,
 .cv-code .hljs-punctuation,
-[data-theme="light"] .hljs-punctuation,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-punctuation,
 .cv-code .hljs-operator,
-[data-theme="light"] .hljs-operator {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-operator {
 	color: var(--conv-tok-meta);
 }
 .cv-code .hljs-addition,
-[data-theme="light"] .hljs-addition {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-addition {
 	color: var(--conv-tok-addition);
 }
 .cv-code .hljs-deletion,
-[data-theme="light"] .hljs-deletion {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-deletion {
 	color: var(--conv-tok-deletion);
 }
 .cv-code .hljs-strong,
-[data-theme="light"] .hljs-strong {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-strong {
 	font-weight: 600;
 }
 .cv-code .hljs-emphasis,
-[data-theme="light"] .hljs-emphasis {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-emphasis {
 	font-style: italic;
+}
+
+/* Mono and Phosphor have brightness alone to tell tokens apart, and the
+   brightest of them, the keyword, is next to the plain text's own. Weight
+   says it instead. `:root`, because the Even AI card carries the phosphor
+   palette inside Night and Day. */
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-built_in, .hljs-name) {
+	font-weight: 700;
+}
+
+/* The browser's own selection is blue. */
+:root:is([data-palette="mono"], [data-palette="phosphor"]) ::selection {
+	background: color-mix(in srgb, var(--color-text) 30%, transparent);
 }
 
 /* Math. KaTeX draws in currentColor, so it inherits the transcript's ink and
