@@ -29,3 +29,11 @@ test("the header's block menu opens Settings", async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(settings).toHaveCount(0);
 });
+
+test('the Servers line counts this server on both sides', async ({ page }) => {
+  test.skip(test.info().project.name !== 'responsive-mobile', 'only the phone lists the pages with their values');
+  await bootApp(page, { sessions: [], peerSessions: [] });
+  await page.locator('[data-onboarding="session-list"]').click();
+  await pressInListHeader(page, '設定');
+  await expect(page.getByText('2 台 · 2 台とつながっています')).toBeVisible();
+});

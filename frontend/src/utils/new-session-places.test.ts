@@ -75,14 +75,19 @@ describe("the machine a new session opens on", () => {
 		{ id: "mac", nickname: "mac-mini", status: "online" },
 		{ id: "old", nickname: "laptop", status: "offline" },
 	];
+	const known = { agent: true, machine: true };
 	test("is the one used last while it can be reached", () => {
-		expect(startingLaunch({ agent: "codex", peerId: "mac" }, peers)).toEqual({ agent: "codex", peerId: "mac", lostMachine: null });
+		expect(startingLaunch({ agent: "codex", peerId: "mac", known }, peers)).toEqual({ agent: "codex", peerId: "mac", lostMachine: null, same: { agent: true, machine: true } });
 	});
 	test("is this one, naming the other, when that one is offline", () => {
-		expect(startingLaunch({ agent: "claude", peerId: "old" }, peers)).toEqual({ agent: "claude", peerId: "local", lostMachine: "laptop" });
+		expect(startingLaunch({ agent: "claude", peerId: "old", known }, peers)).toEqual({ agent: "claude", peerId: "local", lostMachine: "laptop", same: { agent: true, machine: false } });
 	});
 	test("is this one, with nothing to name, when that one was removed", () => {
-		expect(startingLaunch({ agent: "claude", peerId: "gone" }, peers)).toEqual({ agent: "claude", peerId: "local", lostMachine: null });
+		expect(startingLaunch({ agent: "claude", peerId: "gone", known }, peers)).toEqual({ agent: "claude", peerId: "local", lostMachine: null, same: { agent: true, machine: false } });
+	});
+	test("is not called last time's when nothing was remembered", () => {
+		const first = { agent: "claude" as const, peerId: "local", known: { agent: false, machine: false } };
+		expect(startingLaunch(first, peers)).toEqual({ agent: "claude", peerId: "local", lostMachine: null, same: { agent: false, machine: false } });
 	});
 });
 
