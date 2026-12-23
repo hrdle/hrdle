@@ -79,7 +79,7 @@ export function PhoneListHeader({
 	const sessions = tab === "sessions";
 
 	const shell =
-		"@container shrink-0 sticky top-0 z-10 border-b border-th-tint/[0.06] bg-th-bg/80 px-1 py-1.5 backdrop-blur-xl";
+		"@container shrink-0 sticky top-0 z-10 border-b border-th-tint/[0.06] bg-th-bg/80 px-0.5 py-1.5 backdrop-blur-xl";
 
 	if (searching) {
 		return (
