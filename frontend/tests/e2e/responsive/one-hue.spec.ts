@@ -33,10 +33,21 @@ async function strayHues(page: Page, selector: string): Promise<string[]> {
     const found = new Set<string>();
     for (const el of document.querySelectorAll(selector)) {
       if (!el.checkVisibility()) continue;
-      const style = getComputedStyle(el);
-      for (const property of ['color', 'background-color', 'border-left-color', 'border-top-color']) {
-        const color = style.getPropertyValue(property);
-        if (stray(color)) found.add(`${property} ${color} ${el.className}`);
+      const sides = ['top', 'right', 'bottom', 'left'].map((side) => `border-${side}-color`);
+      for (const pseudo of [undefined, '::before', '::after']) {
+        const style = getComputedStyle(el, pseudo);
+        if (pseudo && style.content === 'none') continue;
+        for (const property of ['color', 'background-color', 'fill', 'stroke', ...sides]) {
+          const color = style.getPropertyValue(property);
+          if (color !== 'none' && stray(color)) found.add(`${property} ${color} ${el.getAttribute('class') ?? ''}`);
+        }
+        for (const property of ['background-image', 'box-shadow']) {
+          // An address in the image is not a color.
+          const value = style.getPropertyValue(property).replace(/url\([^)]*\)/g, '');
+          for (const [color] of value.matchAll(/(?:rgba?|oklab|oklch|color)\([^()]*\)/g)) {
+            if (stray(color)) found.add(`${property} ${color} ${el.getAttribute('class') ?? ''}`);
+          }
+        }
       }
     }
     return [...found];
