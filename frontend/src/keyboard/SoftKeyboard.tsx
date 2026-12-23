@@ -427,13 +427,13 @@ export function SoftKeyboard({
 	const aheadRef = useRef<ComposerState | null>(null);
 	const targetRef = useRef(target);
 	targetRef.current = target;
-	const runRef = useRef<(step: Step) => void>(() => {});
+	const runRef = useRef<(step: Step, waited?: boolean) => void>(() => {});
 	const [keys] = useState(
 		() =>
 			new KeyQueue({
 				state: () => stateRef.current,
 				beforeCaret: () => targetRef.current.beforeCaret(),
-				run: (step) => runRef.current(step),
+				run: (step, waited) => runRef.current(step, waited),
 				pending: () => {
 					const s = stateRef.current;
 					return s.reading && pending.current?.reading === s.reading ? pending.current.done : null;
@@ -560,7 +560,7 @@ export function SoftKeyboard({
 	}, [state.auto, state.reading, word, words]);
 
 	const ask = useCallback(
-		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
+		(effect: Extract<Effect, { type: "convert" | "more" }>, waited: boolean) => {
 			// At once, whatever the converter is doing: these are looked up in the page.
 			if (effect.type === "convert") {
 				update(receiveSuggestions(stateRef.current, effect.reading, suggest(effect.reading)));
@@ -571,10 +571,9 @@ export function SoftKeyboard({
 				effect.type === "convert"
 					? converter.convert(effect.reading, before)
 					: converter.more?.(effect.reading, before);
-			// Space before the conversion is back chose among the kana alone, and
-			// what it was meant for comes with this answer.
-			const unconverted = effect.type === "convert" || pending.current?.reading === effect.reading;
-			if (call && unconverted) {
+			// Asked for by a space somebody watched, more candidates are not waited
+			// for: the word it stopped on is on the screen.
+			if (call && (effect.type === "convert" || waited)) {
 				const entry = { reading: effect.reading, done: call.catch(() => {}) };
 				pending.current = entry;
 				void entry.done.then(() => {
@@ -595,7 +594,7 @@ export function SoftKeyboard({
 	const lastLearned = useRef<string | null>(null);
 
 	const run = useCallback(
-		(step: Step) => {
+		(step: Step, waited = false) => {
 			update(step.state);
 			for (const effect of step.effects) {
 				switch (effect.type) {
@@ -625,7 +624,7 @@ export function SoftKeyboard({
 						break;
 					case "convert":
 					case "more":
-						ask(effect);
+						ask(effect, waited);
 						break;
 				}
 			}

@@ -361,19 +361,13 @@ export function receiveCandidates(state: ComposerState, reading: string, found: 
 		candidates.push(reading);
 	}
 	candidates.push(...[best, ...others].filter((c) => !candidates.includes(c)));
-	return {
-		...state,
-		candidates,
-		ahead: state.ahead.filter((a) => a.word !== best),
-		// Kana that space came round to stays chosen where it went.
-		selected: free && state.spaces > 0 && state.selected === place ? candidates.indexOf(reading) : state.selected,
-	};
+	return { ...state, candidates, ahead: state.ahead.filter((a) => a.word !== best) };
 }
 
 /**
  * More candidates for `reading`, asked for by a space. They go before the kana
- * at the end, and space that had only the kana to go through is as many of them
- * along as it was pressed, as if they had been there from the start.
+ * at the end. The place space is at stays the chosen one, so one that had come
+ * to the kana is on the first word that kana gave way to.
  */
 export function receiveMore(state: ComposerState, reading: string, found: string[]): ComposerState {
 	if (state.reading !== reading) return state;

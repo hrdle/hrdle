@@ -100,16 +100,6 @@ describe("more candidates after a space", () => {
 		expect(s.candidates[s.selected]).toBe("お寝が");
 	});
 
-	test("count the spaces pressed before the conversion was back", () => {
-		for (const [spaces, chosen] of [[1, "お寝が"], [2, "御値が"]] as const) {
-			let s = typed("おねが");
-			for (let i = 0; i < spaces; i++) s = space(s).state;
-			s = receiveMore(s, "おねが", ["お値が", "お寝が", "御値が"]);
-			expect(s.candidates).toEqual(["お値が", "お寝が", "御値が", "オネガ", "おねが"]);
-			expect(s.candidates[s.selected]).toBe(chosen);
-		}
-	});
-
 	test("leave what space stopped on chosen", () => {
 		let s = space(typed("こうせい")).state;
 		s = space(s).state;

@@ -129,6 +129,22 @@ test.describe('words before their reading is typed out', () => {
     await expect(draft(page)).toHaveValue('尾根');
   });
 
+  test('spaces and Enter pressed before the conversion is back go through what it brings', async ({ page }) => {
+    // Twice picked, 尾根 leads, and the place kept for the conversion is the second.
+    await open(page, [{ reading: 'おね', word: '尾根', picks: 2, last: 1 }]);
+    let answer = () => {};
+    convert = () => new Promise((resolve) => { answer = resolve; });
+    await typeOne(page);
+    await expect.poll(async () => (await band(page)).slice(0, 2)).toEqual(['尾根', 'おね']);
+    await key(page, '空白').click();
+    await key(page, '確定・送信').click();
+    await page.waitForTimeout(200);
+    await expect(draft(page)).toHaveValue('');
+    convert = async () => {};
+    answer();
+    await expect(draft(page)).toHaveValue('お根');
+  });
+
   test('a learned word comes from the first kana, and holding it forgets it until undone', async ({ page }) => {
     await open(page, [{ reading: 'おねがいします', word: 'お願いします', picks: 1, last: 1 }]);
     await type(page, 'あ', 4);
