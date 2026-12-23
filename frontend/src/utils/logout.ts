@@ -88,10 +88,6 @@ async function stopPush(): Promise<void> {
 /** The longest logging out waits for what a dead connection could hold up. */
 const WAIT_MS = 3000;
 
-// One object for both ends: a second one in this tab would hear its own
-// message, and leave before what follows is done.
-let channel: BroadcastChannel | null = null;
-
 function leave() {
 	// Rendering goes on until the page is gone, and some of it saves what is on screen.
 	window.addEventListener("pagehide", clearStoredData);
@@ -108,7 +104,6 @@ function leave() {
 export async function logOutThisDevice(): Promise<void> {
 	const token = api.getAuthToken();
 	clearStoredData();
-	channel?.postMessage(null);
 	await Promise.race([
 		Promise.allSettled([token ? api.logout(token) : null, clearSpaceOrigins(), stopPush(), clearCaches()]),
 		new Promise((resolve) => setTimeout(resolve, WAIT_MS)),
@@ -117,16 +112,15 @@ export async function logOutThisDevice(): Promise<void> {
 	leave();
 }
 
-/** Leaves this tab too when another one logs out. */
+/** Leaves this tab too when another one logs out, which is all that removes the token. */
 export function followLogout(): void {
-	if (typeof BroadcastChannel === "undefined") return;
-	channel = new BroadcastChannel(storageKey("logout"));
-	channel.onmessage = () => {
+	window.addEventListener("storage", (e) => {
+		if (e.key !== storageKey("token") || e.newValue !== null) return;
 		// A frozen tab hears of it late, when someone may have logged in again.
 		if (api.getAuthToken()) window.location.reload();
 		else {
 			clearStoredData();
 			leave();
 		}
-	};
+	});
 }

@@ -45,24 +45,16 @@ export function useAuth() {
 				// Auth is required, check for existing token
 				const token = localStorage.getItem(TOKEN_KEY);
 				if (token) {
-					try {
-						await api.getMe(token);
-						setState({
-							token,
-							isLoading: false,
-							error: null,
-							authRequired: true,
-						});
-					} catch {
-						// Token invalid
-						localStorage.removeItem(TOKEN_KEY);
-						setState({
-							token: null,
-							isLoading: false,
-							error: null,
-							authRequired: true,
-						});
-					}
+					// One refused stays where it is until the next login replaces it:
+					// taking it out is how a logout tells the other tabs.
+					const accepted = await api.isTokenAccepted(token);
+					if (gone) return;
+					setState({
+						token: accepted ? token : null,
+						isLoading: false,
+						error: null,
+						authRequired: true,
+					});
 				} else {
 					// What a logout made offline could not reach.
 					void clearSpaceOrigins();

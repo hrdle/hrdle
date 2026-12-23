@@ -82,3 +82,32 @@ test('a server that comes back after the page asks for its password', async ({ p
   down = false;
   await expect(password(page)).toBeVisible({ timeout: 15_000 });
 });
+
+for (const [what, answer] of [
+  ['an error', { status: 503, body: 'Service Unavailable' }],
+  ['something else', { json: {} }],
+] as const)
+  test(`a server that answers with ${what} is asked again whether it has a password`, async ({ page }) => {
+    await loggedIn(page);
+    await page.evaluate(() => localStorage.removeItem('hrdle-token'));
+    let asked = 0;
+    await page.route('**/api/auth/required', (route) => (++asked < 3 ? route.fulfill(answer) : route.fulfill({ json: { required: true } })));
+    await page.reload();
+    await expect.poll(() => asked, { timeout: 15_000 }).toBe(2);
+    await expect(page.getByRole('status')).toBeVisible();
+    await expect(password(page)).toBeVisible({ timeout: 15_000 });
+  });
+
+test('a login that could not be checked is kept, here and in the other tabs', async ({ page, context }) => {
+  await loggedIn(page);
+  const other = await context.newPage();
+  await loggedIn(other);
+  let status = 503;
+  await other.route('**/api/auth/me', (route) => route.fulfill({ status, json: {} }));
+  await other.reload();
+  await expect(other.getByRole('status')).toBeVisible();
+  status = 401;
+  await expect(password(other)).toBeVisible({ timeout: 15_000 });
+  await expect(ask(page)).toBeVisible();
+  expect((await stored(page)).slice(0, 4)).toEqual(['t', 'day', '["what I typed"]', '["/home/dev/secret"]']);
+});
