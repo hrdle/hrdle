@@ -148,13 +148,14 @@ export function PhoneListHeader({
 						{ value: "sessions", label: t("session.title") },
 						{ value: "history", label: t("history.title"), onboarding: "history-tab" },
 					]}
-					// Under 18rem (320px at 130%) the two labels do not fit at the body size.
-					className="shrink overflow-hidden bg-th-tint/[0.04] [&>button]:px-1.5 @max-[18rem]:[&>button]:text-caption"
+					className="shrink overflow-hidden bg-th-tint/[0.04] [&>button]:px-1"
 				/>
-				<div className="min-w-0 flex-1" />
-				<IconButton label={t("common.search")} icon={<Search />} onClick={() => setSearching(true)} />
+				<div className="min-w-0 flex-1" data-list-header-room />
+				<span className="hidden @min-[18.8rem]:contents">
+					<IconButton label={t("common.search")} icon={<Search />} onClick={() => setSearching(true)} />
+				</span>
 				{sessions ? (
-					<span className="hidden @min-[24.8rem]:contents">
+					<span className="hidden @min-[25.1rem]:contents">
 						<IconButton
 							label={viewLabel}
 							icon={board ? <Rows3 /> : <LayoutGrid />}
@@ -164,7 +165,7 @@ export function PhoneListHeader({
 					</span>
 				) : (
 					onFilters && (
-						<span className="hidden @min-[24.8rem]:contents">
+						<span className="hidden @min-[25.1rem]:contents">
 							<IconButton
 								label={filtersLabel}
 								icon={
@@ -182,7 +183,7 @@ export function PhoneListHeader({
 						</span>
 					)
 				)}
-				<span className="hidden @min-[21.7rem]:contents">
+				<span className="hidden @min-[22rem]:contents">
 					<IconButton
 						label={t("session.newSession")}
 						icon={<Plus />}
@@ -209,7 +210,18 @@ export function PhoneListHeader({
 						</button>
 					}
 				>
-					<div className="@min-[21.7rem]:hidden">
+					<div className="@min-[18.8rem]:hidden">
+						<MenuItem
+							icon={<Search />}
+							onClick={() => {
+								closeMenu();
+								setSearching(true);
+							}}
+						>
+							{t("common.search")}
+						</MenuItem>
+					</div>
+					<div className="@min-[22rem]:hidden">
 						<MenuItem
 							icon={<Plus />}
 							onClick={() => {
@@ -221,7 +233,7 @@ export function PhoneListHeader({
 						</MenuItem>
 					</div>
 					{(sessions || onFilters) && (
-						<div className="@min-[24.8rem]:hidden">
+						<div className="@min-[25.1rem]:hidden">
 							{sessions ? (
 								<>
 									<MenuItem icon={<LayoutGrid />} selected={!board} onClick={() => pickView(false)}>

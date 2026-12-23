@@ -176,21 +176,44 @@ test.describe("a phone's list header", () => {
     await expect(search).toHaveValue('');
   });
 
-  test('in English at 320px and the largest text, neither tab is cut short', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 800 });
-    await page.addInitScript(() => {
-      localStorage.setItem('hrdle-language', 'en');
-      localStorage.setItem('hrdle-ui-scale', '1.3');
+  // Fonts differ between devices: the line is measured with letters 5% wider
+  // than this browser's, and must have room to spare with its own.
+  for (const [lang, width, scale] of [['en', 320, '1.3'], ['en', 360, '1'], ['ja', 360, '1'], ['en', 320, '1'], ['ja', 393, '1.15']] as const)
+    test(`${lang} at ${width}px and ${scale}: neither tab is cut short, with letters 5% wider too`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.addInitScript(([l, s]) => {
+        localStorage.setItem('hrdle-language', l);
+        localStorage.setItem('hrdle-ui-scale', s);
+      }, [lang, scale]);
+      await bootApp(page);
+      await clickListOpener(page);
+      await expect(header(page)).toBeVisible();
+      const measure = () =>
+        header(page).evaluate((el) => {
+          const row = el.firstElementChild as HTMLElement;
+          const tabs = el.querySelector('fieldset') as HTMLElement;
+          return {
+            room: (el.querySelector('[data-list-header-room]') as HTMLElement).getBoundingClientRect().width,
+            cut: Math.max(row.scrollWidth - row.clientWidth, tabs.scrollWidth - tabs.clientWidth),
+          };
+        });
+      const own = await measure();
+      expect(own.cut).toBeLessThanOrEqual(0);
+      expect(own.room).toBeGreaterThanOrEqual(10);
+      await page.addStyleTag({ content: '[data-list-header] { letter-spacing: 0.05em; }' });
+      const wider = await measure();
+      expect(wider.cut).toBeLessThanOrEqual(0);
+      expect(wider.room).toBeGreaterThan(0);
     });
-    await bootApp(page);
-    await clickListOpener(page);
-    for (const name of ['Sessions', 'History']) {
-      const tab = page.getByRole('button', { name, exact: true });
-      await expect(tab).toBeVisible();
-      expect(await tab.evaluate((el) => el.scrollWidth - el.clientWidth), name).toBeLessThanOrEqual(0);
-    }
-    const row = header(page).locator('> div').first();
-    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+
+  test('too narrow for the search button, the search is in the menu', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.addInitScript(() => localStorage.setItem('hrdle-ui-scale', '1.3'));
+    await openList(page);
+    await expect(page.getByRole('button', { name: '検索', exact: true })).toBeHidden();
+    await page.getByRole('button', { name: 'そのほか', exact: true }).click();
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(page.getByPlaceholder('セッション…')).toBeFocused();
   });
 
   test('the history tab has its filters where the view switch was', async ({ page }) => {
