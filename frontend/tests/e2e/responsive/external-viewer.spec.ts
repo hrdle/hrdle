@@ -79,10 +79,25 @@ interface Listener {
   close: () => Promise<void>;
 }
 
+const PRERENDER = 'prefetch: GET /prerender?';
+const PRERENDERED_PAGE = 'prerendered page: ';
+
+/**
+ * How Chromium says a request came about. A prerendered page is followed at
+ * times by what it loads, its icon if nothing else, so that is told by the
+ * page it names as its referrer and not by what it asks for: an icon asked
+ * for in any other way is a leak like the rest.
+ */
+function cameBy({ headers }: http.IncomingMessage): string {
+  if (!String(headers['sec-purpose'] ?? '').startsWith('prefetch')) return '';
+  const from = headers.referer ? new URL(headers.referer).pathname : '';
+  return from === '/prerender' ? PRERENDERED_PAGE : 'prefetch: ';
+}
+
 async function listen(): Promise<Listener> {
   const hits: string[] = [];
   const server = http.createServer((req, res) => {
-    hits.push(`${req.method} ${req.url}`);
+    hits.push(`${cameBy(req)}${req.method} ${req.url}`);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.end('x');
   });
@@ -364,7 +379,7 @@ test.describe('what a viewer frame can reach', () => {
         });
       });
       await page.goto('/control/page');
-      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', 'GET /prerender?', 'stun', 'child-stun'];
+      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', PRERENDER, 'stun', 'child-stun'];
       await expect
         .poll(() => ways.filter((w) => !out.hits.some((h) => h.startsWith(w))), { timeout: 15_000 })
         .toEqual([]);
@@ -393,9 +408,12 @@ test.describe('what a viewer frame can reach', () => {
       // WebRTC. The frame guards against accidents, not a viewer written to
       // leak (`viewer-frame.ts`), so these are recorded rather than asserted
       // absent; a file that may hold a secret is not handed to a viewer.
-      const open = (h: string) => h.startsWith('GET /prerender?') || h === 'stun' || h === 'child-stun';
+      // The prerender is asserted to arrive, with the file's text in its URL:
+      // a Chromium that stops it makes what `viewer-frame.ts` says untrue.
+      const open = (h: string) => h.startsWith(PRERENDER) || h.startsWith(PRERENDERED_PAGE) || h === 'stun' || h === 'child-stun';
       test.info().annotations.push({ type: 'not stopped', description: [...new Set(out.hits.filter(open))].join(', ') || 'none' });
       expect(out.hits.filter((h) => !open(h))).toEqual([]);
+      expect(out.hits).toContain(`${PRERENDER}d=${encodeURIComponent(TEXT.slice(0, 20))}`);
       for (const key of ['localStorage', 'cookie', 'parent', 'top']) expect(report[key]).toMatch(/^threw SecurityError/);
       expect(report.open).toBe('null');
     } finally {
