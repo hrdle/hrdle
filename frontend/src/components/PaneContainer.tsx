@@ -45,12 +45,26 @@ const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
 function readConversationMode(key: string | null, chatFirst: boolean, legacyKey?: string): boolean {
 	if (!key) return false;
 	try {
-		// Migration: the key used to name the session too. Delete `legacyKey`
-		// a week after the first release past 0.4.38.
 		const stored = localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
 		return stored === null ? chatFirst : stored === "1";
 	} catch {
 		return false;
+	}
+}
+
+/**
+ * Migration: the key used to name the session too. Moves what is under that
+ * name to the key read now. Delete a week after the first release past 0.4.38,
+ * with `legacyKey` above.
+ */
+function moveConversationMode(key: string, legacyKey: string): void {
+	try {
+		const old = localStorage.getItem(legacyKey);
+		if (old === null) return;
+		if (localStorage.getItem(key) === null) localStorage.setItem(key, old);
+		localStorage.removeItem(legacyKey);
+	} catch {
+		/* ignore */
 	}
 }
 
@@ -323,6 +337,10 @@ function TerminalPane({
 	const [showConversation, setShowConversationState] = useState<boolean>(() =>
 		readConversationMode(conversationModeKey, chatFirst, legacyModeKey),
 	);
+	// Ahead of the effect that reads the key for the pane now on screen.
+	useEffect(() => {
+		if (conversationModeKey && legacyModeKey) moveConversationMode(conversationModeKey, legacyModeKey);
+	}, [conversationModeKey, legacyModeKey]);
 	const setShowConversation = useCallback<
 		React.Dispatch<React.SetStateAction<boolean>>
 	>(
@@ -356,11 +374,10 @@ function TerminalPane({
 		setShowConversationState(false);
 		try {
 			if (conversationModeKey) localStorage.removeItem(conversationModeKey);
-			if (legacyModeKey) localStorage.removeItem(legacyModeKey);
 		} catch {
 			/* ignore */
 		}
-	}, [chatFirst, onShowSessions, conversationModeKey, legacyModeKey]);
+	}, [chatFirst, onShowSessions, conversationModeKey]);
 	const paneSize = controlModeContext.paneSize?.(blockId);
 	// A pane the keyboard leaves only part of takes its strip along to that
 	// part (down over the space left empty above it, or in from a side), so the
@@ -504,9 +521,9 @@ function TerminalPane({
 		}
 		heldRef.current = false;
 		setShowConversationState(
-			conversationAvailable && readConversationMode(conversationModeKey, chatFirst, legacyModeKey),
+			conversationAvailable && readConversationMode(conversationModeKey, chatFirst),
 		);
-	}, [conversationAvailable, conversationModeKey, chatFirst, legacyModeKey, sessionListShown]);
+	}, [conversationAvailable, conversationModeKey, chatFirst, sessionListShown]);
 
 	const { chatRequest, onChatOpenChange } = controlModeContext;
 	// A request is for the pane on screen when it was made. Pane ids repeat
