@@ -83,7 +83,15 @@ export function ExternalViewer({
 	// not, since every send copies the bytes.
 	const answeredReadyRef = useRef(false);
 
-	const viewerWindow = useCallback(() => frameRef.current?.contentWindow?.frames[0] ?? null, []);
+	const viewerWindow = useCallback((): Window | null => {
+		try {
+			return frameRef.current?.contentWindow?.frames[0] ?? null;
+		} catch {
+			// The wrapper is another origin, where asking for a frame it does not
+			// have throws, and it has none until it has drawn the viewer's.
+			return null;
+		}
+	}, []);
 
 	const send = useCallback(() => {
 		const target = viewerWindow();

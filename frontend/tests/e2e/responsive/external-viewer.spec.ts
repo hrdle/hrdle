@@ -52,6 +52,17 @@ setTimeout(() => {
 }, 1500);
 </script>`;
 
+/** Read in part, as a text file over the read limit is, so it is handed over as its bytes. */
+const BIG = `${DIR}/BIG.md`;
+const BIG_TEXT = '# The whole of it\n';
+const BYTES = { name: 'bytes', title: 'Bytes', extensions: ['md'], mimeTypes: [] };
+const BYTES_PAGE = `<!doctype html><pre id="out">waiting</pre><script>
+addEventListener('message', (e) => {
+  if (e.data?.type === 'viewer:file') document.getElementById('out').textContent = new TextDecoder().decode(e.data.file.bytes);
+});
+parent.parent.postMessage({ type: 'viewer:ready' }, '*');
+</script>`;
+
 interface Listener {
   url: string;
   stunPort: number;
@@ -147,7 +158,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     }),
   );
   await page.route('**/api/main/viewers', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER, LATE] }) }),
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER, LATE, BYTES] }) }),
   );
   await page.route('**/api/main/viewers/*/open?*', (route) =>
     route.fulfill({
@@ -170,7 +181,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     await route.fulfill({
       contentType: 'text/html',
       headers: viewerHeaders(viewerCsp(origin, TOKEN, name)),
-      body: name === LATE.name ? LATE_PAGE : probePage(out),
+      body: name === LATE.name ? LATE_PAGE : name === BYTES.name ? BYTES_PAGE : probePage(out),
     });
   });
   await page.route('**/api/files/**', async (route) => {
@@ -182,7 +193,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       body = {
         path: DIR,
         parentPath: '/home/dev',
-        files: [README, ENV].map((p) => ({
+        files: [README, ENV, BIG].map((p) => ({
           name: p.split('/').pop(),
           path: p,
           type: 'file',
@@ -193,7 +204,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       };
     } else if (endpoint === 'read') {
       body = {
-        file: { path, content: TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: TEXT.length, truncated: false, hash: 'h0' },
+        file: { path, content: TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: TEXT.length, truncated: path === BIG, hash: 'h0' },
       };
     } else if (endpoint === 'changes' || endpoint === 'git-changes') {
       body = { changes: [] };
@@ -258,6 +269,37 @@ test('a viewer that listens late asks again and gets the file', async ({ page })
     await press(page.getByTestId('open-with-viewer-late'));
     const viewer = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe');
     await expect(viewer.locator('#out')).toHaveText(TEXT, { timeout: 10_000 });
+  } finally {
+    await out.close();
+  }
+});
+
+test('a file handed over as bytes opens when they arrive before the frame is drawn', async ({ page }) => {
+  const out = await listen();
+  try {
+    await boot(page, out);
+    // The order that failed: the frame is on the page with nothing in it, and
+    // stays so until the app has the whole file.
+    let frameAsked = () => {};
+    const asked = new Promise<void>((r) => {
+      frameAsked = r;
+    });
+    await page.route('**/api/files/raw?*', async (route) => {
+      await asked;
+      await route.fulfill({ contentType: 'text/markdown', body: BIG_TEXT });
+    });
+    await page.route(`**${VIEWER_FRAME_PREFIX}/${TOKEN}/${BYTES.name}/`, async (route) => {
+      const raw = page.waitForResponse('**/api/files/raw?*');
+      frameAsked();
+      await (await raw).finished();
+      await page.waitForTimeout(300);
+      await route.fallback();
+    });
+    await openFile(page, 'BIG.md');
+    await press(page.getByTestId('open-with'));
+    await press(page.getByTestId('open-with-viewer-bytes'));
+    const viewer = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe');
+    await expect(viewer.locator('#out')).toHaveText(BIG_TEXT);
   } finally {
     await out.close();
   }
