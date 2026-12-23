@@ -555,7 +555,7 @@ body {
 
 @keyframes keyboard-in {
 	from {
-		transform: translateY(var(--keyboard-from));
+		transform: translateY(var(--keyboard-by));
 	}
 	to {
 		transform: translateY(0);
@@ -564,6 +564,19 @@ body {
 
 [data-keyboard-in] {
 	animation: keyboard-in 0.2s ease-out;
+}
+
+@keyframes keyboard-out {
+	from {
+		transform: translateY(0);
+	}
+	to {
+		transform: translateY(var(--keyboard-by));
+	}
+}
+
+[data-keyboard-out] {
+	animation: keyboard-out 0.2s ease-out forwards;
 }
 
 /* A docked one comes from behind its edge, not over what is past it (the header). */
@@ -595,6 +608,7 @@ body {
 	.animate-backdrop-in,
 	.animate-sheet-in,
 	[data-keyboard-in],
+	[data-keyboard-out],
 	.animate-toast-in {
 		animation: none;
 	}

@@ -81,3 +81,91 @@ test('not under reduced motion', async ({ page }, info) => {
   expect(frames.some((f) => f.moving)).toBe(false);
   expect(new Set(frames.map((f) => f.keys)).size).toBe(1);
 });
+
+/** Each frame from now on: the top of the keyboard going away, and of the chat's field. */
+async function watchOut(page: Page) {
+  await page.evaluate(() => {
+    const out: { keys: number | null; field: number | null }[] = [];
+    Object.assign(window, { out });
+    const look = () => {
+      const top = (s: string) => document.querySelector(s)?.getBoundingClientRect().top ?? null;
+      out.push({ keys: top('[data-keyboard-leaving] > *'), field: top('[data-testid="chat-composer"]') });
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+
+const wentOut = async (page: Page) => {
+  await expect(page.locator('[data-keyboard-leaving]')).toHaveCount(0);
+  await expect(page.locator('[data-soft-keyboard]')).toHaveCount(0);
+  await page.waitForTimeout(350);
+  await expect(page.locator('[data-keyboard-leaving], [data-keyboard-in]')).toHaveCount(0);
+  const all = await page.evaluate(() => (window as unknown as { out: { keys: number | null; field: number | null }[] }).out);
+  return { all, going: all.filter((f): f is { keys: number; field: number | null } => f.keys !== null) };
+};
+
+for (const edge of ['bottom', 'top'] as const)
+  test(`put away, a pane's keyboard goes out at the ${edge}`, async ({ page }, info) => {
+    test.skip(info.project.name === 'responsive-pc' || (edge === 'top' && info.project.name === 'responsive-mobile'), 'where it can sit there');
+    await boot(page);
+    if (edge === 'top')
+      await page.evaluate(async () => {
+        const at = performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/src/keyboard/placement.ts'));
+        (await import(/* @vite-ignore */ at ?? '')).setKeyboardSpot({ edge: 'top', align: 'center' });
+      });
+    await watch(page);
+    await toggle(page);
+    await settled(page);
+    await page.waitForTimeout(200);
+    await watchOut(page);
+    if (info.project.name === 'responsive-mobile') {
+      const b = await page.locator('.xterm').first().boundingBox();
+      if (!b) throw new Error('no terminal');
+      await page.mouse.move(0, 0);
+      const cdp = await page.context().newCDPSession(page);
+      const at = (y: number) => [{ x: b.x + 100, y: b.y + y }];
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(60) });
+      for (let y = 70; y <= 160; y += 15) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(y) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } else await page.locator('[data-keep-clear="header"]').getByRole('button', { name: /キーボード/ }).click();
+    const { going } = await wentOut(page);
+    expect(going.length).toBeGreaterThan(2);
+    const moved = going[going.length - 1].keys - going[0].keys;
+    if (edge === 'bottom') expect(moved).toBeGreaterThan(50);
+    else expect(moved).toBeLessThan(-50);
+  });
+
+test("the chat's goes down, and on a phone its field with it", async ({ page }, info) => {
+  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+  await boot(page);
+  await openChatView(page);
+  await watch(page);
+  const field = page.getByTestId('chat-composer').locator('textarea');
+  await field.click();
+  await settled(page);
+  await page.waitForTimeout(200);
+  await watchOut(page);
+  await field.evaluate((el) => (el as HTMLElement).blur());
+  const { all, going } = await wentOut(page);
+  expect(going.length).toBeGreaterThan(2);
+  expect(going[going.length - 1].keys).toBeGreaterThan(going[0].keys + 50);
+  if (info.project.name !== 'responsive-mobile') return;
+  // Never lower than the keys: the two go down as one.
+  const end = all[all.length - 1].field ?? 0;
+  expect(going[0].field ?? 0).toBeLessThan(end - 50);
+  for (const f of going) expect(Math.abs(f.keys - (f.field ?? 0) - (going[0].keys - (going[0].field ?? 0)))).toBeLessThan(2);
+});
+
+test('gone at once under reduced motion', async ({ page }, info) => {
+  test.skip(info.project.name === 'responsive-pc', 'touch screens only');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await boot(page);
+  await openChatView(page);
+  const field = page.getByTestId('chat-composer').locator('textarea');
+  await field.click();
+  await expect(page.locator('[data-soft-keyboard]')).toBeVisible();
+  await watchOut(page);
+  await field.evaluate((el) => (el as HTMLElement).blur());
+  expect((await wentOut(page)).going).toEqual([]);
+});
