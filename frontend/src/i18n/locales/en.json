@@ -870,6 +870,12 @@
     "resetAsk": "Show…",
     "resetTutorialTitle": "Show the tutorial again?",
     "resetVerb": "Show it",
+    "logOut": "Log out",
+    "logOutHint": "Back to the password screen, on this device only.",
+    "logOutAsk": "Log out…",
+    "logOutTitle": "Log out of this device?",
+    "logOutConfirm": "Removes the unsent text, input history and file bookmarks this browser kept, and stops its notifications. The theme and other settings stay. Other devices and running sessions are not affected.",
+    "logOutVerb": "Log out",
     "latestUnknown": "could not check for newer"
   },
   "main": {

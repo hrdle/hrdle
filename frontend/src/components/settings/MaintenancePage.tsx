@@ -4,6 +4,7 @@ import type { HrdleUpdateStatus, RexVersionStatus } from "../../../../shared/typ
 import { IDENTITY } from "../../../../shared/identity";
 import { useRexApply } from "../../hooks/useRexApply";
 import { storageKey } from "../../utils/app-storage";
+import { logOutThisDevice } from "../../utils/logout";
 import { nukeClientCache } from "../../utils/nuke-cache";
 import { RexUpdateDialog } from "../RexUpdateDialog";
 import { Button } from "../ui/Button";
@@ -109,15 +110,18 @@ export function MaintenancePage({
 	hrdle,
 	rex,
 	onRexApplied,
+	canLogOut,
 }: {
 	hrdle: HrdleUpdateStatus | undefined;
 	rex: RexVersionStatus | undefined;
 	onRexApplied: () => void;
+	canLogOut: boolean;
 }) {
 	const { t } = useTranslation();
 	const serverVersion = useServerVersion();
-	const [ask, setAsk] = useState<"cache" | "tutorial" | null>(null);
+	const [ask, setAsk] = useState<"cache" | "tutorial" | "logout" | null>(null);
 	const [clearing, setClearing] = useState(false);
+	const [leaving, setLeaving] = useState(false);
 
 	const clearCache = async () => {
 		setClearing(true);
@@ -174,6 +178,13 @@ export function MaintenancePage({
 				<Row label={t("onboarding.resetTutorial")}>
 					<Button onClick={() => setAsk("tutorial")}>{t("settings.resetAsk")}</Button>
 				</Row>
+				{canLogOut && (
+					<Row label={t("settings.logOut")} hint={t("settings.logOutHint")}>
+						<Button variant="danger" onClick={() => setAsk("logout")}>
+							{t("settings.logOutAsk")}
+						</Button>
+					</Row>
+				)}
 			</Group>
 
 			{ask === "cache" && (
@@ -184,6 +195,20 @@ export function MaintenancePage({
 					danger
 					busy={clearing}
 					onConfirm={() => void clearCache()}
+					onClose={() => setAsk(null)}
+				/>
+			)}
+			{ask === "logout" && (
+				<Dialog
+					title={t("settings.logOutTitle")}
+					message={t("settings.logOutConfirm")}
+					confirmLabel={t("settings.logOutVerb")}
+					danger
+					busy={leaving}
+					onConfirm={() => {
+						setLeaving(true);
+						void logOutThisDevice();
+					}}
 					onClose={() => setAsk(null)}
 				/>
 			)}

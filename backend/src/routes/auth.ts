@@ -4,6 +4,7 @@ import { LoginSchema } from 'shared';
 import { AuthService } from '../services/auth';
 import { getDataDir } from '../utils/storage';
 import { getJwtSecret, authMiddleware, isAuthRequired, getServerPassword } from '../middleware/auth';
+import { expiredSessionCookie } from '../services/spaces/space-auth';
 import { timingSafeStringEqual } from '../utils/timing-safe-equal';
 
 const auth = new Hono();
@@ -40,7 +41,10 @@ auth.post(
 );
 
 auth.post('/logout', authMiddleware, async (c) => {
-  // Stateless JWT - client should discard the token
+  // The token is stateless, and the client's to discard. What only an answer can
+  // clear is the spaces cookie and the HTTP cache, which holds a chat's images.
+  c.header('Set-Cookie', expiredSessionCookie());
+  c.header('Clear-Site-Data', '"cache"');
   return c.json({ success: true });
 });
 

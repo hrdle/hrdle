@@ -321,7 +321,7 @@ The three that take `dir` answer only for a live session's directory or one belo
 - `POST /api/notify` - Receive a hook-shaped event; on Rex the server posts its own (RexTurnNotify) in-process
 - `POST /api/auth/login` - Login
 - `GET /api/auth/required` - Whether password auth is enabled
-- `POST /api/auth/logout` - Logout
+- `POST /api/auth/logout` - Logout. The token is a stateless JWT, so this revokes nothing: it expires the spaces cookie and clears the browser's HTTP cache, and the page does the rest (`frontend/src/utils/logout.ts`: everything stored goes except the settings listed in `KEPT_SETTINGS`, so a new preference has to be added there to survive a logout). `POST /_logout` on the spaces port clears the cookie and what the spaces stored in that browser
 - `GET /api/auth/me` - Get current user
 - `POST /api/logs` - Frontend log submission / `GET /api/logs` - Read logs / `DELETE /api/logs` - Clear logs
 
