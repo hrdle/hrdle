@@ -45,8 +45,8 @@ const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
 function readConversationMode(key: string | null, chatFirst: boolean, legacyKey?: string): boolean {
 	if (!key) return false;
 	try {
-		// Migration: the key used to name the session too. Delete `legacyKey` on
-		// 2026-12-27.
+		// Migration: the key used to name the session too. Delete `legacyKey`
+		// a week after the first release past 0.4.38.
 		const stored = localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
 		return stored === null ? chatFirst : stored === "1";
 	} catch {

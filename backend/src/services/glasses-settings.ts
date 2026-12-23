@@ -169,8 +169,9 @@ export function sttOrderOf(settings: GlassesSettings): SttProvider[] {
 }
 
 /**
- * Migration, delete after 2026-12-28 with its call at start in `index.ts`: a
- * file written when only the first transcriber was stored (`sttProvider`).
+ * Migration, delete a week after the first release past 0.4.38, with its
+ * call at start in `index.ts`: a file written when only the first transcriber
+ * was stored (`sttProvider`).
  * Its order is that one and then the stand-ins as they were tried. The local
  * engine never fell back outward, so a file that chose it keeps its speech
  * here by switching the fallback off. Written back in the new shape on the
