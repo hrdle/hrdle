@@ -7,7 +7,7 @@ const kb = (page: Page) => page.locator('[data-soft-keyboard]');
 const key = (page: Page, name: string) => kb(page).getByRole('button', { name, exact: true });
 const draft = (page: Page) => page.getByTestId('chat-composer').locator('textarea');
 const ARROWS = '矢印（動かす向きにフリック）';
-const KEYS = ['Esc', 'Tab', ARROWS];
+const KEYS = [ARROWS, 'Esc', 'Tab'];
 
 const box = async (page: Page, name: string) => {
   const b = await key(page, name).boundingBox();
@@ -44,7 +44,8 @@ test.describe('the keys at the end of the band in the chat', () => {
         left = b.x + b.width;
       }
       expect(letter.y - (keys[0].y + keys[0].height)).toBeLessThan(8);
-      // The arrows end where the letters do.
+      // The arrows are over the middle of the letters, and the last key ends where they do.
+      expect(Math.abs(keys[0].x + keys[0].width / 2 - letter.x - letter.width / 2)).toBeLessThan(1);
       const erase = await kb(page).locator('button').evaluateAll((els) => Math.max(...els.map((el) => el.getBoundingClientRect().right)));
       expect(Math.abs(left - erase)).toBeLessThan(1);
     }
@@ -155,10 +156,10 @@ test('the model\'s download beside the keys covers nothing', async ({ page }) =>
   await expect(chip).toBeAttached();
   for (const width of [360, 393, 430]) {
     await page.setViewportSize({ width, height: 740 });
-    const [paste, at, esc] = [await box(page, '貼り付け'), await chip.boundingBox(), await box(page, 'Esc')];
+    const [paste, at, arrows] = [await box(page, '貼り付け'), await chip.boundingBox(), await box(page, ARROWS)];
     if (!at) throw new Error('no chip');
     expect(at.x, `${width}`).toBeGreaterThanOrEqual(paste.x + paste.width);
-    expect(at.x + at.width, `${width}`).toBeLessThanOrEqual(esc.x);
+    expect(at.x + at.width, `${width}`).toBeLessThanOrEqual(arrows.x);
     expect(at.y + at.height, `${width}`).toBeLessThanOrEqual(paste.y + paste.height);
     const covered = await key(page, '貼り付け').evaluate((el) => {
       const r = el.getBoundingClientRect();

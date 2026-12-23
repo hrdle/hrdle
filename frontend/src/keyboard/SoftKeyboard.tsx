@@ -140,7 +140,10 @@ interface SoftKeyboardProps {
 	rowKeys?: RowKey[];
 	/** Chips in the band while nothing is being composed, beside paste. */
 	bandKeys?: RowKey[];
-	/** Keys at the band's right end while no candidates are shown: for a keyboard with no row. */
+	/**
+	 * Keys in the band while no candidates are shown, for a keyboard with no row:
+	 * the first in the middle, where a thumb reaches it, the others at the right end.
+	 */
 	sideKeys?: RowKey[];
 	/** Leaves them there beside the candidates of a `/` or `@` word. */
 	sideKeysStay?: boolean;
@@ -252,10 +255,9 @@ const STRAY_PRESS_MS = 400;
 /** How wide a key at the band's end is for each of its spans. */
 const SIDE_KEY_PX = 50;
 
-/** The width of the keys at the band's end, with the padding after them. */
-function sideKeysWidth(spans: readonly number[]): string {
-	const keys = spans.reduce((a, b) => a + b, 0) * SIDE_KEY_PX + (spans.length - 1) * ROW_GAP;
-	return `calc(${keys}px + ${ROW_PAD}rem)`;
+/** The width of side keys next to each other. */
+function sideKeysWidth(keys: readonly RowKey[]): number {
+	return keys.reduce((sum, k) => sum + (k.span ?? 1), 0) * SIDE_KEY_PX + (keys.length - 1) * ROW_GAP;
 }
 
 const KEY_BASE =
@@ -1074,9 +1076,13 @@ export function SoftKeyboard({
 						<div
 							ref={side}
 							className="flex shrink-0"
-							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: sideKeysWidth(sideKeys.map((k) => k.span ?? 1)) }}
+							style={{ paddingRight: `${ROW_PAD}rem`, width: `calc(50% + ${sideKeysWidth(sideKeys.slice(0, 1)) / 2}px)` }}
 						>
-							{sideKeys.map(hostKey)}
+							{[sideKeys.slice(0, 1), sideKeys.slice(1)].map((keys) => (
+								<div key={keys[0]?.id} className="flex last:ml-auto" style={{ gap: ROW_GAP, width: sideKeysWidth(keys) }}>
+									{keys.map(hostKey)}
+								</div>
+							))}
 						</div>
 					)}
 				</div>
