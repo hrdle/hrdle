@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div row UI shared with V1; keyboard navigation provided via main shortcuts */
 import { useTranslation } from "react-i18next";
 import type { HistorySession } from "../../../../shared/types";
+import { useMarkColor } from "../../hooks/useMarkColor";
 import { agentBadge } from "../../utils/agentDisplay";
 import { formatRelativeTime } from "../../utils/format";
 
@@ -30,6 +31,8 @@ export function HistoryRowV2({
 	onNavigate,
 }: HistoryRowV2Props) {
 	const { t, i18n } = useTranslation();
+	const markColor = useMarkColor();
+	const serverColor = markColor(session.peerColor);
 
 	const prompt =
 		session.lastPrompt ||
@@ -73,8 +76,8 @@ export function HistoryRowV2({
 			onClick={onTap}
 			className="group cursor-pointer border-b border-cv-border/60 px-4 py-3 transition-colors hover:bg-cv-surface"
 			style={
-				showPeer && session.peerColor
-					? { borderLeft: `2px solid ${session.peerColor}`, paddingLeft: 14 }
+				showPeer && serverColor
+					? { borderLeft: `2px solid ${serverColor}`, paddingLeft: 14 }
 					: undefined
 			}
 		>
@@ -103,11 +106,11 @@ export function HistoryRowV2({
 								<span className="shrink-0 opacity-50">·</span>
 								<span
 									className="inline-flex shrink-0 items-center gap-1"
-									style={{ color: session.peerColor }}
+									style={{ color: serverColor }}
 								>
 									<span
 										className="h-1.5 w-1.5 rounded-full"
-										style={{ backgroundColor: session.peerColor }}
+										style={{ backgroundColor: serverColor }}
 									/>
 									{session.peerNickname}
 								</span>

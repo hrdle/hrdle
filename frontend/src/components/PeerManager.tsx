@@ -8,6 +8,7 @@ import {
 	type PeerDiscoverResponse,
 } from "../../../shared/types";
 import { IDENTITY } from "../../../shared/identity";
+import { useMarkColor } from "../hooks/useMarkColor";
 import { usePeers } from "../hooks/usePeers";
 import { authFetch } from "../services/api";
 import { Group, fieldClass } from "./settings/parts";
@@ -266,6 +267,7 @@ function EditPeerForm({ peer, onSubmit, onCancel }: EditFormProps) {
  * rather than something to read off the dashboard.
  */
 export function PeerManager() {
+	const markColor = useMarkColor();
 	const { t } = useTranslation();
 	const { peers, isLoading, error, refresh, addPeer, updatePeer, deletePeer, verifyPeer, reorderPeers } = usePeers();
 	const [adding, setAdding] = useState(false);
@@ -437,7 +439,7 @@ export function PeerManager() {
 								<span
 									aria-hidden="true"
 									className="h-8 w-1 shrink-0 rounded-full"
-									style={{ backgroundColor: peer.color }}
+									style={{ backgroundColor: markColor(peer.color) }}
 								/>
 								<div className="min-w-0 flex-1 basis-40">
 									<div className="flex items-center gap-2">
