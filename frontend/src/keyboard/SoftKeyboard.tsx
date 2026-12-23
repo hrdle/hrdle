@@ -76,22 +76,33 @@ export interface RowFlick {
 	/** Shown in the guide. */
 	face: string;
 	onPress: () => void;
-	/** What it does with Ctrl held (Ctrl+arrow moves by a word). Given for all of a key's sides or for none. */
-	withCtrl?: () => void;
+	/** What it does with Ctrl or Shift held (Ctrl+arrow moves by a word). */
+	withModifiers?: (held: Held) => void;
 }
+
+/** The modifiers latched for the next key. */
+export interface Held {
+	ctrl: boolean;
+	shift: boolean;
+}
+
+const NONE_HELD: Held = { ctrl: false, shift: false };
 
 /** A key in the row above the letters, supplied by whoever hosts the keyboard. */
 export interface RowKey {
 	id: string;
 	label: ReactNode;
-	onPress: () => void;
-	tone?: "danger";
+	/** Left out by a key that does nothing tapped. */
+	onPress?: () => void;
+	withModifiers?: (held: Held) => void;
+	/** The key that latches Shift, instead of anything of its own. */
+	latchesShift?: boolean;
 	/** Latched: the key's effect waits on the next one. */
 	active?: boolean;
-	/** A label too wide for a phone's key at the size of the others. */
-	small?: boolean;
-	/** Left, up, right, down. A key with these goes on pressing while held to a side, and does nothing tapped. */
-	flicks?: readonly RowFlick[];
+	/** Left, up, right, down. A side without one cancels the press. */
+	flicks?: readonly (RowFlick | undefined)[];
+	/** Goes on pressing while held to a side. */
+	repeats?: boolean;
 	/** Its share of the row, where a key's is 1. */
 	span?: number;
 	/** What it is called, where its label does not say. */
@@ -129,7 +140,7 @@ interface SoftKeyboardProps {
 	rowKeys?: RowKey[];
 	/** Chips in the band while nothing is being composed, beside paste. */
 	bandKeys?: RowKey[];
-	/** Keys at the band's right end while no candidates are shown: over the row's last key, or, with no row, instead of one. */
+	/** Keys at the band's right end while no candidates are shown: for a keyboard with no row. */
 	sideKeys?: RowKey[];
 	/** Leaves them there beside the candidates of a `/` or `@` word. */
 	sideKeysStay?: boolean;
@@ -147,7 +158,7 @@ interface SoftKeyboardProps {
 	 * Offers Ctrl: latched by its key, the next letter goes out as its control
 	 * character. Only where keys reach a program, so only with a pane.
 	 */
-	onControl?: (code: string) => void;
+	onControl?: (code: string, char: string) => void;
 	/** What puts this keyboard away, for the hint in the band. */
 	putAway?: PutAway;
 	className?: string;
@@ -162,44 +173,44 @@ const AT_KEY: FlickKey = ["@", "", "", "", ""];
 
 /**
  * A key of the host's row. It fires on release, and a finger slid off it
- * cancels: `^C` sits between `⇧Tab` and another key, and a slip must not send it.
+ * cancels: Esc stops an agent, and a slip must not send it.
  */
 function RowButton({
 	rowKey: k,
-	takeCtrl,
-	giveCtrl,
+	takeHeld,
+	giveHeld,
 	showPop,
 }: {
 	rowKey: RowKey;
-	takeCtrl?: () => boolean;
-	giveCtrl?: () => void;
+	takeHeld?: () => Held | null;
+	giveHeld?: (held: Held) => void;
 	showPop?: ShowPop;
 }) {
-	// Ctrl taken as the finger goes down holds for every repeat of that press,
+	// A modifier taken as the finger goes down holds for every repeat of that press,
 	// so a held Ctrl+arrow goes on moving by words. A press that sent nothing
 	// (slid off, or taken back by the system) hands it back.
-	const heldCtrl = useRef(false);
-	const sentWithCtrl = useRef(false);
+	const held = useRef<Held | null>(null);
+	const sentWithIt = useRef(false);
 	const handBack = () => {
-		if (heldCtrl.current && !sentWithCtrl.current) giveCtrl?.();
+		if (held.current && !sentWithIt.current) giveHeld?.(held.current);
 	};
 	const { down, handlers: pressHandlers } = usePressable(
 		(dir) => {
-			const action: Omit<RowFlick, "face"> | undefined = k.flicks ? k.flicks[dir - 1] : dir === 0 ? k : undefined;
-			if (!action) {
+			const action = dir === 0 ? k : k.flicks?.[dir - 1];
+			if (!action?.onPress) {
 				handBack();
 				return;
 			}
-			if (heldCtrl.current && action.withCtrl) {
-				sentWithCtrl.current = true;
-				action.withCtrl();
+			if (held.current && action.withModifiers) {
+				sentWithIt.current = true;
+				action.withModifiers(held.current);
 			} else action.onPress();
 		},
-		k.flicks && showPop && { chars: ["", ...k.flicks.map((f) => f.face)], show: showPop },
-		k.flicks && "flick",
+		k.flicks && showPop && { chars: ["", ...k.flicks.map((f) => f?.face ?? "")], show: showPop },
+		k.repeats && "flick",
 		() => {
-			sentWithCtrl.current = false;
-			heldCtrl.current = takeCtrl?.() ?? false;
+			sentWithIt.current = false;
+			held.current = takeHeld?.() ?? null;
 		},
 		handBack,
 	);
@@ -207,11 +218,11 @@ function RowButton({
 		...pressHandlers,
 		onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
 			pressHandlers.onPointerUp(e);
-			heldCtrl.current = false;
+			held.current = null;
 		},
 		onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
 			pressHandlers.onPointerCancel(e);
-			heldCtrl.current = false;
+			held.current = null;
 		},
 	};
 	return (
@@ -222,9 +233,9 @@ function RowButton({
 			aria-pressed={k.active ?? undefined}
 			// The basis is the borders, which no key is narrower than: from 0 the shares would come out uneven.
 			style={{ flex: `${k.span ?? 1} 1 ${(k.span ?? 1) * 2}px` }}
-			className={`relative min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono ${k.small ? "text-[10px]" : "text-[12.5px]"} font-medium select-none touch-none ${
+			className={`relative min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono text-[12.5px] font-medium select-none touch-none ${
 				down ? KEY_DOWN : ""
-			} ${k.active ? "ring-2 ring-inset ring-th-text text-th-text" : ""} ${k.tone === "danger" ? "text-th-error border-th-error/40" : "text-th-text-soft border-th-border"}`}
+			} ${k.active ? "ring-2 ring-inset ring-th-text text-th-text" : ""} text-th-text-soft border-th-border`}
 			{...handlers}
 		>
 			{k.label}
@@ -238,20 +249,13 @@ const ROW_PAD = 0.375;
 /** How long after the band changes hands a press is still meant for what was there. */
 const STRAY_PRESS_MS = 400;
 
-/** How wide a key at the band's end is for each of its spans, with no row to line up with. */
+/** How wide a key at the band's end is for each of its spans. */
 const SIDE_KEY_PX = 50;
 
-/** The width of keys at the band's end with no row below, with the padding after them. */
+/** The width of the keys at the band's end, with the padding after them. */
 function sideKeysWidth(spans: readonly number[]): string {
 	const keys = spans.reduce((a, b) => a + b, 0) * SIDE_KEY_PX + (spans.length - 1) * ROW_GAP;
 	return `calc(${keys}px + ${ROW_PAD}rem)`;
-}
-
-/** The width of the last key of a row whose keys have these spans, with the row's padding after it. */
-function lastKeyWidth(spans: readonly number[]): string {
-	const keys = `(100% - ${2 * ROW_PAD}rem - ${(spans.length - 1) * ROW_GAP}px)`;
-	const all = spans.reduce((a, b) => a + b, 0);
-	return `calc(${keys} * ${(spans.at(-1) ?? 1) / all} + ${ROW_PAD}rem)`;
 }
 
 const KEY_BASE =
@@ -407,23 +411,23 @@ export function SoftKeyboard({
 	const [fieldEmpty, setFieldEmpty] = useState(true);
 	const [word, setWord] = useState("");
 	const [wordCandidates, setWordCandidates] = useState<WordCandidate[]>([]);
-	const [ctrl, setCtrl] = useState(false);
-	const ctrlRef = useRef(false);
-	const armCtrl = (on: boolean) => {
-		ctrlRef.current = on;
-		setCtrl(on);
+	const [{ ctrl, shift }, setHeld] = useState(NONE_HELD);
+	const heldRef = useRef(NONE_HELD);
+	const hold = useCallback((next: Held) => {
+		heldRef.current = next;
+		setHeld(next);
+	}, []);
+	/** Lets go of what is latched, and says what it was. A latch is never left waiting on a key it did not apply to. */
+	const letGo = (): Held => {
+		const held = heldRef.current;
+		if (held.ctrl || held.shift) hold(NONE_HELD);
+		return held;
 	};
-	/**
-	 * Lets Ctrl go if it is held, and sends `c` as its control code when it
-	 * has one: true when the key's own effect is to be skipped. A latch is
-	 * never left waiting on a key it did not apply to.
-	 */
-	const takeCtrl = (c?: string): boolean => {
-		if (!ctrlRef.current) return false;
-		armCtrl(false);
-		const code = c && onControl ? controlCode(c) : null;
+	/** Sends `c` as its control code where Ctrl was held and it has one: true when the key's own effect is to be skipped. */
+	const sendControl = (held: Held, c: string): boolean => {
+		const code = held.ctrl && onControl ? controlCode(c) : null;
 		if (!code || !onControl) return false;
-		keys.press({ after: () => onControl(code) });
+		keys.press({ after: () => onControl(code, c) });
 		return true;
 	};
 	const submitRef = useRef(onSubmit);
@@ -480,9 +484,8 @@ export function SoftKeyboard({
 		keys.drop();
 		lastCommit.current = null;
 		update(initialState(defaultModeRef.current));
-		ctrlRef.current = false;
-		setCtrl(false);
-	}, [resetKey, keys, update]);
+		hold(NONE_HELD);
+	}, [resetKey, keys, update, hold]);
 
 	// Anything done outside the keyboard may move the caret, send the field or
 	// go to another pane, so what waits is written before it.
@@ -740,9 +743,10 @@ export function SoftKeyboard({
 		}
 	};
 
-	// Ctrl takes a letter, so its latch shows the letters.
+	// Ctrl and Shift take a letter, so their latch shows the letters.
 	const face = ahead ?? state;
-	const alpha = face.mode === "alpha" || ctrl;
+	const alpha = face.mode === "alpha" || ctrl || shift;
+	const upper = face.upper || shift;
 	const layout = alpha ? ALPHA_LAYOUT : KANA_LAYOUT;
 	const popTarget: { show: ShowPop } = { show: (next) => guide.current?.(next) };
 
@@ -791,8 +795,9 @@ export function SoftKeyboard({
 	}, [matched]);
 
 	const typeKey = (c: string) => {
-		if (takeCtrl(c)) return;
-		press((s, field) => typeChar(s, c, field));
+		const held = letGo();
+		if (sendControl(held, c)) return;
+		press((s, field) => typeChar(s, held.shift ? c.toUpperCase() : c, field));
 	};
 	/** A key at the left edge: one character of its own, and four by flick. */
 	const edgeKey = (f: FlickKey, size: string) => (
@@ -831,13 +836,17 @@ export function SoftKeyboard({
 					label={t("softKeyboard.case")}
 					hints={f.slice(1)}
 					pop={{ chars: f, ...popTarget }}
-					onRelease={(d) => (d && f[d] ? typeKey(f[d]) : press(toggleUpper))}
+					onRelease={(d) => {
+						if (d && f[d]) return typeKey(f[d]);
+						letGo();
+						press(toggleUpper);
+					}}
 				>
 					{face.upper ? "A" : "a/A"}
 				</Key>
 			);
 		}
-		const chars = face.upper ? f.map((c) => c.toUpperCase()) : f;
+		const chars = upper ? f.map((c) => c.toUpperCase()) : f;
 		const letters = f.filter((c) => /^[a-z]$/.test(c)).join("");
 		const shown = alpha && letters ? letters : f[0];
 		return (
@@ -849,68 +858,60 @@ export function SoftKeyboard({
 				pop={{ chars, ...popTarget }}
 				onRelease={(d) => typeKey(f[d] || f[0])}
 			>
-				{face.upper ? shown.toUpperCase() : shown}
+				{upper ? shown.toUpperCase() : shown}
 			</Key>
 		);
 	};
 
+	/** What a key of the host's does, in its turn behind the keys that wait. */
+	const queued = ({ onPress, withModifiers }: Pick<RowFlick, "onPress" | "withModifiers">) => ({
+		onPress: () => {
+			letGo();
+			keys.press({ after: onPress });
+		},
+		withModifiers: withModifiers && ((held: Held) => keys.press({ after: () => withModifiers(held) })),
+	});
 	const hostKey = (k: RowKey) => (
 		<RowButton
 			key={k.id}
-			takeCtrl={() => {
-				if (!ctrlRef.current || !k.flicks?.some((f) => f.withCtrl)) return false;
-				armCtrl(false);
-				return true;
+			takeHeld={() => {
+				const { ctrl, shift } = heldRef.current;
+				if (!ctrl && !shift) return null;
+				return k.withModifiers || k.flicks?.some((f) => f?.withModifiers) ? letGo() : null;
 			}}
-			giveCtrl={() => armCtrl(true)}
+			giveHeld={hold}
 			showPop={popTarget.show}
 			rowKey={{
 				...k,
-				onPress: () => {
-					takeCtrl();
-					keys.press({ after: k.onPress });
-				},
-				flicks: k.flicks?.map(({ withCtrl, ...f }) => ({
-					...f,
-					onPress: () => keys.press({ after: f.onPress }),
-					withCtrl: withCtrl && (() => keys.press({ after: withCtrl })),
-				})),
+				...(k.onPress && queued({ ...k, onPress: k.onPress })),
+				flicks: k.flicks?.map((f) => f && { ...f, ...queued(f) }),
+				...(k.latchesShift && {
+					active: shift,
+					onPress: () => hold({ ...heldRef.current, shift: !heldRef.current.shift }),
+				}),
 			}}
 		/>
 	);
 	// Candidates get the band's whole width.
 	const bandFree = !state.reading && !state.auto && english.length === 0;
 	const sideShown = sideKeys.length > 0 && (bandFree || (!!state.auto && !state.reading && (sideKeysStay || wordCandidates.length === 0)));
-	const sideTurned = useRef<{ shown: boolean; at: number }>({ shown: sideShown, at: Number.NEGATIVE_INFINITY });
+	const sideWas = useRef(sideShown);
+	const sideBackAt = useRef(Number.NEGATIVE_INFINITY);
 	useLayoutEffect(() => {
-		const last = sideTurned.current;
-		if (last.shown === sideShown) return;
-		const now = performance.now();
-		// Free for less than that, the side keys never took a press: nobody is
-		// still reaching for them, and picking candidates in a row goes on.
-		const passing = !sideShown && now - last.at < STRAY_PRESS_MS;
-		sideTurned.current = { shown: sideShown, at: passing ? Number.NEGATIVE_INFINITY : now };
+		if (sideShown && !sideWas.current) sideBackAt.current = performance.now();
+		sideWas.current = sideShown;
 	}, [sideShown]);
-	const rowSpans = [...(onControl ? [1] : []), ...rowKeys.map((k) => k.span ?? 1)];
-	const sideWidth = rowSpans.length > 0 ? lastKeyWidth(rowSpans) : sideKeysWidth(sideKeys.map((k) => k.span ?? 1));
-	const download = bandFree && !given && <ModelDownloadChip short={sideKeys.length > 0 && rowSpans.length === 0} />;
+	const download = bandFree && !given && <ModelDownloadChip short={sideKeys.length > 0} />;
 	const side = useRef<HTMLDivElement>(null);
 	const line = useRef<HTMLDivElement>(null);
-	/**
-	 * Where the side keys began at the last press with them there. Only over a
-	 * row: with none they take half the band, and a learned word offered from
-	 * the first kana is picked sooner than a late press for a key is over.
-	 */
-	const sideLeft = useRef(Number.POSITIVE_INFINITY);
 	const pickedAt = useRef(Number.NEGATIVE_INFINITY);
 	const strayPress = useRef(false);
-	// Candidates and the side keys take each other's place under the finger, and
-	// a side key pressed for a candidate runs something in the pane.
+	// The side keys come back under a finger still picking candidates, and one
+	// pressed for a candidate runs something in the pane.
 	const isForWhatWasThere = (pressed: Element, at: number) =>
 		// By the button that was given the press, not by where the finger was: a
 		// browser gives a touch just off a button to that button.
-		at - sideTurned.current.at < STRAY_PRESS_MS &&
-		(sideShown ? !!side.current?.contains(pressed) : pressed.getBoundingClientRect().right > sideLeft.current);
+		sideShown && at - sideBackAt.current < STRAY_PRESS_MS && !!side.current?.contains(pressed);
 	// A second touch where a candidate was finds a chip that came back there, or,
 	// near the band's bottom, nothing, and is given to the key below. One that is
 	// on that key is its own.
@@ -920,7 +921,6 @@ export function SoftKeyboard({
 		!!line.current?.contains(document.elementFromPoint(e.clientX, e.clientY));
 	const dropStrayPress = (e: React.PointerEvent) => {
 		const pressed = (e.target as Element).closest("button");
-		if (side.current && rowSpans.length > 0) sideLeft.current = side.current.getBoundingClientRect().left;
 		strayPress.current =
 			!!pressed &&
 			(line.current?.contains(pressed)
@@ -939,7 +939,7 @@ export function SoftKeyboard({
 
 	/** What the backspace deletes flicked left. */
 	const wordLabel = t(face.reading ? "softKeyboard.wholeReading" : "softKeyboard.oneWord");
-	const modeLabel = ctrl ? "Ctrl" : face.mode === "kana" ? "あ" : face.upper ? "ABC" : "abc";
+	const modeLabel = ctrl ? (shift ? "Ctrl ⇧" : "Ctrl") : shift ? "⇧" : face.mode === "kana" ? "あ" : face.upper ? "ABC" : "abc";
 	const autoLabel =
 		face.auto === "slash"
 			? t("softKeyboard.afterSlash")
@@ -1074,7 +1074,7 @@ export function SoftKeyboard({
 						<div
 							ref={side}
 							className="flex shrink-0"
-							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: sideWidth }}
+							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: sideKeysWidth(sideKeys.map((k) => k.span ?? 1)) }}
 						>
 							{sideKeys.map(hostKey)}
 						</div>
@@ -1089,7 +1089,7 @@ export function SoftKeyboard({
 									id: "ctrl",
 									label: "Ctrl",
 									active: ctrl,
-									onPress: () => armCtrl(!ctrlRef.current),
+									onPress: () => hold({ ...heldRef.current, ctrl: !heldRef.current.ctrl }),
 								}}
 							/>
 						)}
@@ -1118,7 +1118,7 @@ export function SoftKeyboard({
 						pop={{ chars: ["⌫", wordLabel, "", "", ""], ...popTarget }}
 						repeat
 						onRelease={(d) => {
-							takeCtrl();
+							letGo();
 							if (d === 1) deleteWord();
 							else press(backspace);
 						}}
@@ -1143,8 +1143,8 @@ export function SoftKeyboard({
 						label={t("softKeyboard.space")}
 						waiting={spaceWaits}
 						onRelease={() => {
-							if (!upcoming().reading && takeCtrl(" ")) return;
-							takeCtrl();
+							const held = letGo();
+							if (!upcoming().reading && sendControl(held, " ")) return;
 							press(space);
 						}}
 					>
@@ -1165,9 +1165,9 @@ export function SoftKeyboard({
 							...popTarget,
 						}}
 						onRelease={(d) => {
-							takeCtrl();
+							const { shift } = letGo();
 							if (d === 1) undoCommit();
-							else if (d === 2) press(newline);
+							else if (d === 2 || shift) press(newline);
 							else keys.press({ step: enter, once: "enter" });
 						}}
 					>

@@ -243,15 +243,12 @@ test.describe('in the terminal', () => {
 
   test('a phone puts it away by a swipe, and takes the word up again', async ({ page }, info) => {
     test.skip(info.project.name !== 'responsive-mobile', 'phones only');
-    // Wide enough for the hint beside the keys at the band's end.
-    await page.setViewportSize({ width: 420, height: 780 });
     await terminal(page).tap();
     await expect(hint(page)).toHaveText('画面をなぞってしまう');
-    // Beside what the band scrolls, not over it, nor over those keys.
+    // Beside what the band scrolls, not over it.
     const band = await kb(page).locator('.overflow-x-auto').first().boundingBox();
     const at = await hint(page).boundingBox();
-    const next = await kb(page).getByRole('button', { name: '^R', exact: true }).boundingBox();
-    expect(at && band && next && at.y < band.y + band.height && at.x >= band.x + band.width && at.x + at.width <= next.x).toBe(true);
+    expect(at && band && at.y < band.y + band.height && at.x >= band.x + band.width).toBe(true);
     await key(page, 'か').tap();
     await key(page, 'な').tap();
     await swipe(page, terminal(page), 0, 80);

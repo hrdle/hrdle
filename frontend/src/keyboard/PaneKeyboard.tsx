@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PLAIN_SHELL } from "../../../shared/types";
 import type { CursorText } from "../components/pane-term";
 import { bracketedPaste } from "../utils/terminal-paste";
-import { isPhone } from "../utils/device-type";
 import { LEFT, RIGHT, paneTarget } from "./key-target";
+import { comboOf, controlCombo, countCombo } from "./key-combos";
 import type { PutAway } from "./put-away";
 import { arrowsKey } from "./arrows-key";
-import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "./SoftKeyboard";
+import { type Held, OwnKeyboardReturn, type RowKey, SoftKeyboard } from "./SoftKeyboard";
+import { NO_MODIFIERS, type NamedKey, keySequence } from "./terminal-keys";
 import { type KeyboardPane, usePaneWordSource } from "./word-candidates";
+
+/** The program drops the line it was on, as a shell does. */
+const CTRL_C = "\x03";
 
 export interface PaneLine {
 	target: ReturnType<typeof paneTarget>;
@@ -104,6 +109,15 @@ export function PaneKeyboard({
 		send(data);
 	};
 
+	const count = (combo: string | null) => {
+		// Until the session list says which pane this is, what runs in it is not known.
+		if (combo && pane) countCombo({ combo, program: pane.agent ?? PLAIN_SHELL });
+	};
+	const held = (named: NamedKey) => (mods: Held) => {
+		key(keySequence({ named }, { ...NO_MODIFIERS, ...mods }))();
+		count(comboOf(named, mods));
+	};
+
 	const onSystemRef = useRef(onSystemKeyboard);
 	onSystemRef.current = onSystemKeyboard;
 	// The system keyboard was given one pane: going to another, or putting this
@@ -119,23 +133,27 @@ export function PaneKeyboard({
 		};
 	}, [system, sessionId, pane?.blockId]);
 
-	// With these two in the row as well, a phone's keys are too narrow for their labels.
-	const phone = isPhone();
-	const lookups: RowKey[] = [
-		{ id: "r", label: "^R", onPress: key("\x12") },
-		{ id: "o", label: "^O", onPress: key("\x0f") },
-	];
 	const rowKeys: RowKey[] = [
 		{ id: "esc", label: "Esc", onPress: key("\x1b") },
-		{ id: "tab", label: "Tab", onPress: key("\t") },
-		{ id: "stab", label: "⇧Tab", small: phone, onPress: key("\x1b[Z") },
-		{ id: "c", label: "^C", tone: "danger", onPress: key("\x03", true) },
-		...(phone ? [] : lookups),
+		{
+			id: "tab",
+			name: "Tab",
+			label: (
+				<span className="inline-flex flex-col items-center leading-none">
+					Tab
+					<small className="mt-[3px] text-[9.5px] text-th-text-muted">←⇧Tab</small>
+				</span>
+			),
+			onPress: key("\t"),
+			withModifiers: held("tab"),
+			flicks: [{ face: "⇧Tab", onPress: () => held("tab")({ ctrl: false, shift: true }) }],
+		},
+		{ id: "shift", name: "Shift", label: <span className="text-[17px] leading-none">⇧</span>, latchesShift: true },
 		arrowsKey(t("softKeyboard.arrows"), {
-			left: { onPress: key(LEFT), withCtrl: key("\x1b[1;5D") },
-			up: { onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
-			right: { onPress: key(RIGHT), withCtrl: key("\x1b[1;5C") },
-			down: { onPress: key("\x1b[B"), withCtrl: key("\x1b[1;5B") },
+			left: { onPress: key(LEFT), withModifiers: held("left") },
+			up: { onPress: key("\x1b[A"), withModifiers: held("up") },
+			right: { onPress: key(RIGHT), withModifiers: held("right") },
+			down: { onPress: key("\x1b[B"), withModifiers: held("down") },
 		}),
 	];
 	const bandKeys: RowKey[] = onImage
@@ -162,10 +180,12 @@ export function PaneKeyboard({
 				onSystemKeyboard?.(true);
 				setSystem(true);
 			}}
-			onControl={(code) => key(code)()}
+			onControl={(code, char) => {
+				key(code, code === CTRL_C)();
+				count(controlCombo(char));
+			}}
 			rowKeys={rowKeys}
 			bandKeys={bandKeys}
-			sideKeys={phone ? lookups : undefined}
 			// A shell takes commands and paths, an agent sentences.
 			defaultMode={pane && !pane.agent ? "alpha" : "kana"}
 			words={words}
