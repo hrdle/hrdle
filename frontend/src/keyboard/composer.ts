@@ -18,6 +18,10 @@ export interface ComposerState {
 	/** The reading being composed. Lives here, not in the field, until committed. */
 	reading: string;
 	candidates: string[];
+	/** Where the conversion of the reading goes once it arrives; the reading itself holds the place. */
+	conversionAt: number;
+	/** The candidates whose own reading is longer than what was typed. */
+	ahead: readonly Ahead[];
 	selected: number;
 	upper: boolean;
 	/**
@@ -29,6 +33,23 @@ export interface ComposerState {
 	spaces: number;
 }
 
+/** A word offered before its reading has been typed out. */
+export interface Ahead {
+	reading: string;
+	word: string;
+}
+
+/** What is known of a reading without converting it: from the dictionary, and from what was picked before. */
+export interface Suggestions {
+	/** Picked so steadily for this reading that it goes before the conversion. */
+	lead?: string;
+	/** Other words picked for this reading. */
+	learned: readonly string[];
+	ahead: readonly Ahead[];
+	/** The dictionary's words of this very reading. */
+	same: readonly string[];
+}
+
 /** A reading that became text, or was taken back from it. */
 export interface Committed {
 	/** What was typed. */
@@ -37,6 +58,8 @@ export interface Committed {
 	text: string;
 	/** Picked by hand, from the band or with Space, rather than the first candidate taken as it was. */
 	chosen: boolean;
+	/** The word's own reading, where it is longer than what was typed. */
+	wordReading?: string;
 }
 
 /**
@@ -76,6 +99,8 @@ export function initialState(defaultMode: KeyboardMode): ComposerState {
 		resume: defaultMode,
 		reading: "",
 		candidates: [],
+		conversionAt: 0,
+		ahead: [],
 		selected: 0,
 		upper: false,
 		detour: null,
@@ -102,6 +127,8 @@ function withReading(state: ComposerState, reading: string): Step {
 			...state,
 			reading,
 			candidates: reading ? plainCandidates(reading) : [],
+			conversionAt: 0,
+			ahead: [],
 			selected: 0,
 			spaces: 0,
 		},
@@ -117,12 +144,19 @@ export function resumeReading(state: ComposerState, reading: string): Step {
 /** Commit the reading as `text`, or as the selected candidate. */
 export function commit(state: ComposerState, text?: string): Step {
 	const out = text ?? state.candidates[state.selected] ?? state.reading;
+	const wordReading = state.ahead.find((a) => a.word === out)?.reading;
 	return {
-		state: { ...state, reading: "", candidates: [], selected: 0, spaces: 0 },
+		state: { ...state, reading: "", candidates: [], conversionAt: 0, ahead: [], selected: 0, spaces: 0 },
 		effects: out
 			? [
 					{ type: "insert", text: out },
-					{ type: "committed", reading: state.reading, text: out, chosen: text !== undefined || state.spaces > 0 },
+					{
+						type: "committed",
+						reading: state.reading,
+						text: out,
+						chosen: text !== undefined || state.spaces > 0,
+						...(wordReading && { wordReading }),
+					},
 				]
 			: [],
 	};
@@ -233,16 +267,24 @@ export function afterWordDeleted(state: ComposerState, { beforeCaret }: FieldCon
 	return state.detour && !beforeCaret.endsWith(state.detour) ? { ...state, detour: "" } : state;
 }
 
+/**
+ * Space goes through what the reading typed so far can be, so the words that
+ * run ahead of it go: かくにん and a space never lands on 確認画面.
+ */
 export function space(state: ComposerState): Step {
 	if (state.reading) {
-		const count = state.candidates.length;
-		const next = {
-			...state,
-			selected: count > 1 ? (state.selected + 1) % count : 0,
-			spaces: state.spaces + 1,
-		};
+		const all = state.candidates;
+		// A word the conversion brought in twice is gone through once.
+		const kept = all.map((_, i) => i).filter((i) => all.indexOf(all[i]) === i && !state.ahead.some((a) => a.word === all[i]));
+		const next = kept.findIndex((i) => i > state.selected);
 		return {
-			state: next,
+			state: {
+				...state,
+				candidates: kept.map((i) => all[i]),
+				ahead: [],
+				selected: Math.max(0, next),
+				spaces: state.spaces + 1,
+			},
 			effects:
 				state.spaces === 0 ? [{ type: "more", reading: state.reading }] : [],
 		};
@@ -282,24 +324,60 @@ export function toggleUpper(state: ComposerState): Step {
 	return { state: { ...state, upper: !state.upper }, effects: [] };
 }
 
-/**
- * A converter's answer for `reading`. Dropped when the reading has changed
- * since it was asked for, because a late answer would replace the candidates
- * of a word the person has gone on typing.
- */
-export function receiveCandidates(
-	state: ComposerState,
-	reading: string,
-	found: string[],
-	selected = 0,
-): ComposerState {
+/** Puts what is known of the reading beside its kana, before any converter answers. */
+export function receiveSuggestions(state: ComposerState, reading: string, found: Suggestions): ComposerState {
 	if (state.reading !== reading) return state;
-	const candidates = unique([...found, ...plainCandidates(reading)]);
+	const lead = found.lead ?? reading;
+	const ownWords = [reading, toKatakana(reading), lead, ...found.learned, ...found.same];
+	const ahead = found.ahead.filter((a) => !ownWords.includes(a.word));
 	return {
 		...state,
-		candidates,
-		selected: Math.min(selected, candidates.length - 1),
+		candidates: unique([lead, reading, ...found.learned, ...ahead.map((a) => a.word), ...found.same, toKatakana(reading)]),
+		// Kana that leads is a word picked, not a place being kept.
+		conversionAt: found.lead ? 1 : 0,
+		ahead,
+		selected: 0,
 	};
+}
+
+/**
+ * The converter's answer for `reading`, in the place kept for it; the kana that
+ * kept it goes to the end. No other place changes what it types, since a finger
+ * may be on its way to it: an answer that is on the band already stays there
+ * too. Dropped when the reading has changed since it was asked for, because a
+ * late answer would replace the candidates of a word the person has gone on
+ * typing.
+ */
+export function receiveCandidates(state: ComposerState, reading: string, found: string[]): ComposerState {
+	if (state.reading !== reading) return state;
+	const [best, ...others] = unique(found);
+	if (!best) return state;
+	const candidates = [...state.candidates];
+	const place = state.conversionAt;
+	// Not free when kana leads, and not wanted when a learned word before it is the answer.
+	const free = candidates[place] === reading && best !== reading && !candidates.slice(0, place).includes(best);
+	if (free) {
+		candidates[place] = best;
+		candidates.push(reading);
+	}
+	candidates.push(...[best, ...others].filter((c) => !candidates.includes(c)));
+	return { ...state, candidates, ahead: state.ahead.filter((a) => a.word !== best) };
+}
+
+/**
+ * More candidates for `reading`, asked for by a space. They go before the kana
+ * at the end. The place space is at stays the chosen one, so one that had come
+ * to the kana is on the first word that kana gave way to.
+ */
+export function receiveMore(state: ComposerState, reading: string, found: string[]): ComposerState {
+	if (state.reading !== reading) return state;
+	const base = state.candidates[state.conversionAt] === reading ? receiveCandidates(state, reading, found.slice(0, 1)) : state;
+	const added = unique(found).filter((c) => !base.candidates.includes(c));
+	if (added.length === 0) return base;
+	const kana = plainCandidates(reading);
+	let end = base.candidates.length;
+	while (end - 1 > base.conversionAt && kana.includes(base.candidates[end - 1])) end--;
+	return { ...base, candidates: [...base.candidates.slice(0, end), ...added, ...base.candidates.slice(end)] };
 }
 
 /** The word the caret is at the end of: what a `/` candidate is matched against. */

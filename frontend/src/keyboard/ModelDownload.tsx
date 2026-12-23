@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { showToast } from "../utils/toast";
 import { isTouchDevice } from "../utils/touch-device";
 import { type LoadProgress, kanaKanji, percentOf, useDownloadFailed, useEngineState, useModelDownload } from "./kana-kanji";
+import { loadDictionary } from "./suggestions";
 
 /** The engine's start has no measure of its own: the download is done, so the bar is full. */
 function percent(p: LoadProgress): number {
@@ -23,7 +24,9 @@ export function ModelPreload() {
 	const told = useRef(false);
 
 	useEffect(() => {
-		if (isTouchDevice()) kanaKanji.preload();
+		if (!isTouchDevice()) return;
+		void loadDictionary();
+		kanaKanji.preload();
 	}, []);
 
 	// Said once a visit: the later tries are quiet, and Settings has the state.

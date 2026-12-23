@@ -1,16 +1,20 @@
 import { Minus, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
+import { KANA_DICTIONARY } from "../../../../shared/kana-dictionary";
 import { KANA_KANJI_MODEL } from "../../../../shared/kana-kanji";
+import { API_BASE } from "../../services/api";
 import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
 import { useTheme } from "../../hooks/useTheme";
 import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
+import { learned, useLearnedWords, useLearnedWordsFailed } from "../../keyboard/learned-words";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { setFirstView, useFirstView } from "../../utils/first-view";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
+import { showToast } from "../../utils/toast";
 import { Lamp } from "../Lamp";
 import {
 	DEFAULT_FONT_SIZE,
@@ -19,6 +23,8 @@ import {
 	MIN_FONT_SIZE,
 	setDefaultFontSize,
 } from "../terminal-themes";
+import { Button } from "../ui/Button";
+import { Dialog } from "../ui/Dialog";
 import { IconButton } from "../ui/IconButton";
 import { Segmented } from "../ui/Segmented";
 import { Group, Row } from "./parts";
@@ -163,6 +169,48 @@ function engineLabel(t: TFunction, engine: EngineState, progress: LoadProgress |
 	return t(`softKeyboard.engine${engine[0].toUpperCase()}${engine.slice(1)}`);
 }
 
+/** Apart from the keyboard's other settings, which are this device's: the words are kept on the server. */
+function LearnedWordsGroup() {
+	const { t } = useTranslation();
+	const count = useLearnedWords().length;
+	const failed = useLearnedWordsFailed();
+	const [asking, setAsking] = useState(false);
+	const [clearing, setClearing] = useState(false);
+	useEffect(() => void learned.load(true), []);
+	const clear = async () => {
+		setClearing(true);
+		try {
+			await learned.clear();
+			showToast({ text: t("softKeyboard.learnedCleared") });
+		} catch (err) {
+			console.warn("keyboard: the learned words were not cleared:", String(err));
+			showToast({ text: t("softKeyboard.learnedClearFailed"), error: true });
+		}
+		setClearing(false);
+		setAsking(false);
+	};
+	return (
+		<Group title={t("softKeyboard.learned")} scope="server">
+			<Row label={failed ? t("softKeyboard.learnedUnread") : t("softKeyboard.learnedCount", { count })} hint={t("softKeyboard.learnedHint")}>
+				<Button variant="danger" onClick={() => setAsking(true)} disabled={count === 0 && !failed}>
+					{t("softKeyboard.learnedClear")}
+				</Button>
+			</Row>
+			{asking && (
+				<Dialog
+					title={t("softKeyboard.learnedClearTitle")}
+					message={failed ? t("softKeyboard.learnedClearUnread") : t("softKeyboard.learnedClearMessage", { count })}
+					confirmLabel={t("softKeyboard.learnedClearVerb")}
+					danger
+					busy={clearing}
+					onConfirm={() => void clear()}
+					onClose={() => setAsking(false)}
+				/>
+			)}
+		</Group>
+	);
+}
+
 export function AppearancePage({ phone }: { phone: boolean }) {
 	const { t, i18n } = useTranslation();
 	const { noise, setNoise } = useTheme();
@@ -264,6 +312,16 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 							<a href={KANA_KANJI_MODEL.licenseUrl} target="_blank" rel="noreferrer" className="underline">
 								{KANA_KANJI_MODEL.license}
 							</a>
+							<div>
+								{t("softKeyboard.dictionaryCredit")}{" "}
+								<a href={KANA_DICTIONARY.source} target="_blank" rel="noreferrer" className="underline">
+									{KANA_DICTIONARY.name}
+								</a>
+								{" · "}
+								<a href={`${API_BASE}${KANA_DICTIONARY.licensePath}`} target="_blank" rel="noreferrer" className="underline">
+									{KANA_DICTIONARY.license}
+								</a>
+							</div>
 						</>
 					}
 				>
@@ -284,6 +342,8 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 					/>
 				</Row>
 			</Group>
+
+			<LearnedWordsGroup />
 		</>
 	);
 }

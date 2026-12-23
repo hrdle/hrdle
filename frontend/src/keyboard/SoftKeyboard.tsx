@@ -13,7 +13,9 @@ import {
 import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { englishWordAt, matchEnglishWords } from "../../../shared/english-words";
+import { useLongPress } from "../hooks/useLongPress";
 import { isPhone } from "../utils/device-type";
+import { showToast as showPageToast } from "../utils/toast";
 import {
 	type Committed,
 	type ComposerState,
@@ -33,6 +35,8 @@ import {
 	newline,
 	pickWord,
 	receiveCandidates,
+	receiveMore,
+	receiveSuggestions,
 	resumeReading,
 	setMode,
 	space,
@@ -42,12 +46,14 @@ import {
 } from "./composer";
 import { useEnglishWords } from "./english-words";
 import { useKanaKanji } from "./kana-kanji";
+import { learned, useLearnedWords } from "./learned-words";
 import { ModelDownloadChip } from "./ModelDownload";
 import type { PutAway } from "./put-away";
 import { PutAwayHint } from "./PutAwayHint";
 import { KeyQueue } from "./key-queue";
 import type { KeyTarget } from "./key-target";
 import { isKeyboardHandle, useKeyboardOnScreen } from "./on-screen";
+import { loadDictionary, suggest } from "./suggestions";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
 import { FlickGuide } from "./FlickGuide";
@@ -248,6 +254,42 @@ const CHIP =
 	"shrink-0 h-11 px-3 rounded-[9px] border border-th-border bg-th-surface-hover text-th-text text-[14px] whitespace-nowrap";
 const CHIP_MONO = `${CHIP} font-mono !text-[13px]`;
 
+/** A candidate for the reading. One that was learned is forgotten by holding it. */
+function Candidate({
+	text,
+	selected,
+	onPick,
+	onForget,
+}: {
+	text: string;
+	selected: boolean;
+	onPick: (text: string) => void;
+	onForget?: () => void;
+}) {
+	const { consumeLongPress, handlers } = useLongPress(onForget);
+	// The conversion may arrive under the finger: what was there as it went down is what it meant.
+	const pressed = useRef<string | null>(null);
+	return (
+		<button
+			type="button"
+			data-candidate
+			// Not prevented: a mouse's hold is counted from the mousedown that would
+			// then not come. The keyboard's own keeps the field its focus.
+			onPointerDown={() => {
+				pressed.current = text;
+			}}
+			onClick={(e) => {
+				if (!consumeLongPress(e)) onPick(pressed.current ?? text);
+				pressed.current = null;
+			}}
+			{...handlers}
+			className={selected ? CANDIDATE_SELECTED : CANDIDATE_PLAIN}
+		>
+			{text}
+		</button>
+	);
+}
+
 /** Where a key writes what each flick types: at the edge the finger goes to. Left, up, right, down. */
 const HINT_AT = [
 	"left-[5px] top-1/2 -translate-y-1/2",
@@ -266,6 +308,7 @@ function Key({
 	tall,
 	label,
 	repeat,
+	waiting = false,
 }: {
 	children: ReactNode;
 	sub?: string;
@@ -277,14 +320,17 @@ function Key({
 	tall?: boolean;
 	label?: string;
 	repeat?: boolean;
+	/** Pressed, and yet to be carried out: it stays down. */
+	waiting?: boolean;
 }) {
 	const { down, handlers } = usePressable(onRelease, pop, repeat);
 	return (
 		<button
 			type="button"
 			aria-label={label}
+			aria-busy={waiting || undefined}
 			tabIndex={-1}
-			className={`${KEY_BASE} ${className} ${down ? KEY_DOWN : ""} ${tall ? "row-span-2" : ""}`}
+			className={`${KEY_BASE} ${className} ${down || waiting ? KEY_DOWN : ""} ${tall ? "row-span-2" : ""}`}
 			{...handlers}
 		>
 			{children}
@@ -383,6 +429,7 @@ export function SoftKeyboard({
 	/** What the keys waiting behind a commit will have made of the state: what the keys show. */
 	const [ahead, setAhead] = useState<ComposerState | null>(null);
 	const aheadRef = useRef<ComposerState | null>(null);
+	const [spaceWaits, setSpaceWaits] = useState(false);
 	const targetRef = useRef(target);
 	targetRef.current = target;
 	const runRef = useRef<(step: Step) => void>(() => {});
@@ -396,7 +443,8 @@ export function SoftKeyboard({
 					const s = stateRef.current;
 					return s.reading && pending.current?.reading === s.reading ? pending.current.done : null;
 				},
-				onAhead: (next) => {
+				onAhead: (next, space) => {
+					setSpaceWaits(space);
 					aheadRef.current = next;
 					setAhead(next);
 				},
@@ -519,16 +567,19 @@ export function SoftKeyboard({
 
 	const ask = useCallback(
 		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
+			// At once, whatever the converter is doing: these are looked up in the page.
+			if (effect.type === "convert") {
+				update(receiveSuggestions(stateRef.current, effect.reading, suggest(effect.reading)));
+			}
 			if (!converter) return;
 			const before = target.beforeCaret();
 			const call =
 				effect.type === "convert"
 					? converter.convert(effect.reading, before)
 					: converter.more?.(effect.reading, before);
-			// Space before the conversion is back chose among the kana alone, and
-			// what it was meant for comes with this answer.
-			const unconverted = effect.type === "convert" || pending.current?.reading === effect.reading;
-			if (call && unconverted) {
+			// More candidates are not waited for: they take several times one conversion,
+			// over half a second on a slow phone, and space has the band to go through.
+			if (call && effect.type === "convert") {
 				const entry = { reading: effect.reading, done: call.catch(() => {}) };
 				pending.current = entry;
 				void entry.done.then(() => {
@@ -537,19 +588,16 @@ export function SoftKeyboard({
 			}
 			call
 				?.then((found) => {
-					update(
-						receiveCandidates(
-							stateRef.current,
-							effect.reading,
-							found,
-							stateRef.current.spaces,
-						),
-					);
+					const receive = effect.type === "more" ? receiveMore : receiveCandidates;
+					update(receive(stateRef.current, effect.reading, found));
 				})
 				.catch((err) => console.warn("keyboard: conversion failed", err));
 		},
 		[converter, target, update],
 	);
+
+	/** What the last commit taught, to be taken back with it. */
+	const lastLearned = useRef<string | null>(null);
 
 	const run = useCallback(
 		(step: Step) => {
@@ -568,10 +616,14 @@ export function SoftKeyboard({
 					case "committed": {
 						const { type: _, ...committed } = effect;
 						lastCommit.current = { ...committed, mark: target.mark() };
+						lastLearned.current = learned.use(effect.wordReading ?? effect.reading, effect.text, effect.chosen);
 						break;
 					}
 					case "uncommitted":
 						lastCommit.current = null;
+						// Before the reading is looked up again: a word taken back is not offered for having been picked.
+						if (lastLearned.current) learned.undo(lastLearned.current);
+						lastLearned.current = null;
 						break;
 					case "submit":
 						sendNow(() => submitRef.current());
@@ -665,6 +717,38 @@ export function SoftKeyboard({
 	const alpha = face.mode === "alpha" || ctrl;
 	const layout = alpha ? ALPHA_LAYOUT : KANA_LAYOUT;
 	const popTarget: { show: ShowPop } = { show: (next) => guide.current?.(next) };
+
+	useEffect(() => {
+		const load = () => {
+			if (document.visibilityState !== "visible") return;
+			void loadDictionary();
+			void learned.load();
+		};
+		load();
+		// Picked on another device meanwhile.
+		document.addEventListener("visibilitychange", load);
+		return () => document.removeEventListener("visibilitychange", load);
+	}, []);
+	// Which candidates can be forgotten follows the list.
+	useLearnedWords();
+	const readingOf = (candidate: string) => state.ahead.find((a) => a.word === candidate)?.reading ?? state.reading;
+	const forget = (candidate: string) => {
+		const id = learned.forget(readingOf(candidate), candidate);
+		const again = () => press((s) => (s.reading ? resumeReading(s, s.reading) : { state: s, effects: [] }));
+		again();
+		showPageToast({
+			text: t("softKeyboard.forgotten", { word: candidate }),
+			actions: [
+				{
+					label: t("softKeyboard.forgottenUndo"),
+					run: () => {
+						learned.undo(id);
+						again();
+					},
+				},
+			],
+		});
+	};
 
 	const known = useEnglishWords(state.mode === "alpha");
 	const typed = state.mode === "alpha" && !state.auto && !ctrl ? englishWordAt(word) : "";
@@ -869,15 +953,15 @@ export function SoftKeyboard({
 						)}
 						{state.reading
 							? state.candidates.map((c, i) => (
-									<button
-										type="button"
-										key={c}
-										onPointerDown={(e) => e.preventDefault()}
-										onClick={() => keys.pick(commit(stateRef.current, c))}
-										className={i === state.selected ? CANDIDATE_SELECTED : CANDIDATE_PLAIN}
-									>
-										{c}
-									</button>
+									<Candidate
+										// By place: the conversion's answer changes a button's word, not which button is there.
+										// biome-ignore lint/suspicious/noArrayIndexKey: see above
+										key={`${state.reading}:${i}`}
+										text={c}
+										selected={i === state.selected}
+										onPick={(picked) => keys.pick(commit(stateRef.current, picked))}
+										onForget={learned.list.has(readingOf(c), c) ? () => forget(c) : undefined}
+									/>
 								))
 							: state.auto
 								? wordCandidates.map((c) => (
@@ -1027,6 +1111,7 @@ export function SoftKeyboard({
 					<Key
 						className={KEY_FN}
 						label={t("softKeyboard.space")}
+						waiting={spaceWaits}
 						onRelease={() => {
 							if (!upcoming().reading && takeCtrl(" ")) return;
 							takeCtrl();

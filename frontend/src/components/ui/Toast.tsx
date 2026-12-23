@@ -41,6 +41,9 @@ export function Toast({ toast, onDismiss }: { toast: ToastItem; onDismiss: () =>
 				<button
 					key={a.label}
 					type="button"
+					// A press takes no focus: a field losing it puts the keyboard away, and
+					// the toast moves from under the finger before it lifts.
+					onMouseDown={(e) => e.preventDefault()}
 					onClick={() => {
 						a.run();
 						dismiss.current();

@@ -1,6 +1,6 @@
 import type { ComposerState, FieldContext, Step } from "./composer";
 
-/** The longest a commit waits for the conversion of its reading before taking what there is. */
+/** The longest a commit, or a space among the candidates, waits for the conversion of its reading before taking what there is. */
 export const COMMIT_WAIT_MS = 800;
 
 /** One key press, as it is to be carried out when its turn comes. */
@@ -18,20 +18,26 @@ export interface KeyQueueHost {
 	run(step: Step): void;
 	/** The conversion of the current reading, while what is offered for it is only the kana. */
 	pending(): Promise<unknown> | null;
-	/** What the state will be once every waiting key has had its turn, or null with none waiting. */
-	onAhead(ahead: ComposerState | null): void;
+	/**
+	 * What the state will be once every waiting key has had its turn, or null with
+	 * none waiting; `space` while the key waited on is one among the candidates.
+	 */
+	onAhead(ahead: ComposerState | null, space: boolean): void;
 }
 
 /**
  * A key that commits a reading takes its first candidate. Pressed before the
  * conversion is back, that would be the kana, or the kanji, depending on how
  * busy the phone was; so it waits a moment, and every key after it waits
- * behind it, to keep the order they were pressed in.
+ * behind it, to keep the order they were pressed in. Space waits too, so that
+ * it goes on from the conversion however fast it is pressed.
  */
 export class KeyQueue {
 	private keys: Keystroke[] = [];
 	/** The wait under way; an older one's answer finds another here. */
 	private wait: object | null = null;
+	/** Waited for in vain: the keys that follow do not wait for it again. */
+	private lapsed: Promise<unknown> | null = null;
 
 	constructor(
 		private readonly host: KeyQueueHost,
@@ -50,8 +56,12 @@ export class KeyQueue {
 
 	/** A candidate picked by hand: it answers for the conversion waited on, and the keys behind follow it. */
 	pick(step: Step): void {
-		// The Enter that waited was for this word, and would send without it.
-		if (this.wait && this.keys[0]?.once === "enter") this.keys.shift();
+		if (this.wait) {
+			// The spaces and the Enter that waited were for this word: without it
+			// they would type a space, and send.
+			while (this.keys[0] && this.goesThrough(this.keys[0])) this.keys.shift();
+			if (this.keys[0]?.once === "enter") this.keys.shift();
+		}
 		this.wait = null;
 		this.host.run(step);
 		this.drain();
@@ -61,14 +71,14 @@ export class KeyQueue {
 	finish(): void {
 		this.wait = null;
 		while (this.keys.length > 0) this.next();
-		this.host.onAhead(null);
+		this.host.onAhead(null, false);
 	}
 
 	/** Forgets what waits: the place it was typed for is gone. */
 	drop(): void {
 		this.wait = null;
 		this.keys = [];
-		this.host.onAhead(null);
+		this.host.onAhead(null, false);
 	}
 
 	private next(): void {
@@ -76,7 +86,7 @@ export class KeyQueue {
 		if (!key) return;
 		// The keys behind one that fails still have their turn.
 		try {
-			if (key.step) this.host.run(key.step(this.host.state(), { beforeCaret: this.host.beforeCaret() }));
+			if (key.step) this.host.run(this.take(key.step));
 			key.after?.();
 		} catch (err) {
 			console.error("keyboard: a key failed", err);
@@ -93,14 +103,22 @@ export class KeyQueue {
 			}
 			this.next();
 		}
-		this.host.onAhead(null);
+		this.host.onAhead(null, false);
+	}
+
+	private take(step: NonNullable<Keystroke["step"]>): Step {
+		return step(this.host.state(), { beforeCaret: this.host.beforeCaret() });
+	}
+
+	/** Whether the key goes on to the next candidate. */
+	private goesThrough(key: Keystroke): boolean {
+		return !!key.step && this.take(key.step).state.spaces > this.host.state().spaces;
 	}
 
 	private mustWait(key: Keystroke): Promise<unknown> | null {
 		const done = this.host.pending();
-		if (!done || !key.step) return null;
-		const { effects } = key.step(this.host.state(), { beforeCaret: this.host.beforeCaret() });
-		return effects.some((e) => e.type === "committed") ? done : null;
+		if (!done || done === this.lapsed || !key.step) return null;
+		return this.goesThrough(key) || this.take(key.step).effects.some((e) => e.type === "committed") ? done : null;
 	}
 
 	private waitFor(done: Promise<unknown>): void {
@@ -113,7 +131,10 @@ export class KeyQueue {
 			this.next();
 			this.drain();
 		};
-		const timer = setTimeout(over, this.waitMs);
+		const timer = setTimeout(() => {
+			if (this.wait === wait) this.lapsed = done;
+			over();
+		}, this.waitMs);
 		void done.then(over, over);
 	}
 
@@ -130,6 +151,6 @@ export class KeyQueue {
 				else if (e.type === "delete") before = [...before].slice(0, -1).join("");
 			}
 		}
-		this.host.onAhead(state);
+		this.host.onAhead(state, this.goesThrough(this.keys[0]));
 	}
 }
