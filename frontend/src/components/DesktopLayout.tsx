@@ -10,7 +10,7 @@ import { showPanes } from "../services/mux-connection";
 import { usePeerConnection } from "../hooks/usePeerConnection";
 import { SessionActionBar } from "./SessionActionBar";
 import { nukeClientCache } from "../utils/nuke-cache";
-import { shouldFollowSessionDir } from "../utils/file-viewer-follow";
+import { fileViewerKey, shouldFollowSessionDir } from "../utils/file-viewer-follow";
 import { makeSessionKey, parseSessionKey, sessionKeyOf } from "../utils/sessionKey";
 import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { updateCachedSessionsByHookEvent, useWorkspaces } from "../hooks/useWorkspaces";
@@ -277,7 +277,7 @@ export function DesktopLayout({
 				})
 			: propSessions;
 	const [fileViewerDirs, setFileViewerDirs] = useState<
-		{ dir: string; peerId?: string }[]
+		{ key: string; dir: string; peerId?: string }[]
 	>([]);
 	const [activeFileViewerDir, setActiveFileViewerDir] = useState<string | null>(
 		null,
@@ -286,13 +286,14 @@ export function DesktopLayout({
 		new Set(),
 	);
 	const openFileViewer = useCallback((dir: string, peerId?: string) => {
+		const key = fileViewerKey(dir, peerId);
 		setFileViewerDirs((prev) =>
-			prev.some((d) => d.dir === dir) ? prev : [...prev, { dir, peerId }],
+			prev.some((d) => d.key === key) ? prev : [...prev, { key, dir, peerId }],
 		);
-		setActiveFileViewerDir(dir);
+		setActiveFileViewerDir(key);
 		setFileViewerOpenDirs((prev) => {
 			const next = new Set(prev);
-			next.add(dir);
+			next.add(key);
 			return next;
 		});
 	}, []);
@@ -315,14 +316,14 @@ export function DesktopLayout({
 	);
 	// A file linked from the chat: the viewer opens on its directory and shows it.
 	const [fileViewerOpenFile, setFileViewerOpenFile] = useState<{
-		dir: string;
+		viewer: string;
 		path: string;
 		seq: number;
 	} | null>(null);
-	const closeFileViewer = useCallback((dir: string) => {
+	const closeFileViewer = useCallback((key: string) => {
 		setFileViewerOpenDirs((prev) => {
 			const next = new Set(prev);
-			next.delete(dir);
+			next.delete(key);
 			return next;
 		});
 	}, []);
@@ -336,7 +337,7 @@ export function DesktopLayout({
 			const dir = parentDir(detail.path);
 			openFileViewer(dir, detail.peerId);
 			setFileViewerOpenFile((prev) => ({
-				dir,
+				viewer: fileViewerKey(dir, detail.peerId),
 				path: detail.path,
 				seq: (prev?.seq ?? 0) + 1,
 			}));
@@ -2340,7 +2341,7 @@ export function DesktopLayout({
 		// panel stays where it was.
 		if (!dir) return;
 		followedSessionKeyRef.current = activePaneSessionKey;
-		if (!shouldFollowSessionDir(dir, activeFileViewerDir, fileViewerOpenDirs))
+		if (!shouldFollowSessionDir(fileViewerKey(dir, activeSession?.peerId), activeFileViewerDir, fileViewerOpenDirs))
 			return;
 		openFileViewer(dir, activeSession?.peerId);
 	}, [
@@ -2637,28 +2638,28 @@ export function DesktopLayout({
 				)}
 			</div>
 
-			{/* Files, one instance per session's directory kept mounted. A tablet's
+			{/* Files, one instance per machine and directory kept mounted. A tablet's
 			    sit beside the panes, which shrink for them, so nothing is hidden;
 			    a phone's take the screen. */}
-			{fileViewerDirs.map(({ dir, peerId }) => (
+			{fileViewerDirs.map(({ key, dir, peerId }) => (
 				<FileViewer
-					key={dir}
+					key={key}
 					sessionWorkingDir={dir}
 					peerId={peerId}
-					openFile={fileViewerOpenFile?.dir === dir ? fileViewerOpenFile : undefined}
+					openFile={fileViewerOpenFile?.viewer === key ? fileViewerOpenFile : undefined}
 					claudeSessionId={
-						dir === activeFileViewerDir ? activeClaudeSessionId : undefined
+						key === activeFileViewerDir ? activeClaudeSessionId : undefined
 					}
-					onClose={() => closeFileViewer(dir)}
+					onClose={() => closeFileViewer(key)}
 					docked={filesDocked ? (showDashboard ? "narrow" : "half") : undefined}
 					hidden={
-						!fileViewerOpenDirs.has(dir) ||
-						dir !== activeFileViewerDir ||
+						!fileViewerOpenDirs.has(key) ||
+						key !== activeFileViewerDir ||
 						(isMobile && sessionListOpen)
 					}
 					onCopyPrompt={(text) => {
 						controlModeContext.onCopyPrompt?.(text);
-						closeFileViewer(dir);
+						closeFileViewer(key);
 					}}
 					onShowSessions={() => {
 						controlModeContext.onShowSessions?.();
