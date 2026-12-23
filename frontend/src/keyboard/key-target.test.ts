@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { fieldTarget, paneTarget } from "./key-target";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { LEFT, RIGHT, fieldTarget, paneTarget } from "./key-target";
 
 describe("paneTarget", () => {
 	const make = () => {
@@ -125,5 +125,160 @@ describe("paneTarget", () => {
 		target.keep("かんじ");
 		target.lineBroken(true);
 		expect(target.takeHeld?.()).toBe("");
+	});
+});
+
+const DEL = "\x7f";
+
+/** A pane's program: a line with a caret in it, driven by the bytes it is sent. */
+function program() {
+	let text = "";
+	let at = 0;
+	const target = paneTarget((data) => {
+		if (data === LEFT) at = Math.max(0, at - 1);
+		else if (data === RIGHT) at = Math.min(text.length, at + 1);
+		else if (data === DEL) {
+			if (at > 0) text = text.slice(0, at - 1) + text.slice(at--);
+		} else {
+			text = text.slice(0, at) + data + text.slice(at);
+			at += data.length;
+		}
+	});
+	return { target, shown: () => `${text.slice(0, at)}|${text.slice(at)}` };
+}
+
+/** The same of a field, as the browser keeps it. */
+function field(max = 100) {
+	const el = {
+		value: "",
+		selectionStart: 0,
+		selectionEnd: 0,
+		focus() {},
+		dispatchEvent: () => true,
+		setSelectionRange(start: number, end: number) {
+			el.selectionStart = start;
+			el.selectionEnd = end;
+		},
+		setRangeText(text: string, start: number, end: number) {
+			const room = Math.max(0, max - (el.value.length - (end - start)));
+			const taken = text.slice(0, room);
+			el.value = el.value.slice(0, start) + taken + el.value.slice(end);
+			el.setSelectionRange(start + taken.length, start + taken.length);
+		},
+	};
+	const target = fieldTarget({ current: el as unknown as HTMLInputElement });
+	return { el, target, shown: () => `${el.value.slice(0, el.selectionStart)}|${el.value.slice(el.selectionStart)}` };
+}
+
+const page = globalThis as { document?: unknown };
+const realDocument = page.document;
+beforeAll(() => {
+	page.document = { activeElement: null };
+});
+afterAll(() => {
+	page.document = realDocument;
+});
+
+describe.each([["a pane", program], ["a field", field]] as const)("a pair of brackets in %s", (_, make) => {
+	test("has the caret put in it, and what is typed goes between", () => {
+		const { target, shown } = make();
+		target.insert("前");
+		target.insertPair("「」");
+		expect(shown()).toBe("前「|」");
+		expect(target.beforeCaret()).toBe("前「");
+		target.insert("中");
+		expect(shown()).toBe("前「中|」");
+	});
+
+	test("is not closed twice, and is left by its closing half", () => {
+		const { target, shown } = make();
+		target.insertPair("（）");
+		target.insert("中");
+		target.insert("）");
+		expect(shown()).toBe("（中）|");
+		expect(target.beforeCaret()).toBe("（中）");
+		target.insert("）");
+		expect(shown()).toBe("（中））|");
+	});
+
+	test("lets a bracket opened inside be closed first", () => {
+		const { target, shown } = make();
+		target.insertPair("()");
+		for (const c of "a(b)") target.insert(c);
+		expect(shown()).toBe("(a(b)|)");
+		target.insert(")");
+		expect(shown()).toBe("(a(b))|");
+	});
+
+	test("goes whole by a delete, a deleted word or an undo, and takes nothing else", () => {
+		for (const take of ["deleteBackward", "deleteWord", "remove"] as const) {
+			const { target, shown } = make();
+			target.insert("前");
+			target.insertPair("「」");
+			target.insert("あ");
+			target.deleteBackward();
+			expect(shown()).toBe("前「|」");
+			expect(target.canRemove("「」")).toBe(true);
+			target[take]("「」");
+			expect(shown()).toBe("前|");
+			expect(target.beforeCaret()).toBe("前");
+		}
+	});
+
+	test("in another one goes alone", () => {
+		const { target, shown } = make();
+		target.insertPair("「」");
+		target.insertPair("『』");
+		expect(shown()).toBe("「『|』」");
+		target.insert("』");
+		expect(shown()).toBe("「『』|」");
+		target.deleteBackward();
+		target.deleteBackward();
+		expect(shown()).toBe("「|」");
+		target.deleteBackward();
+		expect(shown()).toBe("|");
+	});
+
+	test("keeps its opening half when the word inside is deleted", () => {
+		const { target, shown } = make();
+		target.insertPair("「」");
+		target.insert("確認");
+		target.deleteWord();
+		expect(shown()).toBe("「|」");
+	});
+});
+
+describe("a pair no longer known", () => {
+	test("is plain text once the pane's caret moved, by a key of ours or by anything else", () => {
+		for (const moved of ["lineBroken", "forgetPairs"] as const) {
+			const sent: string[] = [];
+			const target = paneTarget((d) => sent.push(d));
+			target.insertPair("「」");
+			target[moved]?.();
+			sent.length = 0;
+			expect(target.canRemove("「」")).toBe(false);
+			target.deleteBackward();
+			target.insert("」");
+			expect(sent).toEqual([DEL, "」"]);
+		}
+	});
+
+	test("is plain text once the field was changed or its caret moved elsewhere", () => {
+		const { el, target, shown } = field();
+		target.insertPair("「」");
+		el.value = "「」です";
+		el.setSelectionRange(4, 4);
+		target.deleteBackward();
+		expect(shown()).toBe("「」で|");
+		el.setSelectionRange(1, 1);
+		target.insert("」");
+		expect(shown()).toBe("「」|」で");
+	});
+
+	test("a field too full for both halves keeps the caret after what it took", () => {
+		const { target, shown } = field(2);
+		target.insert("前");
+		target.insertPair("「」");
+		expect(shown()).toBe("前「|");
 	});
 });

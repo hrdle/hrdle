@@ -343,6 +343,27 @@ test.describe('in a pane', () => {
     await expect.poll(typed).toBe('仮名\x17');
   });
 
+  test('brackets go in with the caret between them, and a tap on the terminal makes them plain text', async ({ page }) => {
+    const pickBrackets = async () => {
+      await kana(page, 'か').click();
+      await flick(page, kana(page, 'た'), 'up');
+      await named(page, '濁点と小さい文字').click();
+      await flick(page, kana(page, 'か'), 'down');
+      await kb(page).getByRole('button', { name: '「」', exact: true }).click();
+    };
+    await flick(page, named(page, '削除'), 'left');
+    await pickBrackets();
+    await expect.poll(typed).toBe('「」\x1b[D');
+    await named(page, '削除').click();
+    await expect.poll(typed).toBe('「」\x1b[D\x1b[C\x7f\x7f');
+    await pickBrackets();
+    sent = [];
+    await page.mouse.click(60, 120);
+    sent = [];
+    await named(page, '削除').click();
+    await expect.poll(typed).toBe('\x7f');
+  });
+
   test('a tap on the terminal ends the chance to take a commit back', async ({ page }) => {
     await enter(page).click();
     await expect.poll(typed).toBe('仮名');

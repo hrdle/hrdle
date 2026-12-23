@@ -7,7 +7,8 @@
  * (`Hrdle` alone was written 0 times in 20; `Hrdle=ハードル`, 20 in 20).
  */
 
-import { type VocabularyEntry, isGlossaryTerm, parseVocabularyEntry } from '../stt-prompt';
+import { type VocabularyEntry, parseVocabularyEntry } from '../../../../shared/stt-vocabulary';
+import { isGlossaryTerm } from '../stt-prompt';
 import { correctionReadings } from '../stt-corrections';
 
 /**

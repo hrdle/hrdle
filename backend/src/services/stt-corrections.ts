@@ -1,3 +1,5 @@
+import { SPELLINGS } from '../../../shared/stt-vocabulary';
+
 /**
  * Deterministic repairs applied to a transcript before it reaches the wearer,
  * for the two things the vocabulary prompt provably cannot fix.
@@ -45,25 +47,6 @@ const HALLUCINATIONS = [
   'おやすみなさい',
   'チャンネル登録よろしくお願いします',
   '最後までご視聴いただきありがとうございます',
-];
-
-/**
- * How the terms are said, and how they should be written.
- *
- * Longest first: `クロードコード` must win over `クロード` or it would be
- * rewritten to `Claudeコード`. Entries are added from observed transcripts,
- * never speculatively - a replacement that never fires is a rule nobody can
- * tell is wrong.
- */
-const SPELLINGS: Array<[string, string]> = [
-  ['クロードコード', 'Claude Code'],
-  ['ノッシングホン', 'Nothing Phone'],
-  ['コーデックス', 'Codex'],
-  ['プルリクエスト', 'pull request'],
-  ['イッシュー', 'issue'],
-  ['ハーダー', 'herdr'],
-  ['クロード', 'Claude'],
-  ['イシュー', 'issue'],
 ];
 
 /** Trailing punctuation only: what is inside the sentence is left alone. */

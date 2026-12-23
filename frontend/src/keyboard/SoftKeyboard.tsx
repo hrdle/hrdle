@@ -14,6 +14,7 @@ import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { englishWordAt, matchEnglishWords } from "../../../shared/english-words";
 import { useLongPress } from "../hooks/useLongPress";
+import { sessionVocabulary } from "../hooks/usePeerSessionsWatcher";
 import { isPhone } from "../utils/device-type";
 import { showToast as showPageToast } from "../utils/toast";
 import {
@@ -136,6 +137,8 @@ interface SoftKeyboardProps {
 	converter?: Converter;
 	/** Candidates for a `/` or `@` word, and text to offer with nothing typed. */
 	words?: WordSource;
+	/** The session typed into, whose own names are offered. */
+	session?: { id: string; peerId?: string };
 	/** Changes when the keyboard types into another pane: everything starts over. */
 	resetKey?: string;
 	/** The word being composed, for a host that shows it where the text will land. */
@@ -377,6 +380,7 @@ export function SoftKeyboard({
 	sideKeysStay = false,
 	converter: given,
 	words,
+	session,
 	resetKey,
 	onReading,
 	onControl,
@@ -487,6 +491,7 @@ export function SoftKeyboard({
 			keys.finish();
 			// A tap or a key of the terminal's own changes a line only the program knows.
 			if (targetRef.current.kind === "pane") lastCommit.current = null;
+			targetRef.current.forgetPairs?.();
 		};
 		document.addEventListener("pointerdown", onOutside, true);
 		document.addEventListener("keydown", onOutside, true);
@@ -535,6 +540,8 @@ export function SoftKeyboard({
 			unwatch();
 			field?.removeEventListener("blur", onBlur);
 			keep();
+			// Out of sight, nothing here hears of a key or a tap on the terminal.
+			target.forgetPairs?.();
 		};
 	}, [target, keys, update]);
 
@@ -577,11 +584,16 @@ export function SoftKeyboard({
 		setWordCandidates([]);
 	}, [state.auto, state.reading, word, words]);
 
+	const sessionRef = useRef(session);
+	sessionRef.current = session;
+
 	const ask = useCallback(
 		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
 			// At once, whatever the converter is doing: these are looked up in the page.
 			if (effect.type === "convert") {
-				update(receiveSuggestions(stateRef.current, effect.reading, suggest(effect.reading)));
+				const into = sessionRef.current;
+				const vocabulary = into && sessionVocabulary(into.id, into.peerId);
+				update(receiveSuggestions(stateRef.current, effect.reading, suggest(effect.reading, vocabulary)));
 			}
 			if (!converter) return;
 			const before = target.beforeCaret();
@@ -617,7 +629,8 @@ export function SoftKeyboard({
 			for (const effect of step.effects) {
 				switch (effect.type) {
 					case "insert":
-						target.insert(effect.text);
+						if (effect.pair) target.insertPair(effect.text);
+						else target.insert(effect.text);
 						break;
 					case "delete":
 						target.deleteBackward();

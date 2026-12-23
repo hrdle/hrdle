@@ -1504,6 +1504,7 @@ export function ChatComposer({
 							// The arrows go through the palette, and Esc closes it.
 							sideKeysStay={query !== null}
 							words={words}
+							session={{ id: sessionId, peerId }}
 						/>
 					);
 					if (!dockedKeyboard.docked) return keyboard;

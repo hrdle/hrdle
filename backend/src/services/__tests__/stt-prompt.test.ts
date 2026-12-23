@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { composeSttPrompt, sessionPromptTerms, sharedGlossary } from '../stt-prompt';
+import { sessionPromptTerms } from '../../../../shared/stt-vocabulary';
+import { composeSttPrompt, sharedGlossary } from '../stt-prompt';
 
 /** The line alone, for the cases that are only about what it says. */
 function line(session: string[] = [], glossary?: string[]): string {
