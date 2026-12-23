@@ -52,6 +52,13 @@ describe('the spaces port on a server with a password', () => {
     expect(through.status).toBe(404);
   });
 
+  test('logging out expires the cookie and clears what the spaces stored, with no login', async () => {
+    const res = await spaces.fetch(at('/_logout', { method: 'POST' }), { ip: REMOTE });
+    expect(res.status).toBe(204);
+    expect(res.headers.get('set-cookie')).toStartWith(`${SPACE_COOKIE}=; Path=/; Max-Age=0;`);
+    expect(res.headers.get('clear-site-data')).toContain('"storage"');
+  });
+
   test('a ticket will not send the browser off the spaces', async () => {
     const res = await spaces.fetch(at(`/_auth?t=${encodeURIComponent(issueTicket())}&next=https://evil.example/`), {
       ip: REMOTE,

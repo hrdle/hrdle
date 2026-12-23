@@ -88,6 +88,11 @@ export function sessionCookie(value: string): string {
   return `${SPACE_COOKIE}=${value}; Path=/; Max-Age=${SESSION_MS / 1000}; HttpOnly; Secure; SameSite=Lax`;
 }
 
+/** Takes the cookie back. Good from any port of this host, since a cookie does not know its port. */
+export function expiredSessionCookie(): string {
+  return `${SPACE_COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+}
+
 export function cookieValue(header: string | null, name = SPACE_COOKIE): string | undefined {
   for (const part of (header ?? '').split(';')) {
     const [k, ...v] = part.trim().split('=');

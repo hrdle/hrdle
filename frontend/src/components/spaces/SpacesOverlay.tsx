@@ -23,6 +23,7 @@ import { API_BASE, authFetch } from "../../services/api";
 import { coverPanes } from "../../services/mux-connection";
 import { formatRelativeTime } from "../../utils/format";
 import { createLayerHistory, type LayerHistory } from "../../utils/layer-history";
+import { rememberSpaceOrigin } from "../../utils/space-origins";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
 import {
 	mainApiPath,
@@ -66,7 +67,11 @@ function useSpaceUrl(
 		setState((s) => ({ ...s, url: null, failed: false }));
 		authFetch(`${API_BASE}${spacesApiPath(peerId)}/${encodeURIComponent(name)}/open`)
 			.then((res) => (res.ok ? (res.json() as Promise<{ url: string; page: string }>) : Promise.reject(res.status)))
-			.then((r) => !cancelled && setState({ url: r.url, page: r.page, failed: false }))
+			.then((r) => {
+				if (cancelled) return;
+				rememberSpaceOrigin(r.url);
+				setState({ url: r.url, page: r.page, failed: false });
+			})
 			.catch(() => !cancelled && setState({ url: null, page: null, failed: true }));
 		return () => {
 			cancelled = true;

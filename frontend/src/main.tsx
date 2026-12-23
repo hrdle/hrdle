@@ -4,6 +4,7 @@ import { NoticePrompt } from "./components/NoticePrompt";
 import { ThemeEffects } from "./components/ThemeEffects";
 import { Toaster } from "./components/ui/Toast";
 import { UpdatePrompt } from "./components/UpdatePrompt";
+import { followLogout } from "./utils/logout";
 import { initRemoteLogger } from "./utils/remoteLogger";
 import { applyUiScale, getStoredUiScale } from "./utils/uiScale";
 import { dispatchNotificationNavigation } from "./utils/notificationNavigation";
@@ -16,6 +17,7 @@ applyUiScale(getStoredUiScale());
 
 // Initialize remote logging first
 initRemoteLogger();
+followLogout();
 
 // Log app version and device info for debugging
 console.log(

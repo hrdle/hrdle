@@ -929,6 +929,7 @@ export function App() {
 					phone={deviceType === "mobile"}
 					initialPage={settingsRequest.page}
 					onClose={() => setSettingsRequest(null)}
+					canLogOut={!!auth.token}
 				/>
 			)}
 

@@ -101,7 +101,7 @@ function useSummaries(): Summaries {
 	};
 }
 
-function PageBody({ page, phone }: { page: SettingsPage; phone: boolean }) {
+function PageBody({ page, phone, canLogOut }: { page: SettingsPage; phone: boolean; canLogOut: boolean }) {
 	const { data, refetch } = useDashboard(60000);
 	switch (page) {
 		case "appearance":
@@ -116,7 +116,12 @@ function PageBody({ page, phone }: { page: SettingsPage; phone: boolean }) {
 			return <PeerManager />;
 		case "maintenance":
 			return (
-				<MaintenancePage hrdle={data?.hrdleUpdate} rex={data?.rexVersion} onRexApplied={() => void refetch()} />
+				<MaintenancePage
+					hrdle={data?.hrdleUpdate}
+					rex={data?.rexVersion}
+					onRexApplied={() => void refetch()}
+					canLogOut={canLogOut}
+				/>
 			);
 	}
 }
@@ -151,6 +156,8 @@ interface SettingsScreenProps {
 	/** A phone opens on its list unless a page is named; a tablet on Appearance. */
 	initialPage?: SettingsPage;
 	phone: boolean;
+	/** Logged in with a password: a server without one has nothing to log out of. */
+	canLogOut: boolean;
 }
 
 /**
@@ -160,7 +167,7 @@ interface SettingsScreenProps {
  * server), because a theme follows the browser and the main follows the
  * server, and nothing else on screen tells the two apart.
  */
-export function SettingsScreen({ onClose, initialPage, phone }: SettingsScreenProps) {
+export function SettingsScreen({ onClose, initialPage, phone, canLogOut }: SettingsScreenProps) {
 	const { t } = useTranslation();
 	const root = useRef<HTMLDivElement>(null);
 	const scroller = useRef<HTMLElement>(null);
@@ -205,7 +212,7 @@ export function SettingsScreen({ onClose, initialPage, phone }: SettingsScreenPr
 				<main ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-bottom-room">
 					{page ? (
 						<div className="space-y-6 px-4 py-5">
-							<PageBody page={page} phone />
+							<PageBody page={page} phone canLogOut={canLogOut} />
 						</div>
 					) : (
 						<div className="space-y-3.5 px-4 py-4">
@@ -295,7 +302,7 @@ export function SettingsScreen({ onClose, initialPage, phone }: SettingsScreenPr
 			</nav>
 			<main ref={scroller} aria-label={title(current)} className="min-h-0 overflow-y-auto overscroll-contain">
 				<div className="max-w-[820px] space-y-6 px-6 py-6 lg:px-10">
-					<PageBody page={current} phone={false} />
+					<PageBody page={current} phone={false} canLogOut={canLogOut} />
 				</div>
 			</main>
 		</div>
