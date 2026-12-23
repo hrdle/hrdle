@@ -65,6 +65,8 @@ test('a choice stored under the key that named the session is kept and moved', a
   await expect(chat(page)).toBeVisible();
   const stored = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.includes('pane-conv-mode')));
   await expect.poll(stored).toEqual([['hrdle-pane-conv-mode:local:%1', '1']]);
+  // Read before it was moved, the choice would have given way to the terminal by now.
+  await expect(chat(page)).toBeVisible();
   await page.reload();
   await expect(chat(page)).toBeVisible();
 });
