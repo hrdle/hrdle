@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { bootApp, openChatView } from './fixtures';
+import { bootApp, openChatView, pressInListHeader } from './fixtures';
 
 /**
  * The page's own kana-kanji engine is 31MB of model and wasm. When that
@@ -77,7 +77,7 @@ test('Settings shows the server converting once the grace has passed', async ({ 
   await serverConverts(page);
   await converter(page, 'kanaKanji.start();');
   await page.locator('[data-onboarding="session-list"]').first().click();
-  await page.getByRole('button', { name: '設定' }).first().click();
+  await pressInListHeader(page, '設定');
   await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
   // How far the download got stays in view after the server has taken over.
   const row = page.getByText(/サーバーで変換|ダウンロード中/).first();
@@ -125,7 +125,7 @@ test('a download that fails says so once, and Settings that it will be fetched a
   await expect(page.getByText('サーバーで変換し、あとでもう一度ダウンロードします')).toHaveCount(1);
   await expect(page.locator('[data-model-download]')).toHaveCount(0);
   await page.locator('[data-onboarding="session-list"]').first().click();
-  await page.getByRole('button', { name: '設定' }).first().click();
+  await pressInListHeader(page, '設定');
   await page.getByRole('button', { name: /^表示(\s|$)/ }).first().click();
   await expect(page.getByText('サーバーで変換（変換モデルは、あとでもう一度ダウンロードします）')).toBeVisible();
 });

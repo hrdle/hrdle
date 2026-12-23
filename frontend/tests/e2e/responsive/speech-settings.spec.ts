@@ -1,5 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import { bootApp } from './fixtures';
+import { bootApp, pressInListHeader } from './fixtures';
 
 /**
  * The transcribers on the settings screen: arranged in the order an utterance
@@ -101,7 +101,7 @@ async function stubSpeech(
 
 async function openSettings(page: Page) {
   await page.locator('[data-onboarding="session-list"]').click();
-  await page.getByRole('button', { name: '設定' }).first().click();
+  await pressInListHeader(page, '設定');
   await expect(page.getByRole('heading', { name: '設定' })).toBeVisible();
   // Tablet: the page column. Phone: the list, whose rows carry their value.
   await page.getByRole('button', { name: /^音声入力/ }).click();
