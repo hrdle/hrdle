@@ -275,58 +275,6 @@ export class PaneLayoutTree {
   }
 
   /**
-   * Set an absolute target size for one pane by adjusting the ratio of its
-   * deepest same-direction ancestor split (per dimension). The pane's extent
-   * equals its branch extent at that split (no same-direction split lies
-   * below it on the path), so the ratio maps directly.
-   */
-  setPaneSize(blockId: string, cols: number, rows: number, totalCols: number, totalRows: number): void {
-    this.setPaneExtent(blockId, 'h', cols, totalCols, totalRows);
-    this.setPaneExtent(blockId, 'v', rows, totalCols, totalRows);
-  }
-
-  private setPaneExtent(
-    blockId: string,
-    dir: 'h' | 'v',
-    desired: number,
-    totalCols: number,
-    totalRows: number,
-  ): void {
-    if (!this.root) return;
-    let found: { node: SplitNode; extent: number; inFirst: boolean } | null = null;
-    const walk = (n: LayoutNode, rect: PaneRect): boolean => {
-      if (n.type === 'leaf') return n.blockId === blockId;
-      const usable = (n.dir === 'h' ? rect.width : rect.height) - 1;
-      const a = Math.max(1, Math.round(usable * n.ratio));
-      const b = Math.max(1, usable - a);
-      const rectA: PaneRect =
-        n.dir === 'h'
-          ? { ...rect, width: a }
-          : { ...rect, height: a };
-      const rectB: PaneRect =
-        n.dir === 'h'
-          ? { x: rect.x + a + 1, y: rect.y, width: b, height: rect.height }
-          : { x: rect.x, y: rect.y + a + 1, width: rect.width, height: b };
-      const inA = walk(n.a, rectA);
-      const inB = inA ? false : walk(n.b, rectB);
-      if ((inA || inB) && n.dir === dir) {
-        // Deeper matches were already recorded (post-order); keep the first
-        // (deepest) one only.
-        if (!found) {
-          found = { node: n, extent: usable, inFirst: inA };
-        }
-      }
-      return inA || inB;
-    };
-    walk(this.root, { x: 0, y: 0, width: totalCols, height: totalRows });
-    if (!found || (found as { extent: number }).extent <= 0) return;
-    const f = found as { node: SplitNode; extent: number; inFirst: boolean };
-    const share = desired / f.extent;
-    const ratio = f.inFirst ? share : 1 - share;
-    this.moveSplit(f.node, ratio, totalCols, totalRows);
-  }
-
-  /**
    * Take `node` to `ratio`, or as far toward it as leaves every pane under it
    * `MIN_PANE_CELLS` along the split, as a dragged divider does. A pane already
    * under that is held where it is rather than grown to it.
@@ -391,9 +339,9 @@ export class PaneLayoutTree {
   /**
    * Set the ratio of the lowest common ancestor split of two panes — the one
    * split whose divider separates paneA's subtree from paneB's, i.e. exactly
-   * the divider the user dragged. setPaneSize cannot express this: it reaches
-   * a pane's *deepest* same-direction ancestor, so the outer divider of
-   * nested same-direction splits (h[h[A,B],C]) is unaddressable per-pane.
+   * the divider the user dragged. Two panes, because one names only its
+   * *deepest* same-direction ancestor, and the outer divider of nested
+   * same-direction splits (h[h[A,B],C]) would be out of reach.
    * `ratio` is paneA's side's share. Returns false (no-op) when the panes
    * don't meet at a split of the expected direction.
    */

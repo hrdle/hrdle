@@ -7,7 +7,6 @@ import { recordGlassesInput } from '../services/glasses-screen-recorder';
 import { glassesDeviceService } from '../services/glasses-device';
 import type { ControlClientMessage, MuxClientMessage } from '../../../shared/types';
 import { MuxClientMessageSchema } from '../../../shared/types';
-import { invalidateWorkspacesCache } from '../services/session-list';
 import {
   applyClientInfoFocus,
   applySubscribeFocus,
@@ -19,7 +18,6 @@ import { handleLoadOlderConversation, handleSubscribeConversation, handleUnsubsc
 import { publishGlassesScreen, releaseGlassesScreen, watchGlassesScreen } from './mux/glasses-screen';
 import {
   maybePushFocus,
-  pushSessionsNow,
   sendInitialSessions,
   startSessionsPush,
   stopSessionsPush,
@@ -129,14 +127,6 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
     // What puts the battery card on the dashboard: this server is one the
     // glasses app is used with. The simulator does not count.
     if (msg.onDevice !== false) void glassesDeviceService.noteAppSeen(ws);
-    return;
-  }
-
-  if (msg.type === 'unsubscribe-glasses-relay') {
-    unsubscribeGlassesRelay(ws);
-    ws.data.glassesFocusSessionId = undefined;
-    ws.data.glassesFocusAt = undefined;
-    maybePushFocus();
     return;
   }
 
@@ -469,8 +459,6 @@ function cleanupSubscription(ws: ServerWebSocket<MuxData>, _sessionId: string, s
   sub.pushTimers.clear();
   sub.lastPushAt.clear();
   dropCells(ws, sub);
-  sub.controlSession.removeClientDeviceType(ws.data.visitorId);
-  sub.controlSession.removeClientDemands(ws.data.visitorId);
   sub.controlSession.removeClientSize(ws.data.visitorId);
   sub.controlSession.removeClient();
 }
@@ -548,10 +536,6 @@ async function handleControlMessage(
         }
         break;
       }
-      case 'resize-block': {
-        await controlSession.resizePane(msg.blockId, msg.cols, msg.rows);
-        break;
-      }
       case 'select-block': {
         await controlSession.selectPane(msg.blockId);
         break;
@@ -590,7 +574,6 @@ async function handleControlMessage(
         break;
       }
       case 'client-info': {
-        controlSession.setClientDeviceType(ws.data.visitorId, msg.deviceType);
         // Focus follow. A client competes for the glasses focus only
         // while its page is visible; picking a device back up re-claims it,
         // which is the same intent as opening a session on it.
@@ -602,33 +585,6 @@ async function handleControlMessage(
           applyClientInfoFocus(ws.data, { visible: msg.visible, fresh: msg.fresh }, Date.now());
           logFocusClaim(ws, claimed, msg.fresh ? 'opened the page' : 'picked the device up');
           maybePushFocus();
-        }
-        break;
-      }
-      case 'pane-demands': {
-        // Record this client's per-pane render sizes (per-client sizing).
-        // Dormant until per-client sizing is enabled — recorded, not yet
-        // consulted for PTY sizing.
-        controlSession.setPaneDemands(ws.data.visitorId, msg.demands);
-        break;
-      }
-      case 'select-window':
-      case 'create-window':
-      case 'close-window': {
-        try {
-          if (msg.type === 'select-window') await controlSession.selectTab(msg.windowId);
-          else if (msg.type === 'create-window') await controlSession.createTab();
-          else await controlSession.closeTab(msg.windowId);
-          // Reflect the new tab set / active tab in the pushed session list now,
-          // not after the 2s cache TTL (the layout already switched via reconcile).
-          invalidateWorkspacesCache();
-          pushSessionsNow();
-        } catch (e) {
-          ws.send(JSON.stringify({
-            type: 'error',
-            message: e instanceof Error ? e.message : 'Tab operation failed',
-            sessionId,
-          }));
         }
         break;
       }

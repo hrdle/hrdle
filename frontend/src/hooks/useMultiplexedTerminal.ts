@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { PaneCover, PaneDemand, PaneViewport, TmuxLayoutNode } from "../../../shared/types";
+import type { PaneCover, PaneViewport, TmuxLayoutNode } from "../../../shared/types";
 import {
 	declareClient,
 	dropSessionSubscription,
@@ -75,7 +75,6 @@ interface UseMultiplexedTerminalReturn {
 	claimActiveSize: () => void;
 	splitPane: (blockId: string, direction: "h" | "v") => void;
 	closePane: (blockId: string) => void;
-	resizePane: (blockId: string, cols: number, rows: number) => void;
 	selectPane: (blockId: string) => void;
 	adjustPane: (
 		blockId: string,
@@ -93,10 +92,6 @@ interface UseMultiplexedTerminalReturn {
 	) => void;
 	equalizePanes: (direction: "horizontal" | "vertical") => void;
 	sendClientInfo: (deviceType: "mobile" | "tablet") => void;
-	// Report the sizes at which this client currently renders each pane it shows
-	// (per-client sizing). Additive to `resize`; the server reconciles one PTY
-	// size per pane across clients.
-	sendPaneDemands: (demands: Record<string, PaneDemand>) => void;
 	// Ask the server for the viewport `offset` rows above the live edge.
 	// offset=0 == live mode; the server will keep pushing unsolicited
 	// updates whenever output arrives. offset>0 silences unsolicited pushes
@@ -215,13 +210,6 @@ export function useMultiplexedTerminal(
 		sendSessionMessage({ type: "close-block", blockId });
 	}, []);
 
-	const resizePane = useCallback(
-		(blockId: string, cols: number, rows: number) => {
-			sendSessionMessage({ type: "resize-block", blockId, cols, rows });
-		},
-		[],
-	);
-
 	const selectPane = useCallback((blockId: string) => {
 		sendSessionMessage({ type: "select-block", blockId });
 	}, []);
@@ -265,13 +253,6 @@ export function useMultiplexedTerminal(
 		[],
 	);
 
-	const sendPaneDemands = useCallback(
-		(demands: Record<string, PaneDemand>) => {
-			sendSessionMessage({ type: "pane-demands", demands });
-		},
-		[],
-	);
-
 	const requestViewport = useCallback((blockId: string, offset: number) => {
 		sendSessionMessage({ type: "request-viewport", blockId, offset });
 	}, []);
@@ -290,13 +271,11 @@ export function useMultiplexedTerminal(
 		claimActiveSize,
 		splitPane,
 		closePane,
-		resizePane,
 		selectPane,
 		adjustPane,
 		setSplitRatios,
 		equalizePanes,
 		sendClientInfo,
-		sendPaneDemands,
 		requestViewport,
 		zoomPane,
 	};

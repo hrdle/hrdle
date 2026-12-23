@@ -352,7 +352,8 @@ import('./services/rex/unit-herdr-cleanup')
   .then(({ removeHerdrFromUnit }) => removeHerdrFromUnit())
   .catch((err: unknown) => console.warn('warning: could not take herdr out of the service unit:', err));
 
-// Migration: delete after 2026-12-28, with readLegacySttProvider in glasses-settings.ts.
+// Migration: delete a week after the first release past 0.4.38, with
+// readLegacySttProvider in glasses-settings.ts.
 // Reading the settings once writes an old file back in the new shape.
 import('./services/glasses-settings')
   .then(({ loadGlassesSettings }) => loadGlassesSettings())

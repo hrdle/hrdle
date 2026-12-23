@@ -4,58 +4,17 @@ import { MuxClientMessageSchema } from '../../../../shared/types';
 /**
  * Incoming /ws/mux control frames are validated by MuxClientMessageSchema and
  * SILENTLY DROPPED on failure (terminal-mux.ts). A field the schema doesn't
- * list is stripped (zod default). Three regressions this locks, all the same
+ * list is stripped (zod default). Two regressions this locks, all the same
  * shape - a sender doing its job and a schema quietly throwing the work away:
- *   - `pane-demands` must be a known variant, or per-client sizing reports
- *     never reach the server.
  *   - `zoom-pane.zoomed` must be in the schema, or the explicit zoom/unzoom
  *     intent is stripped and the server silently falls back to toggle.
  *   - `glasses-screen.app` must be in it, or every recorded frame loses the
  *     build that drew it - which is the one thing a recording is read days
  *     later to establish.
  *
- * The pattern is worth naming, since it has now cost three: adding a field to
+ * The pattern is worth naming, since it keeps costing: adding a field to
  * the TypeScript interface is half the work, and the half that compiles.
  */
-describe('MuxClientMessageSchema — pane-demands', () => {
-  test('accepts pane-demands and keeps the demands', () => {
-    const r = MuxClientMessageSchema.safeParse({
-      type: 'pane-demands',
-      sessionId: 's',
-      demands: { '%1': { cols: 50, rows: 45 } },
-    });
-    expect(r.success).toBe(true);
-    if (r.success && r.data.type === 'pane-demands') {
-      expect(r.data.demands['%1']).toEqual({ cols: 50, rows: 45 });
-    }
-  });
-
-  test('rejects a non-pane key', () => {
-    const r = MuxClientMessageSchema.safeParse({
-      type: 'pane-demands',
-      sessionId: 's',
-      demands: { notapane: { cols: 50, rows: 45 } },
-    });
-    expect(r.success).toBe(false);
-  });
-
-  test('rejects out-of-range dimensions', () => {
-    const r = MuxClientMessageSchema.safeParse({
-      type: 'pane-demands',
-      sessionId: 's',
-      demands: { '%1': { cols: 0, rows: 45 } },
-    });
-    expect(r.success).toBe(false);
-  });
-
-  test('caps the number of demanded panes', () => {
-    const demands: Record<string, { cols: number; rows: number }> = {};
-    for (let i = 0; i < 65; i++) demands[`%${i}`] = { cols: 80, rows: 24 };
-    const r = MuxClientMessageSchema.safeParse({ type: 'pane-demands', sessionId: 's', demands });
-    expect(r.success).toBe(false);
-  });
-});
-
 describe('MuxClientMessageSchema — zoom-pane', () => {
   test('retains the explicit zoomed flag (not stripped)', () => {
     const r = MuxClientMessageSchema.safeParse({
@@ -80,11 +39,8 @@ describe('MuxClientMessageSchema — zoom-pane', () => {
 });
 
 describe('MuxClientMessageSchema — glasses-relay subscription', () => {
-  test('accepts subscribe/unsubscribe-glasses-relay with no sessionId', () => {
+  test('accepts subscribe-glasses-relay with no sessionId', () => {
     expect(MuxClientMessageSchema.safeParse({ type: 'subscribe-glasses-relay' }).success).toBe(true);
-    expect(MuxClientMessageSchema.safeParse({ type: 'unsubscribe-glasses-relay' }).success).toBe(
-      true,
-    );
   });
 
   test('extra keys are stripped, unknown types rejected', () => {

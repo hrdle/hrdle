@@ -17,7 +17,6 @@ describe('MuxClientMessageSchema', () => {
       { type: 'resize', sessionId: 's1', cols: 80, rows: 24 },
       { type: 'split', sessionId: 's1', blockId: '%1', direction: 'h' },
       { type: 'close-block', sessionId: 's1', blockId: '%2' },
-      { type: 'resize-block', sessionId: 's1', blockId: '%0', cols: 100, rows: 40 },
       { type: 'select-block', sessionId: 's1', blockId: '%3' },
       { type: 'adjust-block', sessionId: 's1', blockId: '%0', direction: 'L', amount: 5 },
       { type: 'equalize-blocks', sessionId: 's1', direction: 'horizontal' },

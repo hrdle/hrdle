@@ -55,6 +55,22 @@ test('a pane switched to its chat stays there with the setting on the terminal',
   await expect(chat(page)).toBeVisible();
 });
 
+test('a choice stored under the key that named the session is kept and moved', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('hrdle-pane-conv-mode:local:demo:%1', '1');
+  });
+  await bootApp(page, { sessions: [session('claude')] });
+  await expect(chat(page)).toBeVisible();
+  const stored = () => page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.includes('pane-conv-mode')));
+  await expect.poll(stored).toEqual([['hrdle-pane-conv-mode:local:%1', '1']]);
+  // Read before it was moved, the choice would have given way to the terminal by now.
+  await expect(chat(page)).toBeVisible();
+  await page.reload();
+  await expect(chat(page)).toBeVisible();
+});
+
 /** A pane whose list the spec sends: returns what sends the next one. */
 async function bootListed(page: Page, sessions: object[]) {
   // One per server and one for the terminals: the list comes over either.

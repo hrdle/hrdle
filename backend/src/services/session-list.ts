@@ -25,13 +25,6 @@ import { getIndicatorOverride } from '../routes/notify';
 import { oneAtATime } from '../utils/one-at-a-time';
 
 
-/** Drop the workspace-list cache so the next buildSessionsList() re-reads the backend.
- *  Called after a mutation (e.g. a tab op) that must reflect in the pushed list
- *  immediately rather than after the 2s cache TTL. */
-export function invalidateWorkspacesCache(): void {
-  backend.invalidate();
-}
-
 export const claudeCodeService = new ClaudeCodeService();
 // Thread-based agents (everything except Claude). Adding an agent means one
 // instance here and its history provider in `routes/session-history.ts`; the

@@ -178,12 +178,6 @@
         "deps": []
       },
       {
-        "name": "PaneSizing",
-        "file": "backend/src/services/pane-sizing.ts",
-        "summary": "Reconciles many clients' reported render sizes into one PTY size per pane. A pane has exactly one PTY, so the smallest requested extent wins per dimension (tmux's policy; the larger client sees unused margin) and a pane no client reports keeps its last size. Pure policy - it holds no state and talks to nothing",
-        "deps": []
-      },
-      {
         "name": "PaneReaders",
         "file": "backend/src/services/pane-readers/",
         "summary": "What a pane is asking, read the way that pane's agent draws it. Dispatched on BlockInfo.agent, and an agent with no reader gets no options rather than a general rule - a guess offered to someone wearing the glasses is answered, while an omission is only read. One shape-matching reader for all of them offered a grep hit and a line of prose as answers. The blast radius is per agent: a TUI that changes breaks its own reader and no one else's. Beside the readers: screen-shape.ts, the read by shape alone that the glasses relay uses where no reader applies (an agent without one, a permission prompt), and picker-keys.ts, the keys each row of a read picker answers to, shared by the relay and the question API",
@@ -499,14 +493,13 @@
         "summary": "One instance per session for the terminal WebSocket. Owns the split tree, tracks focus, opens a pane's stream lazily (WS subscribe or first input; read-only REST never does), tracks the cursor and alt-screen state from the output, and gives a client a 30s grace period. Renders a single tab and follows tab switches; selectTab / createTab / closeTab drive the tab set. captureViewport composes the viewport from the block's format read",
         "deps": [
           "RexTransport",
-          "PaneLayout",
-          "PaneSizing"
+          "PaneLayout"
         ]
       },
       {
         "name": "PaneLayout",
         "file": "backend/src/services/pane-layout.ts",
-        "summary": "The split tree this app owns, because each client's screen is a different size from the server's own window. Split, close, zoom, ratio adjustment and absolute sizing, rendered to tmux-convention TmuxLayoutNode rectangles shipped as cells. The phone's one-pane view is a zoom here, not Rex's",
+        "summary": "The split tree this app owns, because each client's screen is a different size from the server's own window. Split, close, zoom and ratio adjustment, rendered to tmux-convention TmuxLayoutNode rectangles shipped as cells. The phone's one-pane view is a zoom here, not Rex's",
         "deps": []
       },
       {
@@ -1693,7 +1686,6 @@
         "subscribe-conversation",
         "unsubscribe-conversation",
         "subscribe-glasses-relay",
-        "unsubscribe-glasses-relay",
         "subscribe-glasses-screen",
         "unsubscribe-glasses-screen",
         "glasses-screen",
@@ -1704,17 +1696,12 @@
         "resize",
         "split",
         "close-block",
-        "resize-block",
         "select-block",
         "adjust-block",
         "equalize-blocks",
         "zoom-block",
         "set-split-ratios",
-        "pane-demands",
         "request-viewport",
-        "select-window",
-        "create-window",
-        "close-window",
         "ping",
         "client-info",
         "cells-ack"
@@ -1788,12 +1775,8 @@
       "fields": "altScreen (whether this is an alternate screen, as vim or htop use)"
     },
     {
-      "name": "PaneDemand",
-      "fields": "One client's reported render size for one pane. A pane has one PTY, so the smallest requested extent per dimension wins"
-    },
-    {
       "name": "ControlClientMessage",
-      "fields": "input | resize | split | close-block | resize-block | select-block | adjust-block | equalize-blocks | zoom-block | set-split-ratios | pane-demands | request-viewport | select-window | create-window | close-window | ping | client-info"
+      "fields": "input | resize | split | close-block | select-block | adjust-block | equalize-blocks | zoom-block | set-split-ratios | request-viewport | ping | client-info"
     },
     {
       "name": "ControlServerMessage",
@@ -1801,7 +1784,7 @@
     },
     {
       "name": "MuxClientMessage",
-      "fields": "subscribe | unsubscribe | subscribe-conversation | unsubscribe-conversation | subscribe-glasses-relay | unsubscribe-glasses-relay | subscribe-glasses-screen | unsubscribe-glasses-screen | glasses-screen | glasses-input | (ControlClientMessage + sessionId)"
+      "fields": "subscribe | unsubscribe | subscribe-conversation | unsubscribe-conversation | subscribe-glasses-relay | subscribe-glasses-screen | unsubscribe-glasses-screen | glasses-screen | glasses-input | (ControlClientMessage + sessionId)"
     },
     {
       "name": "MuxServerMessage",
