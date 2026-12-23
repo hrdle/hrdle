@@ -229,6 +229,70 @@ test.describe('just after moving up', () => {
 test.describe('at the end', () => {
   test.use({ userAgent: ANDROID });
 
+  const called = (text: string) =>
+    Array.from({ length: 30 }, (_, i) => [
+      say(`c${i}`, text, 'assistant', { toolUse: [{ id: `call${i}`, name: 'Bash', input: { command: `ls ${i}` } }] }),
+      say(`o${i}`, '', 'user', { toolResult: [{ toolUseId: `call${i}`, output: Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n') }] }),
+    ]).flat();
+  const height = (page: Page) => list(page).evaluate((el) => el.scrollHeight);
+  /** The first card in view, some way below the top. */
+  const cardInView = (page: Page) =>
+    list(page).evaluateHandle((el) => {
+      const top = el.getBoundingClientRect().top + 40;
+      return [...el.querySelectorAll<HTMLElement>('[data-testid="tool-row"]')].find((r) => r.getBoundingClientRect().top > top) as HTMLElement;
+    });
+
+  test('a card opened stays under the finger when its message begins above the view', async ({ page }) => {
+    test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
+    await open(page, called(Array.from({ length: 6 }, (_, i) => `Part ${i}. ${'words '.repeat(12)}`).join('\n\n')));
+    await page.waitForTimeout(1200);
+    const card = await cardInView(page);
+    const above = await card.evaluate((c) => (c.closest('[data-index]') as Element).getBoundingClientRect().top - (c.closest('[data-testid="conversation-scroll"]') as Element).getBoundingClientRect().top);
+    expect(above).toBeLessThan(0);
+    const line = await watch(page, card);
+    const was = await height(page);
+    const box = await card.boundingBox();
+    if (!box) throw new Error('no card');
+    await page.touchscreen.tap(box.x + 30, box.y + box.height / 2);
+    await furthest(page, line, async () => (await height(page)) > was + 100);
+    expect(await line.evaluate((w) => w.moved)).toBeLessThan(2);
+  });
+
+  // Before the card's new height is laid out, which takes a frame.
+  for (const input of ['wheel', 'touchstart'] as const)
+    test(`a ${input} heard as a card opens does not take its height for a reply's`, async ({ page }) => {
+      test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
+      await open(page, called(`Step. ${'words '.repeat(12)}`));
+      await page.waitForTimeout(1200);
+      const card = await cardInView(page);
+      const line = await watch(page, card);
+      const was = await height(page);
+      await card.evaluate(async (c, input) => {
+        const before = c.parentElement?.clientHeight;
+        c.click();
+        for (let i = 0; c.parentElement?.clientHeight === before && i < 20; i++) await Promise.resolve();
+        c.dispatchEvent(input === 'wheel' ? new WheelEvent(input, { deltaY: -4, bubbles: true }) : new Event(input, { bubbles: true }));
+      }, input);
+      await furthest(page, line, async () => (await height(page)) > was + 100);
+      expect(await line.evaluate((w) => w.moved)).toBeLessThan(2);
+    });
+
+  test('a button that opens nothing leaves a growing reply followed', async ({ page }) => {
+    test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
+    await open(page, [...turns(10), say('r', `${long(0)}\n\n\`\`\`sh\nls\n\`\`\`\n\nThe last words.`)]);
+    await page.waitForTimeout(1200);
+    await list(page).evaluate((el) => {
+      const row = [...el.querySelectorAll('[data-index]')].at(-1) as Element;
+      ([...row.querySelectorAll('button')].at(-1) as HTMLElement).click();
+      const more = document.createElement('div');
+      more.style.height = '300px';
+      row.append(more);
+    });
+    await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+    await page.waitForTimeout(400);
+    expect(await fromEnd(page)).toBeLessThan(2);
+  });
+
   test('a picture coming in above moves nothing for as much as a frame', async ({ page }) => {
     test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
     let show = () => {};
