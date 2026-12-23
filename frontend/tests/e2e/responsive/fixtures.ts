@@ -80,6 +80,10 @@ export interface BootOptions {
    *  after the spec's own `routeWebSocket` - so without this the refusal below
    *  would shadow a socket the spec had deliberately set up. */
   ownsWebSocket?: boolean;
+  /** Let sheets and dialogs come in as they do for a person. Still by default:
+   *  a press that begins while one moves is ignored, and a spec presses sooner
+   *  than anyone can. */
+  sheetsMove?: boolean;
   /** The sessions list whole, in place of `demo` and `notes`. The list screen
    *  hears its sessions from a socket per server and nowhere else, so this
    *  answers those sockets with it. */
@@ -138,6 +142,13 @@ export function answerSubscribe(ws: WebSocketRoute, msg: { sessionId: string; ce
 
 export async function bootApp(page: Page, options: BootOptions = {}): Promise<void> {
   await allowSoftwareGl(page);
+  if (!options.sheetsMove) {
+    await page.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync('.animate-sheet-in, .animate-modal-in { animation: none !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    });
+  }
   // Onboarding is a full-screen overlay; skipping it exposes the real UI, which
   // is what these specs are measuring.
   // A release's notice is drawn over the header the same way.
