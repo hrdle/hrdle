@@ -46,18 +46,49 @@ test.describe('symbols by flick', () => {
     await expect(draft(page)).toHaveValue(/%A$/);
   });
 
-  test('a pop-up at the screen edge is moved in rather than cut off', async ({ page }) => {
+  test('a pressed key shows its characters above the finger, whole on the screen', async ({ page }) => {
     const size = page.viewportSize();
+    const guide = page.getByTestId('flick-pop');
     for (const name of ['/', '大文字']) {
-      await flick(page, kb(page).getByRole('button', { name, exact: true }), 'down', async () => {
-        const slots = page.getByTestId('flick-pop').locator('span');
-        await expect(slots).toHaveCount(5);
-        for (const slot of await slots.all()) {
-          const box = await slot.boundingBox();
-          expect(box?.x).toBeGreaterThanOrEqual(0);
-          expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(size?.height ?? 0);
-        }
-      });
+      const key = kb(page).getByRole('button', { name, exact: true });
+      const box = await key.boundingBox();
+      if (!box) throw new Error(`${name} is not on screen`);
+      const cdp = await page.context().newCDPSession(page);
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+      await expect(guide.locator('span')).toHaveCount(5);
+      const shown = await guide.boundingBox();
+      expect(shown?.x).toBeGreaterThanOrEqual(0);
+      expect(shown?.y).toBeGreaterThanOrEqual(0);
+      expect((shown?.x ?? 0) + (shown?.width ?? 0)).toBeLessThanOrEqual(size?.width ?? 0);
+      expect((shown?.y ?? 0) + (shown?.height ?? 0)).toBeLessThanOrEqual(box.y);
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: at.x - 30, y: at.y }] });
+      await expect(guide.locator('[data-on]')).toHaveText(name === '/' ? '\\' : '[');
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await expect(guide).toHaveCount(0);
     }
+  });
+
+  test('lifting one finger leaves the guide of the key another is on', async ({ page }) => {
+    const guide = page.getByTestId('flick-pop');
+    // The protocol's touches cannot lift one finger of two, so the events are the page's own.
+    const finger = (face: string, pointerId: number) => {
+      const key = kb(page).locator('button').filter({ hasText: new RegExp(`^${face}`) }).first();
+      const send = (type: string) =>
+        key.dispatchEvent(type, { pointerId, pointerType: 'touch', bubbles: true, cancelable: true, clientX: 0, clientY: 0 });
+      return { down: () => send('pointerdown'), up: () => send('pointerup') };
+    };
+    const first = finger('abc', 11);
+    const second = finger('jkl', 12);
+    await first.down();
+    await expect(guide).toContainText('a');
+    await second.down();
+    await expect(guide).toContainText('j');
+    await first.up();
+    await expect(draft(page)).toHaveValue('a');
+    await expect(guide).toContainText('j');
+    await second.up();
+    await expect(guide).toHaveCount(0);
+    await expect(draft(page)).toHaveValue('aj');
   });
 });
