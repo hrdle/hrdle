@@ -1,55 +1,9 @@
 import { useRef } from "react";
+import { ignorePress } from "../utils/ignored-press";
 
 const HOLD_MS = 600;
 /** Browsers repeat a touch as mouse events; one this soon after it is that. */
 const EMULATED_MOUSE_MS = 1000;
-
-/** How long after a lift the browser may still send that touch's mouse events. */
-const LIFT_EVENTS_MS = 400;
-
-let release: (() => void) | null = null;
-
-/**
- * What a hold opened answers nothing until the press that opened it has ended,
- * however long that takes. Lifting is the end of the hold, not a choice, but
- * the browser turns it into a mousedown and a click on whatever is under the
- * finger by then: a field, which would take the focus and bring up the
- * keyboard, a row of a menu, or the backdrop, which would close it.
- */
-function ignoreUntilLifted() {
-	release?.();
-	let timer: number | undefined;
-	const lifted = () => {
-		window.clearTimeout(timer);
-		timer = window.setTimeout(end, LIFT_EVENTS_MS);
-	};
-	const stop = (e: MouseEvent) => {
-		// A keyboard's click carries no count, and is not the press.
-		if (e.type === "click" && e.detail === 0) return;
-		e.preventDefault();
-		e.stopPropagation();
-		if (e.type === "click") end();
-	};
-	// A new press: the one that opened it is over, even if its end was not seen.
-	const pressed = (e: PointerEvent) => {
-		if (e.isPrimary) end();
-	};
-	const listeners = [
-		["pointerup", lifted],
-		["touchend", lifted],
-		["touchcancel", lifted],
-		["pointerdown", pressed],
-		["mousedown", stop],
-		["click", stop],
-	] as [string, EventListener][];
-	const end = () => {
-		window.clearTimeout(timer);
-		for (const [type, listener] of listeners) window.removeEventListener(type, listener, { capture: true });
-		if (release === end) release = null;
-	};
-	release = end;
-	for (const [type, listener] of listeners) window.addEventListener(type, listener, { capture: true });
-}
 
 /**
  * Press-and-hold or right click, for something whose plain click does
@@ -75,7 +29,8 @@ export function useLongPress(onLongPress: (() => void) | undefined) {
 		cancel();
 		if (firedRef.current) return;
 		firedRef.current = true;
-		ignoreUntilLifted();
+		// What opens is under the finger, and lifting is the end of the hold, not a choice.
+		ignorePress();
 		onLongPressRef.current?.();
 	};
 	const start = () => {
