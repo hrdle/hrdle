@@ -9,9 +9,8 @@
  */
 
 import type { CellScreen } from './terminal-mirror/cells';
-import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCover, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
+import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCover, type PaneCursor, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
 import { coverLayout, sameCover } from '../../../shared/pane-cover';
-import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
 import type { ControlTransport, PaneStream, TransportPane, TransportScreen } from './backend/transport-types';
 import { rexTransport } from './backend/rex-transport';
 
@@ -24,17 +23,6 @@ const GRACE_PERIOD_MS = 30_000;
 const RESIZE_DEBOUNCE_MS = 50;
 /** How long a size one row off has to last before it is taken for one. */
 const ONE_ROW_HOLD_MS = 300;
-// Experimental per-pane smallest-wins override (opt-in via
-// HRDLE_PER_CLIENT_SIZING=1). Superseded for the common case by active-client
-// sizing (the device being used owns the session size), which fixes the
-// dual-view flicker without letterboxing the active device. Kept off by
-// default; may be removed once active-client sizing is proven in the field.
-const PER_CLIENT_SIZING = process.env.HRDLE_PER_CLIENT_SIZING === '1';
-// A client's proposeDimensions and the server's ratio split can disagree by a
-// cell or two from rounding; only a demand this many cells smaller than the
-// tree slot counts as a real cross-client conflict worth shrinking a pane for.
-// Matches the ±3 tolerance the desktop resize path already uses.
-const SIZING_TOLERANCE = 3;
 // How far back a viewport may scroll: no single read asks for more lines.
 const READ_CAP = 1000;
 
@@ -254,13 +242,6 @@ export class ControlSession {
   private clientCount = 0;
   private graceTimer: Timer | null = null;
   private destroyed = false;
-  private clientDeviceTypes = new Map<string, 'mobile' | 'tablet' | 'desktop'>();
-  // Per-client reported pane render sizes (see PaneDemand). Keyed by clientId
-  // (visitorId), each value keyed by tmux-style pane id. Reconciled into one
-  // PTY size per pane. Recorded now; consulted for sizing only once per-client
-  // sizing is enabled (kept dormant so this is a no-op change on its own).
-  private paneDemands = new Map<string, ClientPaneDemands>();
-
   // Focused pane (tmux-style id). Initialized from herdr's focused flag,
   // updated by selectPane/splitPane and reconciled against herdr state.
   private activePaneId: string | null = null;
@@ -700,52 +681,14 @@ export class ControlSession {
     if (this.destroyed) return;
     if (this.clientSizeKnown) {
       const { cols, rows, cover } = this.layoutSize();
-      // Base sizes: today's tree/zoom geometry (unchanged when the flag is off).
-      const base = ptySizes(this.tree, cols, rows, cover);
-      // Per-client sizing only intervenes for a genuine multi-client conflict
-      // (see resolveTargetSizes); a single client keeps the tree/zoom path.
-      const targets = PER_CLIENT_SIZING
-        ? resolveTargetSizes(base, this.reconciledPaneSizes(), this.paneDemands.size, SIZING_TOLERANCE)
-        : base;
-      for (const [blockId, size] of targets) {
+      for (const [blockId, size] of ptySizes(this.tree, cols, rows, cover)) {
         const prev = this.paneSizes.get(blockId);
         if (prev && prev.cols === size.cols && prev.rows === size.rows) continue;
         this.paneSizes.set(blockId, size);
         this.controllerFor(blockId)?.resize(size.cols, size.rows);
       }
-      if (PER_CLIENT_SIZING && this.paneDemands.size >= 2) this.logSizingParity();
     }
     this.emitLayout();
-  }
-
-  /**
-   * Diagnostics for per-client sizing: report panes whose reconciled demand is
-   * a real conflict with the tree/zoom slot (beyond rounding tolerance) — i.e.
-   * a pane that per-client sizing actually shrinks. A single client trips
-   * nothing (equivalent). Logs only; changes nothing.
-   */
-  private logSizingParity(): void {
-    const reconciled = this.reconciledPaneSizes();
-    if (reconciled.size === 0) return;
-    const { cols, rows } = this.clientSize;
-    const rects = this.tree.computeRects(cols, rows);
-    const diffs: string[] = [];
-    for (const [blockId, size] of reconciled) {
-      const rect = rects.get(blockId);
-      if (!rect) {
-        diffs.push(`${blockId}: demand ${size.cols}x${size.rows}, no current rect`);
-      } else if (
-        rect.width - size.cols >= SIZING_TOLERANCE ||
-        rect.height - size.rows >= SIZING_TOLERANCE
-      ) {
-        diffs.push(`${blockId}: slot ${rect.width}x${rect.height} shrunk to ${size.cols}x${size.rows}`);
-      }
-    }
-    console.log(
-      `[per-client-sizing] ${this.sessionId}: ${this.paneDemands.size} client(s), ` +
-        `${reconciled.size} pane demand(s), ${diffs.length} conflict(s)` +
-        (diffs.length ? `: ${diffs.join('; ')}` : ' (no shrink — equivalent)'),
-    );
   }
 
   private emitLayout(): void {
@@ -886,15 +829,6 @@ export class ControlSession {
     if (this.activePaneId === blockId) {
       this.activePaneId = this.tree.blockIds()[0] ?? null;
     }
-    await this.applyLayout();
-  }
-
-  async resizePane(blockId: string, cols: number, rows: number): Promise<void> {
-    assertPaneId(blockId);
-    // Route the absolute size through the layout tree (ancestor split ratio)
-    // so the resize survives later applyLayout passes; writing paneSizes/PTY
-    // directly would be silently reverted by the next split/zoom/resize.
-    this.tree.setPaneSize(blockId, cols, rows, this.clientSize.cols, this.clientSize.rows);
     await this.applyLayout();
   }
 
@@ -1143,16 +1077,6 @@ export class ControlSession {
     }
   }
 
-  async capturePane(blockId: string): Promise<string> {
-    assertPaneId(blockId);
-    return (await transport.read(this.toRef(blockId), 'visible')) ?? '';
-  }
-
-  async capturePaneWithScrollback(blockId: string): Promise<string> {
-    assertPaneId(blockId);
-    return (await transport.read(this.toRef(blockId), 'recent', READ_CAP)) ?? '';
-  }
-
   async listPanes(): Promise<Array<{ blockId: string; width: number; height: number; isActive: boolean }>> {
     const laid = this.layoutSize();
     const sizes = ptySizes(this.tree, laid.cols, laid.rows, laid.cover);
@@ -1197,45 +1121,6 @@ export class ControlSession {
   // ==========================================================================
   // Client management (grace period) — same semantics as tmux backend
   // ==========================================================================
-
-  setClientDeviceType(clientId: string, deviceType: 'mobile' | 'tablet' | 'desktop'): void {
-    this.clientDeviceTypes.set(clientId, deviceType);
-  }
-
-  /** Record a client's current per-pane render sizes (per-client sizing). */
-  setPaneDemands(clientId: string, demands: ClientPaneDemands): void {
-    this.paneDemands.set(clientId, demands);
-  }
-
-  /** Drop a client's demands (on disconnect) so its sizes stop constraining panes. */
-  removeClientDemands(clientId: string): void {
-    this.paneDemands.delete(clientId);
-  }
-
-  /**
-   * One reconciled PTY size per pane across all clients' current demands
-   * (smallest-wins). Empty when no client has reported — callers fall back to
-   * the existing tree/zoom sizing. Not yet consulted by applyLayout.
-   */
-  reconciledPaneSizes(): Map<string, PaneDemand> {
-    return reconcilePaneSizes(this.paneDemands.values());
-  }
-
-  removeClientDeviceType(clientId: string): void {
-    this.clientDeviceTypes.delete(clientId);
-  }
-
-  getClientDeviceType(clientId: string): 'mobile' | 'tablet' | 'desktop' | undefined {
-    return this.clientDeviceTypes.get(clientId);
-  }
-
-  hasDesktopOrTabletClients(excludeClientId?: string): boolean {
-    for (const [clientId, deviceType] of this.clientDeviceTypes) {
-      if (clientId === excludeClientId) continue;
-      if (deviceType === 'desktop' || deviceType === 'tablet') return true;
-    }
-    return false;
-  }
 
   addClient(): void {
     if (this.destroyed) return;
@@ -1289,8 +1174,6 @@ export class ControlSession {
     this.globalOutputListeners.clear();
     this.layoutListeners.clear();
     this.exitListeners.clear();
-    this.clientDeviceTypes.clear();
-    this.paneDemands.clear();
     this.clientSizes.clear();
     this.paneSizes.clear();
 

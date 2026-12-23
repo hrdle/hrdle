@@ -44,7 +44,6 @@ import {
 	terminalContrast,
 	terminalRenderOptions,
 	terminalTheme,
-	isLightMode,
 	loadFontSize,
 	MAX_FONT_SIZE,
 	MIN_FONT_SIZE,
@@ -115,8 +114,6 @@ interface TerminalProps {
 	keyboardPane?: KeyboardPane;
 	onConnect?: () => void;
 	onDisconnect?: () => void;
-	onError?: (error: string) => void;
-	onReady?: (send: (data: string) => void) => void;
 	hideKeyboard?: boolean;
 	/** Set while the layout places the keyboard, which then stands in for the bar under the terminal. */
 	dockedKeyboard?: DockedKeyboardControl;
@@ -148,7 +145,6 @@ export interface TerminalRef {
 	hideKeyboard: () => void;
 	getCellDimensions: () => { width: number; height: number } | null;
 	getSize: () => { cols: number; rows: number } | null;
-	getProposedSize: () => { cols: number; rows: number } | null;
 	/** The box the pane's grid is drawn in, in viewport pixels. */
 	getGridBox: () => Box | null;
 	/** `side`: which side of its box the grid is drawn against, for a fit. */
@@ -170,8 +166,6 @@ export const TerminalComponent = memo(
 			keyboardPane,
 			onConnect,
 			onDisconnect,
-			onError,
-			onReady,
 			hideKeyboard,
 			dockedKeyboard,
 			lockInputHidden,
@@ -286,14 +280,10 @@ export const TerminalComponent = memo(
 		// Use refs to avoid recreating callbacks
 		const onConnectRef = useRef(onConnect);
 		const onDisconnectRef = useRef(onDisconnect);
-		const onErrorRef = useRef(onError);
-		const onReadyRef = useRef(onReady);
 
 		useEffect(() => {
 			onConnectRef.current = onConnect;
 			onDisconnectRef.current = onDisconnect;
-			onErrorRef.current = onError;
-			onReadyRef.current = onReady;
 		});
 
 		const controlCleanupRef = useRef<(() => void) | null>(null);
@@ -364,13 +354,6 @@ export const TerminalComponent = memo(
 					if (!term || term.cols <= 0 || term.rows <= 0) return null;
 					return { cols: term.cols, rows: term.rows };
 				},
-				getProposedSize: () => {
-					const fit = fitAddonRef.current;
-					if (!fit) return null;
-					const dims = fit.proposeDimensions();
-					if (!dims || dims.cols <= 0 || dims.rows <= 0) return null;
-					return { cols: dims.cols, rows: dims.rows };
-				},
 				getGridBox: () => gridBoxNow(),
 				setExactSize: (cols: number, rows: number, side?: PaneFit["side"]) => {
 					alignGrid(side);
@@ -431,13 +414,11 @@ export const TerminalComponent = memo(
 			}
 		}, [alignGrid]);
 
-		// Notify parent when ready and trigger resize on connect
 		useEffect(() => {
 			if (isConnected) {
-				onReadyRef.current?.(send);
 				setTimeout(() => fitTerminal(), 150);
 			}
-		}, [isConnected, send, fitTerminal]);
+		}, [isConnected, fitTerminal]);
 
 		// Create terminal - run only once per sessionId
 		useEffect(() => {

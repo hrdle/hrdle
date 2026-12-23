@@ -1461,16 +1461,6 @@ export interface PaneModes {
   bracketedPaste?: boolean;
 }
 
-// A client's reported render size for one pane it is currently displaying.
-// Part of the per-client sizing model (see `pane-demands`): instead of one
-// shared session size + a shared zoom, each client reports the size at which
-// it shows each visible pane, and the server reconciles a single PTY size per
-// pane. A client that shows only one pane (mobile) reports just that pane.
-export interface PaneDemand {
-  cols: number;
-  rows: number;
-}
-
 export interface PaneViewport {
   blockId: string;
   cols: number;            // pane width (cells)
@@ -1509,7 +1499,6 @@ export type ControlClientMessage =
   | { type: 'resize'; cols: number; rows: number; active?: boolean; cover?: PaneCover }
   | { type: 'split'; blockId: string; direction: 'h' | 'v' }
   | { type: 'close-block'; blockId: string }
-  | { type: 'resize-block'; blockId: string; cols: number; rows: number }
   | { type: 'select-block'; blockId: string }
   | { type: 'ping'; timestamp: number }
   // `visible` mirrors document.visibilityState. It decides which client owns
@@ -1528,12 +1517,6 @@ export type ControlClientMessage =
   // fresh": a tab open since before this shipped is exactly the one that must
   // not claim.
   | { type: 'client-info'; deviceType: 'mobile' | 'tablet' | 'desktop'; visible?: boolean; automated?: boolean; fresh?: boolean }
-  // Per-client sizing (see `PaneDemand`): the sizes at which THIS client is
-  // currently rendering each pane it displays. Keyed by tmux-style `%N`. The
-  // server reconciles one PTY size per pane across all clients' demands. A
-  // client sends only the panes it shows (mobile: one; desktop: its split
-  // rects). Additive to `resize`; ignored unless per-client sizing is enabled.
-  | { type: 'pane-demands'; demands: Record<string, PaneDemand> }
   | { type: 'adjust-block'; blockId: string; direction: 'L' | 'R' | 'U' | 'D'; amount: number }
   // Set the ratios of specific splits in one shot. Each entry identifies a
   // split as the lowest common ancestor of paneA and paneB (expected direction
@@ -1557,13 +1540,7 @@ export type ControlClientMessage =
   // Ask the server for a viewport `offset` rows above the live edge.
   // offset=0 means live mode; the server will also push fresh viewports
   // unsolicited when new output arrives.
-  | { type: 'request-viewport'; blockId: string; offset: number }
-  // Tab operations (herdr workspace > tab > pane). Hrdle renders one tab at a
-  // time; these switch/create/close the workspace's tabs. `windowId` is a herdr
-  // tab id echoed back from `SessionResponse.windows`.
-  | { type: 'select-window'; windowId: string }
-  | { type: 'create-window' }
-  | { type: 'close-window'; windowId: string };
+  | { type: 'request-viewport'; blockId: string; offset: number };
 
 // Server → Client messages
 export type ControlServerMessage =
@@ -1975,7 +1952,6 @@ export type MuxClientMessage =
   // place that can. Absent means an ehpk older than the field, which is left
   // alone rather than retired on a guess.
   | { type: 'subscribe-glasses-relay'; onDevice?: boolean; instanceId?: string }
-  | { type: 'unsubscribe-glasses-relay' }
   // The wearer picked a session with the ring. The only thing on a glasses
   // connection that is a person's act rather than the focus election's own
   // output: everything else the app subscribes to, it subscribes to *because*
@@ -2033,7 +2009,6 @@ const controlClientMessageOptions = [
   }),
   z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
   z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),
-  z.object({ type: z.literal('resize-block'), blockId: PaneIdSchema, cols: WsPaneDim, rows: WsPaneDim }),
   z.object({ type: z.literal('select-block'), blockId: PaneIdSchema }),
   z.object({ type: z.literal('ping'), timestamp: z.number() }),
   z.object({
@@ -2064,15 +2039,6 @@ const controlClientMessageOptions = [
   // strips the field and the server silently falls back to toggle semantics.
   z.object({ type: z.literal('zoom-block'), blockId: PaneIdSchema, zoomed: z.boolean().optional() }),
   z.object({ type: z.literal('request-viewport'), blockId: PaneIdSchema, offset: WsOffset }),
-  z.object({ type: z.literal('select-window'), windowId: TabIdSchema }),
-  z.object({ type: z.literal('create-window') }),
-  z.object({ type: z.literal('close-window'), windowId: TabIdSchema }),
-  z.object({
-    type: z.literal('pane-demands'),
-    demands: z
-      .record(PaneIdSchema, z.object({ cols: WsPaneDim, rows: WsPaneDim }))
-      .refine((d) => Object.keys(d).length <= 64, { message: 'too many pane demands' }),
-  }),
 ] as const;
 
 export const MuxClientMessageSchema = z.discriminatedUnion('type', [
@@ -2110,7 +2076,6 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
     onDevice: z.boolean().optional(),
     instanceId: z.string().min(1).max(64).optional(),
   }),
-  z.object({ type: z.literal('unsubscribe-glasses-relay') }),
   z.object({ type: z.literal('glasses-focus'), sessionId: z.string().min(1) }),
   z.object({ type: z.literal('viewing'), blockIds: z.array(PaneIdSchema).max(64) }),
   z.object({

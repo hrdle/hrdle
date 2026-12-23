@@ -69,7 +69,7 @@ import { type DividerDrag, dragDivider, paneInsetPx, paneRanges, paneSpans } fro
 import { cellSize, paneGrid } from "../utils/pane-grid";
 import { clampSplitShare, MIN_PANE_CELLS } from "../../../shared/split-share";
 import { Dialog } from "./ui/Dialog";
-import { collectPaneDemands, computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
+import { computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
 import { matchDesktopShortcut } from "../utils/desktop-shortcuts";
 import { loadDefaultFontSize } from "./terminal-themes";
 import { isPeerMain, sessionTitle } from "../utils/main-session";
@@ -1172,12 +1172,6 @@ export function DesktopLayout({
 					`[Resize] Sending: ${size.cols}x${size.rows}${cover ? ` cover ${cover.edge} ${cover.rows} ${cover.col0}-${cover.col1}` : ""}`,
 				);
 				controlTerminalRef.current.resize(size.cols, size.rows, undefined, cover);
-				// Per-client sizing: report the size we render each visible pane at,
-				// from the same proposed dimensions the total was summed from (zoom-
-				// aware root). Sent with resize so demands never lag the layout.
-				controlTerminalRef.current.sendPaneDemands(
-					collectPaneDemands(root, terminalRefs),
-				);
 			} else {
 				console.log(
 					`[Resize] Failed to compute size, root type=${root.type}, totalSize=`,
@@ -1379,19 +1373,12 @@ export function DesktopLayout({
 				size: () => paneSizesRef.current.get(blockId),
 			};
 		},
-		splitPane: (blockId: string, direction: "h" | "v") => {
-			controlTerminalRef.current.splitPane(blockId, direction);
-		},
-		closePane: (blockId: string) => {
-			controlTerminalRef.current.closePane(blockId);
-		},
 		zoomPane: (blockId: string) => {
 			console.log(`[zoom] ${blockId} (current=${zoomedPaneId})`);
 			// Send explicit intent only; the zoom state flips when the server's
 			// layout push confirms it, so all clients stay in sync.
 			controlTerminalRef.current.zoomPane(blockId, zoomedPaneId !== blockId);
 		},
-		isZoomed: zoomedPaneId !== null,
 		onCopyPrompt: (text: string) => {
 			// A pane showing its chat has no terminal input on screen: the text
 			// goes to the chat's composer, where it will be sent from.

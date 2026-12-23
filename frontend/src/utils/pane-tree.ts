@@ -65,31 +65,6 @@ export function totalSizeFrom(
 	return total && { cols: Math.floor(total.cols + 0.01), rows: Math.floor(total.rows + 0.01) };
 }
 
-// Per-pane render sizes to report as per-client demands. Sourced from each
-// pane's proposed dimensions (what fits its container) — NOT the layout the
-// server sent back — so demands can't lag or feed back into the server's
-// sizing. Pass the zoom-aware root (the zoomed subtree when zoomed) so a zoomed
-// pane reports its full-container size and hidden panes report nothing.
-export function collectPaneDemands(
-	root: PaneNode,
-	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>,
-): Record<string, { cols: number; rows: number }> {
-	const out: Record<string, { cols: number; rows: number }> = {};
-	const walk = (n: PaneNode): void => {
-		if (n.type === "terminal") {
-			const ref = terminalRefs.current?.get(n.id);
-			const size = ref?.getProposedSize?.() ?? ref?.getSize?.();
-			if (size && size.cols > 0 && size.rows > 0) {
-				out[n.id] = { cols: size.cols, rows: size.rows };
-			}
-			return;
-		}
-		if (n.type === "split") n.children.forEach(walk);
-	};
-	walk(root);
-	return out;
-}
-
 /** What a layout's cover leaves each pane it reaches. */
 export function extractPaneFits(node: TmuxLayoutNode): Map<string, PaneFit> {
 	const fits = new Map<string, PaneFit>();

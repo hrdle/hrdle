@@ -126,10 +126,7 @@ export interface ChatInsert {
 
 export interface ControlModeContext {
 	getControlConfig: (blockId: string) => ControlModeConfig | undefined;
-	splitPane: (blockId: string, direction: "h" | "v") => void;
-	closePane: (blockId: string) => void;
 	zoomPane?: (blockId: string) => void;
-	isZoomed?: boolean;
 	onCopyPrompt?: (text: string) => void;
 	/** A phone held sideways: its keyboard is the layout's, over the panes. */
 	dockedKeyboard?: DockedKeyboardControl;

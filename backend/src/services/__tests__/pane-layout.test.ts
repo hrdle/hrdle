@@ -17,63 +17,13 @@ function twoPane(): PaneLayoutTree {
   t.split('%1', 'h', '%2');
   return t;
 }
-
-describe('PaneLayoutTree.setPaneSize', () => {
-  test('sets absolute width via ancestor split ratio', () => {
-    const t = twoPane();
-    t.setPaneSize('%1', 120, 40, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%1')?.width).toBeCloseTo(120, -1); // within rounding
-    expect((rects.get('%1')?.width ?? 0) + (rects.get('%2')?.width ?? 0) + 1).toBe(160);
-  });
-
-  test('resize survives a subsequent recompute (single source of truth)', () => {
-    const t = twoPane();
-    t.setPaneSize('%2', 40, 40, 160, 40);
-    // Simulate a later applyLayout pass at the same client size
-    const again = t.computeRects(160, 40);
-    expect(again.get('%2')?.width).toBeCloseTo(40, -1);
-  });
-
-  test('second pane resize adjusts the shared split consistently', () => {
-    const t = twoPane();
-    t.setPaneSize('%2', 100, 40, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%2')?.width).toBeCloseTo(100, -1);
-    expect(rects.get('%1')?.width).toBeCloseTo(59, -1);
-  });
-
-  test('vertical dimension uses v-split ancestor', () => {
-    const t = new PaneLayoutTree();
-    t.setInitialPanes(['%1']);
-    t.split('%1', 'v', '%2');
-    t.setPaneSize('%1', 160, 30, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%1')?.height).toBeCloseTo(30, -1);
-  });
-
-  test('nested split: resizing inner pane keeps outer split intact', () => {
-    const t = new PaneLayoutTree();
-    t.setInitialPanes(['%1']);
-    t.split('%1', 'h', '%2'); // [%1 | %2]
-    t.split('%2', 'v', '%3'); // right column: %2 over %3
-    t.setPaneSize('%3', 79, 10, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%3')?.height).toBeCloseTo(10, -1);
-    // outer h-split untouched: right column still ~half width
-    expect(rects.get('%3')?.width).toBeCloseTo(79, -1);
-    expect(rects.get('%1')?.width).toBeCloseTo(80, -1);
-  });
-
+describe('moving a divider by keyboard stops where a drag does', () => {
   test('the other pane keeps the columns a divider would leave it', () => {
     const t = twoPane();
-    t.setPaneSize('%1', 1000, 40, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%2')?.width).toBe(MIN_PANE_CELLS.cols);
+    t.adjust('%1', 'R', 1000, 160, 40);
+    expect(t.computeRects(160, 40).get('%2')?.width).toBe(MIN_PANE_CELLS.cols);
   });
-});
 
-describe('moving a divider by keyboard stops where a drag does', () => {
   const small = () => {
     const t = new PaneLayoutTree();
     t.setInitialPanes(['%1']);
@@ -87,8 +37,6 @@ describe('moving a divider by keyboard stops where a drag does', () => {
     const t = small();
     expect(rows(t)).toEqual([62, 3]);
     t.adjust('%2', 'U', 2, 98, 66);
-    expect(rows(t)).toEqual([62, 3]);
-    t.setPaneSize('%2', 98, 1, 98, 66);
     expect(rows(t)).toEqual([62, 3]);
   });
 
@@ -227,8 +175,8 @@ describe('PaneLayoutTree.setSplitRatio', () => {
 	});
 
 	test('nested same-direction splits: outer divider is addressable', () => {
-		// h[h[%1,%3], %2] — the exact shape setPaneSize cannot reach: every
-		// pane's deepest h-ancestor is the inner split.
+		// h[h[%1,%3], %2] — every pane's deepest h-ancestor is the inner split,
+		// so one pane alone could not name the outer divider.
 		const t = new PaneLayoutTree();
 		t.setInitialPanes(['%1']);
 		t.split('%1', 'h', '%2');
