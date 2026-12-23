@@ -49,6 +49,20 @@ describe('rex ids', () => {
     expect(claudeSessionIdOfPid(42, home)).toBe('cc-1');
     expect(claudeSessionIdOfPid(43, home)).toBeNull();
   });
+
+  test('a conversation moved to the background is the one its job names', () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'rex-ids-'));
+    const write = (file: string, record: object) => {
+      mkdirSync(path.dirname(path.join(home, '.claude', file)), { recursive: true });
+      writeFileSync(path.join(home, '.claude', file), JSON.stringify(record));
+    };
+    write('sessions/42.json', { sessionId: 'old', parkedJobId: 'af38c2c8' });
+    expect(claudeSessionIdOfPid(42, home)).toBe('old');
+    write('jobs/af38c2c8/state.json', { sessionId: 'new' });
+    expect(claudeSessionIdOfPid(42, home)).toBe('new');
+    write('sessions/42.json', { sessionId: 'old', parkedJobId: '../jobs/af38c2c8' });
+    expect(claudeSessionIdOfPid(42, home)).toBe('old');
+  });
 });
 
 describe('rex backend helpers', () => {
