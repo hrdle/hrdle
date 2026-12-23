@@ -8,6 +8,7 @@ import {
 	initialState,
 	newline,
 	receiveCandidates,
+	receiveMore,
 	setMode,
 	space,
 	typeChar,
@@ -41,7 +42,7 @@ function keyboard(waitMs?: number) {
 					reading,
 					done,
 					answer: () => {
-						state = receiveCandidates(state, reading, found, state.spaces);
+						state = (e.type === "more" ? receiveMore : receiveCandidates)(state, reading, found);
 						if (pending === entry) pending = null;
 						resolve();
 					},
@@ -163,7 +164,7 @@ describe("a commit before its conversion is back", () => {
 		await k.answer();
 		k.queue.press({ step: space });
 		k.type("、");
-		expect(k.text()).toBe("かくにん、");
+		expect(k.text()).toBe("カクニン、");
 	});
 
 	test("space before the conversion is back chooses among what it brings", async () => {

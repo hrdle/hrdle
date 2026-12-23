@@ -372,8 +372,8 @@ export function receiveCandidates(state: ComposerState, reading: string, found: 
 
 /**
  * More candidates for `reading`, asked for by a space. They go before the kana
- * at the end, and the first of them is chosen if space had found nothing better
- * than that.
+ * at the end, and space that had only the kana to go through is as many of them
+ * along as it was pressed, as if they had been there from the start.
  */
 export function receiveMore(state: ComposerState, reading: string, found: string[]): ComposerState {
 	if (state.reading !== reading) return state;
@@ -383,12 +383,7 @@ export function receiveMore(state: ComposerState, reading: string, found: string
 	const kana = plainCandidates(reading);
 	let end = base.candidates.length;
 	while (end - 1 > base.conversionAt && kana.includes(base.candidates[end - 1])) end--;
-	const inKana = base.selected >= end;
-	return {
-		...base,
-		candidates: [...base.candidates.slice(0, end), ...added, ...base.candidates.slice(end)],
-		selected: !inKana ? base.selected : base.spaces === 1 ? end : base.selected + added.length,
-	};
+	return { ...base, candidates: [...base.candidates.slice(0, end), ...added, ...base.candidates.slice(end)] };
 }
 
 /** The word the caret is at the end of: what a `/` candidate is matched against. */
