@@ -134,6 +134,13 @@ describe('viewer frame route', () => {
     expect((await app.request(url('slides', 'v/index.html', issueViewerToken('other', ORIGIN, SECRET)))).status).toBe(404);
   });
 
+  test('the address the new-viewer skill asks answers 308 without a token, main on or off', async () => {
+    expect((await app.request(`${VIEWER_FRAME_PREFIX}/x/x`)).status).toBe(308);
+    const off = new Hono();
+    off.route(VIEWER_FRAME_PREFIX, createViewerFrame(async () => null, () => SECRET));
+    expect((await off.request(`${VIEWER_FRAME_PREFIX}/x/x`)).status).toBe(308);
+  });
+
   test('only static files inside the folder are served', async () => {
     await writeFile(join(outside, 'secret.js'), 'leak');
     await symlink(join(outside, 'secret.js'), join(folder, 'viewers', 'slides', 'link.js'));
