@@ -484,7 +484,8 @@ const GlassesSettingsPatchSchema = z.object({
     .refine((order) => new Set(order).size === order.length, { message: 'each transcriber once' })
     .nullable()
     .optional(),
-  // Moves one to the front: the glasses app's screen chooses only the first.
+  // Moves one to the front, for a screen that chooses only the first
+  // (`firstOnlyScreen` in glasses-settings.ts says when this can go).
   sttProvider: z.enum(STT_PROVIDERS).nullable().optional(),
   // Whether an utterance goes on past the first transcriber when it fails.
   sttFallback: z.enum(['on', 'off']).nullable().optional(),
