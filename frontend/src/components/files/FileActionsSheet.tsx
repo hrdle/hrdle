@@ -13,9 +13,12 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../ui/Button";
 import type { FileInfo } from "../../../../shared/types";
 import { toHomeShortPath } from "../../utils/path";
+import { MachineName } from "./FileScreenBars";
 
 interface FileActionsSheetProps {
 	target: FileInfo;
+	/** The machine it is on, when that is not the open session's. */
+	machine?: string;
 	/** The target is a text file that can be opened in the editor. */
 	editable: boolean;
 	bookmarked: boolean;
@@ -38,6 +41,7 @@ interface FileActionsSheetProps {
  */
 export function FileActionsSheet({
 	target,
+	machine,
 	editable,
 	bookmarked,
 	onAttach,
@@ -89,8 +93,11 @@ export function FileActionsSheet({
 				<div className="mx-auto mb-1.5 mt-2 h-1 w-10 rounded bg-th-surface-active sm:hidden" />
 				<div className="flex flex-col px-5 pb-3.5 pt-2">
 					<span className="truncate text-[15px] font-semibold">{target.name}</span>
-					<span className="truncate font-mono text-[11px] text-th-text-muted">
-						{toHomeShortPath(target.path)}
+					<span className="flex min-w-0 items-baseline gap-1.5">
+						{machine && <MachineName name={machine} />}
+						<span className="min-w-0 truncate font-mono text-[11px] text-th-text-muted">
+							{toHomeShortPath(target.path)}
+						</span>
 					</span>
 				</div>
 
@@ -128,7 +135,9 @@ export function FileActionsSheet({
 				{mode === "delete" && (
 					<div className="border-t border-th-border-dim px-5 py-3">
 						<p className="m-0 text-sm text-th-text">
-							{isDir ? t("files.deleteDirAsk") : t("files.deleteFileAsk")}
+							{machine
+								? t(isDir ? "files.deleteDirAskOn" : "files.deleteFileAskOn", { machine })
+								: t(isDir ? "files.deleteDirAsk" : "files.deleteFileAsk")}
 						</p>
 						<div className="mt-3 flex justify-end gap-2">
 							<Button variant="quiet" onClick={() => setMode("menu")}>
