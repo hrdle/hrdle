@@ -169,7 +169,7 @@ export function sttOrderOf(settings: GlassesSettings): SttProvider[] {
 }
 
 /**
- * Migration, delete a week after the first release past 0.4.38, with its
+ * Migration, delete a week after 0.5.0 is released, with its
  * call at start in `index.ts`: a file written when only the first transcriber
  * was stored (`sttProvider`).
  * Its order is that one and then the stand-ins as they were tried. The local
