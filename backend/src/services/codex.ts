@@ -167,7 +167,25 @@ export function readRolloutTail(text: string): RolloutTail {
 }
 
 /**
- * The latest `task_complete` in a rollout, with or without words. Unlike the
+ * What an error record says. A refusal by the API is passed on as its JSON
+ * body, whose own message is the part written for a person.
+ */
+export function codexErrorText(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const { message, codex_error_info: info } = error as { message?: unknown; codex_error_info?: unknown };
+  const text = typeof message === 'string' ? message.trim() : '';
+  if (text.startsWith('{')) {
+    try {
+      const inner = (JSON.parse(text) as { error?: { message?: unknown } }).error?.message;
+      if (typeof inner === 'string' && inner.trim()) return inner.trim();
+    } catch {}
+  }
+  return text || (typeof info === 'string' && info ? info : undefined);
+}
+
+/**
+ * The latest `task_complete` in a rollout, with or without words, or with the
+ * error the turn ended in. Unlike the
  * recap, an answerless turn is not skipped: what ended *this* turn is asked.
  */
 export function latestTaskComplete(text: string): { text?: string; at?: string } | undefined {
@@ -179,10 +197,10 @@ export function latestTaskComplete(text: string): { text?: string; at?: string }
       const event = JSON.parse(line) as {
         timestamp?: string;
         type?: string;
-        payload?: { type?: string; last_agent_message?: unknown };
+        payload?: { type?: string; last_agent_message?: unknown; error?: unknown };
       };
       if (event.type !== 'event_msg' || event.payload?.type !== 'task_complete') continue;
-      const answer = event.payload.last_agent_message;
+      const answer = codexErrorText(event.payload.error) ?? event.payload.last_agent_message;
       return { ...(typeof answer === 'string' ? { text: answer } : {}), at: event.timestamp };
     } catch {}
   }

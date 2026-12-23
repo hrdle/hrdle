@@ -99,3 +99,41 @@ describe('Codex rollout images and thinking', () => {
     expect(messages).toEqual([{ role: 'assistant', content: 'done', timestamp: undefined, thinking: '**Checking the tests**' }]);
   });
 });
+
+describe('a Codex turn that ended in an error', () => {
+  const event = (payload: object) => ({ type: 'event_msg', payload });
+  const user = (text: string) => event({ type: 'item_completed', item: { type: 'UserMessage', content: [{ type: 'text', text }] } });
+  const agent = (text: string) => event({ type: 'item_completed', item: { type: 'AgentMessage', content: [{ text }] } });
+  const started = event({ type: 'task_started' });
+  const complete = (over: object = {}) => event({ type: 'task_complete', last_agent_message: null, ...over });
+  const limit = { message: 'Made-up limit reached.', codex_error_info: 'usage_limit_exceeded' };
+  const said = (records: object[]) => read(records).map((m) => `${m.role}: ${m.content}`);
+
+  test('says the error on a turn of its own, after what the agent had said', () => {
+    expect(said([user('go'), agent('looking'), complete({ error: limit }), agent('late words')])).toEqual([
+      'user: go',
+      'assistant: looking',
+      'assistant: Error: Made-up limit reached.',
+      'assistant: late words',
+    ]);
+  });
+
+  test('an older rollout writes the error as an event before the end', () => {
+    expect(said([started, user('go'), event({ type: 'error', ...limit }), complete()])).toEqual(['user: go', 'assistant: Error: Made-up limit reached.']);
+  });
+
+  test('an error written both ways is said once', () => {
+    expect(said([user('go'), event({ type: 'error', ...limit }), complete({ error: limit })])).toEqual(['user: go', 'assistant: Error: Made-up limit reached.']);
+  });
+
+  test("a refusal's JSON body is read for its message", () => {
+    const message = JSON.stringify({ type: 'error', status: 400, error: { type: 'invalid_request_error', message: 'made-up refusal' } });
+    expect(said([complete({ error: { message, codex_error_info: 'other' } })])).toEqual(['assistant: Error: made-up refusal']);
+  });
+
+  test('a turn that recovered, was stopped or ended without words says nothing more', () => {
+    const error = event({ type: 'error', ...limit });
+    expect(said([user('a'), error, agent('done'), complete({ last_agent_message: 'done' })])).toEqual(['user: a', 'assistant: done']);
+    expect(said([user('a'), error, event({ type: 'turn_aborted', reason: 'interrupted' }), started, user('b'), complete()])).toEqual(['user: a', 'user: b']);
+  });
+});
