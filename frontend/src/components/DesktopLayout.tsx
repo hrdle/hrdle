@@ -1269,14 +1269,17 @@ export function DesktopLayout({
 	const predictedPaneSizes = useMemo(() => {
 		if (!dividerDragging || !controlLayout || zoomedPaneId) return null;
 		const { width, height } = controlLayout;
-		const cover = keyboardBesideActiveRef.current ? undefined : lastSentSizeRef.current?.cover;
+		// The cover the release will send, not the one sent last: the keyboard
+		// maps to other cells of a pane once the divider has moved its box.
+		const cover =
+			keyboardBesideActiveRef.current || !lastSentSizeRef.current ? undefined : currentCover(width, height, desktopState.root);
 		return new Map(
 			[...layoutCells(desktopState.root, width, height).rects].map(([id, r]) => {
 				const fit = coverFit({ x: r.x, y: r.y, width: r.cols, height: r.rows }, width, height, cover);
 				return [id, fit ? { cols: fit.cols, rows: fit.rows } : { cols: r.cols, rows: r.rows }];
 			}),
 		);
-	}, [dividerDragging, controlLayout, zoomedPaneId, desktopState.root]);
+	}, [dividerDragging, controlLayout, zoomedPaneId, desktopState.root, currentCover]);
 	const controlModeContext: ControlModeContext = {
 		// A zoomed pane is the whole window; the layout still carries the split
 		// it will return to.

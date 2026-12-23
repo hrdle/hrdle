@@ -421,6 +421,7 @@
     "viewerByMain": "Main · read-only",
     "sensitiveViewerNote": "This file may hold a secret, so it opens built-in. A viewer picked here is used this time only.",
     "viewerFailed": "{{name}} could not be opened.",
+    "viewerTooLarge": "This file is over {{limit}} MB, too large to open in {{name}}. Pick a built-in view in Open with.",
     "askMainForViewer": "Ask Main for a viewer…",
     "askViewerPrompt": "Make a viewer for files like \"{{path}}\": ",
     "modeLabel": "Show as",

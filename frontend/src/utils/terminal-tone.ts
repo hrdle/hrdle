@@ -88,11 +88,23 @@ export function toneTextOnGround(rgb: Rgb, tone: TerminalTone): Rgb {
 
 const hexOf = (rgb: Rgb) => `#${rgb.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
 
-/** A surface colour (a background) in the tone. */
-export function toneHex(hex: string, tone: TerminalTone): string {
+function mapHex(hex: string, map: (rgb: Rgb) => Rgb): string {
 	const n = Number.parseInt(hex.replace("#", "").slice(0, 6), 16);
 	if (!Number.isFinite(n)) return hex;
-	return hexOf(toneRgb([(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff], tone));
+	return hexOf(map([(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff]));
+}
+
+/** A surface colour (a background) in the tone. */
+export function toneHex(hex: string, tone: TerminalTone): string {
+	return mapHex(hex, (rgb) => toneRgb(rgb, tone));
+}
+
+/**
+ * A mark (a thin line, a dot, a name) in the tone. It takes the text's floor:
+ * as a surface, Mono's red would be a line 2.8:1 against the ground.
+ */
+export function toneMarkHex(hex: string, tone: TerminalTone): string {
+	return mapHex(hex, (rgb) => toneTextOnGround(rgb, tone));
 }
 
 type AnsiName =

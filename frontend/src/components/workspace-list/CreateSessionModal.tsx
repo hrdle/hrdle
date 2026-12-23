@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, Folder, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AGENT_PROVIDERS, type AgentAvailabilityResponse, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView, PLAIN_SHELL, type SessionLaunch } from "../../../../shared/types";
+import { useMarkColor } from "../../hooks/useMarkColor";
 import { toHomeShortPath } from "../../utils/path";
 import { authFetch } from "../../services/api";
 import { copyText } from "../../utils/clipboard";
@@ -135,6 +136,7 @@ export function CreateSessionModal({
 	onOpenCreated?: () => void;
 	peers: PeerClientView[];
 }) {
+	const markColor = useMarkColor();
 	const { t } = useTranslation();
 	const [name, setName] = useState("");
 	const [agent, setAgent] = useState<SessionLaunch>(DEFAULT_AGENT_PROVIDER);
@@ -323,7 +325,7 @@ export function CreateSessionModal({
 												: "border-th-border bg-th-bg text-th-text-secondary hover:bg-th-surface-active"
 										} disabled:opacity-40 disabled:cursor-not-allowed`}
 										style={{
-											borderLeftColor: selectedPeerId === peer.id ? undefined : peer.color,
+											borderLeftColor: selectedPeerId === peer.id ? undefined : markColor(peer.color),
 											borderLeftWidth: 3,
 										}}
 									>

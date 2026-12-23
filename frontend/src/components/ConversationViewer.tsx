@@ -1342,7 +1342,7 @@ const MessageRow = memo(function MessageRow({
 		<div>
 			{row.showSpeaker && (
 				<div className="mb-1 flex items-center gap-1.5">
-					<span className={`h-1.5 w-1.5 rounded-full ${badge.barClassName}`} />
+					<span className={`h-1.5 w-1.5 rounded-full ${badge.barClassName} mono:bg-cv-text-secondary phosphor:bg-cv-text-secondary`} />
 					<span className="text-[length:var(--cv-fs-meta,12px)] font-medium text-cv-text-muted">
 						{badge.label}
 					</span>
