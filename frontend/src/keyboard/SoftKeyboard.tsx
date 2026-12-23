@@ -53,7 +53,7 @@ import type { PutAway } from "./put-away";
 import { PutAwayHint } from "./PutAwayHint";
 import { KeyQueue } from "./key-queue";
 import type { KeyTarget } from "./key-target";
-import { isKeyboardHandle, slideKeyboardIn, useKeyboardOnScreen } from "./on-screen";
+import { isKeyboardHandle, keepKeyboardLook, slideKeyboardIn, useKeyboardOnScreen } from "./on-screen";
 import { loadDictionary, suggest } from "./suggestions";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
@@ -397,7 +397,10 @@ export function SoftKeyboard({
 	const root = useRef<HTMLDivElement>(null);
 	useKeyboardOnScreen(root);
 	useLayoutEffect(() => {
-		if (root.current) slideKeyboardIn(root.current);
+		const el = root.current;
+		if (!el) return;
+		slideKeyboardIn(el);
+		return () => keepKeyboardLook(el);
 	}, []);
 	const aside = useStepAside();
 	const pageConverter = useKanaKanji();

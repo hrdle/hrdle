@@ -154,7 +154,7 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   if (!options.keyboardSlides) {
     await page.addInitScript(() => {
       const still = new CSSStyleSheet();
-      still.replaceSync('[data-keyboard-in] { animation: none !important; }');
+      still.replaceSync('[data-keyboard-in], [data-keyboard-out] { animation: none !important; }');
       document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
     });
   }
