@@ -144,6 +144,52 @@ test.describe("a phone's list header", () => {
     await expect(search).toHaveValue('');
   });
 
+  test('clearing the search keeps the field, and Escape leaves it', async ({ page }) => {
+    await openList(page);
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    const search = page.getByPlaceholder('セッション…');
+    await search.fill('notes');
+    const clear = page.getByRole('button', { name: 'クリア', exact: true });
+    if (test.info().project.use.hasTouch) await clear.tap();
+    else await clear.click();
+    await expect(search).toHaveValue('');
+    // Cleared to be typed again: the focus, and the keyboard with it, stay.
+    await expect(search).toBeFocused();
+    await search.fill('notes');
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveCount(0);
+    await expect(page.locator('[data-onboarding="new-session"]').filter({ visible: true })).toHaveCount(1);
+  });
+
+  test("the device's back leaves the search before it leaves the list", async ({ page }) => {
+    await openList(page);
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    const search = page.getByPlaceholder('セッション…');
+    await search.fill('notes');
+    await page.goBack();
+    await expect(search).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '履歴', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: '検索', exact: true }).click();
+    await expect(search).toHaveValue('');
+  });
+
+  test('in English at 320px and the largest text, neither tab is cut short', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.addInitScript(() => {
+      localStorage.setItem('hrdle-language', 'en');
+      localStorage.setItem('hrdle-ui-scale', '1.3');
+    });
+    await bootApp(page);
+    await clickListOpener(page);
+    for (const name of ['Sessions', 'History']) {
+      const tab = page.getByRole('button', { name, exact: true });
+      await expect(tab).toBeVisible();
+      expect(await tab.evaluate((el) => el.scrollWidth - el.clientWidth), name).toBeLessThanOrEqual(0);
+    }
+    const row = header(page).locator('> div').first();
+    expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
   test('the history tab has its filters where the view switch was', async ({ page }) => {
     await openList(page);
     const at = (await viewSwitch(page).boundingBox())?.x;

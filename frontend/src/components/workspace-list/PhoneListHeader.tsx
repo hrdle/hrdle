@@ -11,7 +11,8 @@ import {
 	SlidersHorizontal,
 	X,
 } from "lucide-react";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
+import { useBackCloses } from "../../hooks/useBackCloses";
 import { useTranslation } from "react-i18next";
 import { FilesPopover } from "../files/FilesPopover";
 import { ICON_BUTTON_CLASS, IconButton } from "../ui/IconButton";
@@ -36,6 +37,12 @@ interface PhoneListHeaderProps {
 	onSettings?: () => void;
 	onDashboard?: () => void;
 	onCreate: () => void;
+}
+
+/** While the search is open, the device's back leaves the search and not the list. */
+function BackEndsSearch({ onEnd }: { onEnd: () => void }) {
+	useBackCloses(onEnd);
+	return null;
 }
 
 /**
@@ -64,6 +71,11 @@ export function PhoneListHeader({
 	const [searching, setSearching] = useState(false);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const closeMenu = useCallback(() => setMenuOpen(false), []);
+	const field = useRef<HTMLInputElement>(null);
+	const endSearch = () => {
+		onQuery("");
+		setSearching(false);
+	};
 	const sessions = tab === "sessions";
 
 	const shell =
@@ -72,31 +84,41 @@ export function PhoneListHeader({
 	if (searching) {
 		return (
 			<div className={shell} data-list-header="search">
+				<BackEndsSearch onEnd={endSearch} />
 				<div className="flex items-center">
 					<IconButton
 						label={t("common.endSearch")}
 						icon={<ArrowLeft />}
-						onClick={() => {
-							onQuery("");
-							setSearching(false);
-						}}
+						onClick={endSearch}
 					/>
 					<div className="relative mr-1 min-w-0 flex-1">
 						<Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-th-text-muted" />
 						<input
 							// biome-ignore lint/a11y/noAutofocus: mounted by the person's own tap on the search button
 							autoFocus
+							ref={field}
 							type="text"
 							value={query}
 							onChange={(e) => onQuery(e.target.value)}
+							onKeyDown={(e) => {
+								if (e.key !== "Escape") return;
+								e.stopPropagation();
+								endSearch();
+							}}
 							placeholder={searchPlaceholder}
+							aria-label={searchPlaceholder}
 							className="min-h-tap w-full rounded-full border border-th-border bg-th-surface pl-10 pr-11 text-body text-th-text placeholder:text-th-text-muted focus:border-th-text-muted focus:outline-none"
 						/>
 						{query && (
 							<IconButton
 								label={t("common.clear")}
 								icon={<X />}
-								onClick={() => onQuery("")}
+								// The field keeps the focus, and with it the keyboard: the text is cleared to be typed again.
+								onPointerDown={(e) => e.preventDefault()}
+								onClick={() => {
+									onQuery("");
+									field.current?.focus();
+								}}
 								className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full"
 							/>
 						)}
@@ -125,7 +147,8 @@ export function PhoneListHeader({
 						{ value: "sessions", label: t("session.title") },
 						{ value: "history", label: t("history.title"), onboarding: "history-tab" },
 					]}
-					className="shrink overflow-hidden bg-th-tint/[0.04] [&>button]:px-1.5"
+					// Under 18rem (320px at 130%) the two labels do not fit at the body size.
+					className="shrink overflow-hidden bg-th-tint/[0.04] [&>button]:px-1.5 @max-[18rem]:[&>button]:text-caption"
 				/>
 				<div className="min-w-0 flex-1" />
 				<IconButton label={t("common.search")} icon={<Search />} onClick={() => setSearching(true)} />
@@ -147,7 +170,7 @@ export function PhoneListHeader({
 									<span className="relative inline-flex">
 										<SlidersHorizontal />
 										{filterCount > 0 && (
-											<span className="absolute -right-2 -top-2 min-w-[14px] rounded-full bg-cv-accent px-1 text-center text-[10px] leading-[14px] tabular-nums text-white">
+											<span className="absolute -right-2 -top-2 min-w-[14px] rounded-full bg-th-text px-1 text-center text-[10px] leading-[14px] tabular-nums text-th-bg">
 												{filterCount}
 											</span>
 										)}
