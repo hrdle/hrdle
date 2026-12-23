@@ -57,6 +57,14 @@ test.describe('the keys at the end of the band in the chat', () => {
     for (const k of KEYS) await expect(key(page, k)).toBeVisible();
   });
 
+  test('stay after an @ that finds no file', async ({ page }) => {
+    await key(page, '@').click();
+    await expect(draft(page)).toHaveValue('@');
+    await page.waitForTimeout(500);
+    await expect(kb(page).getByText(/@ ?の後/)).toBeVisible();
+    for (const k of KEYS) await expect(key(page, k)).toBeVisible();
+  });
+
   test('leave a candidate that took their place to be picked at once', async ({ page }) => {
     const esc = await box(page, 'Esc');
     const picked = await page.evaluate(async (left) => {
@@ -127,4 +135,37 @@ test.describe('the keys at the end of the band in the chat', () => {
     await press(page, esc);
     await expect.poll(() => stopped.length).toBe(1);
   });
+});
+
+test('the model\'s download beside the keys covers nothing', async ({ page }) => {
+  test.skip(test.info().project.name !== 'responsive-mobile', 'where the band is narrow');
+  await page.addInitScript(() => {
+    localStorage.setItem('hrdle-language', 'ja');
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (!/\/api\/keyboard\/(engine\.wasm|model)/.test(String(input))) return fetch(input, init);
+      const body = new ReadableStream<Uint8Array>({ start: (c) => c.enqueue(new Uint8Array(1 << 20)) });
+      return Promise.resolve(new Response(body, { headers: { 'Content-Length': '10000000' } }));
+    };
+  });
+  await bootApp(page, { withAgentPane: true });
+  await openChatView(page);
+  await draft(page).click();
+  const chip = kb(page).locator('[data-model-download-chip]');
+  await expect(chip).toBeAttached();
+  for (const width of [360, 393, 430]) {
+    await page.setViewportSize({ width, height: 740 });
+    const [paste, at, esc] = [await box(page, '貼り付け'), await chip.boundingBox(), await box(page, 'Esc')];
+    if (!at) throw new Error('no chip');
+    const onLine = at.y < paste.y + paste.height;
+    if (onLine) {
+      expect(at.x, `${width}`).toBeGreaterThanOrEqual(paste.x + paste.width);
+      expect(at.x + at.width, `${width}`).toBeLessThanOrEqual(esc.x);
+    }
+    const covered = await key(page, '貼り付け').evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return ![r.left + 3, r.right - 3].every((x) => el.contains(document.elementFromPoint(x, r.top + r.height / 2)));
+    });
+    expect(covered, `${width}`).toBe(false);
+  }
 });

@@ -864,7 +864,7 @@ export function SoftKeyboard({
 	);
 	// Candidates get the band's whole width.
 	const bandFree = !state.reading && !state.auto && english.length === 0;
-	const sideShown = sideKeys.length > 0 && (bandFree || (sideKeysStay && !!state.auto && !state.reading));
+	const sideShown = sideKeys.length > 0 && (bandFree || (!!state.auto && !state.reading && (sideKeysStay || wordCandidates.length === 0)));
 	const sideTurned = useRef<{ shown: boolean; at: number }>({ shown: sideShown, at: Number.NEGATIVE_INFINITY });
 	useLayoutEffect(() => {
 		const last = sideTurned.current;
@@ -877,6 +877,8 @@ export function SoftKeyboard({
 	}, [sideShown]);
 	const rowSpans = [...(onControl ? [1] : []), ...rowKeys.map((k) => k.span ?? 1)];
 	const sideWidth = rowSpans.length > 0 ? lastKeyWidth(rowSpans) : sideKeysWidth(sideKeys.map((k) => k.span ?? 1));
+	// With no row, the side keys leave a narrow phone no room for it: it gives way as the hint does.
+	const downloadBesideKeys = sideKeys.length > 0 && rowSpans.length > 0;
 	const download = bandFree && !given && <ModelDownloadChip />;
 	const side = useRef<HTMLDivElement>(null);
 	const line = useRef<HTMLDivElement>(null);
@@ -1050,10 +1052,10 @@ export function SoftKeyboard({
 									</>
 								)}
 					</div>
-					{sideKeys.length === 0 && download}
+					{!downloadBesideKeys && download}
 					{bandFree && <PutAwayHint way={putAway} />}
 					</div>
-					{sideKeys.length > 0 && download}
+					{downloadBesideKeys && download}
 					{sideShown && (
 						<div
 							ref={side}
