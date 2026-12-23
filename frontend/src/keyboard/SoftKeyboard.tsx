@@ -57,6 +57,15 @@ import {
 	SLASH_KEY,
 } from "./layouts";
 
+/** What a key of the row does flicked to one side. */
+export interface RowFlick {
+	/** Shown in the guide. */
+	face: string;
+	onPress: () => void;
+	/** What it does with Ctrl held (Ctrl+arrow moves by a word). Given for all of a key's sides or for none. */
+	withCtrl?: () => void;
+}
+
 /** A key in the row above the letters, supplied by whoever hosts the keyboard. */
 export interface RowKey {
 	id: string;
@@ -65,12 +74,14 @@ export interface RowKey {
 	tone?: "danger";
 	/** Latched: the key's effect waits on the next one. */
 	active?: boolean;
-	/** Held down, it goes on pressing. */
-	repeat?: boolean;
 	/** A label too wide for a phone's key at the size of the others. */
 	small?: boolean;
-	/** What the key does with Ctrl held (Ctrl+arrow moves by a word). Without it Ctrl is let go and the key does what it always does. */
-	withCtrl?: () => void;
+	/** Left, up, right, down. A key with these goes on pressing while held to a side, and does nothing tapped. */
+	flicks?: readonly RowFlick[];
+	/** Its share of the row, where a key's is 1. */
+	span?: number;
+	/** What it is called, where its label does not say. */
+	name?: string;
 }
 
 /**
@@ -92,7 +103,7 @@ interface SoftKeyboardProps {
 	rowKeys?: RowKey[];
 	/** Chips in the band while nothing is being composed, beside paste. */
 	bandKeys?: RowKey[];
-	/** Keys of the row that have no room in it: at the band's right end, over the row's last ones, while no candidates are shown. */
+	/** Keys of the row that have no room in it: at the band's right end, over the row's last key, while no candidates are shown. */
 	sideKeys?: RowKey[];
 	/** Defaults to the page's kana-kanji conversion. */
 	converter?: Converter;
@@ -128,10 +139,12 @@ function RowButton({
 	rowKey: k,
 	takeCtrl,
 	giveCtrl,
+	showPop,
 }: {
 	rowKey: RowKey;
 	takeCtrl?: () => boolean;
 	giveCtrl?: () => void;
+	showPop?: ShowPop;
 }) {
 	// Ctrl taken as the finger goes down holds for every repeat of that press,
 	// so a held Ctrl+arrow goes on moving by words. A press that sent nothing
@@ -143,17 +156,18 @@ function RowButton({
 	};
 	const { down, handlers: pressHandlers } = usePressable(
 		(dir) => {
-			if (dir !== 0) {
+			const action: Omit<RowFlick, "face"> | undefined = k.flicks ? k.flicks[dir - 1] : dir === 0 ? k : undefined;
+			if (!action) {
 				handBack();
 				return;
 			}
-			if (heldCtrl.current && k.withCtrl) {
+			if (heldCtrl.current && action.withCtrl) {
 				sentWithCtrl.current = true;
-				k.withCtrl();
-			} else k.onPress();
+				action.withCtrl();
+			} else action.onPress();
 		},
-		undefined,
-		k.repeat,
+		k.flicks && showPop && { chars: ["", ...k.flicks.map((f) => f.face)], show: showPop },
+		k.flicks && "flick",
 		() => {
 			sentWithCtrl.current = false;
 			heldCtrl.current = takeCtrl?.() ?? false;
@@ -175,8 +189,11 @@ function RowButton({
 		<button
 			type="button"
 			tabIndex={-1}
+			aria-label={k.name}
 			aria-pressed={k.active ?? undefined}
-			className={`flex-1 min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono ${k.small ? "text-[10px]" : "text-[12.5px]"} font-medium select-none touch-none ${
+			// The basis is the borders, which no key is narrower than: from 0 the shares would come out uneven.
+			style={{ flex: `${k.span ?? 1} 1 ${(k.span ?? 1) * 2}px` }}
+			className={`relative min-w-0 h-11 rounded-lg border bg-th-surface-hover font-mono ${k.small ? "text-[10px]" : "text-[12.5px]"} font-medium select-none touch-none ${
 				down ? KEY_DOWN : ""
 			} ${k.active ? "ring-2 ring-inset ring-th-text text-th-text" : ""} ${k.tone === "danger" ? "text-th-error border-th-error/40" : "text-th-text-soft border-th-border"}`}
 			{...handlers}
@@ -192,10 +209,11 @@ const ROW_PAD = 0.375;
 /** How long after the band changes hands a press is still meant for what was there. */
 const STRAY_PRESS_MS = 400;
 
-/** The width in which `side` keys are as wide as those of the row of `count` below, and right over its last ones. */
-function sideWidth(side: number, count: number): string {
-	const keys = `(100% - ${2 * ROW_PAD}rem - ${(count - 1) * ROW_GAP}px)`;
-	return `calc(${keys} * ${side / count} + ${(side - 1) * ROW_GAP}px + ${ROW_PAD}rem)`;
+/** The width of the last key of a row whose keys have these spans, with the row's padding after it. */
+function lastKeyWidth(spans: readonly number[]): string {
+	const keys = `(100% - ${2 * ROW_PAD}rem - ${(spans.length - 1) * ROW_GAP}px)`;
+	const all = spans.reduce((a, b) => a + b, 0);
+	return `calc(${keys} * ${(spans.at(-1) ?? 1) / all} + ${ROW_PAD}rem)`;
 }
 
 const KEY_BASE =
@@ -611,19 +629,15 @@ export function SoftKeyboard({
 		<RowButton
 			key={k.id}
 			takeCtrl={() => {
-				if (!ctrlRef.current || !k.withCtrl) return false;
+				if (!ctrlRef.current || !k.flicks?.some((f) => f.withCtrl)) return false;
 				armCtrl(false);
 				return true;
 			}}
 			giveCtrl={() => armCtrl(true)}
+			showPop={popTarget.show}
 			rowKey={{
 				...k,
 				onPress: () => {
-					if (ctrlRef.current && k.withCtrl) {
-						armCtrl(false);
-						k.withCtrl();
-						return;
-					}
 					takeCtrl();
 					k.onPress();
 				},
@@ -651,7 +665,7 @@ export function SoftKeyboard({
 	// Candidates and the side keys take each other's place under the finger, and
 	// a side key pressed for a candidate runs something in the pane.
 	const isForWhatWasThere = (pressed: Element, at: number) => {
-		const under = sideKeys.length > 0 ? row.current?.children[row.current.children.length - sideKeys.length] : undefined;
+		const under = sideKeys.length > 0 ? row.current?.lastElementChild : undefined;
 		// By the button that was given the press, not by where the finger was: a
 		// browser gives a touch just off a button to that button.
 		return (
@@ -822,7 +836,7 @@ export function SoftKeyboard({
 						<div
 							ref={side}
 							className="flex shrink-0"
-							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: sideWidth(sideKeys.length, rowKeys.length + (onControl ? 1 : 0)) }}
+							style={{ gap: ROW_GAP, paddingRight: `${ROW_PAD}rem`, width: lastKeyWidth([...(onControl ? [1] : []), ...rowKeys.map((k) => k.span ?? 1)]) }}
 						>
 							{sideKeys.map(hostKey)}
 						</div>
