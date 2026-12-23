@@ -33,6 +33,8 @@ export function createViewerFrame(
     return folder && dir ? { origin, dir, folder } : null;
   }
 
+  // The template's new-viewer skill asks for `x/x` and takes the 308 to mean
+  // this server has viewers, so the redirect must not wait for a valid token.
   viewerFrame.get('/:token/:name', (c) =>
     VIEWER_NAME.test(c.req.param('name')) ? c.redirect(`${c.req.path}/`, 308) : c.text('Not found', 404),
   );
