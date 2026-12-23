@@ -6,7 +6,6 @@ import { Card, StatTile } from "./Card";
 
 interface SttUsageCardProps {
 	usage: SttUsageSummary;
-	className?: string;
 }
 
 const BAR_HEIGHT_PX = 40;
@@ -38,7 +37,7 @@ function formatAudio(seconds: number): string {
  * its own rounding and this server never sees the invoice, which is why the
  * figure is labelled rather than presented as a balance.
  */
-export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
+export function SttUsageCard({ usage }: SttUsageCardProps) {
 	const { t } = useTranslation();
 	const { today, last7d, daily, rateLimit } = usage;
 	const maxAudio = Math.max(...daily.map((d) => d.audioSeconds), 1);
@@ -87,7 +86,6 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 					</button>
 				</div>
 			}
-			className={className}
 			footnote={
 				<>
 					{last7d.costUsd === undefined

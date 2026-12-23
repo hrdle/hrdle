@@ -2,7 +2,6 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { LoginSchema } from 'shared';
 import { AuthService } from '../services/auth';
-import { getDataDir } from '../utils/storage';
 import { getJwtSecret, authMiddleware, isAuthRequired, getServerPassword } from '../middleware/auth';
 import { timingSafeStringEqual } from '../utils/timing-safe-equal';
 
@@ -32,7 +31,7 @@ auth.post(
     }
 
     // Generate token
-    const authService = new AuthService(getDataDir(), getJwtSecret());
+    const authService = new AuthService(getJwtSecret());
     const token = await authService.generateTokenForUser('user');
 
     return c.json({ token });

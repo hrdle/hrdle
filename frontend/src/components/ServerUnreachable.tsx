@@ -22,14 +22,10 @@ function useHint(): string {
 }
 
 /** One muted line, for a screen that already says the connection failed. */
-export function ServerUnreachableHint({
-	className = "",
-}: {
-	className?: string;
-}) {
+export function ServerUnreachableHint() {
 	const hint = useHint();
 	return (
-		<p className={`text-th-text-muted text-caption max-w-xs text-center ${className}`}>
+		<p className="text-th-text-muted text-caption max-w-xs text-center">
 			{hint}
 		</p>
 	);
@@ -38,17 +34,15 @@ export function ServerUnreachableHint({
 /** The whole message, for where a list or a screen would otherwise be blank. */
 export function ServerUnreachableNotice({
 	onRetry,
-	className = "",
 }: {
 	onRetry?: () => void;
-	className?: string;
 }) {
 	const { t } = useTranslation();
 	const hint = useHint();
 
 	return (
 		<div
-			className={`flex flex-col items-center justify-center gap-2 text-center px-6 py-12 ${className}`}
+			className="flex flex-col items-center justify-center gap-2 text-center px-6 py-12"
 		>
 			<p className="flex items-center gap-2 text-title font-medium text-th-text">
 				<span aria-hidden="true" className="h-2 w-2 rounded-full bg-lamp glow-lamp" />

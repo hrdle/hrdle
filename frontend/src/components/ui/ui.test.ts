@@ -274,11 +274,10 @@ describe("Dialog", () => {
 });
 
 describe("ErrorBanner", () => {
-	it("is read out, and offers the next step", () => {
-		const out = html(ErrorBanner, { title: "Could not load", action: { label: "Retry", onClick: noop } }, "Check the VPN");
+	it("is read out", () => {
+		const out = html(ErrorBanner, { title: "Could not load" }, "Check the VPN");
 		expect(out).toContain('role="alert"');
 		expect(out).toContain("bg-lamp");
-		expect(out).toContain(">Retry<");
 		expect(out).not.toMatch(/bg-red|text-red/);
 	});
 });

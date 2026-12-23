@@ -99,7 +99,6 @@ export const CARD_RADIUS = 8
  *  that one separates, this one has to be noticed. */
 export const CARD_BORDER_COLOR = 12
 
-export const CARD_X = CARD_INSET_X
 export const CARD_W = PANEL_W - 2 * CARD_INSET_X
 
 /** Usable width inside the card, once its border and padding are taken. */
@@ -126,7 +125,7 @@ export function cardBox(lines: number): { x: number; y: number; w: number; h: nu
   const n = Math.max(1, Math.min(lines, CARD_LINES))
   const h = n * LINE_H + 2 * BODY_PAD + 2 * CARD_BORDER
   const band = PANEL_H - 2 * BAR_H
-  return { x: CARD_X, y: BAR_H + Math.round((band - h) / 2), w: CARD_W, h }
+  return { x: CARD_INSET_X, y: BAR_H + Math.round((band - h) / 2), w: CARD_W, h }
 }
 
 export const SPACE_W = getTextWidth(' ')

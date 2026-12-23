@@ -216,12 +216,6 @@
         "deps": []
       },
       {
-        "name": "PromptHistoryService",
-        "file": "backend/src/services/prompt-history.ts",
-        "summary": "Substring search over ~/.claude/history.jsonl (case-insensitive), returning matches newest first with their project path and session ID",
-        "deps": []
-      },
-      {
         "name": "FileService",
         "file": "backend/src/services/file-service.ts",
         "summary": "Safe file and directory operations with path traversal prevention. Decides binary from the extension plus a heuristic (NUL bytes, the ratio of control characters) and returns UTF-8 or base64",
@@ -763,16 +757,9 @@
       },
       {
         "method": "GET",
-        "path": "/api/conversations",
+        "path": "/api/conversations/search/stream",
         "group": "Conversations",
-        "description": "The most recent conversations across every project",
-        "file": "backend/src/routes/conversations.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/conversations/search",
-        "group": "Conversations",
-        "description": "Searches them; /search/stream streams the matches (SSE)",
+        "description": "Searches every project's conversations, streaming the matches (SSE)",
         "file": "backend/src/routes/conversations.ts"
       },
       {
@@ -780,13 +767,6 @@
         "path": "/api/conversations/:conversationId",
         "group": "Conversations",
         "description": "One conversation's messages (?agent, projectDirName, last); a peer's id is forwarded",
-        "file": "backend/src/routes/conversations.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/conversations/metadata",
-        "group": "Conversations",
-        "description": "Metadata for { conversationIds }, loaded lazily",
         "file": "backend/src/routes/conversations.ts"
       },
       {
@@ -808,13 +788,6 @@
         "path": "/api/projects/:dirName/conversations",
         "group": "Conversations",
         "description": "One project's conversations",
-        "file": "backend/src/routes/conversations.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/prompts/search",
-        "group": "Conversations",
-        "description": "Searches prompt history",
         "file": "backend/src/routes/conversations.ts"
       },
       {
@@ -889,20 +862,6 @@
       },
       {
         "method": "GET",
-        "path": "/api/files/language",
-        "group": "Files",
-        "description": "Derives the language identifier, isImage and isText from a file path",
-        "file": "backend/src/routes/files.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/files/images/:filename",
-        "group": "Files",
-        "description": "Serves images uploaded for a conversation",
-        "file": "backend/src/routes/files.ts"
-      },
-      {
-        "method": "GET",
         "path": "/api/peers",
         "group": "Peers",
         "description": "The registered peers (including self)",
@@ -952,13 +911,6 @@
       },
       {
         "method": "GET",
-        "path": "/api/peers/sessions",
-        "group": "Peers",
-        "description": "Merges and returns the active sessions of every peer (with per-peer errors alongside)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
         "path": "/api/peers/projects",
         "group": "Peers",
         "description": "Projects of every peer, merged; each carries the peer's id, nickname and color",
@@ -968,7 +920,7 @@
         "method": "ALL",
         "path": "/api/peers/:peerId/*",
         "group": "Peers",
-        "description": "/api/<path> on that peer with its token, Range and status passed through: sessions, conversations, projects, prompts, files, images, dashboard, agents, main. The local peer is answered by this server's own API",
+        "description": "/api/<path> on that peer with its token, Range and status passed through: sessions, conversations, projects, files, images, dashboard, agents, main. The local peer is answered by this server's own API",
         "file": "backend/src/routes/peers.ts"
       },
       {
@@ -1056,13 +1008,6 @@
         "file": "backend/src/routes/push.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/push/subscriptions",
-        "group": "Push",
-        "description": "The registered push subscriptions",
-        "file": "backend/src/routes/push.ts"
-      },
-      {
         "method": "POST",
         "path": "/api/push/subscribe",
         "group": "Push",
@@ -1074,13 +1019,6 @@
         "path": "/api/push/renew",
         "group": "Push",
         "description": "Refreshes an existing subscription the browser has re-issued",
-        "file": "backend/src/routes/push.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/push/unsubscribe",
-        "group": "Push",
-        "description": "Removes a push subscription",
         "file": "backend/src/routes/push.ts"
       },
       {
@@ -1184,7 +1122,7 @@
       {
         "name": "WorkspaceList",
         "file": "frontend/src/components/WorkspaceList.tsx",
-        "summary": "The workspace list (Active / History / Dashboard tabs): pane operations, drag-to-reorder, pinch zoom and the History V1/V2 split. Starting work from a phone rather than only watching it is what this screen is for. Its rows, the create-session modal and the session menu live in components/workspace-list/",
+        "summary": "The workspace list (Active / History / Dashboard tabs): pane operations, drag-to-reorder and the History V1/V2 split. Starting work from a phone rather than only watching it is what this screen is for. Its rows, the create-session modal and the session menu live in components/workspace-list/",
         "hooks": [
           "useWorkspaces",
           "useSessionHistory"
@@ -1823,11 +1761,11 @@
     },
     {
       "name": "ExtendedSessionResponse",
-      "fields": "extends SessionResponse + indicatorState, ccSessionId, bridgeSessionId, agentSessionId, currentCommand, ccSummary, ccFirstPrompt, ccRecap, ccRecapAt, ccRecapKind, waitingToolName, panes, tabs, activeTabId, messageCount, gitBranch, durationMinutes, firstMessageId, metrics, peerId, peerNickname, peerColor"
+      "fields": "extends SessionResponse + indicatorState, ccSessionId, bridgeSessionId, agentSessionId, currentCommand, ccSummary, ccFirstPrompt, ccRecap, ccRecapAt, ccRecapKind, waitingToolName, panes, tabs, activeTabId, gitBranch, durationMinutes, metrics, peerId, peerNickname, peerColor"
     },
     {
       "name": "BlockInfo",
-      "fields": "blockId, currentCommand, currentPath, agentName, agentColor, isActive, indicatorState, pid"
+      "fields": "blockId, currentCommand, currentPath, isActive, indicatorState, pid"
     },
     {
       "name": "WindowInfo",
@@ -1895,7 +1833,7 @@
     },
     {
       "name": "PeerClientView",
-      "fields": "extends Peer + wsToken (the Bearer for a WS straight to the peer), status, lastSeenAt, latencyMs, errorMessage"
+      "fields": "extends Peer + wsToken (the Bearer for a WS straight to the peer), status, lastSeenAt, errorMessage"
     },
     {
       "name": "DiscoveredPeer",
@@ -1903,7 +1841,7 @@
     },
     {
       "name": "HistorySession",
-      "fields": "sessionId, projectPath, projectName, firstPrompt (an old name; it actually holds the last user message), lastPrompt, summary, recap, recapAt, modified, startTime, endTime, durationMinutes, messageCount, gitBranch, agent, peerId"
+      "fields": "sessionId, projectPath, projectName, firstPrompt (an old name; it actually holds the last user message), lastPrompt, summary, recap, recapAt, modified, startTime, gitBranch, agent, peerId"
     },
     {
       "name": "SessionMetrics",

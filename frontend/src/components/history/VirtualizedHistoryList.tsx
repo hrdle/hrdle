@@ -16,9 +16,6 @@ interface VirtualizedHistoryListProps {
 /**
  * Virtualized history list with inline date-bucket headers. Uses an internal
  * scroll container as the scrollElement (same pattern as ConversationViewer).
- * measureElement is NOT corrected for the SessionList contentScale transform:
- * ResizeObserver reports the pre-transform layout size, so the virtualizer's
- * math stays correct under pinch-zoom.
  */
 export function VirtualizedHistoryList({
 	rows,

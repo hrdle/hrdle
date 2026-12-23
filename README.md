@@ -99,6 +99,8 @@ hrdle address            # This server's address, for the glasses and a browser
 
 Run `hrdle --help` for the rest.
 
+If a browser keeps showing an old version after an update, open `/clear-cache` on your server.
+
 ## Development
 
 ```bash

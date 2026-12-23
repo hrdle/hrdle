@@ -16,24 +16,9 @@ export type SessionState =
 // Entities
 // =============================================================================
 
-export interface User {
-  id: string;
-  username: string;
-  passwordHash: string;
-  createdAt: string;
-}
-
 // =============================================================================
 // API Response Types
 // =============================================================================
-
-export interface AuthResponse {
-  token: string;
-  user: {
-    id: string;
-    username: string;
-  };
-}
 
 // Session theme colors
 export type SessionTheme = 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'indigo' | 'purple' | 'pink';
@@ -262,7 +247,7 @@ export const PANE_ID_PATTERN = /^(%[0-9A-Za-z]+|block:[0-9a-f]{8}-[0-9a-f]{4}-[0
 export const PaneIdSchema = z.string().regex(PANE_ID_PATTERN, 'Invalid pane ID');
 
 /** A Rex session's id, the only address a move takes: a label can name two. */
-export const RexSessionIdSchema = z.string().regex(/^session:[0-9a-f-]{36}$/, 'Invalid session id');
+const RexSessionIdSchema = z.string().regex(/^session:[0-9a-f-]{36}$/, 'Invalid session id');
 
 const NewSessionSchema = z.object({ name: z.string().trim().min(1).max(100) });
 
@@ -354,8 +339,6 @@ export interface BlockInfo {
   agentSessionId?: string;
   /** Set only when `agentSessionId` is absent and the reason is known. */
   agentSessionMissing?: AgentSessionMissing;
-  agentName?: string;      // Team agent name from --agent-name process arg
-  agentColor?: string;     // Team agent color from --agent-color process arg
   /**
    * The program on this pane that reports its state (OSC 7501) without being an
    * agent hrdle knows, by the name it gives itself. Its state is in
@@ -494,7 +477,6 @@ export const CreateSessionSchema = z.object({
  * response. The workspace exists whatever this says.
  */
 export interface AgentLaunchReport {
-  agentName?: string;
   agentReady?: boolean;
   agentError?: { code: string; message: string };
   promptSent?: boolean;
@@ -530,18 +512,11 @@ export interface PeerClientView extends Peer {
   wsToken?: string;      // Bearer token for connecting a WS straight to the peer (not needed for self)
   status: PeerStatus;
   lastSeenAt?: string;   // ISO8601
-  latencyMs?: number;    // Latency measured by the most recent verify
   errorMessage?: string; // Why it is unauthorized, offline, ...
 }
 
 // An entry of the merged session list. The peer fields live directly on ExtendedSessionResponse
 export type PeerSession = ExtendedSessionResponse & { peerId: string };
-
-export interface PeerSessionsResponse {
-  sessions: PeerSession[];
-  // Per-peer errors, so one peer being down still lets the rest render
-  errors?: { peerId: string; message: string }[];
-}
 
 export interface DiscoveredPeer {
   /** Short host name as Tailscale reports it */
@@ -673,26 +648,6 @@ export interface GitDiffResponse {
 
 export type IndicatorState = 'processing' | 'waiting_input' | 'idle' | 'completed';
 
-export interface LimitRange {
-  min: number;
-  max: number;
-}
-
-export interface CycleLimitInfo {
-  used: number;
-  limit: LimitRange;
-  percentage: number;
-  resetTime?: string;
-  isStale?: boolean; // Data is older than expected cycle
-}
-
-export interface LimitsInfo {
-  plan: string;
-  cycle5h: CycleLimitInfo;
-  weeklyOpus: CycleLimitInfo;
-  weeklySonnet: CycleLimitInfo;
-}
-
 export interface DailyActivity {
   date: string;
   messageCount: number;
@@ -715,9 +670,7 @@ export interface UsageCycleInfo {
   /** Null while no cycle is running: Anthropic reports none once the account has been idle past the window. */
   resetsAt: string | null;
   timeRemaining: string;
-  estimatedHitTime?: string; // When limit will be hit at current rate
   status?: 'safe' | 'warning' | 'danger' | 'exceeded'; // Overall status
-  statusMessage?: string; // Human-readable prediction message
 }
 
 /**
@@ -842,7 +795,7 @@ export const STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'] as cons
 export type SttModel = (typeof STT_MODELS)[number];
 
 /** Groq's limits for one model on one plan. */
-export interface GroqSttLimits {
+interface GroqSttLimits {
   requestsPerMinute: number;
   requestsPerDay: number;
   audioSecondsPerHour: number;
@@ -895,7 +848,7 @@ export interface LocalSttStatus {
   error?: 'download' | 'corrupt' | 'no-space' | 'cannot-run' | 'failed';
 }
 
-export interface SttUsageWindow {
+interface SttUsageWindow {
   requests: number;
   /** Requests that failed. Counted within `requests`, not on top of it. */
   failures: number;
@@ -1101,8 +1054,7 @@ export interface RexReadiness {
 }
 
 export interface DashboardResponse {
-  limits: LimitsInfo | null; // Deprecated, kept for compatibility
-  usageLimits: UsageLimits | null; // New: from Anthropic API
+  usageLimits: UsageLimits | null; // From Anthropic API
   usageLimitsStatus?: UsageLimitsStatus; // Error/state info for UI
   codexUsageLimits?: CodexUsageLimits | null; // From Codex rollouts
   grokUsage?: AgentUsageSummary | null; // From Grok updates.jsonl turn_completed records
@@ -1285,13 +1237,11 @@ export interface ExtendedSessionResponse extends SessionResponse {
    *  single-window session renders no window list. `blocks` reflects the active window. */
   windows?: WindowInfo[];
   activeWindowId?: string;
-  messageCount?: number;
   gitBranch?: string;
   durationMinutes?: number;
-  firstMessageId?: string;
   metrics?: SessionMetrics;
-  // Multi-server: which peer owns this session. Set when it comes back from
-  // `/api/peers/sessions`; unset in the usual single-peer (local only) setup.
+  // Multi-server: which peer owns this session. Set on what a
+  // peer sent; unset in the usual single-peer (local only) setup.
   peerId?: string;
   peerNickname?: string;
   peerColor?: string;
@@ -1315,14 +1265,8 @@ export interface HistorySession {
   /** ISO timestamp of the recap that produced `recap`. */
   recapAt?: string;
   modified: string;
-  // Phase 2 additions
   startTime?: string;
-  endTime?: string;
-  durationMinutes?: number;
-  messageCount?: number;
   gitBranch?: string;
-  // For session matching with active sessions
-  firstMessageUuid?: string;
   // Which agent produced this history entry. Drives the resume command
   // (`claude -r <id>` vs `codex resume <id>`) and the badge in the UI.
   agent?: AgentProvider;
@@ -1342,8 +1286,6 @@ export interface PeerHistoryProject {
   peerId: string;
   peerNickname?: string;
   peerColor?: string;
-  /** Reserved for a future cwd-based grouping (resolves the `/` and `.` -> `-` encoding collision). Populated by the backend in a later PR; safe to ignore until then. */
-  cwdKey?: string;
 }
 
 export interface PeerHistoryProjectsResponse {

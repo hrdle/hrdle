@@ -5,8 +5,8 @@
  * `GET /api/sessions`, reads `/api/conversations/<id>`, and answers with
  * `POST /api/sessions/<id>/prompt`. Everything it can reach is therefore
  * whatever that one list contains. Registering the other machines as peers
- * does not help it — that list lives in the browser, which fans out to
- * `/api/peers/sessions` itself.
+ * does not help it — that list lives in the browser, which asks each
+ * peer itself.
  *
  * So the merge happens here, on the server the glasses are connected to, and
  * the id carries the peer: `peer:<peerId>:<its own id>`. Every route the

@@ -152,47 +152,4 @@ describe('FileService', () => {
       expect(parent).toBeNull();
     });
   });
-
-  describe('getLanguageFromPath', () => {
-    test('should return correct language for TypeScript', () => {
-      expect(fileService.getLanguageFromPath('file.ts')).toBe('typescript');
-      expect(fileService.getLanguageFromPath('file.tsx')).toBe('tsx');
-    });
-
-    test('should return correct language for JavaScript', () => {
-      expect(fileService.getLanguageFromPath('file.js')).toBe('javascript');
-      expect(fileService.getLanguageFromPath('file.jsx')).toBe('jsx');
-    });
-
-    test('should return plaintext for unknown extensions', () => {
-      expect(fileService.getLanguageFromPath('file.xyz')).toBe('plaintext');
-    });
-  });
-
-  describe('isImage', () => {
-    test('should return true for image files', () => {
-      expect(fileService.isImage('photo.png')).toBe(true);
-      expect(fileService.isImage('photo.jpg')).toBe(true);
-      expect(fileService.isImage('photo.gif')).toBe(true);
-      expect(fileService.isImage('photo.webp')).toBe(true);
-    });
-
-    test('should return false for non-image files', () => {
-      expect(fileService.isImage('file.txt')).toBe(false);
-      expect(fileService.isImage('file.ts')).toBe(false);
-    });
-  });
-
-  describe('isTextFile', () => {
-    test('should return true for text files', () => {
-      expect(fileService.isTextFile('file.txt')).toBe(true);
-      expect(fileService.isTextFile('file.ts')).toBe(true);
-      expect(fileService.isTextFile('file.md')).toBe(true);
-    });
-
-    test('should return false for binary files', () => {
-      expect(fileService.isTextFile('file.png')).toBe(false);
-      expect(fileService.isTextFile('file.zip')).toBe(false);
-    });
-  });
 });

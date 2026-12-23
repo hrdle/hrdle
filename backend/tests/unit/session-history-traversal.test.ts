@@ -30,9 +30,4 @@ describe('SessionHistoryService traversal inputs', () => {
     expect(await svc.getConversation('../../../../etc/passwd')).toEqual([]);
     expect(await svc.getConversation('passwd', '../../../../etc')).toEqual([]);
   });
-
-  test('getSessionsMetadata skips traversal session ids', async () => {
-    const r = await svc.getSessionsMetadata(['../../../etc/passwd', 'a/b']);
-    expect(Object.keys(r)).toEqual([]);
-  });
 });

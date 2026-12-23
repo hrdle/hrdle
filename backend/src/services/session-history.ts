@@ -64,14 +64,6 @@ export function isFlatSegment(value: string): boolean {
   );
 }
 
-interface SessionMetadata {
-  startTime?: string;
-  endTime?: string;
-  messageCount: number;
-  gitBranch?: string;
-  firstMessageUuid?: string;  // For session matching
-}
-
 /**
  * Recaps are used as a one-line preview in the history list, so the full
  * (often multi-paragraph) text doesn't need to ship in list responses. Cap it
@@ -634,91 +626,6 @@ export class SessionHistoryService {
     }
   }
 
-  async getRecentSessions(limit: number = 20, includeMetadata: boolean = false): Promise<HistorySession[]> {
-    const sessions: HistorySession[] = [];
-    const seenSessionIds = new Set<string>();
-    // Track each session's jsonl path so recap can be fetched only for the
-    // final sliced set (avoids a second tail read across every scanned file).
-    const sessionPaths = new Map<string, string>();
-
-    try {
-      const projectDirs = await readdir(this.projectsDir);
-
-      for (const dir of projectDirs) {
-        const projectDir = join(this.projectsDir, dir);
-
-        try {
-          const files = await readdir(projectDir);
-          const jsonlFiles = files.filter(f => f.endsWith('.jsonl'));
-
-          for (const file of jsonlFiles) {
-            const jsonlPath = join(projectDir, file);
-            const basicInfo = await this.scanJsonlForBasicInfo(jsonlPath);
-
-            // Skip sessions with no user messages (empty/abandoned sessions)
-            if (basicInfo?.lastPrompt && !seenSessionIds.has(basicInfo.sessionId)) {
-              seenSessionIds.add(basicInfo.sessionId);
-              sessionPaths.set(basicInfo.sessionId, jsonlPath);
-
-              const projectName = homeShortPath(basicInfo.projectPath);
-
-              const session: HistorySession = {
-                sessionId: basicInfo.sessionId,
-                projectPath: basicInfo.projectPath,
-                projectName,
-                firstPrompt: basicInfo.lastPrompt,
-                lastPrompt: basicInfo.lastPrompt,
-                gitBranch: basicInfo.gitBranch,
-                modified: basicInfo.modified,
-              };
-
-              if (includeMetadata) {
-                const metadata = await this.getSessionMetadata(jsonlPath);
-                if (metadata) {
-                  session.startTime = metadata.startTime;
-                  session.endTime = metadata.endTime;
-                  session.messageCount = metadata.messageCount;
-                  session.gitBranch = metadata.gitBranch;
-                  session.firstMessageUuid = metadata.firstMessageUuid;
-
-                  if (metadata.startTime && metadata.endTime) {
-                    const start = new Date(metadata.startTime).getTime();
-                    const end = new Date(metadata.endTime).getTime();
-                    session.durationMinutes = Math.round((end - start) / 60000);
-                  }
-                }
-              }
-
-              sessions.push(session);
-            }
-          }
-        } catch {
-          // Skip directories that can't be read
-        }
-      }
-
-      sessions.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
-      const top = sessions.slice(0, limit);
-
-      // Attach recap only to the returned set, in parallel.
-      await Promise.all(
-        top.map(async (session) => {
-          const path = sessionPaths.get(session.sessionId);
-          if (!path) return;
-          const recap = await scanLastRecap(path);
-          if (recap) {
-            session.recap = truncateRecap(recap.content);
-            session.recapAt = recap.timestamp;
-          }
-        }),
-      );
-
-      return top;
-    } catch {
-      return [];
-    }
-  }
-
   async getConversation(sessionId: string, projectDirName?: string): Promise<ConversationMessage[]> {
     // sessionId is interpolated into `${sessionId}.jsonl` under projectsDir;
     // reject anything that isn't a flat segment so it can't traverse.
@@ -780,54 +687,6 @@ export class SessionHistoryService {
     return [];
   }
 
-  // Lazy load metadata for specific sessions (Phase 2 optimization)
-  async getSessionsMetadata(sessionIds: string[]): Promise<Record<string, SessionMetadata>> {
-    const result: Record<string, SessionMetadata> = {};
-
-    try {
-      const projectDirs = await readdir(this.projectsDir);
-
-      for (const sessionId of sessionIds) {
-        // sessionId is interpolated into `${sessionId}.jsonl`; skip any that
-        // isn't a flat segment so it can't traverse out of projectsDir.
-        if (!isFlatSegment(sessionId)) continue;
-        // Find the session file
-        for (const dir of projectDirs) {
-          const indexPath = join(this.projectsDir, dir, 'sessions-index.json');
-
-          try {
-            const content = await readFile(indexPath, 'utf-8');
-            const index: SessionsIndex = JSON.parse(content);
-            const entry = index.entries.find(e => e.sessionId === sessionId);
-
-            if (entry) {
-              const jsonlPath = entry.fullPath || join(this.projectsDir, dir, `${sessionId}.jsonl`);
-              const metadata = await this.getSessionMetadata(jsonlPath);
-              if (metadata) {
-                result[sessionId] = metadata;
-              }
-              break;
-            }
-          } catch {
-            // Continue searching
-          }
-
-          // Also check direct path
-          const directPath = join(this.projectsDir, dir, `${sessionId}.jsonl`);
-          const metadata = await this.getSessionMetadata(directPath);
-          if (metadata && metadata.messageCount > 0) {
-            result[sessionId] = metadata;
-            break;
-          }
-        }
-      }
-    } catch {
-      // Return what we have
-    }
-
-    return result;
-  }
-
   private async parseJsonlFile(filePath: string): Promise<ConversationMessage[]> {
     const messages: ConversationMessage[] = [];
     const parseLine = createConversationLineParser();
@@ -848,86 +707,6 @@ export class SessionHistoryService {
     }
 
     return messages;
-  }
-
-  // Get session metadata from jsonl file (Phase 2)
-  private async getSessionMetadata(filePath: string): Promise<SessionMetadata | null> {
-    try {
-      const fileStream = createReadStream(filePath);
-      const rl = createInterface({
-        input: fileStream,
-        crlfDelay: Infinity,
-      });
-
-      let startTime: string | undefined;
-      let endTime: string | undefined;
-      let messageCount = 0;
-      let gitBranch: string | undefined;
-      let firstMessageUuid: string | undefined;
-
-      for await (const line of rl) {
-        try {
-          const entry = JSON.parse(line);
-
-          // Get timestamp for start/end time
-          if (entry.timestamp) {
-            if (!startTime) {
-              startTime = entry.timestamp;
-            }
-            endTime = entry.timestamp;
-          }
-
-          // Count user and assistant messages
-          if (entry.type === 'user' || entry.type === 'assistant') {
-            messageCount++;
-          }
-
-          // Get first user message uuid (for session matching)
-          if (entry.type === 'user' && entry.uuid && !firstMessageUuid) {
-            firstMessageUuid = entry.uuid;
-          }
-
-          // Get git branch from init or summary entries
-          if (entry.type === 'init' && entry.gitBranch) {
-            gitBranch = entry.gitBranch;
-          }
-          if (entry.type === 'summary' && entry.gitBranch) {
-            gitBranch = entry.gitBranch;
-          }
-        } catch {
-          // Skip invalid lines
-        }
-      }
-
-      return {
-        startTime,
-        endTime,
-        messageCount,
-        gitBranch,
-        firstMessageUuid,
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  /**
-   * Search sessions across all projects
-   */
-  async searchSessions(query: string, limit: number = 50): Promise<HistorySession[]> {
-    // Delegate to the serial generator: the old Promise.all fan-out kicked off
-    // a scan of every project directory at once, so the `limit` early-exit
-    // never stopped work already in flight and a single request could saturate
-    // I/O across all JSONL files. The generator walks newest-first and
-    // stops as soon as `limit` matches are found.
-    const results: HistorySession[] = [];
-    for await (const session of this.searchSessionsStream(query, limit)) {
-      results.push(session);
-    }
-
-    // Sort by modified date (newest first) to keep the old response contract
-    results.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
-    return results;
   }
 
   /**

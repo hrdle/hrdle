@@ -56,13 +56,8 @@ describe('ListedHistoryProvider', () => {
     expect(sessions.map((s) => s.sessionId)).toEqual(['b', 'a']);
   });
 
-  test('takes the newest sessions across projects', async () => {
-    const sessions = await history().getRecentSessions(2);
-    expect(sessions.map((s) => s.sessionId)).toEqual(['b', 'c']);
-  });
-
   test('describes a session in the shape history renders', async () => {
-    const [session] = await history().getRecentSessions(1);
+    const [session] = await history().getProjectSessions('-home-me-repos-app');
     expect(session).toEqual({
       sessionId: 'b',
       projectPath: '/home/me/repos/app',

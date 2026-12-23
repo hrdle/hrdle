@@ -216,12 +216,6 @@ export class CodexHistoryService {
     return sessions;
   }
 
-  async getRecentSessions(limit = 30): Promise<HistorySession[]> {
-    const rollouts = await this.listRollouts();
-    rollouts.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
-    return rollouts.slice(0, limit).map((r) => this.toHistorySession(r));
-  }
-
   async searchSessions(query: string, limit = 50): Promise<HistorySession[]> {
     if (!query.trim()) return [];
     const needle = query.toLowerCase();

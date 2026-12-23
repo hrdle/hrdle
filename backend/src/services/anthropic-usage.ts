@@ -1,4 +1,3 @@
-import { t } from '../i18n';
 import { VERSION } from '../cli';
 import { userAgent } from '../../../shared/identity';
 import { getClaudeAccessToken } from '../utils/claude-credentials';
@@ -91,17 +90,13 @@ export interface UsageLimits {
     utilization: number;
     resetsAt: string;
     timeRemaining: string;
-    estimatedHitTime?: string; // When limit will be hit at current rate
     status: 'safe' | 'warning' | 'danger' | 'exceeded'; // Overall status
-    statusMessage: string; // Human-readable message
   };
   sevenDay: {
     utilization: number;
     resetsAt: string;
     timeRemaining: string;
-    estimatedHitTime?: string;
     status: 'safe' | 'warning' | 'danger' | 'exceeded';
-    statusMessage: string;
   };
   scopedLimits?: UsageScopedLimit[];
 }
@@ -195,23 +190,19 @@ export class AnthropicUsageService {
 
     const fiveHourRemaining = this.formatTimeRemaining(data.five_hour.resets_at);
     const sevenDayRemaining = this.formatTimeRemaining(data.seven_day.resets_at);
-    const fiveHourEstimate = this.estimateHitTime(data.five_hour.utilization, data.five_hour.resets_at, 5);
-    const sevenDayEstimate = this.estimateHitTime(data.seven_day.utilization, data.seven_day.resets_at, 7 * 24);
 
     return {
       fiveHour: {
         utilization: data.five_hour.utilization,
         resetsAt: data.five_hour.resets_at,
         timeRemaining: fiveHourRemaining,
-        estimatedHitTime: fiveHourEstimate,
-        ...this.calculateStatus(data.five_hour.utilization, fiveHourEstimate, fiveHourRemaining),
+        status: this.calculateStatus(data.five_hour.utilization, data.five_hour.resets_at, 5),
       },
       sevenDay: {
         utilization: data.seven_day.utilization,
         resetsAt: data.seven_day.resets_at,
         timeRemaining: sevenDayRemaining,
-        estimatedHitTime: sevenDayEstimate,
-        ...this.calculateStatus(data.seven_day.utilization, sevenDayEstimate, sevenDayRemaining),
+        status: this.calculateStatus(data.seven_day.utilization, data.seven_day.resets_at, 7 * 24),
       },
       scopedLimits: parseScopedLimits(data),
     };
@@ -265,45 +256,14 @@ export class AnthropicUsageService {
     }
   }
 
-  /**
-   * Calculate status and message based on utilization and estimated hit time
-   */
   private calculateStatus(
     utilization: number,
-    estimatedHitTime: string | undefined,
-    _timeRemaining: string
-  ): { status: 'safe' | 'warning' | 'danger' | 'exceeded'; statusMessage: string } {
-    if (utilization >= 100) {
-      return { status: 'exceeded', statusMessage: t('usage.limitReached') };
-    }
-
-    if (estimatedHitTime) {
-      // Will hit limit before reset
-      return {
-        status: 'danger',
-        statusMessage: t('usage.willHitLimit', { time: estimatedHitTime }),
-      };
-    }
-
-    // Won't hit limit before reset - frontend will generate its own message
-    if (utilization >= 75) {
-      return {
-        status: 'warning',
-        statusMessage: '',
-      };
-    }
-
-    if (utilization >= 50) {
-      return {
-        status: 'safe',
-        statusMessage: '',
-      };
-    }
-
-    return {
-      status: 'safe',
-      statusMessage: '',
-    };
+    resetsAt: string,
+    cycleTotalHours: number,
+  ): 'safe' | 'warning' | 'danger' | 'exceeded' {
+    if (utilization >= 100) return 'exceeded';
+    if (this.willHitLimit(utilization, resetsAt, cycleTotalHours)) return 'danger';
+    return utilization >= 75 ? 'warning' : 'safe';
   }
 
   private formatDuration(diffMs: number): string {
@@ -333,53 +293,18 @@ export class AnthropicUsageService {
   }
 
   /**
-   * Estimate when the limit will be hit based on current usage rate
-   * @param utilization Current usage percentage
-   * @param resetsAt When the cycle resets
+   * Whether the limit is reached before the cycle resets, at the pace so far.
    * @param cycleTotalHours Total hours in the cycle (5 for 5h, 168 for 7d)
    */
-  private estimateHitTime(utilization: number, resetsAt: string, cycleTotalHours: number): string | undefined {
-    if (utilization <= 0 || utilization >= 100) {
-      return undefined;
-    }
-
-    try {
-      const resetTime = new Date(resetsAt);
-      const now = new Date();
-
-      // Calculate cycle start time
-      const cycleStartTime = new Date(resetTime.getTime() - cycleTotalHours * 60 * 60 * 1000);
-
-      // Time elapsed since cycle start
-      const elapsedMs = now.getTime() - cycleStartTime.getTime();
-      if (elapsedMs <= 0) return undefined;
-
-      // Usage rate: utilization% per elapsed time
-      const ratePerMs = utilization / elapsedMs;
-
-      // Time needed to reach 100%
-      const remainingUtilization = 100 - utilization;
-      const msToHit = remainingUtilization / ratePerMs;
-
-      // Estimated hit time
-      const hitTime = new Date(now.getTime() + msToHit);
-
-      // If hit time is after reset, limit won't be hit this cycle
-      if (hitTime >= resetTime) {
-        return undefined;
-      }
-
-      // If hit time is within the last 10% of remaining time, not really dangerous
-      const remainingMs = resetTime.getTime() - now.getTime();
-      if (remainingMs > 0 && (hitTime.getTime() - now.getTime()) > remainingMs * 0.9) {
-        return undefined;
-      }
-
-      // Format the hit time
-      return this.formatDuration(hitTime.getTime() - now.getTime());
-    } catch {
-      return undefined;
-    }
+  private willHitLimit(utilization: number, resetsAt: string, cycleTotalHours: number): boolean {
+    if (utilization <= 0 || utilization >= 100) return false;
+    const now = Date.now();
+    const remainingMs = new Date(resetsAt).getTime() - now;
+    const elapsedMs = cycleTotalHours * 60 * 60 * 1000 - remainingMs;
+    if (!(elapsedMs > 0)) return false;
+    const msToHit = ((100 - utilization) * elapsedMs) / utilization;
+    // One that falls in the last tenth before the reset is rounding noise.
+    return remainingMs > 0 && msToHit <= remainingMs * 0.9;
   }
 }
 

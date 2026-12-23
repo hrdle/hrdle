@@ -151,7 +151,6 @@ export function useHistoryActions({
 		conversation,
 		loadingConversation,
 		activeConversationIds,
-		findActiveSession,
 		handleResume,
 		handleNavigate,
 		handleTap,

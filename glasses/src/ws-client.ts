@@ -274,11 +274,6 @@ export class WsClient {
     this.send({ type: 'subscribe-glasses-relay', onDevice, instanceId })
   }
 
-  unsubscribeGlassesRelay(): void {
-    this.relaySubscribed = false
-    this.send({ type: 'unsubscribe-glasses-relay' })
-  }
-
   /** The wearer picked this session with the ring.
    *
    *  Call this from a gesture and from nowhere else. Every other `subscribe`
@@ -349,32 +344,6 @@ export class WsClient {
 
   getSubscribed(): string | null {
     return this.subscribedSession
-  }
-
-  /** Request fresh terminal content and wait for the response */
-  requestContentAndWait(sessionId: string, blockId?: string, timeoutMs = 3000): Promise<void> {
-    const targetPane = blockId || this.getActivePaneId(sessionId) || '%0'
-    return new Promise<void>((resolve) => {
-      const key = `${sessionId}:${targetPane}`
-      const before = this.terminalBuffers.get(key)
-      const timer = setTimeout(resolve, timeoutMs)
-      const check = () => {
-        const after = this.terminalBuffers.get(key)
-        if (after !== before) {
-          clearTimeout(timer)
-          resolve()
-        }
-      }
-      // Poll briefly for buffer change after the viewport push arrives
-      const interval = setInterval(check, 50)
-      setTimeout(() => clearInterval(interval), timeoutMs)
-      this.send({ type: 'request-viewport', sessionId, blockId: targetPane, offset: 0 })
-    })
-  }
-
-  requestContent(sessionId: string, blockId?: string): void {
-    const targetPane = blockId || this.getActivePaneId(sessionId) || '%0'
-    this.send({ type: 'request-viewport', sessionId, blockId: targetPane, offset: 0 })
   }
 
   sendInput(sessionId: string, text: string, blockId?: string): void {

@@ -40,26 +40,6 @@ push.get('/key', async (c) => {
   return c.json({ publicKey: await getPublicKey() });
 });
 
-push.get('/subscriptions', async (c) => {
-  // Endpoints identify a device and are bearer-ish: anyone holding one can be
-  // pushed to. Only the count and the labels leave here.
-  const subs = await listSubscriptions();
-  return c.json({
-    count: subs.length,
-    subscriptions: subs.map((s) => ({
-      label: s.label,
-      createdAt: s.createdAt,
-      host: (() => {
-        try {
-          return new URL(s.endpoint).host;
-        } catch {
-          return 'unknown';
-        }
-      })(),
-    })),
-  });
-});
-
 push.post('/subscribe', async (c) => {
   let body: unknown;
   try {
@@ -113,21 +93,6 @@ push.post('/renew', async (c) => {
     createdAt: new Date().toISOString(),
   });
   return c.json({ ok: true });
-});
-
-push.post('/unsubscribe', async (c) => {
-  let body: unknown;
-  try {
-    body = await c.req.json();
-  } catch {
-    return c.json({ error: 'invalid JSON' }, 400);
-  }
-  const endpoint = (body as { endpoint?: unknown })?.endpoint;
-  if (typeof endpoint !== 'string' || !endpoint) {
-    return c.json({ error: 'endpoint required' }, 400);
-  }
-  const removed = await removeSubscription(endpoint);
-  return c.json({ ok: true, removed });
 });
 
 export { push };

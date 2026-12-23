@@ -1,18 +1,15 @@
-import { describe, expect, test, beforeEach, afterEach } from 'bun:test';
+import { describe, expect, test, beforeEach } from 'bun:test';
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import { LoginSchema } from 'shared';
 import { AuthService } from '../../src/services/auth';
-import { rm, mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
 
-const TEST_DATA_DIR = join(import.meta.dir, '.test-data');
 const JWT_SECRET = 'test-secret';
 const SERVER_PASSWORD = 'testpass123';
 
 function createTestApp() {
   const app = new Hono();
-  const authService = new AuthService(TEST_DATA_DIR, JWT_SECRET);
+  const authService = new AuthService(JWT_SECRET);
 
   // Check if auth is required
   app.get('/api/auth/required', (c) => {
@@ -37,13 +34,8 @@ function createTestApp() {
 describe('Auth Routes Integration', () => {
   let app: ReturnType<typeof createTestApp>;
 
-  beforeEach(async () => {
-    await mkdir(TEST_DATA_DIR, { recursive: true });
+  beforeEach(() => {
     app = createTestApp();
-  });
-
-  afterEach(async () => {
-    await rm(TEST_DATA_DIR, { recursive: true, force: true });
   });
 
   describe('GET /api/auth/required', () => {

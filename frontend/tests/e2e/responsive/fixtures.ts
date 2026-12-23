@@ -97,9 +97,6 @@ const AGENT_PANE = {
   isActive: true,
   agent: 'claude',
   agentSessionId: 'sess-1',
-  // What the tab is labelled with. Taken from a real payload: `agentName` is
-  // only set for an agent started through `herdr agent start`, so the label
-  // that actually reaches the screen is this one.
   currentCommand: 'claude',
   currentPath: '/home/dev/project',
 };

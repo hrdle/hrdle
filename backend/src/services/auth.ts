@@ -1,6 +1,3 @@
-import { join } from 'node:path';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import type { User, AuthResponse } from 'shared';
 import { timingSafeStringEqual } from '../utils/timing-safe-equal';
 
 export interface JwtPayload {
@@ -11,96 +8,10 @@ export interface JwtPayload {
 }
 
 export class AuthService {
-  private usersPath: string;
   private jwtSecret: string;
 
-  constructor(dataDir: string, jwtSecret: string) {
-    this.usersPath = join(dataDir, 'users.json');
+  constructor(jwtSecret: string) {
     this.jwtSecret = jwtSecret;
-  }
-
-  async getUsers(): Promise<User[]> {
-    try {
-      const data = await readFile(this.usersPath, 'utf-8');
-      return JSON.parse(data);
-    } catch {
-      return [];
-    }
-  }
-
-  private async saveUsers(users: User[]): Promise<void> {
-    const dir = this.usersPath.replace(/\/[^/]+$/, '');
-    await mkdir(dir, { recursive: true });
-    await writeFile(this.usersPath, JSON.stringify(users, null, 2));
-  }
-
-  async register(username: string, password: string): Promise<AuthResponse> {
-    const users = await this.getUsers();
-
-    if (users.some((u) => u.username === username)) {
-      throw new Error('Username already exists');
-    }
-
-    const passwordHash = await Bun.password.hash(password, {
-      algorithm: 'bcrypt',
-      cost: 10,
-    });
-
-    const user: User = {
-      id: crypto.randomUUID(),
-      username,
-      passwordHash,
-      createdAt: new Date().toISOString(),
-    };
-
-    users.push(user);
-    await this.saveUsers(users);
-
-    const token = await this.generateToken(user);
-
-    return {
-      token,
-      user: { id: user.id, username: user.username },
-    };
-  }
-
-  async login(username: string, password: string): Promise<AuthResponse> {
-    const users = await this.getUsers();
-    const user = users.find((u) => u.username === username);
-
-    if (!user) {
-      throw new Error('Invalid credentials');
-    }
-
-    const valid = await Bun.password.verify(password, user.passwordHash);
-    if (!valid) {
-      throw new Error('Invalid credentials');
-    }
-
-    const token = await this.generateToken(user);
-
-    return {
-      token,
-      user: { id: user.id, username: user.username },
-    };
-  }
-
-  private async generateToken(user: User): Promise<string> {
-    const now = Math.floor(Date.now() / 1000);
-    const payload: JwtPayload = {
-      userId: user.id,
-      username: user.username,
-      iat: now,
-      exp: now + 7 * 24 * 60 * 60, // 7 days
-    };
-
-    // Simple JWT implementation using Bun's crypto
-    const header = { alg: 'HS256', typ: 'JWT' };
-    const headerB64 = this.base64UrlEncode(JSON.stringify(header));
-    const payloadB64 = this.base64UrlEncode(JSON.stringify(payload));
-
-    const signature = await this.sign(`${headerB64}.${payloadB64}`);
-    return `${headerB64}.${payloadB64}.${signature}`;
   }
 
   // Generate token for a username (used with server password auth)

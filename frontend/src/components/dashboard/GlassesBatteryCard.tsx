@@ -8,7 +8,6 @@ import { Card } from "./Card";
 
 interface GlassesBatteryCardProps {
 	battery: GlassesBatteryStatus;
-	className?: string;
 }
 
 const LOW = 20;
@@ -52,7 +51,7 @@ const RANGE_MS: Record<Range, number> = { "24h": 24 * 60 * 60 * 1000, "7d": 7 * 
  * connected and the glasses are linked to the phone, and an empty bar would
  * read as glasses about to die when they may be full and in a drawer.
  */
-export function GlassesBatteryCard({ battery, className = "" }: GlassesBatteryCardProps) {
+export function GlassesBatteryCard({ battery }: GlassesBatteryCardProps) {
 	const { t, i18n } = useTranslation();
 	const [range, setRange] = useState<Range>("24h");
 	const view = batteryView(battery);
@@ -67,7 +66,6 @@ export function GlassesBatteryCard({ battery, className = "" }: GlassesBatteryCa
 		<Card
 			title={t("dashboard.glassesBattery")}
 			aside={history.length > 0 && <RangeToggle value={range} onChange={setRange} />}
-			className={className}
 		>
 			{view.kind === "live" && (
 				<div className="flex items-center gap-2.5">

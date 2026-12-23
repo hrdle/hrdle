@@ -50,15 +50,15 @@ describe('jwt secret (initJwtSecret / getJwtSecret)', () => {
 
   test('no usable default: a token signed with the old hardcoded secret is rejected', async () => {
     const secret = getJwtSecret();
-    const attacker = new AuthService(TEST_DATA_DIR, OLD_HARDCODED_DEFAULT);
+    const attacker = new AuthService(OLD_HARDCODED_DEFAULT);
     const forged = await attacker.generateTokenForUser('attacker');
 
-    await expect(new AuthService(TEST_DATA_DIR, secret).verifyToken(forged)).rejects.toThrow();
+    await expect(new AuthService(secret).verifyToken(forged)).rejects.toThrow();
   });
 
   test('a token signed with the resolved secret verifies', async () => {
     const secret = getJwtSecret();
-    const svc = new AuthService(TEST_DATA_DIR, secret);
+    const svc = new AuthService(secret);
     const token = await svc.generateTokenForUser('alice');
     const payload = await svc.verifyToken(token);
     expect(payload.username).toBe('alice');

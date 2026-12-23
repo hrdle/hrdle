@@ -25,7 +25,6 @@ interface UseSessionHistoryResult {
 	isLoadingProjects: boolean;
 
 	sessionsByProject: Map<ProjectKey, HistorySession[]>;
-	loadingProjects: Set<ProjectKey>;
 	fetchProjectSessions: (
 		peerId: string,
 		dirName: string,
@@ -37,11 +36,9 @@ interface UseSessionHistoryResult {
 	isSearching: boolean;
 	searchQuery: string;
 	searchSessions: (query: string) => Promise<void>;
-	clearSearch: () => void;
 
 	error: string | null;
 
-	refresh: () => Promise<void>;
 	resumeSession: (
 		sessionId: string,
 		projectPath: string,
@@ -318,11 +315,6 @@ export function useSessionHistory(): UseSessionHistoryResult {
 	// across repeated searches, fixing the old EventSource leak).
 	useEffect(() => () => searchAbortRef.current?.abort(), []);
 
-	const clearSearch = useCallback(() => {
-		setSearchQuery("");
-		setSearchResults([]);
-	}, []);
-
 	useEffect(() => {
 		fetchProjects();
 	}, [fetchProjects]);
@@ -331,16 +323,13 @@ export function useSessionHistory(): UseSessionHistoryResult {
 		projects,
 		isLoadingProjects,
 		sessionsByProject,
-		loadingProjects,
 		fetchProjectSessions,
 		refreshAllLoadedProjects,
 		searchResults,
 		isSearching,
 		searchQuery,
 		searchSessions,
-		clearSearch,
 		error,
-		refresh: fetchProjects,
 		resumeSession,
 		fetchConversation,
 	};

@@ -7,7 +7,6 @@ import { FileChangeTracker } from '../services/file-change-tracker';
 import { backend } from '../services/backend';
 import { issueMediaTicket } from '../services/media-ticket';
 import type { FileListResponse, FileReadResponse, FileChangesResponse, FileInfo, GitChangesResponse, GitDiffResponse, GitFileChange, GitChangeStatus } from '../../../shared/types';
-import { TMP_PATHS } from '../../../shared/identity';
 
 const fileService = new FileService();
 
@@ -332,63 +331,6 @@ files.get('/git-diff', async (c) => {
   } catch (error) {
     console.error('Git diff error:', error);
     return c.json({ error: 'Failed to get git diff' }, 500);
-  }
-});
-
-/**
- * GET /files/language - Get language identifier for syntax highlighting
- * Query params:
- *   - path: File path
- */
-files.get('/language', async (c) => {
-  const path = c.req.query('path');
-
-  if (!path) {
-    return c.json({ error: 'Missing path parameter' }, 400);
-  }
-
-  const language = fileService.getLanguageFromPath(path);
-  const isImage = fileService.isImage(path);
-  const isText = fileService.isTextFile(path);
-
-  return c.json({ language, isImage, isText });
-});
-
-/**
- * GET /files/images/:filename - Serve conversation images
- * Only serves images from /tmp/hrdle-images/ for security
- */
-const IMAGES_DIR = TMP_PATHS.imagesDir;
-
-files.get('/images/:filename', async (c) => {
-  const filename = c.req.param('filename');
-
-  // Security: only allow alphanumeric, dash, dot for filename
-  if (!filename || !/^[\w\-.]+\.(png|jpg|jpeg|gif|webp)$/i.test(filename)) {
-    return c.json({ error: 'Invalid filename' }, 400);
-  }
-
-  const filePath = join(IMAGES_DIR, basename(filename));
-
-  try {
-    const data = await readFile(filePath);
-    const ext = filename.split('.').pop()?.toLowerCase();
-    const mimeTypes: Record<string, string> = {
-      png: 'image/png',
-      jpg: 'image/jpeg',
-      jpeg: 'image/jpeg',
-      gif: 'image/gif',
-      webp: 'image/webp',
-    };
-
-    return new Response(data, {
-      headers: {
-        'Content-Type': mimeTypes[ext || 'png'] || 'application/octet-stream',
-        'Cache-Control': 'public, max-age=86400',
-      },
-    });
-  } catch {
-    return c.json({ error: 'Image not found' }, 404);
   }
 });
 
