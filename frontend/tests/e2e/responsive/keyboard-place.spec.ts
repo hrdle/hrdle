@@ -47,11 +47,13 @@ interface ServeOptions {
 
 async function serve(page: Page, opts: ServeOptions): Promise<PaneCover[]> {
   const covers: PaneCover[] = [];
+  // The session's, not a connection's: a page that subscribes again is answered
+  // with the size it last sent, as the server does.
+  let share = 0.5;
+  let last: { cols: number; rows: number; cover?: PaneCover } = { cols: 157, rows: 39 };
   await page.routeWebSocket('**/ws/**', (ws) => {
     ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [SESSION] }));
     ws.send(JSON.stringify({ type: 'ready' }));
-    let share = 0.5;
-    let last: { cols: number; rows: number; cover?: PaneCover } = { cols: 157, rows: 39 };
     const layout = (cols: number, rows: number, cover?: PaneCover) => {
       last = { cols, rows, cover };
       ws.send(
@@ -68,7 +70,7 @@ async function serve(page: Page, opts: ServeOptions): Promise<PaneCover[]> {
       const msg = JSON.parse(String(data));
       if (msg.type === 'subscribe' && msg.sessionId === 'demo') {
         answerSubscribe(ws, msg, ['%1', '%2']);
-        layout(157, 39);
+        layout(last.cols, last.rows, last.cover);
       } else if (msg.type === 'resize') {
         opts.resizes?.push(msg.cover ?? null);
         if (msg.cover) covers.push(msg.cover);
@@ -300,9 +302,15 @@ test.describe('keyboard over the panes', () => {
   test('a server that does not apply covers gets it below the panes instead', async ({ page }) => {
     await open(page, { coverApplied: false });
     const kb = (await page.locator('[data-docked-keyboard]').boundingBox()) as Box;
-    await expect.poll(async () => (await screens(page)).some((s) => overlaps(s, kb))).toBe(false);
-    const [left] = await screens(page);
-    expect(left.y + left.height).toBeLessThanOrEqual(kb.y + 1);
+    // One reading of both, so neither is of a layout the other did not see.
+    const problems = async () => {
+      const drawn = await screens(page);
+      return [
+        drawn.some((s) => overlaps(s, kb)) && 'a pane under the keyboard',
+        drawn[0].y + drawn[0].height > kb.y + 1 && 'the left pane not above it',
+      ].filter(Boolean);
+    };
+    await expect.poll(problems).toEqual([]);
   });
 
   test('below the panes it keeps to their column, whichever side the dashboard is', async ({ page }) => {
