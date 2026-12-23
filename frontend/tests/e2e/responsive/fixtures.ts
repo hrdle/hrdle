@@ -292,3 +292,17 @@ export async function layOutAgainAndHold(page: Page) {
   });
   await page.waitForTimeout(450);
 }
+
+/**
+ * Press a button of the session list's header. A phone's header keeps
+ * Settings and the dashboard behind its menu; a wider one shows them.
+ */
+export async function pressInListHeader(page: Page, name: string): Promise<void> {
+  await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().waitFor();
+  const more = page.locator('[data-onboarding="list-more"]');
+  if (await more.isVisible()) await more.click();
+  await page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
+}
+
+/** The list's view switch: two segments on a wide header, one button that names the other view on a phone. */
+export const boardSwitch = (page: Page) => page.getByRole('button', { name: /^ボード(に切り替える)?$/ });

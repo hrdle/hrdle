@@ -17,6 +17,7 @@ import type { FileInfo } from "../../../../shared/types";
 import { useLongPress } from "../../hooks/useLongPress";
 import { authFetch } from "../../services/api";
 import { homeOf, pathCrumbs } from "../../utils/file-places";
+import { MachineName } from "./FileScreenBars";
 
 export type ChangeKind = "created" | "edited";
 type SortOrder = "name" | "modified";
@@ -43,6 +44,8 @@ interface FileBrowserProps {
 	changeKinds?: Map<string, ChangeKind>;
 	/** A long press (or right-click) on an entry. */
 	onEntryMenu?: (file: FileInfo) => void;
+	/** The machine the files are on, when that is not the open session's. */
+	machine?: string;
 	/** A breadcrumb was tapped. */
 	onNavigate?: (path: string) => void;
 	/** The "move" button beside the breadcrumbs. */
@@ -281,6 +284,7 @@ export function FileBrowser({
 	onNavigate,
 	onOpenJump,
 	home,
+	machine,
 }: FileBrowserProps) {
 	const { t, i18n } = useTranslation();
 	const [filter, setFilter] = useState("");
@@ -459,6 +463,7 @@ export function FileBrowser({
 
 			{/* Path bar - at bottom, each step a way back up */}
 			<div className="flex h-10 shrink-0 items-center gap-1 border-t border-th-border bg-th-surface pl-2 pr-2">
+				{machine && <MachineName name={machine} />}
 				<div
 					ref={crumbsRef}
 					className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]"

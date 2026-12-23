@@ -76,6 +76,8 @@ interface FileViewerProps {
 	sessionWorkingDir: string;
 	/** Peer that owns the files on disk. Unset / "local" → the Hub. */
 	peerId?: string;
+	/** That machine's name, when it is not the one the open session runs on. */
+	machine?: string;
 	/** The focused pane's Claude session, whose edits the changes list shows. */
 	claudeSessionId?: string;
 	onClose: () => void;
@@ -129,6 +131,7 @@ function asFileInfo(file: FileContent): FileInfo {
 export function FileViewer({
 	sessionWorkingDir,
 	peerId,
+	machine,
 	claudeSessionId,
 	onClose,
 	openFile,
@@ -942,6 +945,7 @@ export function FileViewer({
 			onNavigate={goToFolder}
 			onOpenJump={() => setJumpOpen(true)}
 			home={home}
+			machine={machine}
 		/>
 	);
 
@@ -980,7 +984,7 @@ export function FileViewer({
 		if (viewMode === "diff") {
 			return (
 				<div className="flex min-h-0 flex-1 flex-col">
-					<FileHeader dir={currentDiffDir} name={currentDiffFileName} onBack={withBack ? goBack : undefined}>
+					<FileHeader dir={currentDiffDir} machine={machine} name={currentDiffFileName} onBack={withBack ? goBack : undefined}>
 						<Button onClick={handleOpenFileFromDiff}>{t("files.openFile")}</Button>
 					</FileHeader>
 					<div className="min-h-0 flex-1 overflow-hidden">{contentView(true)}</div>
@@ -992,6 +996,7 @@ export function FileViewer({
 			<div className="flex min-h-0 flex-1 flex-col">
 				<FileHeader
 					dir={toHomeShortPath(dirOf(selectedFile.path))}
+					machine={machine}
 					name={getFileName(selectedFile.path)}
 					onBack={withBack ? goBack : undefined}
 				>
@@ -1024,7 +1029,7 @@ export function FileViewer({
 				)}
 				<div className="min-h-0 flex-1 overflow-hidden border-t border-th-border-dim">
 					{draft ? (
-						<FileEditor key={draft.session} store={draftStore} filesApiBase={filesApiBase} />
+						<FileEditor key={draft.session} store={draftStore} filesApiBase={filesApiBase} machine={machine} />
 					) : externalViewer && fileMode === "preview" ? (
 						<ExternalViewer
 							viewer={externalViewer}
@@ -1132,6 +1137,7 @@ export function FileViewer({
 			{menuTarget && (
 				<FileActionsSheet
 					target={menuTarget}
+					machine={machine}
 					editable={
 						menuTarget.type !== "directory" &&
 						!isImageFile(menuTarget.path) &&

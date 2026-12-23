@@ -1,6 +1,8 @@
 export interface SegmentedOption<T> {
 	value: T;
 	label: string;
+	/** The segment a tutorial step points at. */
+	onboarding?: string;
 }
 
 /**
@@ -37,6 +39,7 @@ export function Segmented<T extends string | number>({
 						key={String(opt.value)}
 						type="button"
 						aria-pressed={on}
+						data-onboarding={opt.onboarding}
 						onClick={() => onChange(opt.value)}
 						className={`relative min-h-[38px] min-w-tap rounded-[7px] px-3 text-body transition-colors before:absolute before:inset-x-0 before:-inset-y-[3px] before:content-[''] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-th-text ${
 							block ? "flex-1" : ""

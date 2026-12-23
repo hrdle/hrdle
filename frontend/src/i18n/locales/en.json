@@ -9,6 +9,8 @@
     "retry": "Retry"
   },
   "common": {
+    "more": "More",
+    "endSearch": "Leave search",
     "loading": "Loading…",
     "error": "Error",
     "close": "Close",
@@ -40,6 +42,8 @@
     "splitDown": "Split below"
   },
   "board": {
+    "switchToList": "Switch to the list",
+    "switchToBoard": "Switch to the board",
     "background": "bg: {{what}}",
     "list": "List",
     "board": "Board",
@@ -54,6 +58,7 @@
     }
   },
   "session": {
+    "listTabs": "Sessions and history",
     "title": "Sessions",
     "newSession": "New Session",
     "newTab": "New window",
@@ -314,6 +319,7 @@
     "showHidden": "Show hidden files",
     "selectFile": "Select a file",
     "openFile": "Open File",
+    "otherMachine": "Another machine",
     "created": "Created",
     "edited": "Edited",
     "resetFontSize": "Reset font size",
@@ -363,18 +369,23 @@
     "uploadItem": "Upload",
     "delete": "Delete",
     "deleteDirAsk": "Delete this folder? Only an empty folder can be deleted.",
+    "deleteDirAskOn": "Delete this folder on {{machine}}? Only an empty folder can be deleted.",
     "deleteFileAsk": "Delete this file? This cannot be undone.",
+    "deleteFileAskOn": "Delete this file on {{machine}}? This cannot be undone.",
     "deleteEmptyOnly": "Empty only",
     "edit": "Edit",
     "editSave": "Save",
     "editSaved": "Saved",
+    "editSavedOn": "Saved on {{machine}}",
     "editSaving": "Saving…",
     "editUnsaved": "Unsaved changes",
     "editDiscardAsk": "Discard your changes?",
     "editDiscard": "Discard",
     "editKeepEditing": "Keep editing",
     "editConflict": "This file was changed elsewhere while you were editing it",
+    "editConflictOn": "This file on {{machine}} was changed elsewhere while you were editing it",
     "editConflictDeleted": "This file was deleted while you were editing it",
+    "editConflictDeletedOn": "This file on {{machine}} was deleted while you were editing it",
     "editShowDiff": "Show diff",
     "editHideDiff": "Back to editing",
     "editTakeDisk": "Open their version",
@@ -744,6 +755,7 @@
     "pink": "Pink"
   },
   "onboarding": {
+    "themesMoreDescription": "Pick the look from Night, Day, Mono and Phosphor, under Appearance in Settings, which is in this menu.",
     "skip": "Skip",
     "next": "Next",
     "start": "Get Started",

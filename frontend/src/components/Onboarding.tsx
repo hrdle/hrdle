@@ -124,6 +124,14 @@ const lampsSteps: SpotlightStep[] = [
 		descriptionKey: "onboarding.themesDescription",
 		position: "bottom",
 	},
+	{
+		// The phone's list keeps Settings behind its menu, so the step above
+		// finds nothing there and this one stands in for it.
+		target: '[data-onboarding="list-more"]',
+		titleKey: "onboarding.themesTitle",
+		descriptionKey: "onboarding.themesMoreDescription",
+		position: "bottom",
+	},
 ];
 
 // Session list screen steps
