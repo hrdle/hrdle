@@ -784,7 +784,7 @@
     "mainCardTitle": "Main",
     "mainCardDescription": "The conversation you always come back to (Main) stays at the top of the list, with its latest reply and how many sessions are in Needs you and Working. If you don't want it, switch it off in Settings.",
     "mainChatTitle": "Main",
-    "mainChatDescription": "The conversation you always come back to. Ask it for anything here. When another session is waiting for you or has finished, it tells you here.",
+    "mainChatDescription": "The conversation you always come back to. Ask it for anything here.",
     "spacesTitle": "Spaces",
     "spacesDescription": "Small apps Main made for you open from here. To make a new one or change one, just ask in the chat.",
     "workspaceListTitle": "Sessions",
