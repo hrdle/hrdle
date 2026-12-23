@@ -70,7 +70,7 @@ const chromatic = (m: RegExpMatchArray) =>
  * Colours that are the thing itself rather than a meaning: the terminal's own
  * palette, a colour a person picks for a server, an agent's mark,
  * the fallbacks an HTML card is given before its variables resolve, the
- * checkerboard behind a transparent picture, and the white of a mask (which
+ * checkerboard behind a transparent picture in Night and Day, and the white of a mask (which
  * says how much shows, not what colour).
  */
 const COLOUR_IS_THE_POINT: Record<string, number> = {
@@ -78,7 +78,7 @@ const COLOUR_IS_THE_POINT: Record<string, number> = {
 	"components/PeerManager.tsx": 12,
 	"utils/agentDisplay.ts": 40,
 	"components/chat/HtmlCard.tsx": 5,
-	"components/files/ImageViewer.tsx": 4,
+	"components/files/ImageViewer.tsx": 1,
 	"components/dashboard/UsageChart.tsx": 2,
 };
 
