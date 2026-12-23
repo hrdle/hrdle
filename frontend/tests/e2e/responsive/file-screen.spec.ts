@@ -300,7 +300,7 @@ test('Open with asks the main for a viewer, in its composer', async ({ page }) =
   await press(page.getByRole('menuitem', { name: 'Ask Main for a viewer…' }));
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { asked: unknown[] }).asked))
-    .toEqual([{ workspaceId: 'main-1', text: `Make a viewer for files like ${PATH}: ` }]);
+    .toEqual([{ workspaceId: 'main-1', text: `Make a viewer for files like "${PATH}": ` }]);
 });
 
 test('the file screen is pressed with a finger', async ({ page }) => {

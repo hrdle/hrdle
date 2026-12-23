@@ -35,13 +35,18 @@ function readTheme(scheme: "light" | "dark"): ViewerFileMessage["theme"] {
 	};
 }
 
-/** The file whole, as text when the read already has it all, else as its bytes. */
+/**
+ * The file whole, as text when the read already has it all, else as its bytes.
+ * The read takes every text for UTF-8, and U+FFFD is where it was not: the
+ * viewer can still decode the bytes, but not undo the replacement.
+ */
 async function fileBody(
 	file: FileContent,
 	filesApiBase: string,
 	sessionWorkingDir: string,
 ): Promise<{ text: string } | { bytes: ArrayBuffer }> {
-	if (file.encoding === "utf-8" && !file.truncated && (file.content.length > 0 || file.size === 0)) {
+	const whole = file.encoding === "utf-8" && !file.truncated && (file.content.length > 0 || file.size === 0);
+	if (whole && !file.content.includes("\uFFFD")) {
 		return { text: file.content };
 	}
 	if (file.size > MAX_BYTES) throw new Error("too-large");
@@ -83,7 +88,15 @@ export function ExternalViewer({
 	// not, since every send copies the bytes.
 	const answeredReadyRef = useRef(false);
 
-	const viewerWindow = useCallback(() => frameRef.current?.contentWindow?.frames[0] ?? null, []);
+	const viewerWindow = useCallback((): Window | null => {
+		try {
+			return frameRef.current?.contentWindow?.frames[0] ?? null;
+		} catch {
+			// The wrapper is another origin, where asking for a frame it does not
+			// have throws, and it has none until it has drawn the viewer's.
+			return null;
+		}
+	}, []);
 
 	const send = useCallback(() => {
 		const target = viewerWindow();
