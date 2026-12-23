@@ -55,11 +55,18 @@ setTimeout(() => {
 /** Read in part, as a text file over the read limit is, so it is handed over as its bytes. */
 const BIG = `${DIR}/BIG.md`;
 const BIG_TEXT = '# The whole of it\n';
+/** "Name" and "amount" in Shift_JIS, and what a read that takes it for UTF-8 makes of it. */
+const SJIS = `${DIR}/SJIS.md`;
+const SJIS_BYTES = Buffer.from([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x8b, 0xe0, 0x8a, 0x7a]);
+const SJIS_TEXT = '名前,金額';
 const BYTES = { name: 'bytes', title: 'Bytes', extensions: ['md'], mimeTypes: [] };
 const BYTES_PAGE = `<!doctype html><pre id="out">waiting</pre><script>
 addEventListener('message', (e) => {
-  if (e.data?.type === 'viewer:file') document.getElementById('out').textContent = new TextDecoder().decode(e.data.file.bytes);
+  if (e.data?.type === 'viewer:file') document.getElementById('out').textContent = decode(e.data.file.bytes);
 });
+function decode(bytes) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('shift_jis').decode(bytes); }
+}
 parent.parent.postMessage({ type: 'viewer:ready' }, '*');
 </script>`;
 
@@ -193,7 +200,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       body = {
         path: DIR,
         parentPath: '/home/dev',
-        files: [README, ENV, BIG].map((p) => ({
+        files: [README, ENV, BIG, SJIS].map((p) => ({
           name: p.split('/').pop(),
           path: p,
           type: 'file',
@@ -204,7 +211,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       };
     } else if (endpoint === 'read') {
       body = {
-        file: { path, content: TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: TEXT.length, truncated: path === BIG, hash: 'h0' },
+        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: TEXT.length, truncated: path === BIG, hash: 'h0' },
       };
     } else if (endpoint === 'changes' || endpoint === 'git-changes') {
       body = { changes: [] };
@@ -300,6 +307,21 @@ test('a file handed over as bytes opens when they arrive before the frame is dra
     await press(page.getByTestId('open-with-viewer-bytes'));
     const viewer = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe');
     await expect(viewer.locator('#out')).toHaveText(BIG_TEXT);
+  } finally {
+    await out.close();
+  }
+});
+
+test('a text that is not UTF-8 is handed over as bytes', async ({ page }) => {
+  const out = await listen();
+  try {
+    await boot(page, out);
+    await page.route('**/api/files/raw?*', (route) => route.fulfill({ contentType: 'text/markdown', body: SJIS_BYTES }));
+    await openFile(page, 'SJIS.md');
+    await press(page.getByTestId('open-with'));
+    await press(page.getByTestId('open-with-viewer-bytes'));
+    const viewer = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe');
+    await expect(viewer.locator('#out')).toHaveText(SJIS_TEXT);
   } finally {
     await out.close();
   }
