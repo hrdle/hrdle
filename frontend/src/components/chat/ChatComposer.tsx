@@ -33,6 +33,7 @@ import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
+import { arrowsKey } from "../../keyboard/arrows-key";
 import { moveCaret } from "../../keyboard/field";
 import { useDockedKeyboard } from "../../keyboard/docked-host";
 import { useSwipeAway } from "../../keyboard/put-away";
@@ -843,19 +844,15 @@ export function ChatComposer({
 			},
 		},
 		{ id: "tab", label: "Tab", onPress: () => offerSuggestion && acceptSuggestion() },
-		{ id: "left", label: "←", onPress: () => textareaRef.current && moveCaret(textareaRef.current, -1) },
-		{ id: "right", label: "→", onPress: () => textareaRef.current && moveCaret(textareaRef.current, 1) },
-		{
-			id: "up",
-			label: "↑",
-			onPress: () =>
-				paletteOpen && setActiveEntry((i) => (i + paletteEntries.length - 1) % paletteEntries.length),
-		},
-		{
-			id: "down",
-			label: "↓",
-			onPress: () => paletteOpen && setActiveEntry((i) => (i + 1) % paletteEntries.length),
-		},
+		arrowsKey(t("softKeyboard.arrows"), {
+			left: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, -1) },
+			up: {
+				onPress: () =>
+					paletteOpen && setActiveEntry((i) => (i + paletteEntries.length - 1) % paletteEntries.length),
+			},
+			right: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, 1) },
+			down: { onPress: () => paletteOpen && setActiveEntry((i) => (i + 1) % paletteEntries.length) },
+		}),
 	];
 
 	const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

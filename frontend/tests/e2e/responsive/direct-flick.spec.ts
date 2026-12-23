@@ -99,7 +99,7 @@ test.describe('typing into the pane', () => {
   test('a key Ctrl does not apply to lets it go, and an arrow takes it', async ({ page }) => {
     const ctrl = kb(page).getByRole('button', { name: 'Ctrl', exact: true }).first();
     await ctrl.click();
-    await kb(page).getByRole('button', { name: '←', exact: true }).click();
+    await flickArrow(page, -30, 0);
     await expect(ctrl).toHaveAttribute('aria-pressed', 'false');
     await ctrl.click();
     await kb(page).getByRole('button', { name: 'Esc', exact: true }).click();
@@ -115,77 +115,128 @@ test.describe('typing into the pane', () => {
   });
 });
 
+const arrows = (page: Page) => kb(page).getByRole('button', { name: '矢印（動かす向きにフリック）', exact: true });
+
+/** Slides from the middle of the arrows key by (dx, dy), and lifts after `held`. */
+async function flickArrow(page: Page, dx: number, dy: number, held?: () => Promise<unknown>) {
+  const box = (await arrows(page).boundingBox()) as Box;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 4 });
+  await held?.();
+  await page.mouse.up();
+}
+
+/** The keyboard typing into the one pane; what it sends goes into `sent`, decoded. */
+async function openTyping(page: Page, sent: string[]) {
+  await page.addInitScript(() => {
+    localStorage.setItem('hrdle-language', 'ja');
+    localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
+  });
+  await page.routeWebSocket('**/ws/**', (ws) => {
+    ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [ONE_PANE] }));
+    ws.send(JSON.stringify({ type: 'ready' }));
+    ws.onMessage((data) => {
+      const msg = JSON.parse(String(data));
+      if (msg.type === 'subscribe' && msg.sessionId === ONE_PANE.id) {
+        answerSubscribe(ws, msg, ['%1']);
+        ws.send(
+          JSON.stringify({
+            type: 'layout',
+            sessionId: ONE_PANE.id,
+            layout: { type: 'leaf', x: 0, y: 0, width: 100, height: 30, blockId: 1 },
+            zoomedPaneId: null,
+            coverApplied: true,
+          }),
+        );
+      } else if (msg.type === 'input') {
+        sent.push(Buffer.from(msg.data, 'base64').toString());
+      } else if (msg.type === 'ping') {
+        ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
+      }
+    });
+  });
+  await bootApp(page, { sessions: [ONE_PANE], ownsWebSocket: true });
+  if (test.info().project.name === 'responsive-mobile') {
+    await page.getByRole('button', { name: 'キーボードを表示' }).click();
+  }
+  await expect(kb(page)).toBeVisible();
+}
+
 test.describe('Ctrl on an arrow', () => {
   test.skip(() => test.info().project.name === 'responsive-pc', 'touch screens only');
 
   // What the keyboard sent the pane, decoded.
   let sent: string[] = [];
 
-  test.beforeEach(async ({ page }, info) => {
+  test.beforeEach(async ({ page }) => {
     sent = [];
-    await page.addInitScript(() => {
-      localStorage.setItem('hrdle-language', 'ja');
-      localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
-    });
-    await page.routeWebSocket('**/ws/**', (ws) => {
-      ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [ONE_PANE] }));
-      ws.send(JSON.stringify({ type: 'ready' }));
-      ws.onMessage((data) => {
-        const msg = JSON.parse(String(data));
-        if (msg.type === 'subscribe' && msg.sessionId === ONE_PANE.id) {
-          answerSubscribe(ws, msg, ['%1']);
-          ws.send(
-            JSON.stringify({
-              type: 'layout',
-              sessionId: ONE_PANE.id,
-              layout: { type: 'leaf', x: 0, y: 0, width: 100, height: 30, blockId: 1 },
-              zoomedPaneId: null,
-              coverApplied: true,
-            }),
-          );
-        } else if (msg.type === 'input') {
-          sent.push(Buffer.from(msg.data, 'base64').toString());
-        } else if (msg.type === 'ping') {
-          ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
-        }
-      });
-    });
-    await bootApp(page, { sessions: [ONE_PANE], ownsWebSocket: true });
-    if (info.project.name === 'responsive-mobile') {
-      await page.getByRole('button', { name: 'キーボードを表示' }).click();
-    }
-    await expect(kb(page)).toBeVisible();
+    await openTyping(page, sent);
   });
 
-  test('held, it goes on moving by words', async ({ page }) => {
+  test('held to a side, it goes on moving by words', async ({ page }) => {
     const ctrl = kb(page).getByRole('button', { name: 'Ctrl', exact: true }).first();
     await ctrl.click();
-    const left = (await kb(page).getByRole('button', { name: '←', exact: true }).boundingBox()) as Box;
-    await page.mouse.move(left.x + left.width / 2, left.y + left.height / 2);
-    await page.mouse.down();
-    await expect.poll(() => sent.length, { timeout: 3_000 }).toBeGreaterThanOrEqual(4);
-    await page.mouse.up();
+    await flickArrow(page, -30, 0, () =>
+      expect.poll(() => sent.length, { timeout: 3_000 }).toBeGreaterThanOrEqual(4),
+    );
     expect(new Set(sent)).toEqual(new Set(['\x1b[1;5D']));
     await expect(ctrl).toHaveAttribute('aria-pressed', 'false');
-    // Let go, the next press is a plain arrow.
+    // Let go, it stops, and the next flick is a plain arrow.
     const count = sent.length;
-    await kb(page).getByRole('button', { name: '←', exact: true }).click();
+    await page.waitForTimeout(300);
+    expect(sent).toHaveLength(count);
+    await flickArrow(page, -30, 0);
     await expect.poll(() => sent.slice(count)).toEqual(['\x1b[D']);
   });
 
-  test('slid off, it sends nothing and Ctrl stays held', async ({ page }) => {
+  test('tapped or held without a side, it sends nothing and Ctrl stays held', async ({ page }) => {
     const ctrl = kb(page).getByRole('button', { name: 'Ctrl', exact: true }).first();
     await ctrl.click();
-    const up = (await kb(page).getByRole('button', { name: '↑', exact: true }).boundingBox()) as Box;
-    await page.mouse.move(up.x + up.width / 2, up.y + up.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(up.x + up.width / 2, up.y - 60, { steps: 4 });
-    await page.mouse.up();
+    await flickArrow(page, 0, 0);
+    await flickArrow(page, 4, 4, () => page.waitForTimeout(700));
     await expect(ctrl).toHaveAttribute('aria-pressed', 'true');
-    await page.waitForTimeout(300);
     expect(sent).toEqual([]);
-    await kb(page).getByRole('button', { name: '↑', exact: true }).click();
+    await flickArrow(page, 0, -30);
     await expect.poll(() => sent).toEqual(['\x1b[1;5A']);
+  });
+});
+
+test.describe('the arrows key', () => {
+  test.skip(() => test.info().project.name === 'responsive-pc', 'touch screens only');
+
+  let sent: string[] = [];
+  test.beforeEach(async ({ page }) => {
+    sent = [];
+    await openTyping(page, sent);
+  });
+
+  test('goes to the side it is flicked to, once', async ({ page }) => {
+    for (const [dx, dy] of [[-30, 0], [0, -30], [30, 0], [0, 30]]) await flickArrow(page, dx, dy);
+    await expect.poll(() => sent).toEqual(['\x1b[D', '\x1b[A', '\x1b[C', '\x1b[B']);
+    await page.waitForTimeout(600);
+    expect(sent).toHaveLength(4);
+  });
+
+  test('turned while held, it goes the new way, and brought back to the middle it stops', async ({ page }) => {
+    const box = (await arrows(page).boundingBox()) as Box;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await flickArrow(page, 0, 30, async () => {
+      await expect.poll(() => sent.length).toBeGreaterThanOrEqual(2);
+      const downs = sent.length;
+      await page.mouse.move(x + 40, y);
+      await expect.poll(() => sent.includes('\x1b[C')).toBe(true);
+      expect(sent.slice(0, downs).every((s) => s === '\x1b[B')).toBe(true);
+      await page.mouse.move(x, y);
+      await page.waitForTimeout(100);
+      const all = sent.length;
+      await page.waitForTimeout(600);
+      expect(sent).toHaveLength(all);
+      sent.length = 0;
+    });
+    await page.waitForTimeout(200);
+    expect(sent).toEqual([]);
   });
 });
 

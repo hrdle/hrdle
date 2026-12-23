@@ -4,6 +4,7 @@ import { bracketedPaste } from "../utils/terminal-paste";
 import { isPhone } from "../utils/device-type";
 import { paneTarget } from "./key-target";
 import type { PutAway } from "./put-away";
+import { arrowsKey } from "./arrows-key";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "./SoftKeyboard";
 import { type KeyboardPane, usePaneWordSource } from "./word-candidates";
 
@@ -110,7 +111,7 @@ export function PaneKeyboard({
 		};
 	}, [system, sessionId, pane?.blockId]);
 
-	// Eleven keys in one row leave a phone's too narrow for their labels.
+	// With these two in the row as well, a phone's keys are too narrow for their labels.
 	const phone = isPhone();
 	const lookups: RowKey[] = [
 		{ id: "r", label: "^R", onPress: key("\x12") },
@@ -122,10 +123,12 @@ export function PaneKeyboard({
 		{ id: "stab", label: "⇧Tab", small: phone, onPress: key("\x1b[Z") },
 		{ id: "c", label: "^C", tone: "danger", onPress: key("\x03", true) },
 		...(phone ? [] : lookups),
-		{ id: "left", label: "←", repeat: true, onPress: key("\x1b[D"), withCtrl: key("\x1b[1;5D") },
-		{ id: "right", label: "→", repeat: true, onPress: key("\x1b[C"), withCtrl: key("\x1b[1;5C") },
-		{ id: "up", label: "↑", repeat: true, onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
-		{ id: "down", label: "↓", repeat: true, onPress: key("\x1b[B"), withCtrl: key("\x1b[1;5B") },
+		arrowsKey(t("softKeyboard.arrows"), {
+			left: { onPress: key("\x1b[D"), withCtrl: key("\x1b[1;5D") },
+			up: { onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
+			right: { onPress: key("\x1b[C"), withCtrl: key("\x1b[1;5C") },
+			down: { onPress: key("\x1b[B"), withCtrl: key("\x1b[1;5B") },
+		}),
 	];
 	const bandKeys: RowKey[] = onImage
 		? [

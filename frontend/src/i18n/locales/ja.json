@@ -662,6 +662,7 @@
     "dakuten": "濁点と小さい文字",
     "case": "大文字",
     "backspace": "削除",
+    "arrows": "矢印（動かす向きにフリック）",
     "switchMode": "かなと英字の切り替え",
     "enter": "確定・送信",
     "newline": "改行",

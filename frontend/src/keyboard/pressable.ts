@@ -56,7 +56,8 @@ const REPEAT_EVERY_MS = 70;
 export function usePressable(
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void,
 	pop?: { chars: readonly string[]; show: ShowPop },
-	repeat = false,
+	/** Held down, it goes on firing: from the press on, or, for `"flick"`, once flicked and in that direction. */
+	repeat: boolean | "flick" = false,
 	/** Called as the finger goes down, for a key whose effect starts there (a modifier). */
 	onDown?: () => void,
 	/** Called when the system takes the press back, so what `onDown` started can be undone. */
@@ -98,6 +99,16 @@ export function usePressable(
 		if (mine) show.current?.((up) => (up === mine ? null : up));
 	};
 
+	const startRepeat = (to: 0 | 1 | 2 | 3 | 4) => {
+		const tick = (delay: number) => {
+			timer.current = window.setTimeout(() => {
+				repeated.current = true;
+				release.current(to);
+				tick(REPEAT_EVERY_MS);
+			}, delay);
+		};
+		tick(REPEAT_AFTER_MS);
+	};
 	const stopRepeat = () => {
 		if (timer.current !== null) window.clearTimeout(timer.current);
 		timer.current = null;
@@ -140,17 +151,8 @@ export function usePressable(
 		onDown?.();
 		vibrate();
 		repeated.current = false;
-		if (repeat) {
-			// Held down, the key goes on firing, as the system's backspace does.
-			const tick = (delay: number) => {
-				timer.current = window.setTimeout(() => {
-					repeated.current = true;
-					release.current(0);
-					tick(REPEAT_EVERY_MS);
-				}, delay);
-			};
-			tick(REPEAT_AFTER_MS);
-		}
+		// As the system's backspace does.
+		if (repeat === true) startRepeat(0);
 	};
 	const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
 		const s = start.current;
@@ -158,7 +160,12 @@ export function usePressable(
 		const d = flickDirection(e.clientX - s.x, e.clientY - s.y, s.downAt);
 		if (d === dir.current) return;
 		dir.current = d;
-		if (d) stopRepeat();
+		if (d || repeat === "flick") stopRepeat();
+		if (d && repeat === "flick") {
+			// What was sent on the way was for another direction.
+			repeated.current = false;
+			startRepeat(d);
+		}
 		if (d) vibrate(4);
 		if (pop) turn(pop.chars);
 	};

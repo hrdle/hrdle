@@ -2,8 +2,8 @@ import { type BrowserContext, type Page, expect, test } from '@playwright/test';
 import { bootApp } from './fixtures';
 
 /**
- * The keys above the phone's letters. Eleven in one row were too narrow for
- * their labels, so two of them are at the right end of the band above it.
+ * The keys above the phone's letters. With `^R` and `^O` among them they
+ * would be too narrow, so those two are at the right end of the band above.
  */
 
 const pane = (command: string) => ({
@@ -30,7 +30,8 @@ const kb = (page: Page) => page.locator('[data-soft-keyboard]');
 const key = (page: Page, name: string) => kb(page).getByRole('button', { name, exact: true });
 const hint = (page: Page) => page.locator('[data-put-away-hint]');
 const phoneOnly = () => test.skip(() => test.info().project.name !== 'responsive-mobile', "the phone's keyboard");
-const ROW = ['Ctrl', 'Esc', 'Tab', '⇧Tab', '^C', '←', '→', '↑', '↓'];
+const ARROWS = '矢印（動かす向きにフリック）';
+const ROW = ['Ctrl', 'Esc', 'Tab', '⇧Tab', '^C', ARROWS];
 
 /** What the keyboard sent the pane, decoded. */
 async function open(page: Page, command = 'claude', lang = 'ja') {
@@ -124,7 +125,7 @@ test.describe('on a phone', () => {
 
   for (const [width, height] of [[360, 640], [393, 727], [420, 900], [727, 393]] as const) {
     for (const command of ['claude', 'zsh']) {
-      test(`${width}x${height}, ${command}: nine keys with room for their labels, and two over the last of them`, async ({ page }) => {
+      test(`${width}x${height}, ${command}: six keys with room for their labels, and two over the last`, async ({ page }) => {
         await page.setViewportSize({ width, height });
         await open(page, command);
         const frame = await kb(page).boundingBox();
@@ -133,14 +134,13 @@ test.describe('on a phone', () => {
         expect(new Set(row.map((b) => Math.round(b.y))).size).toBe(1);
         for (const [i, name] of ROW.entries()) {
           expect(await labelRoom(page, name), name).toBeGreaterThan(name === 'Ctrl' ? 1 : 2);
+          if (name !== ARROWS) expect(row[i].width, name).toBeCloseTo(row[0].width, 0);
           if (i > 0) expect(row[i].x, name).toBeGreaterThan(row[i - 1].x + row[i - 1].width);
         }
-        for (const [side, below] of [['^R', '↑'], ['^O', '↓']]) {
-          const [s, b] = [await box(page, side), await box(page, below)];
-          expect(Math.abs(s.x - b.x), side).toBeLessThan(0.6);
-          expect(Math.abs(s.width - b.width), side).toBeLessThan(0.6);
-          expect(s.y + s.height).toBeLessThanOrEqual(b.y);
-        }
+        const [r, o, arrows] = [await box(page, '^R'), await box(page, '^O'), await box(page, ARROWS)];
+        expect(Math.abs(r.x - arrows.x)).toBeLessThan(0.6);
+        expect(Math.abs(o.x + o.width - arrows.x - arrows.width)).toBeLessThan(0.6);
+        expect(r.y + r.height).toBeLessThanOrEqual(arrows.y);
         // What is offered scrolls beside them, never under.
         const paste = await box(page, '貼り付け');
         expect(paste.x + paste.width).toBeLessThan((await box(page, '^R')).x);
@@ -354,7 +354,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
     await page.waitForTimeout(PAST_DROPPING);
   }
 
-  for (const [name, code] of [['→', '\x1b[C'], ['^C', '\x03']])
+  for (const [name, code] of [['^C', '\x03']])
     for (const off of [1, 4, 8])
       test(`${off}px above ${name} does not press it`, measured(async (page) => {
         test.skip(name === '^C' && off === 1, 'given to the key by the first touch already');
@@ -368,8 +368,8 @@ test.describe('a second touch at the bottom of a candidate', () => {
 
   test('is the key\'s again after a moment', async ({ page }) => {
     const sent = await open(page);
-    await twice(page, sent, '→', 4, 500);
-    expect(sent.filter((s) => s === '\x1b[C')).toHaveLength(1);
+    await twice(page, sent, '^C', 4, 500);
+    expect(sent.filter((s) => s === '\x03')).toHaveLength(1);
   });
 
   /** Counts what each chip does: a file chooser, a read of the clipboard, text to the pane. */
@@ -432,7 +432,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
   for (const opener of ['/', 'か'])
     test(`${opener}: an arrow pressed right after a candidate is taken`, async ({ page }) => {
       const sent = await open(page);
-      const arrow = await box(page, '→');
+      const arrow = await box(page, ARROWS);
       await key(page, opener).tap();
       const candidate = kb(page).getByRole('button', { name: opener === '/' ? /^\/clear/ : 'カ', exact: true });
       await expect(candidate).toBeVisible();
@@ -441,12 +441,16 @@ test.describe('a second touch at the bottom of a candidate', () => {
       if (!c) throw new Error('no candidate');
       await page.touchscreen.tap(c.x + c.width / 2, c.y + c.height / 2);
       // Right under its upper edge, the nearest a press on the key comes to the band.
-      await page.touchscreen.tap(arrow.x + arrow.width / 2, arrow.y + 1);
+      const [x, y] = [arrow.x + arrow.width / 2, arrow.y + 1];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 30, y);
+      await page.mouse.up();
       await expect.poll(() => sent.filter((s) => s === '\x1b[C')).toHaveLength(1);
     });
 });
 
-test('a tablet keeps all eleven in the row', async ({ page }) => {
+test('a tablet keeps them all in the row', async ({ page }) => {
   test.skip(test.info().project.name !== 'responsive-tablet', "the tablet's keyboard");
   await open(page);
   const ys = await Promise.all([...ROW, '^R', '^O'].map(async (name) => Math.round((await box(page, name)).y)));
