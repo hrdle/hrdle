@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.39] - 2026-12-23
+
+### Fixed
+- With the same folder path on two machines, the file screen opened for one
+  stayed on when you switched to a session on the other. What you saved,
+  renamed or deleted there went to the first machine, not to the one on
+  screen. Each machine now has a file screen of its own.
+
 ## [0.4.38] - 2026-12-22
 
 ### Added
