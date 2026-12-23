@@ -66,6 +66,9 @@ async function fileBody(
  * server (`services/viewers/viewer-frame.ts` on the server says what its
  * frame stops and what it does not) and the file is posted to it: the
  * viewer reads nothing itself.
+ *
+ * Mounted once per file, never moved on to another: what a file's own script
+ * leaves in the frame must not meet the next file.
  */
 export function ExternalViewer({
 	viewer,
@@ -145,7 +148,7 @@ export function ExternalViewer({
 	useEffect(() => {
 		let cancelled = false;
 		bodyRef.current = null;
-		// The next file is picked beside this one without leaving the viewer.
+		// The same file read again may be one that can be handed over.
 		setFileFailed(null);
 		answeredReadyRef.current = false;
 		fileBody(file, filesApiBase, sessionWorkingDir)

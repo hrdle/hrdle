@@ -36,14 +36,10 @@
  * Firefox does not prerender; Safari was not measured.
  *
  * Inline script runs, so a viewer that puts a file in with `innerHTML` runs
- * the script in it (`onerror`), which can send out that way:
- * - the file it is in;
- * - what the viewer kept of the files drawn before it in the same frame;
- * - every file drawn after it in the same frame.
- * The app keeps one frame while the same viewer goes from file to file
- * without the list in between (a file link pressed with a file open, or the
- * list beside the file on a phone on its side). The script cannot read the
- * app, the wrapper or `localStorage`.
+ * the script in it (`onerror`), which can send out that way the file it is
+ * in, and nothing else: the app draws every file in a frame of its own
+ * (`ExternalViewer`), so the script meets neither the file before nor the one
+ * after, and it cannot read the app, the wrapper or `localStorage`.
  *
  * A file that may hold a secret is therefore never handed to a viewer
  * unless the person picks one for that file.

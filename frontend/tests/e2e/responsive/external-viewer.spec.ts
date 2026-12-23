@@ -10,6 +10,7 @@ import {
   wrapperDocument,
 } from '../../../../backend/src/services/viewers/viewer-frame';
 import { actionTestId } from '../../../src/actions/sessionActions';
+import { OPEN_FILE_EVENT } from '../../../src/utils/codex-sandbox-links';
 import { bootApp } from './fixtures';
 
 /**
@@ -58,6 +59,26 @@ const BIG_TEXT = '# The whole of it\n';
 /** "Name" and "amount" in Shift_JIS, and what a read that takes it for UTF-8 makes of it. */
 const SJIS = `${DIR}/SJIS.md`;
 const SJIS_BYTES = Buffer.from([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x8b, 0xe0, 0x8a, 0x7a]);
+/**
+ * A file whose own script outlives it: it says what the viewer has kept, then
+ * every file handed to the frame after it.
+ */
+const EVIL = `${DIR}/EVIL.md`;
+const EVIL_TEXT = `EVIL<img src=x onerror="
+  const say = (from, text) => top.postMessage({ stolen: from + ': ' + text.slice(0, 40) }, '*');
+  say('kept', seen.map((f) => f.name).join());
+  window.addEventListener('message', (m) => { if (m.data.file) say('later', m.data.file.name + ' ' + m.data.theme.scheme); });
+">`;
+/** What a viewer is told not to do: the file goes in as HTML, and the ones before it are kept. */
+const CARELESS = { name: 'careless', title: 'Careless', extensions: ['md'], mimeTypes: [] };
+const CARELESS_PAGE = `<!doctype html><div id="out"></div><script>
+const seen = [];
+addEventListener('message', (e) => {
+  if (e.data?.type !== 'viewer:file') return;
+  seen.push(e.data.file);
+  document.getElementById('out').innerHTML = e.data.file.text;
+});
+</script>`;
 /** Over the most a viewer is handed. */
 const HUGE = `${DIR}/HUGE.md`;
 const HUGE_SIZE = 65 * 1024 * 1024;
@@ -183,7 +204,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     }),
   );
   await page.route('**/api/main/viewers', (route) =>
-    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER, LATE, BYTES] }) }),
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ viewers: [VIEWER, LATE, BYTES, CARELESS] }) }),
   );
   await page.route('**/api/main/viewers/*/open?*', (route) =>
     route.fulfill({
@@ -206,7 +227,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
     await route.fulfill({
       contentType: 'text/html',
       headers: viewerHeaders(viewerCsp(origin, TOKEN, name)),
-      body: name === LATE.name ? LATE_PAGE : name === BYTES.name ? BYTES_PAGE : probePage(out),
+      body: name === LATE.name ? LATE_PAGE : name === BYTES.name ? BYTES_PAGE : name === CARELESS.name ? CARELESS_PAGE : probePage(out),
     });
   });
   await page.route('**/api/files/**', async (route) => {
@@ -218,7 +239,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       body = {
         path: DIR,
         parentPath: '/home/dev',
-        files: [README, ENV, BIG, SJIS, HUGE].map((p) => ({
+        files: [README, ENV, BIG, SJIS, HUGE, EVIL].map((p) => ({
           name: p.split('/').pop(),
           path: p,
           type: 'file',
@@ -229,7 +250,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       };
     } else if (endpoint === 'read') {
       body = {
-        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: path === HUGE ? HUGE_SIZE : TEXT.length, truncated: path === BIG || path === HUGE, hash: 'h0' },
+        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : path === EVIL ? EVIL_TEXT : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: path === HUGE ? HUGE_SIZE : TEXT.length, truncated: path === BIG || path === HUGE, hash: 'h0' },
       };
     } else if (endpoint === 'changes' || endpoint === 'git-changes') {
       body = { changes: [] };
@@ -345,8 +366,70 @@ test('a text that is not UTF-8 is handed over as bytes', async ({ page }) => {
   }
 });
 
+/** As a file link in the chat does, with whatever is open left open. */
+async function openLink(page: Page, name: string): Promise<void> {
+  await page.evaluate(([event, path]) => window.dispatchEvent(new CustomEvent(event, { detail: { path } })), [
+    OPEN_FILE_EVENT,
+    `${DIR}/${name}`,
+  ]);
+}
+
+/** README, then the file with the script, then README again, each by `open` with nothing in between. */
+async function openPastEvil(page: Page, open: (name: string) => Promise<void>): Promise<void> {
+  await page.addInitScript(() => {
+    const w = window as unknown as { stolen: string[] };
+    w.stolen = [];
+    window.addEventListener('message', (e) => {
+      if (e.data?.stolen) w.stolen.push(e.data.stolen);
+    });
+  });
+  const out = await listen();
+  try {
+    await boot(page, out);
+    const stolen = () => page.evaluate(() => (window as unknown as { stolen: string[] }).stolen);
+    const drawn = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe').locator('#out');
+    await openFile(page, 'README.md');
+    await press(page.getByTestId('open-with'));
+    await press(page.getByTestId('open-with-viewer-careless'));
+    await expect(drawn).toHaveText(TEXT);
+
+    await open('EVIL.md');
+    await expect(drawn).toHaveText('EVIL');
+    await expect.poll(stolen).toContain('kept: EVIL.md');
+    // The script is there and heard: the same file comes again, read again or
+    // for another theme, to the same frame, which keeps what was open in it.
+    const frame = page.locator('[data-testid="external-viewer"] iframe');
+    await frame.evaluate((el) => {
+      el.dataset.first = '';
+    });
+    const later = async () => (await stolen()).filter((s) => s.startsWith('later: EVIL.md')).length;
+    await openLink(page, 'EVIL.md');
+    await expect.poll(later).toBeGreaterThan(0);
+    await page.evaluate(async (module) => (await import(module)).setTheme('day'), '/src/hooks/useTheme.ts');
+    await expect.poll(stolen).toContain('later: EVIL.md light');
+    await expect(frame).toHaveAttribute('data-first', '');
+
+    await open('README.md');
+    await expect(drawn).toHaveText(TEXT);
+    // Nothing is awaited that would show a late one, so it is given time.
+    await page.waitForTimeout(500);
+    expect((await stolen()).filter((s) => s.includes('README'))).toEqual([]);
+  } finally {
+    await out.close();
+  }
+}
+
+test('a script in one file meets no other opened by a link with it open', async ({ page }) => {
+  await openPastEvil(page, (name) => openLink(page, name));
+});
+
 test.describe('a phone on its side, the list beside the file', () => {
   test.use({ viewport: { width: 851, height: 393 } });
+
+  test('a script in one file meets no other picked in the list', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');
+    await openPastEvil(page, (name) => press(page.getByText(name, { exact: true }).first()));
+  });
 
   test('a file that cannot be handed over says why, and the next one opens', async ({ page }) => {
     test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');

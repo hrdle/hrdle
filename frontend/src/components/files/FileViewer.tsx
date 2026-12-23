@@ -1005,7 +1005,10 @@ export function FileViewer({
 					{draft ? (
 						<FileEditor key={draft.session} store={draftStore} filesApiBase={filesApiBase} />
 					) : externalViewer && fileMode === "preview" ? (
+						// A frame of its own for each file: a script in a file the viewer
+						// drew would otherwise be there when the next one is handed over.
 						<ExternalViewer
+							key={`${filesApiBase} ${selectedFile.path}`}
 							viewer={externalViewer}
 							file={selectedFile}
 							filesApiBase={filesApiBase}
