@@ -8,8 +8,8 @@ import { answerSubscribe, bootApp } from './fixtures';
 // it the cover leaves (`coverFit`), and the layout says it applied the cover.
 
 /** Two panes side by side in a window `cols` x `rows`, fitted round `cover`. */
-function twoPanes(cols: number, rows: number, cover?: PaneCover) {
-  const left = Math.round((cols - 1) / 2);
+function twoPanes(cols: number, rows: number, cover?: PaneCover, share = 0.5) {
+  const left = Math.round((cols - 1) * share);
   const leaf = (blockId: number, x: number, width: number) => {
     const fit = coverFit({ x, y: 0, width, height: rows }, cols, rows, cover);
     return { type: 'leaf', x, y: 0, width, height: rows, blockId, ...(fit ? { fit } : {}) };
@@ -50,16 +50,20 @@ async function serve(page: Page, opts: ServeOptions): Promise<PaneCover[]> {
   await page.routeWebSocket('**/ws/**', (ws) => {
     ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [SESSION] }));
     ws.send(JSON.stringify({ type: 'ready' }));
-    const layout = (cols: number, rows: number, cover?: PaneCover) =>
+    let share = 0.5;
+    let last: { cols: number; rows: number; cover?: PaneCover } = { cols: 157, rows: 39 };
+    const layout = (cols: number, rows: number, cover?: PaneCover) => {
+      last = { cols, rows, cover };
       ws.send(
         JSON.stringify({
           type: 'layout',
           sessionId: 'demo',
-          layout: twoPanes(cols, rows, opts.coverApplied ? cover : undefined),
+          layout: twoPanes(cols, rows, opts.coverApplied ? cover : undefined, share),
           zoomedPaneId: null,
           ...(opts.coverApplied ? { coverApplied: true } : {}),
         }),
       );
+    };
     ws.onMessage((data) => {
       const msg = JSON.parse(String(data));
       if (msg.type === 'subscribe' && msg.sessionId === 'demo') {
@@ -69,6 +73,9 @@ async function serve(page: Page, opts: ServeOptions): Promise<PaneCover[]> {
         opts.resizes?.push(msg.cover ?? null);
         if (msg.cover) covers.push(msg.cover);
         layout(msg.cols, msg.rows, msg.cover);
+      } else if (msg.type === 'set-split-ratios') {
+        share = msg.entries[0].ratio;
+        layout(last.cols, last.rows, msg.cover === undefined ? last.cover : (msg.cover ?? undefined));
       } else if (msg.type === 'ping') {
         ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
       }
@@ -132,6 +139,47 @@ test.describe('keyboard over the panes', () => {
     // The left pane is beside the keyboard and still reaches below its top.
     const [left] = await screens(page);
     expect(left.y + left.height).toBeGreaterThan(kb.y);
+  });
+
+  test('a divider dragged past its edge shows the sizes the release gives', async ({ page }) => {
+    test.slow();
+    const covers = await open(page, { coverApplied: true });
+    await expect.poll(() => covers.length).toBeGreaterThan(0);
+    const kb = (await page.locator('[data-docked-keyboard="bottom-right"]').boundingBox()) as Box;
+    const sizes = () =>
+      page.evaluate(() =>
+        ['%1', '%2'].map(
+          (id) =>
+            [...document.querySelectorAll(`[data-block-id="${id}"] *`)].find(
+              (e) => e.childElementCount === 0 && /^\d+×\d+$/.test(e.textContent ?? ''),
+            )?.textContent,
+        ),
+      );
+    const seam = page.locator('[data-divider] > div');
+    const dragTo = async (x: number) => {
+      const at = (await seam.boundingBox()) as Box;
+      const y = at.y + 60;
+      await page.mouse.move(at.x + at.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y, { steps: 4 });
+      await page.waitForTimeout(60);
+    };
+    // Past a resize that would follow the release, and the layout it brings.
+    const letGo = async () => {
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+    };
+    // The cells it covers change with the divider for a pixel or two in each
+    // cell, so every pixel of one is tried, each from clear of the keyboard.
+    for (let off = 4; off < 13; off++) {
+      await dragTo(kb.x - 60);
+      await letGo();
+      await dragTo(kb.x + off);
+      const held = await sizes();
+      expect(held.every(Boolean)).toBe(true);
+      await letGo();
+      expect(await sizes(), `let go ${off}px past the keyboard's edge`).toEqual(held);
+    }
   });
 
   test('dragged to the top left, it settles there and is sent once let go', async ({ page }) => {
