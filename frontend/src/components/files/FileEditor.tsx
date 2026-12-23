@@ -22,6 +22,8 @@ interface FileEditorProps {
 	/** The edit in progress, held by the viewer so it outlives this editor. */
 	store: DraftStore;
 	filesApiBase: string;
+	/** The machine the file is on, when that is not the open session's. */
+	machine?: string;
 }
 
 interface DraftEditorProps extends FileEditorProps {
@@ -77,7 +79,7 @@ export function FileEditor(props: FileEditorProps) {
 	return draft ? <DraftEditor {...props} draft={draft} /> : null;
 }
 
-function DraftEditor({ store, draft, filesApiBase }: DraftEditorProps) {
+function DraftEditor({ store, draft, filesApiBase, machine }: DraftEditorProps) {
 	const { t } = useTranslation();
 	const { session, path, content, baseHash, disk, saving, saveError } = draft;
 	const update = useCallback(
@@ -202,9 +204,9 @@ function DraftEditor({ store, draft, filesApiBase }: DraftEditorProps) {
 				>
 					<AlertTriangle className="h-4 w-4 shrink-0 text-th-text" aria-hidden="true" />
 					<span className="min-w-[12rem] flex-1 py-1 text-body font-semibold text-th-text">
-						{disk.hash === null
-							? t("files.editConflictDeleted")
-							: t("files.editConflict")}
+						{machine
+							? t(disk.hash === null ? "files.editConflictDeletedOn" : "files.editConflictOn", { machine })
+							: t(disk.hash === null ? "files.editConflictDeleted" : "files.editConflict")}
 					</span>
 					<div className="flex flex-wrap gap-2">
 						{disk.hash !== null && (
@@ -347,7 +349,9 @@ function DraftEditor({ store, draft, filesApiBase }: DraftEditorProps) {
 							? t("files.editSaving")
 							: dirty
 								? t("files.editUnsaved")
-								: t("files.editSaved")}
+								: machine
+									? t("files.editSavedOn", { machine })
+									: t("files.editSaved")}
 					</span>
 				</span>
 				<Button

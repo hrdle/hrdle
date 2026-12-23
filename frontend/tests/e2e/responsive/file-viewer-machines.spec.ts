@@ -321,3 +321,33 @@ test("while a session's directory is not known, the last machine's files cannot 
   await followLink(page, 'work-here');
   await expect(page.getByTestId('file-editor').locator('textarea').filter({ visible: true })).toHaveValue('typed for here\n');
 });
+
+test('a file on a machine other than the open session\'s says which machine', async ({ page }) => {
+  const disks = await boot(page);
+  await openFiles(page);
+  const machine = page.getByTestId('file-machine').filter({ visible: true });
+  await expect(shown(page, 'only-here.txt')).toHaveCount(1);
+  await expect(machine).toHaveCount(0);
+
+  await fileLink(page, 'notes.txt', PEER.id);
+  await expect(page.getByTestId('file-header').filter({ visible: true }).getByTestId('file-machine')).toHaveText('mac-mini');
+  await press(button(page, 'Edit'));
+  await page.getByTestId('file-editor').locator('textarea').filter({ visible: true }).fill('typed\n');
+  await press(button(page, 'Save'));
+  await expect(shown(page, 'Saved on mac-mini')).toHaveCount(1);
+
+  await press(button(page, 'More actions'));
+  await press(button(page, /^Delete/).last());
+  await expect(shown(page, 'Delete this file on mac-mini? This cannot be undone.')).toHaveCount(1);
+  await press(button(page, 'Cancel'));
+  await page.keyboard.press('Escape');
+  expect(disks.changes).toEqual(['there write']);
+
+  // Its own session on screen, there is nothing to tell apart.
+  await followLink(page, 'work-there', PEER.id);
+  await expect(page.getByText('work-there').filter({ visible: true }).first()).toBeVisible();
+  await expect(machine).toHaveCount(0);
+
+  await fileLink(page, 'notes.txt');
+  await expect(machine.first()).toHaveText('here');
+});

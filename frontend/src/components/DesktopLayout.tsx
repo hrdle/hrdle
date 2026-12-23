@@ -2655,6 +2655,13 @@ export function DesktopLayout({
 					key={key}
 					sessionWorkingDir={dir}
 					peerId={peerId}
+					// A link in another machine's conversation opens that machine's
+					// file under this session's name.
+					machine={
+						activeSession && !samePeerId(peerId, activeSession.peerId)
+							? (peers.find((p) => samePeerId(p.id, peerId))?.nickname ?? t("files.otherMachine"))
+							: undefined
+					}
 					openFile={fileViewerOpenFile?.viewer === key ? fileViewerOpenFile : undefined}
 					claudeSessionId={
 						key === activeFileViewerDir ? activeClaudeSessionId : undefined
