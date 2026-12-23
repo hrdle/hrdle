@@ -106,11 +106,29 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	const lastLook = useRef(Number.NEGATIVE_INFINITY);
 	const restTimer = useRef<number | undefined>(undefined);
 	const settleTimer = useRef<number | undefined>(undefined);
-	const card = useRef({ at: Number.NEGATIVE_INFINITY, rowCount: 0 });
+	const card = useRef<{ at: number; rowCount: number; box: HTMLElement | null; height: number }>({
+		at: Number.NEGATIVE_INFINITY,
+		rowCount: 0,
+		box: null,
+		height: 0,
+	});
 	const rowCountRef = useRef(rowCount);
 	rowCountRef.current = rowCount;
 	// New rows arrived while the reader was away from the end.
 	const [unseen, setUnseen] = useState(false);
+
+	const cardTapped = useCallback(
+		() => performance.now() - card.current.at < CARD_RESIZE_MS && card.current.rowCount === rowCountRef.current,
+		[],
+	);
+	/**
+	 * Whether what grew is the card tapped. A button that opens nothing, a copy
+	 * button say, can be in a reply that is growing, which is to be followed.
+	 */
+	const cardOpened = useCallback(() => {
+		const { box, height } = card.current;
+		return cardTapped() && !!box && (!box.isConnected || box.offsetHeight !== height);
+	}, [cardTapped]);
 
 	const byHand = useCallback(() => held.current || performance.now() - lastInput.current < FLING_MS, []);
 
@@ -227,12 +245,11 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			return;
 		}
 		if (!el || el.clientHeight === 0) return;
-		const { at, rowCount: rowsThen } = card.current;
-		if (performance.now() - at < CARD_RESIZE_MS && rowsThen === rowCountRef.current) {
+		if (cardTapped()) {
 			following.current = followAfterCard(following.current, geometry(el), bottomSpace);
 		} else keep();
 		keepPlace();
-	}, [listRef, bottomSpace, keep, keepPlace, mustRest]);
+	}, [listRef, bottomSpace, cardTapped, keep, keepPlace, mustRest]);
 
 	// After every render, before it is painted: the list library renders again
 	// for each row it measures, and that is when rows move.
@@ -249,6 +266,9 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		// would have it, less what the list has already moved by.
 		const ready = () => {
 			if (!following.current || busyIn(el)) return;
+			// The card's height is not one the end would have been followed by, and
+			// the card is the place already.
+			if (place.current && cardOpened()) return;
 			const moved = el.scrollTop - placedAt.current;
 			take(el);
 			const last = [...el.querySelectorAll("[data-index]")].at(-1);
@@ -321,7 +341,7 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			window.removeEventListener("keydown", onKey, true);
 			document.removeEventListener("selectionchange", onSelection);
 		};
-	}, [listRef, bottomSpace, take]);
+	}, [listRef, bottomSpace, cardOpened, take]);
 
 	useEffect(() => {
 		const el = listRef.current;
@@ -361,7 +381,8 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 		const onAct = (e: Event) => {
 			const control = e.target instanceof Element && e.target.closest("button, summary, [role=button]");
 			if (!control) return;
-			card.current = { at: performance.now(), rowCount: rowCountRef.current };
+			const box = control.parentElement;
+			card.current = { at: performance.now(), rowCount: rowCountRef.current, box, height: box?.offsetHeight ?? 0 };
 			// What was tapped stays under the finger, whatever it opens.
 			take(el, control);
 		};
@@ -437,10 +458,11 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	 */
 	const rowSized = useCallback((): boolean => {
 		const el = listRef.current;
-		if (el && following.current && !byHand() && !busyIn(el)) return !WRITE_STOPS_FLING;
+		// A card's own height is for `listResized` to judge.
+		if (el && following.current && !byHand() && !busyIn(el)) return !WRITE_STOPS_FLING && !cardOpened();
 		keepPlace();
 		return false;
-	}, [listRef, byHand, keepPlace]);
+	}, [listRef, byHand, cardOpened, keepPlace]);
 
 	/** Whether the list is kept at its end, for what is only done in front of the reader. */
 	const isFollowing = useCallback(() => {
