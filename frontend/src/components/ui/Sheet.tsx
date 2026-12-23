@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isPhone } from "../../utils/device-type";
+import { ignorePress } from "../../utils/ignored-press";
 import { IconButton } from "./IconButton";
 
 export const FOCUSABLE =
@@ -145,6 +146,11 @@ export interface SheetProps {
 
 const WIDTH = { sm: "max-w-[400px]", md: "max-w-[600px]", lg: "max-w-[800px]" } as const;
 
+/** Still coming in. Nothing runs where motion is reduced. */
+function moving(el: HTMLElement | null): boolean {
+	return !!el?.getAnimations().some((a) => a.playState === "running");
+}
+
 /**
  * Everything that is laid over the screen: a phone's sheet from the bottom,
  * under the thumb, or a panel in the middle of a tablet's. One frame, so one
@@ -174,6 +180,13 @@ export function Sheet({
 			className={`fixed inset-0 ${aboveKeyboard ? "z-[10005]" : "z-[75]"} flex justify-center bg-[var(--color-overlay)] animate-backdrop-in ${
 				fromBelow ? "items-end" : "items-center p-3"
 			}`}
+			// A row moving under the finger is not the one aimed at, and the one
+			// there at the lift is not the one pressed.
+			onPointerDownCapture={(e) => {
+				if (!moving(panel.current)) return;
+				e.stopPropagation();
+				ignorePress();
+			}}
 			onClick={onClose}
 		>
 			{/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: role is dialog or alertdialog, both modal */}

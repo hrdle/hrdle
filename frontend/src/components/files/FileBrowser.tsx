@@ -14,14 +14,14 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FileInfo } from "../../../../shared/types";
+import { useLongPress } from "../../hooks/useLongPress";
 import { authFetch } from "../../services/api";
 import { homeOf, pathCrumbs } from "../../utils/file-places";
+import { MachineName } from "./FileScreenBars";
 
 export type ChangeKind = "created" | "edited";
 type SortOrder = "name" | "modified";
 
-const LONG_PRESS_MS = 500;
-const LONG_PRESS_SLOP_PX = 10;
 
 interface FileBrowserProps {
 	files: FileInfo[];
@@ -44,6 +44,8 @@ interface FileBrowserProps {
 	changeKinds?: Map<string, ChangeKind>;
 	/** A long press (or right-click) on an entry. */
 	onEntryMenu?: (file: FileInfo) => void;
+	/** The machine the files are on, when that is not the open session's. */
+	machine?: string;
 	/** A breadcrumb was tapped. */
 	onNavigate?: (path: string) => void;
 	/** The "move" button beside the breadcrumbs. */
@@ -76,69 +78,6 @@ function changeKindOf(
 		if (path.startsWith(prefix)) return kind === "created" ? "created" : "edited";
 	}
 	return null;
-}
-
-/**
- * Long press without the browser's own menu, text selection or a click after
- * it. A press that moves is a scroll and is let go.
- *
- * The click a finger makes when it lifts arrives after the menu has opened
- * under it, on the menu's backdrop, and would close it again at once - so the
- * one click that follows a long press is swallowed.
- */
-function swallowNextClick() {
-	const stop = (e: Event) => {
-		e.preventDefault();
-		e.stopPropagation();
-	};
-	window.addEventListener("click", stop, { capture: true, once: true });
-	window.setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
-}
-
-function useLongPress(onLongPress: () => void) {
-	const timer = useRef<number | null>(null);
-	const start = useRef<{ x: number; y: number } | null>(null);
-	const fired = useRef(false);
-	const cancel = () => {
-		if (timer.current !== null) window.clearTimeout(timer.current);
-		timer.current = null;
-		start.current = null;
-	};
-	return {
-		fired,
-		handlers: {
-			onPointerDown: (e: React.PointerEvent) => {
-				fired.current = false;
-				if (e.button !== 0) return;
-				start.current = { x: e.clientX, y: e.clientY };
-				timer.current = window.setTimeout(() => {
-					fired.current = true;
-					timer.current = null;
-					swallowNextClick();
-					onLongPress();
-				}, LONG_PRESS_MS);
-			},
-			onPointerMove: (e: React.PointerEvent) => {
-				if (!start.current) return;
-				if (
-					Math.abs(e.clientX - start.current.x) > LONG_PRESS_SLOP_PX ||
-					Math.abs(e.clientY - start.current.y) > LONG_PRESS_SLOP_PX
-				)
-					cancel();
-			},
-			onPointerUp: cancel,
-			onPointerCancel: cancel,
-			// A right-click, or the menu a touch browser raises for the same long
-			// press the timer already answered.
-			onContextMenu: (e: React.MouseEvent) => {
-				e.preventDefault();
-				cancel();
-				if (fired.current) return;
-				fired.current = true;
-				onLongPress();
-			},
-		},
-	};
 }
 
 // File type icons
@@ -244,13 +183,10 @@ function TreeItem({
 	);
 	const isSelected = !isDirectory && selectedPath === file.path;
 	const kind = changeKindOf(file, changeKinds);
-	const longPress = useLongPress(() => onEntryMenu?.(file));
+	const { consumeLongPress, handlers } = useLongPress(() => onEntryMenu?.(file));
 
-	const handleClick = () => {
-		if (longPress.fired.current) {
-			longPress.fired.current = false;
-			return;
-		}
+	const handleClick = (e: React.MouseEvent) => {
+		if (consumeLongPress(e)) return;
 		if (isDirectory) {
 			onToggleDir(file.path);
 		} else {
@@ -262,7 +198,7 @@ function TreeItem({
 		<>
 			<div
 				onClick={handleClick}
-				{...longPress.handlers}
+				{...handlers}
 				data-path={file.path}
 				data-selected={isSelected || undefined}
 				className={`flex items-center gap-2 py-2.5 px-2 cursor-pointer select-none [-webkit-touch-callout:none] transition-colors ${
@@ -348,6 +284,7 @@ export function FileBrowser({
 	onNavigate,
 	onOpenJump,
 	home,
+	machine,
 }: FileBrowserProps) {
 	const { t, i18n } = useTranslation();
 	const [filter, setFilter] = useState("");
@@ -526,6 +463,7 @@ export function FileBrowser({
 
 			{/* Path bar - at bottom, each step a way back up */}
 			<div className="flex h-10 shrink-0 items-center gap-1 border-t border-th-border bg-th-surface pl-2 pr-2">
+				{machine && <MachineName name={machine} />}
 				<div
 					ref={crumbsRef}
 					className="flex min-w-0 flex-1 items-center overflow-x-auto [scrollbar-width:none]"

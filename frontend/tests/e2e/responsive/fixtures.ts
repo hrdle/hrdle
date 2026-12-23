@@ -80,6 +80,10 @@ export interface BootOptions {
    *  after the spec's own `routeWebSocket` - so without this the refusal below
    *  would shadow a socket the spec had deliberately set up. */
   ownsWebSocket?: boolean;
+  /** Let sheets and dialogs come in as they do for a person. Still by default:
+   *  a press that begins while one moves is ignored, and a spec presses sooner
+   *  than anyone can. */
+  sheetsMove?: boolean;
   /** The sessions list whole, in place of `demo` and `notes`. The list screen
    *  hears its sessions from a socket per server and nowhere else, so this
    *  answers those sockets with it. */
@@ -138,6 +142,13 @@ export function answerSubscribe(ws: WebSocketRoute, msg: { sessionId: string; ce
 
 export async function bootApp(page: Page, options: BootOptions = {}): Promise<void> {
   await allowSoftwareGl(page);
+  if (!options.sheetsMove) {
+    await page.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync('.animate-sheet-in, .animate-modal-in { animation: none !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    });
+  }
   // Onboarding is a full-screen overlay; skipping it exposes the real UI, which
   // is what these specs are measuring.
   // A release's notice is drawn over the header the same way.
@@ -292,3 +303,17 @@ export async function layOutAgainAndHold(page: Page) {
   });
   await page.waitForTimeout(450);
 }
+
+/**
+ * Press a button of the session list's header. A phone's header keeps
+ * Settings and the dashboard behind its menu; a wider one shows them.
+ */
+export async function pressInListHeader(page: Page, name: string): Promise<void> {
+  await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().waitFor();
+  const more = page.locator('[data-onboarding="list-more"]');
+  if (await more.isVisible()) await more.click();
+  await page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
+}
+
+/** The list's view switch: two segments on a wide header, one button that names the other view on a phone. */
+export const boardSwitch = (page: Page) => page.getByRole('button', { name: /^ボード(に切り替える)?$/ });

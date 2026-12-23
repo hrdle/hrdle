@@ -12,6 +12,7 @@ import {
 	LOCAL_PEER_ID,
 } from "../../../../shared/types";
 import { LONG_PRESS_STYLE, useLongPress } from "../../hooks/useLongPress";
+import { useMarkColor } from "../../hooks/useMarkColor";
 import { storageKey } from "../../utils/app-storage";
 import { formatRelativeTime } from "../../utils/format";
 import { sessionTitle } from "../../utils/main-session";
@@ -126,11 +127,13 @@ interface SessionItemProps {
 
 export function SessionItem(props: SessionItemProps) {
 	const { session } = props;
+	const markColor = useMarkColor();
 	// The peer color ranks below the theme: a peer color only says which server a
 	// session lives on, so an explicit theme from the user wins.
 	const remote = !!session.peerId && session.peerId !== LOCAL_PEER_ID;
-	const accentColor =
-		sessionAccent(session.theme) ?? (remote ? session.peerColor : undefined);
+	const accentColor = markColor(
+		sessionAccent(session.theme) ?? (remote ? session.peerColor : undefined),
+	);
 
 	if (session.state === "lost") {
 		return <LostCard {...props} accentColor={accentColor} />;
@@ -162,13 +165,14 @@ function AccentBand({ color }: { color?: string }) {
 }
 
 function PeerName({ session }: { session: ExtendedSessionResponse }) {
+	const markColor = useMarkColor();
 	if (!session.peerNickname || !session.peerId || session.peerId === LOCAL_PEER_ID) {
 		return null;
 	}
 	return (
 		<span
 			className="max-w-[8rem] shrink-0 truncate rounded-full border border-current px-2"
-			style={{ color: session.peerColor ?? "var(--color-text-muted)" }}
+			style={{ color: markColor(session.peerColor) ?? "var(--color-text-muted)" }}
 		>
 			{session.peerNickname}
 		</span>

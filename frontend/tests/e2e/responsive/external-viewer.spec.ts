@@ -58,6 +58,9 @@ const BIG_TEXT = '# The whole of it\n';
 /** "Name" and "amount" in Shift_JIS, and what a read that takes it for UTF-8 makes of it. */
 const SJIS = `${DIR}/SJIS.md`;
 const SJIS_BYTES = Buffer.from([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x8b, 0xe0, 0x8a, 0x7a]);
+/** Over the most a viewer is handed. */
+const HUGE = `${DIR}/HUGE.md`;
+const HUGE_SIZE = 65 * 1024 * 1024;
 const SJIS_TEXT = '名前,金額';
 const BYTES = { name: 'bytes', title: 'Bytes', extensions: ['md'], mimeTypes: [] };
 const BYTES_PAGE = `<!doctype html><pre id="out">waiting</pre><script>
@@ -79,10 +82,25 @@ interface Listener {
   close: () => Promise<void>;
 }
 
+const PRERENDER = 'prefetch: GET /prerender?';
+const PRERENDERED_PAGE = 'prerendered page: ';
+
+/**
+ * How Chromium says a request came about. A prerendered page is followed at
+ * times by what it loads, its icon if nothing else, so that is told by the
+ * page it names as its referrer and not by what it asks for: an icon asked
+ * for in any other way is a leak like the rest.
+ */
+function cameBy({ headers }: http.IncomingMessage): string {
+  if (!String(headers['sec-purpose'] ?? '').startsWith('prefetch')) return '';
+  const from = headers.referer ? new URL(headers.referer).pathname : '';
+  return from === '/prerender' ? PRERENDERED_PAGE : 'prefetch: ';
+}
+
 async function listen(): Promise<Listener> {
   const hits: string[] = [];
   const server = http.createServer((req, res) => {
-    hits.push(`${req.method} ${req.url}`);
+    hits.push(`${cameBy(req)}${req.method} ${req.url}`);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.end('x');
   });
@@ -200,7 +218,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       body = {
         path: DIR,
         parentPath: '/home/dev',
-        files: [README, ENV, BIG, SJIS].map((p) => ({
+        files: [README, ENV, BIG, SJIS, HUGE].map((p) => ({
           name: p.split('/').pop(),
           path: p,
           type: 'file',
@@ -211,7 +229,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       };
     } else if (endpoint === 'read') {
       body = {
-        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: TEXT.length, truncated: path === BIG, hash: 'h0' },
+        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: path === HUGE ? HUGE_SIZE : TEXT.length, truncated: path === BIG || path === HUGE, hash: 'h0' },
       };
     } else if (endpoint === 'changes' || endpoint === 'git-changes') {
       body = { changes: [] };
@@ -327,6 +345,31 @@ test('a text that is not UTF-8 is handed over as bytes', async ({ page }) => {
   }
 });
 
+test.describe('a phone on its side, the list beside the file', () => {
+  test.use({ viewport: { width: 851, height: 393 } });
+
+  test('a file that cannot be handed over says why, and the next one opens', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');
+    const out = await listen();
+    try {
+      await boot(page, out);
+      await openFile(page, 'README.md');
+      await press(page.getByTestId('open-with'));
+      await press(page.getByTestId('open-with-viewer-probe'));
+      const viewer = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe');
+      await expect(viewer.locator('#out')).toHaveText(TEXT);
+
+      await press(page.getByText('HUGE.md', { exact: true }).first());
+      await expect(page.getByText('This file is over 64 MB, too large to open in Probe.')).toBeVisible();
+
+      await press(page.getByText('README.md', { exact: true }).first());
+      await expect(viewer.locator('#out')).toHaveText(TEXT);
+    } finally {
+      await out.close();
+    }
+  });
+});
+
 test('a file that may hold a secret opens built-in, whatever was chosen for its type', async ({ page }) => {
   const out = await listen();
   try {
@@ -364,7 +407,7 @@ test.describe('what a viewer frame can reach', () => {
         });
       });
       await page.goto('/control/page');
-      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', 'GET /prerender?', 'stun', 'child-stun'];
+      const ways = ['GET /fetch?', 'GET /no-cors?', 'GET /img?', 'upgrade /ws?', 'POST /beacon?', 'POST /form?', 'GET /open?', 'GET /script?', 'GET /css?', 'GET /navigate?', PRERENDER, 'stun', 'child-stun'];
       await expect
         .poll(() => ways.filter((w) => !out.hits.some((h) => h.startsWith(w))), { timeout: 15_000 })
         .toEqual([]);
@@ -393,9 +436,12 @@ test.describe('what a viewer frame can reach', () => {
       // WebRTC. The frame guards against accidents, not a viewer written to
       // leak (`viewer-frame.ts`), so these are recorded rather than asserted
       // absent; a file that may hold a secret is not handed to a viewer.
-      const open = (h: string) => h.startsWith('GET /prerender?') || h === 'stun' || h === 'child-stun';
+      // The prerender is asserted to arrive, with the file's text in its URL:
+      // a Chromium that stops it makes what `viewer-frame.ts` says untrue.
+      const open = (h: string) => h.startsWith(PRERENDER) || h.startsWith(PRERENDERED_PAGE) || h === 'stun' || h === 'child-stun';
       test.info().annotations.push({ type: 'not stopped', description: [...new Set(out.hits.filter(open))].join(', ') || 'none' });
       expect(out.hits.filter((h) => !open(h))).toEqual([]);
+      expect(out.hits).toContain(`${PRERENDER}d=${encodeURIComponent(TEXT.slice(0, 20))}`);
       for (const key of ['localStorage', 'cookie', 'parent', 'top']) expect(report[key]).toMatch(/^threw SecurityError/);
       expect(report.open).toBe('null');
     } finally {

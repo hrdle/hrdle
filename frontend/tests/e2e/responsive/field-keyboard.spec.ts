@@ -360,6 +360,8 @@ test.describe('a phone held sideways', () => {
     await page.setViewportSize({ width: 863, height: 360 });
     await bootApp(page);
     await page.locator('[data-onboarding="session-list"]').first().click();
+    // A phone's list opens its search from a button, at any width.
+    await page.getByRole('button', { name: '検索' }).click();
     const search = page.getByPlaceholder('セッション…').filter({ visible: true });
     await search.tap();
     await expect(kb(page)).toHaveCount(1);

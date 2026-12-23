@@ -1,5 +1,6 @@
 import * as api from "../services/api";
 import { storageKey } from "./app-storage";
+import { leaveUnasked } from "./leave-page";
 import { clearSpaceOrigins, SPACE_ORIGINS_KEY } from "./space-origins";
 
 /**
@@ -89,6 +90,7 @@ async function stopPush(): Promise<void> {
 const WAIT_MS = 3000;
 
 function leave() {
+	leaveUnasked();
 	// Rendering goes on until the page is gone, and some of it saves what is on screen.
 	window.addEventListener("pagehide", clearStoredData);
 	// A page kept for the back button would come back with everything on it.
@@ -117,8 +119,10 @@ export function followLogout(): void {
 	window.addEventListener("storage", (e) => {
 		if (e.key !== storageKey("token") || e.newValue !== null) return;
 		// A frozen tab hears of it late, when someone may have logged in again.
-		if (api.getAuthToken()) window.location.reload();
-		else {
+		if (api.getAuthToken()) {
+			leaveUnasked();
+			window.location.reload();
+		} else {
 			clearStoredData();
 			leave();
 		}

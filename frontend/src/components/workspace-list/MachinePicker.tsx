@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { createPortal } from "react-dom";
+import { useMarkColor } from "../../hooks/useMarkColor";
 import { useTranslation } from "react-i18next";
 import { LOCAL_PEER_ID, type PeerClientView } from "../../../../shared/types";
 import { MenuItem } from "../ui/MenuItem";
@@ -21,12 +22,13 @@ export function MachinePicker({
 	hint?: string;
 }) {
 	const { t } = useTranslation();
+	const markColor = useMarkColor();
 	const [open, setOpen] = useState(false);
 	const labelId = useId();
 	const valueId = useId();
 	const fieldLabel = t("session.machine");
 	const dot = (peer: PeerClientView) => (
-		<span aria-hidden="true" className="block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: peer.color }} />
+		<span aria-hidden="true" className="block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: markColor(peer.color) }} />
 	);
 	const name = (peer: PeerClientView) =>
 		peer.id === LOCAL_PEER_ID && !compact ? t("session.thisMachine", { name: peer.nickname }) : peer.nickname;

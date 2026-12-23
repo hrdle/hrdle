@@ -24,6 +24,7 @@ import { sessionFetch } from "../services/peer-fetch";
 import { SessionHistoryV2 } from "./history/SessionHistoryV2";
 import { storageKey } from "../utils/app-storage";
 import { WorkspaceBoard } from "./WorkspaceBoard";
+import { PhoneListHeader } from "./workspace-list/PhoneListHeader";
 import { CreateSessionModal } from "./workspace-list/CreateSessionModal";
 import {
 	AGENT_FAILURE_KEYS,
@@ -137,6 +138,9 @@ export function WorkspaceList({
 			// private mode: the choice lasts for this page only
 		}
 	};
+	const [historyQuery, setHistoryQuery] = useState("");
+	const [historyFiltersOpen, setHistoryFiltersOpen] = useState(false);
+	const [historyBar, setHistoryBar] = useState({ sidebar: false, filters: 0 });
 	const [showSearch, setShowSearch] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -613,158 +617,176 @@ export function WorkspaceList({
 			    join into one. That is decided by the header's own width rather
 			    than the device, because a dashboard opened beside the list
 			    narrows it on a tablet. */}
-			<div className="@container shrink-0 px-4 pt-3 pb-2 bg-th-bg/80 backdrop-blur-xl border-b border-th-tint/[0.06] sticky top-0 z-10">
-				<div className="flex flex-wrap items-center gap-x-1 gap-y-2 mb-2">
-					<div className="order-1 flex items-center gap-2 min-w-0">
-						{onBack && (
-							<button
-								type="button"
-								onClick={onBack}
-								className="p-1.5 -ml-1.5 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors shrink-0"
-							>
-								<ChevronLeft className="w-[18px] h-[18px]" />
-							</button>
-						)}
-						<div className="inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
-							<button
-								type="button"
-								onClick={() => setActiveTab("sessions")}
-								className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-									activeTab === "sessions"
-										? "bg-th-tint/[0.09] text-th-text shadow-sm"
-										: "text-th-text-muted hover:text-th-text-secondary"
-								}`}
-							>
-								{t("session.title")}
-							</button>
-							<button
-								type="button"
-								onClick={() => setActiveTab("history")}
-								className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-									activeTab === "history"
-										? "bg-th-tint/[0.09] text-th-text shadow-sm"
-										: "text-th-text-muted hover:text-th-text-secondary"
-								}`}
-								data-onboarding="history-tab"
-							>
-								{t("history.title")}
-							</button>
-						</div>
-					</div>
-
-					{activeTab === "sessions" && (
-						<>
-							<div aria-hidden className="order-3 basis-full h-0 @3xl:hidden" />
-							<span
-								aria-hidden
-								className="hidden @3xl:block order-4 w-px h-5 mx-2 bg-th-tint/[0.1]"
-							/>
-							<div className="order-4 inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
+			{fullScreen ? (
+				<PhoneListHeader
+					tab={activeTab}
+					onTab={setActiveTab}
+					board={boardView}
+					onBoard={chooseBoardView}
+					query={activeTab === "sessions" ? searchQuery : historyQuery}
+					onQuery={activeTab === "sessions" ? setSearchQuery : setHistoryQuery}
+					searchPlaceholder={activeTab === "sessions" ? `${t("session.title")}…` : t("history.searchPlaceholder")}
+					onFilters={historyBar.sidebar ? undefined : () => setHistoryFiltersOpen(true)}
+					filterCount={historyBar.filters}
+					onBack={onBack}
+					onSettings={onOpenSettings}
+					onDashboard={onToggleDashboard}
+					onCreate={() => setShowCreateModal(true)}
+				/>
+			) : (
+				<div className="@container shrink-0 px-4 pt-3 pb-2 bg-th-bg/80 backdrop-blur-xl border-b border-th-tint/[0.06] sticky top-0 z-10">
+					<div className="flex flex-wrap items-center gap-x-1 gap-y-2 mb-2">
+						<div className="order-1 flex items-center gap-2 min-w-0">
+							{onBack && (
 								<button
 									type="button"
-									onClick={() => chooseBoardView(false)}
-									aria-pressed={!boardView}
-									className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-										!boardView
+									onClick={onBack}
+									className="p-1.5 -ml-1.5 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors shrink-0"
+								>
+									<ChevronLeft className="w-[18px] h-[18px]" />
+								</button>
+							)}
+							<div className="inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
+								<button
+									type="button"
+									onClick={() => setActiveTab("sessions")}
+									className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+										activeTab === "sessions"
 											? "bg-th-tint/[0.09] text-th-text shadow-sm"
 											: "text-th-text-muted hover:text-th-text-secondary"
 									}`}
 								>
-									<LayoutGrid className="w-3.5 h-3.5" />
-									{t("board.list")}
+									{t("session.title")}
 								</button>
 								<button
 									type="button"
-									onClick={() => chooseBoardView(true)}
-									aria-pressed={boardView}
-									className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-										boardView
+									onClick={() => setActiveTab("history")}
+									className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+										activeTab === "history"
 											? "bg-th-tint/[0.09] text-th-text shadow-sm"
 											: "text-th-text-muted hover:text-th-text-secondary"
 									}`}
+									data-onboarding="history-tab"
 								>
-									<Rows3 className="w-3.5 h-3.5" />
-									{t("board.board")}
+									{t("history.title")}
 								</button>
 							</div>
-							<div className="order-5 ml-auto flex items-center min-w-0">
+						</div>
+
+						{activeTab === "sessions" && (
+							<>
+								<div aria-hidden className="order-3 basis-full h-0 @3xl:hidden" />
+								<span
+									aria-hidden
+									className="hidden @3xl:block order-4 w-px h-5 mx-2 bg-th-tint/[0.1]"
+								/>
+								<div className="order-4 inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
+									<button
+										type="button"
+										onClick={() => chooseBoardView(false)}
+										aria-pressed={!boardView}
+										className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+											!boardView
+												? "bg-th-tint/[0.09] text-th-text shadow-sm"
+												: "text-th-text-muted hover:text-th-text-secondary"
+										}`}
+									>
+										<LayoutGrid className="w-3.5 h-3.5" />
+										{t("board.list")}
+									</button>
+									<button
+										type="button"
+										onClick={() => chooseBoardView(true)}
+										aria-pressed={boardView}
+										className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+											boardView
+												? "bg-th-tint/[0.09] text-th-text shadow-sm"
+												: "text-th-text-muted hover:text-th-text-secondary"
+										}`}
+									>
+										<Rows3 className="w-3.5 h-3.5" />
+										{t("board.board")}
+									</button>
+								</div>
+								<div className="order-5 ml-auto flex items-center min-w-0">
+									<button
+										type="button"
+										onClick={() => setShowSearch(!showSearch)}
+										title={t("common.search")}
+										className={`@3xl:hidden p-2 rounded-lg transition-colors ${
+											showSearch
+												? "text-th-text"
+												: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
+										}`}
+									>
+										<Search className="w-[18px] h-[18px]" />
+									</button>
+									<div className="hidden @3xl:block w-60 mr-1">
+										{renderSearchInput(false)}
+									</div>
+								</div>
+							</>
+						)}
+
+						<div
+							className={`order-2 @3xl:order-6 flex items-center gap-1 shrink-0 ${
+								activeTab === "sessions" ? "ml-auto @3xl:ml-0" : "ml-auto"
+							}`}
+						>
+							{onOpenSettings && (
 								<button
 									type="button"
-									onClick={() => setShowSearch(!showSearch)}
-									title={t("common.search")}
-									className={`@3xl:hidden p-2 rounded-lg transition-colors ${
-										showSearch
+									onClick={onOpenSettings}
+									data-onboarding="settings"
+									className="p-2 rounded-lg transition-colors text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
+									title={t("settings.title")}
+									aria-label={t("settings.title")}
+								>
+									<Settings className="w-[18px] h-[18px]" />
+								</button>
+							)}
+							{onToggleDashboard && (
+								<button
+									type="button"
+									onClick={onToggleDashboard}
+									className={`p-2 rounded-lg transition-colors ${
+										dashboardOpen
 											? "text-th-text"
 											: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
 									}`}
+									title={t("dashboard.title")}
+									aria-pressed={dashboardOpen}
 								>
-									<Search className="w-[18px] h-[18px]" />
+									<BarChart3 className="w-[18px] h-[18px]" />
 								</button>
-								<div className="hidden @3xl:block w-60 mr-1">
-									{renderSearchInput(false)}
-								</div>
-							</div>
-						</>
-					)}
-
-					<div
-						className={`order-2 @3xl:order-6 flex items-center gap-1 shrink-0 ${
-							activeTab === "sessions" ? "ml-auto @3xl:ml-0" : "ml-auto"
-						}`}
-					>
-						{onOpenSettings && (
+							)}
 							<button
 								type="button"
-								onClick={onOpenSettings}
-								data-onboarding="settings"
-								className="p-2 rounded-lg transition-colors text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
-								title={t("settings.title")}
-								aria-label={t("settings.title")}
-							>
-								<Settings className="w-[18px] h-[18px]" />
-							</button>
-						)}
-						{onToggleDashboard && (
-							<button
-								type="button"
-								onClick={onToggleDashboard}
-								className={`p-2 rounded-lg transition-colors ${
-									dashboardOpen
-										? "text-th-text"
-										: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
-								}`}
-								title={t("dashboard.title")}
-								aria-pressed={dashboardOpen}
-							>
-								<BarChart3 className="w-[18px] h-[18px]" />
-							</button>
-						)}
-						<button
-							type="button"
-							onClick={() => setShowCreateModal(true)}
-							className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
-							data-onboarding="new-session"
-						>
-							<Plus className="w-[18px] h-[18px]" />
-						</button>
-						{onClose && (
-							<button
-								type="button"
-								onClick={onClose}
+								onClick={() => setShowCreateModal(true)}
 								className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
+								data-onboarding="new-session"
 							>
-								<X className="w-[18px] h-[18px]" />
+								<Plus className="w-[18px] h-[18px]" />
 							</button>
-						)}
+							{onClose && (
+								<button
+									type="button"
+									onClick={onClose}
+									className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
+								>
+									<X className="w-[18px] h-[18px]" />
+								</button>
+							)}
+						</div>
 					</div>
-				</div>
 
-				{showSearch && activeTab === "sessions" && (
-					<div className="mb-2 max-w-sm @3xl:hidden">
-						{renderSearchInput(true)}
-					</div>
-				)}
-			</div>
+					{showSearch && activeTab === "sessions" && (
+						<div className="mb-2 max-w-sm @3xl:hidden">
+							{renderSearchInput(true)}
+						</div>
+					)}
+				</div>
+			)}
 
 			{error && activeTab === "sessions" && (
 				<div className="px-3 pt-3 shrink-0">
@@ -904,6 +926,16 @@ export function WorkspaceList({
 									setActiveTab("sessions");
 								}}
 								activeSessions={sessions}
+								hostBar={
+									fullScreen
+										? {
+												query: historyQuery,
+												filtersOpen: historyFiltersOpen,
+												onFiltersOpenChange: setHistoryFiltersOpen,
+												onState: setHistoryBar,
+											}
+										: undefined
+								}
 							/>
 						</div>
 					)}
