@@ -308,6 +308,7 @@ function Key({
 	tall,
 	label,
 	repeat,
+	waiting = false,
 }: {
 	children: ReactNode;
 	sub?: string;
@@ -319,14 +320,17 @@ function Key({
 	tall?: boolean;
 	label?: string;
 	repeat?: boolean;
+	/** Pressed, and yet to be carried out: it stays down. */
+	waiting?: boolean;
 }) {
 	const { down, handlers } = usePressable(onRelease, pop, repeat);
 	return (
 		<button
 			type="button"
 			aria-label={label}
+			aria-busy={waiting || undefined}
 			tabIndex={-1}
-			className={`${KEY_BASE} ${className} ${down ? KEY_DOWN : ""} ${tall ? "row-span-2" : ""}`}
+			className={`${KEY_BASE} ${className} ${down || waiting ? KEY_DOWN : ""} ${tall ? "row-span-2" : ""}`}
 			{...handlers}
 		>
 			{children}
@@ -425,20 +429,22 @@ export function SoftKeyboard({
 	/** What the keys waiting behind a commit will have made of the state: what the keys show. */
 	const [ahead, setAhead] = useState<ComposerState | null>(null);
 	const aheadRef = useRef<ComposerState | null>(null);
+	const [spaceWaits, setSpaceWaits] = useState(false);
 	const targetRef = useRef(target);
 	targetRef.current = target;
-	const runRef = useRef<(step: Step, waited?: boolean) => void>(() => {});
+	const runRef = useRef<(step: Step) => void>(() => {});
 	const [keys] = useState(
 		() =>
 			new KeyQueue({
 				state: () => stateRef.current,
 				beforeCaret: () => targetRef.current.beforeCaret(),
-				run: (step, waited) => runRef.current(step, waited),
+				run: (step) => runRef.current(step),
 				pending: () => {
 					const s = stateRef.current;
 					return s.reading && pending.current?.reading === s.reading ? pending.current.done : null;
 				},
-				onAhead: (next) => {
+				onAhead: (next, space) => {
+					setSpaceWaits(space);
 					aheadRef.current = next;
 					setAhead(next);
 				},
@@ -560,7 +566,7 @@ export function SoftKeyboard({
 	}, [state.auto, state.reading, word, words]);
 
 	const ask = useCallback(
-		(effect: Extract<Effect, { type: "convert" | "more" }>, waited: boolean) => {
+		(effect: Extract<Effect, { type: "convert" | "more" }>) => {
 			// At once, whatever the converter is doing: these are looked up in the page.
 			if (effect.type === "convert") {
 				update(receiveSuggestions(stateRef.current, effect.reading, suggest(effect.reading)));
@@ -571,9 +577,9 @@ export function SoftKeyboard({
 				effect.type === "convert"
 					? converter.convert(effect.reading, before)
 					: converter.more?.(effect.reading, before);
-			// Asked for by a space somebody watched, more candidates are not waited
-			// for: the word it stopped on is on the screen.
-			if (call && (effect.type === "convert" || waited)) {
+			// More candidates are not waited for: they take several times one conversion,
+			// over half a second on a slow phone, and space has the band to go through.
+			if (call && effect.type === "convert") {
 				const entry = { reading: effect.reading, done: call.catch(() => {}) };
 				pending.current = entry;
 				void entry.done.then(() => {
@@ -594,7 +600,7 @@ export function SoftKeyboard({
 	const lastLearned = useRef<string | null>(null);
 
 	const run = useCallback(
-		(step: Step, waited = false) => {
+		(step: Step) => {
 			update(step.state);
 			for (const effect of step.effects) {
 				switch (effect.type) {
@@ -624,7 +630,7 @@ export function SoftKeyboard({
 						break;
 					case "convert":
 					case "more":
-						ask(effect, waited);
+						ask(effect);
 						break;
 				}
 			}
@@ -1105,6 +1111,7 @@ export function SoftKeyboard({
 					<Key
 						className={KEY_FN}
 						label={t("softKeyboard.space")}
+						waiting={spaceWaits}
 						onRelease={() => {
 							if (!upcoming().reading && takeCtrl(" ")) return;
 							takeCtrl();

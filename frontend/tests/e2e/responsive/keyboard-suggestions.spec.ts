@@ -53,12 +53,15 @@ test.describe('words before their reading is typed out', () => {
   let undone: string[];
   let convert: () => Promise<void>;
   let converted: string;
+  /** The candidates a space asks for, and how long they take. */
+  let more: { found: string[]; ms: number };
 
   async function open(page: Page, words: LearnedWord[] = [], chat = true) {
     sent = [];
     undone = [];
     convert = async () => {};
     converted = 'お根';
+    more = { found: [], ms: 0 };
     await page.addInitScript(() => {
       localStorage.setItem('hrdle-language', 'ja');
       const fetch = window.fetch.bind(window);
@@ -76,7 +79,12 @@ test.describe('words before their reading is typed out', () => {
       return route.fulfill({ json: { success: true } });
     });
     await page.route('**/api/keyboard/convert', async (route) => {
-      const { reading } = route.request().postDataJSON() as { reading: string };
+      const asked = route.request().postDataJSON() as { reading: string; more: boolean };
+      const { reading } = asked;
+      if (asked.more) {
+        await new Promise((resolve) => setTimeout(resolve, more.ms));
+        return route.fulfill({ json: { candidates: more.found } });
+      }
       if (reading === 'おね') await convert();
       const known: Record<string, string> = { きょうはいいてんきですね: '今日はいい天気ですね', おね: converted };
       await route.fulfill({ json: { candidates: known[reading] ? [known[reading]] : [] } });
@@ -140,9 +148,24 @@ test.describe('words before their reading is typed out', () => {
     await key(page, '確定・送信').click();
     await page.waitForTimeout(200);
     await expect(draft(page)).toHaveValue('');
-    convert = async () => {};
     answer();
     await expect(draft(page)).toHaveValue('お根');
+  });
+
+  test('space stays down while it waits for the conversion, and does not wait for more candidates', async ({ page }) => {
+    await open(page);
+    more = { found: ['お根', '御根'], ms: 400 };
+    let answer = () => {};
+    convert = () => new Promise((resolve) => { answer = resolve; });
+    await typeOne(page);
+    await key(page, '空白').click();
+    await key(page, '空白').click();
+    await expect(key(page, '空白')).toHaveAttribute('aria-busy', 'true');
+    await key(page, '確定・送信').click();
+    answer();
+    // お根, 尾根, オネ: waiting for more would have made the third 御根.
+    await expect(draft(page)).toHaveValue('オネ');
+    await expect(key(page, '空白')).not.toHaveAttribute('aria-busy', 'true');
   });
 
   test('a learned word comes from the first kana, and holding it forgets it until undone', async ({ page }) => {

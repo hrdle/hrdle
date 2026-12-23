@@ -15,12 +15,14 @@ export interface Keystroke {
 export interface KeyQueueHost {
 	state(): ComposerState;
 	beforeCaret(): string;
-	/** `waited`: the step had to wait, so nobody has seen what it was run on. */
-	run(step: Step, waited: boolean): void;
+	run(step: Step): void;
 	/** The conversion of the current reading, while what is offered for it is only the kana. */
 	pending(): Promise<unknown> | null;
-	/** What the state will be once every waiting key has had its turn, or null with none waiting. */
-	onAhead(ahead: ComposerState | null): void;
+	/**
+	 * What the state will be once every waiting key has had its turn, or null with
+	 * none waiting; `space` while the key waited on is one among the candidates.
+	 */
+	onAhead(ahead: ComposerState | null, space: boolean): void;
 }
 
 /**
@@ -28,7 +30,7 @@ export interface KeyQueueHost {
  * conversion is back, that would be the kana, or the kanji, depending on how
  * busy the phone was; so it waits a moment, and every key after it waits
  * behind it, to keep the order they were pressed in. Space waits too, so that
- * it goes through the same candidates however fast it is pressed.
+ * it goes on from the conversion however fast it is pressed.
  */
 export class KeyQueue {
 	private keys: Keystroke[] = [];
@@ -36,7 +38,6 @@ export class KeyQueue {
 	private wait: object | null = null;
 	/** Waited for in vain: the keys that follow do not wait for it again. */
 	private lapsed: Promise<unknown> | null = null;
-	private waited = false;
 
 	constructor(
 		private readonly host: KeyQueueHost,
@@ -62,23 +63,22 @@ export class KeyQueue {
 			if (this.keys[0]?.once === "enter") this.keys.shift();
 		}
 		this.wait = null;
-		this.host.run(step, false);
+		this.host.run(step);
 		this.drain();
 	}
 
 	/** Carries out what waits at once, with the candidates there are: where it goes is about to change. */
 	finish(): void {
 		this.wait = null;
-		this.waited = false;
 		while (this.keys.length > 0) this.next();
-		this.host.onAhead(null);
+		this.host.onAhead(null, false);
 	}
 
 	/** Forgets what waits: the place it was typed for is gone. */
 	drop(): void {
 		this.wait = null;
 		this.keys = [];
-		this.host.onAhead(null);
+		this.host.onAhead(null, false);
 	}
 
 	private next(): void {
@@ -86,7 +86,7 @@ export class KeyQueue {
 		if (!key) return;
 		// The keys behind one that fails still have their turn.
 		try {
-			if (key.step) this.host.run(this.take(key.step), this.waited);
+			if (key.step) this.host.run(this.take(key.step));
 			key.after?.();
 		} catch (err) {
 			console.error("keyboard: a key failed", err);
@@ -103,8 +103,7 @@ export class KeyQueue {
 			}
 			this.next();
 		}
-		this.waited = false;
-		this.host.onAhead(null);
+		this.host.onAhead(null, false);
 	}
 
 	private take(step: NonNullable<Keystroke["step"]>): Step {
@@ -129,7 +128,6 @@ export class KeyQueue {
 			clearTimeout(timer);
 			if (this.wait !== wait) return;
 			this.wait = null;
-			this.waited = true;
 			this.next();
 			this.drain();
 		};
@@ -153,6 +151,6 @@ export class KeyQueue {
 				else if (e.type === "delete") before = [...before].slice(0, -1).join("");
 			}
 		}
-		this.host.onAhead(state);
+		this.host.onAhead(state, this.goesThrough(this.keys[0]));
 	}
 }
