@@ -855,8 +855,11 @@ export function SoftKeyboard({
 					</div>
 				)}
 
+				{/* At the bottom of a phone the keys stand off the edge, for a flick down
+				    from the last row. The gesture bar's own space counts towards it. In
+				    a slot the slot's edge is not the screen's. */}
 				<div
-					className="grid gap-[5px] px-1.5 pb-[calc(8px+env(safe-area-inset-bottom))] touch-none"
+					className="grid gap-[5px] px-1.5 pb-[max(20px,calc(8px+env(safe-area-inset-bottom,0px)))] in-data-docked-keyboard:pb-[calc(8px+env(safe-area-inset-bottom,0px))] touch-none"
 					style={{
 						gridTemplateColumns: "1fr 1.32fr 1.32fr 1.32fr 1fr",
 						gridTemplateRows: `repeat(4, ${letterRowHeight(isPhone())}px)`,

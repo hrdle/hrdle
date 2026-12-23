@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { flickDirection } from "./layouts";
+import { atScreenBottom, downThreshold, FLICK_THRESHOLD, flickDirection } from "./layouts";
 
 export function vibrate(ms = 6) {
 	try {
@@ -59,6 +59,10 @@ export function usePressable(
 		id: number;
 		cx: number;
 		cy: number;
+		/** How far down is a flick, from where this press began. */
+		downAt: number;
+		/** A key with a flick down that can run off the screen. */
+		runsOff: boolean;
 	} | null>(null);
 	const dir = useRef<0 | 1 | 2 | 3 | 4>(0);
 	const [down, setDown] = useState(false);
@@ -93,6 +97,8 @@ export function usePressable(
 			id: e.pointerId,
 			cx: r.left + r.width / 2,
 			cy: r.top + r.height / 2,
+			downAt: pop?.chars[4] ? downThreshold(e.clientY, window.innerHeight) : FLICK_THRESHOLD,
+			runsOff: !!pop?.chars[4] && atScreenBottom(r.bottom, window.innerHeight),
 		};
 		dir.current = 0;
 		setDown(true);
@@ -114,7 +120,7 @@ export function usePressable(
 	const onPointerMove = (e: React.PointerEvent<HTMLElement>) => {
 		const s = start.current;
 		if (!s || s.id !== e.pointerId) return;
-		const d = flickDirection(e.clientX - s.x, e.clientY - s.y);
+		const d = flickDirection(e.clientX - s.x, e.clientY - s.y, s.downAt);
 		if (d === dir.current) return;
 		dir.current = d;
 		if (d) stopRepeat();
@@ -146,7 +152,11 @@ export function usePressable(
 			onPointerDown,
 			onPointerMove,
 			onPointerUp: (e: React.PointerEvent<HTMLElement>) => finish(e, true),
-			onPointerCancel: (e: React.PointerEvent<HTMLElement>) => finish(e, false),
+			// The system takes a finger that runs down off the screen, and by then
+			// the flick was made and shown. Any other press it takes was going
+			// home or was no press, and types nothing.
+			onPointerCancel: (e: React.PointerEvent<HTMLElement>) =>
+				finish(e, dir.current === 4 && !!start.current?.runsOff),
 		},
 	};
 }

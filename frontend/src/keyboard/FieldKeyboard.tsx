@@ -339,7 +339,7 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 			<div
 				ref={keyboardRef}
 				data-field-keyboard="under"
-				className="fixed inset-x-0 z-[10050] has-data-aside:hidden bg-th-bg border-t border-th-border px-2 pb-2 pt-1"
+				className="fixed inset-x-0 z-[10050] has-data-aside:hidden bg-th-bg border-t border-th-border px-2 pt-1"
 				style={{ top: viewport.top + viewport.height, transform: "translateY(-100%)" }}
 				// A tap between its keys does not take the focus from the field.
 				onMouseDown={(e) => e.preventDefault()}
