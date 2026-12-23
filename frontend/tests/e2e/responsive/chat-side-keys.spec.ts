@@ -57,6 +57,28 @@ test.describe('the keys at the end of the band in the chat', () => {
     for (const k of KEYS) await expect(key(page, k)).toBeVisible();
   });
 
+  test('leave a candidate that took their place to be picked at once', async ({ page }) => {
+    const esc = await box(page, 'Esc');
+    const picked = await page.evaluate(async (left) => {
+      const keys = () => [...document.querySelectorAll<HTMLElement>('[data-soft-keyboard] button')];
+      const press = (el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        const init = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1 };
+        el.dispatchEvent(new PointerEvent('pointerdown', init));
+        el.dispatchEvent(new PointerEvent('pointerup', init));
+        el.dispatchEvent(new MouseEvent('click', init));
+      };
+      const ka = keys().find((b) => b.textContent === 'か') as HTMLElement;
+      for (let i = 0; i < 9; i++) press(ka);
+      await new Promise((done) => requestAnimationFrame(done));
+      const over = keys().find((b) => b.hasAttribute('data-candidate') && b.getBoundingClientRect().right > left);
+      if (!over) throw new Error('no candidate where the keys were');
+      press(over);
+      return over.textContent;
+    }, esc.x);
+    await expect(draft(page)).toHaveValue(picked ?? '');
+  });
+
   test('stay beside the candidates of a slash word, for its palette', async ({ page }) => {
     await key(page, '/').click();
     await expect(page.locator('[data-palette-entry], [role="option"]').first()).toBeVisible();

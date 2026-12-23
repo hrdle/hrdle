@@ -880,7 +880,11 @@ export function SoftKeyboard({
 	const download = bandFree && !given && <ModelDownloadChip />;
 	const side = useRef<HTMLDivElement>(null);
 	const line = useRef<HTMLDivElement>(null);
-	/** Where the side keys began at the last press with them there. */
+	/**
+	 * Where the side keys began at the last press with them there. Only over a
+	 * row: with none they take half the band, and a learned word offered from
+	 * the first kana is picked sooner than a late press for a key is over.
+	 */
 	const sideLeft = useRef(Number.POSITIVE_INFINITY);
 	const pickedAt = useRef(Number.NEGATIVE_INFINITY);
 	const strayPress = useRef(false);
@@ -900,7 +904,7 @@ export function SoftKeyboard({
 		!!line.current?.contains(document.elementFromPoint(e.clientX, e.clientY));
 	const dropStrayPress = (e: React.PointerEvent) => {
 		const pressed = (e.target as Element).closest("button");
-		if (side.current) sideLeft.current = side.current.getBoundingClientRect().left;
+		if (side.current && rowSpans.length > 0) sideLeft.current = side.current.getBoundingClientRect().left;
 		strayPress.current =
 			!!pressed &&
 			(line.current?.contains(pressed)
