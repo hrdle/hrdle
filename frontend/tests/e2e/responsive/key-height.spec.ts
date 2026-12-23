@@ -46,7 +46,7 @@ async function expectRows(page: Page, height: number, width?: number) {
 const dialogField = async (page: Page) => {
   await page.locator('[data-onboarding="session-list"]').first().click();
   await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
-  await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+  await page.getByTestId('place-field').filter({ visible: true }).tap();
 };
 
 test.describe('a tablet', () => {
@@ -135,19 +135,21 @@ test.describe('a new workspace on a short tablet, the keyboard above or below th
             });
             await dialogField(page);
             await expect(page.locator('[data-field-keyboard]')).toHaveCount(1);
-            const name = page.getByPlaceholder('空欄で自動生成').filter({ visible: true });
-            const buttons = ['キャンセル', '作成'].map((n) => page.getByRole('button', { name: n, exact: true }));
-            for (const el of [name, ...buttons]) await expect.poll(() => seen(el)).toBeGreaterThan(30);
+            const field = page.getByTestId('place-field').filter({ visible: true });
+            const start = page.getByTestId('start-session');
+            await expect.poll(() => seen(field.locator('..'))).toBeGreaterThan(30);
 
             await page.getByTestId('new-session-fields').hover();
             await page.mouse.wheel(0, 1000);
-            const row = list(page).getByRole('button', { name: '..', exact: true });
-            await expect.poll(() => seen(list(page))).toBeGreaterThanOrEqual(64);
+            const home = page.getByTestId('browse-chip').first();
+            await expect.poll(() => seen(home)).toBeGreaterThanOrEqual(32);
+            await home.tap();
+            const row = list(page).getByRole('button', { name: 'project-0', exact: true });
             await expect.poll(() => seen(row)).toBeGreaterThanOrEqual(32);
-            for (const el of buttons) expect(await seen(el)).toBeGreaterThan(30);
-            await expect(page.locator('[data-field-keyboard]')).toHaveCount(1);
             await row.tap();
-            await expect.poll(() => asked.at(-1)).toBe('/home');
+            // The keyboard went with the field's focus, and the action is in reach.
+            await expect.poll(() => seen(start)).toBeGreaterThan(30);
+            await expect.poll(() => asked.at(-1)).toBe('/home/dev/project-0');
           });
         }
       }

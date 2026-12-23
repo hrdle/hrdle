@@ -63,7 +63,6 @@ const BASELINE: Record<string, number> = {
 	"components/files/ViewerSettingsMenu.tsx": 1,
 	"components/settings/AppearancePage.tsx": 1,
 	"components/settings/VoicePage.tsx": 2,
-	"components/workspace-list/CreateSessionModal.tsx": 1,
 };
 
 const files = [...new Glob("components/**/*.tsx").scanSync(SRC)].filter((f) => !f.includes(".test.")).sort();

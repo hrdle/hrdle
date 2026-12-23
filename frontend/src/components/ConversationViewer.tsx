@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images */
 import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
+import { FontSizeNote } from "./FontSizeNote";
 import { ImageLightbox } from "./ImageLightbox";
 import { CHAT_BOTTOM_SPACE } from "../utils/composer-height";
 import { remotePeerId, spaceLinksIn } from "../utils/spaces";
@@ -1524,25 +1525,7 @@ export function ConversationViewer({
 	const closeLightbox = useCallback(() => setLightboxSrc(null), []);
 
 	const chatFont = useChatFontSize();
-	const { fontSize, changeFontSize, resetFontSize } = chatFont;
-	const [showFontSizeIndicator, setShowFontSizeIndicator] = useState(false);
-	const fontSizeIndicatorTimerRef = useRef<number | null>(null);
-
-	// Briefly show the size indicator after any change
-	useEffect(() => {
-		setShowFontSizeIndicator(true);
-		if (fontSizeIndicatorTimerRef.current)
-			clearTimeout(fontSizeIndicatorTimerRef.current);
-		fontSizeIndicatorTimerRef.current = window.setTimeout(
-			() => setShowFontSizeIndicator(false),
-			1200,
-		);
-		return () => {
-			if (fontSizeIndicatorTimerRef.current)
-				clearTimeout(fontSizeIndicatorTimerRef.current);
-		};
-	}, [fontSize]);
-
+	const { fontSize } = chatFont;
 	usePinchFontSize(parentRef, chatFont);
 
 	const { unseen, follow, isFollowing, writeScroll, heldRow, rowSized, mustRest } = useFollowEnd({
@@ -1718,75 +1701,8 @@ export function ConversationViewer({
 		<ConversationCwdContext.Provider value={workingDir}>
 		<KeepMountedContext.Provider value={keepMounted}>
 		<div className={containerClass}>
-			{/* Floating font-size controls (bottom-left) — only visible when the
-          user is actively changing the size (via pinch / button) or hovering
-          the bottom-left hot-zone on desktop. Tap the small "Aa" badge on
-          touch devices to reveal. */}
-			{inline && (
-				<div className="group absolute bottom-1 left-2 z-30">
-					<button
-						type="button"
-						onClick={() => {
-							setShowFontSizeIndicator(true);
-							if (fontSizeIndicatorTimerRef.current)
-								clearTimeout(fontSizeIndicatorTimerRef.current);
-							fontSizeIndicatorTimerRef.current = window.setTimeout(
-								() => setShowFontSizeIndicator(false),
-								4000,
-							);
-						}}
-						className={`flex h-6 w-6 items-center justify-center rounded text-[10px] font-medium text-cv-text-muted transition-opacity hover:text-cv-text ${
-							showFontSizeIndicator
-								? "opacity-0"
-								: "opacity-60 hover:opacity-100"
-						}`}
-						aria-label="Show font size controls"
-						title="Font size"
-					>
-						Aa
-					</button>
-					<div
-						className={`absolute bottom-0 left-0 flex items-center gap-1 transition-opacity duration-150 ${
-							showFontSizeIndicator
-								? "pointer-events-auto opacity-100"
-								: "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
-						}`}
-					>
-						<div className="flex items-center rounded-lg border border-cv-border bg-cv-surface">
-							<button
-								type="button"
-								onClick={() => changeFontSize(-1)}
-								className="flex h-7 w-7 items-center justify-center text-sm text-cv-text-secondary transition-colors hover:bg-cv-surface-hover hover:text-cv-text"
-								aria-label="Decrease font size"
-								title="Decrease font size"
-							>
-								−
-							</button>
-							<button
-								type="button"
-								onClick={resetFontSize}
-								className="h-7 border-x border-cv-border px-1.5 text-[10px] text-cv-text-muted transition-colors hover:bg-cv-surface-hover hover:text-cv-text"
-								aria-label="Reset font size"
-								title="Reset font size"
-							>
-								A
-							</button>
-							<button
-								type="button"
-								onClick={() => changeFontSize(1)}
-								className="flex h-7 w-7 items-center justify-center text-sm text-cv-text-secondary transition-colors hover:bg-cv-surface-hover hover:text-cv-text"
-								aria-label="Increase font size"
-								title="Increase font size"
-							>
-								＋
-							</button>
-						</div>
-						<div className="rounded bg-cv-surface px-2 py-1 text-[11px] font-medium text-cv-text-secondary">
-							{fontSize}px
-						</div>
-					</div>
-				</div>
-			)}
+			{/* Pinched here; the steps are in Settings, off the text. */}
+			<FontSizeNote size={fontSize} />
 
 			{loadingOlder && (
 				<div

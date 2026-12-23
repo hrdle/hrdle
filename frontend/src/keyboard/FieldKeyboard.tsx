@@ -7,10 +7,10 @@ import { useDockedKeyboardHost } from "./docked-host";
 import { DockedSlot } from "./DockedSlot";
 import type { Field } from "./field";
 import { acceptsFieldKeyboard, enterAction } from "./field-choice";
-import { clearRootRoom, layerRoom, padBy, revealCaret, roomFor, setRootRoom } from "./field-room";
+import { besideRoom, clearRootRoom, layerRoom, padBy, revealCaret, roomFor, setRootRoom } from "./field-room";
 import { fieldTarget } from "./key-target";
 import { isKeyboardHandle, notifyKeyboardBox } from "./on-screen";
-import { PHONE_KEYBOARD_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
+import { KEYBOARD_BASE_WIDTH, PHONE_KEYBOARD_HEIGHT, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "./placement";
 import { useSwipeAway } from "./put-away";
 import { useSoftKeyboard } from "./setting";
 import { OwnKeyboardReturn, SoftKeyboard } from "./SoftKeyboard";
@@ -60,6 +60,11 @@ function fixedLayer(el: Element): HTMLElement | null {
 	}
 	return null;
 }
+
+/** The keyboard with its handle and frame, at full size. */
+const KEYBOARD_BOX_HEIGHT = PHONE_KEYBOARD_HEIGHT + 40;
+/** What a sheet beside the keyboard keeps of the screen's width. */
+const BESIDE_MIN_WIDTH = 360;
 
 /** The part of `layer` that holds `el`: a dialog's box rather than its backdrop. */
 function partOf(layer: HTMLElement, el: Element): Element {
@@ -167,6 +172,10 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 	const target = useMemo(() => fieldTarget(ref), []);
 	const phoneLandscape = usePhoneLandscape();
 	const docks = !phone || phoneLandscape;
+	// A phone held sideways has no height for both a sheet and keys of a size
+	// to hit. A field marked this way has its sheet stand beside the keyboard
+	// whatever the sheet's height, and the keyboard takes the screen's height.
+	const beside = phoneLandscape && !!field.closest("[data-kb-beside]");
 	const host = useDockedKeyboardHost();
 	const inPane = docks && !!host && !!field.closest("[data-block-id]");
 	// Where the keyboard sits beside the panes, only what is over it makes room,
@@ -255,7 +264,7 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 			if (region) return padBy(region, roomFor(region.getBoundingClientRect(), k, edge));
 			if (layer && part && (docks || !document.getElementById("root")?.contains(layer))) {
 				const box = layer.getBoundingClientRect();
-				const room = layerRoom(screen, box, part.getBoundingClientRect(), k, edge);
+				const room = beside ? besideRoom(screen, box, k) : layerRoom(screen, box, part.getBoundingClientRect(), k, edge);
 				const undoRoom = padBy(layer, room);
 				// A page that lays itself out by its width can drop the field itself
 				// once narrowed (the session list's search), which would take the
@@ -300,7 +309,7 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 			field.removeEventListener("input", onInput);
 			undo();
 		};
-	}, [field, soft.active, inPane, spot, size, viewport, docks, layer, region, regionBox]);
+	}, [field, soft.active, inPane, spot, size, viewport, docks, layer, region, regionBox, beside]);
 
 	if (!shows) return null;
 
@@ -344,7 +353,9 @@ function FieldSession({ field, phone, onAway }: { field: Field; phone: boolean; 
 	// Half the screen at most on a phone. By the phone's height on a tablet too:
 	// its taller keys take a little more rather than narrowing the keyboard,
 	// which would then be another width than the panes' one.
-	const scale = Math.min(KEYBOARD_SIZES[size], Math.max(0.5, viewport.height / 2 / PHONE_KEYBOARD_HEIGHT));
+	const scale = beside
+		? Math.min(KEYBOARD_SIZES[size], viewport.height / KEYBOARD_BOX_HEIGHT, (viewport.width - BESIDE_MIN_WIDTH) / KEYBOARD_BASE_WIDTH)
+		: Math.min(KEYBOARD_SIZES[size], Math.max(0.5, viewport.height / 2 / PHONE_KEYBOARD_HEIGHT));
 	const box = regionBox
 		? { top: regionBox.top, left: regionBox.left, width: regionBox.width, height: regionBox.height }
 		: { top: viewport.top, left: 0, width: viewport.width, height: viewport.height };

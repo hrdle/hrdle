@@ -111,17 +111,32 @@ test('the caret stays in view as the text goes past its height, and the whole sc
   await expect.poll(async () => (await heights(page)).text).toBe(drawn);
 });
 
-test('the text size control, opened, is clear of the last line', async ({ page }) => {
+test('nothing stands over the conversation, and pinching says the size while it changes', async ({ page }) => {
   await open(page);
-  const top = await list(page).evaluate((el) => el.parentElement?.querySelector('[aria-label="Increase font size"]')?.parentElement?.getBoundingClientRect().top);
-  // The letters, not the paragraph's box with its line spacing.
-  const line = await list(page).evaluate((el) => {
-    const letters = document.createRange();
-    letters.selectNodeContents([...el.querySelectorAll('[data-index="39"] p')].at(-1) as Element);
-    return [...letters.getClientRects()].at(-1)?.bottom;
+  const over = await list(page).evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const found = new Set<string>();
+    for (let x = box.left + 4; x < box.right; x += 8) {
+      for (let y = box.bottom - 60; y < box.bottom; y += 4) {
+        const at = document.elementFromPoint(x, y);
+        if (at && !el.contains(at)) found.add(at.outerHTML.slice(0, 80));
+      }
+    }
+    return [...found];
   });
-  // Less than a pixel is the rounding of the two boxes.
-  expect(top).toBeGreaterThan((line as number) - 1);
+  expect(over).toEqual([]);
+
+  const box = await list(page).boundingBox();
+  if (!box) throw new Error('no conversation');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  const fingers = (apart: number) => [{ x: x - apart, y, id: 0 }, { x: x + apart, y, id: 1 }];
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(40) });
+  for (const apart of [45, 50, 55, 60]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(apart) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const note = page.getByTestId('font-size-note').filter({ visible: true });
+  await expect(note).toHaveText(/^(1[6-9]|2\d)px$/);
+  await expect(note).toHaveCount(0);
 });
 
 /** A past conversation of 40 turns, opened from the history. */
