@@ -98,6 +98,12 @@ const DEL = "\x7f";
 /** What a shell and an agent's prompt both take for "delete the word before". */
 const DELETE_WORD = "\x17";
 
+function eachIsOneCodePoint(text: string): boolean {
+	if (!Intl.Segmenter) return false;
+	const characters = new Intl.Segmenter("ja", { granularity: "grapheme" }).segment(text);
+	return [...characters].length === [...text].length;
+}
+
 /** The most of a line kept as the conversion's context: a sentence is plenty. */
 const LINE_KEPT = 200;
 
@@ -158,7 +164,7 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 		},
 		// A character of several code points (an emoji's family, a flag) is one
 		// delete to some programs and several to others, and one too many eats the text before it.
-		canRemove: (text) => line.endsWith(text) && !/[\p{M}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d]/u.test(text),
+		canRemove: (text) => line.endsWith(text) && eachIsOneCodePoint(text),
 		remove: (text) => {
 			for (const _ of text) send(DEL);
 			line = line.slice(0, Math.max(0, line.length - text.length));

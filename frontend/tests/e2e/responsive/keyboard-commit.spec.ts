@@ -8,7 +8,7 @@ import { answerSubscribe, bootApp, openChatView } from './fixtures';
  */
 
 const SELF_TEST = { reading: 'きょうはいいてんきですね', expect: '今日はいい天気ですね' };
-const WORDS: Record<string, string> = { [SELF_TEST.reading]: SELF_TEST.expect, かな: '仮名', さか: '坂' };
+const WORDS: Record<string, string> = { [SELF_TEST.reading]: SELF_TEST.expect, かな: '仮名', さか: '坂', はな: '❤️' };
 const CONVERT_MS = 250;
 
 const PANES = ['%1', '%2'].map((blockId, i) => ({
@@ -323,6 +323,18 @@ test.describe('in a pane', () => {
     await flick(page, enter(page), 'left');
     await page.waitForTimeout(200);
     expect(typed()).toBe('仮名\x7f\x7f仮名\t');
+  });
+
+  test('a commit whose characters programs delete by different counts is left as it is', async ({ page }) => {
+    await flick(page, named(page, '削除'), 'left');
+    await kana(page, 'は').click();
+    await kana(page, 'な').click();
+    await enter(page).click();
+    await expect.poll(typed).toBe('❤️');
+    await flick(page, enter(page), 'left');
+    await page.waitForTimeout(200);
+    expect(typed()).toBe('❤️');
+    await expect(composing(page, 'はな')).toHaveCount(0);
   });
 
   test('a word is deleted with ^W', async ({ page }) => {

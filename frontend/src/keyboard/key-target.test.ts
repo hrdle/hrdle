@@ -70,7 +70,7 @@ describe("paneTarget", () => {
 			expect(target.canRemove(text)).toBe(true);
 		}
 		expect(target.canRemove("確認")).toBe(false);
-		for (const text of ["❤️", "👨‍👩‍👧", "か\u3099", "🇯🇵", "👍🏽"]) {
+		for (const text of ["❤️", "👨‍👩‍👧", "か\u3099", "🇯🇵", "👍🏽", "ｶﾞ"]) {
 			target.insert(text);
 			expect(target.canRemove(text)).toBe(false);
 		}
