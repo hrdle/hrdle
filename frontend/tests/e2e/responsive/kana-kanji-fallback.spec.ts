@@ -95,7 +95,7 @@ test('a download shows its bar over the app and in the keyboard band, moving not
   await openChatView(page);
   await page.getByTestId('chat-composer').locator('textarea').click();
   const chip = page.locator('[data-model-download-chip]');
-  await expect(chip).toHaveText('変換モデル 3%');
+  await expect(chip).toHaveText('3%');
   const box = await chip.boundingBox();
   const kb = await page.locator('[data-soft-keyboard]').boundingBox();
   if (!box || !kb) throw new Error('not laid out');

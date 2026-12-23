@@ -129,7 +129,7 @@ for (const view of ['terminal', 'chat'] as const) {
       // Three toasts and the chat's field are taller than some of these screens
       // under their header, which is then what gives way.
       const tight = phone && view === 'chat' && notes === 2;
-      expect(tight ? wrong.filter((w) => !w.endsWith(': undo on header')) : wrong).toEqual([]);
+      expect(tight ? wrong.filter((w) => !/: (note on header, )?undo on header$/.test(w)) : wrong).toEqual([]);
     });
   }
 }

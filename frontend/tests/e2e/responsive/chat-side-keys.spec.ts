@@ -157,11 +157,9 @@ test('the model\'s download beside the keys covers nothing', async ({ page }) =>
     await page.setViewportSize({ width, height: 740 });
     const [paste, at, esc] = [await box(page, '貼り付け'), await chip.boundingBox(), await box(page, 'Esc')];
     if (!at) throw new Error('no chip');
-    const onLine = at.y < paste.y + paste.height;
-    if (onLine) {
-      expect(at.x, `${width}`).toBeGreaterThanOrEqual(paste.x + paste.width);
-      expect(at.x + at.width, `${width}`).toBeLessThanOrEqual(esc.x);
-    }
+    expect(at.x, `${width}`).toBeGreaterThanOrEqual(paste.x + paste.width);
+    expect(at.x + at.width, `${width}`).toBeLessThanOrEqual(esc.x);
+    expect(at.y + at.height, `${width}`).toBeLessThanOrEqual(paste.y + paste.height);
     const covered = await key(page, '貼り付け').evaluate((el) => {
       const r = el.getBoundingClientRect();
       return ![r.left + 3, r.right - 3].every((x) => el.contains(document.elementFromPoint(x, r.top + r.height / 2)));

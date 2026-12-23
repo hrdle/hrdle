@@ -56,8 +56,9 @@ export function ModelPreload() {
 /**
  * The same at the right end of the keyboard's band, beside what scrolls there
  * rather than over it, so nothing under it is hidden or moves when it goes.
+ * `short` is the number alone, where keys at the band's end leave no room for a name.
  */
-export function ModelDownloadChip() {
+export function ModelDownloadChip({ short }: { short?: boolean }) {
 	const { t } = useTranslation();
 	const download = useModelDownload();
 	if (!download) return null;
@@ -65,10 +66,14 @@ export function ModelDownloadChip() {
 	return (
 		<span
 			data-model-download-chip
+			aria-label={short ? t("softKeyboard.modelDownload") : undefined}
+			role={short ? "img" : undefined}
 			className="flex shrink-0 flex-col gap-1 pr-2 text-caption text-th-text-muted whitespace-nowrap"
 		>
 			<span>
-				{download.phase === "download" ? (
+				{short ? (
+					<span className="font-mono tabular-nums">{value}%</span>
+				) : download.phase === "download" ? (
 					<>
 						{t("softKeyboard.modelName")} <span className="font-mono tabular-nums">{value}%</span>
 					</>

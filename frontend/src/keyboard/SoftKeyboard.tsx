@@ -877,9 +877,7 @@ export function SoftKeyboard({
 	}, [sideShown]);
 	const rowSpans = [...(onControl ? [1] : []), ...rowKeys.map((k) => k.span ?? 1)];
 	const sideWidth = rowSpans.length > 0 ? lastKeyWidth(rowSpans) : sideKeysWidth(sideKeys.map((k) => k.span ?? 1));
-	// With no row, the side keys leave a narrow phone no room for it: it gives way as the hint does.
-	const downloadBesideKeys = sideKeys.length > 0 && rowSpans.length > 0;
-	const download = bandFree && !given && <ModelDownloadChip />;
+	const download = bandFree && !given && <ModelDownloadChip short={sideKeys.length > 0 && rowSpans.length === 0} />;
 	const side = useRef<HTMLDivElement>(null);
 	const line = useRef<HTMLDivElement>(null);
 	/**
@@ -1052,10 +1050,10 @@ export function SoftKeyboard({
 									</>
 								)}
 					</div>
-					{!downloadBesideKeys && download}
+					{sideKeys.length === 0 && download}
 					{bandFree && <PutAwayHint way={putAway} />}
 					</div>
-					{downloadBesideKeys && download}
+					{sideKeys.length > 0 && download}
 					{sideShown && (
 						<div
 							ref={side}
