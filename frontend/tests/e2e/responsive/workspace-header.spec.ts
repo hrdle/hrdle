@@ -156,6 +156,9 @@ test.describe("a phone's list header", () => {
     // Cleared to be typed again: the focus, and the keyboard with it, stay.
     await expect(search).toBeFocused();
     await search.fill('notes');
+    // Escape while a word is being converted cancels the conversion, not the search.
+    await search.evaluate((el) => el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true })));
+    await expect(search).toHaveValue('notes');
     await page.keyboard.press('Escape');
     await expect(search).toHaveCount(0);
     await expect(page.locator('[data-onboarding="new-session"]').filter({ visible: true })).toHaveCount(1);

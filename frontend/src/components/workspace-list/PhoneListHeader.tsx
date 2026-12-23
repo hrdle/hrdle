@@ -101,7 +101,8 @@ export function PhoneListHeader({
 							value={query}
 							onChange={(e) => onQuery(e.target.value)}
 							onKeyDown={(e) => {
-								if (e.key !== "Escape") return;
+								// While a word is being converted, Escape is the conversion's own.
+								if (e.key !== "Escape" || e.nativeEvent.isComposing || e.keyCode === 229) return;
 								e.stopPropagation();
 								endSearch();
 							}}
