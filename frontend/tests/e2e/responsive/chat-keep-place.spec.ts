@@ -279,21 +279,35 @@ test.describe('at the end', () => {
       expect(await line.evaluate((w) => w.moved)).toBeLessThan(2);
     });
 
-  test('a button that opens nothing leaves a growing reply followed', async ({ page }) => {
-    test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
-    await open(page, [...turns(10), say('r', `${long(0)}\n\n\`\`\`sh\nls\n\`\`\`\n\nThe last words.`)]);
-    await page.waitForTimeout(1200);
-    await list(page).evaluate((el) => {
-      const row = [...el.querySelectorAll('[data-index]')].at(-1) as Element;
-      ([...row.querySelectorAll('button')].at(-1) as HTMLElement).click();
-      const more = document.createElement('div');
-      more.style.height = '300px';
-      row.append(more);
+  // The list library puts a list right for a row that begins above the view, and leaves one in view to the app.
+  for (const [where, words, allowed] of [
+    ['above the view', long(0), true],
+    ['in view', 'Run this.', true],
+    ['above the view, the clipboard refused', long(0), false],
+  ] as const)
+    test(`a copy leaves a growing reply followed: it begins ${where}`, async ({ page, context }) => {
+      test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');
+      // Refused, the words are copied from a text box, which is not to bring the keyboard up.
+      if (allowed) await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await open(page, [...turns(10), say('r', `${words}\n\n\`\`\`sh\nls\n\`\`\`\n\nThe last words.`)]);
+      await page.waitForTimeout(1200);
+      /** The last row grows by 300px, at a press of its last button or by itself. */
+      const grow = (press: boolean) =>
+        list(page).evaluate((el, press) => {
+          const row = [...el.querySelectorAll('[data-index]')].at(-1) as Element;
+          if (press) ([...row.querySelectorAll('button')].at(-1) as HTMLElement).click();
+          const more = document.createElement('div');
+          more.style.height = '300px';
+          row.append(more);
+        }, press);
+      for (const press of [true, false]) {
+        await grow(press);
+        await expect.poll(() => fromEnd(page)).toBeLessThan(2);
+        // Past the second in which what grows may be what was pressed.
+        await page.waitForTimeout(1200);
+        expect(await fromEnd(page)).toBeLessThan(2);
+      }
     });
-    await expect.poll(() => fromEnd(page)).toBeLessThan(2);
-    await page.waitForTimeout(400);
-    expect(await fromEnd(page)).toBeLessThan(2);
-  });
 
   test('a picture coming in above moves nothing for as much as a frame', async ({ page }) => {
     test.skip(test.info().project.name === 'responsive-pc', 'touch screens only');

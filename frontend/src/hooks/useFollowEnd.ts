@@ -117,18 +117,15 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 	// New rows arrived while the reader was away from the end.
 	const [unseen, setUnseen] = useState(false);
 
-	const cardTapped = useCallback(
-		() => performance.now() - card.current.at < CARD_RESIZE_MS && card.current.rowCount === rowCountRef.current,
-		[],
-	);
 	/**
 	 * Whether what grew is the card tapped. A button that opens nothing, a copy
 	 * button say, can be in a reply that is growing, which is to be followed.
 	 */
 	const cardOpened = useCallback(() => {
-		const { box, height } = card.current;
-		return cardTapped() && !!box && (!box.isConnected || box.offsetHeight !== height);
-	}, [cardTapped]);
+		const { at, rowCount, box, height } = card.current;
+		if (performance.now() - at >= CARD_RESIZE_MS || rowCount !== rowCountRef.current) return false;
+		return !!box && (!box.isConnected || box.offsetHeight !== height);
+	}, []);
 
 	const byHand = useCallback(() => held.current || performance.now() - lastInput.current < FLING_MS, []);
 
@@ -245,11 +242,11 @@ export function useFollowEnd({ listRef, rowCount, lastKey, startAtEnd, bottomSpa
 			return;
 		}
 		if (!el || el.clientHeight === 0) return;
-		if (cardTapped()) {
+		if (cardOpened()) {
 			following.current = followAfterCard(following.current, geometry(el), bottomSpace);
 		} else keep();
 		keepPlace();
-	}, [listRef, bottomSpace, cardTapped, keep, keepPlace, mustRest]);
+	}, [listRef, bottomSpace, cardOpened, keep, keepPlace, mustRest]);
 
 	// After every render, before it is painted: the list library renders again
 	// for each row it measures, and that is when rows move.
