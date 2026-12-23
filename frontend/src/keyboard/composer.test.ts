@@ -177,10 +177,10 @@ describe("layouts", () => {
 		expect(flickDirection(-10, 30)).toBe(4);
 	});
 
-	test("goes down sooner from a key at the bottom of the screen, and only down", () => {
-		const bottom = downThreshold(719, 727);
+	test("goes down sooner from near the bottom of the screen, and only down", () => {
+		const bottom = downThreshold(692, 727);
 		expect(flickDirection(2, 13, bottom)).toBe(4);
-		expect(flickDirection(2, 13, downThreshold(662, 727))).toBe(0);
+		expect(flickDirection(2, 13, downThreshold(691, 727))).toBe(0);
 		// A finger wandering in a tap.
 		expect(flickDirection(3, 10, bottom)).toBe(0);
 		expect(flickDirection(8, 10, bottom)).toBe(0);

@@ -8,13 +8,13 @@ const draft = (page: Page) => page.getByTestId('chat-composer').locator('textare
 
 type End = 'touchEnd' | 'touchCancel';
 
-/** A finger from near the lower edge of a key, by (dx, dy). */
-async function drag(page: Page, face: string, dx: number, dy: number, end: End = 'touchEnd') {
+/** A finger from a part of a key, near its lower edge by default, by (dx, dy). */
+async function drag(page: Page, face: string, dx: number, dy: number, end: End = 'touchEnd', from: 'top' | 'middle' | 'lower' = 'lower') {
   const key = kb(page).locator('button').filter({ hasText: new RegExp(`^${face.replace(/[.?]/g, '\\$&')}`) }).first();
   const box = await key.boundingBox();
   if (!box) throw new Error(`${face} is not on screen`);
   const x = box.x + box.width / 2;
-  const y = box.y + box.height - 8;
+  const y = box.y + { top: 6, middle: box.height / 2, lower: box.height - 8 }[from];
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   for (let i = 1; i <= 4; i++) {
@@ -58,6 +58,17 @@ test.describe('a flick down from the bottom row', () => {
     await expect(draft(page)).toHaveValue('、.p');
   });
 
+  test('from the top or the middle of a key it takes as much as in any row, and from the lower part less', async ({ page }) => {
+    await drag(page, '、', 0, 12.5, 'touchEnd', 'top');
+    await drag(page, '、', 0, 12.5, 'touchEnd', 'middle');
+    await expect(draft(page)).toHaveValue('、、');
+    await drag(page, '、', 0, 12.5);
+    await expect(draft(page)).toHaveValue('、、…');
+    await drag(page, '、', 0, 20, 'touchEnd', 'top');
+    await drag(page, '、', 0, 20, 'touchEnd', 'middle');
+    await expect(draft(page)).toHaveValue('、、………');
+  });
+
   test('types when the system takes the finger on its way down, and only then', async ({ page }) => {
     await drag(page, '、', 0, -60, 'touchCancel');
     await drag(page, '、', 40, 0, 'touchCancel');
@@ -65,7 +76,8 @@ test.describe('a flick down from the bottom row', () => {
     await drag(page, 'わ', 0, -60, 'touchCancel');
     await expect(draft(page)).toHaveValue('');
     await drag(page, 'わ', 0, SHORT, 'touchCancel');
-    await expect(draft(page)).toHaveValue('〜');
+    await drag(page, 'わ', 0, 22, 'touchCancel', 'middle');
+    await expect(draft(page)).toHaveValue('〜〜');
   });
 });
 
@@ -90,7 +102,7 @@ const PLACES: Record<string, (page: Page) => Promise<void>> = {
   'a field': async (page) => {
     await page.locator('[data-onboarding="session-list"]').first().click();
     await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
-    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+    await page.getByTestId('place-field').filter({ visible: true }).tap();
   },
 };
 
