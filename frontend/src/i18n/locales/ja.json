@@ -9,6 +9,8 @@
     "retry": "再試行"
   },
   "common": {
+    "more": "そのほか",
+    "endSearch": "検索をやめる",
     "loading": "読み込み中…",
     "error": "エラー",
     "close": "閉じる",
@@ -40,6 +42,8 @@
     "splitDown": "下に分割"
   },
   "board": {
+    "switchToList": "リストに切り替える",
+    "switchToBoard": "ボードに切り替える",
     "background": "bg: {{what}}",
     "list": "リスト",
     "board": "ボード",
@@ -54,6 +58,7 @@
     }
   },
   "session": {
+    "listTabs": "セッションと履歴",
     "title": "セッション",
     "newSession": "新規セッション",
     "newTab": "新規ウィンドウ",
@@ -745,6 +750,7 @@
     "pink": "ピンク"
   },
   "onboarding": {
+    "themesMoreDescription": "画面の見た目は Night・Day・Mono・Phosphor の 4 つから選べます。「⋯」の設定の「表示」で切り替えます。",
     "skip": "スキップ",
     "next": "次へ",
     "start": "始める",

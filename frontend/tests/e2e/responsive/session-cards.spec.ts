@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
-import { bootApp } from './fixtures';
+import { boardSwitch, bootApp } from './fixtures';
 
 /**
  * The cards of the session list: what a closed one says in three lines, what
@@ -150,7 +150,8 @@ async function openList(page: Page): Promise<void> {
 }
 
 const toggle = (page: Page, name: string) => page.getByRole('button', { name: `${name} の詳細を開く` });
-const listed = (page: Page) => page.getByRole('button', { name: 'リスト', exact: true });
+// On the list: its view switch, which a phone draws as one button naming the other view.
+const listed = (page: Page) => page.getByRole('button', { name: /^(リスト|(ボード|リスト)に切り替える)$/ });
 const body = (page: Page, text: string | RegExp) =>
   page.getByRole('button', { name: text }).and(page.locator(':not([aria-expanded])'));
 
@@ -317,7 +318,7 @@ test.describe('session cards', () => {
 
   test('a board row says what the card says and opens the same pane, in its window', async ({ page }) => {
     await openList(page);
-    await page.getByRole('button', { name: 'ボード', exact: true }).click();
+    await boardSwitch(page).click();
     const row = page.locator('[data-board-row]').filter({ hasText: '年賀メガデモの仕上げ' });
     // The question the list's card leads with, not the recap of another pane.
     await expect(row).toContainText('この変更を本番に反映しますか？');
@@ -380,7 +381,7 @@ test.describe('session cards', () => {
       expect(overlap).toBe(false);
     }
 
-    await page.getByRole('button', { name: 'ボード', exact: true }).click();
+    await boardSwitch(page).click();
     const title = page.locator('[data-board-row]').filter({ hasText: '年賀メガデモの仕上げ' }).locator('span.truncate').first();
     const fits = await title.evaluate((el) => el.scrollWidth <= el.clientWidth);
     expect(fits).toBe(true);

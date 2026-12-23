@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { actionTestId } from '../../../src/actions/sessionActions';
-import { bootApp } from './fixtures';
+import { bootApp, pressInListHeader } from './fixtures';
 
 /**
  * Settings opens from the places a hand reaches for it, and from each one it
@@ -14,7 +14,7 @@ test.beforeEach(async ({ page }) => {
 test('the session list opens Settings', async ({ page }) => {
   await bootApp(page);
   await page.locator('[data-onboarding="session-list"]').click();
-  await page.getByRole('button', { name: '設定' }).first().click();
+  await pressInListHeader(page, '設定');
   await expect(page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: '設定' }) })).toBeVisible();
 });
 

@@ -1,5 +1,5 @@
 import { type Page, type WebSocketRoute, expect, test } from '@playwright/test';
-import { bootApp, openChatView } from './fixtures';
+import { bootApp, openChatView, pressInListHeader } from './fixtures';
 
 /**
  * Settings say whether a pane with an agent opens on its chat or its terminal,
@@ -24,7 +24,7 @@ test('an agent opens on its terminal until Settings say chat, at once and after 
   await expect(chat(page)).toHaveCount(0);
 
   await page.locator('[data-onboarding="session-list"]').first().click();
-  await page.getByRole('button', { name: '設定' }).first().click();
+  await pressInListHeader(page, '設定');
   if (info.project.name === 'responsive-mobile') await page.getByRole('button', { name: /^表示/ }).click();
   const group = page.getByRole('radiogroup', { name: 'エージェントのいるペイン' }).or(page.getByRole('group', { name: 'エージェントのいるペイン' })).first();
   await group.getByText('Chat', { exact: true }).click();
@@ -212,7 +212,7 @@ test.describe('going back on a phone', () => {
     await bootApp(page, { sessions: [session('claude')] });
     await page.locator('[data-onboarding="session-list"]').first().click();
     await expect(list(page)).toBeVisible();
-    await page.getByRole('button', { name: 'ダッシュボード' }).filter({ visible: true }).first().click();
+    await pressInListHeader(page, 'ダッシュボード');
     const title = page.getByRole('heading', { name: 'ダッシュボード' });
     await expect(title).toBeVisible();
     await page.goBack();
