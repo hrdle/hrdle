@@ -398,9 +398,12 @@ async function writeSettings(settings: GlassesSettings): Promise<void> {
 }
 
 /**
- * A choice from a screen that knows only which transcriber comes first: the
- * glasses app up to v0.0.95 and hrdle-setup before it sends `sttOrder`.
- * Delete once both send the order.
+ * A choice from a screen that knows only which transcriber comes first. The
+ * settings a wearer edits on the phone are hrdle-setup's page, which the
+ * glasses app only passes on, so delete this once the published hrdle-setup
+ * sends `sttOrder`: until then it is the only way the phone can change where
+ * speech goes. The app's own panel, which sends the same in the ehpk up to
+ * v0.0.96, shows only in the simulator, and that comes with the server.
  *
  * The one chosen moves to the front, the rest staying where they were
  * arranged (with nothing arranged, where unplaced ones go). On those screens
