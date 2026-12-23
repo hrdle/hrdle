@@ -65,6 +65,8 @@ async function press(target: Locator): Promise<void> {
 }
 
 async function openFiles(page: Page): Promise<void> {
+  // Pressed before the session's directory has come, it opens the home instead.
+  if (test.info().project.name === 'responsive-mobile') await expect(shown(page, /~\/project$/)).toHaveCount(1);
   const files = page.getByTestId(actionTestId('files')).first();
   await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
   if (!(await files.isVisible())) await press(page.getByTestId(actionTestId('block-menu')).first());
