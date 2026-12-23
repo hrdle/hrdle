@@ -1,8 +1,9 @@
 {
-  "version": "0.3.1",
+  "version": "0.4.0",
   "runtime": 2,
   "partials": {
-    "contract": "partials/contract.md"
+    "contract": "partials/contract.md",
+    "viewer_contract": "partials/viewer-contract.md"
   },
   "managed": [
     {
@@ -12,6 +13,10 @@
     {
       "from": "rules/spaces.md",
       "to": ".claude/rules/spaces.md"
+    },
+    {
+      "from": "rules/viewers.md",
+      "to": ".claude/rules/viewers.md"
     },
     {
       "from": "skills/new-space/SKILL.md",
@@ -32,6 +37,18 @@
     {
       "from": "skills/new-space/template/space.json",
       "to": ".claude/skills/new-space/template/space.json"
+    },
+    {
+      "from": "skills/new-viewer/SKILL.md",
+      "to": ".claude/skills/new-viewer/SKILL.md"
+    },
+    {
+      "from": "skills/new-viewer/template/index.html",
+      "to": ".claude/skills/new-viewer/template/index.html"
+    },
+    {
+      "from": "skills/new-viewer/template/viewer.json",
+      "to": ".claude/skills/new-viewer/template/viewer.json"
     }
   ],
   "initial": [

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>New viewer</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --background: #1c1b19; --surface: #262522; --text: #ece9e2; --muted: #9b968c; --border: #3a3834; --accent: #d97757;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 12px;
+    background: var(--background); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  }
+  button {
+    min-height: 44px; padding: 0 14px; font: inherit; color: inherit;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; cursor: pointer;
+  }
+  .note { color: var(--muted); padding: 24px 4px; }
+  pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main id="view"></main>
+<script>
+  const view = document.getElementById("view");
+
+  // Replace this: draw `text` into `view`. Called again for the same file when
+  // the theme changes, so it starts from an empty `view`. For a file that is
+  // not text, use `file.bytes` and drop `decode`.
+  function draw(text, file) {
+    const pre = document.createElement("pre");
+    pre.textContent = text;
+    view.append(pre);
+  }
+
+  // A text comes as bytes when it is over about 1MB or not UTF-8. The mark some
+  // programs put in front of UTF-8 would stick to the first word.
+  function decode(file) {
+    if (file.text !== undefined) return file.text.replace(/^\uFEFF/, "");
+    const [first, second] = new Uint8Array(file.bytes);
+    if (first === 0xff && second === 0xfe) return new TextDecoder("utf-16le").decode(file.bytes);
+    if (first === 0xfe && second === 0xff) return new TextDecoder("utf-16be").decode(file.bytes);
+    const strict = (encoding, options) => {
+      try {
+        return new TextDecoder(encoding, { fatal: true }).decode(file.bytes, options);
+      } catch {
+        return null;
+      }
+    };
+    const utf8 = new TextDecoder().decode(file.bytes);
+    const broken = utf8.split("\uFFFD").length - 1;
+    const intact = utf8.replace(/[\0-\x7f\uFFFD]/g, "").length;
+    // Damaged UTF-8 often passes for Shift_JIS, every accent turned to kana, so
+    // it stays UTF-8 when most of it reads, or when only its end is cut off
+    // (`stream` allows that).
+    if (intact > broken || strict("utf-8", { stream: true }) !== null) return utf8;
+    return strict("shift_jis") ?? utf8;
+  }
+
+  function note(message) {
+    const p = document.createElement("p");
+    p.className = "note";
+    p.textContent = message;
+    view.replaceChildren(p);
+  }
+
+  function applyTheme(theme) {
+    const root = document.documentElement.style;
+    root.colorScheme = theme.scheme;
+    for (const [name, value] of Object.entries(theme.colors)) if (value) root.setProperty(`--${name}`, value);
+  }
+
+  addEventListener("message", (e) => {
+    // Another frame on the screen can post here too.
+    if (e.source !== parent.parent || e.data?.type !== "viewer:file") return;
+    const { file, theme } = e.data;
+    applyTheme(theme);
+    view.replaceChildren();
+    try {
+      const text = decode(file);
+      if (text.trim() === "") note("Empty file");
+      else draw(text, file);
+    } catch (err) {
+      note(`Could not read ${file.name}: ${err.message}`);
+    }
+  });
+  parent.parent.postMessage({ type: "viewer:ready" }, "*");
+</script>
+</body>
+</html>

@@ -33,5 +33,8 @@ each in its own workspace, which is a Rex session.
   run but it is sandboxed: no storage, and buttons in it do nothing outside
   the card yet. Keep it small enough to read on a phone, and keep a line of
   plain text around it, since a notification shows only the text.
+- A request for a way to see a kind of file ("make a viewer for files like
+  ...") is a viewer: use the `new-viewer` skill, not `new-space`. A space has a
+  server and reaches the network, which a person's files must not.
 - Leave this workspace's label as it is. {{product}} finds the main by this folder,
   so a workspace naming convention written for task sessions does not apply here.
