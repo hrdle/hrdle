@@ -29,6 +29,7 @@ import { handleExternalLinkClick } from "../utils/link-menu";
 import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
 import { cutRowsOnResize, NO_REWRAP } from "../utils/xterm-resize";
+import { FontSizeNote } from "./FontSizeNote";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { PreeditOverlay } from "./PreeditOverlay";
 import { countPutAway, HOLD_MS, isSwipe } from "../keyboard/put-away";
@@ -252,7 +253,6 @@ export const TerminalComponent = memo(
 		const { t } = useTranslation();
 		const [fontSize, setFontSize] = useState(() => loadFontSize(sessionId));
 		const [keyboardOffset, setKeyboardOffset] = useState(0);
-		const [showFontSizeIndicator, setShowFontSizeIndicator] = useState(false);
 		const [scrollIndicator, setScrollIndicator] = useState<{
 			text: string;
 			loading: boolean;
@@ -275,7 +275,6 @@ export const TerminalComponent = memo(
 			const hasCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
 			return hasTouch && hasCoarsePointer;
 		});
-		const fontSizeTimeoutRef = useRef<number | null>(null);
 
 		// Use refs to avoid recreating callbacks
 		const onConnectRef = useRef(onConnect);
@@ -1443,23 +1442,6 @@ export const TerminalComponent = memo(
 			[sessionId],
 		);
 
-		// Show font size indicator
-		useEffect(() => {
-			if (isInitialized) {
-				setShowFontSizeIndicator(true);
-				if (fontSizeTimeoutRef.current)
-					clearTimeout(fontSizeTimeoutRef.current);
-				fontSizeTimeoutRef.current = window.setTimeout(
-					() => setShowFontSizeIndicator(false),
-					1500,
-				);
-			}
-			return () => {
-				if (fontSizeTimeoutRef.current)
-					clearTimeout(fontSizeTimeoutRef.current);
-			};
-		}, [isInitialized, fontSize]);
-
 		// Update terminal theme
 		useEffect(() => {
 			const term = terminalRef.current;
@@ -1622,13 +1604,7 @@ export const TerminalComponent = memo(
 							</div>
 						</div>
 					)}
-					{showFontSizeIndicator && (
-						<div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active light:shadow-md px-4 py-2 rounded-lg pointer-events-none">
-							<span className="text-th-text text-lg font-medium">
-								{fontSize}px
-							</span>
-						</div>
-					)}
+					<FontSizeNote size={fontSize} />
 					{scrollIndicator && (
 						<div
 							className={`absolute top-2 right-2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active px-2 py-1 rounded text-xs pointer-events-none font-mono ${
