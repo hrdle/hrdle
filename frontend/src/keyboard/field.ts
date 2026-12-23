@@ -22,17 +22,50 @@ export function insertText(el: Field, text: string): void {
 	);
 }
 
-export function deleteBackward(el: Field): void {
-	if (document.activeElement !== el) el.focus();
+/** `away`: the field has lost the focus, and is not to take it back. */
+export function deleteBackward(el: Field, away = false): void {
+	if (!away && document.activeElement !== el) el.focus();
 	const start = el.selectionStart ?? el.value.length;
 	const end = el.selectionEnd ?? start;
 	if (start === end && start === 0) return;
-	if (document.execCommand?.("delete")) return;
+	if (document.activeElement === el && document.execCommand?.("delete")) return;
 	if (start !== end) fallback(el, "", start, end);
 	else {
 		const from = [...el.value.slice(0, start)].slice(0, -1).join("").length;
 		fallback(el, "", from, start);
 	}
+}
+
+/** Deletes the `length` UTF-16 units before the caret. */
+export function deleteBefore(el: Field, length: number): void {
+	const end = el.selectionStart ?? el.value.length;
+	const from = Math.max(0, end - length);
+	if (from === end) return;
+	if (document.activeElement === el) {
+		el.setSelectionRange(from, end);
+		if (document.execCommand?.("delete")) return;
+	}
+	fallback(el, "", from, end);
+}
+
+/** A sentence is enough to tell words apart in, and a long draft is not split again at each press. */
+const WORD_CONTEXT = 200;
+
+/**
+ * The word that ends `before`, with the spaces after it. A line's start is as
+ * far as it goes, and at one it is the line break. Japanese has no spaces to
+ * go by, so the browser's dictionary says where a word begins.
+ */
+export function lastWord(before: string): string {
+	const line = before.slice(before.lastIndexOf("\n") + 1);
+	if (!line) return before.slice(-1);
+	const spaces = /\s*$/.exec(line)?.[0] ?? "";
+	const text = line.slice(0, line.length - spaces.length);
+	const near = text.slice(-WORD_CONTEXT);
+	const word = Intl.Segmenter
+		? [...new Intl.Segmenter("ja", { granularity: "word" }).segment(near)].at(-1)?.segment
+		: [...near].at(-1);
+	return (word ?? "") + spaces;
 }
 
 /** Move the caret by whole characters, so a surrogate pair is one step. */

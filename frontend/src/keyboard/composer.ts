@@ -1,4 +1,4 @@
-import { isReading, nextDakuten, toKatakana } from "./layouts";
+import { isReading, type KanaMark, markKana, nextDakuten, toKatakana } from "./layouts";
 
 export type KeyboardMode = "kana" | "alpha";
 
@@ -29,6 +29,16 @@ export interface ComposerState {
 	spaces: number;
 }
 
+/** A reading that became text, or was taken back from it. */
+export interface Committed {
+	/** What was typed. */
+	reading: string;
+	/** What went into the field for it. */
+	text: string;
+	/** Picked by hand, from the band or with Space, rather than the first candidate taken as it was. */
+	chosen: boolean;
+}
+
 /**
  * What a key press asks of the field and the converter. The composer never
  * touches the DOM, so every rule about what a key does is testable here.
@@ -36,6 +46,12 @@ export interface ComposerState {
 export type Effect =
 	| { type: "insert"; text: string }
 	| { type: "delete" }
+	/** Take back `text`, which is right before the caret. */
+	| { type: "remove"; text: string }
+	/** Follows the insert of a committed reading. */
+	| ({ type: "committed" } & Committed)
+	/** Follows the removal of one that was taken back. */
+	| ({ type: "uncommitted" } & Committed)
 	| { type: "submit" }
 	/** Convert the current reading. */
 	| { type: "convert"; reading: string }
@@ -103,7 +119,21 @@ export function commit(state: ComposerState, text?: string): Step {
 	const out = text ?? state.candidates[state.selected] ?? state.reading;
 	return {
 		state: { ...state, reading: "", candidates: [], selected: 0, spaces: 0 },
-		effects: out ? [{ type: "insert", text: out }] : [],
+		effects: out
+			? [
+					{ type: "insert", text: out },
+					{ type: "committed", reading: state.reading, text: out, chosen: text !== undefined || state.spaces > 0 },
+				]
+			: [],
+	};
+}
+
+/** The last commit taken back: its text goes, and its reading is composed again. */
+export function uncommit(state: ComposerState, last: Committed): Step {
+	const again = resumeReading({ ...state, auto: null, detour: null, upper: false }, last.reading);
+	return {
+		state: again.state,
+		effects: [{ type: "remove", text: last.text }, { type: "uncommitted", ...last }, ...again.effects],
 	};
 }
 
@@ -189,6 +219,20 @@ export function backspace(state: ComposerState, field: FieldContext): Step {
 	return { state: switcher ? endAuto(state) : shorter, effects };
 }
 
+/** The word being composed, given up whole. */
+export function clearReading(state: ComposerState): Step {
+	return withReading(state, "");
+}
+
+/** After a word was deleted from the field: the switch it began ends with it. */
+export function afterWordDeleted(state: ComposerState, { beforeCaret }: FieldContext): ComposerState {
+	const gone =
+		(state.auto === "slash" && !currentWord(beforeCaret).startsWith("/")) ||
+		(state.auto === "at" && !currentWord(beforeCaret).includes("@"));
+	if (gone) return endAuto(state);
+	return state.detour && !beforeCaret.endsWith(state.detour) ? { ...state, detour: "" } : state;
+}
+
 export function space(state: ComposerState): Step {
 	if (state.reading) {
 		const count = state.candidates.length;
@@ -225,10 +269,11 @@ export function newline(state: ComposerState): Step {
 	};
 }
 
-export function dakuten(state: ComposerState): Step {
+/** The dakuten key: tapped, the last kana steps through its forms; flicked, it takes that mark. */
+export function dakuten(state: ComposerState, mark?: KanaMark): Step {
 	const chars = [...state.reading];
 	const last = chars.at(-1);
-	const next = last ? nextDakuten(last) : null;
+	const next = last ? (mark ? markKana(last, mark) : nextDakuten(last)) : null;
 	if (!next) return { state, effects: [] };
 	return withReading(state, chars.slice(0, -1).join("") + next);
 }

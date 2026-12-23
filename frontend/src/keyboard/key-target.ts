@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
 import { bracketedPaste } from "../utils/terminal-paste";
-import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "./field";
+import { type Field, beforeCaret, deleteBackward, deleteBefore, insertText, lastWord, placeText } from "./field";
 
 /**
  * Where the keyboard's text goes. A text field holds it until it is sent; a
@@ -10,6 +10,16 @@ import { type Field, beforeCaret, deleteBackward, insertText, placeText } from "
 export interface KeyTarget {
 	insert(text: string): void;
 	deleteBackward(): void;
+	/** Takes back `text`, which this target was given last. */
+	remove(text: string): void;
+	deleteWord(): void;
+	/**
+	 * Stands for the text and the caret as they are: equal later only if a text
+	 * just inserted is still right before the caret.
+	 */
+	mark(): string;
+	/** Runs `write` without taking the focus back, for a target whose field has lost it. */
+	away?(write: () => void): void;
 	/** The text before the caret: the conversion's context, and the `/` or `@` word. */
 	beforeCaret(): string;
 	isEmpty(): boolean;
@@ -31,13 +41,36 @@ export interface KeyTarget {
 }
 
 export function fieldTarget(ref: RefObject<Field | null>): KeyTarget {
+	let away = false;
 	return {
 		kind: "field",
 		insert: (text) => {
-			if (ref.current) insertText(ref.current, text);
+			if (ref.current) (away ? placeText : insertText)(ref.current, text);
 		},
 		deleteBackward: () => {
-			if (ref.current) deleteBackward(ref.current);
+			if (ref.current) deleteBackward(ref.current, away);
+		},
+		remove: (text) => {
+			if (ref.current) deleteBefore(ref.current, text.length);
+		},
+		deleteWord: () => {
+			const el = ref.current;
+			if (!el) return;
+			// What is selected goes first, as with any delete.
+			if (el.selectionStart !== el.selectionEnd) deleteBackward(el, away);
+			else deleteBefore(el, lastWord(beforeCaret(el)).length);
+		},
+		mark: () => {
+			const el = ref.current;
+			return el ? JSON.stringify([el.selectionStart, el.selectionEnd, el.value]) : "";
+		},
+		away: (write) => {
+			away = true;
+			try {
+				write();
+			} finally {
+				away = false;
+			}
 		},
 		beforeCaret: () => (ref.current ? beforeCaret(ref.current) : ""),
 		isEmpty: () => (ref.current?.value ?? "") === "",
@@ -60,6 +93,8 @@ export function fieldTarget(ref: RefObject<Field | null>): KeyTarget {
 }
 
 const DEL = "\x7f";
+/** What a shell and an agent's prompt both take for "delete the word before". */
+const DELETE_WORD = "\x17";
 
 /** The most of a line kept as the conversion's context: a sentence is plenty. */
 const LINE_KEPT = 200;
@@ -92,9 +127,20 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 	let line = "";
 	let midLine = false;
 	let held = "";
+	/** Everything done to the line, counted: the pane's own text is not known here. */
+	let edits = 0;
 	const listeners = new Set<() => void>();
 	const changed = () => {
+		edits++;
 		for (const l of listeners) l();
+	};
+	const lineBroken = (atStart = false) => {
+		held = "";
+		edits++;
+		if (line === "" && midLine === !atStart) return;
+		line = "";
+		midLine = !atStart;
+		changed();
 	};
 	return {
 		insert: (text) => {
@@ -108,6 +154,18 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 			line = [...line].slice(0, -1).join("");
 			changed();
 		},
+		remove: (text) => {
+			for (const _ of text) send(DEL);
+			line = line.slice(0, Math.max(0, line.length - text.length));
+			changed();
+		},
+		deleteWord: () => {
+			send(DELETE_WORD);
+			// How much a word is, is the program's to say.
+			if (line !== "") lineBroken();
+			else edits++;
+		},
+		mark: () => String(edits),
 		kind: "pane",
 		beforeCaret: () => (midLine ? MID_LINE : "") + line,
 		isEmpty: () => line === "" && !midLine,
@@ -125,12 +183,6 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 			held = "";
 			return reading;
 		},
-		lineBroken: (atStart = false) => {
-			held = "";
-			if (line === "" && midLine === !atStart) return;
-			line = "";
-			midLine = !atStart;
-			changed();
-		},
+		lineBroken,
 	};
 }

@@ -53,6 +53,45 @@ describe("paneTarget", () => {
 		expect(changes).toBe(7);
 	});
 
+	test("taking text back deletes it a character at a time", () => {
+		const { sent, target } = make();
+		target.insert("前の");
+		target.insert("漢字");
+		sent.length = 0;
+		target.remove("漢字");
+		expect(sent).toEqual(["\x7f", "\x7f"]);
+		expect(target.beforeCaret()).toBe("前の");
+	});
+
+	test("a word deleted leaves the caret nowhere known, except at a line's start", () => {
+		const { sent, target } = make();
+		target.deleteWord();
+		expect(target.beforeCaret()).toBe("");
+		target.insert("ab cd");
+		target.deleteWord();
+		expect(sent.at(-1)).toBe("\x17");
+		expect(target.beforeCaret()).toBe(" ");
+	});
+
+	test("anything done to the line changes its mark, a second arrow included", () => {
+		const { target } = make();
+		const seen = new Set([target.mark()]);
+		const acts = [
+			() => target.insert("a"),
+			() => target.deleteBackward(),
+			() => target.lineBroken(true),
+			() => target.lineBroken(true),
+			() => target.lineBroken(),
+			() => target.lineBroken(),
+			() => target.deleteWord(),
+		];
+		for (const act of acts) {
+			act();
+			seen.add(target.mark());
+		}
+		expect(seen.size).toBe(acts.length + 1);
+	});
+
 	test("a word still being composed when the keyboard goes is held, not typed", () => {
 		const { sent, target } = make();
 		target.keep("かんじ");

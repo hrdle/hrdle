@@ -13,12 +13,17 @@ import {
 	setMode,
 	space,
 	typeChar,
+	uncommit,
+	afterWordDeleted,
+	clearReading,
 	type ComposerState,
 } from "./composer";
-import { downThreshold, flickDirection, nextDakuten, toKatakana } from "./layouts";
+import { lastWord } from "./field";
+import { downThreshold, flickDirection, markKana, nextDakuten, toKatakana } from "./layouts";
 
 const empty = { beforeCaret: "" };
 const midLine = { beforeCaret: "abc" };
+const took = (reading: string, text = reading, chosen = false) => ({ type: "committed" as const, reading, text, chosen });
 
 function typeAll(state: ComposerState, chars: string) {
 	let s = state;
@@ -37,7 +42,7 @@ describe("composer", () => {
 	test("Enter while composing commits and does not send", () => {
 		const s = typeAll(initialState("kana"), "きょう");
 		const step = enter(s);
-		expect(step.effects).toEqual([{ type: "insert", text: "きょう" }]);
+		expect(step.effects).toEqual([{ type: "insert", text: "きょう" }, took("きょう")]);
 		expect(step.state.reading).toBe("");
 	});
 
@@ -67,6 +72,7 @@ describe("composer", () => {
 		const step = typeChar(s, "/", empty);
 		expect(step.effects).toEqual([
 			{ type: "insert", text: "あ" },
+			took("あ"),
 			{ type: "insert", text: "/" },
 		]);
 		expect(step.state.mode).toBe("kana");
@@ -150,6 +156,7 @@ describe("composer", () => {
 		const s = typeAll(initialState("kana"), "あ");
 		expect(newline(s).effects).toEqual([
 			{ type: "insert", text: "あ" },
+			took("あ"),
 			{ type: "insert", text: "\n" },
 		]);
 	});
@@ -164,7 +171,7 @@ describe("composer", () => {
 
 	test("commit takes an explicit candidate", () => {
 		const s = typeAll(initialState("kana"), "きょう");
-		expect(commit(s, "京").effects).toEqual([{ type: "insert", text: "京" }]);
+		expect(commit(s, "京").effects).toEqual([{ type: "insert", text: "京" }, took("きょう", "京", true)]);
 	});
 });
 
@@ -237,4 +244,58 @@ describe("candidates for a word", () => {
 		expect(done.state.auto).toBe("at");
 		expect(done.effects).toEqual([{ type: "insert", text: "src/" }]);
 	});
+});
+
+describe("taking a commit back, and deleting by the word", () => {
+	test("a candidate reached with space counts as chosen", () => {
+		const s = space(typeAll(initialState("kana"), "かな")).state;
+		expect(commit(s).effects.at(-1)).toEqual(took("かな", "カナ", true));
+	});
+
+	test("the text goes and its reading is composed again, whatever mode followed it", () => {
+		const s = setMode(typeAll(initialState("kana"), "かな"), "alpha").state;
+		const step = uncommit(s, { reading: "かな", text: "仮名", chosen: false });
+		expect(step.effects).toEqual([
+			{ type: "remove", text: "仮名" },
+			{ type: "uncommitted", reading: "かな", text: "仮名", chosen: false },
+			{ type: "convert", reading: "かな" },
+		]);
+		expect(step.state).toMatchObject({ mode: "kana", reading: "かな", detour: null });
+	});
+
+	test("the whole reading goes at once and nothing is written", () => {
+		const step = clearReading(typeAll(initialState("kana"), "かな"));
+		expect(step.effects).toEqual([]);
+		expect(step.state).toMatchObject({ reading: "", candidates: [] });
+	});
+
+	test("letters end with the word that switched to them, and not before", () => {
+		const at = typeChar(initialState("kana"), "@", midLine).state;
+		expect(afterWordDeleted(at, { beforeCaret: "abc@src/" }).mode).toBe("alpha");
+		expect(afterWordDeleted(at, { beforeCaret: "abc" })).toMatchObject({ mode: "kana", auto: null });
+		const slash = typeChar(initialState("kana"), "/", empty).state;
+		expect(afterWordDeleted(slash, { beforeCaret: "" }).mode).toBe("kana");
+	});
+
+	test("a word is what the dictionary says, with the spaces after it, and no more than its line", () => {
+		expect(lastWord("設定を変更")).toBe("変更");
+		expect(lastWord("run the build  ")).toBe("build  ");
+		expect(lastWord("確認、")).toBe("、");
+		expect(lastWord("one\n")).toBe("\n");
+		expect(lastWord("one\n  ")).toBe("  ");
+		expect(lastWord("")).toBe("");
+	});
+});
+
+test("a mark is put on whatever mark a kana has, and only where there is one", () => {
+	const marks = (c: string) => (["dakuten", "handakuten", "small"] as const).map((m) => markKana(c, m));
+	expect(marks("は")).toEqual(["ば", "ぱ", null]);
+	expect(marks("ば")).toEqual([null, "ぱ", null]);
+	expect(marks("つ")).toEqual(["づ", null, "っ"]);
+	expect(marks("っ")).toEqual(["づ", null, null]);
+	expect(marks("う")).toEqual(["ゔ", null, "ぅ"]);
+	expect(marks("な")).toEqual([null, null, null]);
+	const s = typeAll(initialState("kana"), "な");
+	expect(dakuten(s, "dakuten")).toEqual({ state: s, effects: [] });
+	expect(dakuten(typeAll(initialState("kana"), "ふ"), "handakuten").state.reading).toBe("ぷ");
 });

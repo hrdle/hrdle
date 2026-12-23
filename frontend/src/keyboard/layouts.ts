@@ -88,6 +88,21 @@ export function nextDakuten(c: string): string | null {
 	return null;
 }
 
+export type KanaMark = "dakuten" | "handakuten" | "small";
+
+const MARKED: Record<KanaMark, string> = {
+	dakuten: "がぎぐげござじずぜぞだぢづでどばびぶべぼゔ",
+	handakuten: "ぱぴぷぺぽ",
+	small: "っぁぃぅぇぉゃゅょゎ",
+};
+
+/** `c` with that mark, whatever mark it has now, or null when there is no such kana or it has it already. */
+export function markKana(c: string, mark: KanaMark): string | null {
+	const cycle = DAKUTEN_CYCLES.find((forms) => forms.includes(c));
+	const marked = [...(cycle ?? "")].find((form) => MARKED[mark].includes(form));
+	return marked && marked !== c ? marked : null;
+}
+
 export { toKatakana } from "../../../shared/kana-kanji";
 
 /** Characters that are held as a reading to convert rather than inserted. */
