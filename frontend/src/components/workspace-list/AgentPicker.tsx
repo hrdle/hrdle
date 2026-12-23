@@ -1,10 +1,10 @@
-import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AGENT_PROVIDER_IDS, AGENT_PROVIDERS, type AgentProvider, PLAIN_SHELL, type SessionLaunch } from "../../../../shared/types";
 import { MenuItem } from "../ui/MenuItem";
 import { Sheet } from "../ui/Sheet";
+import { PickerField } from "./PickerField";
 
 /**
  * Which agent a new session starts: a field showing the choice, and a sheet
@@ -16,6 +16,8 @@ export function AgentPicker({
 	value,
 	onChange,
 	isMissing,
+	compact = false,
+	hint,
 }: {
 	/** The field's name, shown above it and read with its value. */
 	label: string;
@@ -23,6 +25,10 @@ export function AgentPicker({
 	onChange: (value: SessionLaunch) => void;
 	/** The chosen server reports the agent's command is not on its PATH. */
 	isMissing: (agent: AgentProvider) => boolean;
+	/** As a chip in a row of settings: the value alone, the label only read aloud. */
+	compact?: boolean;
+	/** Said beside the label: where the value came from. */
+	hint?: string;
 }) {
 	const { t } = useTranslation();
 	const [open, setOpen] = useState(false);
@@ -68,23 +74,17 @@ export function AgentPicker({
 
 	return (
 		<>
-			<span id={labelId} className="text-xs text-th-text-secondary mb-1 block">
-				{fieldLabel}
-			</span>
-			<button
-				type="button"
-				aria-labelledby={`${labelId} ${valueId}`}
-				aria-haspopup="dialog"
-				aria-expanded={open}
-				onClick={() => setOpen(true)}
-				data-testid="agent-picker"
-				className="flex w-full items-center gap-2 px-3 py-2 bg-th-bg border border-th-border rounded text-th-text text-sm text-left focus:outline-none focus-visible:border-th-text-muted"
-			>
-				<span id={valueId} className="min-w-0 flex-1 truncate">
-					{label(value)}
-				</span>
-				<ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-th-text-muted" />
-			</button>
+			<PickerField
+				label={fieldLabel}
+				labelId={labelId}
+				valueId={valueId}
+				value={label(value)}
+				hint={hint}
+				compact={compact}
+				open={open}
+				onOpen={() => setOpen(true)}
+				testId="agent-picker"
+			/>
 			{/*
 			 * Into <body>: drawn inside the modal, its z-index would only count
 			 * within the modal's, and the floating keyboard would cover the

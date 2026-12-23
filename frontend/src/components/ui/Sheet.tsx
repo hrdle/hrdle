@@ -137,6 +137,11 @@ export interface SheetProps {
 	role?: "dialog" | "alertdialog";
 	/** Over the floating keyboard and the onboarding, for what a terminal opens. */
 	aboveKeyboard?: boolean;
+	/**
+	 * What stays under the body while it scrolls: the sheet's one action, and
+	 * what has to be read with it. On a phone it takes the body's bottom inset.
+	 */
+	footer?: ReactNode;
 }
 
 const WIDTH = { sm: "max-w-[400px]", md: "max-w-[600px]", lg: "max-w-[800px]" } as const;
@@ -162,6 +167,7 @@ export function Sheet({
 	width = "md",
 	role = "dialog",
 	aboveKeyboard = false,
+	footer,
 }: SheetProps) {
 	const { t } = useTranslation();
 	const panel = useRef<HTMLDivElement>(null);
@@ -215,14 +221,21 @@ export function Sheet({
 				<div
 					className={`min-h-0 overflow-y-auto overscroll-contain ${
 						fromBelow
-							? `px-4 pb-[calc(env(safe-area-inset-bottom,0px)+16px)] ${title ? "pt-1" : "pt-2"}`
-							: title
-								? "px-5 pt-1 pb-5"
-								: "p-5"
+							? `px-4 ${footer ? "pb-3" : "pb-[calc(env(safe-area-inset-bottom,0px)+16px)]"} ${title ? "pt-1" : "pt-2"}`
+							: `${title ? "px-5 pt-1" : "px-5 pt-5"} ${footer ? "pb-3" : "pb-5"}`
 					}`}
 				>
 					{children}
 				</div>
+				{footer && (
+					<div
+						className={`shrink-0 border-t border-th-border pt-3 ${
+							fromBelow ? "px-4 pb-[calc(env(safe-area-inset-bottom,0px)+16px)]" : "px-5 pb-5"
+						}`}
+					>
+						{footer}
+					</div>
+				)}
 			</div>
 		</div>
 	);
