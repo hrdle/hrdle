@@ -19,18 +19,18 @@ export function IdRow({ label, id }: { label: string; id: string }) {
 	}, [copied]);
 
 	return (
-		<div className="flex items-center gap-2 rounded-md bg-th-surface-hover px-3 py-1.5">
-			<span className="text-[12px] text-th-text-muted shrink-0">{label}</span>
-			<code className="flex-1 min-w-0 truncate font-mono text-[13px] text-th-text select-all">
+		<div className="flex items-center gap-2 rounded-chip bg-th-surface-hover pl-3">
+			<span className="text-caption text-th-text-muted shrink-0">{label}</span>
+			<code className="flex-1 min-w-0 truncate font-mono text-caption text-th-text select-all">
 				{id}
 			</code>
 			<button
 				type="button"
 				onClick={async () => setCopied(await copyText(id))}
 				aria-label={t("session.copyId", { id })}
-				className="shrink-0 inline-flex items-center gap-1 min-h-9 px-2 rounded-md text-[12px] text-th-text-secondary hover:text-th-text hover:bg-th-surface-active transition-colors"
+				className="shrink-0 inline-flex items-center gap-1 min-h-tap px-3 rounded-chip text-caption text-th-text-secondary hover:text-th-text hover:bg-th-surface-active transition-colors"
 			>
-				{copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+				{copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
 				{copied ? t("url.copied") : t("url.copy")}
 			</button>
 		</div>
