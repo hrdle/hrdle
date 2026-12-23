@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { shouldFollowSessionDir } from "./file-viewer-follow";
+import { fileViewerKey, shouldFollowSessionDir } from "./file-viewer-follow";
 
 describe("shouldFollowSessionDir", () => {
 	const open = (...dirs: string[]) => new Set(dirs);
@@ -22,5 +22,11 @@ describe("shouldFollowSessionDir", () => {
 
 	test("does nothing when the session has no directory yet", () => {
 		expect(shouldFollowSessionDir(undefined, "/tmp", open("/tmp"))).toBe(false);
+	});
+
+	test("follows to the same directory on another machine", () => {
+		const here = fileViewerKey("/repo");
+		expect(shouldFollowSessionDir(fileViewerKey("/repo", "p_1a2b"), here, open(here))).toBe(true);
+		expect(shouldFollowSessionDir(fileViewerKey("/repo", "local"), here, open(here))).toBe(false);
 	});
 });

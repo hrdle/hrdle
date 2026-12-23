@@ -1,16 +1,27 @@
+import { LOCAL_PEER_ID } from "../../../shared/types";
+
+/**
+ * Which file viewer shows `dir` of a machine. The machine is part of it: two
+ * of them often have the same directory, and a viewer taken for the other's
+ * would save and delete there.
+ */
+export function fileViewerKey(dir: string, peerId?: string | null): string {
+	return `${peerId ?? LOCAL_PEER_ID}:${dir}`;
+}
+
 /**
  * Whether an open file browser should rebind to a directory.
  *
  * Extracted from DesktopLayout so the rule can be unit-tested away from the
- * component: the panel keeps one mounted viewer per directory, and the only
+ * component: the panel keeps one mounted viewer per `fileViewerKey`, and the only
  * thing that decides which of them is on screen is `activeFileViewerDir`.
  */
 export function shouldFollowSessionDir(
-	/** The directory the newly active session is in. */
+	/** Each of these is a `fileViewerKey`: the newly active session's, */
 	dir: string | undefined,
-	/** The directory the panel is currently bound to, if any. */
+	/** the one the panel is currently bound to, if any, */
 	activeDir: string | null,
-	/** Directories whose viewer is open rather than dismissed. */
+	/** and those open rather than dismissed. */
 	openDirs: ReadonlySet<string>,
 ): boolean {
 	if (!dir) return false;
