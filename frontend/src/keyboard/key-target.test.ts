@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { paneTarget } from "./key-target";
+import { fieldTarget, paneTarget } from "./key-target";
 
 describe("paneTarget", () => {
 	const make = () => {
@@ -61,6 +61,26 @@ describe("paneTarget", () => {
 		target.remove("漢字");
 		expect(sent).toEqual(["\x7f", "\x7f"]);
 		expect(target.beforeCaret()).toBe("前の");
+	});
+
+	test("text is taken back only while it ends the line and each of its characters is one delete", () => {
+		const { target } = make();
+		for (const text of ["確認", "𠮷野家", "😀"]) {
+			target.insert(text);
+			expect(target.canRemove(text)).toBe(true);
+		}
+		expect(target.canRemove("確認")).toBe(false);
+		for (const text of ["❤️", "👨‍👩‍👧", "か\u3099", "🇯🇵", "👍🏽"]) {
+			target.insert(text);
+			expect(target.canRemove(text)).toBe(false);
+		}
+	});
+
+	test("a field that did not take the text whole has nothing to take back", () => {
+		const el = { value: "確認しま", selectionStart: 4, selectionEnd: 4 } as unknown as HTMLInputElement;
+		const target = fieldTarget({ current: el });
+		expect(target.canRemove("しま")).toBe(true);
+		expect(target.canRemove("します")).toBe(false);
 	});
 
 	test("a word deleted leaves the caret nowhere known, except at a line's start", () => {

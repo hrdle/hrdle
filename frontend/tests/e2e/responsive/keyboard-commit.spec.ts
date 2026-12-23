@@ -115,6 +115,66 @@ test.describe('in a field', () => {
     await expect(draft(page)).toHaveValue('かな、');
   });
 
+  test('the keys say what they will do once the wait is over', async ({ page }) => {
+    await burst(page, [kana(page, 'さ'), kana(page, 'か')]);
+    await expect(named(page, '空白')).toHaveText('次候補');
+    await burst(page, [kana(page, '、')]);
+    await expect(named(page, '空白')).toHaveText('空白');
+    await expect(named(page, '削除')).toHaveText('←1語');
+    await expect(draft(page)).toHaveValue('坂、');
+  });
+
+  test('a field that loses the focus keeps what waited, and does not take the focus back', async ({ page }) => {
+    await burst(page, [kana(page, 'か'), kana(page, 'な'), kana(page, '、')]);
+    const after = await draft(page).evaluate((el: HTMLTextAreaElement) => {
+      el.blur();
+      return { value: el.value, focused: document.activeElement === el };
+    });
+    expect(after).toEqual({ value: 'かな、', focused: false });
+  });
+
+  for (const [name, send] of [
+    ['the send button', (page: Page) => page.getByRole('button', { name: '送信', exact: true }).dblclick()],
+    ['Enter', async (page: Page) => burst(page, [enter(page), enter(page)])],
+  ] as const) {
+    test(`${name} pressed while a word converts sends it converted, once`, async ({ page }) => {
+      const prompts: string[] = [];
+      await page.route('**/prompt', async (route) => {
+        prompts.push(route.request().postDataJSON().text);
+        await route.fulfill({ json: { ok: true } });
+      });
+      await burst(page, [kana(page, 'か'), kana(page, 'な'), kana(page, '、')]);
+      await send(page);
+      await expect.poll(() => prompts).toEqual(['仮名、']);
+      await page.waitForTimeout(CONVERT_MS * 2);
+      expect(prompts).toEqual(['仮名、']);
+      await expect(draft(page)).toHaveValue('');
+    });
+  }
+
+  test('what is typed behind the Enter that sends starts the next message', async ({ page }) => {
+    const prompts: string[] = [];
+    await page.route('**/prompt', async (route) => {
+      prompts.push(route.request().postDataJSON().text);
+      await route.fulfill({ json: { ok: true } });
+    });
+    await burst(page, [kana(page, 'か'), kana(page, 'な'), kana(page, '、'), enter(page), kana(page, '、')]);
+    await expect.poll(() => prompts).toEqual(['仮名、']);
+    await expect(draft(page)).toHaveValue('、');
+  });
+
+  test('the send button commits the word being composed, after what is there', async ({ page }) => {
+    const prompts: string[] = [];
+    await page.route('**/prompt', async (route) => {
+      prompts.push(route.request().postDataJSON().text);
+      await route.fulfill({ json: { ok: true } });
+    });
+    await draft(page).fill('はい、');
+    await burst(page, [kana(page, 'か'), kana(page, 'な')]);
+    await page.getByRole('button', { name: '送信', exact: true }).click();
+    await expect.poll(() => prompts).toEqual(['はい、仮名']);
+  });
+
   test('Enter flicked left takes the last commit back, with its candidates', async ({ page }) => {
     await kana(page, 'さ').click();
     await kana(page, '、').click();
@@ -182,6 +242,35 @@ test.describe('in a field', () => {
   });
 });
 
+test('a pane at work offers the send button, not stop, while words are on their way', async ({ page }) => {
+  const [first] = PANES;
+  const working = { ...first, agentSessionId: 'sess-1', blocks: [{ ...first.blocks[0], agentSessionId: 'sess-1', indicatorState: 'processing' }] };
+  await bootApp(page, { sessions: [working] });
+  await convertsSlowly(page);
+  await openChatView(page);
+  await draft(page).click();
+  const stop = page.getByRole('button', { name: '止める（Esc）' });
+  const send = page.getByRole('button', { name: '送信', exact: true });
+  await expect(stop).toBeVisible();
+  // Held up until it has been looked at.
+  let answer = () => {};
+  const looked = new Promise<void>((r) => {
+    answer = r;
+  });
+  await page.route('**/api/keyboard/convert', async (route) => {
+    const { reading } = route.request().postDataJSON() as { reading: string };
+    if (reading !== SELF_TEST.reading) await looked;
+    await route.fulfill({ json: { candidates: WORDS[reading] ? [WORDS[reading]] : [] } });
+  });
+  await burst(page, [kana(page, 'か'), kana(page, '、')]);
+  await expect(send).toBeEnabled();
+  await expect(stop).toHaveCount(0);
+  await expect(draft(page)).toHaveValue('');
+  answer();
+  await expect(draft(page)).toHaveValue('か、');
+  await expect(send).toBeEnabled();
+});
+
 test.describe('in a pane', () => {
   let sent: { session: string; data: string }[] = [];
   let shown = new Set<string>();
@@ -240,6 +329,28 @@ test.describe('in a pane', () => {
     await enter(page).click();
     await flick(page, named(page, '削除'), 'left');
     await expect.poll(typed).toBe('仮名\x17');
+  });
+
+  test('a tap on the terminal ends the chance to take a commit back', async ({ page }) => {
+    await enter(page).click();
+    await expect.poll(typed).toBe('仮名');
+    await page.mouse.click(60, 120);
+    await flick(page, enter(page), 'left');
+    await page.waitForTimeout(200);
+    expect(typed()).not.toContain('\x7f');
+  });
+
+  test('a pane that changes by itself is not typed what waited in the one before', async ({ page }) => {
+    await enter(page).click();
+    await expect.poll(typed).toBe('仮名');
+    await burst(page, [kana(page, 'さ'), kana(page, 'か'), kana(page, '、')]);
+    // Not a trusted key, so it changes the session without a press the keyboard hears of.
+    await page.evaluate(() =>
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: '2', code: 'Digit2', ctrlKey: true, bubbles: true, cancelable: true })),
+    );
+    await expect.poll(() => shown.has('demo1')).toBe(true);
+    await page.waitForTimeout(CONVERT_MS * 2);
+    expect(sent.filter((s) => s.session !== 'demo0')).toEqual([]);
   });
 
   test('going to another session leaves what waited in the one it was typed for', async ({ page }) => {

@@ -42,7 +42,7 @@ import { usePaneWordSource } from "../../keyboard/word-candidates";
 import { revealInField } from "../../keyboard/field-room";
 import { CONVERSATION_MIN_PX, composerTextHeight } from "../../utils/composer-height";
 import { fieldTarget } from "../../keyboard/key-target";
-import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "../../keyboard/SoftKeyboard";
+import { type KeyboardKeys, OwnKeyboardReturn, type RowKey, SoftKeyboard, WAITS_FOR_KEYBOARD } from "../../keyboard/SoftKeyboard";
 import { Lamp } from "../Lamp";
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
@@ -208,6 +208,9 @@ export function ChatComposer({
 	const [showHistory, setShowHistory] = useState(false);
 	const softKeyboard = useSoftKeyboard(textareaRef);
 	const keyTarget = useMemo(() => fieldTarget(textareaRef), []);
+	const keyboardKeys = useRef<KeyboardKeys | null>(null);
+	/** Words typed on Hrdle's keyboard are waiting on their conversion, not in the box yet. */
+	const [wordsComing, setWordsComing] = useState(false);
 	// `/` is the palette's here; the band offers only files.
 	const words = usePaneWordSource({ sessionId, blockId, peerId, cwd, slash: false, quick: false });
 	// Hrdle's keyboard stands where the system's would, so it is up only while
@@ -638,12 +641,12 @@ export function ChatComposer({
 
 	const uploading = attachments.some((a) => !a.path && !a.error);
 	const images = attachments.flatMap((a) => (a.path ? [a.path] : []));
-	const canSend =
-		!sending && !uploading && !speaking && (text.trim().length > 0 || images.length > 0);
+	const freeToSend = !sending && !uploading && !speaking;
+	const canSend = freeToSend && (text.trim().length > 0 || images.length > 0);
 	// Something written while the agent works is sent, and Claude Code queues
 	// it; only an empty composer turns send into stop.
 	// Not while one is on its way: a second touch where send was would stop the agent.
-	const showStop = working && !sending && text.length === 0 && attachments.length === 0;
+	const showStop = working && !sending && !wordsComing && text.length === 0 && attachments.length === 0;
 	const [stopping, setStopping] = useState(false);
 
 	useEffect(() => {
@@ -822,6 +825,12 @@ export function ChatComposer({
 			if (latest.current.target === sentTo) setSentRun((n) => n + 1);
 			voice.resume();
 		});
+	};
+
+	const sendBox = useRef(() => {});
+	sendBox.current = () => {
+		void send(textareaRef.current?.value ?? text);
+		leaveField();
 	};
 
 	const submitFromKeyboard = () => {
@@ -1388,8 +1397,14 @@ export function ChatComposer({
 					) : (
 						<button
 							type="button"
-							onClick={() => void send(text)}
-							disabled={!canSend}
+							{...WAITS_FOR_KEYBOARD}
+							// The box losing the focus would end the wait for the word being typed.
+							onMouseDown={(e) => keyboardKeys.current && e.preventDefault()}
+							onClick={() => {
+								if (keyboardKeys.current) keyboardKeys.current.send(() => sendBox.current());
+								else void send(text);
+							}}
+							disabled={!canSend && !(freeToSend && wordsComing)}
 							aria-label={t("conversation.composerSend")}
 							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-40"
 						>
@@ -1481,6 +1496,8 @@ export function ChatComposer({
 						<SoftKeyboard
 							className={dockedKeyboard.docked ? "" : "-mx-3 -mb-3 mt-2"}
 							target={keyTarget}
+							keysRef={keyboardKeys}
+							onWaiting={setWordsComing}
 							onSubmit={submitFromKeyboard}
 							onSystemKeyboard={softKeyboard.toSystem}
 							rowKeys={keyboardRow}

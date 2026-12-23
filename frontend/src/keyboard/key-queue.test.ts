@@ -15,6 +15,7 @@ import {
 import { KeyQueue } from "./key-queue";
 
 const WORDS: Record<string, string> = { かくにん: "確認", しゅうせい: "修正" };
+const MORE = ["確認", "核人", "書くにん"];
 
 /** A keyboard over a field that is a string, whose conversions are answered by hand. */
 function keyboard(waitMs?: number) {
@@ -29,8 +30,9 @@ function keyboard(waitMs?: number) {
 			if (e.type === "insert") text += e.text;
 			else if (e.type === "delete") text = [...text].slice(0, -1).join("");
 			else if (e.type === "submit") log.push(`sent ${text}`);
-			else if (e.type === "convert") {
+			else if (e.type === "convert" || (e.type === "more" && pending?.reading === e.reading)) {
 				const { reading } = e;
+				const found = e.type === "more" ? MORE : WORDS[reading] ? [WORDS[reading]] : [];
 				let resolve = () => {};
 				const done = new Promise<void>((r) => {
 					resolve = r;
@@ -39,7 +41,7 @@ function keyboard(waitMs?: number) {
 					reading,
 					done,
 					answer: () => {
-						state = receiveCandidates(state, reading, WORDS[reading] ? [WORDS[reading]] : []);
+						state = receiveCandidates(state, reading, found, state.spaces);
 						if (pending === entry) pending = null;
 						resolve();
 					},
@@ -66,11 +68,14 @@ function keyboard(waitMs?: number) {
 		type: (chars: string) => {
 			for (const c of chars) queue.press({ step: (s, f) => typeChar(s, c, f) });
 		},
-		enter: () => queue.press({ step: enter, enter: true }),
+		enter: () => queue.press({ step: enter, once: "enter" }),
+		send: () => queue.press({ step: (s) => commit(s), after: () => log.push(`sent ${text}`), once: "send" }),
 		answer: async () => {
 			pending?.answer();
 			await Bun.sleep(0);
 		},
+		/** The answer to the conversion last asked for, to be given later. */
+		hold: () => pending?.answer ?? (() => {}),
 		text: () => text,
 		state: () => state,
 		ahead: () => ahead,
@@ -152,12 +157,63 @@ describe("a commit before its conversion is back", () => {
 		expect(k.log).toEqual(["sent 確認修正。"]);
 	});
 
-	test("a candidate chosen with space is taken as it stands", () => {
+	test("a candidate chosen with space among the converted ones is taken as it stands", async () => {
+		const k = keyboard();
+		k.type("かくにん");
+		await k.answer();
+		k.queue.press({ step: space });
+		k.type("、");
+		expect(k.text()).toBe("かくにん、");
+	});
+
+	test("space before the conversion is back chooses among what it brings", async () => {
 		const k = keyboard();
 		k.type("かくにん");
 		k.queue.press({ step: space });
+		k.queue.press({ step: space });
 		k.type("、");
-		expect(k.text()).toBe("カクニン、");
+		expect(k.text()).toBe("");
+		await k.answer();
+		expect(k.text()).toBe("書くにん、");
+	});
+
+	test("a send button waits like Enter, and pressed again, or with Enter after it, sends once", async () => {
+		const k = keyboard();
+		k.type("かくにん");
+		k.enter();
+		k.send();
+		k.send();
+		k.enter();
+		expect(k.log).toEqual([]);
+		await k.answer();
+		expect(k.log).toEqual(["sent 確認"]);
+	});
+
+	test("an answer that comes after its time does not end the next wait", async () => {
+		const k = keyboard(30);
+		k.type("かくにん");
+		const late = k.hold();
+		k.type("、しゅうせい。");
+		await Bun.sleep(45);
+		expect(k.text()).toBe("かくにん、");
+		late();
+		await Bun.sleep(0);
+		expect(k.text()).toBe("かくにん、");
+		await k.answer();
+		expect(k.text()).toBe("かくにん、修正。");
+	});
+
+	test("a key that fails does not hold up the ones behind it", async () => {
+		const k = keyboard();
+		k.type("かくにん、");
+		k.queue.press({
+			after: () => {
+				throw new Error("no");
+			},
+		});
+		k.type("。");
+		await k.answer();
+		expect(k.text()).toBe("確認、。");
 	});
 
 	test("a candidate picked while it waits is the word, and Enter does not send it", async () => {

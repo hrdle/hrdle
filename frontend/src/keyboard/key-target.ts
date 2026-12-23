@@ -10,7 +10,8 @@ import { type Field, beforeCaret, deleteBackward, deleteBefore, insertText, last
 export interface KeyTarget {
 	insert(text: string): void;
 	deleteBackward(): void;
-	/** Takes back `text`, which this target was given last. */
+	/** Whether `text` is right before the caret and `remove` would take it and nothing else. */
+	canRemove(text: string): boolean;
 	remove(text: string): void;
 	deleteWord(): void;
 	/**
@@ -50,6 +51,7 @@ export function fieldTarget(ref: RefObject<Field | null>): KeyTarget {
 		deleteBackward: () => {
 			if (ref.current) deleteBackward(ref.current, away);
 		},
+		canRemove: (text) => !!ref.current && beforeCaret(ref.current).endsWith(text),
 		remove: (text) => {
 			if (ref.current) deleteBefore(ref.current, text.length);
 		},
@@ -154,6 +156,9 @@ export function paneTarget(send: (data: string) => void): PaneTarget {
 			line = [...line].slice(0, -1).join("");
 			changed();
 		},
+		// A character of several code points (an emoji's family, a flag) is one
+		// delete to some programs and several to others, and one too many eats the text before it.
+		canRemove: (text) => line.endsWith(text) && !/[\p{M}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d]/u.test(text),
 		remove: (text) => {
 			for (const _ of text) send(DEL);
 			line = line.slice(0, Math.max(0, line.length - text.length));

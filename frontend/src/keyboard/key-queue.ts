@@ -8,14 +8,15 @@ export interface Keystroke {
 	step?: (state: ComposerState, field: FieldContext) => Step;
 	/** What it does besides, after its step. */
 	after?: () => void;
-	enter?: boolean;
+	/** Enter, or a send button beside the keyboard: pressed again while it waits, it is the same press. */
+	once?: "enter" | "send";
 }
 
 export interface KeyQueueHost {
 	state(): ComposerState;
 	beforeCaret(): string;
 	run(step: Step): void;
-	/** The conversion of the current reading, while it is unanswered. */
+	/** The conversion of the current reading, while what is offered for it is only the kana. */
 	pending(): Promise<unknown> | null;
 	/** What the state will be once every waiting key has had its turn, or null with none waiting. */
 	onAhead(ahead: ComposerState | null): void;
@@ -38,8 +39,10 @@ export class KeyQueue {
 	) {}
 
 	press(key: Keystroke): void {
-		// Pressed again because nothing seemed to happen, Enter must not go on to send.
-		if (key.enter && this.keys.at(-1)?.enter) return;
+		// Pressed again because nothing seemed to happen, Enter must not go on to
+		// send, nor a send button send twice. Sending after an Enter is meant.
+		const last = this.keys.at(-1)?.once;
+		if (key.once && last && (last === "send" || key.once === "enter")) return;
 		this.keys.push(key);
 		if (this.wait) this.tellAhead();
 		else this.drain();
@@ -48,7 +51,7 @@ export class KeyQueue {
 	/** A candidate picked by hand: it answers for the conversion waited on, and the keys behind follow it. */
 	pick(step: Step): void {
 		// The Enter that waited was for this word, and would send without it.
-		if (this.wait && this.keys[0]?.enter) this.keys.shift();
+		if (this.wait && this.keys[0]?.once === "enter") this.keys.shift();
 		this.wait = null;
 		this.host.run(step);
 		this.drain();
@@ -71,8 +74,13 @@ export class KeyQueue {
 	private next(): void {
 		const key = this.keys.shift();
 		if (!key) return;
-		if (key.step) this.host.run(key.step(this.host.state(), { beforeCaret: this.host.beforeCaret() }));
-		key.after?.();
+		// The keys behind one that fails still have their turn.
+		try {
+			if (key.step) this.host.run(key.step(this.host.state(), { beforeCaret: this.host.beforeCaret() }));
+			key.after?.();
+		} catch (err) {
+			console.error("keyboard: a key failed", err);
+		}
 	}
 
 	private drain(): void {
@@ -92,7 +100,7 @@ export class KeyQueue {
 		const done = this.host.pending();
 		if (!done || !key.step) return null;
 		const { effects } = key.step(this.host.state(), { beforeCaret: this.host.beforeCaret() });
-		return effects.some((e) => e.type === "committed" && !e.chosen) ? done : null;
+		return effects.some((e) => e.type === "committed") ? done : null;
 	}
 
 	private waitFor(done: Promise<unknown>): void {

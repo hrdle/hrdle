@@ -1,14 +1,16 @@
 import { CornerDownLeft, Delete } from "lucide-react";
 import {
 	type ReactNode,
+	type RefObject,
 	useCallback,
 	useEffect,
+	useImperativeHandle,
 	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { englishWordAt, matchEnglishWords } from "../../../shared/english-words";
 import { isPhone } from "../utils/device-type";
@@ -98,7 +100,19 @@ export interface Converter {
 	more?(reading: string, before: string): Promise<string[]>;
 }
 
+/** For a send button beside the keyboard, which sends what Enter would. */
+export interface KeyboardKeys {
+	/** Commits what is being composed, once its conversion is back, and then sends. */
+	send(send: () => void): void;
+}
+
+/** On such a button: a press on it does not hurry what waits, as one anywhere else outside the keyboard does. */
+export const WAITS_FOR_KEYBOARD = { "data-waits-for-keyboard": true } as const;
+
 interface SoftKeyboardProps {
+	keysRef?: RefObject<KeyboardKeys | null>;
+	/** Whether keys are waiting on a conversion: text is on its way that the target does not have yet. */
+	onWaiting?: (waiting: boolean) => void;
 	target: KeyTarget;
 	/** A bare Enter: the host sends what the field holds. */
 	onSubmit: () => void;
@@ -310,6 +324,8 @@ export function SoftKeyboard({
 	onControl,
 	putAway = "swipe",
 	className = "",
+	keysRef,
+	onWaiting,
 }: SoftKeyboardProps) {
 	const { t } = useTranslation();
 	const root = useRef<HTMLDivElement>(null);
@@ -345,6 +361,13 @@ export function SoftKeyboard({
 		keys.press({ after: () => onControl(code) });
 		return true;
 	};
+	const submitRef = useRef(onSubmit);
+	submitRef.current = onSubmit;
+	/**
+	 * Keys that waited run one after another in one go, so the host has to have
+	 * emptied the field before the next one types into it.
+	 */
+	const sendNow = useCallback((send: () => void) => flushSync(send), []);
 	const readingRef = useRef(onReading);
 	readingRef.current = onReading;
 	useEffect(() => readingRef.current?.(state.reading), [state.reading]);
@@ -400,6 +423,7 @@ export function SoftKeyboard({
 		const onOutside = (e: Event) => {
 			if (!e.isTrusted) return;
 			if (e.type === "pointerdown" && root.current?.contains(e.target as Node)) return;
+			if (e.type === "pointerdown" && (e.target as Element).closest?.("[data-waits-for-keyboard]")) return;
 			keys.finish();
 			// A tap or a key of the terminal's own changes a line only the program knows.
 			if (targetRef.current.kind === "pane") lastCommit.current = null;
@@ -501,7 +525,10 @@ export function SoftKeyboard({
 				effect.type === "convert"
 					? converter.convert(effect.reading, before)
 					: converter.more?.(effect.reading, before);
-			if (call && effect.type === "convert") {
+			// Space before the conversion is back chose among the kana alone, and
+			// what it was meant for comes with this answer.
+			const unconverted = effect.type === "convert" || pending.current?.reading === effect.reading;
+			if (call && unconverted) {
 				const entry = { reading: effect.reading, done: call.catch(() => {}) };
 				pending.current = entry;
 				void entry.done.then(() => {
@@ -510,13 +537,12 @@ export function SoftKeyboard({
 			}
 			call
 				?.then((found) => {
-					const selected = effect.type === "more" ? 1 : 0;
 					update(
 						receiveCandidates(
 							stateRef.current,
 							effect.reading,
 							found,
-							selected,
+							stateRef.current.spaces,
 						),
 					);
 				})
@@ -548,7 +574,7 @@ export function SoftKeyboard({
 						lastCommit.current = null;
 						break;
 					case "submit":
-						onSubmit();
+						sendNow(() => submitRef.current());
 						break;
 					case "convert":
 					case "more":
@@ -563,10 +589,24 @@ export function SoftKeyboard({
 				requestAnimationFrame(() => setFieldEmpty(target.isEmpty()));
 			}
 		},
-		[ask, onSubmit, target, update],
+		[ask, sendNow, target, update],
 	);
 
 	runRef.current = run;
+
+	useImperativeHandle(
+		keysRef,
+		() => ({ send: (send) => keys.press({ step: (s) => commit(s), after: () => sendNow(send), once: "send" }) }),
+		[keys, sendNow],
+	);
+	const waitingRef = useRef(onWaiting);
+	waitingRef.current = onWaiting;
+	const waiting = ahead !== null;
+	useLayoutEffect(() => {
+		if (!waiting) return;
+		waitingRef.current?.(true);
+		return () => waitingRef.current?.(false);
+	}, [waiting]);
 
 	// The word the keyboard was put away in the middle of, where the target held it.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once, as the keyboard comes up
@@ -585,7 +625,7 @@ export function SoftKeyboard({
 			after: () => {
 				const last = lastCommit.current;
 				if (!last || stateRef.current.reading || last.mark !== target.mark()) return;
-				if (!target.beforeCaret().endsWith(last.text)) return;
+				if (!target.canRemove(last.text)) return;
 				const { mark: _, ...committed } = last;
 				run(uncommit(stateRef.current, committed));
 			},
@@ -784,7 +824,7 @@ export function SoftKeyboard({
 	};
 
 	/** What the backspace deletes flicked left. */
-	const wordLabel = t(state.reading ? "softKeyboard.wholeReading" : "softKeyboard.oneWord");
+	const wordLabel = t(face.reading ? "softKeyboard.wholeReading" : "softKeyboard.oneWord");
 	const modeLabel = ctrl ? "Ctrl" : face.mode === "kana" ? "あ" : face.upper ? "ABC" : "abc";
 	const autoLabel =
 		face.auto === "slash"
@@ -993,7 +1033,7 @@ export function SoftKeyboard({
 							press(space);
 						}}
 					>
-						{state.reading ? t("softKeyboard.next") : t("softKeyboard.space")}
+						{face.reading ? t("softKeyboard.next") : t("softKeyboard.space")}
 					</Key>
 
 					{edgeKey(face.mode === "kana" ? AT_KEY : DASH_KEY, "!text-[19px]")}
@@ -1013,7 +1053,7 @@ export function SoftKeyboard({
 							takeCtrl();
 							if (d === 1) undoCommit();
 							else if (d === 2) press(newline);
-							else keys.press({ step: enter, enter: true });
+							else keys.press({ step: enter, once: "enter" });
 						}}
 					>
 						<CornerDownLeft className="w-6 h-6" />
