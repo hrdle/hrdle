@@ -15,6 +15,8 @@ import { getFileName } from "./file-types";
 /** Beyond this the file is not handed over: a phone holds it twice while it is. */
 const MAX_BYTES = 64 * 1024 * 1024;
 
+class TooLargeError extends Error {}
+
 function frameOrigin(): string {
 	return new URL(API_BASE || window.location.origin, window.location.href).origin;
 }
@@ -49,7 +51,7 @@ async function fileBody(
 	if (whole && !file.content.includes("\uFFFD")) {
 		return { text: file.content };
 	}
-	if (file.size > MAX_BYTES) throw new Error("too-large");
+	if (file.size > MAX_BYTES) throw new TooLargeError();
 	const res = await authFetch(
 		`${API_BASE}${filesApiBase}/raw?path=${encodeURIComponent(file.path)}&sessionWorkingDir=${encodeURIComponent(sessionWorkingDir)}`,
 		{},
@@ -80,7 +82,8 @@ export function ExternalViewer({
 	const { theme, scheme } = useTheme();
 	const frameRef = useRef<HTMLIFrameElement>(null);
 	const [src, setSrc] = useState<string | null>(null);
-	const [failed, setFailed] = useState(false);
+	const [viewerFailed, setViewerFailed] = useState(false);
+	const [fileFailed, setFileFailed] = useState<"unreadable" | "too-large" | null>(null);
 	const bodyRef = useRef<{ text: string } | { bytes: ArrayBuffer } | null>(null);
 	const loadedRef = useRef(false);
 	// A viewer sends `viewer:ready` when its listener is up, which may be after
@@ -120,7 +123,7 @@ export function ExternalViewer({
 	useEffect(() => {
 		let cancelled = false;
 		setSrc(null);
-		setFailed(false);
+		setViewerFailed(false);
 		loadedRef.current = false;
 		authFetch(
 			`${API_BASE}/api/main/viewers/${encodeURIComponent(viewer.name)}/open?origin=${encodeURIComponent(frameOrigin())}`,
@@ -131,7 +134,7 @@ export function ExternalViewer({
 				if (!cancelled) setSrc(`${API_BASE}${url}`);
 			})
 			.catch(() => {
-				if (!cancelled) setFailed(true);
+				if (!cancelled) setViewerFailed(true);
 			});
 		return () => {
 			cancelled = true;
@@ -142,6 +145,8 @@ export function ExternalViewer({
 	useEffect(() => {
 		let cancelled = false;
 		bodyRef.current = null;
+		// The next file is picked beside this one without leaving the viewer.
+		setFileFailed(null);
 		answeredReadyRef.current = false;
 		fileBody(file, filesApiBase, sessionWorkingDir)
 			.then((body) => {
@@ -149,8 +154,8 @@ export function ExternalViewer({
 				bodyRef.current = body;
 				send();
 			})
-			.catch(() => {
-				if (!cancelled) setFailed(true);
+			.catch((err) => {
+				if (!cancelled) setFileFailed(err instanceof TooLargeError ? "too-large" : "unreadable");
 			});
 		return () => {
 			cancelled = true;
@@ -173,10 +178,12 @@ export function ExternalViewer({
 		return () => window.removeEventListener("message", onMessage);
 	}, [send, viewerWindow]);
 
-	if (failed) {
+	if (viewerFailed || fileFailed) {
 		return (
 			<div className="flex h-full items-center justify-center p-6 text-center text-body text-th-text-muted">
-				{t("files.viewerFailed", { name: viewer.title })}
+				{!viewerFailed && fileFailed === "too-large"
+					? t("files.viewerTooLarge", { name: viewer.title, limit: MAX_BYTES / 1024 / 1024 })
+					: t("files.viewerFailed", { name: viewer.title })}
 			</div>
 		);
 	}

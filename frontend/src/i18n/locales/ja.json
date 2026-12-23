@@ -416,6 +416,7 @@
     "viewerByMain": "Main · 読み取り専用",
     "sensitiveViewerNote": "秘密を含むかもしれないファイルなので、内蔵の表示で開きます。ここでビューアを選ぶと、今回だけそれで開きます。",
     "viewerFailed": "{{name}} を開けませんでした。",
+    "viewerTooLarge": "{{limit}} MB を超えるファイルは {{name}} では開けません。「Open with」で内蔵の表示を選んでください。",
     "askMainForViewer": "Main にビューアを頼む…",
     "askViewerPrompt": "「{{path}}」のようなファイルを見るビューアを作って: ",
     "modeLabel": "ファイルの表示",

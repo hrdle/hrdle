@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useMarkColor } from "../../hooks/useMarkColor";
 import {
 	type FacetData,
 	type FacetState,
@@ -29,6 +30,7 @@ function CheckRow({
 	color?: string;
 	onToggle: () => void;
 }) {
+	const markColor = useMarkColor();
 	return (
 		<label className="flex items-center justify-between gap-2 py-1 cursor-pointer group">
 			<span className="flex items-center gap-2 min-w-0">
@@ -41,7 +43,7 @@ function CheckRow({
 				{color && (
 					<span
 						className="w-1.5 h-1.5 rounded-full shrink-0"
-						style={{ backgroundColor: color }}
+						style={{ backgroundColor: markColor(color) }}
 					/>
 				)}
 				<span
