@@ -58,6 +58,9 @@ const BIG_TEXT = '# The whole of it\n';
 /** "Name" and "amount" in Shift_JIS, and what a read that takes it for UTF-8 makes of it. */
 const SJIS = `${DIR}/SJIS.md`;
 const SJIS_BYTES = Buffer.from([0x96, 0xbc, 0x91, 0x4f, 0x2c, 0x8b, 0xe0, 0x8a, 0x7a]);
+/** Over the most a viewer is handed. */
+const HUGE = `${DIR}/HUGE.md`;
+const HUGE_SIZE = 65 * 1024 * 1024;
 const SJIS_TEXT = '名前,金額';
 const BYTES = { name: 'bytes', title: 'Bytes', extensions: ['md'], mimeTypes: [] };
 const BYTES_PAGE = `<!doctype html><pre id="out">waiting</pre><script>
@@ -200,7 +203,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       body = {
         path: DIR,
         parentPath: '/home/dev',
-        files: [README, ENV, BIG, SJIS].map((p) => ({
+        files: [README, ENV, BIG, SJIS, HUGE].map((p) => ({
           name: p.split('/').pop(),
           path: p,
           type: 'file',
@@ -211,7 +214,7 @@ async function stubViewer(page: Page, out: Listener): Promise<void> {
       };
     } else if (endpoint === 'read') {
       body = {
-        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: TEXT.length, truncated: path === BIG, hash: 'h0' },
+        file: { path, content: path === SJIS ? SJIS_BYTES.toString('utf-8') : TEXT, encoding: 'utf-8', mimeType: 'text/plain', size: path === HUGE ? HUGE_SIZE : TEXT.length, truncated: path === BIG || path === HUGE, hash: 'h0' },
       };
     } else if (endpoint === 'changes' || endpoint === 'git-changes') {
       body = { changes: [] };
@@ -325,6 +328,31 @@ test('a text that is not UTF-8 is handed over as bytes', async ({ page }) => {
   } finally {
     await out.close();
   }
+});
+
+test.describe('a phone on its side, the list beside the file', () => {
+  test.use({ viewport: { width: 851, height: 393 } });
+
+  test('a file that cannot be handed over says why, and the next one opens', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-mobile', 'two panes are a phone on its side');
+    const out = await listen();
+    try {
+      await boot(page, out);
+      await openFile(page, 'README.md');
+      await press(page.getByTestId('open-with'));
+      await press(page.getByTestId('open-with-viewer-probe'));
+      const viewer = page.frameLocator('[data-testid="external-viewer"] iframe').frameLocator('iframe');
+      await expect(viewer.locator('#out')).toHaveText(TEXT);
+
+      await press(page.getByText('HUGE.md', { exact: true }).first());
+      await expect(page.getByText('This file is over 64 MB, too large to open in Probe.')).toBeVisible();
+
+      await press(page.getByText('README.md', { exact: true }).first());
+      await expect(viewer.locator('#out')).toHaveText(TEXT);
+    } finally {
+      await out.close();
+    }
+  });
 });
 
 test('a file that may hold a secret opens built-in, whatever was chosen for its type', async ({ page }) => {
