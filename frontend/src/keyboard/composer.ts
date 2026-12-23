@@ -1,3 +1,4 @@
+import { isPair } from "./pairs";
 import { isReading, type KanaMark, markKana, nextDakuten, toKatakana } from "./layouts";
 
 export type KeyboardMode = "kana" | "alpha";
@@ -45,9 +46,13 @@ export interface Suggestions {
 	lead?: string;
 	/** Other words picked for this reading. */
 	learned: readonly string[];
+	/** Development terms and names read exactly so, and the brackets most asked for. */
+	terms: readonly string[];
 	ahead: readonly Ahead[];
 	/** The dictionary's words of this very reading. */
 	same: readonly string[];
+	/** The rest of the brackets for かっこ, behind its ordinary words. */
+	pairs: readonly string[];
 }
 
 /** A reading that became text, or was taken back from it. */
@@ -67,7 +72,8 @@ export interface Committed {
  * touches the DOM, so every rule about what a key does is testable here.
  */
 export type Effect =
-	| { type: "insert"; text: string }
+	/** `pair`: two brackets, with the caret to be put between them. */
+	| { type: "insert"; text: string; pair?: true }
 	| { type: "delete" }
 	/** Take back `text`, which is right before the caret. */
 	| { type: "remove"; text: string }
@@ -141,15 +147,20 @@ export function resumeReading(state: ComposerState, reading: string): Step {
 	return withReading({ ...state, mode: "kana", resume: "kana" }, reading);
 }
 
-/** Commit the reading as `text`, or as the selected candidate. */
-export function commit(state: ComposerState, text?: string): Step {
+/**
+ * Commit the reading as `text`, or as the selected candidate. Brackets picked on
+ * the band or taken by Enter (`opens`) are opened for what goes in them; ones
+ * that something else typed took with it are plain text, stopped on by space
+ * or not, so that the 。 after them is not inside.
+ */
+export function commit(state: ComposerState, text?: string, opens = text !== undefined): Step {
 	const out = text ?? state.candidates[state.selected] ?? state.reading;
 	const wordReading = state.ahead.find((a) => a.word === out)?.reading;
 	return {
 		state: { ...state, reading: "", candidates: [], conversionAt: 0, ahead: [], selected: 0, spaces: 0 },
 		effects: out
 			? [
-					{ type: "insert", text: out },
+					{ type: "insert", text: out, ...(opens && isPair(out) && { pair: true as const }) },
 					{
 						type: "committed",
 						reading: state.reading,
@@ -297,7 +308,7 @@ export function space(state: ComposerState): Step {
  * Sending keeps a mode chosen by hand: a shell's next command is letters too.
  */
 export function enter(state: ComposerState): Step {
-	if (state.reading) return commit(state);
+	if (state.reading) return commit(state, undefined, true);
 	return { state: endDetour(endAuto(state)), effects: [{ type: "submit" }] };
 }
 
@@ -328,11 +339,11 @@ export function toggleUpper(state: ComposerState): Step {
 export function receiveSuggestions(state: ComposerState, reading: string, found: Suggestions): ComposerState {
 	if (state.reading !== reading) return state;
 	const lead = found.lead ?? reading;
-	const ownWords = [reading, toKatakana(reading), lead, ...found.learned, ...found.same];
+	const ownWords = [reading, toKatakana(reading), lead, ...found.learned, ...found.terms, ...found.same, ...found.pairs];
 	const ahead = found.ahead.filter((a) => !ownWords.includes(a.word));
 	return {
 		...state,
-		candidates: unique([lead, reading, ...found.learned, ...ahead.map((a) => a.word), ...found.same, toKatakana(reading)]),
+		candidates: unique([lead, reading, ...found.learned, ...found.terms, ...ahead.map((a) => a.word), ...found.same, ...found.pairs, toKatakana(reading)]),
 		// Kana that leads is a word picked, not a place being kept.
 		conversionAt: found.lead ? 1 : 0,
 		ahead,

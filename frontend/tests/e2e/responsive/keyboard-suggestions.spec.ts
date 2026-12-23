@@ -56,7 +56,7 @@ test.describe('words before their reading is typed out', () => {
   /** The candidates a space asks for, and how long they take. */
   let more: { found: string[]; ms: number };
 
-  async function open(page: Page, words: LearnedWord[] = [], chat = true) {
+  async function open(page: Page, words: LearnedWord[] = [], chat = true, sessions?: object[]) {
     sent = [];
     undone = [];
     convert = async () => {};
@@ -68,7 +68,7 @@ test.describe('words before their reading is typed out', () => {
       window.fetch = (input, init) =>
         /\/api\/keyboard\/(engine\.wasm|model)/.test(String(input)) ? Promise.reject(new TypeError('no engine')) : fetch(input, init);
     });
-    await bootApp(page, { withAgentPane: true });
+    await bootApp(page, { withAgentPane: true, sessions });
     await page.route('**/api/keyboard/dictionary*', (route) =>
       route.fulfill({ body: DICTIONARY, contentType: 'text/plain; charset=utf-8' }),
     );
@@ -86,7 +86,7 @@ test.describe('words before their reading is typed out', () => {
         return route.fulfill({ json: { candidates: more.found } });
       }
       if (reading === 'おね') await convert();
-      const known: Record<string, string> = { きょうはいいてんきですね: '今日はいい天気ですね', おね: converted };
+      const known: Record<string, string> = { きょうはいいてんきですね: '今日はいい天気ですね', おね: converted, はーどる: 'ハードル', かっこ: '()' };
       await route.fulfill({ json: { candidates: known[reading] ? [known[reading]] : [] } });
     });
     const loaded = page.waitForEvent('console', (m) => m.text().includes('words to suggest'));
@@ -193,6 +193,55 @@ test.describe('words before their reading is typed out', () => {
     // Unlearned: one kana does not offer it.
     await key(page, '削除').click();
     await expect.poll(() => band(page)).toEqual(['お', 'オ']);
+  });
+
+  test('a name of the session is offered for its kana, after the conversion Enter takes', async ({ page }) => {
+    const blocks = [{ blockId: '%1', isActive: true, agent: 'claude', agentSessionId: 'sess-1', currentPath: '/home/dev/project' }];
+    const session = { id: 'demo', name: 'demo', state: 'idle', agent: 'claude', agentSessionId: 'sess-1', currentPath: '/home/dev/project', blocks };
+    await open(page, [], true, [{ ...session, sttPrompt: 'Hrdle=ハードル' }]);
+    const typeHurdle = async () => {
+      await type(page, 'は', 0);
+      await type(page, 'わ', 3);
+      await type(page, 'た', 4);
+      await key(page, '濁点と小さい文字').click();
+      await type(page, 'ら', 2);
+    };
+    await typeHurdle();
+    await expect.poll(async () => (await band(page)).slice(0, 2)).toEqual(['ハードル', 'Hrdle']);
+    await key(page, '確定・送信').click();
+    await expect(draft(page)).toHaveValue('ハードル');
+    await typeHurdle();
+    await key(page, 'Hrdle').click();
+    await expect(draft(page)).toHaveValue('ハードルHrdle');
+    await expect.poll(() => sent.at(-1)).toMatchObject({ kind: 'use', reading: 'はーどる', word: 'Hrdle', chosen: true });
+  });
+
+  test('かっこ offers brackets, and the caret goes in the pair picked', async ({ page }) => {
+    await open(page);
+    const typeKakko = async () => {
+      await type(page, 'か', 0);
+      await type(page, 'た', 2);
+      await key(page, '濁点と小さい文字').click();
+      await type(page, 'か', 4);
+    };
+    const caret = () =>
+      draft(page).evaluate((el: HTMLTextAreaElement) => `${el.value.slice(0, el.selectionStart)}|${el.value.slice(el.selectionEnd)}`);
+    await typeKakko();
+    await expect.poll(async () => (await band(page)).slice(0, 4)).toEqual(['()', '「」', '（）', 'かっこいい']);
+    await expect(key(page, '（）')).toBeInViewport({ ratio: 1 });
+    await key(page, '「」').click();
+    await expect.poll(caret).toBe('「|」');
+    await expect.poll(() => sent.at(-1)).toMatchObject({ reading: 'かっこ', word: '「」' });
+    await type(page, '確定・送信', 1);
+    await expect.poll(caret).toBe('|');
+    await expect.poll(async () => (await band(page))[1]).toBe('「」');
+    await key(page, '確定・送信').click();
+    await expect.poll(caret).toBe('(|)');
+    await key(page, '@').click();
+    await expect.poll(caret).toBe('(@|)');
+    await key(page, '削除').click();
+    await key(page, '削除').click();
+    await expect.poll(caret).toBe('|');
   });
 
   test('settings forget every word, after asking', async ({ page }) => {

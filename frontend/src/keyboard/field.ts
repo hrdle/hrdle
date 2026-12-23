@@ -48,6 +48,14 @@ export function deleteBefore(el: Field, length: number): void {
 	fallback(el, "", from, end);
 }
 
+/** Deletes what is on both sides of the caret, as one step of the browser's undo. */
+export function deleteAround(el: Field, before: number, after: number): void {
+	const at = el.selectionStart ?? el.value.length;
+	el.setSelectionRange(at - before, at + after);
+	if (document.activeElement === el && document.execCommand?.("delete")) return;
+	fallback(el, "", at - before, at + after);
+}
+
 /** A sentence is enough to tell words apart in, and a long draft is not split again at each press. */
 const WORD_CONTEXT = 200;
 

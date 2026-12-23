@@ -411,3 +411,12 @@ export function usePeerSessionsWatcher(
 export function sessionsReceivedAt(peerId: string): number | undefined {
 	return receivedAt.get(peerId);
 }
+
+/**
+ * The words a session's speech is made of, from the list its server last sent.
+ * Read as it is needed rather than fetched: a peer that is away, or too old to
+ * keep any, has none, and nothing waits on it.
+ */
+export function sessionVocabulary(id: string, peerId: string = LOCAL_PEER_ID): string | undefined {
+	return sessionsByPeer.get(peerId)?.find((s) => s.id === id)?.sttPrompt;
+}

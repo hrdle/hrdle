@@ -4,6 +4,7 @@ import { PaneKeyboard, usePaneLine } from "../keyboard/PaneKeyboard";
 import { keyboardBaseHeight, KEYBOARD_SIZES, setKeyboardSpot, useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
 import type { PutAway } from "../keyboard/put-away";
 import type { KeyboardPane } from "../keyboard/word-candidates";
+import type { CursorText } from "./pane-term";
 import { isPhone } from "../utils/device-type";
 
 export interface TabletKeyboardRef {
@@ -23,6 +24,8 @@ interface TabletKeyboardProps {
 	pane?: KeyboardPane;
 	/** The word being composed, for the pane's terminal to draw at its cursor. */
 	onReading?: (reading: string) => void;
+	/** What that terminal shows either side of its cursor. */
+	cursorText: () => CursorText | null;
 	/** Hands the pane to the system keyboard, or takes it back. */
 	onSystemKeyboard?: (on: boolean) => void;
 	/** The room it may sit in (see DockedSlot), once measured. */
@@ -58,6 +61,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 			peerId,
 			pane,
 			onReading,
+			cursorText,
 			onSystemKeyboard,
 			region,
 			inFlow,
@@ -69,7 +73,7 @@ export const TabletKeyboard = forwardRef<TabletKeyboardRef, TabletKeyboardProps>
 	) {
 		const spot = useKeyboardSpot();
 		const size = useKeyboardSize();
-		const line = usePaneLine(onSend, sessionId, pane?.blockId);
+		const line = usePaneLine(onSend, cursorText, sessionId, pane?.blockId);
 
 		useImperativeHandle(
 			ref,

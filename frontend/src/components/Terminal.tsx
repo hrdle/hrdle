@@ -34,7 +34,7 @@ import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
 import { PreeditOverlay } from "./PreeditOverlay";
 import { countPutAway, HOLD_MS, isSwipe } from "../keyboard/put-away";
 import type { KeyboardPane } from "../keyboard/word-candidates";
-import type { PaneTerm } from "./pane-term";
+import { type CursorText, type PaneTerm, cursorText } from "./pane-term";
 import { SelectionOverlay } from "./SelectionOverlay";
 import { PartBoundary } from "./TerminalBoundary";
 import { fitInParent } from "../utils/terminal-fit";
@@ -155,6 +155,8 @@ export interface TerminalRef {
 	getFontSize: () => number;
 	/** The word a keyboard outside the terminal is composing for it, drawn at its cursor. */
 	setPreedit: (text: string) => void;
+	/** What is on screen either side of the pane's cursor; null when it cannot be told. */
+	cursorText: () => CursorText | null;
 	/** Hands the pane's own field to the system keyboard, or takes it back for Hrdle's. */
 	systemKeyboard: (on: boolean) => void;
 }
@@ -328,6 +330,14 @@ export const TerminalComponent = memo(
 			refreshRef.current = refresh;
 		}, [send, resize, refresh]);
 
+		const cursorTextNow = () => {
+			const term = terminalRef.current;
+			if (!term || (controlMode?.getScrollState?.()?.offset ?? 0) > 0) return null;
+			return cursorText(term);
+		};
+		const cursorTextRef = useRef(cursorTextNow);
+		cursorTextRef.current = cursorTextNow;
+
 		// Expose ref API
 		useImperativeHandle(
 			ref,
@@ -363,6 +373,7 @@ export const TerminalComponent = memo(
 					}
 				},
 				setPreedit: (text: string) => setPreedit(text),
+				cursorText: () => cursorTextRef.current(),
 				systemKeyboard: (on: boolean) => systemKeyboardRef.current(on),
 				setInputText: (text: string) => {
 					inputBarRef.current?.setText(text);
@@ -1734,6 +1745,7 @@ export const TerminalComponent = memo(
 						setInputMode={setInputMode}
 						sendRef={sendRef}
 						onReading={setPreedit}
+						cursorTextRef={cursorTextRef}
 						onSystemKeyboard={systemKeyboard}
 						hideKeyboard={hideKeyboard}
 						peerId={peerId}

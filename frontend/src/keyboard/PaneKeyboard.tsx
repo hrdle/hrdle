@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { CursorText } from "../components/pane-term";
 import { bracketedPaste } from "../utils/terminal-paste";
 import { isPhone } from "../utils/device-type";
-import { paneTarget } from "./key-target";
+import { LEFT, RIGHT, paneTarget } from "./key-target";
 import type { PutAway } from "./put-away";
 import { arrowsKey } from "./arrows-key";
 import { OwnKeyboardReturn, type RowKey, SoftKeyboard } from "./SoftKeyboard";
@@ -21,11 +22,18 @@ export interface PaneLine {
  * keyboard: put away and brought back in the middle of a line, it is still in
  * the middle of that line.
  */
-export function usePaneLine(send: (data: string) => void, sessionId?: string, blockId?: string): PaneLine {
+export function usePaneLine(
+	send: (data: string) => void,
+	cursorText: () => CursorText | null,
+	sessionId?: string,
+	blockId?: string,
+): PaneLine {
 	const sendRef = useRef(send);
 	sendRef.current = send;
 	const forward = useCallback((data: string) => sendRef.current(data), []);
-	const target = useMemo(() => paneTarget(forward), [forward]);
+	const cursorTextRef = useRef(cursorText);
+	cursorTextRef.current = cursorText;
+	const target = useMemo(() => paneTarget(forward, () => cursorTextRef.current()), [forward]);
 	// Another pane is another line: what was typed into the last one is not before this caret.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the pane changing is the trigger
 	useEffect(() => {
@@ -124,9 +132,9 @@ export function PaneKeyboard({
 		{ id: "c", label: "^C", tone: "danger", onPress: key("\x03", true) },
 		...(phone ? [] : lookups),
 		arrowsKey(t("softKeyboard.arrows"), {
-			left: { onPress: key("\x1b[D"), withCtrl: key("\x1b[1;5D") },
+			left: { onPress: key(LEFT), withCtrl: key("\x1b[1;5D") },
 			up: { onPress: key("\x1b[A"), withCtrl: key("\x1b[1;5A") },
-			right: { onPress: key("\x1b[C"), withCtrl: key("\x1b[1;5C") },
+			right: { onPress: key(RIGHT), withCtrl: key("\x1b[1;5C") },
 			down: { onPress: key("\x1b[B"), withCtrl: key("\x1b[1;5B") },
 		}),
 	];
@@ -161,6 +169,7 @@ export function PaneKeyboard({
 			// A shell takes commands and paths, an agent sentences.
 			defaultMode={pane && !pane.agent ? "alpha" : "kana"}
 			words={words}
+			session={sessionId ? { id: sessionId, peerId } : undefined}
 			resetKey={`${sessionId ?? ""}:${pane?.blockId ?? ""}`}
 			onReading={onReading}
 			putAway={putAway}
