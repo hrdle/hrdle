@@ -33,7 +33,7 @@ const ARROWS = '矢印（動かす向きにフリック）';
 const ROW = ['Ctrl', 'Esc', ARROWS, 'Tab', 'Shift'];
 
 /** What the keyboard sent the pane, decoded. */
-async function open(page: Page, command = 'claude', lang = 'ja') {
+async function open(page: Page, command = 'claude', lang = 'ja', others: ReturnType<typeof pane>[] = []) {
   const sent: string[] = [];
   const session = pane(command);
   await page.addInitScript((lang) => {
@@ -41,7 +41,7 @@ async function open(page: Page, command = 'claude', lang = 'ja') {
     localStorage.setItem('hrdle-floating-keyboard-visible', 'true');
   }, lang);
   await page.routeWebSocket('**/ws/**', (ws) => {
-    ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session] }));
+    ws.send(JSON.stringify({ type: 'sessions-updated', sessions: [session, ...others] }));
     ws.send(JSON.stringify({ type: 'ready' }));
     ws.onMessage((data) => {
       const msg = JSON.parse(String(data));
@@ -60,7 +60,7 @@ async function open(page: Page, command = 'claude', lang = 'ja') {
       else if (msg.type === 'ping') ws.send(JSON.stringify({ type: 'pong', timestamp: msg.timestamp }));
     });
   });
-  await bootApp(page, { sessions: [session], ownsWebSocket: true });
+  await bootApp(page, { sessions: [session, ...others], ownsWebSocket: true });
   if (test.info().project.name === 'responsive-mobile') {
     await page.getByRole('button', { name: /キーボードを表示|Show keyboard/i }).click();
   }
@@ -408,6 +408,78 @@ test.describe('Shift', () => {
     await expect(slash).toBeVisible();
   });
 
+  test('Tab a little to the left is still Tab', async ({ page }) => {
+    const sent = await open(page);
+    await flick(page, 'Tab', -24, 0);
+    await flick(page, 'Tab', -20, -14);
+    await expect.poll(() => sent).toEqual(['\t', '\t']);
+  });
+
+  test('is let go by the keys that change the letters', async ({ page }) => {
+    await open(page);
+    const change = kb(page).getByRole('button', { name: 'かなと英字の切り替え' });
+    await key(page, 'Shift').tap();
+    await change.tap();
+    await pressed(page, 'Shift', false);
+    await expect(key(page, 'abc').first()).toBeVisible();
+    await key(page, 'Shift').tap();
+    await key(page, 'Ctrl').tap();
+    await kb(page).getByRole('button', { name: '大文字', exact: true }).tap();
+    await pressed(page, 'Shift', false);
+    await pressed(page, 'Ctrl', false);
+  });
+
+  test('is let go by another pane', async ({ page }) => {
+    test.skip(test.info().project.name !== 'responsive-tablet', 'a phone puts the keyboard away with the pane');
+    await open(page, 'claude', 'ja', [{ ...pane('claude'), id: 'other', name: 'other', instanceId: 'other-1' }]);
+    await key(page, 'Shift').tap();
+    await key(page, 'Ctrl').tap();
+    await pressed(page, 'Ctrl', true);
+    await page.keyboard.press('Control+2');
+    await expect(page.locator('header, [data-keep-clear="header"]').first()).toContainText('other');
+    await pressed(page, 'Shift', false);
+    await pressed(page, 'Ctrl', false);
+  });
+
+  test('two fingers: a latch is neither lost nor left behind', async ({ page }) => {
+    const sent = await open(page);
+    const cdp = await page.context().newCDPSession(page);
+    const points = new Map<number, { x: number; y: number }>();
+    const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', id: number, name?: string, dx = 0) => {
+      if (name) {
+        const b = await box(page, name);
+        points.set(id, { x: b.x + b.width / 2 + dx, y: b.y + b.height / 2 });
+      } else points.delete(id);
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...points].map(([id, at]) => ({ id, ...at })) });
+    };
+    // Ctrl waits on the arrows while another finger latches Shift: both are held after.
+    await key(page, 'Ctrl').tap();
+    await touch('touchStart', 1, ARROWS);
+    await touch('touchStart', 2, 'Shift');
+    await touch('touchEnd', 2);
+    await touch('touchEnd', 1);
+    await pressed(page, 'Ctrl', true);
+    await pressed(page, 'Shift', true);
+    await key(page, 'Ctrl').tap();
+    // A letter typed meanwhile was the next key.
+    await touch('touchStart', 1, ARROWS);
+    await touch('touchStart', 2, 'か');
+    await touch('touchEnd', 2);
+    await touch('touchEnd', 1);
+    await pressed(page, 'Shift', false);
+    await key(page, '確定・送信').tap();
+    const had = sent.length;
+    // Two fingers on the arrows: the second has what the first held.
+    await key(page, 'Ctrl').tap();
+    await touch('touchStart', 1, ARROWS, -8);
+    await touch('touchStart', 2, ARROWS, 8);
+    await touch('touchMove', 2, ARROWS, -40);
+    await touch('touchEnd', 1);
+    await touch('touchEnd', 2);
+    await expect.poll(() => sent.slice(had)).toContain('\x1b[1;5D');
+    await pressed(page, 'Ctrl', false);
+  });
+
   test('what a modifier was held for is counted, and nothing else', async ({ page }) => {
     const used: unknown[] = [];
     const sent = await open(page, 'zsh');
@@ -425,6 +497,17 @@ test.describe('Shift', () => {
     await key(page, 'Tab').tap();
     await flick(page, ARROWS, -40, 0);
     await expect.poll(() => sent.length).toBe(6);
-    await expect.poll(() => used).toEqual(['S-Tab', 'C-Left', 'C-a'].map((combo) => ({ combo, program: 'shell' })));
+    // Pressed twice in a row is twice, and held down is once.
+    await flick(page, 'Tab', -40, 0);
+    await flick(page, 'Tab', -40, 0);
+    await key(page, 'Ctrl').tap();
+    const b = await box(page, ARROWS);
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2, { steps: 4 });
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    expect(sent.filter((s) => s === '\x1b[1;5C').length).toBeGreaterThan(2);
+    await expect.poll(() => used).toEqual(['S-Tab', 'C-Left', 'C-a', 'S-Tab', 'S-Tab', 'C-Right'].map((combo) => ({ combo, program: 'shell' })));
   });
 });

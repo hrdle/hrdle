@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { KeyComboUseSchema } from "../../../shared/key-combos";
-import { comboCounter, comboOf, controlCombo } from "./key-combos";
+import { comboOf, controlCombo } from "./key-combos";
 import { controlCode } from "./terminal-keys";
 
 describe("key combinations", () => {
@@ -17,16 +17,5 @@ describe("key combinations", () => {
 			if (!controlCode(c)) continue;
 			expect(KeyComboUseSchema.safeParse({ program: "shell", combo: controlCombo(c) }).success, c).toBe(true);
 		}
-	});
-
-	test("held down, one counts once", () => {
-		let now = 0;
-		const sent: string[] = [];
-		const count = comboCounter((u) => sent.push(u.combo), () => now);
-		for (let i = 0; i < 20; i++, now += 70) count({ program: "shell", combo: "C-Left" });
-		now += 500;
-		count({ program: "shell", combo: "C-Left" });
-		count({ program: "shell", combo: "C-c" });
-		expect(sent).toEqual(["C-Left", "C-Left", "C-c"]);
 	});
 });
