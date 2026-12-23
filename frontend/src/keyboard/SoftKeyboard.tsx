@@ -43,7 +43,8 @@ import type { KeyTarget } from "./key-target";
 import { isKeyboardHandle, useKeyboardOnScreen } from "./on-screen";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
-import { type Pop, popCenter, usePressable } from "./pressable";
+import { FlickGuide } from "./FlickGuide";
+import { type ShowPop, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
 import { controlCode } from "./terminal-keys";
 import {
@@ -118,15 +119,6 @@ const MAX_ENGLISH = 12;
 const ENTER_WAIT_MS = 800;
 
 const AT_KEY: FlickKey = ["@", "", "", "", ""];
-
-/** Pop-up slot positions around the key's center, in px, for [center, left, up, right, down]. */
-const POP_OFFSETS: ReadonlyArray<readonly [number, number]> = [
-	[0, 0],
-	[-52, 0],
-	[0, -52],
-	[52, 0],
-	[0, 52],
-];
 
 /**
  * A key of the host's row. It fires on release, and a finger slid off it
@@ -244,7 +236,7 @@ function Key({
 	/** What it types by flick, in the order left, up, right, down; an empty string writes nothing. */
 	hints?: readonly string[];
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void;
-	pop?: { chars: readonly string[]; show: (p: Pop | null) => void };
+	pop?: { chars: readonly string[]; show: ShowPop };
 	className?: string;
 	tall?: boolean;
 	label?: string;
@@ -307,7 +299,7 @@ export function SoftKeyboard({
 	const defaultModeRef = useRef(defaultMode);
 	defaultModeRef.current = defaultMode;
 	const [state, setState] = useState<ComposerState>(stateRef.current);
-	const [pop, setPop] = useState<Pop | null>(null);
+	const guide = useRef<ShowPop>(null);
 	const [toast, setToast] = useState<string | null>(null);
 	const [fieldEmpty, setFieldEmpty] = useState(true);
 	const [word, setWord] = useState("");
@@ -539,13 +531,11 @@ export function SoftKeyboard({
 	// Ctrl takes a letter, so its latch shows the letters.
 	const alpha = state.mode === "alpha" || ctrl;
 	const layout = alpha ? ALPHA_LAYOUT : KANA_LAYOUT;
-	const popTarget = { show: setPop };
+	const popTarget: { show: ShowPop } = { show: (next) => guide.current?.(next) };
 
 	const known = useEnglishWords(state.mode === "alpha");
 	const typed = state.mode === "alpha" && !state.auto && !ctrl ? englishWordAt(word) : "";
 	const english = useMemo(() => matchEnglishWords(known, typed, MAX_ENGLISH), [known, typed]);
-
-	const popAt = pop && popCenter(pop, window.innerWidth, window.innerHeight);
 
 	// Another letter is a new list, and its best is at the start.
 	const band = useRef<HTMLDivElement>(null);
@@ -949,38 +939,7 @@ export function SoftKeyboard({
 				</div>
 			</div>
 
-			{/* Above every layer a keyboard is drawn in, a field's over a dialog (10050) included. */}
-			{pop &&
-				popAt &&
-				createPortal(
-					<div
-						data-testid="flick-pop"
-						className="fixed z-[10060] pointer-events-none"
-						style={{ left: popAt.x, top: popAt.y }}
-					>
-						{pop.chars.map((c, i) =>
-							c ? (
-								<span
-									// biome-ignore lint/suspicious/noArrayIndexKey: the slot is the identity
-									key={i}
-									className={`absolute w-[50px] h-[50px] -ml-[25px] -mt-[25px] grid place-items-center rounded-[10px] font-semibold shadow-lg ${
-										[...c].length > 2 ? "text-[12px]" : "text-[22px]"
-									} ${
-										i === pop.dir
-											? "bg-th-text text-th-bg"
-											: "bg-th-surface-active text-th-text"
-									}`}
-									style={{
-										transform: `translate(${POP_OFFSETS[i][0]}px, ${POP_OFFSETS[i][1]}px)`,
-									}}
-								>
-									{c}
-								</span>
-							) : null,
-						)}
-					</div>,
-					document.body,
-				)}
+			<FlickGuide ref={guide} />
 
 			{toast &&
 				createPortal(

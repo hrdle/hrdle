@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { type SetStateAction, useEffect, useRef, useState } from "react";
 import { atScreenBottom, downThreshold, FLICK_THRESHOLD, flickDirection } from "./layouts";
 
 export function vibrate(ms = 6) {
@@ -17,23 +17,32 @@ export function vibrate(ms = 6) {
  */
 let lastPress = 0;
 
+/** The guide to what a pressed key types, and which of it the finger is on. */
 export interface Pop {
-	x: number;
-	y: number;
+	key: { left: number; right: number; top: number; bottom: number };
 	chars: readonly string[];
 	dir: number;
 }
 
-/** From a pop-up's middle to the outer edge of a slot beside it, in px. */
-const POP_REACH = 80;
+export type ShowPop = (next: SetStateAction<Pop | null>) => void;
 
-/** Where a key's pop-up is centred: over the key, moved in from a screen edge that would cut one of its slots off. */
-export function popCenter(pop: Pop, width: number, height: number): { x: number; y: number } {
-	let { x, y } = pop;
-	if (pop.chars[3]) x = Math.min(x, width - POP_REACH);
-	if (pop.chars[1]) x = Math.max(x, POP_REACH);
-	if (pop.chars[4]) y = Math.min(y, height - POP_REACH);
-	return { x, y };
+/** The guide's radius, and how far it keeps from its key and the screen's edges, in px. */
+export const POP_RADIUS = 46;
+const POP_GAP = 4;
+
+/**
+ * Where a key's guide is centred: above the key, clear of the finger on it, and
+ * whole on the screen. A keyboard at the top of the screen leaves no room above
+ * its first row, and the guide stands beside the key there.
+ */
+export function popCenter({ key }: Pop, width: number): { x: number; y: number } {
+	const inset = POP_RADIUS + POP_GAP;
+	const within = (x: number) => Math.max(inset, Math.min(x, width - inset));
+	if (key.top >= 2 * inset) return { x: within((key.left + key.right) / 2), y: key.top - inset };
+	return {
+		x: key.right + 2 * inset <= width ? key.right + inset : within(key.left - inset),
+		y: Math.max(inset, (key.top + key.bottom) / 2),
+	};
 }
 
 /**
@@ -46,7 +55,7 @@ const REPEAT_EVERY_MS = 70;
 
 export function usePressable(
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4) => void,
-	pop?: { chars: readonly string[]; show: (p: Pop | null) => void },
+	pop?: { chars: readonly string[]; show: ShowPop },
 	repeat = false,
 	/** Called as the finger goes down, for a key whose effect starts there (a modifier). */
 	onDown?: () => void,
@@ -57,8 +66,6 @@ export function usePressable(
 		x: number;
 		y: number;
 		id: number;
-		cx: number;
-		cy: number;
 		/** How far down is a flick, from where this press began. */
 		downAt: number;
 		/** A key with a flick down that can run off the screen. */
@@ -70,14 +77,43 @@ export function usePressable(
 	const repeated = useRef(false);
 	const release = useRef(onRelease);
 	release.current = onRelease;
+	/** This key's guide while it is up. Another finger's key may have put its own in its place. */
+	const shown = useRef<Pop | null>(null);
+	const show = useRef(pop?.show);
+	show.current = pop?.show;
+	const putUp = (next: Pop) => {
+		shown.current = next;
+		show.current?.(next);
+	};
+	const turn = (chars: readonly string[]) => {
+		const mine = shown.current;
+		if (!mine) return;
+		const next = { ...mine, chars, dir: chars[dir.current] ? dir.current : 0 };
+		shown.current = next;
+		show.current?.((up) => (up === mine ? next : up));
+	};
+	const takeDown = () => {
+		const mine = shown.current;
+		shown.current = null;
+		if (mine) show.current?.((up) => (up === mine ? null : up));
+	};
 
 	const stopRepeat = () => {
 		if (timer.current !== null) window.clearTimeout(timer.current);
 		timer.current = null;
 	};
+	// Another finger can change what the key types while it is held.
+	const typed = pop?.chars.join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the characters changing is the trigger
+	useEffect(() => {
+		if (pop) turn(pop.chars);
+	}, [typed]);
+	// A key taken off the screen under the finger never hears it lift.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: both read refs alone
 	useEffect(
 		() => () => {
-			if (timer.current !== null) window.clearTimeout(timer.current);
+			stopRepeat();
+			takeDown();
 		},
 		[],
 	);
@@ -95,13 +131,12 @@ export function usePressable(
 			x: e.clientX,
 			y: e.clientY,
 			id: e.pointerId,
-			cx: r.left + r.width / 2,
-			cy: r.top + r.height / 2,
 			downAt: pop?.chars[4] ? downThreshold(e.clientY, window.innerHeight) : FLICK_THRESHOLD,
 			runsOff: !!pop?.chars[4] && atScreenBottom(r.bottom, window.innerHeight),
 		};
 		dir.current = 0;
 		setDown(true);
+		if (pop) putUp({ key: r, chars: pop.chars, dir: 0 });
 		onDown?.();
 		vibrate();
 		repeated.current = false;
@@ -125,10 +160,7 @@ export function usePressable(
 		dir.current = d;
 		if (d) stopRepeat();
 		if (d) vibrate(4);
-		if (pop) {
-			const shown = pop.chars[d] ? d : 0;
-			pop.show({ x: s.cx, y: s.cy, chars: pop.chars, dir: shown });
-		}
+		if (pop) turn(pop.chars);
 	};
 	const finish = (e: React.PointerEvent<HTMLElement>, fire: boolean) => {
 		const s = start.current;
@@ -136,7 +168,7 @@ export function usePressable(
 		start.current = null;
 		setDown(false);
 		stopRepeat();
-		pop?.show(null);
+		takeDown();
 		lastPress = performance.now();
 		if (fire && !repeated.current) onRelease(dir.current);
 		if (!fire) onCancel?.();
