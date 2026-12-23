@@ -135,6 +135,50 @@ export function rememberLaunch(agent: SessionLaunch, peerId: string) {
 	}
 }
 
+/** A folder chosen to start in, with the machine it was chosen on. */
+export interface Choice {
+	peerId: string;
+	path: string;
+	/** Not there yet: made when the session is started. */
+	create?: boolean;
+}
+
+/**
+ * The choice as it stands for the machine now selected. An answer from a
+ * machine asked before the selection changed arrives late, and its path
+ * means nothing on another machine.
+ */
+export function choiceOn(choice: Choice | null, peerId: string): Choice | null {
+	return choice?.peerId === peerId ? choice : null;
+}
+
+/** What a picker for `from` reports: a choice replaces any, and "none" clears only that machine's own. */
+export function nextChoice(prev: Choice | null, from: string, picked: { path: string; create?: boolean } | null): Choice | null {
+	if (picked) return { peerId: from, path: picked.path, create: picked.create };
+	return prev?.peerId === from ? null : prev;
+}
+
+const RECENT_ROWS_KEY = storageKey("new-session-recent-rows");
+
+/** How many recent rows this machine had last time: the room kept for them until the history arrives. */
+export function rememberedRecentRows(peerId: string): number {
+	try {
+		const n = (JSON.parse(read(RECENT_ROWS_KEY) ?? "{}") as Record<string, unknown>)[peerId];
+		return typeof n === "number" && n >= 0 && n <= RECENT_MAX ? n : RECENT_MAX;
+	} catch {
+		return RECENT_MAX;
+	}
+}
+
+export function rememberRecentRows(peerId: string, rows: number) {
+	try {
+		const all = JSON.parse(read(RECENT_ROWS_KEY) ?? "{}") as Record<string, number>;
+		localStorage.setItem(RECENT_ROWS_KEY, JSON.stringify({ ...all, [peerId]: Math.min(rows, RECENT_MAX) }));
+	} catch {
+		/* the room kept is then the most */
+	}
+}
+
 /**
  * What a new session opens with: the machine and agent used last, or this
  * machine when that one cannot be reached now. `lostMachine` names it.

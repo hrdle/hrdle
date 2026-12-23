@@ -16,7 +16,17 @@ import { API_BASE, authFetch } from "../../services/api";
 import { copyText } from "../../utils/clipboard";
 import { isPhone } from "../../utils/device-type";
 import { getBookmarks } from "../../utils/file-places";
-import { autoName, baseName, buildPlaces, rememberedLaunch, rememberLaunch, startingLaunch } from "../../utils/new-session-places";
+import {
+	autoName,
+	baseName,
+	buildPlaces,
+	type Choice,
+	choiceOn,
+	nextChoice,
+	rememberedLaunch,
+	rememberLaunch,
+	startingLaunch,
+} from "../../utils/new-session-places";
 import { toHomeShortPath } from "../../utils/path";
 import { Button } from "../ui/Button";
 import { ErrorBanner } from "../ui/ErrorBanner";
@@ -24,7 +34,7 @@ import { Sheet } from "../ui/Sheet";
 import { AgentPicker } from "./AgentPicker";
 import { MachinePicker } from "./MachinePicker";
 import { FIELD_CLASS, PickerField } from "./PickerField";
-import { browseFolder, PlacePicker } from "./PlacePicker";
+import { browseFolder, makeFolder, PlacePicker } from "./PlacePicker";
 
 /**
  * Which agents the chosen server can start. Unknown (an older server, or one
@@ -195,7 +205,15 @@ export function CreateSessionModal({
 	const [lostAgent, setLostAgent] = useState<AgentProvider | null>(null);
 	const [peerId, setPeerId] = useState(start.peerId);
 	const [peerChosen, setPeerChosen] = useState(false);
-	const [chosen, setChosen] = useState<string | null>(null);
+	// Kept with the machine it was chosen on: only that machine's own is used, shown or started in.
+	const [choice, setChoice] = useState<Choice | null>(null);
+	const here = choiceOn(choice, peerId);
+	const chosen = here?.path ?? null;
+	const onChoose = useMemo(() => {
+		const from = peerId;
+		return (picked: { path: string; create?: boolean } | null) => setChoice((prev) => nextChoice(prev, from, picked));
+	}, [peerId]);
+	const [folderError, setFolderError] = useState<string | null>(null);
 	const [name, setName] = useState("");
 	const [editingName, setEditingName] = useState(false);
 	const [creating, setCreating] = useState(false);
@@ -277,11 +295,23 @@ export function CreateSessionModal({
 	}, [editingName]);
 
 	const submit = async () => {
-		if (missingAgent || !chosen || creating) return;
+		if (missingAgent || !here || creating) return;
 		setCreating(true);
-		rememberLaunch(agent, peerId);
+		setFolderError(null);
+		// What a fallback put here was not chosen: the next sheet tries last time's again.
+		const last = rememberedLaunch();
+		rememberLaunch(agentFrom === "fallback" ? last.agent : agent, start.lostMachine && !peerChosen ? last.peerId : here.peerId);
 		try {
-			await onConfirm(sessionName, chosen, agent, isRemote ? peerId : undefined);
+			if (here.create) {
+				const failed = await makeFolder(here.peerId, here.path).catch((e) => (e instanceof Error ? e.message : String(e)));
+				if (failed) {
+					setFolderError(t("session.folderNotMade", { path: toHomeShortPath(here.path), message: failed }));
+					return;
+				}
+				// Made now: a second press after a failed start must not make it again.
+				setChoice((prev) => (prev === choice ? { peerId: here.peerId, path: here.path } : prev));
+			}
+			await onConfirm(sessionName, here.path, agent, here.peerId === LOCAL_PEER_ID ? undefined : here.peerId);
 		} finally {
 			setCreating(false);
 		}
@@ -341,7 +371,8 @@ export function CreateSessionModal({
 				if (next === peerId) return;
 				setPeerId(next);
 				setPeerChosen(true);
-				setChosen(null);
+				setChoice(null);
+				setFolderError(null);
 			}}
 			compact={compact}
 			hint={!peerChosen && !start.lostMachine ? t("session.sameAsLast") : undefined}
@@ -368,6 +399,7 @@ export function CreateSessionModal({
 					{t("session.plainShellHint")}
 				</p>
 			)}
+			{folderError && <ErrorBanner title={folderError} />}
 			{externalError && <ErrorBanner title={externalError} />}
 			{agentFailure && (
 				<div role="alert" className="break-words text-caption text-th-warning">
@@ -391,7 +423,7 @@ export function CreateSessionModal({
 			{creating && agent !== PLAIN_SHELL
 				? t("session.startingAgent")
 				: chosen
-					? t("session.startIn", { path: toHomeShortPath(chosen) })
+					? t(here?.create ? "session.createAndStartIn" : "session.startIn", { path: toHomeShortPath(chosen) })
 					: t("session.chooseFolderFirst")}
 		</Button>
 	);
@@ -403,7 +435,8 @@ export function CreateSessionModal({
 			places={places}
 			recent={recent}
 			chosen={chosen}
-			onChoose={setChosen}
+			chosenIsNew={!!here?.create}
+			onChoose={onChoose}
 			onSearching={onSearching}
 		/>
 	);

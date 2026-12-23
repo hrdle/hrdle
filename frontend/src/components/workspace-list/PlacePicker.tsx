@@ -6,7 +6,16 @@ import { LOCAL_PEER_ID } from "../../../../shared/types";
 import { API_BASE, authFetch } from "../../services/api";
 import { expandPath, pathCrumbs } from "../../utils/file-places";
 import { formatRelativeTime } from "../../utils/format";
-import { baseName, filterPlaces, isPathQuery, type Place, parentOf, searchParents } from "../../utils/new-session-places";
+import {
+	baseName,
+	filterPlaces,
+	isPathQuery,
+	type Place,
+	parentOf,
+	rememberedRecentRows,
+	rememberRecentRows,
+	searchParents,
+} from "../../utils/new-session-places";
 import { toHomeShortPath } from "../../utils/path";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
@@ -37,7 +46,22 @@ export async function browseFolder(peerId: string, path?: string): Promise<Listi
 	}
 }
 
-async function makeFolder(peerId: string, path: string): Promise<string | null> {
+/**
+ * Whether the machine says the folder is not there. A refusal is not that:
+ * the file routes answer for the home directory only, and a session can be
+ * open, and started, outside it.
+ */
+async function folderGone(peerId: string, path: string): Promise<boolean> {
+	try {
+		const response = await authFetch(`${filesUrl(peerId, "browse")}?path=${encodeURIComponent(path)}`);
+		return response.status === 404;
+	} catch {
+		return false;
+	}
+}
+
+/** Makes the folder; the error to show when it could not be made. */
+export async function makeFolder(peerId: string, path: string): Promise<string | null> {
 	const response = await authFetch(filesUrl(peerId, "mkdir"), {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
@@ -62,6 +86,7 @@ function Row({
 	selected = false,
 	gone = false,
 	enters = false,
+	spare = false,
 	onClick,
 }: {
 	icon: ReactNode;
@@ -73,15 +98,17 @@ function Row({
 	gone?: boolean;
 	/** A press goes inside rather than choosing. */
 	enters?: boolean;
-	onClick: () => void;
+	/** Only holds a row's room. */
+	spare?: boolean;
+	onClick?: () => void;
 }) {
 	return (
 		<button
 			type="button"
 			aria-pressed={enters ? undefined : selected}
-			disabled={gone}
+			disabled={gone || spare}
 			onClick={onClick}
-			data-testid="place-row"
+			data-testid={spare ? undefined : "place-row"}
 			className={`flex min-h-[56px] w-full items-center gap-3 rounded-control px-3 py-2 text-left transition-colors hover:bg-th-surface-hover active:bg-th-surface-active focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-th-text disabled:opacity-45 [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:shrink-0 ${
 				selected ? "bg-th-surface-active" : ""
 			}`}
@@ -110,6 +137,7 @@ export function PlacePicker({
 	places,
 	recent,
 	chosen,
+	chosenIsNew,
 	onChoose,
 	onSearching,
 }: {
@@ -120,7 +148,9 @@ export function PlacePicker({
 	/** Whether the conversation history behind the recent rows has arrived. */
 	recent: "loading" | "failed" | "ready";
 	chosen: string | null;
-	onChoose: (path: string | null) => void;
+	/** The chosen folder is one to be made when the session starts. */
+	chosenIsNew: boolean;
+	onChoose: (picked: { path: string; create?: boolean } | null) => void;
 	/** The field took or gave up the focus: on a short screen the rows get the room. */
 	onSearching?: (searching: boolean) => void;
 }) {
@@ -131,17 +161,23 @@ export function PlacePicker({
 	const [error, setError] = useState<string | null>(null);
 	const [naming, setNaming] = useState(false);
 	const [folderName, setFolderName] = useState("");
-	const [busy, setBusy] = useState(false);
 	const folderInput = useRef<HTMLInputElement>(null);
 
 	const choosing = useRef(0);
+	// Taken off the page (another machine was selected), it takes no answer still on its way.
+	useEffect(
+		() => () => {
+			choosing.current++;
+		},
+		[],
+	);
 	const choose = useCallback(
 		async (path: string) => {
 			const turn = ++choosing.current;
 			setError(null);
-			onChoose(path);
+			onChoose({ path });
 			// A folder from the history or a bookmark may have been deleted since.
-			if ((await browseFolder(peerId, path)) || turn !== choosing.current) return;
+			if (!(await folderGone(peerId, path)) || turn !== choosing.current) return;
 			setGone((prev) => new Set(prev).add(path));
 			onChoose(null);
 		},
@@ -161,7 +197,7 @@ export function PlacePicker({
 			setQuery("");
 			setNaming(false);
 			setBrowsing(listing);
-			onChoose(listing.path);
+			onChoose({ path: listing.path });
 		},
 		[peerId, onChoose, t],
 	);
@@ -207,24 +243,20 @@ export function PlacePicker({
 		};
 	}, [typedDir, peerId]);
 
-	const create = async (parent: string, name: string) => {
-		const path = `${parent}/${name.trim()}`;
-		setBusy(true);
+	// Nothing is made here: a folder chosen and then given up must leave nothing behind.
+	const chooseNew = (parent: string, name: string) => {
+		choosing.current++;
 		setError(null);
-		try {
-			const failed = await makeFolder(peerId, path);
-			if (failed) {
-				setError(failed);
-				return;
-			}
-			setFolderName("");
-			await enter(path);
-		} catch (err) {
-			setError(err instanceof Error ? err.message : t("common.error"));
-		} finally {
-			setBusy(false);
-		}
+		onChoose({ path: `${parent === "/" ? "" : parent}/${name.trim()}`, create: true });
 	};
+
+	// The room the recent rows had last time, kept from the first draw: rows
+	// that arrive late would otherwise push the ones under them from under a finger.
+	const [kept] = useState(() => (recent === "loading" ? rememberedRecentRows(peerId) : 0));
+	const recentRows = places.filter((p) => p.kind === "recent").length;
+	useEffect(() => {
+		if (recent === "ready") rememberRecentRows(peerId, recentRows);
+	}, [recent, recentRows, peerId]);
 
 	useEffect(() => {
 		if (naming) folderInput.current?.focus();
@@ -308,9 +340,11 @@ export function PlacePicker({
 						</div>
 						<Row
 							icon={<FolderPlus />}
-							title={t("session.folderCreateAndChoose", { name: typed.partial })}
+							title={t("session.folderCreateNew", { name: typed.partial })}
 							path={`${toHomeShortPath(listing.path)}/${typed.partial}`}
-							onClick={() => void create(listing.path, typed.partial)}
+							note={t("session.folderMadeAtStart")}
+							selected={chosenIsNew && chosen === `${listing.path === "/" ? "" : listing.path}/${typed.partial}`}
+							onClick={() => chooseNew(listing.path, typed.partial)}
 						/>
 					</>
 				)}
@@ -320,6 +354,17 @@ export function PlacePicker({
 		const crumbs = pathCrumbs(browsing.path, home);
 		const words = filtering ? query.trim().toLowerCase() : "";
 		const folders = visible(browsing).filter((f) => f.name.toLowerCase().includes(words));
+		const pending = chosenIsNew && chosen && parentOf(chosen) === browsing.path ? chosen : null;
+		const nameNewFolder = () => {
+			const name = folderName.trim();
+			if (!name) return;
+			const there = browsing.files.find((f) => f.name === name);
+			if (there) void enter(there.path);
+			else if (name.includes("/")) setError(t("session.folderNameNoSlash"));
+			else chooseNew(browsing.path, name);
+			setNaming(false);
+			setFolderName("");
+		};
 		body = (
 			<div data-testid="directory-list">
 				<div className="flex min-h-tap items-center gap-1 pl-1 pr-3">
@@ -357,7 +402,7 @@ export function PlacePicker({
 						className="flex items-center gap-2 px-3 pb-2"
 						onSubmit={(e) => {
 							e.preventDefault();
-							if (folderName.trim()) void create(browsing.path, folderName);
+							nameNewFolder();
 						}}
 					>
 						<input
@@ -372,15 +417,14 @@ export function PlacePicker({
 								setFolderName("");
 							}}
 							placeholder={t("session.folderName")}
-							disabled={busy}
 							autoCapitalize="off"
 							autoCorrect="off"
 							autoComplete="off"
 							spellCheck={false}
 							className="min-h-tap min-w-0 flex-1 rounded-control border border-th-border bg-th-bg px-3 text-body text-th-text placeholder-th-text-muted focus:border-th-text-muted focus:outline-none"
 						/>
-						<Button type="submit" variant="secondary" disabled={busy || !folderName.trim()}>
-							{t("common.create")}
+						<Button type="submit" variant="secondary" disabled={!folderName.trim()}>
+							{t("session.folderChooseNew")}
 						</Button>
 						<IconButton
 							label={t("common.cancel")}
@@ -392,10 +436,19 @@ export function PlacePicker({
 						/>
 					</form>
 				)}
+				{pending && (
+					<Row
+						icon={<FolderPlus />}
+						title={baseName(pending)}
+						note={t("session.folderMadeAtStart")}
+						selected
+						onClick={() => onChoose({ path: browsing.path })}
+					/>
+				)}
 				{folders.map((f) => (
 					<Row key={f.path} icon={<Folder />} title={f.name} enters onClick={() => void enter(f.path)} />
 				))}
-				{folders.length === 0 && <div className="px-3 py-3 text-body text-th-text-muted">{t("session.noSubdirectories")}</div>}
+				{folders.length === 0 && !pending && <div className="px-3 py-3 text-body text-th-text-muted">{t("session.noSubdirectories")}</div>}
 			</div>
 		);
 	} else {
@@ -407,13 +460,33 @@ export function PlacePicker({
 		}
 		body = (
 			<>
-				{recent === "loading" && !rows.some((p) => p.kind === "recent") && (
-					<div className="px-3 pb-1 pt-3">
-						<Spinner label={t("session.recentLoading")} />
-					</div>
-				)}
-				{group("recent", t("session.recentFolders"), rows)}
-				{recent === "failed" && !filtering && <div className={CAPTION}>{t("session.recentFailed")}</div>}
+				{(() => {
+					const mine = rows.filter((p) => p.kind === "recent");
+					// Rows of the same make as the real ones, so the room kept is theirs to the pixel.
+					const spare = filtering ? 0 : Math.max(0, kept - mine.length);
+					if (mine.length === 0 && spare === 0 && recent !== "failed") return null;
+					return (
+						<div data-testid="recent-places">
+							<div className={`${CAPTION} ${recent === "ready" && mine.length === 0 ? "invisible" : ""}`}>
+								{recent === "failed" && !filtering ? t("session.recentFailed") : t("session.recentFolders")}
+							</div>
+							{mine.map(placeRow)}
+							{Array.from({ length: spare }, (_, i) => (
+								// biome-ignore lint/suspicious/noArrayIndexKey: identical placeholders
+								<div key={i} aria-hidden="true" className={i === 0 && recent === "loading" ? "relative" : "invisible"}>
+									<div className="invisible">
+										<Row icon={<Clock />} title="-" path="-" spare />
+									</div>
+									{i === 0 && recent === "loading" && (
+										<div className="absolute inset-0 flex items-center px-3">
+											<Spinner label={t("session.recentLoading")} />
+										</div>
+									)}
+								</div>
+							))}
+						</div>
+					);
+				})()}
 				{group("open", t("session.openFolders"), rows)}
 				{group("bookmark", t("files.jumpBookmarks"), rows)}
 				{[...siblings].map(([parent, list]) => (

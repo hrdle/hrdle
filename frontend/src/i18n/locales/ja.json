@@ -152,7 +152,12 @@
     "folderCannotOpen": "{{path}} は開けません",
     "folderThis": "このフォルダ",
     "folderNotIn": "{{path}} の中に「{{name}}」はありません",
-    "folderCreateAndChoose": "「{{name}}」を作って選ぶ",
+    "folderCreateNew": "「{{name}}」を新しく作る",
+    "folderMadeAtStart": "始めるときに作ります",
+    "folderChooseNew": "これを選ぶ",
+    "folderNameNoSlash": "フォルダ名に / は使えません",
+    "folderNotMade": "{{path}} を作れませんでした: {{message}}",
+    "createAndStartIn": "{{path}} を作って始める",
     "folderBackToList": "一覧に戻る",
     "noFolderMatches": "当てはまるフォルダがありません。~/ から始めるとパスを入力できます。"
   },

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { autoName, buildPlaces, filterPlaces, isPathQuery, searchParents, startingLaunch } from "./new-session-places";
+import { autoName, buildPlaces, choiceOn, filterPlaces, isPathQuery, nextChoice, searchParents, startingLaunch } from "./new-session-places";
 
 const H = "/home/dev";
 
@@ -83,5 +83,23 @@ describe("the machine a new session opens on", () => {
 	});
 	test("is this one, with nothing to name, when that one was removed", () => {
 		expect(startingLaunch({ agent: "claude", peerId: "gone" }, peers)).toEqual({ agent: "claude", peerId: "local", lostMachine: null });
+	});
+});
+
+describe("a choice belongs to the machine it was made on", () => {
+	test("another machine's choice is none here", () => {
+		const choice = { peerId: "local", path: "/home/dev/repos" };
+		expect(choiceOn(choice, "local")).toEqual(choice);
+		expect(choiceOn(choice, "mac")).toBeNull();
+		expect(choiceOn(null, "mac")).toBeNull();
+	});
+
+	test("a late answer keeps its own machine, and a late 'none' clears only that machine's", () => {
+		const onMac = { peerId: "mac", path: "/Users/mac/work" };
+		const late = nextChoice(onMac, "local", { path: "/home/dev/repos" });
+		expect(choiceOn(late, "mac")).toBeNull();
+		expect(nextChoice(onMac, "local", null)).toBe(onMac);
+		expect(nextChoice(onMac, "mac", null)).toBeNull();
+		expect(nextChoice(null, "mac", { path: "/x", create: true })).toEqual({ peerId: "mac", path: "/x", create: true });
 	});
 });

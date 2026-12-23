@@ -27,6 +27,12 @@ const PROJECTS = [
 interface Opts extends BootOptions {
   projects?: 'ok' | 'fail' | 'empty';
   missing?: string[];
+  /** A folder whose listing is answered only once this settles. */
+  held?: { path: string; until: Promise<void> };
+  /** The history is answered only once this settles. */
+  historyHeld?: Promise<void>;
+  /** Folders the file routes refuse, as they do one outside the home directory. */
+  refused?: string[];
 }
 
 /**
@@ -46,11 +52,13 @@ async function open(page: Page, options: Opts = {}) {
   await bootApp(page, options);
   const made: string[] = [];
   const created: Record<string, unknown>[] = [];
-  const browse = (route: Route) => {
+  const browse = async (route: Route) => {
     const url = new URL(route.request().url());
     const mac = url.pathname.includes('/peers/mac/');
     const path = url.searchParams.get('path') ?? (mac ? '/Users/mac' : H);
-    const names = mac ? (path === '/Users/mac' ? ['work'] : []) : TREE[path];
+    if (options.held?.path === path) await options.held.until;
+    if (options.refused?.includes(path)) return route.fulfill({ status: 403, json: { error: 'Access denied' } });
+    const names = mac ? ({ '/Users/mac': ['work'], '/Users/mac/work': ['site'], '/Users/mac/work/site': [] } as Record<string, string[]>)[path] : TREE[path];
     if (!names && !made.includes(path)) return route.fulfill({ status: 404, json: { error: 'Path not found' } });
     return route.fulfill({
       json: {
@@ -62,22 +70,25 @@ async function open(page: Page, options: Opts = {}) {
   };
   await page.route('**/api/files/browse**', browse);
   await page.route('**/api/peers/mac/files/browse**', browse);
-  await page.route('**/api/files/mkdir', (route) => {
+  const mkdir = (route: Route) => {
     made.push(route.request().postDataJSON().path);
     return route.fulfill({ json: { success: true } });
-  });
+  };
+  await page.route('**/api/files/mkdir', mkdir);
+  await page.route('**/api/peers/mac/files/mkdir', mkdir);
   const availability = (route: Route) =>
     route.fulfill({ json: { agents: Object.fromEntries((options.missing ?? []).map((a) => [a, { installed: false }])) } });
   await page.route('**/api/agents/availability', availability);
   await page.route('**/api/peers/mac/agents/availability', (route) => route.fulfill({ json: { agents: {} } }));
-  await page.route('**/api/peers/projects', (route) =>
-    options.projects === 'fail'
+  await page.route('**/api/peers/projects', async (route) => {
+    await options.historyHeld;
+    return options.projects === 'fail'
       ? route.fulfill({ status: 500, json: {} })
-      : route.fulfill({ json: { projects: options.projects === 'empty' ? [] : PROJECTS } }),
-  );
+      : route.fulfill({ json: { projects: options.projects === 'empty' ? [] : PROJECTS } });
+  });
   await page.route('**/api/sessions', (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
-    created.push(route.request().postDataJSON());
+    created.push({ ...route.request().postDataJSON(), host: new URL(route.request().url()).host });
     return route.fulfill({ status: 201, json: { id: 'new', name: 'new', currentPath: H, agent: 'claude', state: 'idle' } });
   });
   await page.locator('[data-onboarding="session-list"]').first().click();
@@ -150,28 +161,125 @@ test('the field filters the rows and the folders beside them', async ({ page }) 
   await expect(start(page)).toHaveText('Start in ~/repos/shop-admin');
 });
 
-test('a typed path completes, and a name that is not there is made', async ({ page }) => {
-  const { made } = await open(page);
+test('a typed path completes, and a name that is not there is made only when the session starts', async ({ page }) => {
+  const { made, created } = await open(page);
   const field = page.getByTestId('place-field');
   await type(page, '~/repos/tr');
   await expect(page.getByTestId('place-row').first()).toContainText('trail-map');
   await field.fill('~/repos/new-site');
-  await row(page, 'Create "new-site" and choose it').click();
-  await expect.poll(() => made).toEqual([`${H}/repos/new-site`]);
-  await expect(start(page)).toHaveText('Start in ~/repos/new-site');
+  await row(page, 'New folder "new-site"').click();
+  await expect(row(page, 'New folder "new-site"')).toContainText('Made when you start');
+  await expect(start(page)).toHaveText('Make ~/repos/new-site and start');
+  expect(made).toEqual([]);
+  await start(page).click();
+  await expect.poll(() => created).toHaveLength(1);
+  expect(made).toEqual([`${H}/repos/new-site`]);
+  expect(created[0]).toMatchObject({ workingDir: `${H}/repos/new-site`, name: 'new-site' });
 });
 
-test('a folder is made from the browser, as before', async ({ page }) => {
+test('a new folder chosen and then given up leaves nothing behind', async ({ page }) => {
   const { made } = await open(page);
   await page.getByTestId('browse-chip').first().click();
   await page.getByRole('button', { name: 'New Folder' }).click();
   await page.getByPlaceholder('Folder name').fill('lab');
   await page.keyboard.press('Enter');
-  await expect.poll(() => made).toEqual([`${H}/lab`]);
-  await expect(start(page)).toHaveText('Start in ~/lab');
+  await expect(row(page, 'lab')).toContainText('Made when you start');
+  await expect(start(page)).toHaveText('Make ~/lab and start');
+  // Another folder instead, and then the sheet closed.
+  await row(page, 'repos').click();
+  await expect(start(page)).toHaveText('Start in ~/repos');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByTestId('place-field')).toHaveCount(0);
+  expect(made).toEqual([]);
+});
+
+test('a folder named in the browser is made at the start, and stays chosen back in the list', async ({ page }) => {
+  const { made, created } = await open(page);
+  await page.getByTestId('browse-chip').first().click();
+  await page.getByRole('button', { name: 'New Folder' }).click();
+  await page.getByPlaceholder('Folder name').fill('lab');
+  await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Back to the list' }).click();
   await expect(row(page, 'shop-api')).toBeVisible();
-  await expect(start(page)).toHaveText('Start in ~/lab');
+  await expect(start(page)).toHaveText('Make ~/lab and start');
+  await start(page).click();
+  await expect.poll(() => created).toHaveLength(1);
+  expect(made).toEqual([`${H}/lab`]);
+});
+
+test('an answer from the machine left behind chooses nothing on the new one', async ({ page }) => {
+  let answer = () => {};
+  const until = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const { created } = await open(page, { sessions: [], peerSessions: [], held: { path: `${H}/repos`, until } });
+  await page.getByTestId('browse-chip').filter({ hasText: '~/repos' }).click();
+  await page.getByTestId('machine-picker').click();
+  await page.getByTestId('machine-picker-list').getByRole('button', { name: 'mac-mini' }).click();
+  await expect(row(page, 'site')).toBeVisible();
+  answer();
+  await page.waitForTimeout(500);
+  await expect(start(page)).toBeDisabled();
+  await expect(start(page)).toHaveText('Choose a folder to start');
+  // What is started is the new machine's own folder, on that machine.
+  await row(page, 'site').click();
+  await expect(start(page)).toHaveText('Start in ~/work/site');
+  await start(page).click();
+  // With no session open the app has made its welcome one: the last is this sheet's.
+  await expect.poll(() => created.at(-1)?.workingDir).toBe('/Users/mac/work/site');
+  expect(created.at(-1)?.host).toContain('mac');
+  expect(created.filter((c) => c.workingDir === `${H}/repos`)).toEqual([]);
+});
+
+test('a late "not there" from the machine left behind leaves the new choice', async ({ page }) => {
+  let answer = () => {};
+  const until = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await open(page, { sessions: [], peerSessions: [], held: { path: `${H}/repos/deleted`, until } });
+  await row(page, 'deleted').click();
+  await page.getByTestId('machine-picker').click();
+  await page.getByTestId('machine-picker-list').getByRole('button', { name: 'mac-mini' }).click();
+  await row(page, 'site').click();
+  await expect(start(page)).toHaveText('Start in ~/work/site');
+  answer();
+  await page.waitForTimeout(500);
+  await expect(start(page)).toHaveText('Start in ~/work/site');
+});
+
+test('an open session outside the home directory can be started in again', async ({ page }) => {
+  const outside = '/srv/site';
+  const { created } = await open(page, { sessions: [session('site', outside)], refused: [outside] });
+  await row(page, 'site').click();
+  await page.waitForTimeout(300);
+  await expect(row(page, 'site')).toBeEnabled();
+  await expect(start(page)).toHaveText('Start in /srv/site');
+  await start(page).click();
+  await expect.poll(() => created.at(-1)).toMatchObject({ workingDir: outside });
+});
+
+test('history that arrives late moves no row that was already there', async ({ page }) => {
+  let answer = () => {};
+  const historyHeld = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  // As many recent rows as this machine had last time.
+  await page.addInitScript(() => localStorage.setItem('hrdle-new-session-recent-rows', JSON.stringify({ local: 3 })));
+  await open(page, { sessions: OPEN, historyHeld });
+  const y = async () => (await row(page, 'project').boundingBox())?.y;
+  // A phone's sheet is still coming up from the bottom.
+  let before: number | undefined;
+  await expect
+    .poll(async () => {
+      const now = await y();
+      const same = now === before;
+      before = now;
+      return same;
+    }, { intervals: [200] })
+    .toBe(true);
+  answer();
+  await expect(row(page, 'shop-api')).toBeVisible();
+  expect(Math.abs(((await y()) ?? 0) - (before ?? 0))).toBeLessThan(1);
 });
 
 test('the name follows the folder until it is typed', async ({ page }) => {
@@ -215,4 +323,41 @@ test('another machine starts over: its folders, nothing chosen', async ({ page }
   await expect(start(page)).toBeDisabled();
   await expect(row(page, 'site')).toBeVisible();
   await expect(row(page, 'shop-api')).toHaveCount(0);
+});
+
+test.describe('a phone held sideways', () => {
+  test.skip(() => test.info().project.name !== 'responsive-mobile', 'phones only');
+  test.use({ viewport: { width: 852, height: 393 }, screen: { width: 852, height: 393 } });
+
+  test('the keyboard coming up leaves the first rows where they were', async ({ page }) => {
+    await open(page, { sessions: OPEN });
+    const scrolled = () =>
+      page.getByTestId('place-field').evaluate((field) => {
+        let el = field.parentElement;
+        while (el && !/(auto|scroll)/.test(getComputedStyle(el).overflowY)) el = el.parentElement;
+        return el?.scrollTop;
+      });
+    expect(await scrolled()).toBe(0);
+    // A finger, not `tap()`: that scrolls what it is about to press into view first,
+    // which moves this list 14px before the touch and is nothing a person does.
+    type Box = { x: number; y: number; width: number; height: number };
+    let at = { x: 0, y: -1, width: 0, height: 0 };
+    // The sheet is still coming up.
+    await expect
+      .poll(async () => {
+        const now = (await page.getByTestId('place-field').boundingBox()) as Box;
+        const same = now.y === at.y;
+        at = now;
+        return same;
+      }, { intervals: [200] })
+      .toBe(true);
+    await page.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2);
+    await expect(page.locator('[data-field-keyboard]')).toHaveCount(1);
+    await page.waitForTimeout(1000);
+    expect(await scrolled()).toBe(0);
+    // Under the field, not behind it.
+    const field = (await page.getByTestId('place-field').locator('..').boundingBox()) as { y: number; height: number };
+    const heading = (await page.getByText('Recent folders').boundingBox()) as { y: number };
+    expect(heading.y).toBeGreaterThanOrEqual(field.y + field.height);
+  });
 });

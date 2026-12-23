@@ -155,7 +155,12 @@
     "folderCannotOpen": "Cannot open {{path}}",
     "folderThis": "This folder",
     "folderNotIn": "No \"{{name}}\" in {{path}}",
-    "folderCreateAndChoose": "Create \"{{name}}\" and choose it",
+    "folderCreateNew": "New folder \"{{name}}\"",
+    "folderMadeAtStart": "Made when you start",
+    "folderChooseNew": "Choose it",
+    "folderNameNoSlash": "A folder name cannot contain /",
+    "folderNotMade": "Could not make {{path}}: {{message}}",
+    "createAndStartIn": "Make {{path}} and start",
     "folderBackToList": "Back to the list",
     "noFolderMatches": "No folder matches. Start with ~/ to type a path."
   },
