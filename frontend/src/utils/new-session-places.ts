@@ -116,13 +116,22 @@ function read(key: string): string | null {
 	}
 }
 
+/** `known` says which of the two were read back rather than defaulted. */
+export interface RememberedLaunch {
+	agent: SessionLaunch;
+	peerId: string;
+	known: { agent: boolean; machine: boolean };
+}
+
 /** What the last session made from this browser was started with. */
-export function rememberedLaunch(): { agent: SessionLaunch; peerId: string } {
+export function rememberedLaunch(): RememberedLaunch {
 	const agent = read(AGENT_KEY);
 	const known = ([...AGENT_PROVIDER_IDS, PLAIN_SHELL] as string[]).includes(agent ?? "");
+	const machine = read(MACHINE_KEY);
 	return {
 		agent: known ? (agent as SessionLaunch) : DEFAULT_AGENT_PROVIDER,
-		peerId: read(MACHINE_KEY) || LOCAL_PEER_ID,
+		peerId: machine || LOCAL_PEER_ID,
+		known: { agent: known, machine: !!machine },
 	};
 }
 
@@ -181,17 +190,19 @@ export function rememberRecentRows(peerId: string, rows: number) {
 
 /**
  * What a new session opens with: the machine and agent used last, or this
- * machine when that one cannot be reached now. `lostMachine` names it.
+ * machine when that one cannot be reached now. `lostMachine` names it, and
+ * `same` says which of the two really are last time's.
  */
 export function startingLaunch(
-	remembered: { agent: SessionLaunch; peerId: string },
+	remembered: RememberedLaunch,
 	peers: { id: string; nickname: string; status: string }[],
-): { agent: SessionLaunch; peerId: string; lostMachine: string | null } {
+): { agent: SessionLaunch; peerId: string; lostMachine: string | null; same: { agent: boolean; machine: boolean } } {
 	const peer = peers.find((p) => p.id === remembered.peerId);
 	const usable = remembered.peerId === LOCAL_PEER_ID || peer?.status === "online";
 	return {
 		agent: remembered.agent,
 		peerId: usable ? remembered.peerId : LOCAL_PEER_ID,
 		lostMachine: usable ? null : (peer?.nickname ?? null),
+		same: { agent: remembered.known.agent, machine: remembered.known.machine && usable },
 	};
 }

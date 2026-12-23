@@ -306,6 +306,24 @@ test('the agent and the machine used last are chosen again', async ({ page }) =>
   await expect(row(page, 'shop-api')).toHaveCount(0);
 });
 
+test('"same as last time" is said only of what was used last', async ({ page }) => {
+  test.skip(test.info().project.name !== 'responsive-pc', 'said only where the settings stand beside the folders');
+  await open(page, { sessions: [], peerSessions: [] });
+  // Beside the two fields' labels, not inside the fields.
+  const said = page.getByTestId('new-session-fields').getByText('Same as last time');
+  await expect(page.getByTestId('machine-picker')).toContainText('here');
+  await expect(page.getByTestId('new-session-fields').getByText('From the folder\'s name')).toBeVisible();
+  await expect(said).toHaveCount(0);
+
+  await row(page, 'shop-api').click();
+  await start(page).click();
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('hrdle-new-session-machine'))).toBe('local');
+  await page.reload();
+  await page.locator('[data-onboarding="session-list"]').first().click();
+  await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
+  await expect(said).toHaveCount(2);
+});
+
 test('an agent used last that this machine lacks goes back to Claude, and says so', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('hrdle-new-session-agent', 'codex'));
   await open(page, { missing: ['codex'] });

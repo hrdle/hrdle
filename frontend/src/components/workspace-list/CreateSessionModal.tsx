@@ -201,7 +201,7 @@ export function CreateSessionModal({
 	// What was used last, unless it cannot be used now; `notice` says which.
 	const [start] = useState(() => startingLaunch(rememberedLaunch(), peers));
 	const [agent, setAgent] = useState<SessionLaunch>(start.agent);
-	const [agentFrom, setAgentFrom] = useState<"last" | "chosen" | "fallback">("last");
+	const [agentFrom, setAgentFrom] = useState<"last" | "default" | "chosen" | "fallback">(start.same.agent ? "last" : "default");
 	const [lostAgent, setLostAgent] = useState<AgentProvider | null>(null);
 	const [peerId, setPeerId] = useState(start.peerId);
 	const [peerChosen, setPeerChosen] = useState(false);
@@ -375,7 +375,7 @@ export function CreateSessionModal({
 				setFolderError(null);
 			}}
 			compact={compact}
-			hint={!peerChosen && !start.lostMachine ? t("session.sameAsLast") : undefined}
+			hint={!peerChosen && start.same.machine ? t("session.sameAsLast") : undefined}
 		/>
 	);
 	const notes = (
