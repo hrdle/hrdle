@@ -1,10 +1,23 @@
 import { ChevronLeft, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FileChange } from "../../../../shared/types";
 import { Button } from "../ui/Button";
 import { IconButton } from "../ui/IconButton";
 import { Segmented } from "../ui/Segmented";
+
+/** Before a path on a machine that is not the open session's. */
+export function MachineName({ name }: { name: string }) {
+	return (
+		<span
+			className="max-w-[45%] shrink-0 truncate text-caption font-semibold text-th-text"
+			title={name}
+			data-testid="file-machine"
+		>
+			{name}
+		</span>
+	);
+}
 
 /**
  * The open file's header: where it is, what it is called, and what can be
@@ -12,12 +25,15 @@ import { Segmented } from "../ui/Segmented";
  */
 export function FileHeader({
 	dir,
+	machine,
 	name,
 	onBack,
 	children,
 }: {
 	/** The folder, already shortened for display. */
 	dir: string;
+	/** The machine it is on, when that is not the open session's. */
+	machine?: string;
 	name: string;
 	onBack?: () => void;
 	/** Buttons on the right: Open with, the file's menu. */
@@ -31,16 +47,19 @@ export function FileHeader({
 		>
 			{onBack && <IconButton label={t("common.back")} icon={<ChevronLeft />} onClick={onBack} />}
 			<div className="min-w-0 flex-1">
-				{dir && (
-					// The end of a path says where the file is, so the start is
-					// what gives way: right-to-left box, left-to-right text.
-					<div
-						className="truncate text-left font-mono text-caption text-th-text-muted [direction:rtl]"
-						title={dir}
-					>
-						<bdi dir="ltr">{dir}</bdi>
-					</div>
-				)}
+				<div className="flex min-w-0 items-baseline gap-1.5">
+					{machine && <MachineName name={machine} />}
+					{dir && (
+						// The end of a path says where the file is, so the start is
+						// what gives way: right-to-left box, left-to-right text.
+						<div
+							className="min-w-0 truncate text-left font-mono text-caption text-th-text-muted [direction:rtl]"
+							title={dir}
+						>
+							<bdi dir="ltr">{dir}</bdi>
+						</div>
+					)}
+				</div>
 				<div className="truncate text-title font-semibold text-th-text" title={name}>
 					{name}
 				</div>
@@ -185,3 +204,26 @@ export function FileListBar({
 	);
 }
 
+/**
+ * In place of the files of a session whose folder is not known. The folder may
+ * still come, and the files with it, so the home is offered and not opened: a
+ * session whose machine is away would otherwise wait here for good.
+ */
+export function FolderUnknown({ onOpenHome }: { onOpenHome: () => Promise<void> }) {
+	const { t } = useTranslation();
+	const [opening, setOpening] = useState(false);
+	return (
+		<div className="flex flex-col items-center gap-4 px-6 text-center">
+			<p className="text-body text-th-text-secondary">{t("files.folderUnknown")}</p>
+			<Button
+				disabled={opening}
+				onClick={() => {
+					setOpening(true);
+					void onOpenHome().finally(() => setOpening(false));
+				}}
+			>
+				{t("files.openHome")}
+			</Button>
+		</div>
+	);
+}

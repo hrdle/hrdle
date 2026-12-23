@@ -37,6 +37,17 @@ interface SessionHistoryV2Props {
 	onSessionResumed?: () => void;
 	onSelectSession?: (session: SessionResponse) => void;
 	activeSessions?: ActiveSession[];
+	/**
+	 * The host draws the search and the filters button in its own header (the
+	 * phone's list), so this view draws neither and reports what that button
+	 * needs: whether the filters sit beside the list, and how many are set.
+	 */
+	hostBar?: {
+		query: string;
+		filtersOpen: boolean;
+		onFiltersOpenChange: (open: boolean) => void;
+		onState: (state: { sidebar: boolean; filters: number }) => void;
+	};
 }
 
 const SIDEBAR_MIN_WIDTH = 760;
@@ -71,6 +82,7 @@ export function SessionHistoryV2({
 	onSessionResumed,
 	onSelectSession,
 	activeSessions = [],
+	hostBar,
 }: SessionHistoryV2Props) {
 	const { t } = useTranslation();
 	const {
@@ -117,7 +129,8 @@ export function SessionHistoryV2({
 	});
 
 	// Incremental search: debounce keystrokes into the existing SSE search.
-	const [searchInput, setSearchInput] = useState("");
+	const [ownSearchInput, setSearchInput] = useState("");
+	const searchInput = hostBar ? hostBar.query : ownSearchInput;
 	useEffect(() => {
 		const q = searchInput.trim();
 		const handle = setTimeout(() => {
@@ -128,7 +141,10 @@ export function SessionHistoryV2({
 
 	// Faceted filter state + responsive sidebar/drawer.
 	const [facet, setFacet] = useState<FacetState>(() => emptyFacetState());
-	const [drawerOpen, setDrawerOpen] = useState(false);
+	const [ownDrawerOpen, setOwnDrawerOpen] = useState(false);
+	const drawerOpen = hostBar ? hostBar.filtersOpen : ownDrawerOpen;
+	const hostDrawer = hostBar?.onFiltersOpenChange;
+	const setDrawerOpen = hostDrawer ?? setOwnDrawerOpen;
 	const [wide, setWide] = useState(false);
 	// Callback ref so the observer attaches whenever the root actually mounts —
 	// the loading/error early-returns render a ref-less node first, so a
@@ -149,7 +165,7 @@ export function SessionHistoryV2({
 	// ghost-reopen if the viewport narrows again.
 	useEffect(() => {
 		if (wide) setDrawerOpen(false);
-	}, [wide]);
+	}, [wide, setDrawerOpen]);
 
 	// Drag-resizable sidebar width, persisted across sessions.
 	const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
@@ -233,6 +249,12 @@ export function SessionHistoryV2({
 		);
 	}, [sourceItems, facet, isSearchMode, dirNameBySession, t]);
 
+	const reportBar = hostBar?.onState;
+	const filterCount = chips.length;
+	useEffect(() => {
+		reportBar?.({ sidebar: wide, filters: filterCount });
+	}, [reportBar, wide, filterCount]);
+
 	const facetActive = isFacetActive(facet);
 	const sessionCount = rows.reduce(
 		(n, r) => (r.kind === "session" ? n + 1 : n),
@@ -275,41 +297,43 @@ export function SessionHistoryV2({
 	return (
 		<div ref={setRootRef} className="flex h-full flex-col bg-cv-bg">
 			{/* Header: search + (narrow) Filters button */}
-			<div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-3">
-				<div className="relative max-w-sm flex-1">
-					<Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-cv-text-muted" />
-					<input
-						type="text"
-						value={searchInput}
-						onChange={(e) => setSearchInput(e.target.value)}
-						placeholder={t("history.searchPlaceholder")}
-						className="w-full min-h-tap rounded-full border border-cv-border bg-cv-surface pl-9 pr-11 text-body text-cv-text transition-colors placeholder:text-cv-text-muted focus:border-cv-accent/50 focus:outline-none"
-					/>
-					{searchInput && (
-						<IconButton
-							label={t("common.clear")}
-							icon={<X />}
-							onClick={() => setSearchInput("")}
-							className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full"
+			{!hostBar && (
+				<div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-3">
+					<div className="relative max-w-sm flex-1">
+						<Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-cv-text-muted" />
+						<input
+							type="text"
+							value={searchInput}
+							onChange={(e) => setSearchInput(e.target.value)}
+							placeholder={t("history.searchPlaceholder")}
+							className="w-full min-h-tap rounded-full border border-cv-border bg-cv-surface pl-9 pr-11 text-body text-cv-text transition-colors placeholder:text-cv-text-muted focus:border-cv-accent/50 focus:outline-none"
 						/>
+						{searchInput && (
+							<IconButton
+								label={t("common.clear")}
+								icon={<X />}
+								onClick={() => setSearchInput("")}
+								className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full"
+							/>
+						)}
+					</div>
+					{!wide && (
+						<button
+							type="button"
+							onClick={() => setDrawerOpen(true)}
+							className="inline-flex min-h-tap shrink-0 items-center gap-1.5 rounded-full border border-cv-border px-4 text-body text-cv-text-secondary transition-colors hover:bg-cv-surface"
+						>
+							<SlidersHorizontal className="h-3.5 w-3.5" />
+							{t("history.filters")}
+							{chips.length > 0 && (
+								<span className="rounded-full bg-cv-accent px-1.5 text-[10px] tabular-nums text-white">
+									{chips.length}
+								</span>
+							)}
+						</button>
 					)}
 				</div>
-				{!wide && (
-					<button
-						type="button"
-						onClick={() => setDrawerOpen(true)}
-						className="inline-flex min-h-tap shrink-0 items-center gap-1.5 rounded-full border border-cv-border px-4 text-body text-cv-text-secondary transition-colors hover:bg-cv-surface"
-					>
-						<SlidersHorizontal className="h-3.5 w-3.5" />
-						{t("history.filters")}
-						{chips.length > 0 && (
-							<span className="rounded-full bg-cv-accent px-1.5 text-[10px] tabular-nums text-white">
-								{chips.length}
-							</span>
-						)}
-					</button>
-				)}
-			</div>
+			)}
 
 			{/* Active facet chips */}
 			{chips.length > 0 && (

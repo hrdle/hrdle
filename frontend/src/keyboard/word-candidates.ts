@@ -155,15 +155,17 @@ export function usePaneWordSource({
 
 	const list = useCallback(
 		(path: string): Promise<FileInfo[]> => {
-			const cached = folders.current.get(path);
+			// The keyboard stays up from a session to one on another machine.
+			const key = `${filesBase} ${path}`;
+			const cached = folders.current.get(key);
 			if (cached) return cached;
 			const loaded = authFetch(`${filesBase}/list?${new URLSearchParams({ path })}`)
 				.then((res) => (res.ok ? res.json() : { files: [] }))
 				.then((data: { files?: FileInfo[] }) => data.files ?? [])
 				.catch(() => [] as FileInfo[]);
-			folders.current.set(path, loaded);
+			folders.current.set(key, loaded);
 			// A folder's listing is kept for a minute: long enough for one word, short enough to see new files.
-			window.setTimeout(() => folders.current.delete(path), 60_000);
+			window.setTimeout(() => folders.current.delete(key), 60_000);
 			return loaded;
 		},
 		[filesBase],
