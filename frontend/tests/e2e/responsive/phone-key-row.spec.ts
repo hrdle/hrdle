@@ -99,6 +99,9 @@ const inTime = (late: number) => {
 
 const TRIES = 5;
 
+/** An ordinary press comes after the 400ms in which the keyboard drops one as meant for the candidate picked. */
+const PAST_DROPPING = 500;
+
 /** A test measured again, on a page of its own, where nothing was. Anything else that fails fails it at once: a press dropped only sometimes is a failure. */
 const measured = (run: (page: Page) => Promise<void>) => async ({ context }: { context: BrowserContext }) => {
   const { timeout } = test.info();
@@ -348,7 +351,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
     // The browser gives a touch this near to the key, as it does a finger.
     expect(given[1]).toBe(name);
     await expect.poll(() => sent.some((s) => s.startsWith('/'))).toBe(true);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(PAST_DROPPING);
   }
 
   for (const [name, code] of [['→', '\x1b[C'], ['^C', '\x03']])
@@ -408,7 +411,7 @@ test.describe('a second touch at the bottom of a candidate', () => {
         const given = await touchTwice(page, at, gap);
         expect(given[0]).toMatch(picks);
         expect(given[1]).toBe(chip);
-        await page.waitForTimeout(300);
+        await page.waitForTimeout(PAST_DROPPING);
         expect(await done(chip)).toBe(taken ? 1 : 0);
         // The next one is its own.
         await key(page, chip).tap();
