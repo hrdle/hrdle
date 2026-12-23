@@ -51,7 +51,7 @@ export function HistoryRowV2({
 			{session.projectName}
 		</span>,
 		<span key="agent" className="inline-flex shrink-0 items-center gap-1">
-			<span className={`h-1.5 w-1.5 rounded-full ${badge.barClassName}`} />
+			<span className={`h-1.5 w-1.5 rounded-full ${badge.barClassName} mono:bg-cv-text-secondary phosphor:bg-cv-text-secondary`} />
 			{badge.label}
 		</span>,
 	];
