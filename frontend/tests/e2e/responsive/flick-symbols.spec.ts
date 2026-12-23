@@ -69,26 +69,45 @@ test.describe('symbols by flick', () => {
     }
   });
 
-  test('lifting one finger leaves the guide of the key another is on', async ({ page }) => {
-    const guide = page.getByTestId('flick-pop');
+  test.describe('with two fingers down', () => {
     // The protocol's touches cannot lift one finger of two, so the events are the page's own.
-    const finger = (face: string, pointerId: number) => {
+    const finger = (page: Page, face: string, pointerId: number) => {
       const key = kb(page).locator('button').filter({ hasText: new RegExp(`^${face}`) }).first();
-      const send = (type: string) =>
-        key.dispatchEvent(type, { pointerId, pointerType: 'touch', bubbles: true, cancelable: true, clientX: 0, clientY: 0 });
-      return { down: () => send('pointerdown'), up: () => send('pointerup') };
+      const send = async (type: string, clientX = 0) => {
+        const init = { pointerId, pointerType: 'touch', bubbles: true, cancelable: true, clientX, clientY: 0 };
+        await key.dispatchEvent(type, init);
+      };
+      return { down: () => send('pointerdown'), left: () => send('pointermove', -30), up: () => send('pointerup', -30), cancel: () => send('pointercancel') };
     };
-    const first = finger('abc', 11);
-    const second = finger('jkl', 12);
-    await first.down();
-    await expect(guide).toContainText('a');
-    await second.down();
-    await expect(guide).toContainText('j');
-    await first.up();
-    await expect(draft(page)).toHaveValue('a');
-    await expect(guide).toContainText('j');
-    await second.up();
-    await expect(guide).toHaveCount(0);
-    await expect(draft(page)).toHaveValue('aj');
+
+    test('the guide is the later key\'s, whatever the first finger does', async ({ page }) => {
+      const guide = page.getByTestId('flick-pop');
+      const [first, second] = [finger(page, 'abc', 11), finger(page, 'jkl', 12)];
+      await first.down();
+      await expect(guide).toContainText('a');
+      await second.down();
+      await expect(guide).toContainText('j');
+      await first.left();
+      await page.waitForTimeout(100);
+      await expect(guide).toContainText('j');
+      await first.up();
+      await expect(draft(page)).toHaveValue('b');
+      await expect(guide).toContainText('j');
+      await second.cancel();
+      await expect(guide).toHaveCount(0);
+      await expect(draft(page)).toHaveValue('b');
+    });
+
+    test('a guide follows the letters changing under it', async ({ page }) => {
+      const guide = page.getByTestId('flick-pop');
+      const held = finger(page, 'abc', 11);
+      await held.down();
+      await expect(guide).toContainText('a');
+      const mode = kb(page).getByRole('button', { name: 'かなと英字の切り替え' });
+      const other = { pointerId: 12, pointerType: 'touch', bubbles: true, cancelable: true };
+      await mode.dispatchEvent('pointerdown', other);
+      await mode.dispatchEvent('pointerup', other);
+      await expect(guide).toHaveText('かきくけこ');
+    });
   });
 });

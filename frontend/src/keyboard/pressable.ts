@@ -19,10 +19,7 @@ let lastPress = 0;
 
 /** The guide to what a pressed key types, and which of it the finger is on. */
 export interface Pop {
-	/** The middle of the key. */
-	x: number;
-	/** The key's upper edge. */
-	top: number;
+	key: { left: number; right: number; top: number; bottom: number };
 	chars: readonly string[];
 	dir: number;
 }
@@ -33,12 +30,18 @@ export type ShowPop = (next: SetStateAction<Pop | null>) => void;
 export const POP_RADIUS = 46;
 const POP_GAP = 4;
 
-/** Where a key's guide is centred: above the key, clear of the finger on it, and whole on the screen. */
-export function popCenter(pop: Pop, width: number): { x: number; y: number } {
+/**
+ * Where a key's guide is centred: above the key, clear of the finger on it, and
+ * whole on the screen. A keyboard at the top of the screen leaves no room above
+ * its first row, and the guide stands beside the key there.
+ */
+export function popCenter({ key }: Pop, width: number): { x: number; y: number } {
 	const inset = POP_RADIUS + POP_GAP;
+	const within = (x: number) => Math.max(inset, Math.min(x, width - inset));
+	if (key.top >= 2 * inset) return { x: within((key.left + key.right) / 2), y: key.top - inset };
 	return {
-		x: Math.max(inset, Math.min(pop.x, width - inset)),
-		y: Math.max(inset, pop.top - inset),
+		x: key.right + 2 * inset <= width ? key.right + inset : within(key.left - inset),
+		y: Math.max(inset, (key.top + key.bottom) / 2),
 	};
 }
 
@@ -82,6 +85,13 @@ export function usePressable(
 		shown.current = next;
 		show.current?.(next);
 	};
+	const turn = (chars: readonly string[]) => {
+		const mine = shown.current;
+		if (!mine) return;
+		const next = { ...mine, chars, dir: chars[dir.current] ? dir.current : 0 };
+		shown.current = next;
+		show.current?.((up) => (up === mine ? next : up));
+	};
 	const takeDown = () => {
 		const mine = shown.current;
 		shown.current = null;
@@ -92,6 +102,12 @@ export function usePressable(
 		if (timer.current !== null) window.clearTimeout(timer.current);
 		timer.current = null;
 	};
+	// Another finger can change what the key types while it is held.
+	const typed = pop?.chars.join("\n");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the characters changing is the trigger
+	useEffect(() => {
+		if (pop) turn(pop.chars);
+	}, [typed]);
 	// A key taken off the screen under the finger never hears it lift.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: both read refs alone
 	useEffect(
@@ -120,7 +136,7 @@ export function usePressable(
 		};
 		dir.current = 0;
 		setDown(true);
-		if (pop) putUp({ x: r.left + r.width / 2, top: r.top, chars: pop.chars, dir: 0 });
+		if (pop) putUp({ key: r, chars: pop.chars, dir: 0 });
 		onDown?.();
 		vibrate();
 		repeated.current = false;
@@ -144,7 +160,7 @@ export function usePressable(
 		dir.current = d;
 		if (d) stopRepeat();
 		if (d) vibrate(4);
-		if (shown.current) putUp({ ...shown.current, dir: shown.current.chars[d] ? d : 0 });
+		if (pop) turn(pop.chars);
 	};
 	const finish = (e: React.PointerEvent<HTMLElement>, fire: boolean) => {
 		const s = start.current;
