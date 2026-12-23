@@ -146,9 +146,11 @@ test.describe('the app\'s own fields', () => {
 
   test("Enter in the new session's name runs what Enter does there", async ({ page }) => {
     const created = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/sessions$/.test(r.url()));
+    await page.route('**/api/files/browse**', (route) => route.fulfill({ json: { path: '/home/dev', files: [], parentPath: '/home' } }));
     await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
-    const name = page.getByPlaceholder('空欄で自動生成').filter({ visible: true });
-    await name.tap();
+    await page.getByTestId('browse-chip').first().tap();
+    await page.getByTestId('session-name-field').tap();
+    const name = page.getByTestId('session-name');
     await expect(kb(page)).toHaveCount(1);
     expect(overlaps((await name.boundingBox()) as Box, (await kb(page).boundingBox()) as Box)).toBe(false);
     await enter(page).tap();
@@ -157,13 +159,13 @@ test.describe('the app\'s own fields', () => {
 
   test('a dialog moves only when the keyboard would cover it, and its buttons stay in sight', async ({ page }) => {
     await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
-    const dialog = page.getByRole('button', { name: '作成', exact: true }).locator('xpath=ancestor::div[contains(@class,"rounded")][1]');
+    const dialog = page.getByRole('dialog');
     await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)));
     const before = await box(dialog);
-    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+    await page.getByTestId('place-field').filter({ visible: true }).tap();
     await expect(kb(page)).toHaveCount(1);
     const keyboard = await box(kb(page));
-    const create = page.getByRole('button', { name: '作成', exact: true });
+    const create = page.getByTestId('start-session');
     await expect.poll(async () => overlaps(await box(create), keyboard)).toBe(false);
     await expect(create).toBeInViewport();
     // On a tablet the keyboard sits beside it: the dialog stays, and the app
@@ -326,7 +328,7 @@ test.describe('a field in the chat, and the file editor', () => {
 test.describe('a phone held sideways', () => {
   test.skip(() => test.info().project.name !== 'responsive-mobile', 'phones only');
 
-  test('a dialog too tall for the rows above the keyboard goes beside it', async ({ page }) => {
+  test('a dialog on a screen too short for its footer keeps the field and the rows clear of the keyboard', async ({ page }) => {
     await page.addInitScript(() => {
       localStorage.setItem('hrdle-language', 'ja');
       localStorage.setItem('hrdle-tablet-keyboard-spot', 'bottom-right');
@@ -335,12 +337,19 @@ test.describe('a phone held sideways', () => {
     await bootApp(page);
     await page.locator('[data-onboarding="session-list"]').first().click();
     await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
-    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+    await page.getByTestId('place-field').filter({ visible: true }).tap();
     await expect(kb(page)).toHaveCount(1);
     const keyboard = await box(kb(page));
-    const create = page.getByRole('button', { name: '作成', exact: true });
-    await expect.poll(async () => (await box(create)).x + (await box(create)).width).toBeLessThanOrEqual(keyboard.x);
-    await expect(create).toBeInViewport();
+    // While the field is typed into, the rows have the sheet; its action is
+    // back, beside the keyboard's place, once the field is left.
+    const field = page.getByTestId('place-field').locator('..');
+    await expect.poll(async () => overlaps(await box(field), await box(kb(page)))).toBe(false);
+    await expect(field).toBeInViewport();
+    // Beside the sheet it has the screen's height, and keys of the size chosen.
+    await expect(page.locator('[data-tiny-keyboard]')).toHaveCount(0);
+    await expect(page.getByTestId('start-session')).toHaveCount(0);
+    await page.getByRole('heading', { name: '新規セッション' }).tap();
+    await expect(page.getByTestId('start-session')).toBeInViewport();
   });
 
   test('a page that would drop the field when narrowed keeps it, above the keyboard', async ({ page }) => {

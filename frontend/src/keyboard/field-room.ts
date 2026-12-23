@@ -66,12 +66,18 @@ export function layerRoom(screen: Rect, layer: Rect, part: Rect, keyboard: Rect,
 	const tall = edge === "bottom" ? keyboard.top - screen.top : screen.bottom - keyboard.bottom;
 	const onRight = keyboard.left + keyboard.right > screen.left + screen.right;
 	const wide = onRight ? keyboard.left - screen.left : screen.right - keyboard.right;
-	const beside: Room = onRight
-		? { top: 0, bottom: 0, right: Math.max(0, Math.ceil(layer.right - keyboard.left)) }
-		: { top: 0, bottom: 0, left: Math.max(0, Math.ceil(keyboard.right - layer.left)) };
+	const beside = besideRoom(screen, layer, keyboard);
 	if (needHeight <= tall) return rows;
 	if (needWidth <= wide) return beside;
 	return tall * (screen.right - screen.left) >= wide * (screen.bottom - screen.top) ? rows : beside;
+}
+
+/** The width a layer gives up to stand beside the keyboard, on the side with more of the screen. */
+export function besideRoom(screen: Rect, layer: Rect, keyboard: Rect): Room {
+	const onRight = keyboard.left + keyboard.right > screen.left + screen.right;
+	return onRight
+		? { top: 0, bottom: 0, right: Math.max(0, Math.ceil(layer.right - keyboard.left)) }
+		: { top: 0, bottom: 0, left: Math.max(0, Math.ceil(keyboard.right - layer.left)) };
 }
 
 /**

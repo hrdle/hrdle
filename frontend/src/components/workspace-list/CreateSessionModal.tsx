@@ -1,52 +1,30 @@
-/** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import { Check, Copy, ExternalLink, Folder, Plus } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, Pencil } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AGENT_PROVIDERS, type AgentAvailabilityResponse, type AgentProvider, DEFAULT_AGENT_PROVIDER, type FileInfo, LOCAL_PEER_ID, type PeerClientView, PLAIN_SHELL, type SessionLaunch } from "../../../../shared/types";
-import { toHomeShortPath } from "../../utils/path";
-import { authFetch } from "../../services/api";
+import {
+	AGENT_PROVIDERS,
+	type AgentAvailabilityResponse,
+	type AgentProvider,
+	DEFAULT_AGENT_PROVIDER,
+	LOCAL_PEER_ID,
+	type PeerClientView,
+	type PeerHistoryProjectsResponse,
+	PLAIN_SHELL,
+	type SessionLaunch,
+} from "../../../../shared/types";
+import { API_BASE, authFetch } from "../../services/api";
 import { copyText } from "../../utils/clipboard";
+import { isPhone } from "../../utils/device-type";
+import { getBookmarks } from "../../utils/file-places";
+import { autoName, baseName, buildPlaces, rememberedLaunch, rememberLaunch, startingLaunch } from "../../utils/new-session-places";
+import { toHomeShortPath } from "../../utils/path";
+import { Button } from "../ui/Button";
+import { ErrorBanner } from "../ui/ErrorBanner";
+import { Sheet } from "../ui/Sheet";
 import { AgentPicker } from "./AgentPicker";
-
-const API_BASE = import.meta.env.VITE_API_URL || "";
-
-// Directory browser API functions
-// When peerId is given, the call is routed to /api/peers/:peerId/files/*.
-async function browseDirectory(
-	path?: string,
-	peerId?: string,
-): Promise<{ path: string; files: FileInfo[]; parentPath: string | null }> {
-	const isRemote = peerId && peerId !== "local";
-	const base = isRemote
-		? `${API_BASE}/api/peers/${encodeURIComponent(peerId)}/files/browse`
-		: `${API_BASE}/api/files/browse`;
-	const url = path ? `${base}?path=${encodeURIComponent(path)}` : base;
-	const response = await authFetch(url);
-	if (!response.ok) {
-		throw new Error("Failed to browse directory");
-	}
-	return response.json();
-}
-
-async function createDirectory(
-	path: string,
-	peerId?: string,
-): Promise<{ path: string; success: boolean }> {
-	const isRemote = peerId && peerId !== "local";
-	const url = isRemote
-		? `${API_BASE}/api/peers/${encodeURIComponent(peerId)}/files/mkdir`
-		: `${API_BASE}/api/files/mkdir`;
-	const response = await authFetch(url, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({ path }),
-	});
-	if (!response.ok) {
-		const error = await response.json();
-		throw new Error(error.error || "Failed to create directory");
-	}
-	return response.json();
-}
+import { MachinePicker } from "./MachinePicker";
+import { FIELD_CLASS, PickerField } from "./PickerField";
+import { browseFolder, PlacePicker } from "./PlacePicker";
 
 /**
  * Which agents the chosen server can start. Unknown (an older server, or one
@@ -111,11 +89,67 @@ function InstallHint({ agent }: { agent: AgentProvider }) {
 	);
 }
 
-// Create session modal with directory picker
+/** Every machine's folders with a conversation; null when the history cannot be read. */
+async function fetchProjects(): Promise<PeerHistoryProjectsResponse | null> {
+	try {
+		const response = await authFetch(`${API_BASE}/api/peers/projects`, {}, 8000);
+		return response.ok ? ((await response.json()) as PeerHistoryProjectsResponse) : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The width the sheet gives its content and the height its layer has for it.
+ * Measured, not asked of the screen: the keyboard takes its room from the
+ * layer, beside the sheet or under it, and the screen's size does not change.
+ */
+function useRoom(content: React.RefObject<HTMLElement | null>): { width: number; height: number } {
+	const [room, setRoom] = useState({ width: window.innerWidth, height: window.innerHeight });
+	useLayoutEffect(() => {
+		const el = content.current;
+		const layer = el?.closest('[role="dialog"]')?.parentElement;
+		if (!el || !layer) return;
+		const measure = () => {
+			const style = getComputedStyle(layer);
+			const next = {
+				width: el.clientWidth,
+				height: layer.clientHeight - Number.parseFloat(style.paddingTop) - Number.parseFloat(style.paddingBottom),
+			};
+			setRoom((prev) => (prev.width === next.width && prev.height === next.height ? prev : next));
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(el);
+		observer.observe(layer);
+		return () => observer.disconnect();
+	}, [content]);
+	return room;
+}
+
+/** The settings go beside the folders when the content is this wide and the layer this tall; under them otherwise. */
+const COLUMNS_FROM = { width: 620, height: 440 };
+/** A footer of one row: where height is short and the width holds the settings and the action side by side. */
+const ONE_ROW = { below: 500, from: 560 };
+/** Below this height the footer gives its room to the rows while the field is typed into. */
+const ROWS_ONLY_BELOW = 400;
+
+export interface OpenSessionPlace {
+	name: string;
+	path?: string;
+	peerId: string;
+}
+
+/**
+ * A new session: choose a folder, then start. The folder leads because it is
+ * the one thing that differs each time; the name follows from it, and the
+ * agent and the machine are the ones used last.
+ */
 export function CreateSessionModal({
 	onConfirm,
 	onCancel,
 	existingNames,
+	openSessions,
 	externalError,
 	agentFailure,
 	onOpenCreated,
@@ -129,6 +163,8 @@ export function CreateSessionModal({
 	) => Promise<void>;
 	onCancel: () => void;
 	existingNames: Set<string>;
+	/** Every machine's open sessions, for the folders they are in. */
+	openSessions: OpenSessionPlace[];
 	externalError?: string | null;
 	/** The workspace was created but its agent did not start. */
 	agentFailure?: { name: string; agent: AgentProvider; message: string } | null;
@@ -136,366 +172,307 @@ export function CreateSessionModal({
 	peers: PeerClientView[];
 }) {
 	const { t } = useTranslation();
-	const [name, setName] = useState("");
-	const [agent, setAgent] = useState<SessionLaunch>(DEFAULT_AGENT_PROVIDER);
-	const [selectedPeerId, setSelectedPeerId] = useState<string>(LOCAL_PEER_ID);
-	const [nameManuallyEdited, setNameManuallyEdited] = useState(false);
-	const [currentPath, setCurrentPath] = useState<string>("");
-	const [directories, setDirectories] = useState<FileInfo[]>([]);
-	const [parentPath, setParentPath] = useState<string | null>(null);
-	const [isLoading, setIsLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
-	const [showNewFolderInput, setShowNewFolderInput] = useState(false);
-	const [newFolderName, setNewFolderName] = useState("");
-	const [creatingFolder, setCreatingFolder] = useState(false);
-	const [creating, setCreating] = useState(false);
-	const inputRef = useRef<HTMLInputElement>(null);
-	const newFolderInputRef = useRef<HTMLInputElement>(null);
+	const [phone] = useState(isPhone);
+	const content = useRef<HTMLDivElement>(null);
+	const room = useRoom(content);
+	const columns = !phone && room.width >= COLUMNS_FROM.width && room.height >= COLUMNS_FROM.height;
+	const short = room.height < ONE_ROW.below && room.width >= ONE_ROW.from;
+	// A press on a row blurs the field first; the footer coming back at once
+	// would move the row from under the finger.
+	const [searching, setSearching] = useState(false);
+	const searchEnd = useRef(0);
+	const onSearching = (on: boolean) => {
+		window.clearTimeout(searchEnd.current);
+		if (on) setSearching(true);
+		else searchEnd.current = window.setTimeout(() => setSearching(false), 300);
+	};
+	useEffect(() => () => window.clearTimeout(searchEnd.current), []);
 
-	const isRemote = selectedPeerId !== LOCAL_PEER_ID;
+	// What was used last, unless it cannot be used now; `notice` says which.
+	const [start] = useState(() => startingLaunch(rememberedLaunch(), peers));
+	const [agent, setAgent] = useState<SessionLaunch>(start.agent);
+	const [agentFrom, setAgentFrom] = useState<"last" | "chosen" | "fallback">("last");
+	const [lostAgent, setLostAgent] = useState<AgentProvider | null>(null);
+	const [peerId, setPeerId] = useState(start.peerId);
+	const [peerChosen, setPeerChosen] = useState(false);
+	const [chosen, setChosen] = useState<string | null>(null);
+	const [name, setName] = useState("");
+	const [editingName, setEditingName] = useState(false);
+	const [creating, setCreating] = useState(false);
+	const nameInput = useRef<HTMLInputElement>(null);
+	const nameLabelId = useId();
+	const nameValueId = useId();
+
+	const isRemote = peerId !== LOCAL_PEER_ID;
 	const [availability, setAvailability] = useState<{
 		peerId: string;
 		agents: AgentAvailabilityResponse["agents"];
 	} | null>(null);
 	useEffect(() => {
 		let cancelled = false;
-		fetchAgentAvailability(selectedPeerId).then((agents) => {
-			if (!cancelled) setAvailability({ peerId: selectedPeerId, agents });
+		fetchAgentAvailability(peerId).then((agents) => {
+			if (!cancelled) setAvailability({ peerId, agents });
 		});
 		return () => {
 			cancelled = true;
 		};
-	}, [selectedPeerId]);
-	const availableOnPeer =
-		availability?.peerId === selectedPeerId ? availability.agents : {};
+	}, [peerId]);
+	const availableOnPeer = availability?.peerId === peerId ? availability.agents : {};
 	const isMissing = (id: AgentProvider) => availableOnPeer[id]?.installed === false;
 	const missingAgent = agent !== PLAIN_SHELL && isMissing(agent) ? agent : null;
 
-	const nameManuallyEditedRef = useRef(nameManuallyEdited);
-	nameManuallyEditedRef.current = nameManuallyEdited;
-	const existingNamesRef = useRef(existingNames);
-	existingNamesRef.current = existingNames;
+	// The agent used last is not on this machine: back to the default, and say
+	// so. One the person picked here stays, with how to install it.
+	useEffect(() => {
+		if (agentFrom !== "last" || !missingAgent || missingAgent === DEFAULT_AGENT_PROVIDER) return;
+		setLostAgent(missingAgent);
+		setAgent(DEFAULT_AGENT_PROVIDER);
+		setAgentFrom("fallback");
+	}, [agentFrom, missingAgent]);
 
-	const loadDirectory = useCallback(
-		async (path: string | undefined, peerId: string) => {
-			setIsLoading(true);
-			setError(null);
-			try {
-				const target = peerId === LOCAL_PEER_ID ? undefined : peerId;
-				const result = await browseDirectory(path, target);
-				setCurrentPath(result.path);
-				setDirectories(result.files);
-				setParentPath(result.parentPath);
+	const [home, setHome] = useState<{ peerId: string; path: string | null } | null>(null);
+	useEffect(() => {
+		let cancelled = false;
+		void browseFolder(peerId).then((listing) => {
+			if (!cancelled) setHome({ peerId, path: listing?.path ?? null });
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [peerId]);
+	const homeHere = home?.peerId === peerId ? home : null;
 
-				// Auto-suggest session name from directory name (only if not manually edited)
-				if (!nameManuallyEditedRef.current) {
-					const dirName = result.path.split("/").pop() || "";
-					let suggested = dirName;
-					let counter = 1;
-					while (existingNamesRef.current.has(suggested)) {
-						suggested = `${dirName}-${counter++}`;
-					}
-					setName(suggested);
-				}
-			} catch (err) {
-				setError(err instanceof Error ? err.message : "Failed to load directory");
-				setDirectories([]);
-				setParentPath(null);
-			} finally {
-				setIsLoading(false);
-			}
-		},
-		[],
+	const [projects, setProjects] = useState<PeerHistoryProjectsResponse | null | undefined>(undefined);
+	useEffect(() => {
+		let cancelled = false;
+		void fetchProjects().then((answer) => {
+			if (!cancelled) setProjects(answer);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+	const recent =
+		projects === undefined
+			? "loading"
+			: projects === null || projects.errors?.some((e) => e.peerId === peerId)
+				? "failed"
+				: "ready";
+	const [bookmarks] = useState(getBookmarks);
+	const places = useMemo(
+		() =>
+			buildPlaces({
+				projects: (projects?.projects ?? []).filter((p) => p.peerId === peerId),
+				sessions: openSessions.filter((s) => s.peerId === peerId),
+				// Starred in this browser's file viewer, which does not say on which machine.
+				bookmarks: peerId === LOCAL_PEER_ID ? bookmarks : [],
+			}),
+		[projects, openSessions, bookmarks, peerId],
 	);
 
-	// Initial load, plus a reload whenever the peer changes
+	const auto = chosen ? autoName(chosen, existingNames) : "";
+	const sessionName = name.trim() || auto;
 	useEffect(() => {
-		loadDirectory(undefined, selectedPeerId);
-	}, [loadDirectory, selectedPeerId]);
+		if (editingName) nameInput.current?.focus();
+	}, [editingName]);
 
-	// Focus new folder input when shown
-	useEffect(() => {
-		if (showNewFolderInput) {
-			newFolderInputRef.current?.focus();
-		}
-	}, [showNewFolderInput]);
-
-	const handleDirectoryClick = (dir: FileInfo) => {
-		loadDirectory(dir.path, selectedPeerId);
-	};
-
-	const handleGoUp = () => {
-		if (parentPath) {
-			loadDirectory(parentPath, selectedPeerId);
-		}
-	};
-
-	const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-		setName(e.target.value);
-		setNameManuallyEdited(true);
-	};
-
-	const handleSubmit = async () => {
-		if (missingAgent) return;
+	const submit = async () => {
+		if (missingAgent || !chosen || creating) return;
 		setCreating(true);
+		rememberLaunch(agent, peerId);
 		try {
-			await onConfirm(name, currentPath, agent, isRemote ? selectedPeerId : undefined);
+			await onConfirm(sessionName, chosen, agent, isRemote ? peerId : undefined);
 		} finally {
 			setCreating(false);
 		}
 	};
 
-	const handleCreateFolder = async () => {
-		if (!newFolderName.trim()) return;
-
-		setCreatingFolder(true);
-		setError(null);
-		try {
-			const newPath = `${currentPath}/${newFolderName.trim()}`;
-			const target = isRemote ? selectedPeerId : undefined;
-			await createDirectory(newPath, target);
-			setShowNewFolderInput(false);
-			setNewFolderName("");
-			// Navigate to the new directory
-			loadDirectory(newPath, selectedPeerId);
-		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to create folder");
-		} finally {
-			setCreatingFolder(false);
-		}
-	};
-
-	const shortPath = toHomeShortPath(currentPath);
-
-	return (
-		<div className="fixed inset-0 z-50 flex items-start justify-center pt-4 bg-[var(--color-overlay)] animate-backdrop-in">
-			<div className="bg-th-surface rounded-lg p-4 max-w-md w-full mx-4 shadow-xl max-h-[min(70vh,calc(100%-2rem))] flex flex-col animate-modal-in">
-				{/* Scrolls once the list is down to two rows, which a keyboard above or
-				    below it leaves no room for on a short screen; the buttons stay. */}
-				<div className="-mx-4 flex min-h-0 flex-col overflow-y-auto px-4 *:shrink-0" data-testid="new-session-fields">
-					<h3 className="text-lg font-bold text-th-text mb-3">
-						{t("session.newSession")}
-					</h3>
-
-					{/* Session name input */}
-					<label className="mb-3 block">
-						<span className="text-xs text-th-text-secondary mb-1 block">
-							{t("session.sessionName")}
-						</span>
-						<input
-							ref={inputRef}
-							type="text"
-							placeholder={t("session.sessionNamePlaceholder")}
-							value={name}
-							onChange={handleNameChange}
-							onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
-							className="w-full px-3 py-2 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted text-sm"
-						/>
-					</label>
-
-					<div className="mb-3">
-						<AgentPicker label={t("session.agent")} value={agent} onChange={setAgent} isMissing={isMissing} />
-						{missingAgent && <InstallHint agent={missingAgent} />}
-						{agent === PLAIN_SHELL && (
-							<p
-								className="mt-1.5 text-xs text-th-text-muted"
-								data-testid="plain-shell-hint"
-							>
-								{t("session.plainShellHint")}
-							</p>
-						)}
-					</div>
-
-					{/* Server (peer) selector - hidden when there is only one */}
-					{peers.length > 1 && (
-						<div className="mb-3">
-							<div className="text-xs text-th-text-secondary mb-1">Server</div>
-							<div className="grid grid-cols-2 gap-2">
-								{peers.map((peer) => (
-									<button
-										key={peer.id}
-										type="button"
-										onClick={() => setSelectedPeerId(peer.id)}
-										disabled={peer.id !== LOCAL_PEER_ID && peer.status !== "online"}
-										className={`px-3 py-2 rounded border text-sm font-medium transition-colors truncate text-left ${
-											selectedPeerId === peer.id
-												? "border-key bg-th-surface-active text-th-text"
-												: "border-th-border bg-th-bg text-th-text-secondary hover:bg-th-surface-active"
-										} disabled:opacity-40 disabled:cursor-not-allowed`}
-										style={{
-											borderLeftColor: selectedPeerId === peer.id ? undefined : peer.color,
-											borderLeftWidth: 3,
-										}}
-									>
-										{peer.nickname}
-									</button>
-								))}
-							</div>
-						</div>
-					)}
-
-					{/* Directory picker - same for local and remote (remote browses the peer's filesystem) */}
-					<div className="flex items-center justify-between mb-2">
-						<span className="text-xs text-th-text-secondary">
-							{t("session.workingDirectory")}
-						</span>
-						<button
-							type="button"
-							onClick={() => setShowNewFolderInput(true)}
-							className="text-xs text-th-text flex items-center gap-1"
-							disabled={showNewFolderInput}
-						>
-							<Plus className="w-3 h-3" />
-							{t("session.newFolder")}
-						</button>
-					</div>
-
-					{/* Current path display */}
-					<div className="text-xs text-th-text-secondary bg-th-bg px-2 py-1.5 rounded mb-2 truncate">
-						{shortPath}
-					</div>
-
-					{/* New folder input */}
-					{showNewFolderInput && (
-						<div className="flex gap-2 mb-2">
-							<input
-								ref={newFolderInputRef}
-								type="text"
-								placeholder={t("session.folderName")}
-								value={newFolderName}
-								onChange={(e) => setNewFolderName(e.target.value)}
-								onKeyDown={(e) => {
-									if (e.key === "Enter") handleCreateFolder();
-									if (e.key === "Escape") {
-										setShowNewFolderInput(false);
-										setNewFolderName("");
-									}
-								}}
-								className="flex-1 px-2 py-1 bg-th-bg border border-th-border rounded text-th-text placeholder-th-text-muted focus:outline-none focus:border-th-text-muted text-sm"
-								disabled={creatingFolder}
-							/>
-							<button
-								type="button"
-								onClick={handleCreateFolder}
-								disabled={creatingFolder || !newFolderName.trim()}
-								className="px-2 py-1 bg-key text-key-text hover:opacity-90 disabled:bg-th-surface-active disabled:text-th-text-muted rounded text-sm transition-colors"
-							>
-								{creatingFolder ? "…" : t("common.create")}
-							</button>
-							<button
-								type="button"
-								onClick={() => {
-									setShowNewFolderInput(false);
-									setNewFolderName("");
-								}}
-								className="px-2 py-1 bg-th-surface-active hover:bg-th-surface-active rounded text-sm transition-colors"
-							>
-								×
-							</button>
-						</div>
-					)}
-
-					{/* Error display */}
-					{(error || externalError) && (
-						<div className="text-xs text-danger mb-2">
-							{externalError || error}
-						</div>
-					)}
-					{agentFailure && (
-						<div
-							role="alert"
-							className="text-xs text-th-warning mb-2 break-words"
-						>
-							{t("session.agentStartFailed", {
-								name: agentFailure.name,
-								agent: t(AGENT_PROVIDERS[agentFailure.agent].labelKey),
-								message: agentFailure.message,
-							})}
-						</div>
-					)}
-
-					{/* Directory list */}
-					<div className="min-h-[66px] shrink! overflow-y-auto bg-th-bg rounded border border-th-border" data-testid="directory-list">
-						{isLoading ? (
-							<div className="p-4 text-center text-th-text-muted text-sm">
-								{t("common.loading")}
-							</div>
-						) : (
-							<div className="divide-y divide-th-border">
-								{/* Parent directory */}
-								{parentPath && (
-									<button
-										type="button"
-										onClick={handleGoUp}
-										className="w-full px-3 py-2 text-left hover:bg-th-surface flex items-center gap-2 text-sm"
-									>
-										<Folder className="w-4 h-4 text-th-text-secondary" />
-										<span className="text-th-text-secondary">..</span>
-									</button>
-								)}
-
-								{/* Directories (hide hidden directories) */}
-								{directories
-									.filter((dir) => !dir.isHidden)
-									.map((dir) => (
-										<button
-											type="button"
-											key={dir.path}
-											onClick={() => handleDirectoryClick(dir)}
-											className="w-full px-3 py-2 text-left hover:bg-th-surface flex items-center gap-2 text-sm"
-										>
-											<Folder className="w-4 h-4 text-th-text-soft" />
-											<span
-												className={`truncate ${dir.isHidden ? "text-th-text-muted" : "text-th-text"}`}
-											>
-												{dir.name}
-											</span>
-										</button>
-									))}
-
-								{directories.length === 0 && !parentPath && (
-									<div className="p-4 text-center text-th-text-muted text-sm">
-										{t("session.noSubdirectories")}
-									</div>
-								)}
-							</div>
-						)}
-					</div>
+	const compact = !columns;
+	const nameField = editingName ? (
+		<label className="block min-w-0 flex-1">
+			<span className={compact ? "sr-only" : "mb-1 block text-caption text-th-text-secondary"}>
+				{t("session.sessionName")}
+			</span>
+			<input
+				ref={nameInput}
+				type="text"
+				value={name}
+				placeholder={auto || t("session.sessionNamePlaceholder")}
+				onChange={(e) => setName(e.target.value)}
+				onKeyDown={(e) => e.key === "Enter" && void submit()}
+				onBlur={() => setEditingName(false)}
+				data-testid="session-name"
+					data-kb-beside
+				className={`${FIELD_CLASS} w-full border-th-text-muted placeholder-th-text-muted`}
+			/>
+			{!compact && <span className="mt-1 block text-caption text-th-text-muted">{t("session.nameEmptyHint")}</span>}
+		</label>
+	) : (
+		<PickerField
+			label={t("session.sessionName")}
+			labelId={nameLabelId}
+			valueId={nameValueId}
+			value={sessionName || (compact ? t("session.nameAuto") : "—")}
+			hint={name.trim() ? undefined : t("session.nameFromFolder")}
+			compact={compact}
+			onOpen={() => setEditingName(true)}
+			testId="session-name-field"
+			icon={<Pencil aria-hidden="true" className="h-4 w-4 shrink-0 text-th-text-muted" />}
+		/>
+	);
+	const agentField = (
+		<AgentPicker
+			label={t("session.agent")}
+			value={agent}
+			onChange={(next) => {
+				setAgent(next);
+				setAgentFrom("chosen");
+			}}
+			isMissing={isMissing}
+			compact={compact}
+			hint={agentFrom === "last" ? t("session.sameAsLast") : undefined}
+		/>
+	);
+	const machineField = peers.length > 1 && (
+		<MachinePicker
+			peers={peers}
+			value={peerId}
+			onChange={(next) => {
+				if (next === peerId) return;
+				setPeerId(next);
+				setPeerChosen(true);
+				setChosen(null);
+			}}
+			compact={compact}
+			hint={!peerChosen && !start.lostMachine ? t("session.sameAsLast") : undefined}
+		/>
+	);
+	const notes = (
+		<>
+			{start.lostMachine && !peerChosen && (
+				<p className="text-caption text-th-text-muted" data-testid="machine-fallback">
+					{t("session.machineFallback", { name: start.lostMachine })}
+				</p>
+			)}
+			{lostAgent && agentFrom === "fallback" && (
+				<p className="text-caption text-th-text-muted" data-testid="agent-fallback">
+					{t("session.agentFallback", {
+						agent: t(AGENT_PROVIDERS[lostAgent].labelKey),
+						fallback: t(AGENT_PROVIDERS[DEFAULT_AGENT_PROVIDER].labelKey),
+					})}
+				</p>
+			)}
+			{missingAgent && <InstallHint agent={missingAgent} />}
+			{agent === PLAIN_SHELL && (
+				<p className="text-caption text-th-text-muted" data-testid="plain-shell-hint">
+					{t("session.plainShellHint")}
+				</p>
+			)}
+			{externalError && <ErrorBanner title={externalError} />}
+			{agentFailure && (
+				<div role="alert" className="break-words text-caption text-th-warning">
+					{t("session.agentStartFailed", {
+						name: agentFailure.name,
+						agent: t(AGENT_PROVIDERS[agentFailure.agent].labelKey),
+						message: agentFailure.message,
+					})}
 				</div>
+			)}
+		</>
+	);
+	const action = agentFailure ? (
+		// Creating again would make a second workspace beside the one that
+		// already exists.
+		<Button variant="primary" block onClick={onOpenCreated}>
+			{t("session.openWorkspace")}
+		</Button>
+	) : (
+		<Button variant="primary" block disabled={!chosen || creating || !!missingAgent} onClick={() => void submit()} data-testid="start-session">
+			{creating && agent !== PLAIN_SHELL
+				? t("session.startingAgent")
+				: chosen
+					? t("session.startIn", { path: toHomeShortPath(chosen) })
+					: t("session.chooseFolderFirst")}
+		</Button>
+	);
+	const picker = (
+		<PlacePicker
+			key={peerId}
+			peerId={peerId}
+			home={homeHere?.path ?? null}
+			places={places}
+			recent={recent}
+			chosen={chosen}
+			onChoose={setChosen}
+			onSearching={onSearching}
+		/>
+	);
+	const homeFailed = homeHere && homeHere.path === null && (
+		<ErrorBanner title={t("session.machineNoAnswer")} className="mb-3" />
+	);
 
-				{/* Action buttons */}
-				<div className="flex shrink-0 gap-3 justify-end mt-3 pt-3 border-t border-th-border">
-					<button
-						type="button"
-						onClick={onCancel}
-						className="px-4 py-2 bg-th-surface-active hover:bg-th-surface-active rounded font-medium transition-colors text-sm"
-					>
-						{t("common.cancel")}
-					</button>
-					{agentFailure ? (
-						// Creating again would make a second workspace beside the one
-						// that already exists.
-						<button
-							type="button"
-							onClick={onOpenCreated}
-							className="px-4 py-2 bg-key text-key-text hover:opacity-90 rounded font-medium transition-colors text-sm"
-						>
-							{t("session.openWorkspace")}
-						</button>
-					) : (
-						<button
-							type="button"
-							onClick={handleSubmit}
-							disabled={creating || !!missingAgent}
-							className="px-4 py-2 bg-key text-key-text hover:opacity-90 disabled:opacity-60 rounded font-medium transition-colors text-sm"
-						>
-							{creating && agent !== PLAIN_SHELL
-								? t("session.startingAgent")
-								: t("common.create")}
-						</button>
-					)}
+	const rowsOnly = !columns && room.height < ROWS_ONLY_BELOW && searching;
+	// The footer's height while it shows, kept as empty rows once it gives way:
+	// a sheet that shrank on the press that focused the field would move the
+	// field from under the finger, and the press would land on the backdrop.
+	const footerHeight = useRef(0);
+	useLayoutEffect(() => {
+		const sheet = content.current?.closest('[role="dialog"]');
+		if (!columns && !rowsOnly && sheet?.lastElementChild) footerHeight.current = (sheet.lastElementChild as HTMLElement).offsetHeight;
+	});
+	const footer = (
+		<div className="flex flex-col gap-2">
+			{notes}
+			{/* One row where there is no height to spare, the action taking what the settings leave. */}
+			<div className={short ? "flex items-center gap-2" : "flex flex-col gap-2"}>
+				<div className="flex min-w-0 gap-2">
+					{nameField}
+					{!editingName && agentField}
+					{!editingName && machineField}
 				</div>
+				<div className={short ? "min-w-0 flex-1" : ""}>{action}</div>
 			</div>
 		</div>
+	);
+	return (
+		<Sheet
+			label={t("session.newSession")}
+			title
+			width="lg"
+			phone={phone}
+			onClose={onCancel}
+			// A press on a row blurs the field and brings the footer back, by
+			// which time the row has been pressed.
+			footer={columns || rowsOnly ? undefined : footer}
+		>
+			{homeFailed}
+			{/* The picker stays the first child in both layouts, or it would start over when the keyboard narrows the sheet. */}
+			<div ref={content} className={columns ? "flex gap-5" : ""} data-testid="new-session-fields">
+				{picker}
+				{columns && (
+					<div className="sticky top-0 flex w-[264px] shrink-0 flex-col gap-3 self-start border-l border-th-border pl-5">
+						<div>
+							<div className="mb-1 text-caption text-th-text-secondary">{t("session.folder")}</div>
+							{chosen ? (
+								<div className="rounded-control bg-th-surface-active px-3 py-2" data-testid="chosen-folder">
+									<div className="truncate text-title font-semibold">{baseName(chosen)}</div>
+									<div className="truncate font-mono text-caption text-th-text-muted">{toHomeShortPath(chosen)}</div>
+								</div>
+							) : (
+								<div className="rounded-control border border-dashed border-th-border px-3 py-2 text-body text-th-text-muted">
+									{t("session.chooseFromLeft")}
+								</div>
+							)}
+						</div>
+						{nameField}
+						<div>{agentField}</div>
+						{machineField && <div>{machineField}</div>}
+						{notes}
+						<div className="mt-1">{action}</div>
+					</div>
+				)}
+			</div>
+			{rowsOnly && <div aria-hidden="true" style={{ height: footerHeight.current }} />}
+		</Sheet>
 	);
 }

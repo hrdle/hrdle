@@ -222,7 +222,7 @@ test.describe('in a dialog', () => {
     await bootApp(page);
     await page.locator('[data-onboarding="session-list"]').first().click();
     await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
-    const name = page.getByPlaceholder('空欄で自動生成').filter({ visible: true });
+    const name = page.getByTestId('place-field').filter({ visible: true });
     await name.tap();
     await expect(hint(page)).toHaveText('画面をなぞってしまう');
     await key(page, 'か').tap();
@@ -415,10 +415,12 @@ test.describe('on a phone held sideways', () => {
   test.use({ viewport: { width: 851, height: 393 }, screen: { width: 851, height: 393 } });
 
   test('a dialog draws the keyboard too small for the hint to be read', async ({ page }) => {
+    // The new session's fields stand beside a keyboard as tall as the screen, so only the small size is this small there.
+    await page.addInitScript(() => localStorage.setItem('hrdle-tablet-keyboard-size', 'small'));
     await bootApp(page);
     await page.locator('[data-onboarding="session-list"]').first().click();
     await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().click();
-    await page.getByPlaceholder('空欄で自動生成').filter({ visible: true }).tap();
+    await page.getByTestId('place-field').filter({ visible: true }).tap();
     await expect(kb(page).last()).toBeVisible();
     await expect(page.locator('[data-tiny-keyboard]')).toHaveCount(1);
     await expect(page.locator('[data-tiny-keyboard] [data-put-away-hint]')).toBeHidden();
