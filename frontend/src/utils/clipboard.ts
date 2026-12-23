@@ -19,6 +19,8 @@ export async function copyText(text: string): Promise<boolean> {
 	try {
 		const ta = document.createElement("textarea");
 		ta.value = text;
+		// Still selected and copied, and no keyboard comes up for it.
+		ta.readOnly = true;
 		ta.style.cssText = "position:fixed;left:-9999px;top:-9999px";
 		document.body.appendChild(ta);
 		ta.select();
