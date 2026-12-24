@@ -116,7 +116,8 @@ curl -sk "https://127.0.0.1:3457/api/sessions/<workspace>/panes/%251/question" |
 
 ## Also update
 
-- `CLAUDE.md` - the `PaneQuestion` entry names the agents that have a reader.
+- `.claude/rules/agents.md` - only if the agent does something its reader does not
+  already explain.
 - `CHANGELOG.md` - under `## [Unreleased]`.
 - Nothing on the glasses side: `glasses-relay.ts` reads whatever agent
   `hasPaneReader` reports, so a new reader reaches the G2 without a change

@@ -9,7 +9,7 @@
 // This used to draw the URL as a QR code, on the theory that a code removes the
 // typing. It does not: the glasses app's WebView refuses a camera to web
 // content, so the one screen that needed to read a code never could (measured
-// on device; the table is in CLAUDE.md). What remains is the short form of the
+// on device; the table is in .claude/rules/glasses.md). What remains is the short form of the
 // Tailscale IP - nine characters the setup screen accepts - and printing a code
 // beside it only invited people to point a phone at something that would not be
 // read. So this prints two lines of text and says which is for which.
