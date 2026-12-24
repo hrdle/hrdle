@@ -6,7 +6,7 @@ import { readClaudePermission } from './pane-readers/claude-permission';
 import { paneStatusClock } from './pane-status-since';
 import { seenState } from './seen-state';
 import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, type IndicatorState, type BlockInfo, type ExtendedSessionResponse, type SessionState } from '../../../shared/types';
-import { ClaudeCodeService } from './claude-code';
+import { ClaudeCodeService, waitingToolOf } from './claude-code';
 import { CodexService } from './codex';
 import { GrokService } from './grok';
 import { OpenCodeService } from './opencode';
@@ -222,9 +222,8 @@ async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
     threadsByAgent.set(agentId, await service.getThreadsByIds(sessionIds));
   }));
 
-  // Remote Control deep-link map: Claude Code sessionId -> bridgeSessionId.
   // Read once per build (cheap: a handful of small ~/.claude/sessions/*.json).
-  const bridgeSessionIds = await claudeCodeService.getBridgeSessionIds();
+  const claudeRecords = await claudeCodeService.getProcessRecords();
 
   const now = Date.now();
   const livePaneKeys = new Set<string>();
@@ -288,7 +287,7 @@ async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
     // The hook still fills in the name when the transcript has not caught up,
     // which is the case this was written for and the only one it covers now.
     const effectiveWaitingToolName = indicatorState === 'waiting_input'
-      ? (ccSession?.waitingToolName ?? hookToolName)
+      ? (waitingToolOf(ccSession?.waitingToolName, claudeRecords.get(s.agentSessionId ?? '')?.waitingFor) ?? hookToolName)
       : undefined;
 
     let durationMinutes: number | undefined;
@@ -357,7 +356,7 @@ async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
       ccSessionId: includeClaudeInfo ? s.agentSessionId : undefined,
       bridgeSessionId:
         includeClaudeInfo && s.agentSessionId
-          ? bridgeSessionIds.get(s.agentSessionId)
+          ? claudeRecords.get(s.agentSessionId)?.bridgeSessionId
           : undefined,
       agentSessionId: includeThreadInfo ? s.agentSessionId : undefined,
       gitBranch: includeClaudeInfo ? ccSession?.gitBranch : agentThread?.gitBranch,
@@ -416,6 +415,8 @@ async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
           agent: p.agent,
           agentSessionId: p.agentSessionId,
           agentSessionMissing: p.agentSessionMissing,
+          beforeFirstPrompt:
+            (p.agent === 'claude' && p.agentSessionId && claudeRecords.get(p.agentSessionId)?.prompted === false) || undefined,
           program: p.agent ? undefined : p.programStatus?.app,
           isActive: p.isActive,
           windowId: p.windowId,
@@ -438,7 +439,7 @@ async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
               : undefined,
           bridgeSessionId:
             p.agent === 'claude' && p.agentSessionId
-              ? bridgeSessionIds.get(p.agentSessionId)
+              ? claudeRecords.get(p.agentSessionId)?.bridgeSessionId
               : undefined,
           pid: p.pid,
           metrics: paneMetrics,

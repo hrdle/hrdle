@@ -38,6 +38,26 @@ interface CachedSessionData {
   timestamp: number;
 }
 
+export interface ClaudeProcessRecord {
+  /** The Remote Control session, for the "Open in Claude app" link. */
+  bridgeSessionId?: string;
+  /** Whether anything was sent in this conversation yet; `/clear` starts it over. */
+  prompted: boolean;
+  /** What it waits on: `input needed` for a question, `permission prompt` for an approval. */
+  waitingFor?: string;
+}
+
+/**
+ * What a waiting Claude Code pane waits for. The transcript gets the call only
+ * some time after its question is on screen, and until then ends mid-turn just
+ * as it does before an approval, so the process's own word decides. A plan's
+ * approval is named by its tool alone.
+ */
+export function waitingToolOf(fromTranscript: string | undefined, waitingFor: string | undefined): string | undefined {
+  if (waitingFor !== 'input needed') return fromTranscript;
+  return fromTranscript === 'ExitPlanMode' || fromTranscript === 'EnterPlanMode' ? fromTranscript : 'AskUserQuestion';
+}
+
 export class ClaudeCodeService {
   private claudeDir: string;
 
@@ -76,40 +96,39 @@ export class ClaudeCodeService {
   }
 
   /**
-   * Read `~/.claude/sessions/<pid>.json` state files and build a map from the
-   * Claude Code session id (the `.jsonl` UUID) to its Remote Control
-   * `bridgeSessionId` (`session_…`). Only sessions with Remote Control active
-   * carry a non-null `bridgeSessionId`; others are skipped. Used to surface an
-   * "Open in Claude app" deep link (`https://claude.ai/code/<bridgeSessionId>`).
+   * What each running Claude Code says of itself in `~/.claude/sessions/<pid>.json`,
+   * by conversation id. A file a dead process left names the same conversation
+   * as the one that resumed it, so the latest written speaks.
    */
-  async getBridgeSessionIds(): Promise<Map<string, string>> {
-    const map = new Map<string, string>();
-    const dir = join(homedir(), '.claude', 'sessions');
+  async getProcessRecords(dir = join(homedir(), '.claude', 'sessions')): Promise<Map<string, ClaudeProcessRecord>> {
     let files: string[];
     try {
       files = await readdir(dir);
     } catch {
-      return map; // dir may not exist (Remote Control never used)
+      return new Map();
     }
-    await Promise.all(
+    const read = await Promise.all(
       files
         .filter((f) => f.endsWith('.json'))
         .map(async (f) => {
           try {
-            const raw = await readFile(join(dir, f), 'utf-8');
-            const data = JSON.parse(raw) as { sessionId?: unknown; bridgeSessionId?: unknown };
-            if (
-              typeof data.sessionId === 'string' &&
-              typeof data.bridgeSessionId === 'string' &&
-              data.bridgeSessionId.length > 0
-            ) {
-              map.set(data.sessionId, data.bridgeSessionId);
-            }
+            return JSON.parse(await readFile(join(dir, f), 'utf-8')) as Record<string, unknown> | null;
           } catch {
-            // ignore unreadable / malformed individual files
+            return null;
           }
         }),
     );
+    const at = (r: Record<string, unknown>) => (typeof r.updatedAt === 'number' ? r.updatedAt : 0);
+    const map = new Map<string, ClaudeProcessRecord>();
+    for (const r of read.filter((r) => r !== null).sort((a, b) => at(a) - at(b))) {
+      if (typeof r.sessionId !== 'string') continue;
+      const bridge = typeof r.bridgeSessionId === 'string' && r.bridgeSessionId ? r.bridgeSessionId : undefined;
+      map.set(r.sessionId, {
+        bridgeSessionId: bridge ?? map.get(r.sessionId)?.bridgeSessionId,
+        prompted: typeof r.promptedAt === 'number',
+        waitingFor: typeof r.waitingFor === 'string' ? r.waitingFor : undefined,
+      });
+    }
     return map;
   }
 

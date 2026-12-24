@@ -23,6 +23,8 @@ export interface UseAgentConversationOptions {
 	 * panes, and then the workspace id alone names two conversations.
 	 */
 	agentSessionId: string | null | undefined;
+	/** `beforeFirstPrompt` on the pane. */
+	beforeFirstPrompt?: boolean;
 	/** The peer the session runs on, when it is not this machine. */
 	peerId?: string;
 }
@@ -67,6 +69,7 @@ export function useAgentConversation({
 	agent,
 	sessionId,
 	agentSessionId,
+	beforeFirstPrompt,
 	peerId,
 }: UseAgentConversationOptions): UseAgentConversationResult {
 	const isStream = agentSupportsConversationMetadata(agent);
@@ -97,6 +100,7 @@ export function useAgentConversation({
 				isReady: claude.isReady,
 				messageCount: claude.messages.length,
 				found: claude.isReady ? claude.ccSessionId !== null : undefined,
+				beforeFirstPrompt,
 			}),
 			hasOlder: claude.hasOlder,
 			loadingOlder: claude.loadingOlder,

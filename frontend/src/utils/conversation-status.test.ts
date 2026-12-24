@@ -55,6 +55,12 @@ describe("conversationStatus", () => {
 		).toBe("not-found");
 	});
 
+	test("no transcript before the first prompt is an empty conversation", () => {
+		expect(
+			conversationStatus({ ...base, found: false, messageCount: 0, beforeFirstPrompt: true }),
+		).toBe("empty");
+	});
+
 	test("a failed read is not mistaken for an empty conversation", () => {
 		const peerThread = {
 			agent: "codex",

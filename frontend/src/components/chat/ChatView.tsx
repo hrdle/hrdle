@@ -24,6 +24,8 @@ interface ChatViewProps {
 	agentSessionId?: string | null;
 	/** Why the pane has no session id, when the server knows. */
 	agentSessionMissing?: AgentSessionMissing;
+	/** Nothing was sent in the conversation yet, so it has no transcript. */
+	beforeFirstPrompt?: boolean;
 	/** The peer the session runs on, when it is not this machine. */
 	peerId?: string;
 	/** The pane the conversation belongs to; the composer writes to its agent. */
@@ -145,6 +147,7 @@ export function ChatView({
 	agent,
 	agentSessionId,
 	agentSessionMissing,
+	beforeFirstPrompt,
 	peerId,
 	blockId,
 	active,
@@ -164,6 +167,7 @@ export function ChatView({
 		agent,
 		sessionId,
 		agentSessionId,
+		beforeFirstPrompt,
 		peerId,
 	});
 	const left = useMemo(() => withoutRecorded(sent, { messages, window: reading, above }), [sent, messages, reading, above]);

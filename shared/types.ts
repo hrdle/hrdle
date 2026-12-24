@@ -340,6 +340,11 @@ export interface BlockInfo {
   /** Set only when `agentSessionId` is absent and the reason is known. */
   agentSessionMissing?: AgentSessionMissing;
   /**
+   * Nothing was sent in this conversation yet. Claude Code only: it writes the
+   * transcript from the first prompt on, so having none is no fault until then.
+   */
+  beforeFirstPrompt?: boolean;
+  /**
    * The program on this pane that reports its state (OSC 7501) without being an
    * agent hrdle knows, by the name it gives itself. Its state is in
    * `indicatorState` and `unseen`; `agent` stays absent, because there is no
