@@ -58,7 +58,7 @@ import { loadDictionary, suggest } from "./suggestions";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
 import { FlickGuide } from "./FlickGuide";
-import { type ShowPop, usePressable } from "./pressable";
+import { type GuideLook, type ShowPop, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
 import { controlCode } from "./terminal-keys";
 import {
@@ -101,6 +101,7 @@ export interface RowKey {
 	active?: boolean;
 	/** Left, up, right, down. A side without one cancels the press. */
 	flicks?: readonly (RowFlick | undefined)[];
+	guide?: GuideLook;
 	/** How far a flick is, where it must not be made by a tap that slipped. */
 	flickPx?: number;
 	/** Goes on pressing while held to a side. */
@@ -213,7 +214,7 @@ function RowButton({
 				action.withModifiers(held.current, again);
 			} else action.onPress();
 		},
-		k.flicks && showPop && { chars: ["", ...k.flicks.map((f) => f?.face ?? "")], show: showPop, flickPx: k.flickPx },
+		k.flicks && showPop && { chars: ["", ...k.flicks.map((f) => f?.face ?? "")], show: showPop, flickPx: k.flickPx, look: k.guide },
 		k.repeats && "flick",
 		() => {
 			// A second finger on the key takes over what the first one held.

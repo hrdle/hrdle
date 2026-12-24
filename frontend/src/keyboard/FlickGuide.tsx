@@ -25,7 +25,9 @@ export function FlickGuide({ ref }: { ref: Ref<ShowPop> }) {
 		<div
 			data-testid="flick-pop"
 			aria-hidden
-			className="pointer-events-none fixed z-[10060] rounded-full border border-th-text/30 bg-th-surface-active font-semibold text-th-text shadow-xl"
+			className={`pointer-events-none fixed z-[10060] rounded-full border border-th-text/30 font-semibold text-th-text ${
+				pop.clear ? "bg-th-surface-active/45" : "bg-th-surface-active shadow-xl"
+			}`}
 			style={{
 				left: x - POP_RADIUS,
 				top: y - POP_RADIUS,
@@ -44,7 +46,7 @@ export function FlickGuide({ ref }: { ref: Ref<ShowPop> }) {
 						data-on={on || undefined}
 						className={`absolute left-1/2 top-1/2 grid h-[30px] min-w-[30px] place-items-center whitespace-nowrap rounded-full leading-none ${
 							word ? "px-1.5 text-[12px]" : i === 0 ? "text-[26px]" : on ? "text-[20px]" : "text-[17px]"
-						} ${on ? "z-10 bg-th-text text-th-bg" : ""}`}
+						} ${on ? `z-10 text-th-bg ${pop.clear ? "bg-th-text/70" : "bg-th-text"}` : ""}`}
 						style={{
 							transform: `translate(calc(-50% + ${SLOTS[i][0]}px), calc(-50% + ${SLOTS[i][1]}px))`,
 						}}

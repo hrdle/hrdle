@@ -22,6 +22,15 @@ export interface Pop {
 	key: { left: number; right: number; top: number; bottom: number };
 	chars: readonly string[];
 	dir: number;
+	/** Seen through, for a key whose effect is under its guide. */
+	clear?: boolean;
+}
+
+/** How a key's guide differs from the others'. */
+export interface GuideLook {
+	clear?: boolean;
+	/** What the guide stands above, where that is above the key. */
+	above?: () => Element | null;
 }
 
 export type ShowPop = (next: SetStateAction<Pop | null>) => void;
@@ -57,7 +66,7 @@ export function usePressable(
 	/** `again`: this press has already sent it, and is held. */
 	onRelease: (dir: 0 | 1 | 2 | 3 | 4, again: boolean) => void,
 	/** `flickPx`: how far a flick is, on a key that has to be slid further than the others. */
-	pop?: { chars: readonly string[]; show: ShowPop; flickPx?: number },
+	pop?: { chars: readonly string[]; show: ShowPop; flickPx?: number; look?: GuideLook },
 	/** Held down, it goes on firing: from the press on, or, for `"flick"`, once flicked and in that direction. */
 	repeat: boolean | "flick" = false,
 	/** Called as the finger goes down, for a key whose effect starts there (a modifier). */
@@ -150,7 +159,11 @@ export function usePressable(
 		};
 		dir.current = 0;
 		setDown(true);
-		if (pop) putUp({ key: r, chars: pop.chars, dir: 0 });
+		if (pop) {
+			const over = pop.look?.above?.()?.getBoundingClientRect().top ?? r.top;
+			const { left, right, bottom } = r;
+			putUp({ key: { left, right, top: Math.min(r.top, over), bottom }, chars: pop.chars, dir: 0, clear: pop.look?.clear });
+		}
 		onDown?.();
 		vibrate();
 		repeated.current = false;
