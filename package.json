@@ -1,6 +1,6 @@
 {
   "name": "hrdle",
-  "version": "0.4.40",
+  "version": "0.5.0",
   "license": "MIT",
   "private": true,
   "workspaces": [
