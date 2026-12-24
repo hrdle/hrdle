@@ -159,6 +159,40 @@ export function AgentChangeStrip({
 	);
 }
 
+/** An edit of this file that was never saved, left by a page that has gone. */
+export function KeptDraftStrip({
+	at,
+	lang,
+	onContinue,
+	onDiscard,
+}: {
+	at: number;
+	lang: string;
+	onContinue: () => void;
+	onDiscard: () => void;
+}) {
+	const { t } = useTranslation();
+	return (
+		<div
+			className="mx-3 mb-1.5 flex min-h-tap shrink-0 flex-wrap items-center gap-x-2.5 rounded-control bg-th-surface py-0.5 pr-1 pl-3 text-body text-th-text"
+			data-testid="kept-draft-strip"
+		>
+			<span aria-hidden="true" className="h-[7px] w-[7px] shrink-0 rounded-full bg-th-text" />
+			<span className="min-w-[12rem] flex-1 py-1.5">
+				{t("files.keptDraft", { when: relativeWhen(new Date(at).toISOString(), lang) })}
+			</span>
+			<div className="ml-auto flex">
+				<Button variant="quiet" className="px-3" onClick={onDiscard}>
+					{t("files.editDiscard")}
+				</Button>
+				<Button variant="quiet" className="px-3 underline underline-offset-2" onClick={onContinue}>
+					{t("files.keptDraftContinue")}
+				</Button>
+			</div>
+		</div>
+	);
+}
+
 /**
  * The list's bar: the folder or the changes, and what can be done to the
  * folder on screen.

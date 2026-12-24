@@ -50,10 +50,11 @@ import { FileContentView } from "./FileContentView";
 import { FileEditor } from "./FileEditor";
 import { askBeforeLeaving } from "../../utils/leave-page";
 import { DraftStore, isDirty } from "./editor-draft";
+import { dropKeptDraft, keptDraftKey, moveKeptDrafts, readKeptDraft, writeKeptDraftsOnHide } from "./kept-drafts";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
 import { changeStats } from "./DiffViewer";
-import { AgentChangeStrip, FileHeader, FileListBar, type FileMode, FileModeBar, FolderUnknown } from "./FileScreenBars";
+import { AgentChangeStrip, FileHeader, FileListBar, type FileMode, FileModeBar, FolderUnknown, KeptDraftStrip } from "./FileScreenBars";
 import { ExternalViewer } from "./ExternalViewer";
 import { OpenWithMenu } from "./OpenWithMenu";
 import { Button } from "../ui/Button";
@@ -449,7 +450,21 @@ export function FileViewer({
 	// Held here, not in the editor: the editor is drawn in a different place
 	// on each side of the two-pane breakpoint and is remounted crossing it.
 	const [draftStore] = useState(() => new DraftStore());
-	const draft = draftStore.follow(selectedFile, editing && isEditable(selectedFile));
+	const keptAs = isEditable(selectedFile) ? keptDraftKey(peerId, selectedFile.path) : null;
+	const [keptDropped, setKeptDropped] = useState(0);
+	// Read again when an edit ends, which may have left one or thrown it away.
+	const kept = useMemo(() => {
+		const found = keptAs ? readKeptDraft(keptAs) : null;
+		return found && found.content !== selectedFile?.content ? found : null;
+	}, [keptAs, selectedFile, editing, keptDropped]);
+	const draft = draftStore.follow(selectedFile, editing && isEditable(selectedFile), keptAs, kept);
+	useEffect(() => writeKeptDraftsOnHide(), []);
+	// Saved, but the page went before it heard so. Left here, it would come
+	// back as unsaved once the file moves on.
+	useEffect(() => {
+		if (keptAs && !editing && readKeptDraft(keptAs)?.content === selectedFile?.content) dropKeptDraft(keptAs);
+	}, [keptAs, selectedFile, editing]);
+	const [discardKept, setDiscardKept] = useState<string | null>(null);
 	const [jumpOpen, setJumpOpen] = useState(false);
 	const [menuTarget, setMenuTarget] = useState<FileInfo | null>(null);
 	const [bookmarks, setBookmarks] = useState(getBookmarks);
@@ -526,11 +541,12 @@ export function FileViewer({
 			const to = expandPath(newName, home, parent);
 			const err = await postJson("rename", { from: target.path, to });
 			if (err) return err;
+			moveKeptDrafts(peerId, target.path, to);
 			refresh();
 			if (selectedFile?.path === target.path) void readFile(to);
 			return null;
 		},
-		[home, postJson, refresh, selectedFile, readFile],
+		[home, postJson, refresh, selectedFile, readFile, peerId],
 	);
 	// The draft belongs to the path it was read from, and a new path starts a
 	// new one: renaming the file being edited would drop unsaved text.
@@ -548,13 +564,15 @@ export function FileViewer({
 			const err = await postJson("delete", { path: target.path });
 			if (err) return err;
 			refresh();
+			const gone = keptDraftKey(peerId, target.path);
+			if (gone) dropKeptDraft(gone);
 			if (selectedFile?.path === target.path) {
 				setEditing(false);
 				setViewMode("browser");
 			}
 			return null;
 		},
-		[postJson, refresh, selectedFile],
+		[postJson, refresh, selectedFile, peerId],
 	);
 
 	const copyPath = useCallback(
@@ -1022,6 +1040,14 @@ export function FileViewer({
 				<FileModeBar modes={fileModes} mode={fileMode} onChange={selectMode} diffStats={fileChangeStats}>
 					{isText && <ViewerSettingsMenu fileName={getFileName(selectedFile.path)} placement="down" />}
 				</FileModeBar>
+				{kept && keptAs && !editingNow && (
+					<KeptDraftStrip
+						at={kept.at}
+						lang={i18n.language}
+						onContinue={() => selectMode("edit")}
+						onDiscard={() => setDiscardKept(keptAs)}
+					/>
+				)}
 				{/* Not while editing: the text needs the height, and Diff is a segment. */}
 				{fileChange && !editingNow && (
 					<AgentChangeStrip
@@ -1121,9 +1147,24 @@ export function FileViewer({
 					onConfirm={() => {
 						const { next, toFile } = pendingLeave;
 						setPendingLeave(null);
+						draftStore.discard();
 						// Another file is read next, and this one's answer could come after it.
 						if (!toFile) closeEditor();
 						next();
+					}}
+				/>
+			)}
+			{discardKept && (
+				<Dialog
+					title={t("files.editDiscardAsk")}
+					confirmLabel={t("files.editDiscard")}
+					cancelLabel={t("common.cancel")}
+					danger
+					onClose={() => setDiscardKept(null)}
+					onConfirm={() => {
+						dropKeptDraft(discardKept);
+						setDiscardKept(null);
+						setKeptDropped((n) => n + 1);
 					}}
 				/>
 			)}

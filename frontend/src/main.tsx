@@ -1,6 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { NoticePrompt } from "./components/NoticePrompt";
+import { dropOldDrafts } from "./components/files/kept-drafts";
 import { ThemeEffects } from "./components/ThemeEffects";
 import { Toaster } from "./components/ui/Toast";
 import { UpdatePrompt } from "./components/UpdatePrompt";
@@ -18,6 +19,7 @@ applyUiScale(getStoredUiScale());
 // Initialize remote logging first
 initRemoteLogger();
 followLogout();
+dropOldDrafts();
 
 // Log app version and device info for debugging
 console.log(
