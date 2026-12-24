@@ -17,7 +17,8 @@ export function parseDarwinSwapUsage(out: string): { usedMB: number; totalMB: nu
 function getSwapInfo(): { usedMB: number; totalMB: number } {
   if (process.platform === 'darwin') {
     try {
-      const result = Bun.spawnSync(['sysctl', '-n', 'vm.swapusage'], { stdout: 'pipe', stderr: 'ignore' });
+      // By full path: launchd's PATH for the service leaves out /usr/sbin.
+      const result = Bun.spawnSync(['/usr/sbin/sysctl', '-n', 'vm.swapusage'], { stdout: 'pipe', stderr: 'ignore' });
       const swap = parseDarwinSwapUsage(result.stdout.toString());
       if (swap) return swap;
     } catch { /* sysctl unavailable */ }
