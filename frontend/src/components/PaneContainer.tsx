@@ -54,7 +54,7 @@ function readConversationMode(key: string | null, chatFirst: boolean, legacyKey?
 
 /**
  * Migration: the key used to name the session too. Moves what is under that
- * name to the key read now. Delete a week after 0.5.0 is released,
+ * name to the key read now. Delete on 2026-12-31,
  * with `legacyKey` above.
  */
 function moveConversationMode(key: string, legacyKey: string): void {

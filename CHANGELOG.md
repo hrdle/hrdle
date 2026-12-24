@@ -2,6 +2,258 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] - 2026-12-24
+
+The screens are rebuilt around one look, and a touch screen types with a
+keyboard of Hrdle's own. Several controls have moved; "Changed" says where
+from and where to.
+
+Automatic updates stay on 0.4. Run `hrdle update` on each machine to get this
+version.
+
+### Added
+
+- **Four themes.** Settings > Appearance offers Night, Day, Mono and Phosphor
+  in place of Dark and Light. A device set to Light becomes Day and one set to
+  Dark becomes Night. Mono and Phosphor carry a texture you can choose, Film or
+  Interference, and draw everything in one hue, session colors and code included.
+- **Lamps for what each session is doing**, in place of the colored dots. A
+  light held on is Needs you, a moving one Working, an outlined one
+  Done · unseen, a dark one Idle. The state's name is written beside the lamp
+  in the session list and in the header. A short tour explains them once.
+- **Hrdle's own keyboard on phones and tablets**, for Japanese and English. You
+  flick to type, and text goes straight into the pane, with the word being
+  written shown underlined at the cursor. The same keyboard comes up in the
+  chat, the searches, the dialogs and the file editor.
+  - Every symbol a terminal needs is on it, written small at the edge of the
+    key it is flicked from.
+  - A guide above the finger shows what the key you are pressing types, and
+    which way to flick for the rest.
+  - Over a pane, the row above the keys has Ctrl, Esc, the arrows, Tab and
+    Shift. The arrows are one key: press it and flick the way you want, or hold
+    it there to repeat. Tab flicked left is Shift+Tab. Ctrl and Shift hold for
+    the next key, so ^C is Ctrl, then c.
+  - Backspace flicked left deletes a word. Enter flicked left takes back the
+    word just converted and shows its candidates again.
+  - Words are offered before you finish them: `おね` offers `お願い`. What you
+    pick or write is remembered on your server and offered earlier the next
+    time. Hold a word on the keyboard to forget it; Settings can forget all.
+  - Development terms come from their kana, such as `PR` from `ぷるりく`, and
+    so do the words in the session's speech vocabulary. `かっこ` offers
+    brackets, which go in as a pair with the cursor between them.
+  - `/` at the start of a line offers the agent's commands and `@` offers
+    files. A shell pane starts in letters and offers a few common commands.
+  - English words you often write are offered as you type them. They are
+    counted on your server from Claude Code's prompt history and are sent to no
+    other service.
+  - On the bottom row a shorter flick down is enough, and `わ`
+    flicked down types `〜`.
+  - The OS key gives one field back to the system keyboard. Password fields
+    always use the system's, so a password manager can fill them.
+  - Key combinations such as Ctrl+C are counted on your server for 90 days, by
+    name and by the program they went to, to decide which deserve a key of
+    their own. The text you type is not counted.
+  - It stays away while you type on a hardware keyboard, and does not appear on
+    a computer without a touch screen.
+- **Kana-kanji conversion in the browser.** The conversion model comes from
+  Hugging Face: your server fetches it once, and each touch device then
+  downloads about 31MB from your server, the first time it opens the app. A
+  thin bar at the top of the screen shows the progress. Until it is ready, or
+  if the device cannot run it, the server converts.
+- **The keyboard on a tablet goes where you put it.** Drag the handle on top of
+  it to the left, center or right of the top or bottom edge. The panes it
+  covers shrink around it, so no pane is hidden. A phone held sideways works
+  the same way. Settings > Appearance has three sizes.
+- **First view.** Settings > Appearance chooses whether a pane with an agent
+  opens on its terminal, as now, or on its chat. A pane you have switched
+  yourself keeps your choice.
+- **The order of transcription.** Settings > Voice input lists Groq, Haas and a
+  custom server in the order they are tried, with arrows to change it. Any of
+  them can stand in for the one before it, and one that failed is skipped for a
+  minute. With the stand-in switch off only the first is used, so with Haas
+  there speech never leaves your server. The version of Haas is shown too.
+- **Files can open in a viewer that Main wrote.** "Open with" in the file
+  viewer lists the built-in view and any viewers in the `viewers` folder of
+  Main's folder, and remembers your choice for each file type on that device. A
+  viewer can read the file and cannot change it. Its network requests are
+  blocked against accidents, which does not stop a viewer written to leak.
+  Files that may hold a secret, such as `.env` or keys, open in the built-in
+  view unless you pick a viewer that one time. "Ask Main for a viewer…" in the
+  same menu puts the request in Main's box for you to finish.
+  - A script inside a file cannot reach the other files you open
+    in the same viewer.
+- **A new session starts from a list of folders**: recent ones,
+  those of open sessions, and bookmarks. Choose one and press Start. You can
+  also type to filter, type a path, or browse and make a folder. The agent and
+  the machine stay as you last chose them, and the name follows the folder.
+- **A file on another machine says so.** When it is not on the open session's
+  machine, that machine's name is shown beside the path, after saving, and in
+  the question before deleting.
+- The question card in the chat says how long the agent has waited, and a
+  question from Claude Code can be cancelled from it.
+- A link to a session in Main's replies carries that session's lamp.
+- **Log out.** On a server with a password, Settings > Maintenance > This device
+  logs this device out, after asking. It removes the login, unsent text, the
+  history of what you typed, file bookmarks and recent folders from the browser,
+  and stops its notifications. The theme, text sizes and other settings stay,
+  and other devices and running sessions are not affected.
+
+### Changed
+
+- **The phone's header is at the top.** Back, the session's name and state, the
+  Chat/Term switch and a menu used to share the bar at the bottom; that is now
+  for typing alone. Files, reload, the dashboard and Settings are in the
+  header's menu. Holding a pane's tab opens the same menu for that pane.
+- **The session list on a phone has one line at the top**, with larger buttons
+  and more room for sessions. The dashboard and Settings are in its menu.
+  Leaving the search now clears it.
+- **The menu from a long press on a session** comes up from the bottom on a
+  phone. The ids moved below the name and the vocabulary, and Delete is at the
+  bottom.
+- **On a tablet a pane's buttons are in the app header**, in one group that
+  acts on the selected pane, instead of over the text in each pane's corner.
+  Each pane has a thin strip with its name, directory and size. Drag the strip
+  to move the pane; the dots that did this are gone.
+- **Closing a pane asks first.** `Ctrl+Shift+X` used to close it at once, and
+  the button took a second press.
+- Dragging the line between panes shows the size each will get and catches at a
+  third, a half and two thirds.
+- **On a tablet, files open beside the panes** instead of over them. Where the
+  screen is too narrow for both, opening files closes the dashboard and the
+  other way round. The dashboard can sit at the left or the right: drag its
+  header.
+- **Settings is one screen with pages**, each group marked "This device" or
+  "This server". Three things moved into it:
+  - Registering other servers, from the dashboard's Servers tab, which is gone.
+  - Choosing Groq's transcription model, from the dashboard.
+  - Updating or restarting Rex, which now says how many panes' programs will
+    end. The dashboard's notice asks the same way.
+- The terminal text size in Settings is what new sessions start at. Existing
+  sessions keep their own size, and `Ctrl+0` returns to this one instead of
+  always 14px.
+- **Every terminal uses the fast drawing** that was a trial until now, and the
+  "Terminal drawing" setting is gone. A browser without WebGL2, or a server too
+  old to send the data for it, gets the standard drawing by itself. If drawing
+  fails, the pane goes on with the standard one until the page is reloaded.
+- **The usage chart leads with where you are heading**: when the limit will be
+  reached at the present pace, or how much will be used at the reset. The pace
+  of the last 15 minutes, or 10 hours for the weekly limit, is beside it.
+- A file has one row of ways to see it: Preview, Source, Edit and Diff. Leaving
+  Edit with unsaved text asks first.
+- The session list and the board open the pane whose words they show.
+- **In the chat, what you send goes to the end of the conversation at once**
+  and the box is free for the next prompt. A prompt the server refused comes
+  back to the box.
+- A reply that arrives while its chat is open comes out line by line. With
+  reduced motion set on the device, it appears at once as before.
+- The Undo after moving a pane stays for the whole 60 seconds it works, with
+  the time left.
+- States have the same English names everywhere, in Japanese too: Needs you,
+  Working, Done · unseen, Idle. What was called a block on screen is a pane,
+  and "the main" is Main. The glasses' dashboard widget follows once the server
+  is updated.
+- **The glasses app needs no update.** The present one works with this version.
+  In its settings, choosing where speech goes picks the first in the order, and
+  choosing Haas also turns the stand-in off.
+- **Before going back to 0.4, check where speech goes.** This version
+  stores the order of transcription in a new form that 0.4 does not read, so the
+  choice is lost: a server set to use Haas alone sends speech to your custom
+  server if one is set, and to Groq otherwise. If speech must stay on your
+  server, clear the custom server and the Groq key (`GROQ_API_KEY` too, if you
+  set it) before going back, then choose Haas again. A device on Day turns dark
+  on 0.4 until you choose Light in Settings.
+
+### Removed
+
+- **The keyboards this one replaces**: the tablet's floating keyboard with its
+  Input mode, and the phone's key grid with its text field. What is different:
+  - Enter with no word being written goes to the pane at once. In the text
+    field the first Enter was a new line and the second one sent. For a new
+    line, flick Enter up.
+  - There is no Alt key; the system keyboard, behind the OS key, is the way to
+    what is missing. ^E and the like have no keys of their own: press Ctrl,
+    then the letter.
+  - The list of what you sent earlier is only in the chat, under `+`. In a
+    terminal, the up arrow brings back the agent's or the shell's own history.
+- The small "Aa" over the chat's lower left. Pinch, or use
+  Settings > Appearance, to change the text size.
+- **API routes that nothing in Hrdle used.** A script of yours that calls one
+  needs a change:
+  - `GET /api/conversations/search`: use
+    `GET /api/conversations/search/stream`. **The old address does not fail.**
+    It answers 200 with `{"messages":[]}`, which a script can take for "no
+    matches".
+  - `GET /api/conversations`: use
+    `GET /api/projects/:dirName/conversations`.
+  - `GET /api/files/images/:filename`: use `GET /api/images/:filename`.
+  - `GET /api/peers/sessions`: use
+    `GET /api/peers/:peerId/sessions?local=1` for each server.
+  - With nothing in their place: `GET /api/prompts/search`,
+    `POST /api/conversations/metadata`, `GET /api/files/language`,
+    `GET /api/push/subscriptions` and `POST /api/push/unsubscribe`.
+- The `HRDLE_PER_CLIENT_SIZING` environment variable, which was off unless set,
+  and five messages on the terminal's WebSocket that no Hrdle app sent.
+- Hrdle no longer takes out the hook that versions before 0.4.9 put in
+  `~/.codex/hooks.json`. Pressing the dashboard's install button or running
+  `hrdle setup` on 0.4.9 to 0.4.39 already removed it. If it is still there, it
+  does nothing, but after `hrdle uninstall` it points at a script that is gone:
+  delete the `SessionStart` entry that names `rex-resume-hook.sh` by hand.
+
+### Fixed
+
+- After a restart the session list could take more than ten seconds, and the app
+  said the server could not be reached and advised turning Tailscale on. The
+  list no longer waits for long transcripts to be read, and that message
+  appears only when the server answers nothing at all.
+- Opening the chat of a long Codex, Grok or pi conversation read and sent all
+  of it, and did so again every five seconds. It now starts from the latest
+  messages, reads earlier ones as you scroll up, and then sends only what is
+  new.
+- Following a file link or reloading the page while editing a file threw away
+  unsaved text without asking. Both ask now. A phone can end a page in the
+  background without asking, so unsaved text is also kept on the device for 7
+  days: open the file again and press Continue. Files that may hold a secret
+  are not kept.
+- Switching to a session whose folder was not known yet left the last session's
+  files on screen, and saving wrote to the last session's machine. The files
+  now wait for the folder, and if it stays unknown a tablet offers the
+  machine's home folder.
+- A Codex turn that ended in an error, such as a reached usage limit, showed
+  nothing in the chat and sent no notification. Both now say what went wrong.
+- The chat of a Claude Code session nothing had been sent to yet said its record
+  was not found, and offered the example in Claude Code's empty input box as a
+  suggested prompt.
+- A question from Claude Code could be called a permission request until it was
+  answered.
+- Pressing Files did nothing when the session's machine did not answer. It says
+  so now.
+- Lifting the finger after a long press no longer presses what came up under
+  it.
+- On the glasses, a pane without a name was shown by a long id.
+  It is now called by what runs in it, such as Claude.
+- What you typed in the chat while a prompt was being sent is no longer erased.
+- The chat could stop following new replies although you had not scrolled up,
+  most often as the keyboard opened. Once you do scroll up, pictures that load
+  late no longer move the text you are reading.
+- A long prompt no longer covers the whole conversation on a phone: three lines
+  of it stay in view.
+- The last rows of a terminal were cut off when panes were stacked, and the
+  last row after a change of text size.
+- After resting a finger on the terminal and lifting it, the terminal went on
+  scrolling and the next tap was lost.
+- Lifting two fingers after a pinch no longer opens the phone's keyboard.
+- With the fast drawing, a pinch stopped partway, a selection went on after the
+  mouse button was released, and typing after a click did not arrive.
+- With the standard drawing, dragging with the mouse selected nothing, and
+  after a change of size the text could sit one row off or stop updating.
+- On a server with a password, a page opened while the server could not be
+  reached opened the app without asking for the password. It now waits for the
+  server's answer. One failed request while the login was being checked no
+  longer logs you out.
+- After logging in, notifications started only once the page was loaded again.
+- Buttons and colors in the file viewer that could not be read on a light
+  background.
+
 ## [0.4.40] - 2026-12-24
 
 ### Fixed
