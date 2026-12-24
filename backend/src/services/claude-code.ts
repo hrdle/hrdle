@@ -38,10 +38,13 @@ interface CachedSessionData {
   timestamp: number;
 }
 
+/** How long after a prompt its transcript may still be on its way; measured at a little over a second. */
+const TRANSCRIPT_GRACE_MS = 10_000;
+
 export interface ClaudeProcessRecord {
   /** The Remote Control session, for the "Open in Claude app" link. */
   bridgeSessionId?: string;
-  /** Whether anything was sent in this conversation yet; `/clear` starts it over. */
+  /** Whether a prompt was sent long enough ago for the transcript to be there; `/clear` starts it over. */
   prompted: boolean;
   /** What it waits on: `input needed` for a question, `permission prompt` for an approval. */
   waitingFor?: string;
@@ -100,7 +103,7 @@ export class ClaudeCodeService {
    * by conversation id. A file a dead process left names the same conversation
    * as the one that resumed it, so the latest written speaks.
    */
-  async getProcessRecords(dir = join(homedir(), '.claude', 'sessions')): Promise<Map<string, ClaudeProcessRecord>> {
+  async getProcessRecords(dir = join(homedir(), '.claude', 'sessions'), now = Date.now()): Promise<Map<string, ClaudeProcessRecord>> {
     let files: string[];
     try {
       files = await readdir(dir);
@@ -125,7 +128,7 @@ export class ClaudeCodeService {
       const bridge = typeof r.bridgeSessionId === 'string' && r.bridgeSessionId ? r.bridgeSessionId : undefined;
       map.set(r.sessionId, {
         bridgeSessionId: bridge ?? map.get(r.sessionId)?.bridgeSessionId,
-        prompted: typeof r.promptedAt === 'number',
+        prompted: typeof r.promptedAt === 'number' && now - r.promptedAt >= TRANSCRIPT_GRACE_MS,
         waitingFor: typeof r.waitingFor === 'string' ? r.waitingFor : undefined,
       });
     }

@@ -340,8 +340,9 @@ export interface BlockInfo {
   /** Set only when `agentSessionId` is absent and the reason is known. */
   agentSessionMissing?: AgentSessionMissing;
   /**
-   * Nothing was sent in this conversation yet. Claude Code only: it writes the
-   * transcript from the first prompt on, so having none is no fault until then.
+   * Nothing was sent in this conversation yet, or only just now. Claude Code
+   * only: it writes the transcript a moment after the first prompt, so having
+   * none is no fault until then.
    */
   beforeFirstPrompt?: boolean;
   /**
