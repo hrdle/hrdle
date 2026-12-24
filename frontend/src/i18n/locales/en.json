@@ -427,6 +427,8 @@
     "editSaveFailed": "Could not save: {{error}}",
     "editUndo": "Undo",
     "editRedo": "Redo",
+    "keptDraft": "An unsaved edit from {{when}} is still here",
+    "keptDraftContinue": "Continue",
     "filterPlaceholder": "Filter",
     "sortToggle": "Change sort order",
     "sortName": "Name",

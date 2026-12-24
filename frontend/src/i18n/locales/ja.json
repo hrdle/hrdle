@@ -422,6 +422,8 @@
     "editSaveFailed": "保存できませんでした: {{error}}",
     "editUndo": "元に戻す",
     "editRedo": "やり直す",
+    "keptDraft": "{{when}}の、保存していない編集が残っています",
+    "keptDraftContinue": "続きから編集",
     "filterPlaceholder": "絞り込み",
     "sortToggle": "並び順を切り替え",
     "sortName": "名前順",
