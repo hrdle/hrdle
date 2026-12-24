@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.40] - 2026-12-24
+
+### Fixed
+- The chat of a Claude Code session stopped where Claude Code had moved the
+  conversation to the background: later replies showed only in the terminal,
+  and what you sent from the chat stayed dimmed. The chat now goes on with
+  the conversation.
+
 ## [0.4.39] - 2026-12-23
 
 ### Fixed
