@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.1] - 2026-12-24
+
+### Fixed
+- A Mac's card on the dashboard shows its swap. It read 0 of 0, because the
+  service runs without the folder `sysctl` lives in on its path.
+
 ## [0.5.0] - 2026-12-24
 
 The screens are rebuilt around one look, and a touch screen types with a
