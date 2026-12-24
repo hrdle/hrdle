@@ -254,6 +254,21 @@ test('unsaved text is offered again after the page has gone', async ({ page }) =
   await expect(strip).toHaveCount(0);
 });
 
+test('text saved as the page went is not offered later as unsaved', async ({ page }) => {
+  const disk = newDisk();
+  await openEditor(page, disk, 700);
+  disk.content = ON_DISK + TYPED;
+  disk.hash = 'h1';
+  await comeBack(page);
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+
+  disk.content = 'theirs\n';
+  disk.hash = 'h2';
+  await comeBack(page);
+  await expect(page.getByText('theirs')).toBeVisible();
+  await expect(page.getByTestId('kept-draft-strip')).toHaveCount(0);
+});
+
 test('a file changed while the page was gone is a conflict, and a discard is for good', async ({ page }) => {
   const disk = newDisk();
   const { text } = await openEditor(page, disk, 1024);

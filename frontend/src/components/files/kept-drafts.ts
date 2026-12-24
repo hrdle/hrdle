@@ -22,9 +22,11 @@ export interface KeptDraft {
 const PREFIX = storageKey("file-draft:");
 const KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 const WRITE_AFTER_MS = 500;
-/** Of the 5M characters or so a browser gives everything stored here. */
-const MAX_CHARS = 1_000_000;
-const MAX_CHARS_ALL = 2_000_000;
+/**
+ * Of the 5M characters or so a browser gives everything stored here. The
+ * largest file that opens for editing fits, with every character escaped.
+ */
+const MAX_CHARS = 3_000_000;
 
 const waiting = new Map<string, KeptDraft>();
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -57,7 +59,7 @@ function makeRoom(coming: string, chars: number): void {
 	let all = chars;
 	for (const other of others) {
 		all += other.chars;
-		if (Date.now() - other.at > KEEP_MS || all > MAX_CHARS_ALL) localStorage.removeItem(other.key);
+		if (Date.now() - other.at > KEEP_MS || all > MAX_CHARS) localStorage.removeItem(other.key);
 	}
 }
 
@@ -78,11 +80,10 @@ export function writeKeptDrafts(): void {
 		for (const [key, draft] of waiting) {
 			try {
 				const raw = JSON.stringify(draft);
-				if (raw.length > MAX_CHARS) localStorage.removeItem(key);
-				else {
-					makeRoom(key, raw.length);
-					localStorage.setItem(key, raw);
-				}
+				// Too long, and what was kept before stays: older text beats none.
+				if (raw.length > MAX_CHARS) continue;
+				makeRoom(key, raw.length);
+				localStorage.setItem(key, raw);
 			} catch {
 				// A full or blocked store: the edit lives as long as the page.
 			}
@@ -100,6 +101,25 @@ export function dropKeptDraft(key: string): void {
 	waiting.delete(key);
 	try {
 		localStorage.removeItem(key);
+	} catch {
+		// No storage in this browser, so nothing in it.
+	}
+}
+
+/** A file, or a folder and all in it, is now at `to`; so are the drafts. */
+export function moveKeptDrafts(peerId: string | undefined, from: string, to: string): void {
+	writeKeptDrafts();
+	const machine = `${PREFIX}${peerId ?? "local"}:`;
+	try {
+		for (const key of Object.keys(localStorage)) {
+			if (!key.startsWith(machine)) continue;
+			const path = key.slice(machine.length);
+			if (path !== from && !path.startsWith(`${from}/`)) continue;
+			const raw = localStorage.getItem(key);
+			localStorage.removeItem(key);
+			const moved = keptDraftKey(peerId, to + path.slice(from.length));
+			if (moved && raw) localStorage.setItem(moved, raw);
+		}
 	} catch {
 		// No storage in this browser, so nothing in it.
 	}

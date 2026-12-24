@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { FileContent } from "../../../../shared/types";
 import { DraftStore, withSaved } from "./editor-draft";
-import { dropKeptDraft, dropOldDrafts, keepDraft, keptDraftKey, readKeptDraft, writeKeptDrafts } from "./kept-drafts";
+import { dropKeptDraft, dropOldDrafts, keepDraft, keptDraftKey, moveKeptDrafts, readKeptDraft, writeKeptDrafts } from "./kept-drafts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -64,12 +64,41 @@ describe("kept drafts", () => {
 	});
 
 	it("makes room by dropping the oldest", () => {
-		const big = "x".repeat(900_000);
+		const big = "x".repeat(1_200_000);
 		for (const [i, name] of ["/1", "/2", "/3"].entries()) {
 			keepDraft(key(name), { content: big, baseHash: null, at: Date.now() - 1000 + i });
 			writeKeptDrafts();
 		}
 		expect(Object.keys(localStorage).sort()).toEqual([key("/2"), key("/3")]);
+	});
+});
+
+describe("what a review found", () => {
+	it("follows a rename, of the file or of a folder above it, on its machine only", () => {
+		for (const k of [key("/d/a.txt"), key("/dx.txt"), key("/d/a.txt", "p1")]) {
+			keepDraft(k, { content: "typed", baseHash: "h0", at: Date.now() });
+		}
+		moveKeptDrafts(undefined, "/d", "/e");
+		moveKeptDrafts(undefined, "/dx.txt", "/dy.txt");
+		expect(Object.keys(localStorage).sort()).toEqual(
+			[key("/e/a.txt"), key("/dy.txt"), key("/d/a.txt", "p1")].sort(),
+		);
+	});
+
+	it("does not carry a draft to a name that may hold a secret", () => {
+		keepDraft(key("/a.txt"), { content: "typed", baseHash: "h0", at: Date.now() });
+		moveKeptDrafts(undefined, "/a.txt", "/.env");
+		expect(Object.keys(localStorage)).toEqual([]);
+	});
+
+	it("keeps the largest editable file, and the earlier text when it grows past the limit", () => {
+		const k = key("/a.txt");
+		const lines = "\n".repeat(1_000_000);
+		keepDraft(k, { content: lines, baseHash: "h0", at: Date.now() });
+		writeKeptDrafts();
+		keepDraft(k, { content: "x".repeat(3_000_001), baseHash: "h0", at: Date.now() });
+		writeKeptDrafts();
+		expect(readKeptDraft(k)?.content === lines).toBe(true);
 	});
 });
 

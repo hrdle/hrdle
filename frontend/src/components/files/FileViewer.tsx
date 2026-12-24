@@ -50,7 +50,7 @@ import { FileContentView } from "./FileContentView";
 import { FileEditor } from "./FileEditor";
 import { askBeforeLeaving } from "../../utils/leave-page";
 import { DraftStore, isDirty } from "./editor-draft";
-import { dropKeptDraft, keptDraftKey, readKeptDraft, writeKeptDraftsOnHide } from "./kept-drafts";
+import { dropKeptDraft, keptDraftKey, moveKeptDrafts, readKeptDraft, writeKeptDraftsOnHide } from "./kept-drafts";
 import { JumpSheet, type SessionPlace } from "./JumpSheet";
 import { ViewerSettingsMenu } from "./ViewerSettingsMenu";
 import { changeStats } from "./DiffViewer";
@@ -459,6 +459,11 @@ export function FileViewer({
 	}, [keptAs, selectedFile, editing, keptDropped]);
 	const draft = draftStore.follow(selectedFile, editing && isEditable(selectedFile), keptAs, kept);
 	useEffect(() => writeKeptDraftsOnHide(), []);
+	// Saved, but the page went before it heard so. Left here, it would come
+	// back as unsaved once the file moves on.
+	useEffect(() => {
+		if (keptAs && !editing && readKeptDraft(keptAs)?.content === selectedFile?.content) dropKeptDraft(keptAs);
+	}, [keptAs, selectedFile, editing]);
 	const [discardKept, setDiscardKept] = useState<string | null>(null);
 	const [jumpOpen, setJumpOpen] = useState(false);
 	const [menuTarget, setMenuTarget] = useState<FileInfo | null>(null);
@@ -536,11 +541,12 @@ export function FileViewer({
 			const to = expandPath(newName, home, parent);
 			const err = await postJson("rename", { from: target.path, to });
 			if (err) return err;
+			moveKeptDrafts(peerId, target.path, to);
 			refresh();
 			if (selectedFile?.path === target.path) void readFile(to);
 			return null;
 		},
-		[home, postJson, refresh, selectedFile, readFile],
+		[home, postJson, refresh, selectedFile, readFile, peerId],
 	);
 	// The draft belongs to the path it was read from, and a new path starts a
 	// new one: renaming the file being edited would drop unsaved text.
