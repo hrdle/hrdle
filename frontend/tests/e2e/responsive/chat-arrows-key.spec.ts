@@ -48,6 +48,19 @@ test.describe('the arrows key in the chat', () => {
     await expect.poll(() => caret(page)).toBe(at + 1);
   });
 
+  test('its guide stands above the composer, and is seen through', async ({ page }) => {
+    await draft(page).fill('abc');
+    const guide = page.getByTestId('flick-pop');
+    await flick(page, -30, 0, async () => {
+      const [at, composer] = [await guide.boundingBox(), await page.getByTestId('chat-composer').boundingBox()];
+      if (!at || !composer) throw new Error('no guide');
+      expect(at.y + at.height).toBeLessThanOrEqual(composer.y);
+      expect(composer.y - at.y - at.height).toBeLessThan(10);
+      await expect(guide).toHaveCSS('background-color', /0\.45\)$/);
+    });
+    await expect(guide).toHaveCount(0);
+  });
+
   test('goes through the palette one by one', async ({ page }) => {
     await kb(page).getByRole('button', { name: '/', exact: true }).click();
     const entries = page.locator('[data-palette-entry], [role="option"]');

@@ -11,11 +11,13 @@ const FACE = [
 type Arrow = Omit<RowFlick, "face">;
 
 /**
- * The four arrows as one key, flicked to the side it is to go.
+ * The four arrows as one key, flicked to the side it is to go. Its guide keeps
+ * off what the arrows move: seen through, and above `above` where there is one.
  */
 export function arrowsKey(
 	name: string,
 	arrows: { left: Arrow; up: Arrow; right: Arrow; down: Arrow },
+	above?: () => Element | null,
 ): RowKey {
 	const { left, up, right, down } = arrows;
 	return {
@@ -28,6 +30,7 @@ export function arrowsKey(
 			</span>
 		)),
 		repeats: true,
+		guide: { clear: true, above },
 		flicks: [left, up, right, down].map((a, i) => ({ ...a, face: FACE[i][0] })),
 	};
 }

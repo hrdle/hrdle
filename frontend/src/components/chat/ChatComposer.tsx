@@ -843,15 +843,19 @@ export function ChatComposer({
 	};
 
 	const sideKeys: RowKey[] = [
-		arrowsKey(t("softKeyboard.arrows"), {
-			left: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, -1) },
-			up: {
-				onPress: () =>
-					paletteOpen && setActiveEntry((i) => (i + paletteEntries.length - 1) % paletteEntries.length),
+		arrowsKey(
+			t("softKeyboard.arrows"),
+			{
+				left: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, -1) },
+				up: {
+					onPress: () =>
+						paletteOpen && setActiveEntry((i) => (i + paletteEntries.length - 1) % paletteEntries.length),
+				},
+				right: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, 1) },
+				down: { onPress: () => paletteOpen && setActiveEntry((i) => (i + 1) % paletteEntries.length) },
 			},
-			right: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, 1) },
-			down: { onPress: () => paletteOpen && setActiveEntry((i) => (i + 1) % paletteEntries.length) },
-		}),
+			() => textareaRef.current?.closest("[data-testid='chat-composer']") ?? null,
+		),
 		{
 			id: "esc",
 			label: "Esc",
