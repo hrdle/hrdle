@@ -58,7 +58,7 @@ export function WindowTabs({
 
 	const caret = (at: string | null) =>
 		state?.caret === at && (
-			<span className="absolute inset-y-1 -left-1 z-10 w-1 rounded-full bg-blue-500" aria-hidden="true" />
+			<span className="absolute inset-y-1 -left-1 z-10 w-1 rounded-full bg-key" aria-hidden="true" />
 		);
 
 	return (
@@ -73,6 +73,8 @@ export function WindowTabs({
 				const name = windowTitle(viewed, w.id, t);
 				const active = w.id === activeId;
 				const over = state?.over === `window ${w.id}`;
+				// While a block is held every other window is somewhere it can go.
+				const target = state?.subject.kind === "block" && !active;
 				return (
 					<div key={w.id} className="relative shrink-0">
 						{caret(w.id)}
@@ -92,7 +94,7 @@ export function WindowTabs({
 								active
 									? "bg-th-surface-active font-medium text-th-text"
 									: "text-th-text-secondary hover:bg-th-tint/[0.06] hover:text-th-text"
-							} ${over ? "ring-2 ring-inset ring-blue-500" : ""} ${vanishes(w.id) ? "line-through opacity-60" : ""}`}
+							} ${over ? "ring-2 ring-inset ring-key bg-th-surface-active text-th-text" : target ? "outline-dashed outline-[1.5px] -outline-offset-[1.5px] outline-th-text-faint" : ""} ${vanishes(w.id) ? "line-through opacity-60" : ""}`}
 						>
 							<SplitMap
 								areas={areasOf(viewed, w.id)}
@@ -114,11 +116,22 @@ export function WindowTabs({
 						onClick={onCreate}
 						aria-label={t("session.newTab")}
 						title={t("session.newTab")}
-						className={`flex h-10 min-w-10 items-center justify-center rounded-md text-th-text-muted hover:bg-th-tint/[0.06] hover:text-th-text ${
-							state?.over === "new-window" ? "ring-2 ring-inset ring-blue-500 text-th-text" : ""
-						}`}
+						className="group flex h-[44px] min-w-[44px] items-center justify-center"
 					>
-						<Plus className="h-[18px] w-[18px]" />
+						{/* Drawn like the tabs; the button around it is 44px, in px since rem scales. */}
+						<span
+							className={`flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-md text-th-text-muted group-hover:bg-th-tint/[0.06] group-hover:text-th-text ${
+								state?.over === "new-window"
+									? "ring-2 ring-inset ring-key bg-th-surface-active px-2.5 text-th-text"
+									: state
+										? "outline-dashed outline-[1.5px] -outline-offset-[1.5px] outline-th-text-faint px-2.5"
+										: ""
+							}`}
+						>
+							<Plus className="h-[18px] w-[18px]" />
+							{/* Said in words while something is held, since the plus alone is easy to miss as a place. */}
+							{state && <span className="text-[13px]">{t("move.newWindow")}</span>}
+						</span>
 					</button>
 				</div>
 			)}

@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import type { ToolResultImage } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
 import { loadInputHistory, pushInputHistory } from "../../utils/input-history";
 import { uploadImage } from "../../utils/upload-image";
@@ -9,6 +9,7 @@ import { usePaneProgress } from "./usePaneProgress";
 import { usePaneSuggestion } from "./usePaneSuggestion";
 import { PanelCard } from "./PanelCard";
 import { usePanePanel } from "./usePanePanel";
+import { failureText } from "./failure-text";
 import { paneUrl } from "./pane-url";
 import { QuestionCard } from "./QuestionCard";
 import {
@@ -27,15 +28,24 @@ import { isTouchDevice } from "../../utils/touch-device";
 import { useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
 import { AutoSendBar } from "./AutoSendBar";
 import { ConversationStrip } from "./ConversationStrip";
-import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment } from "../../services/chat-drafts";
+import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment, type ChatDraft, type SentPrompt } from "../../services/chat-drafts";
 import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
+import { VoiceWave } from "./VoiceWave";
 import { useVoiceInput } from "./useVoiceInput";
+import { arrowsKey } from "../../keyboard/arrows-key";
+import { moveCaret } from "../../keyboard/field";
+import { useDockedKeyboard } from "../../keyboard/docked-host";
+import { useSwipeAway } from "../../keyboard/put-away";
+import { useFieldFocus, useSoftKeyboard } from "../../keyboard/setting";
+import { usePaneWordSource } from "../../keyboard/word-candidates";
+import { revealInField } from "../../keyboard/field-room";
+import { CONVERSATION_MIN_PX, composerTextHeight } from "../../utils/composer-height";
+import { fieldTarget } from "../../keyboard/key-target";
+import { type KeyboardKeys, OwnKeyboardReturn, type RowKey, SoftKeyboard, WAITS_FOR_KEYBOARD } from "../../keyboard/SoftKeyboard";
+import { Lamp } from "../Lamp";
 
 const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp";
-
-/** How much of the visible height the text may take before it scrolls inside. */
-const MAX_TEXT_SHARE = 0.4;
 
 /** The visible height: the layout viewport keeps its height under the soft keyboard. */
 function visibleHeight(): number {
@@ -46,12 +56,16 @@ interface ChatComposerProps {
 	sessionId: string;
 	blockId: string;
 	peerId?: string;
+	/** The conversation's directory, where `@` looks for files on Hrdle's keyboard. */
+	cwd?: string;
 	/** False while another pane beside this one is the one in use. */
 	active?: boolean;
 	/** The pane's agent is mid-turn. */
 	working?: boolean;
 	/** The pane's agent is waiting on the person. */
 	waiting?: boolean;
+	/** When the pane entered the state it is in (`statusSince`). */
+	statusSince?: string;
 	/**
 	 * The pane's agent may be asking something its status does not report as
 	 * `waiting_input`. Hermes draws its clarify panel inside a turn it keeps
@@ -77,13 +91,18 @@ interface ChatComposerProps {
 	 * Ctrl+C exits Hermes when the turn has already ended.
 	 */
 	stopCommand?: string;
-	/** A prompt went in, as written: the view shows it and follows to its end. */
-	onSent?: (prompt: string, images: ToolResultImage[]) => void;
+	/** Where the conversation is, for telling a prompt sent now from what is in it. */
+	conversation: Pick<SentPrompt, "after" | "conversationId">;
+	/** Called as a prompt goes from the box to the end of the conversation. */
+	onSend?: () => void;
 	/** Text to add to what is being written, from outside the composer. */
 	insert?: { text: string; id: number } | null;
 	/** Said once the text is in, so it is not added again on a remount. */
 	onInsertApplied?: (id: number) => void;
 }
+
+/** How long the lamp takes to reach the send button once a dictated prompt has gone. */
+const SENT_LAMP_MS = 900;
 
 const VOICE_NOTICE_KEYS: Record<VoiceNotice, string> = {
 	insecure: "conversation.voiceInsecure",
@@ -119,6 +138,9 @@ const QUIET_NOTICES: ReadonlySet<VoiceNotice> = new Set([
 /** How long a stop stays pending when the status does not come back to say it worked. */
 const STOP_PENDING_MS = 4000;
 
+/** Tells the prompts sent from this page apart. */
+let sentCount = 0;
+
 /**
  * The chat view's input. Sends the same way the terminal's input bar does to
  * a person typing - Enter on an empty last line sends, so a newline is one
@@ -131,40 +153,73 @@ const STOP_PENDING_MS = 4000;
  */
 export function ChatComposer({
 	sessionId,
+	cwd,
 	blockId,
 	peerId,
 	active = true,
 	working = false,
 	waiting = false,
+	statusSince,
 	mayAsk = false,
 	background,
 	modeAgent,
 	panelAgent,
 	showProgress = false,
 	stopCommand,
-	onSent,
+	conversation,
+	onSend,
 	insert,
 	onInsertApplied,
 }: ChatComposerProps) {
 	const { t } = useTranslation();
 	const claude = modeAgent === "claude";
 	const draftOf = draftKey(blockId, peerId);
-	const { text, attachments } = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf));
+	const { text, attachments, sent } = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf));
+	const sending = sent?.some((p) => p.sending) ?? false;
+	const shownDraftRef = useRef(draftOf);
+	shownDraftRef.current = draftOf;
+	const textareaRef = useRef<HTMLTextAreaElement>(null);
 	const setText = useCallback(
 		(next: string | ((was: string) => string)) =>
 			updateDraft(draftOf, (d) => ({ text: typeof next === "function" ? next(d.text) : next })),
 		[draftOf],
 	);
+	// Written down before anything else hears of it. A render that comes between
+	// the browser changing the box and React's `onChange` writes the old value
+	// back into it, and others listen on the box itself, ahead of React.
+	useLayoutEffect(() => {
+		const ta = textareaRef.current;
+		if (!ta) return;
+		const write = () => setText(ta.value);
+		ta.addEventListener("input", write, { capture: true });
+		return () => ta.removeEventListener("input", write, { capture: true });
+	}, [setText]);
 	const setAttachments = useCallback(
 		(next: Attachment[] | ((was: Attachment[]) => Attachment[])) =>
 			updateDraft(draftOf, (d) => ({ attachments: typeof next === "function" ? next(d.attachments) : next })),
 		[draftOf],
 	);
-	const [sending, setSending] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	// The composer can be showing another block by the time an answer comes.
+	const [failure, setFailure] = useState<{ of: string; text: string } | null>(null);
+	const error = failure?.of === draftOf ? failure.text : null;
+	const setError = (text: string | null) =>
+		setFailure((was) => (text !== null ? { of: draftOf, text } : was?.of === draftOf ? null : was));
 	const [history, setHistory] = useState<string[]>(loadInputHistory);
 	const [showHistory, setShowHistory] = useState(false);
-	const textareaRef = useRef<HTMLTextAreaElement>(null);
+	const softKeyboard = useSoftKeyboard(textareaRef);
+	const keyTarget = useMemo(() => fieldTarget(textareaRef), []);
+	const keyboardKeys = useRef<KeyboardKeys | null>(null);
+	/** Words typed on Hrdle's keyboard are waiting on their conversion, not in the box yet. */
+	const [wordsComing, setWordsComing] = useState(false);
+	// `/` is the palette's here; the band offers only files.
+	const words = usePaneWordSource({ sessionId, blockId, peerId, cwd, slash: false, quick: false });
+	// Hrdle's keyboard stands where the system's would, so it is up only while
+	// the box has the focus, as the system's is.
+	const { focused: fieldFocused, onFocus: onFieldFocus, onBlur: onFieldBlur, leave: leaveField } = useFieldFocus(textareaRef);
+	// Over the panes, where the terminal's sits, on a screen that places it so.
+	const ownKeyboardUp = fieldFocused && softKeyboard.active;
+	const dockedKeyboard = useDockedKeyboard(ownKeyboardUp);
+	useSwipeAway(ownKeyboardUp, () => textareaRef.current, leaveField);
 	// What the clear button took out, kept until something else is written.
 	const [cleared, setCleared] = useState<string | null>(null);
 	useEffect(() => {
@@ -200,6 +255,15 @@ export function ChatComposer({
 	const placeCaretRef = useRef<number | null>(null);
 	const composingRef = useRef(false);
 	const heldSpeechRef = useRef<string | null>(null);
+	const heldPutBackRef = useRef<(() => void) | null>(null);
+	const endComposition = () => {
+		composingRef.current = false;
+		heldPutBackRef.current?.();
+		heldPutBackRef.current = null;
+	};
+	// Gone from the screen mid-conversion, the box hears no end of it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the key is the cue; nothing here reads it.
+	useEffect(() => endComposition, [draftOf]);
 	const addSpoken = (spoken: string, handsFree: boolean) => {
 		// Writing the value mid-conversion breaks the IME's composition.
 		if (composingRef.current) {
@@ -261,6 +325,8 @@ export function ChatComposer({
 	);
 	const autoSendStatus = useSyncExternalStore(autoSend.subscribe, autoSend.getStatus);
 	const autoSending = autoSendStatus !== "idle";
+	/** Counts the dictated prompts that went, so each runs its own lamp to the button. */
+	const [sentRun, setSentRun] = useState(0);
 
 	// A layout effect: the timer must not get in between the pane changing on
 	// screen and the count for the one before it being stopped.
@@ -269,6 +335,7 @@ export function ChatComposer({
 		() => () => {
 			autoSend.stop();
 			setAutoSendRefused(false);
+			setSentRun(0);
 		},
 		[autoSend, target],
 	);
@@ -329,6 +396,11 @@ export function ChatComposer({
 	const [tall, setTall] = useState(false);
 	const [viewHeight, setViewHeight] = useState(visibleHeight);
 	const menuRef = useRef<HTMLDivElement>(null);
+	const rootRef = useRef<HTMLDivElement>(null);
+	const fieldRowRef = useRef<HTMLDivElement>(null);
+	const [noSwipeRoom, setNoSwipeRoom] = useState(false);
+	const [room, setRoom] = useState(0);
+	const [atScreenEdge, setAtScreenEdge] = useState(false);
 
 	useEffect(() => {
 		if (!menuOpen) return;
@@ -349,10 +421,21 @@ export function ChatComposer({
 		};
 	}, []);
 
+	/**
+	 * The chat's height less all of the composer but the row the text is in: a
+	 * question, a panel or the keyboard in it take from the same height.
+	 */
+	const roomForText = useCallback(() => {
+		const root = rootRef.current;
+		const row = fieldRowRef.current;
+		if (!root?.parentElement || !row) return 0;
+		return root.parentElement.clientHeight - (root.offsetHeight - row.offsetHeight);
+	}, []);
+
 	// Sized from what the text measures as wrapped: Japanese is mostly written
 	// without newlines, so a row count taken from them leaves a long prompt one
 	// line tall with its start scrolled out of sight.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: text and tall are cues to re-measure; neither is read here.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: text, tall and room are cues to re-measure; none is read here.
 	useLayoutEffect(() => {
 		const ta = textareaRef.current;
 		if (!ta) return;
@@ -360,14 +443,52 @@ export function ChatComposer({
 			ta.style.height = "";
 			return;
 		}
+		// Its room is held meanwhile: given to the chat even for a moment, the
+		// browser moves a chat at its end to fit it, and leaves it short of the end.
+		const holder = ta.parentElement;
+		if (holder) holder.style.minHeight = `${holder.offsetHeight}px`;
 		ta.style.height = "auto";
 		const full = ta.scrollHeight;
-		ta.style.height = `${Math.min(full, Math.round(viewHeight * MAX_TEXT_SHARE))}px`;
-		const lineHeight = Number.parseFloat(getComputedStyle(ta).lineHeight) || 26;
-		setTall(full > lineHeight * 3.5);
+		const style = getComputedStyle(ta);
+		const line = Number.parseFloat(style.lineHeight) || 26;
+		const height = composerTextHeight({
+			full,
+			line,
+			padding: Number.parseFloat(style.paddingTop) + Number.parseFloat(style.paddingBottom),
+			view: viewHeight,
+			room: roomForText(),
+		});
+		ta.style.height = `${height}px`;
+		if (holder) holder.style.minHeight = "";
+		setTall(full > line * 3.5 || full > height);
+		if (height < full && document.activeElement === ta) revealInField(ta);
 		// `tall` is a dependency because the expand control it brings in narrows
 		// the text, which wraps it onto more lines than were just measured.
-	}, [text, expanded, viewHeight, tall]);
+	}, [text, expanded, viewHeight, tall, room, roomForText]);
+
+	// A low screen may leave little of the conversation above the composer, or none.
+	useEffect(() => {
+		const root = rootRef.current;
+		const view = root?.offsetParent;
+		if (!root || !view) return;
+		const measure = () => {
+			// Expanded, the composer covers the chat, and nothing is to be shared.
+			if (getComputedStyle(root).position !== "absolute") setRoom(roomForText());
+			setNoSwipeRoom(root.offsetTop < CONVERSATION_MIN_PX);
+			// Not above a pane or the system's keyboard. Above a docked keyboard it
+			// stays as it was: where it is once that keyboard goes.
+			if (!root.closest("[data-keyboard-below]")) {
+				setAtScreenEdge(window.innerHeight - root.getBoundingClientRect().bottom < 1);
+			}
+		};
+		// Rendered at once, before the frame is painted. Left waiting, the render
+		// is carried out as the next typing arrives and before it is read, and
+		// writes the text from before it back into the field.
+		const ro = new ResizeObserver(() => flushSync(measure));
+		ro.observe(root);
+		ro.observe(view);
+		return () => ro.disconnect();
+	}, [roomForText]);
 
 	const attach = (files: Iterable<File>) => {
 		for (const file of files) {
@@ -405,6 +526,51 @@ export function ChatComposer({
 		busy: answering,
 		error: answerError,
 	} = usePaneQuestion(sessionId, blockId, peerId, waiting || mayAsk);
+	const [cancelling, setCancelling] = useState(false);
+	const [cancelError, setCancelError] = useState<string | null>(null);
+	// The card stays up until the next read after Esc; pressing again there
+	// would land on whatever the pane does next.
+	const [cancelledId, setCancelledId] = useState<string | null>(null);
+	const questionId = question?.questionId;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a failure belongs to the question it was pressed on
+	useEffect(() => setCancelError(null), [questionId]);
+	// Ids are made from the question's content, so the same question asked
+	// again after an Esc comes back under the same id: the hold ends when
+	// the card goes, or after a while if Esc went through and nothing closed.
+	useEffect(() => {
+		if (!questionId) setCancelledId(null);
+	}, [questionId]);
+	useEffect(() => {
+		if (!cancelledId) return;
+		const timer = setTimeout(() => setCancelledId(null), STOP_PENDING_MS);
+		return () => clearTimeout(timer);
+	}, [cancelledId]);
+	// Esc takes Claude Code's question or permission prompt down. Other agents'
+	// pickers are not known to close on it, so they get no button.
+	const cancelQuestion =
+		question?.agent === "claude"
+			? async () => {
+					const id = questionId ?? null;
+					setCancelling(true);
+					setCancelError(null);
+					try {
+						const res = await authFetch(paneUrl(sessionId, blockId, peerId, "keys"), {
+							method: "POST",
+							headers: { "Content-Type": "application/json" },
+							body: JSON.stringify({ keys: ["esc"] }),
+						});
+						if (!res.ok) {
+							const data = await res.json().catch(() => ({}));
+							throw new Error(data.error || `status ${res.status}`);
+						}
+						setCancelledId(id);
+					} catch (err) {
+						setCancelError(failureText(t, err, "conversation.questionCancelFailed"));
+					} finally {
+						setCancelling(false);
+					}
+				}
+			: undefined;
 	// While a single-choice question with a free-text row is up, what is
 	// written answers it rather than going in as a prompt: typed into the
 	// picker, a prompt's keys would move the selection instead.
@@ -441,16 +607,12 @@ export function ChatComposer({
 			if (!res.ok) throw await promptRefusal(res);
 			panel.watch();
 		} catch (err) {
-			setError(
-				t("conversation.composerSendFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
+			setError(failureText(t, err, "conversation.composerSendFailed"));
 		}
 	};
 	const progress = usePaneProgress(sessionId, blockId, peerId, showProgress && working);
 	const offerSuggestion =
-		suggestion !== null && text.length === 0 && attachments.length === 0 && !expanded;
+		suggestion !== null && !sending && text.length === 0 && attachments.length === 0 && !expanded;
 	const acceptSuggestion = () => {
 		if (!suggestion) return;
 		setText(suggestion);
@@ -479,11 +641,12 @@ export function ChatComposer({
 
 	const uploading = attachments.some((a) => !a.path && !a.error);
 	const images = attachments.flatMap((a) => (a.path ? [a.path] : []));
-	const canSend =
-		!sending && !uploading && !speaking && (text.trim().length > 0 || images.length > 0);
+	const freeToSend = !sending && !uploading && !speaking;
+	const canSend = freeToSend && (text.trim().length > 0 || images.length > 0);
 	// Something written while the agent works is sent, and Claude Code queues
 	// it; only an empty composer turns send into stop.
-	const showStop = working && text.length === 0 && attachments.length === 0;
+	// Not while one is on its way: a second touch where send was would stop the agent.
+	const showStop = working && !sending && !wordsComing && text.length === 0 && attachments.length === 0;
 	const [stopping, setStopping] = useState(false);
 
 	useEffect(() => {
@@ -517,12 +680,83 @@ export function ChatComposer({
 			}
 		} catch (err) {
 			setStopping(false);
-			setError(
-				t("conversation.composerStopFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
+			setError(failureText(t, err, "conversation.composerStopFailed"));
 		}
+	};
+
+	/**
+	 * Moves what is being sent from the box to the end of the conversation, so
+	 * that what is written from here on is the next prompt and nothing touches it
+	 * when the answer comes.
+	 */
+	const takeOut = (raw: string, prompt: string) => {
+		const ta = textareaRef.current;
+		// A conversion under way is ended first: it would write itself back.
+		if (composingRef.current && ta) {
+			const focused = document.activeElement === ta;
+			ta.blur();
+			if (focused) ta.focus();
+		}
+		const key = ++sentCount;
+		updateDraft(draftOf, (d) => ({
+			text: d.text.startsWith(raw) ? d.text.slice(raw.length) : "",
+			attachments: d.attachments.filter((a) => !attachments.includes(a)),
+			sent: [
+				...(d.sent ?? []),
+				{
+					key,
+					text: prompt,
+					images: attachments.flatMap((a) =>
+						a.path && a.filename ? [{ mediaType: a.mediaType, filename: a.filename }] : [],
+					),
+					sending: true,
+					at: Date.now(),
+					...conversation,
+				},
+			],
+		}));
+		caretRef.current = getDraft(draftOf).text.length;
+		onSend?.();
+
+		const mark = (as: Partial<SentPrompt>) =>
+			updateDraft(draftOf, (d) => ({ sent: d.sent?.map((p) => (p.key === key ? { ...p, ...as } : p)) }));
+		const others = (d: ChatDraft) => d.sent?.filter((p) => p.key !== key);
+		const putBack = () => {
+			const typed = getDraft(draftOf).text;
+			const lead = typed ? `${raw.replace(/\n+$/, "")}\n` : raw;
+			const field = textareaRef.current;
+			if (field && shownDraftRef.current === draftOf) {
+				const caret = lead.length + (placeCaretRef.current ?? field.selectionEnd);
+				caretRef.current = caret;
+				placeCaretRef.current = caret;
+			}
+			updateDraft(draftOf, (d) => ({
+				text: lead + d.text,
+				attachments: [...attachments, ...d.attachments],
+				sent: others(d),
+			}));
+		};
+		return {
+			/** The server has it; it stays as sent until the transcript shows it. */
+			settle: () => mark({ sending: false }),
+			/** The server has it, and no transcript will show it as a prompt. */
+			withdraw: () => updateDraft(draftOf, (d) => ({ sent: others(d) })),
+			/** The transcript has it for certain, whatever became of the answer. */
+			isRecorded: () => getDraft(draftOf).sent?.find((p) => p.key === key)?.recorded === "certain",
+			/** It did not go: back in the box, in front of what was written since. */
+			putBack: () => {
+				if (composingRef.current && shownDraftRef.current === draftOf) {
+					mark({ sending: false, returning: true });
+					heldPutBackRef.current = putBack;
+				} else putBack();
+			},
+		};
+	};
+
+	// Back to the box for the next prompt, except where that would raise a
+	// keyboard nobody asked for. Sent with Enter, the box never lost focus.
+	const refocus = () => {
+		if (!isTouchDevice()) textareaRef.current?.focus();
 	};
 
 	/** Answers whether it went. */
@@ -530,68 +764,109 @@ export function ChatComposer({
 		const prompt = raw.replace(/\n+$/, "");
 		if (!canSend) return false;
 		if (freeTextOption && prompt.trim() && images.length === 0) {
-			setSending(true);
+			const taken = takeOut(raw, prompt);
 			const ok = await answer([freeTextOption.index], prompt);
-			setSending(false);
 			if (ok) {
+				taken.withdraw();
 				setHistory((prev) => pushInputHistory(prev, prompt));
-				setText("");
 				setExpanded(false);
-			}
+			} else taken.putBack();
 			return ok;
 		}
-		setSending(true);
 		setError(null);
 		setAutoSendRefused(false);
 		clearSuggestion();
+		const taken = takeOut(raw, prompt);
+		let refused = false;
 		try {
 			const res = await authFetch(paneUrl(sessionId, blockId, peerId, "prompt"), {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify({ text: prompt, images }),
 			});
+			refused = !res.ok;
 			if (!res.ok) throw await promptRefusal(res);
-			if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
-			onSent?.(
-				prompt,
-				attachments.flatMap((a) =>
-					a.path && a.filename
-						? [{ mediaType: a.mediaType, filename: a.filename }]
-						: [],
-				),
-			);
-			// Claude Code's `/usage`, `/model` and the like answer with a panel on
-			// the screen rather than in the transcript, and so do Codex's pickers.
-			// The server reads each by its own agent's drawing.
-			if (panelAgent && prompt.startsWith("/")) panel.watch();
-			setText("");
-			for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
-			setAttachments([]);
-			setShowHistory(false);
-			setExpanded(false);
-			if (!voiceCanRetry) voice.dismiss();
-			return true;
 		} catch (err) {
-			setError(
-				t("conversation.composerSendFailed", {
-					reason: err instanceof Error ? err.message : String(err),
-				}),
-			);
-			return false;
-		} finally {
-			setSending(false);
-			// Back to the box for the next prompt, except where that would raise a
-			// keyboard nobody asked for. Sent with Enter, the box never lost focus.
-			if (!isTouchDevice()) textareaRef.current?.focus();
+			// Refused, it is put back whatever the transcript says. An answer can be
+			// lost on the way of a prompt that went, and put back it would be sent
+			// twice; but where that is not certain, twice is better than not at all.
+			if (refused || !taken.isRecorded()) {
+				taken.putBack();
+				setError(failureText(t, err, "conversation.composerSendFailed", "conversation.composerNoAnswer"));
+				refocus();
+				return false;
+			}
 		}
+		taken.settle();
+		if (prompt.trim()) setHistory((prev) => pushInputHistory(prev, prompt));
+		// Claude Code's `/usage`, `/model` and the like answer with a panel on
+		// the screen rather than in the transcript, and so do Codex's pickers.
+		// The server reads each by its own agent's drawing.
+		if (panelAgent && prompt.startsWith("/")) panel.watch();
+		for (const a of attachments) URL.revokeObjectURL(a.previewUrl);
+		setShowHistory(false);
+		setExpanded(false);
+		if (!voiceCanRetry) voice.dismiss();
+		refocus();
+		return true;
 	};
 
 	latest.current.draft = () =>
 		canSend && !composingRef.current && document.visibilityState !== "hidden" ? text : null;
 	latest.current.takesPrompt = async () =>
 		!mayBeAsking && (await takesPrompt(sessionId, blockId, peerId, panelAgent !== undefined));
-	latest.current.send = (draft) =>
-		void send(draft).then((sent) => (sent ? voice.resume() : voice.takeOver(null)));
+	// Only once the server has taken it: a failed send keeps its words and shows no light.
+	// The composer outlives a switch of pane, and the light must not run over one
+	// that was never sent anything.
+	latest.current.send = (draft) => {
+		const sentTo = latest.current.target;
+		void send(draft).then((sent) => {
+			if (!sent) return voice.takeOver(null);
+			if (latest.current.target === sentTo) setSentRun((n) => n + 1);
+			voice.resume();
+		});
+	};
+
+	const sendBox = useRef(() => {});
+	sendBox.current = () => {
+		void send(textareaRef.current?.value ?? text);
+		leaveField();
+	};
+
+	const submitFromKeyboard = () => {
+		if (paletteOpen) {
+			const entry = paletteEntries[Math.min(activeEntry, paletteEntries.length - 1)];
+			if (entry) pickEntry(entry);
+			return;
+		}
+		void send(textareaRef.current?.value ?? text);
+	};
+
+	const sideKeys: RowKey[] = [
+		arrowsKey(
+			t("softKeyboard.arrows"),
+			{
+				left: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, -1) },
+				up: {
+					onPress: () =>
+						paletteOpen && setActiveEntry((i) => (i + paletteEntries.length - 1) % paletteEntries.length),
+				},
+				right: { onPress: () => textareaRef.current && moveCaret(textareaRef.current, 1) },
+				down: { onPress: () => paletteOpen && setActiveEntry((i) => (i + 1) % paletteEntries.length) },
+			},
+			() => textareaRef.current?.closest("[data-testid='chat-composer']") ?? null,
+		),
+		{
+			id: "esc",
+			label: "Esc",
+			onPress: () => {
+				if (speaking) voice.cancel();
+				else if (paletteOpen) setPaletteDismissed(text);
+				else void stop();
+			},
+		},
+		{ id: "tab", label: "Tab", onPress: () => offerSuggestion && acceptSuggestion() },
+	];
 
 	const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
 		if (e.key === "Escape" && speaking && !e.nativeEvent.isComposing) {
@@ -637,31 +912,41 @@ export function ChatComposer({
 
 	return (
 		<div
+			ref={rootRef}
 			// Expanded, it covers the chat view and nothing outside it, so the
 			// bars around the view stay where they are.
-			className={
-				expanded
-					? "absolute inset-0 z-40 flex flex-col bg-cv-bg px-3 pt-3 pb-3"
-					: "shrink-0 border-t border-cv-border bg-cv-bg px-3 pt-2 pb-3"
-			}
+			className={`bg-cv-bg px-3 ${
+				expanded ? "absolute inset-0 z-40 flex flex-col pt-3" : "shrink-0 border-t border-cv-border pt-2"
+			} ${
+				// The keyboard inside it keeps clear of the home indicator by itself, and
+				// so does a docked one: its mark comes and goes in the very render that
+				// moves the composer, which a measure is a frame behind.
+				atScreenEdge && (!ownKeyboardUp || dockedKeyboard.docked)
+					? "pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] in-data-keyboard-below:pb-3"
+					: "pb-3"
+			}`}
 			onPointerDownCapture={takeOver}
 			onKeyDownCapture={takeOver}
 			onInputCapture={takeOver}
 			data-testid="chat-composer"
+			data-keep-clear="field"
+			// Rides up with the keyboard inside it.
+			data-keyboard-slides="with"
+			// Its history and palette offer what to write next.
+			data-keeps-keyboard
+			data-no-swipe-room={noSwipeRoom || undefined}
 		>
 			{progress && !question && !expanded && (
 				<div
-					className="mx-auto mb-2 flex max-w-3xl items-baseline gap-2 text-sm"
+					className="mx-auto mb-2 flex max-w-3xl items-center gap-2.5 px-1 text-[14px]"
 					aria-live="polite"
 					data-testid="chat-progress"
 				>
-					<span className="shrink-0 animate-pulse text-cv-accent" aria-hidden="true">
-						{progress.glyph}
-					</span>
-					<span className="min-w-0 truncate text-cv-text-secondary">
+					<Lamp variant="single" size="sm" state="working" />
+					<span className="min-w-0 truncate text-cv-text">
 						{progress.label}
 						{progress.detail && (
-							<span className="ml-2 text-cv-text-muted">{progress.detail}</span>
+							<span className="ml-2 font-mono text-[12.5px] text-cv-text-muted">{progress.detail}</span>
 						)}
 					</span>
 				</div>
@@ -669,10 +954,14 @@ export function ChatComposer({
 			{question && !expanded && (
 				<QuestionCard
 					question={question}
-					busy={answering}
-					error={answerError}
+					busy={answering || cancelling || cancelledId === question.questionId}
+					error={cancelError ?? answerError}
 					onAnswer={(choices, text) => void answer(choices, text)}
 					onWrite={() => textareaRef.current?.focus()}
+					// Hermes's clarify waits with the pane still `processing`, whose
+					// time is when the turn began, not when the question came up.
+					since={waiting ? statusSince : undefined}
+					onCancel={cancelQuestion && (() => void cancelQuestion())}
 				/>
 			)}
 			{background && background.length > 0 && !panel.lines && !question && !expanded && (
@@ -683,7 +972,7 @@ export function ChatComposer({
 						className="flex items-center gap-2 rounded-full border border-cv-border px-3 py-1 text-cv-text-secondary text-xs hover:bg-cv-surface-hover"
 						data-testid="chat-background"
 					>
-						<span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" aria-hidden="true" />
+						<Lamp variant="single" size="sm" state="working" scan="idle" />
 						{t("conversation.backgroundRunning", { what: background.join(", ") })}
 						<span aria-hidden="true">›</span>
 					</button>
@@ -704,6 +993,7 @@ export function ChatComposer({
 					active={activeEntry}
 					onPick={pickEntry}
 					onHover={setActiveEntry}
+					short={fieldFocused && softKeyboard.active}
 				/>
 			)}
 			{offerSuggestion && !question && (
@@ -753,10 +1043,8 @@ export function ChatComposer({
 			{attachments.length > 0 && (
 				<div className="mx-auto mb-2 flex max-w-3xl flex-wrap gap-2">
 					{attachments.map((a) => (
-						<div
-							key={a.key}
-							className="relative h-16 w-16 overflow-hidden rounded-lg border border-cv-border bg-cv-surface"
-						>
+						<div key={a.key} className="relative h-16 w-16">
+						<div className="relative h-full w-full overflow-hidden rounded-lg border border-cv-border bg-cv-surface">
 							<img
 								src={a.previewUrl}
 								alt=""
@@ -769,29 +1057,32 @@ export function ChatComposer({
 							)}
 							{a.error && (
 								<span
-									className="absolute inset-x-0 bottom-0 bg-red-600/90 px-1 text-center text-[10px] text-white"
+									className="absolute inset-x-0 bottom-0 bg-cv-bg/90 px-1 text-center text-[10px] text-danger"
 									title={a.error}
 								>
 									{t("conversation.composerUploadFailed")}
 								</span>
 							)}
+						</div>
 							<button
 								type="button"
 								onClick={() => detach(a.key)}
 								aria-label={t("conversation.composerRemoveImage")}
-								className="absolute top-0.5 right-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-black/70 text-white"
+								className="-top-[11.5px] -right-[11.5px] absolute flex h-[44px] w-[44px] items-center justify-center"
 							>
-								<svg
-									className="h-3 w-3"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth={2.5}
-									strokeLinecap="round"
-									aria-hidden="true"
-								>
-									<path d="M6 6l12 12M18 6L6 18" />
-								</svg>
+								<span className="flex h-5 w-5 items-center justify-center rounded-full border border-cv-border bg-cv-bg text-cv-text">
+									<svg
+										className="h-3 w-3"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										strokeWidth={2.5}
+										strokeLinecap="round"
+										aria-hidden="true"
+									>
+										<path d="M6 6l12 12M18 6L6 18" />
+									</svg>
+								</span>
 							</button>
 						</div>
 					))}
@@ -809,18 +1100,24 @@ export function ChatComposer({
 				}}
 			/>
 			<div
-				className={`mx-auto flex max-w-3xl flex-col gap-1 rounded-2xl border border-cv-border bg-cv-surface pt-2 pr-2 pb-2 pl-3.5 focus-within:border-cv-text-muted/60 ${
+				className={`mx-auto flex max-w-3xl flex-col gap-1 rounded-sheet border border-cv-border bg-cv-surface pt-2 pr-2 pb-2 pl-3.5 focus-within:border-cv-text-muted/60 ${
 					expanded ? "min-h-0 w-full flex-1" : ""
 				}`}
 			>
 				<div
+					ref={fieldRowRef}
 					className={`flex gap-1 ${expanded ? "min-h-0 flex-1 items-stretch" : "items-start"}`}
 				>
 					<textarea
 						ref={textareaRef}
+						data-chat-field
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 						onKeyDown={onKeyDown}
+						inputMode={softKeyboard.active ? "none" : undefined}
+						data-own-keyboard
+						onFocus={onFieldFocus}
+						onBlur={onFieldBlur}
 						onSelect={(e) => {
 							caretRef.current = e.currentTarget.selectionEnd;
 						}}
@@ -833,6 +1130,7 @@ export function ChatComposer({
 							heldSpeechRef.current = null;
 							caretRef.current = e.currentTarget.selectionEnd;
 							if (held) addSpoken(held, false);
+							endComposition();
 						}}
 						onPaste={(e) => {
 							const files = Array.from(e.clipboardData.files).filter((f) =>
@@ -852,8 +1150,10 @@ export function ChatComposer({
 							freeTextOption?.textOptional
 								? "conversation.permissionWriteDeny"
 								: freeTextOption
-									? "conversation.questionWriteAnswer"
-									: "conversation.composerPlaceholder",
+									? "conversation.questionAnswerInWords"
+									: softKeyboard.active
+										? "softKeyboard.placeholder"
+										: "conversation.composerPlaceholder",
 						)}
 						className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-cv-text leading-relaxed placeholder:text-cv-text-muted focus:outline-none"
 						style={{ fontSize: "16px" }}
@@ -933,12 +1233,23 @@ export function ChatComposer({
 						onCovered={() => void voice.finish("ended-hidden")}
 					/>
 				)}
+				<div className="relative">
+				{sentRun > 0 && (
+					<VoiceWave
+						key={sentRun}
+						stage="sent"
+						durationMs={SENT_LAMP_MS}
+						onDone={() => setSentRun(0)}
+						className="pointer-events-none absolute inset-0 z-10 flex"
+					/>
+				)}
 				{autoSending ? (
 					<AutoSendBar status={autoSendStatus} onStop={autoSend.stop} />
 				) : voiceStatus !== "idle" ? (
 					<VoiceBar
 						voice={voice}
 						status={voiceStatus}
+						notice={voiceNotice}
 						continuous={continuous}
 						sendsItself={voice.sendsItself()}
 					/>
@@ -950,12 +1261,15 @@ export function ChatComposer({
 						onClick={() => setMenuOpen((prev) => !prev)}
 						aria-label={t("conversation.composerMore")}
 						aria-expanded={menuOpen}
-						className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-cv-border ${
-							menuOpen
-								? "bg-cv-surface-hover text-cv-text"
-								: "text-cv-text-secondary hover:bg-cv-surface-hover"
-						}`}
+						className="group -m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center"
 					>
+						<span
+							className={`flex h-9 w-9 items-center justify-center rounded-full border border-cv-border ${
+								menuOpen
+									? "bg-cv-surface-hover text-cv-text"
+									: "text-cv-text-secondary group-hover:bg-cv-surface-hover"
+							}`}
+						>
 						<svg
 							className="h-[18px] w-[18px]"
 							viewBox="0 0 24 24"
@@ -967,6 +1281,7 @@ export function ChatComposer({
 						>
 							<path d="M12 5v14M5 12h14" />
 						</svg>
+						</span>
 					</button>
 					{menuOpen && (
 						<div
@@ -1079,18 +1394,27 @@ export function ChatComposer({
 							onClick={() => void stop()}
 							disabled={stopping}
 							aria-label={t("conversation.composerStop")}
-							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cv-text disabled:opacity-50"
+							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-50"
 						>
-							<span className="h-3 w-3 rounded-[2px] bg-cv-bg" />
+							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key">
+								<span className="h-3 w-3 rounded-[3px] bg-key-text" />
+							</span>
 						</button>
 					) : (
 						<button
 							type="button"
-							onClick={() => void send(text)}
-							disabled={!canSend}
+							{...WAITS_FOR_KEYBOARD}
+							// The box losing the focus would end the wait for the word being typed.
+							onMouseDown={(e) => keyboardKeys.current && e.preventDefault()}
+							onClick={() => {
+								if (keyboardKeys.current) keyboardKeys.current.send(() => sendBox.current());
+								else void send(text);
+							}}
+							disabled={!canSend && !(freeToSend && wordsComing)}
 							aria-label={t("conversation.composerSend")}
-							className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-cv-accent text-white disabled:opacity-40"
+							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-40"
 						>
+							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key text-key-text">
 							<svg
 								className="h-4 w-4"
 								viewBox="0 0 24 24"
@@ -1103,17 +1427,19 @@ export function ChatComposer({
 							>
 								<path d="M12 19V5M5 12l7-7 7 7" />
 							</svg>
+							</span>
 						</button>
 					)}
 				</div>
 				)}
+				</div>
 			</div>
 			{voiceNotice && (
 				<div
 					className={`mx-auto mt-1.5 flex max-w-3xl items-center gap-2 text-xs ${
 						QUIET_NOTICES.has(voiceNotice)
 							? "text-cv-text-secondary"
-							: "text-red-400 light:text-red-700"
+							: "text-danger"
 					}`}
 					role="alert"
 					data-testid="voice-notice"
@@ -1166,10 +1492,31 @@ export function ChatComposer({
 				</div>
 			)}
 			{error && (
-				<div className="mx-auto mt-1.5 max-w-3xl text-xs text-red-400 light:text-red-700" role="alert">
+				<div className="mx-auto mt-1.5 max-w-3xl text-danger text-xs" role="alert">
 					{error}
 				</div>
 			)}
+			{ownKeyboardUp &&
+				(() => {
+					const keyboard = (
+						<SoftKeyboard
+							className={dockedKeyboard.docked ? "" : "-mx-3 -mb-3 mt-2"}
+							target={keyTarget}
+							keysRef={keyboardKeys}
+							onWaiting={setWordsComing}
+							onSubmit={submitFromKeyboard}
+							onSystemKeyboard={softKeyboard.toSystem}
+							sideKeys={sideKeys}
+							// The arrows go through the palette, and Esc closes it.
+							sideKeysStay={query !== null}
+							words={words}
+							session={{ id: sessionId, peerId }}
+						/>
+					);
+					if (!dockedKeyboard.docked) return keyboard;
+					return dockedKeyboard.el ? createPortal(keyboard, dockedKeyboard.el) : null;
+				})()}
+			{fieldFocused && softKeyboard.standingIn && <OwnKeyboardReturn onReturn={softKeyboard.toOwn} />}
 		</div>
 	);
 }

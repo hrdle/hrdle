@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { SessionResponse } from "../../../shared/types";
 import { DashboardPanel } from "./DashboardPanel";
-import { SettingsScreen } from "./settings/SettingsScreen";
+import { requestOpenSettings } from "../utils/settings-open";
 import { WorkspaceList } from "./WorkspaceList";
 
 interface SessionModalProps {
@@ -9,6 +9,8 @@ interface SessionModalProps {
 	onClose: () => void;
 	onSelectSession: (session: SessionResponse) => void;
 	onSelectPane?: (session: SessionResponse, blockId: string) => void;
+	/** The session open behind the picker (`peerId:id`). */
+	activeSessionKey?: string | null;
 }
 
 export function SessionModal({
@@ -16,13 +18,13 @@ export function SessionModal({
 	onClose,
 	onSelectSession,
 	onSelectPane,
+	activeSessionKey,
 }: SessionModalProps) {
 	const [showDashboard, setShowDashboard] = useState(false);
-	const [showSettings, setShowSettings] = useState(false);
 
 	// Close on Escape
 	useEffect(() => {
-		if (!isOpen || showSettings) return;
+		if (!isOpen) return;
 		const handleKeyDown = (e: KeyboardEvent) => {
 			if (e.key === "Escape") {
 				e.preventDefault();
@@ -32,7 +34,7 @@ export function SessionModal({
 		};
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [isOpen, onClose, showSettings]);
+	}, [isOpen, onClose]);
 
 	const handleSelectSession = useCallback(
 		(session: SessionResponse) => {
@@ -54,7 +56,7 @@ export function SessionModal({
 
 	return (
 		<div className="fixed inset-0 z-50 flex bg-th-bg">
-			{/* Workspace list: takes the free space and shrinks to the left when the
+			{/* Workspace list: takes the free space and shrinks when the
 			    dashboard opens, so it stays fully visible beside the panel instead
 			    of being covered by it. */}
 			<div
@@ -64,27 +66,14 @@ export function SessionModal({
 					onSelectSession={handleSelectSession}
 					onSelectPane={onSelectPane ? handleSelectPane : undefined}
 					onClose={onClose}
-					onToggleDashboard={() => {
-						setShowSettings(false);
-						setShowDashboard((v) => !v);
-					}}
+					activeSessionKey={activeSessionKey}
+					onToggleDashboard={() => setShowDashboard((v) => !v)}
 					dashboardOpen={showDashboard}
-					onOpenSettings={() => {
-						setShowDashboard(false);
-						setShowSettings((v) => !v);
-					}}
-					settingsOpen={showSettings}
+					onOpenSettings={() => requestOpenSettings()}
 				/>
 			</div>
 
-			{showSettings && (
-				<SettingsScreen
-					variant="panel"
-					onClose={() => setShowSettings(false)}
-				/>
-			)}
-
-			{/* Dashboard side panel (right) */}
+			{/* Dashboard side panel, at the side it was put on */}
 			{showDashboard && (
 				<DashboardPanel
 					isOpen={true}

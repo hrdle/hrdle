@@ -13,12 +13,10 @@ interface ClaudeCodeSession {
   sessionId: string;
   summary?: string;
   firstPrompt?: string;
-  messageCount?: number;
   modified?: string;
   gitBranch?: string;
   projectPath?: string;
   waitingToolName?: string;
-  firstMessageId?: string;  // For session matching with history
   lastRecap?: RecapEntry;
   /** The last thing Claude said, as plain text. */
   lastReply?: MainReply;
@@ -38,6 +36,29 @@ interface CachedSessionData {
   data: ClaudeCodeSession;
   fileMtime: number;
   timestamp: number;
+}
+
+/** How long after a prompt its transcript may still be on its way; measured at a little over a second. */
+const TRANSCRIPT_GRACE_MS = 10_000;
+
+export interface ClaudeProcessRecord {
+  /** The Remote Control session, for the "Open in Claude app" link. */
+  bridgeSessionId?: string;
+  /** Whether a prompt was sent long enough ago for the transcript to be there; `/clear` starts it over. */
+  prompted: boolean;
+  /** What it waits on: `input needed` for a question, `permission prompt` for an approval. */
+  waitingFor?: string;
+}
+
+/**
+ * What a waiting Claude Code pane waits for. The transcript gets the call only
+ * some time after its question is on screen, and until then ends mid-turn just
+ * as it does before an approval, so the process's own word decides. A plan's
+ * approval is named by its tool alone.
+ */
+export function waitingToolOf(fromTranscript: string | undefined, waitingFor: string | undefined): string | undefined {
+  if (waitingFor !== 'input needed') return fromTranscript;
+  return fromTranscript === 'ExitPlanMode' || fromTranscript === 'EnterPlanMode' ? fromTranscript : 'AskUserQuestion';
 }
 
 export class ClaudeCodeService {
@@ -78,40 +99,39 @@ export class ClaudeCodeService {
   }
 
   /**
-   * Read `~/.claude/sessions/<pid>.json` state files and build a map from the
-   * Claude Code session id (the `.jsonl` UUID) to its Remote Control
-   * `bridgeSessionId` (`session_…`). Only sessions with Remote Control active
-   * carry a non-null `bridgeSessionId`; others are skipped. Used to surface an
-   * "Open in Claude app" deep link (`https://claude.ai/code/<bridgeSessionId>`).
+   * What each running Claude Code says of itself in `~/.claude/sessions/<pid>.json`,
+   * by conversation id. A file a dead process left names the same conversation
+   * as the one that resumed it, so the latest written speaks.
    */
-  async getBridgeSessionIds(): Promise<Map<string, string>> {
-    const map = new Map<string, string>();
-    const dir = join(homedir(), '.claude', 'sessions');
+  async getProcessRecords(dir = join(homedir(), '.claude', 'sessions'), now = Date.now()): Promise<Map<string, ClaudeProcessRecord>> {
     let files: string[];
     try {
       files = await readdir(dir);
     } catch {
-      return map; // dir may not exist (Remote Control never used)
+      return new Map();
     }
-    await Promise.all(
+    const read = await Promise.all(
       files
         .filter((f) => f.endsWith('.json'))
         .map(async (f) => {
           try {
-            const raw = await readFile(join(dir, f), 'utf-8');
-            const data = JSON.parse(raw) as { sessionId?: unknown; bridgeSessionId?: unknown };
-            if (
-              typeof data.sessionId === 'string' &&
-              typeof data.bridgeSessionId === 'string' &&
-              data.bridgeSessionId.length > 0
-            ) {
-              map.set(data.sessionId, data.bridgeSessionId);
-            }
+            return JSON.parse(await readFile(join(dir, f), 'utf-8')) as Record<string, unknown> | null;
           } catch {
-            // ignore unreadable / malformed individual files
+            return null;
           }
         }),
     );
+    const at = (r: Record<string, unknown>) => (typeof r.updatedAt === 'number' ? r.updatedAt : 0);
+    const map = new Map<string, ClaudeProcessRecord>();
+    for (const r of read.filter((r) => r !== null).sort((a, b) => at(a) - at(b))) {
+      if (typeof r.sessionId !== 'string') continue;
+      const bridge = typeof r.bridgeSessionId === 'string' && r.bridgeSessionId ? r.bridgeSessionId : undefined;
+      map.set(r.sessionId, {
+        bridgeSessionId: bridge ?? map.get(r.sessionId)?.bridgeSessionId,
+        prompted: typeof r.promptedAt === 'number' && now - r.promptedAt >= TRANSCRIPT_GRACE_MS,
+        waitingFor: typeof r.waitingFor === 'string' ? r.waitingFor : undefined,
+      });
+    }
     return map;
   }
 
@@ -124,16 +144,12 @@ export class ClaudeCodeService {
   }
 
 
-  /**
-   * Read the last user message from a session jsonl file (for current conversation)
-   */
-  private async readLastUserMessage(filePath: string): Promise<string | null> {
+  /** The person's last message in the end of a transcript (for the current conversation). */
+  private lastUserMessage(tailLines: string[]): string | null {
     try {
-      const text = await readLastLines(filePath, 100);
-      if (!text) return null;
-
-      const lines = text.trim().split('\n').reverse();
-      for (const line of lines) {
+      for (const line of tailLines.slice(-100).reverse()) {
+        // Spares the parsing of answers, and of the screenshots tools return.
+        if (!line.includes('"user"') || line.includes('"tool_use_id"')) continue;
         try {
           const entry = JSON.parse(line);
           if (entry.type === 'user' && entry.message?.content) {
@@ -169,15 +185,11 @@ export class ClaudeCodeService {
   }
 
   /**
-   * Check if the session is waiting for user input by reading the jsonl file
+   * Check if the session is waiting for user input by the end of its transcript
    * Returns the tool name if waiting, null otherwise
    */
-  private async checkWaitingState(filePath: string): Promise<string | null> {
+  private waitingState(tailLines: string[]): string | null {
     try {
-      const text = await readLastLines(filePath, 50);
-      if (!text) return null;
-
-      const lines = text.trim().split('\n');
       interface JsonlEntry {
         type: string;
         message?: {
@@ -188,7 +200,7 @@ export class ClaudeCodeService {
       }
       const entries: JsonlEntry[] = [];
 
-      for (const line of lines) {
+      for (const line of tailLines.slice(-50)) {
         try {
           entries.push(JSON.parse(line));
         } catch {
@@ -356,46 +368,6 @@ export class ClaudeCodeService {
   }
 
   /**
-   * Read the first user message UUID (for session matching with history)
-   */
-  private async readFirstMessageId(filePath: string): Promise<string | null> {
-    return new Promise((resolve) => {
-      try {
-        const stream = createReadStream(filePath, { encoding: 'utf-8' });
-        const rl = createInterface({ input: stream, crlfDelay: Infinity });
-        let resolved = false;
-
-        const done = (value: string | null) => {
-          if (resolved) return;
-          resolved = true;
-          rl.close();
-          stream.destroy();
-          resolve(value);
-        };
-
-        rl.on('line', (line) => {
-          if (resolved) return;
-          try {
-            const entry = JSON.parse(line);
-            // Use first user message uuid (same as session-history.ts)
-            if (entry.type === 'user' && entry.uuid) {
-              done(entry.uuid);
-              return;
-            }
-          } catch {
-            // Skip invalid JSON lines
-          }
-        });
-
-        rl.on('close', () => done(null));
-        rl.on('error', () => done(null));
-      } catch {
-        resolve(null);
-      }
-    });
-  }
-
-  /**
    * Read session data from a JSONL file with mtime-based caching.
    * Returns cached data if file mtime hasn't changed and cache is within TTL.
    */
@@ -413,15 +385,13 @@ export class ClaudeCodeService {
         return cached.data;
       }
 
-      const [firstPrompt, lastUserMessage, waitingToolName, firstMessageId, tail] = await Promise.all([
+      const [firstPrompt, tailLines] = await Promise.all([
         this.readFirstPromptFromFile(filePath),
-        this.readLastUserMessage(filePath),
-        this.checkWaitingState(filePath),
-        this.readFirstMessageId(filePath),
         readLastLines(filePath, RECAP_SCAN_LINES),
       ]);
 
-      const tailLines = tail.trim().split('\n');
+      const lastUserMessage = this.lastUserMessage(tailLines);
+      const waitingToolName = this.waitingState(tailLines);
 
       const data: ClaudeCodeSession = {
         sessionId,
@@ -433,7 +403,6 @@ export class ClaudeCodeService {
         projectPath,
 
         waitingToolName: waitingToolName || undefined,
-        firstMessageId: firstMessageId || undefined,
         lastRecap: parseRecapFromLines(tailLines) || undefined,
         lastReply: replyFromLines(tailLines),
       };

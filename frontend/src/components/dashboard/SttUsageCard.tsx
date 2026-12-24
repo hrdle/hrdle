@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { STT_MODELS, type SttUsageSummary } from "../../../../shared/types";
-import { API_BASE, authFetch } from "../../services/api";
+import type { SttUsageSummary } from "../../../../shared/types";
 import { formatUsd } from "../../utils/format";
+import { requestOpenSettings } from "../../utils/settings-open";
 import { Card, StatTile } from "./Card";
 
 interface SttUsageCardProps {
 	usage: SttUsageSummary;
-	className?: string;
 }
 
 const BAR_HEIGHT_PX = 40;
@@ -39,35 +37,10 @@ function formatAudio(seconds: number): string {
  * its own rounding and this server never sees the invoice, which is why the
  * figure is labelled rather than presented as a balance.
  */
-export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
+export function SttUsageCard({ usage }: SttUsageCardProps) {
 	const { t } = useTranslation();
 	const { today, last7d, daily, rateLimit } = usage;
 	const maxAudio = Math.max(...daily.map((d) => d.audioSeconds), 1);
-
-	// Shown from local state so the select responds to the click rather than to
-	// the next poll 30s later. The server's answer wins whenever it arrives.
-	const [model, setModel] = useState(usage.model);
-	const [failed, setFailed] = useState(false);
-	useEffect(() => setModel(usage.model), [usage.model]);
-
-	const changeModel = async (next: string) => {
-		const previous = model;
-		setModel(next);
-		setFailed(false);
-		try {
-			const res = await authFetch(`${API_BASE}/api/glasses/settings`, {
-				method: "PUT",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({ sttModel: next }),
-			});
-			if (!res.ok) throw new Error(`settings ${res.status}`);
-		} catch {
-			// Put the select back rather than leaving it showing a model that is
-			// not in force: the next utterance would use the old one.
-			setModel(previous);
-			setFailed(true);
-		}
-	};
 
 	const quotas = [
 		{
@@ -95,30 +68,24 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 			title={t("dashboard.groqStt")}
 			aside={
 				<div className="flex items-center gap-1.5 min-w-0">
-					{/* Shown only when the destination disagrees with the selection: with
-					    a custom endpoint and Groq trading places, the model select alone
-					    cannot say where speech is going right now. */}
-					{(usage.providerModel !== model || usage.primaryDown) && (
+					{/* Where speech went, when it was not the model chosen: with a
+					    custom endpoint and Groq trading places, the model alone cannot
+					    say where speech is going right now. */}
+					{(usage.providerModel !== usage.model || usage.primaryDown) && (
 						<span className="text-[11px] text-th-text-muted shrink truncate">
 							{usage.provider} · {usage.providerModel}
 						</span>
 					)}
-					<select
-						value={model}
-						onChange={(e) => changeModel(e.target.value)}
-						aria-label={t("dashboard.groqSttModel")}
-						title={t("dashboard.groqSttModel")}
-						className="max-w-[11rem] shrink-0 truncate bg-th-bg border border-th-border rounded px-1.5 py-0.5 text-[11px] text-th-text-muted focus:outline-none focus:border-blue-500"
+					<button
+						type="button"
+						onClick={() => requestOpenSettings("voice")}
+						title={t("dashboard.groqSttModelChange")}
+						className="max-w-[11rem] shrink-0 truncate rounded px-1.5 py-0.5 text-[11px] text-th-text-muted underline-offset-2 hover:text-th-text hover:underline"
 					>
-						{STT_MODELS.map((option) => (
-							<option key={option} value={option}>
-								{option}
-							</option>
-						))}
-					</select>
+						{usage.model}
+					</button>
 				</div>
 			}
-			className={className}
 			footnote={
 				<>
 					{last7d.costUsd === undefined
@@ -133,14 +100,13 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 							})}
 					{last7d.failures > 0 &&
 						` ${t("dashboard.groqSttFailures", { count: last7d.failures })}`}
-					{failed && ` ${t("dashboard.groqSttModelFailed")}`}
 				</>
 			}
 		>
 			{/* A silent switch onto the billed target otherwise surfaces on the
 			    invoice - while the fallback is standing in, say so where it is seen. */}
 			{usage.primaryDown && (
-				<div className="mb-2 px-2.5 py-2 rounded-lg bg-amber-900/20 light:bg-amber-500/10 border border-amber-700/30 text-[12px] text-amber-400 light:text-amber-700">
+				<div className="mb-2 px-2.5 py-2 rounded-lg bg-th-warning/10 border border-th-warning/30 text-[12px] text-th-warning">
 					{t(
 						usage.providerBilled
 							? "dashboard.sttFallbackActive"
@@ -162,7 +128,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 				</StatTile>
 				<StatTile label={t("dashboard.groqSttCost")}>
 					<div
-						className="text-lg font-semibold text-emerald-300 light:text-emerald-700 tabular-nums"
+						className="text-lg font-semibold text-th-success tabular-nums"
 						title={today.costUsd === undefined ? t("dashboard.groqSttCostUnknown") : undefined}
 					>
 						{/* Four decimals is right for a figure that spends whole days
@@ -190,7 +156,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 							title={`${day.date}: ${day.requests} · ${formatAudio(day.audioSeconds)}`}
 						>
 							<div
-								className={`w-full rounded-t ${isToday ? "bg-sky-400" : "bg-sky-500/50"}`}
+								className={`w-full rounded-t ${isToday ? "bg-key" : "bg-key/40"}`}
 								style={{
 									height: `${Math.round((day.audioSeconds / maxAudio) * BAR_HEIGHT_PX)}px`,
 									// A day with speech in it must never round away to nothing:
@@ -222,7 +188,7 @@ export function SttUsageCard({ usage, className = "" }: SttUsageCardProps) {
 								<div className="mt-1 h-1 rounded-full bg-th-tint/[0.06] overflow-hidden">
 									<div
 										className={`h-full rounded-full ${
-											remaining !== undefined && ratio < 0.15 ? "bg-red-400" : "bg-sky-400/70"
+											remaining !== undefined && ratio < 0.15 ? "bg-danger" : "bg-key/60"
 										}`}
 										style={{ width: `${ratio * 100}%` }}
 									/>

@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { paneIdFromLayout } from '../../../../shared/types';
 import type { ExportedLayoutNode } from '../backend/transport-types';
-import { exportedLayoutToNode, type LayoutNode, PaneLayoutTree } from '../pane-layout';
+import { coverFit, coverLayout } from '../../../../shared/pane-cover';
+import { MIN_PANE_CELLS } from '../../../../shared/split-share';
+import { exportedLayoutToNode, type LayoutNode, PaneLayoutTree, ptySizes } from '../pane-layout';
 
 /** `w1:p3` to `%3`, the pane id the split tree is keyed by in these fixtures. */
 function paneIdOf(ref: string): string | null {
@@ -15,59 +17,62 @@ function twoPane(): PaneLayoutTree {
   t.split('%1', 'h', '%2');
   return t;
 }
-
-describe('PaneLayoutTree.setPaneSize', () => {
-  test('sets absolute width via ancestor split ratio', () => {
+describe('moving a divider by keyboard stops where a drag does', () => {
+  test('the other pane keeps the columns a divider would leave it', () => {
     const t = twoPane();
-    t.setPaneSize('%1', 120, 40, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%1')?.width).toBeCloseTo(120, -1); // within rounding
-    expect((rects.get('%1')?.width ?? 0) + (rects.get('%2')?.width ?? 0) + 1).toBe(160);
+    t.adjust('%1', 'R', 1000, 160, 40);
+    expect(t.computeRects(160, 40).get('%2')?.width).toBe(MIN_PANE_CELLS.cols);
   });
 
-  test('resize survives a subsequent recompute (single source of truth)', () => {
-    const t = twoPane();
-    t.setPaneSize('%2', 40, 40, 160, 40);
-    // Simulate a later applyLayout pass at the same client size
-    const again = t.computeRects(160, 40);
-    expect(again.get('%2')?.width).toBeCloseTo(40, -1);
-  });
-
-  test('second pane resize adjusts the shared split consistently', () => {
-    const t = twoPane();
-    t.setPaneSize('%2', 100, 40, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%2')?.width).toBeCloseTo(100, -1);
-    expect(rects.get('%1')?.width).toBeCloseTo(59, -1);
-  });
-
-  test('vertical dimension uses v-split ancestor', () => {
+  const small = () => {
     const t = new PaneLayoutTree();
     t.setInitialPanes(['%1']);
     t.split('%1', 'v', '%2');
-    t.setPaneSize('%1', 160, 30, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%1')?.height).toBeCloseTo(30, -1);
+    t.setSplitRatio('%1', '%2', 'v', 62 / 65);
+    return t;
+  };
+  const rows = (t: PaneLayoutTree) => [...t.computeRects(98, 66).values()].map((r) => r.height);
+
+  test('shrinking it leaves it as it is', () => {
+    const t = small();
+    expect(rows(t)).toEqual([62, 3]);
+    t.adjust('%2', 'U', 2, 98, 66);
+    expect(rows(t)).toEqual([62, 3]);
   });
 
-  test('nested split: resizing inner pane keeps outer split intact', () => {
+  test('growing it takes the step asked for', () => {
+    const t = small();
+    t.adjust('%2', 'D', 2, 98, 66);
+    expect(rows(t)).toEqual([60, 5]);
+  });
+
+  test('shrinking a pane takes it down to the rows a drag would, not further', () => {
+    const t = small();
+    t.setSplitRatio('%1', '%2', 'v', 0.85);
+    t.adjust('%2', 'U', 20, 98, 66);
+    expect(rows(t)).toEqual([62, MIN_PANE_CELLS.rows]);
+    t.adjust('%1', 'U', 80, 98, 66);
+    expect(rows(t)).toEqual([MIN_PANE_CELLS.rows, 62]);
+  });
+
+  test('a pane stored under the stop is held there and can grow', () => {
+    const t = small();
+    t.setSplitRatio('%1', '%2', 'v', 63 / 65);
+    expect(rows(t)).toEqual([63, 2]);
+    t.adjust('%2', 'U', 2, 98, 66);
+    expect(rows(t)).toEqual([63, 2]);
+    t.adjust('%2', 'D', 2, 98, 66);
+    expect(rows(t)).toEqual([61, 4]);
+  });
+
+  test('every pane on the shrinking side keeps its rows, not only the one beside the divider', () => {
     const t = new PaneLayoutTree();
     t.setInitialPanes(['%1']);
-    t.split('%1', 'h', '%2'); // [%1 | %2]
-    t.split('%2', 'v', '%3'); // right column: %2 over %3
-    t.setPaneSize('%3', 79, 10, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%3')?.height).toBeCloseTo(10, -1);
-    // outer h-split untouched: right column still ~half width
-    expect(rects.get('%3')?.width).toBeCloseTo(79, -1);
-    expect(rects.get('%1')?.width).toBeCloseTo(80, -1);
-  });
-
-  test('ratio is clamped so a pane cannot be sized away entirely', () => {
-    const t = twoPane();
-    t.setPaneSize('%1', 1000, 40, 160, 40);
-    const rects = t.computeRects(160, 40);
-    expect(rects.get('%2')?.width ?? 0).toBeGreaterThanOrEqual(15); // >= 10% of usable
+    t.split('%1', 'v', '%2');
+    t.split('%2', 'v', '%3');
+    t.adjust('%1', 'D', 80, 98, 66);
+    const [, two, three] = rows(t);
+    expect(Math.min(two, three)).toBe(MIN_PANE_CELLS.rows);
   });
 });
 
@@ -143,13 +148,13 @@ describe('exportedLayoutToNode', () => {
     const hi: ExportedLayoutNode = {
       type: 'split',
       direction: 'right',
-      ratio: 0.99,
+      ratio: 0.999,
       first: { type: 'pane', pane_id: 'w1:p1' },
       second: { type: 'pane', pane_id: 'w1:p2' },
     };
-    const lo: ExportedLayoutNode = { ...hi, ratio: 0.01 };
-    expect((exportedLayoutToNode(hi, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.9);
-    expect((exportedLayoutToNode(lo, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.1);
+    const lo: ExportedLayoutNode = { ...hi, ratio: 0.001 };
+    expect((exportedLayoutToNode(hi, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.99);
+    expect((exportedLayoutToNode(lo, paneIdOf) as { ratio: number }).ratio).toBeCloseTo(0.01);
   });
 });
 
@@ -170,8 +175,8 @@ describe('PaneLayoutTree.setSplitRatio', () => {
 	});
 
 	test('nested same-direction splits: outer divider is addressable', () => {
-		// h[h[%1,%3], %2] — the exact shape setPaneSize cannot reach: every
-		// pane's deepest h-ancestor is the inner split.
+		// h[h[%1,%3], %2] — every pane's deepest h-ancestor is the inner split,
+		// so one pane alone could not name the outer divider.
 		const t = new PaneLayoutTree();
 		t.setInitialPanes(['%1']);
 		t.split('%1', 'h', '%2');
@@ -214,9 +219,14 @@ describe('PaneLayoutTree.setSplitRatio', () => {
 
 	test('ratio is clamped to the valid range', () => {
 		const t = twoPane();
-		expect(t.setSplitRatio('%1', '%2', 'h', 0.01)).toBe(true);
-		const rects = t.computeRects(161, 40);
-		expect(rects.get('%1')?.width ?? 0).toBeGreaterThanOrEqual(16); // >= 10%
+		expect(t.setSplitRatio('%1', '%2', 'h', 0.0001)).toBe(true);
+		expect(t.computeRects(161, 40).get('%1')?.width).toBe(2);
+	});
+
+	test('a side can be as small as a divider is dragged to leave it', () => {
+		const t = twoPane();
+		expect(t.setSplitRatio('%1', '%2', 'h', 10 / 160)).toBe(true);
+		expect(t.computeRects(161, 40).get('%1')?.width).toBe(10);
 	});
 });
 
@@ -377,3 +387,137 @@ describe('PaneLayoutTree.adopt', () => {
     expect(tree.zoomed).toBeNull();
   });
 });
+
+describe('cover', () => {
+  // 160 wide: the left pane is columns 0-79, the separator 80, the right 81-159.
+  const bottomRight = { edge: 'bottom' as const, rows: 17, col0: 80, col1: 160 };
+
+  test('at the bottom right: the right pane keeps what is above it, the left pane is clear', () => {
+    const layout = twoPane().toTmuxLayout(160, 40, bottomRight);
+    const [left, right] = layout?.children ?? [];
+    expect(left?.fit).toBeUndefined();
+    expect(right?.fit).toEqual({ side: 'top', cols: 79, rows: 23 });
+    expect(right?.height).toBe(40);
+  });
+
+  test('a narrower cover leaves the pane its widest rectangle, beside it when that is bigger', () => {
+    const narrow = { edge: 'bottom' as const, rows: 30, col0: 130, col1: 160 };
+    expect(ptySizes(twoPane(), 160, 40, narrow).get('%2')).toEqual({ cols: 49, rows: 40 });
+    expect(twoPane().toTmuxLayout(160, 40, narrow)?.children?.[1]?.fit?.side).toBe('left');
+  });
+
+  test('across the middle at the bottom: both panes keep what is above it', () => {
+    const middle = { edge: 'bottom' as const, rows: 17, col0: 40, col1: 120 };
+    const sizes = ptySizes(twoPane(), 160, 40, middle);
+    expect(sizes.get('%1')).toEqual({ cols: 80, rows: 23 });
+    expect(sizes.get('%2')).toEqual({ cols: 79, rows: 23 });
+  });
+
+  test('at the top: a pane keeps what is below it', () => {
+    const top = { edge: 'top' as const, rows: 17, col0: 80, col1: 160 };
+    expect(twoPane().toTmuxLayout(160, 40, top)?.children?.[1]?.fit).toEqual({ side: 'bottom', cols: 79, rows: 23 });
+  });
+
+  test('a pane above the cover is not touched, and the ratio does not move', () => {
+    const t = twoPane();
+    t.split('%2', 'v', '%3');
+    const plain = t.toTmuxLayout(160, 41);
+    const fit = t.toTmuxLayout(160, 41, bottomRight);
+    const right = (n: typeof fit) => n?.children?.[1]?.children ?? [];
+    expect(right(fit).map((c) => c.height)).toEqual(right(plain).map((c) => c.height));
+    expect(right(fit)[0]?.fit).toBeUndefined();
+    expect(right(fit)[1]?.fit?.side).toBe('top');
+  });
+
+  test('a zoomed pane is the whole window, so the cover reaches it whichever side it came from', () => {
+    const t = twoPane();
+    t.toggleZoom('%1');
+    expect(t.toTmuxLayout(160, 40, bottomRight)?.children?.[0]?.fit).toEqual({ side: 'top', cols: 160, rows: 23 });
+    expect(ptySizes(t, 160, 40, bottomRight)).toEqual(new Map([['%1', { cols: 160, rows: 23 }]]));
+  });
+
+  test('applies to panes the client has not measured: a new split, a closed neighbour', () => {
+    const t = twoPane();
+    t.split('%2', 'h', '%3');
+    expect(ptySizes(t, 160, 40, bottomRight).get('%3')?.rows).toBe(23);
+    t.remove('%2');
+    t.remove('%3');
+    expect(ptySizes(t, 160, 40, bottomRight)).toEqual(new Map([['%1', { cols: 160, rows: 23 }]]));
+  });
+
+  test('without one, every pane is its rect', () => {
+    expect(ptySizes(twoPane(), 160, 40)).toEqual(
+      new Map([
+        ['%1', { cols: 80, rows: 40 }],
+        ['%2', { cols: 79, rows: 40 }],
+      ]),
+    );
+  });
+
+  test('a usable part wins over a larger one too short to read', () => {
+    // Above the keyboard: 120 x 4. Left of it: 40 x 19, smaller but usable.
+    const rect = { x: 80, y: 20, width: 120, height: 19 };
+    const cover = { edge: 'bottom' as const, rows: 15, col0: 120, col1: 200 };
+    expect(coverFit(rect, 200, 39, cover)).toEqual({ side: 'left', cols: 40, rows: 19 });
+  });
+
+  describe('over the panes or beside them', () => {
+    const left = { x: 0, y: 0, width: 78, height: 39 };
+    const upper = { x: 79, y: 0, width: 78, height: 19 };
+    const lower = (y: number) => ({ x: 79, y, width: 78, height: 39 - y });
+    const cover = { edge: 'bottom' as const, rows: 15, col0: 94, col1: 157 };
+
+    test('over them while every pane it reaches keeps a usable part', () => {
+      expect(coverLayout([left, upper, lower(14)], 157, 39, cover)).toEqual({
+        cols: 157,
+        rows: 39,
+        cover,
+        declined: false,
+      });
+    });
+
+    test('beside them, the window its rows shorter, when one would not', () => {
+      // The lower pane keeps 4 rows above it and 15 columns beside it.
+      expect(coverLayout([left, upper, lower(20)], 157, 39, cover)).toEqual({
+        cols: 157,
+        rows: 24,
+        declined: true,
+      });
+    });
+
+    test('coming back over them takes a cell more on every side than staying', () => {
+      // 5 rows above the keyboard: enough to stay over them, not to come back.
+      expect(coverLayout([left, upper, lower(19)], 157, 39, cover).declined).toBe(false);
+      expect(coverLayout([left, upper, lower(19)], 157, 39, cover, true).declined).toBe(true);
+      expect(coverLayout([left, upper, lower(18)], 157, 39, cover, true)).toEqual({
+        cols: 157,
+        rows: 39,
+        cover,
+        declined: false,
+      });
+    });
+
+    test('the rows it takes over them are its own, apart from the ones it takes beside them', () => {
+      const two = { ...cover, rows: 15, over: 13 };
+      // Row 26 is the first under it: 26 - 21 = 5 rows, where 15 would leave 3.
+      expect(coverFit(lower(21), 157, 39, two)).toEqual({ side: 'top', cols: 78, rows: 5 });
+      expect(coverFit(lower(21), 157, 39, { ...two, edge: 'top' })).toBeNull();
+      expect(coverLayout([left, upper, lower(21)], 157, 39, two)).toEqual({ cols: 157, rows: 39, cover: two, declined: false });
+      expect(coverLayout([left, upper, lower(21)], 157, 39, two, true)).toEqual({ cols: 157, rows: 24, declined: true });
+      expect(coverLayout([left, upper, lower(20)], 157, 39, two, true).declined).toBe(false);
+    });
+
+    test('no cover is laid out as it is', () => {
+      expect(coverLayout([left], 157, 39, undefined)).toEqual({ cols: 157, rows: 39, declined: false });
+    });
+  });
+
+  test('a pane it covers whole keeps its rect rather than a row', () => {
+    expect(coverFit({ x: 0, y: 0, width: 40, height: 10 }, 40, 10, { edge: 'bottom', rows: 10, col0: 0, col1: 40 })).toBeNull();
+    const t = twoPane();
+    t.split('%2', 'v', '%3');
+    const low = { edge: 'bottom' as const, rows: 20, col0: 81, col1: 160 };
+    expect(ptySizes(t, 160, 41, low).get('%3')).toEqual({ cols: 79, rows: 20 });
+  });
+});
+

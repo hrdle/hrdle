@@ -60,13 +60,6 @@ export abstract class ListedHistoryProvider<S extends ListedSession> implements 
       .sort(newestFirst);
   }
 
-  async getRecentSessions(limit = 30): Promise<HistorySession[]> {
-    return (await this.listSessions())
-      .map((s) => this.toHistorySession(s))
-      .sort(newestFirst)
-      .slice(0, limit);
-  }
-
   /** Matches the directory, title and first prompt, case-insensitively. */
   async searchSessions(query: string, limit = 50): Promise<HistorySession[]> {
     const needle = query.trim().toLowerCase();

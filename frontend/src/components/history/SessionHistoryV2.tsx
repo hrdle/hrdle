@@ -20,6 +20,9 @@ import {
 	isFacetActive,
 } from "../../utils/historyFacets";
 import { ConversationViewer } from "../ConversationViewer";
+import { ErrorBanner } from "../ui/ErrorBanner";
+import { IconButton } from "../ui/IconButton";
+import { Spinner } from "../ui/Spinner";
 import { HistoryActiveChips } from "./HistoryActiveChips";
 import { HistoryFacetDrawer } from "./HistoryFacetDrawer";
 import { HistoryFacetSidebar } from "./HistoryFacetSidebar";
@@ -34,6 +37,17 @@ interface SessionHistoryV2Props {
 	onSessionResumed?: () => void;
 	onSelectSession?: (session: SessionResponse) => void;
 	activeSessions?: ActiveSession[];
+	/**
+	 * The host draws the search and the filters button in its own header (the
+	 * phone's list), so this view draws neither and reports what that button
+	 * needs: whether the filters sit beside the list, and how many are set.
+	 */
+	hostBar?: {
+		query: string;
+		filtersOpen: boolean;
+		onFiltersOpenChange: (open: boolean) => void;
+		onState: (state: { sidebar: boolean; filters: number }) => void;
+	};
 }
 
 const SIDEBAR_MIN_WIDTH = 760;
@@ -68,6 +82,7 @@ export function SessionHistoryV2({
 	onSessionResumed,
 	onSelectSession,
 	activeSessions = [],
+	hostBar,
 }: SessionHistoryV2Props) {
 	const { t } = useTranslation();
 	const {
@@ -114,7 +129,8 @@ export function SessionHistoryV2({
 	});
 
 	// Incremental search: debounce keystrokes into the existing SSE search.
-	const [searchInput, setSearchInput] = useState("");
+	const [ownSearchInput, setSearchInput] = useState("");
+	const searchInput = hostBar ? hostBar.query : ownSearchInput;
 	useEffect(() => {
 		const q = searchInput.trim();
 		const handle = setTimeout(() => {
@@ -125,7 +141,10 @@ export function SessionHistoryV2({
 
 	// Faceted filter state + responsive sidebar/drawer.
 	const [facet, setFacet] = useState<FacetState>(() => emptyFacetState());
-	const [drawerOpen, setDrawerOpen] = useState(false);
+	const [ownDrawerOpen, setOwnDrawerOpen] = useState(false);
+	const drawerOpen = hostBar ? hostBar.filtersOpen : ownDrawerOpen;
+	const hostDrawer = hostBar?.onFiltersOpenChange;
+	const setDrawerOpen = hostDrawer ?? setOwnDrawerOpen;
 	const [wide, setWide] = useState(false);
 	// Callback ref so the observer attaches whenever the root actually mounts —
 	// the loading/error early-returns render a ref-less node first, so a
@@ -146,7 +165,7 @@ export function SessionHistoryV2({
 	// ghost-reopen if the viewport narrows again.
 	useEffect(() => {
 		if (wide) setDrawerOpen(false);
-	}, [wide]);
+	}, [wide, setDrawerOpen]);
 
 	// Drag-resizable sidebar width, persisted across sessions.
 	const [sidebarWidth, setSidebarWidth] = useState(loadSidebarWidth);
@@ -230,6 +249,12 @@ export function SessionHistoryV2({
 		);
 	}, [sourceItems, facet, isSearchMode, dirNameBySession, t]);
 
+	const reportBar = hostBar?.onState;
+	const filterCount = chips.length;
+	useEffect(() => {
+		reportBar?.({ sidebar: wide, filters: filterCount });
+	}, [reportBar, wide, filterCount]);
+
 	const facetActive = isFacetActive(facet);
 	const sessionCount = rows.reduce(
 		(n, r) => (r.kind === "session" ? n + 1 : n),
@@ -251,16 +276,16 @@ export function SessionHistoryV2({
 
 	if (isLoadingProjects) {
 		return (
-			<div className="bg-cv-bg p-6 text-center text-sm text-cv-text-muted">
-				{t("history.loadingHistory")}
+			<div aria-busy="true" className="flex justify-center bg-cv-bg p-6">
+				<Spinner label={t("history.loadingHistory")} />
 			</div>
 		);
 	}
 
 	if (error) {
 		return (
-			<div className="bg-cv-bg p-6 text-center text-sm text-red-400 light:text-red-700">
-				{t("common.error")}: {error}
+			<div className="bg-cv-bg p-4">
+				<ErrorBanner title={t("common.error")}>{error}</ErrorBanner>
 			</div>
 		);
 	}
@@ -272,42 +297,43 @@ export function SessionHistoryV2({
 	return (
 		<div ref={setRootRef} className="flex h-full flex-col bg-cv-bg">
 			{/* Header: search + (narrow) Filters button */}
-			<div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-3">
-				<div className="relative max-w-sm flex-1">
-					<Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-cv-text-muted" />
-					<input
-						type="text"
-						value={searchInput}
-						onChange={(e) => setSearchInput(e.target.value)}
-						placeholder={t("history.searchPlaceholder")}
-						className="w-full rounded-full border border-cv-border bg-cv-surface py-1.5 pl-9 pr-3 text-[13px] text-cv-text transition-colors placeholder:text-cv-text-muted focus:border-cv-accent/50 focus:outline-none"
-					/>
-					{searchInput && (
+			{!hostBar && (
+				<div className="flex shrink-0 items-center gap-2 px-4 pb-2 pt-3">
+					<div className="relative max-w-sm flex-1">
+						<Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-cv-text-muted" />
+						<input
+							type="text"
+							value={searchInput}
+							onChange={(e) => setSearchInput(e.target.value)}
+							placeholder={t("history.searchPlaceholder")}
+							className="w-full min-h-tap rounded-full border border-cv-border bg-cv-surface pl-9 pr-11 text-body text-cv-text transition-colors placeholder:text-cv-text-muted focus:border-cv-accent/50 focus:outline-none"
+						/>
+						{searchInput && (
+							<IconButton
+								label={t("common.clear")}
+								icon={<X />}
+								onClick={() => setSearchInput("")}
+								className="absolute right-0 top-1/2 -translate-y-1/2 rounded-full"
+							/>
+						)}
+					</div>
+					{!wide && (
 						<button
 							type="button"
-							onClick={() => setSearchInput("")}
-							className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-cv-text-muted hover:text-cv-text"
+							onClick={() => setDrawerOpen(true)}
+							className="inline-flex min-h-tap shrink-0 items-center gap-1.5 rounded-full border border-cv-border px-4 text-body text-cv-text-secondary transition-colors hover:bg-cv-surface"
 						>
-							<X className="h-3.5 w-3.5" />
+							<SlidersHorizontal className="h-3.5 w-3.5" />
+							{t("history.filters")}
+							{chips.length > 0 && (
+								<span className="rounded-full bg-th-text px-1.5 text-[10px] tabular-nums text-th-bg">
+									{chips.length}
+								</span>
+							)}
 						</button>
 					)}
 				</div>
-				{!wide && (
-					<button
-						type="button"
-						onClick={() => setDrawerOpen(true)}
-						className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-cv-border px-3 py-1.5 text-[12px] text-cv-text-secondary transition-colors hover:bg-cv-surface"
-					>
-						<SlidersHorizontal className="h-3.5 w-3.5" />
-						{t("history.filters")}
-						{chips.length > 0 && (
-							<span className="rounded-full bg-cv-accent px-1.5 text-[10px] tabular-nums text-white">
-								{chips.length}
-							</span>
-						)}
-					</button>
-				)}
-			</div>
+			)}
 
 			{/* Active facet chips */}
 			{chips.length > 0 && (
@@ -358,16 +384,11 @@ export function SessionHistoryV2({
 					</div>
 
 					{resumeError && (
-						<div className="mx-4 mt-2 flex shrink-0 items-center justify-between rounded-lg bg-red-500/15 px-3 py-2 text-xs text-red-400 light:text-red-700">
-							<span>{resumeError}</span>
-							<button
-								type="button"
-								onClick={dismissError}
-								className="ml-2 text-red-400 light:text-red-700 hover:opacity-70"
-							>
-								×
-							</button>
-						</div>
+						<ErrorBanner
+							title={resumeError}
+							onDismiss={dismissError}
+							className="mx-4 mt-2 shrink-0"
+						/>
 					)}
 
 					<div className="flex-1 min-h-0">

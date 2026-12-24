@@ -243,18 +243,6 @@ export function mergeInitLua(content: string | null): string {
   return text ? `${text.replace(/\n*$/, '\n')}\n${block}` : block;
 }
 
-/** The SessionStart entries of ours taken out; null when there were none. */
-export function stripSessionStartHook(content: string): string | null {
-  const parsed = JSON.parse(content) as HooksJson;
-  const list = parsed.hooks?.SessionStart;
-  if (!Array.isArray(list)) return null;
-  const kept = list.filter((e) => !e.hooks?.some((h) => h.command?.includes(HOOK_FILE)));
-  if (kept.length === list.length) return null;
-  if (kept.length > 0) (parsed.hooks as NonNullable<HooksJson['hooks']>).SessionStart = kept;
-  else delete parsed.hooks?.SessionStart;
-  return `${JSON.stringify(parsed, null, 2)}\n`;
-}
-
 /** `entry` taken out of the list under `key`; null when it was not there. */
 export function stripPluginList(content: string, key: 'plugins', entry: string): string | null {
   const parsed: Record<string, unknown> = JSON.parse(content);
@@ -283,8 +271,6 @@ export async function removeRexIntegrations(home = homedir(), dataDir = getDataD
   const failed: string[] = [];
   const config = process.env.XDG_CONFIG_HOME || path.join(home, '.config');
   const edits: Array<[string, (c: string) => string | null]> = [
-    // Migration, deleted with withoutLegacyCodexHook.
-    [path.join(home, '.codex', 'hooks.json'), stripSessionStartHook],
     [path.join(config, 'opencode', 'cli.json'), (c) => stripPluginList(c, 'plugins', `./${OPENCODE_DIR}`)],
     [path.join(config, 'rex', 'init.lua'), stripInitLua],
   ];
@@ -350,21 +336,6 @@ async function agentVersion(agent: 'opencode' | 'codex'): Promise<[number, numbe
 /** The first Codex that reports its own conversation to Rex. */
 export const CODEX_REPORTS_FROM: [number, number] = [0, 176];
 
-// Migration: an earlier setup put a SessionStart hook for Codex in
-// ~/.codex/hooks.json. Delete on 2026-12-20, with its call in the codex target,
-// the hooks.json line in removeRexIntegrations and stripSessionStartHook.
-async function withoutLegacyCodexHook(file: string) {
-  const content = await read(file);
-  if (content === null) return [];
-  let next: string | null;
-  try {
-    next = stripSessionStartHook(content);
-  } catch {
-    return [];
-  }
-  return next === null ? [] : [{ file, content: next }];
-}
-
 export function rexIntegrationTargets(
   home = homedir(),
   dataDir = getDataDir(),
@@ -394,8 +365,7 @@ export function rexIntegrationTargets(
         if (version[0] < major || (version[0] === major && version[1] < minor)) {
           throw new Error(`Codex ${version.join('.')} does not report its conversation to Rex; update Codex to ${major}.${minor} or later`);
         }
-        const files = await withoutLegacyCodexHook(path.join(home, '.codex', 'hooks.json'));
-        return files.length ? files : undefined;
+        return undefined;
       },
     },
     { target: 'grok', agent: 'grok', plan: hookFor('grok', path.join(home, '.grok', 'hooks', 'hrdle-rex.json')) },

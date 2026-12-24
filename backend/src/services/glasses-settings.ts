@@ -70,14 +70,19 @@ export interface GlassesSettings {
   sttEndpointUrl?: string;
   sttEndpointModel?: string;
   /**
-   * Which transcriber speech goes to first. Absent derives from what is
-   * configured: a custom endpoint that exists is used, otherwise Groq. The
-   * local engine is used only when chosen.
+   * The transcribers in the order an utterance tries them. Absent derives
+   * from what is configured (`sttOrderOf`). Stored as the person arranged it,
+   * whether or not each one is set up today, so a server removed and added
+   * back returns to the place it had.
    */
-  sttProvider?: SttProvider;
-  /** Whether to switch to another transcriber when the chosen one fails.
-   *  Absent means yes - the safe default is speech that keeps working. */
+  sttOrder?: SttProvider[];
+  /** Whether an utterance goes on past the first transcriber in the order
+   *  when it fails. Absent means yes - the safe default is speech that keeps
+   *  working. */
   sttFallback?: 'on' | 'off';
+  /** The fallback is off because an older screen chose Haas, not because
+   *  anyone switched it off (`firstOnlyScreen`). Deleted with it. */
+  sttFallbackOffForLocal?: true;
   /**
    * Whether the glasses app sends the phone's position here, for the main to
    * read. Absent means no: where somebody is goes nowhere until they say so.
@@ -129,6 +134,61 @@ function asSttModel(value: unknown): SttModel | undefined {
   return typeof value === 'string' && (STT_MODELS as readonly string[]).includes(value)
     ? (value as SttModel)
     : undefined;
+}
+
+/**
+ * Where a transcriber the person never placed goes: after the ones they did,
+ * the engine on this machine first. Groq's free tier runs out by the
+ * afternoon on a heavy day, and the engine here is the one transcriber always
+ * there to take over, while a custom URL may point at a machine since
+ * switched off - which is also why the custom server comes last, unless
+ * nothing is arranged and it leads (`sttOrderOf`).
+ */
+const UNPLACED_ORDER: readonly SttProvider[] = ['local', 'groq', 'custom'];
+
+/** Every transcriber once, the listed ones first. Anything else reads back as unset. */
+function asSttOrder(value: unknown): SttProvider[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const listed = STT_PROVIDERS.filter((provider) => value.includes(provider));
+  if (listed.length === 0) return undefined;
+  const placed = value.filter(
+    (item, index): item is SttProvider => listed.includes(item) && value.indexOf(item) === index,
+  );
+  return [...placed, ...UNPLACED_ORDER.filter((provider) => !placed.includes(provider))];
+}
+
+/**
+ * The order in force: the stored one, else the custom server first where one
+ * is configured and Groq otherwise. The local engine leads only when placed
+ * there, because a download is not a decision about where speech goes.
+ */
+export function sttOrderOf(settings: GlassesSettings): SttProvider[] {
+  if (settings.sttOrder) return settings.sttOrder;
+  const first: SttProvider = settings.sttEndpointUrl ? 'custom' : 'groq';
+  return [first, ...UNPLACED_ORDER.filter((provider) => provider !== first)];
+}
+
+/**
+ * Migration, delete a week after 0.5.0 is released, with its
+ * call at start in `index.ts`: a file written when only the first transcriber
+ * was stored (`sttProvider`).
+ * Its order is that one and then the stand-ins as they were tried. The local
+ * engine never fell back outward, so a file that chose it keeps its speech
+ * here by switching the fallback off. Written back in the new shape on the
+ * first read, so deleting this loses nothing.
+ */
+function readLegacySttProvider(parsed: {
+  sttProvider?: unknown;
+  sttFallback?: unknown;
+}): Pick<GlassesSettings, 'sttOrder' | 'sttFallback' | 'sttFallbackOffForLocal'> | null {
+  const provider = STT_PROVIDERS.find((p) => p === parsed.sttProvider);
+  if (!provider) return null;
+  return {
+    sttOrder: asSttOrder([provider]),
+    ...(provider === 'local' && parsed.sttFallback !== 'off'
+      ? { sttFallback: 'off', sttFallbackOffForLocal: true }
+      : {}),
+  };
 }
 
 /**
@@ -203,7 +263,9 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
   if (cache) return cache;
   try {
     const raw = await readFile(settingsPath(), 'utf-8');
-    const parsed = JSON.parse(raw) as GlassesSettings & { sttPrompt?: unknown };
+    const parsed = JSON.parse(raw) as GlassesSettings & { sttPrompt?: unknown; sttProvider?: unknown };
+    const sttOrder = asSttOrder(parsed.sttOrder);
+    const legacy = sttOrder ? null : readLegacySttProvider(parsed);
     cache = {
       groqApiKey: typeof parsed.groqApiKey === 'string' ? parsed.groqApiKey : undefined,
       sttEndpointKey: typeof parsed.sttEndpointKey === 'string' ? parsed.sttEndpointKey : undefined,
@@ -217,13 +279,21 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
       sttEndpointUrl: asEndpointUrl(parsed.sttEndpointUrl),
       sttEndpointModel:
         typeof parsed.sttEndpointModel === 'string' ? parsed.sttEndpointModel : undefined,
-      sttProvider: STT_PROVIDERS.find((provider) => provider === parsed.sttProvider),
+      sttOrder,
       sttFallback:
         parsed.sttFallback === 'on' || parsed.sttFallback === 'off'
           ? parsed.sttFallback
           : undefined,
+      sttFallbackOffForLocal: parsed.sttFallbackOffForLocal === true ? true : undefined,
+      ...legacy,
       shareLocation: parsed.shareLocation === true ? true : undefined,
     };
+    // A failed write leaves the old file for the next read, not an empty store.
+    if (legacy) {
+      await writeSettings(cache).catch((err: unknown) =>
+        console.warn('warning: could not rewrite the glasses settings:', err),
+      );
+    }
   } catch {
     cache = {};
   }
@@ -261,6 +331,8 @@ export async function updateGlassesSettings(patch: {
   screenOffSeconds?: number | null;
   sttEndpointUrl?: string | null;
   sttEndpointModel?: string | null;
+  sttOrder?: SttProvider[] | null;
+  /** From a screen that chooses only the first (`firstOnlyScreen`). `null` returns the order to its default. */
   sttProvider?: SttProvider | null;
   sttFallback?: 'on' | 'off' | null;
   shareLocation?: boolean | null;
@@ -288,14 +360,18 @@ export async function updateGlassesSettings(patch: {
       else next.screenOffSeconds = seconds;
     }
 
-    if (patch.sttProvider !== undefined) {
-      if (patch.sttProvider === null) delete next.sttProvider;
-      else next.sttProvider = patch.sttProvider;
+    if (patch.sttOrder !== undefined) {
+      const order = patch.sttOrder === null ? undefined : asSttOrder(patch.sttOrder);
+      if (order) next.sttOrder = order;
+      else delete next.sttOrder;
     }
+
+    if (patch.sttProvider !== undefined) firstOnlyScreen(next, patch.sttProvider);
 
     if (patch.sttFallback !== undefined) {
       if (patch.sttFallback === null) delete next.sttFallback;
       else next.sttFallback = patch.sttFallback;
+      delete next.sttFallbackOffForLocal;
     }
 
     if (patch.shareLocation !== undefined) {
@@ -309,12 +385,50 @@ export async function updateGlassesSettings(patch: {
     if (next.sttEndpointUrl && !asEndpointUrl(next.sttEndpointUrl)) delete next.sttEndpointUrl;
 
 
-    await ensureDataDir();
-    // 0600: this file holds an API key.
-    await atomicWriteFile(settingsPath(), `${JSON.stringify(next, null, 2)}\n`, 0o600);
+    await writeSettings(next);
     cache = next;
     return next;
   });
+}
+
+async function writeSettings(settings: GlassesSettings): Promise<void> {
+  await ensureDataDir();
+  // 0600: this file holds an API key.
+  await atomicWriteFile(settingsPath(), `${JSON.stringify(settings, null, 2)}\n`, 0o600);
+}
+
+/**
+ * A choice from a screen that knows only which transcriber comes first. The
+ * settings a wearer edits on the phone are hrdle-setup's page, which the
+ * glasses app only passes on, so delete this once the published hrdle-setup
+ * sends `sttOrder`: until then it is the only way the phone can change where
+ * speech goes. The app's own panel, which sends the same in the ehpk up to
+ * v0.0.96, shows only in the simulator, and that comes with the server.
+ *
+ * The one chosen moves to the front, the rest staying where they were
+ * arranged (with nothing arranged, where unplaced ones go). On those screens
+ * Haas first meant speech stays on this machine - they disable the fallback
+ * switch for it and show only Haas as the destination - so choosing it there
+ * switches the fallback off rather than let speech leave against what the
+ * screen says. Choosing another there turns back on only a fallback that this
+ * turned off, as those screens always had it for one that is not Haas. A
+ * fallback in the same patch still wins.
+ */
+function firstOnlyScreen(next: GlassesSettings, provider: SttProvider | null): void {
+  if (provider === null) {
+    delete next.sttOrder;
+  } else {
+    next.sttOrder = asSttOrder([provider, ...(next.sttOrder ?? [])]);
+  }
+  if (provider === 'local') {
+    if (next.sttFallback !== 'off') {
+      next.sttFallback = 'off';
+      next.sttFallbackOffForLocal = true;
+    }
+  } else if (next.sttFallbackOffForLocal) {
+    delete next.sttFallback;
+    delete next.sttFallbackOffForLocal;
+  }
 }
 
 /** The Groq key actually used, and where it came from. */

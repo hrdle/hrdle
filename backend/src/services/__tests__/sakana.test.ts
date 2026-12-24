@@ -172,7 +172,7 @@ describe('the session store', () => {
   test('history opens the conversation and knows its directory', async () => {
     const { store, project } = setup();
     const history = new SakanaHistoryService(store);
-    expect((await history.getRecentSessions())[0]).toMatchObject({ sessionId: ID, agent: 'sakana', projectPath: project, summary: 'Greeting' });
+    expect((await history.searchSessions('Greeting'))[0]).toMatchObject({ sessionId: ID, agent: 'sakana', projectPath: project, summary: 'Greeting' });
     expect(await history.getConversation(ID)).toHaveLength(4);
     expect(await history.getConversationCwd(ID)).toBe(project);
     expect(store.readTurnEnd(ID)?.text).toBe('It printed hi.');

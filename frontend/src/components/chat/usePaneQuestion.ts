@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { authFetch } from "../../services/api";
+import { failureText } from "./failure-text";
 import { paneUrl } from "./pane-url";
 
 export interface QuestionOption {
@@ -44,6 +46,7 @@ export function usePaneQuestion(
 	peerId: string | undefined,
 	waiting: boolean,
 ) {
+	const { t } = useTranslation();
 	const [question, setQuestion] = useState<PaneQuestion | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -96,13 +99,13 @@ export function usePaneQuestion(
 				apply(data.next);
 				return true;
 			} catch (err) {
-				setError(err instanceof Error ? err.message : String(err));
+				setError(failureText(t, err, "conversation.questionFailed"));
 				return false;
 			} finally {
 				setBusy(false);
 			}
 		},
-		[question, sessionId, blockId, peerId, apply],
+		[question, sessionId, blockId, peerId, apply, t],
 	);
 
 	return { question, answer, busy, error };

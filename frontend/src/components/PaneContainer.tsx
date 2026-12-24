@@ -1,56 +1,70 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
-import {
-	ChevronDown,
-	ExternalLink,
-	GripVertical,
-	Menu,
-	MessageSquare,
-	Terminal as TerminalIcon,
-} from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, Menu, MoreVertical } from "lucide-react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-	actionSurfaceOf,
-	actionTestId,
-	type LayoutVariant,
-} from "../actions/sessionActions";
+import { actionTestId, type LayoutVariant } from "../actions/sessionActions";
 import { storageKey } from "../utils/app-storage";
 import {
 	type AgentProvider,
 	type IndicatorState,
 	type BlockInfo,
+	type PaneFit,
 	samePeerId,
 	type SessionState,
 	type SessionTheme,
 } from "../../../shared/types";
-import { openClaudeAppSession } from "../utils/claude-app";
 import { makeSessionKey, parseSessionKey } from "../utils/sessionKey";
 import { toHomeShortPath } from "../utils/path";
 import { ChatView } from "./chat/ChatView";
-import { SessionActionBar } from "./SessionActionBar";
+import { IconButton } from "./ui/IconButton";
+import { Segmented } from "./ui/Segmented";
+import { useServerReachable } from "../hooks/usePeers";
 import { useSpacesAvailable } from "../hooks/useMainSettings";
 import { remotePeerId, requestOpenSpaces } from "../utils/spaces";
 import { SpacesMenu } from "./spaces/SpacesOverlay";
 import { useMarkMainChat } from "../utils/main-chat-presence";
-import type { ControlModeConfig } from "./Terminal";
+import type { ControlModeConfig, DockedKeyboardControl } from "./Terminal";
 import { TerminalComponent, type TerminalRef } from "./Terminal";
-import { soleVisiblePane, visiblePanes } from "../utils/panes";
+import { PartBoundary, TerminalBoundary } from "./TerminalBoundary";
+import { soleVisiblePane } from "../utils/panes";
 import { useChatTint } from "../hooks/useChatTint";
+import { useFirstView } from "../utils/first-view";
 import { sessionTitle } from "../utils/main-session";
+import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
+import { Lamp } from "./Lamp";
+import { chatClearance, type Insets } from "../utils/keyboard-clearance";
+import type { Box } from "../utils/keyboard-cover";
+import { PaneRail } from "./pane/PaneRail";
+import { SNAP_FRACTIONS, snapToFractions } from "../utils/divider-snap";
+import { childLengthsCss, SEAM_PX, type SplitDirection } from "../utils/pane-boxes";
 
-/** Chat or terminal for a pane, as last chosen there; the main defaults to chat. */
 const SPACES_PANEL_KEY = storageKey("main-spaces-panel");
 
-function readConversationMode(key: string | null, isMain: boolean, legacyKey?: string): boolean {
+/** Chat or terminal for a pane, as last chosen there, else `chatFirst`. */
+function readConversationMode(key: string | null, chatFirst: boolean, legacyKey?: string): boolean {
 	if (!key) return false;
 	try {
-		// Migration: the key used to name the session too. Delete `legacyKey` on
-		// 2026-12-27.
 		const stored = localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
-		return stored === null ? isMain : stored === "1";
+		return stored === null ? chatFirst : stored === "1";
 	} catch {
 		return false;
+	}
+}
+
+/**
+ * Migration: the key used to name the session too. Moves what is under that
+ * name to the key read now. Delete a week after 0.5.0 is released,
+ * with `legacyKey` above.
+ */
+function moveConversationMode(key: string, legacyKey: string): void {
+	try {
+		const old = localStorage.getItem(legacyKey);
+		if (old === null) return;
+		if (localStorage.getItem(key) === null) localStorage.setItem(key, old);
+		localStorage.removeItem(legacyKey);
+	} catch {
+		/* ignore */
 	}
 }
 
@@ -76,7 +90,12 @@ export type PaneNode =
 			type: "split";
 			direction: "horizontal" | "vertical";
 			children: PaneNode[];
+			/** Each child's part of the split, as the server counts it: in cells, the separators inside a child included. */
 			ratio: number[];
+			/** The cells the ratio was taken from, the split's own separators included. */
+			cells?: number;
+			/** The server's share of the first child, which it rounds those cells from. Absent once the divider moves here. */
+			share?: number;
 			id: string;
 	  };
 
@@ -105,6 +124,13 @@ interface ExtendedSession {
 	main?: boolean;
 }
 
+/** Where a divider is held: pixels from the start of its split, `length` long. */
+export interface DividerMove {
+	pos: number;
+	length: number;
+	direction: SplitDirection;
+}
+
 // Control mode context passed through the pane tree
 export interface ChatInsert {
 	blockId: string;
@@ -114,20 +140,19 @@ export interface ChatInsert {
 
 export interface ControlModeContext {
 	getControlConfig: (blockId: string) => ControlModeConfig | undefined;
-	splitPane: (blockId: string, direction: "h" | "v") => void;
-	closePane: (blockId: string) => void;
 	zoomPane?: (blockId: string) => void;
-	isZoomed?: boolean;
 	onCopyPrompt?: (text: string) => void;
-	setKeyboardVisible?: (visible: boolean) => void;
+	/** A phone held sideways: its keyboard is the layout's, over the panes. */
+	dockedKeyboard?: DockedKeyboardControl;
 	onShowSessions?: () => void;
-	onShowDashboard?: () => void;
-	onOpenFileViewer?: (session: ExtendedSession | null) => void;
+	/** The list sessions are picked from covers the panes: coming back opens a pane anew. */
+	sessionListShown?: boolean;
 	/** A pane owns whether it is showing its transcript, because that survives
 	 *  the pane being remounted and the layout is not the thing being switched.
 	 *  These two let the layout read that state and ask for it: the phone's file
-	 *  browser has a chat button, and its back gesture closes the transcript. */
-	chatRequest?: { blockId: string; open: boolean; requestId: number } | null;
+	 *  browser has a chat button, and its back gesture ("back") leaves the
+	 *  transcript for wherever this pane is left to. */
+	chatRequest?: { blockId: string; open: boolean | "back"; requestId: number } | null;
 	/** Text for the composer of the pane showing its chat, from outside it -
 	 *  the file viewer attaching a path or a prompt built from selected lines. */
 	chatInsert?: ChatInsert | null;
@@ -138,7 +163,16 @@ export interface ControlModeContext {
 	onGripPress?: (e: React.PointerEvent, blockId: string) => void;
 	/** The same grip tapped, or the phone's menu button. */
 	onBlockMenu?: (blockId: string) => void;
+	/** A pane's size in cells as the server last laid it out. */
+	paneSize?: (blockId: string) => { cols: number; rows: number } | undefined;
+	/** The part of a pane the tablet's keyboard leaves it, where it covers one. */
+	paneFit?: (blockId: string) => PaneFit | undefined;
+	/** Where the keyboard is drawn over the panes, for a chat to keep clear of. */
+	keyboardBox?: Box | null;
 }
+
+/** True inside the two sides of a divider being dragged. */
+const PaneSizingContext = createContext(false);
 
 interface PaneContainerProps {
 	node: PaneNode;
@@ -148,21 +182,15 @@ interface PaneContainerProps {
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
 	// dividerIndex = which divider moved (between children[i] and children[i+1]);
 	// parents use it for boundary-style renormalization of nested splits.
-	onSplitRatioChange: (
-		nodeId: string,
-		ratio: number[],
-		dividerIndex: number,
-	) => void;
+	onSplitRatioChange: (nodeId: string, dividerIndex: number, move: DividerMove) => void;
 	// Fires when a divider drag physically starts (pointer/touch down) and
 	// ends (release). Lets the parent defer server layout application mid-drag.
 	onSplitDragStateChange?: (active: boolean) => void;
-	onClosePane: (blockId: string) => void;
-	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
 	variant?: LayoutVariant;
-	/** The phone's pane tabs, stacked with the session bar by the pane that
-	 *  draws the bottom of the screen. See `mobilePaneTabs` in DesktopLayout. */
+	/** The phone's block tabs, drawn under its header by the pane on screen.
+	 *  See `mobilePaneTabs` in DesktopLayout. */
 	paneTabs?: React.ReactNode;
 	globalReloadKey?: number;
 	controlModeContext: ControlModeContext;
@@ -176,8 +204,6 @@ export function PaneContainer({
 	onSessionStateChange,
 	onSplitRatioChange,
 	onSplitDragStateChange,
-	onClosePane,
-	onSplit,
 	sessions,
 	terminalRefs,
 	variant = "tablet",
@@ -194,8 +220,6 @@ export function PaneContainer({
 				onFocus={() => onFocusPane(node.id)}
 				onSelectSession={(sessionKey) => onSelectSession(node.id, sessionKey)}
 				onSessionStateChange={onSessionStateChange}
-				onClose={() => onClosePane(node.id)}
-				onSplit={onSplit}
 				sessions={sessions}
 				terminalRefs={terminalRefs}
 				globalReloadKey={globalReloadKey}
@@ -216,8 +240,6 @@ export function PaneContainer({
 				onSessionStateChange={onSessionStateChange}
 				onSplitRatioChange={onSplitRatioChange}
 				onSplitDragStateChange={onSplitDragStateChange}
-				onClosePane={onClosePane}
-				onSplit={onSplit}
 				sessions={sessions}
 				terminalRefs={terminalRefs}
 				variant={variant}
@@ -239,8 +261,6 @@ interface TerminalPaneProps {
 	onFocus: () => void;
 	onSelectSession: (sessionKey?: string) => void;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
-	onClose: () => void;
-	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
 	globalReloadKey?: number;
@@ -256,8 +276,6 @@ function TerminalPane({
 	onFocus,
 	onSelectSession,
 	onSessionStateChange,
-	onClose,
-	onSplit: _onSplit,
 	sessions,
 	terminalRefs,
 	globalReloadKey = 0,
@@ -266,12 +284,9 @@ function TerminalPane({
 	controlModeContext,
 }: TerminalPaneProps) {
 	const { t } = useTranslation();
+	const serverDown = useServerReachable() === false;
 	const isTablet = variant === "tablet";
 	const isMobile = variant === "mobile";
-	// Which of this pane's controls this layout draws here rather than in the
-	// session bar. The answer is `SESSION_ACTIONS`, not a condition written at
-	// each button - that is what #8 fixed for the bar and this finishes.
-	const onPane = (id: string) => actionSurfaceOf(id, variant) === "pane";
 
 	const terminalRef = useRef<TerminalRef>(null);
 	const containerRef = useRef<HTMLDivElement>(null);
@@ -286,10 +301,20 @@ function TerminalPane({
 		: null;
 	const chatTint = useChatTint(session?.theme);
 	const controlledPaneId = controlModeContext.getControlConfig(blockId)?.blockId;
-	const activeTmuxPane =
+	const listedPane =
 		session?.blocks?.find((p) => p.blockId === controlledPaneId) ??
 		session?.blocks?.find((p) => p.isActive) ??
 		soleVisiblePane(session);
+	// A list that names a session without its blocks says nothing about them:
+	// what was last known stands, or the pane would leave its chat until the
+	// next one.
+	const knownPaneRef = useRef<{ sessionKey: string | null; pane: typeof listedPane } | null>(null);
+	if (session?.blocks) knownPaneRef.current = { sessionKey, pane: listedPane };
+	const activeTmuxPane =
+		listedPane ??
+		(session && !session.blocks && knownPaneRef.current?.sessionKey === sessionKey
+			? knownPaneRef.current.pane
+			: undefined);
 	// Persist chat-mode state per block so it survives remounts, session switches
 	// and the block being moved to another session. Keyed by the block the server
 	// names, not by this tree node's id: until the server's layout arrives the
@@ -302,12 +327,20 @@ function TerminalPane({
 	const legacyModeKey = activeTmuxPane
 		? storageKey(`pane-conv-mode:${sessionKey}:${activeTmuxPane.blockId}`)
 		: undefined;
-	// The main opens on its chat until someone chooses the terminal there, so
-	// a choice is stored either way rather than only when it is "chat".
+	// The main opens on its chat until someone chooses the terminal there, and
+	// every other agent's pane on what the device's setting says, so a choice is
+	// stored either way rather than only when it is "chat".
 	const isMain = !!session?.main;
+	const conversationAvailable = !!activeTmuxPane?.agent;
+	const firstView = useFirstView();
+	const chatFirst = isMain || (firstView === "chat" && conversationAvailable);
 	const [showConversation, setShowConversationState] = useState<boolean>(() =>
-		readConversationMode(conversationModeKey, isMain, legacyModeKey),
+		readConversationMode(conversationModeKey, chatFirst, legacyModeKey),
 	);
+	// Ahead of the effect that reads the key for the pane now on screen.
+	useEffect(() => {
+		if (conversationModeKey && legacyModeKey) moveConversationMode(conversationModeKey, legacyModeKey);
+	}, [conversationModeKey, legacyModeKey]);
 	const setShowConversation = useCallback<
 		React.Dispatch<React.SetStateAction<boolean>>
 	>(
@@ -329,50 +362,101 @@ function TerminalPane({
 		},
 		[conversationModeKey],
 	);
-	const [reloadKey, setReloadKey] = useState(0);
-	const [confirmClose, setConfirmClose] = useState(false);
-	const confirmCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-		null,
-	);
-
-	// Refresh terminal display (force a viewport refresh without remounting)
-	const reloadTerminal = useCallback(() => {
-		if (terminalRef.current?.refreshTerminal) {
-			terminalRef.current.refreshTerminal();
-		} else {
-			// Fallback: remount terminal
-			setReloadKey((prev) => prev + 1);
+	// Going back is no choice of the terminal: recorded as one, a single press
+	// would undo the setting for this pane. Where the chat is what the pane
+	// opens on, there is only the session list to go back to.
+	const { onShowSessions } = controlModeContext;
+	const goBackFromChat = useCallback(() => {
+		if (chatFirst) {
+			onShowSessions?.();
+			return;
 		}
-	}, []);
-	const handleReload = useCallback(
-		(e: React.MouseEvent) => {
-			e.stopPropagation();
-			reloadTerminal();
-		},
-		[reloadTerminal],
-	);
-
-	// Open file viewer (hide keyboard while open)
-	const openFileViewer = useCallback(() => {
-		controlModeContext.onOpenFileViewer?.(session);
-		controlModeContext.setKeyboardVisible?.(false);
-	}, [controlModeContext, session]);
-	const handleOpenFileViewer = useCallback(
-		(e: React.MouseEvent) => {
-			e.stopPropagation();
-			openFileViewer();
-		},
-		[openFileViewer],
-	);
-
-	// Cleanup confirm close timer on unmount
-	useEffect(() => {
-		return () => {
-			if (confirmCloseTimerRef.current) {
-				clearTimeout(confirmCloseTimerRef.current);
+		setShowConversationState(false);
+		try {
+			if (conversationModeKey) localStorage.removeItem(conversationModeKey);
+		} catch {
+			/* ignore */
+		}
+	}, [chatFirst, onShowSessions, conversationModeKey]);
+	const paneSize = controlModeContext.paneSize?.(blockId);
+	// A pane the keyboard leaves only part of takes its strip along to that
+	// part (down over the space left empty above it, or in from a side), so the
+	// strip is not under the keyboard.
+	const fit = controlModeContext.paneFit?.(blockId);
+	const [railShift, setRailShift] = useState<{ top: number; left: number; right: number } | null>(null);
+	useLayoutEffect(() => {
+		if (!fit || fit.side === "top") {
+			setRailShift(null);
+			return;
+		}
+		let frame = 0;
+		let tries = 0;
+		const measure = () => {
+			const box = terminalRef.current?.getGridBox();
+			const cell = terminalRef.current?.getCellDimensions();
+			// A terminal just mounted has no cells to measure until it has drawn.
+			if (!box || !cell) {
+				cancelAnimationFrame(frame);
+				if (++tries < 30) frame = requestAnimationFrame(measure);
+				return;
 			}
+			const spareY = Math.max(0, Math.floor(box.bottom - box.top - fit.rows * cell.height));
+			const spareX = Math.max(0, Math.ceil(box.right - box.left - fit.cols * cell.width));
+			// From the pane's edge, which the strip spans, not the grid's padded box.
+			const pane = containerRef.current?.getBoundingClientRect();
+			const next = {
+				top: fit.side === "bottom" ? spareY : 0,
+				left: fit.side === "right" ? spareX + Math.round(pane ? box.left - pane.left : 0) : 0,
+				right: fit.side === "left" ? spareX + Math.round(pane ? pane.right - box.right : 0) : 0,
+			};
+			setRailShift((prev) =>
+				prev && prev.top === next.top && prev.left === next.left && prev.right === next.right ? prev : next,
+			);
 		};
-	}, []);
+		measure();
+		// The pane's box can change height with its fit unchanged (the window
+		// settling at load), and the spare room with it.
+		const pane = containerRef.current;
+		const observer = pane ? new ResizeObserver(() => measure()) : null;
+		if (pane) observer?.observe(pane);
+		return () => {
+			cancelAnimationFrame(frame);
+			observer?.disconnect();
+		};
+	}, [fit?.side, fit?.rows, fit?.cols]);
+	// A chat is drawn over its pane's whole box, so a keyboard over the pane
+	// would cover it: it keeps to the part the server left the pane's terminal.
+	const chatAreaRef = useRef<HTMLDivElement>(null);
+	const keyboardBox = controlModeContext.keyboardBox;
+	const [chatClear, setChatClear] = useState<Insets | null>(null);
+	useLayoutEffect(() => {
+		const area = chatAreaRef.current;
+		if (!showConversation || !keyboardBox || !area) {
+			setChatClear(null);
+			return;
+		}
+		const measure = () => {
+			const r = area.getBoundingClientRect();
+			const pane = containerRef.current?.getBoundingClientRect();
+			// The strip a tablet draws above the area moves with the chat; a phone's header stays.
+			const head = !isMobile && pane ? Math.max(0, r.top - pane.top) : 0;
+			const next = chatClearance(r, keyboardBox, head);
+			setChatClear((prev) =>
+				prev && next && prev.top === next.top && prev.right === next.right && prev.bottom === next.bottom && prev.left === next.left
+					? prev
+					: next,
+			);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(area);
+		return () => observer.disconnect();
+	}, [showConversation, keyboardBox, isMobile]);
+	const stripShift = showConversation && chatClear ? { top: chatClear.top, left: chatClear.left, right: chatClear.right } : railShift;
+	// While a divider beside this pane is dragged, `paneSize` is the size it
+	// will have once released, worked out the way the server will.
+	const sizing = useContext(PaneSizingContext);
+	const sizingChip = sizing && !showConversation ? paneSize : undefined;
 
 	// Register terminal ref
 	useEffect(() => {
@@ -396,40 +480,50 @@ function TerminalPane({
 		}
 	}, [sessionKey, onSessionStateChange]);
 
-	// Re-read persisted state when the pane on screen changes — e.g. the user
-	// picks a different session in this pane. Initial mount already hydrated
-	// from localStorage via useState, so this is a no-op then.
-	useEffect(() => {
-		setShowConversationState(readConversationMode(conversationModeKey, isMain, legacyModeKey));
-	}, [conversationModeKey, isMain, legacyModeKey]);
+	// Whether the terminal is being used, since the pane was opened: something
+	// was typed, or the person put the focus there (a PC's terminal takes it by
+	// itself).
+	const typedRef = useRef(false);
+	const pressedRef = useRef(false);
+	const terminalBoxRef = useRef<HTMLDivElement>(null);
+	const markTyped = useCallback(() => {
+		typedRef.current = true;
+	}, []);
 
-	// Fall back to terminal view only if pane data has loaded AND no agent is
-	// running on the active pane. Without the loaded check, the very first
-	// render after remount (e.g. after a split) sees panes=undefined and would
-	// wrongly clear chat mode.
+	// What the pane opens on, read when another pane comes on screen or an agent
+	// comes or goes. Without an agent it is the terminal: only what is on screen
+	// falls back, and the saved choice stays, because a list built while the
+	// agents could not be read carries none on any pane. An agent whose session
+	// id is not reported still gets the chat view, which says why it cannot show
+	// the conversation.
 	//
-	// Only what is on screen falls back; the saved choice stays. A list built
-	// while herdr's `agent.list` failed carries no agent on any pane, and
-	// clearing the choice then lost it for good.
-	//
-	// An agent whose session id herdr has not reported still gets the chat
-	// view: it says why it cannot show the conversation, where a disabled
-	// button only said "No agent is running", which was not true.
-	const conversationAvailable = !!activeTmuxPane?.agent;
-	const panesLoaded = !!session?.blocks;
+	// An agent starting under someone typing leaves the terminal up until the
+	// pane is opened again: the next keys are meant for it (a folder to trust),
+	// and the chat would leave them nowhere.
+	const { sessionListShown } = controlModeContext;
+	const shownRef = useRef({ key: conversationModeKey, available: conversationAvailable });
+	const heldRef = useRef(false);
 	useEffect(() => {
-		if (!panesLoaded || !conversationModeKey) return;
+		const shown = shownRef.current;
+		const opened = shown.key !== conversationModeKey;
+		const started = !shown.available && conversationAvailable;
+		shownRef.current = { key: conversationModeKey, available: conversationAvailable };
+		if (opened || sessionListShown) {
+			typedRef.current = false;
+			pressedRef.current = false;
+		} else if (started) {
+			heldRef.current =
+				typedRef.current ||
+				(pressedRef.current && !!terminalBoxRef.current?.contains(document.activeElement));
+			if (heldRef.current) return;
+		} else if (heldRef.current && conversationAvailable) {
+			return;
+		}
+		heldRef.current = false;
 		setShowConversationState(
-			conversationAvailable && readConversationMode(conversationModeKey, isMain, legacyModeKey),
+			conversationAvailable && readConversationMode(conversationModeKey, chatFirst),
 		);
-	}, [conversationAvailable, panesLoaded, conversationModeKey, isMain, legacyModeKey]);
-
-	const handleToggleConversation = useCallback(() => {
-		setShowConversation((prev) => !prev);
-	}, [setShowConversation]);
-
-	// Nothing to switch to: no agent has been running in this pane.
-	const chatDisabled = !showConversation && !conversationAvailable;
+	}, [conversationAvailable, conversationModeKey, chatFirst, sessionListShown]);
 
 	const { chatRequest, onChatOpenChange } = controlModeContext;
 	// A request is for the pane on screen when it was made. Pane ids repeat
@@ -440,8 +534,10 @@ function TerminalPane({
 		if (!chatRequest || chatRequest.requestId === appliedChatRequestRef.current)
 			return;
 		appliedChatRequestRef.current = chatRequest.requestId;
-		if (chatRequest.blockId === blockId) setShowConversation(chatRequest.open);
-	}, [chatRequest, blockId, setShowConversation]);
+		if (chatRequest.blockId !== blockId) return;
+		if (chatRequest.open === "back") goBackFromChat();
+		else setShowConversation(chatRequest.open);
+	}, [chatRequest, blockId, setShowConversation, goBackFromChat]);
 
 	useEffect(() => {
 		onChatOpenChange?.(blockId, showConversation);
@@ -473,137 +569,124 @@ function TerminalPane({
 	const spacesPanel = !isMobile && isMain && spacesAvailable && spacesPanelOpen;
 	useMarkMainChat(isMain && showConversation && !!sessionTarget && conversationAvailable);
 
-	// The phone's controls, at the bottom of the screen rather than in a header:
-	// they sit under the thumb, and a strip at the top would cost rows on the
-	// smallest screen there is. `TerminalComponent` places it, so it stays put
-	// while the soft keyboard comes and goes.
-	const bottomBar = isMobile ? (
-		<div className="flex items-center gap-2 px-3 py-1.5 bg-th-bg border-b border-th-tint/[0.06]">
-			{/* Session selector. Takes the bar's free space so the name gets every
-			    pixel the action buttons don't need - a fixed cap truncated names
-			    while the bar sat half empty. The action group is shrink-0, so this
-			    only ever grows into real slack. */}
-			<button
-				type="button"
-				onClick={() => controlModeContext.onShowSessions?.()}
-				className="flex flex-1 min-w-0 min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
-				data-onboarding="session-list"
-			>
-				<div
-					className={`w-2 h-2 rounded-full shrink-0 ${
-						session?.state === "working"
-							? "bg-blue-500"
-							: (
-										session?.state === "waiting_input" ||
-											session?.state === "waiting_permission"
-									)
-								? "bg-amber-400 animate-pulse"
-								: "bg-th-text-faint"
-					}`}
-				/>
-				<span className="text-[13px] font-medium text-th-text truncate min-w-0">
-					{session ? sessionTitle(session, t) : "-"}
-				</span>
-				<ChevronDown className="w-3 h-3 text-th-text-muted shrink-0" />
-			</button>
+	// What comes down from the top of a phone's screen (the move toast, the
+	// update prompt) starts under the header and the tabs, whose height
+	// depends on the text size and on whether there are tabs at all.
+	const phoneTopRef = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		const el = phoneTopRef.current;
+		if (!isMobile || !isActive || !el) return;
+		const root = document.documentElement;
+		const place = () => {
+			const top = el.closest("#root")?.getBoundingClientRect().top ?? 0;
+			root.style.setProperty("--phone-chrome-bottom", `${Math.max(0, Math.round(el.getBoundingClientRect().bottom - top))}px`);
+		};
+		place();
+		const observer = new ResizeObserver(place);
+		observer.observe(el);
+		return () => {
+			observer.disconnect();
+			root.style.removeProperty("--phone-chrome-bottom");
+		};
+	}, [isMobile, isActive]);
 
-			<SessionActionBar
-				variant="mobile"
-				handlers={{
-					chat: {
-						hidden: !conversationAvailable,
-						active: showConversation,
-						onSelect: handleToggleConversation,
-					},
-					"claude-app": {
-						hidden: !activeTmuxPane?.bridgeSessionId,
-						onSelect: () => {
-							const id = activeTmuxPane?.bridgeSessionId;
-							if (id) openClaudeAppSession(id);
-						},
-					},
-					files: { onSelect: openFileViewer },
-					dashboard: {
-						onSelect: () => controlModeContext.onShowDashboard?.(),
-					},
-					reload: { onSelect: reloadTerminal },
-					"block-menu": {
-						hidden: isMain || !activeTmuxPane || !controlModeContext.onBlockMenu,
-						onSelect: () => activeTmuxPane && controlModeContext.onBlockMenu?.(activeTmuxPane.blockId),
-					},
-				}}
+	// The phone's header: where it is (back to the list, the session, its state)
+	// at the top, what to do with it (typing) left to the thumb at the bottom.
+	// The state is the pane's on screen, as its tab says; while its chat is being
+	// read, its own "unseen" is not news.
+	const shownState = activeTmuxPane ? boardGroupOfPane(activeTmuxPane) : session ? boardGroupOf(session) : "idle";
+	const mobileState = showConversation && shownState === "unseen" ? "idle" : shownState;
+	const mobileHeader = isMobile ? (
+		<div className="flex min-h-[52px] shrink-0 items-center gap-1 border-b border-th-border bg-th-bg px-1.5">
+			<IconButton
+				data-onboarding="session-list"
+				label={t("pane.backToSessions")}
+				icon={<ChevronLeft />}
+				onClick={() => controlModeContext.onShowSessions?.()}
 			/>
+			{/* The main's spaces open from its corner, as a chat app's list does. */}
+			{isMain && spacesAvailable && (
+				<IconButton
+					data-onboarding="spaces"
+					label={t("spaces.openMenu")}
+					icon={<Menu />}
+					onClick={() => requestOpenSpaces(undefined, spacesPeerId)}
+				/>
+			)}
+			<Lamp variant="single" state={mobileState} still={serverDown} />
+			<div className="min-w-0 flex-1 pl-1">
+				<div className="truncate text-title font-semibold leading-tight text-th-text">
+					{session ? sessionTitle(session, t) : "-"}
+				</div>
+				{/* The state in words: in Mono a lone lamp is told only by how bright it is. */}
+				<div className="truncate text-caption leading-tight text-th-text-muted">
+					{[t(`board.${mobileState}`), session?.currentPath && toHomeShortPath(session.currentPath)]
+						.filter(Boolean)
+						.join(" · ")}
+				</div>
+			</div>
+			{conversationAvailable && (
+				<span data-testid={actionTestId("chat")} data-onboarding="conversation" className="shrink-0">
+					<Segmented
+						label={t("pane.view")}
+						value={showConversation ? "chat" : "terminal"}
+						options={[
+							{ value: "chat", label: t("pane.chat") },
+							{ value: "terminal", label: t("pane.terminalShort") },
+						]}
+						onChange={(v) => setShowConversation(v === "chat")}
+					/>
+				</span>
+			)}
+			{controlModeContext.onBlockMenu && (
+				<IconButton
+					data-testid={actionTestId("block-menu")}
+					data-onboarding="phone-menu"
+					label={t("action.blockMenu")}
+					icon={<MoreVertical />}
+					onClick={() => controlModeContext.onBlockMenu?.(activeTmuxPane?.blockId ?? blockId)}
+				/>
+			)}
 		</div>
 	) : null;
 
-	// The transcript, with the header `ConversationViewer` does not draw when it
-	// is inline: on a phone this replaces the whole screen, so what session is
-	// being read and whether its agent is busy have nowhere else to appear.
+	// The transcript in place of the terminal; the phone's header above it says
+	// which session is being read and what its agent is doing.
 	const mobileChat =
 		isMobile && sessionTarget && conversationAvailable ? (
-			<div className="h-full flex flex-col bg-cv-bg" style={chatTint} data-onboarding={isMain ? "main-chat" : undefined}>
-				<div className="flex items-center gap-2 px-3 py-2 border-b border-cv-border shrink-0">
-					{/* The main's corner opens its spaces, as a chat app's opens its
-					    list. Elsewhere it stays empty: the bar below has the terminal. */}
-					{isMain && spacesAvailable && (
-						<button
-							type="button"
-							data-onboarding="spaces"
-							onClick={() => requestOpenSpaces(undefined, spacesPeerId)}
-							className="p-1.5 text-cv-text-muted hover:text-cv-text shrink-0"
-							aria-label={t("spaces.openMenu")}
-							title={t("spaces.openMenu")}
-						>
-							<Menu className="w-5 h-5" />
-						</button>
-					)}
-					<div className="flex-1 min-w-0">
-						<div className="flex items-center gap-2">
-							<h2 className="text-[13px] font-medium text-cv-text truncate">
-								{session ? sessionTitle(session, t) : "Conversation"}
-							</h2>
-							{session?.indicatorState === "processing" && (
-								<span className="inline-flex items-center gap-1 text-[10px] text-cv-accent bg-cv-surface px-1.5 py-0.5 rounded shrink-0">
-									<span className="inline-block w-2 h-2 border border-cv-accent border-t-transparent rounded-full animate-spin" />
-									Working
-								</span>
-							)}
-							{session?.indicatorState === "waiting_input" && (
-								<span className="inline-flex items-center gap-1 text-[10px] text-amber-500 light:text-amber-700 bg-amber-500/10 px-1.5 py-0.5 rounded shrink-0">
-									Waiting for input
-								</span>
-							)}
-						</div>
-						<p className="text-[11px] text-cv-text-muted truncate">
-							{session?.currentPath ? toHomeShortPath(session.currentPath) : ""}
-						</p>
-					</div>
-				</div>
-
+			<div
+				className="absolute inset-0 flex flex-col bg-cv-bg"
+				style={{ ...chatTint, ...(chatClear ?? {}) }} data-keyboard-below={!!chatClear?.bottom || undefined}
+				data-onboarding={isMain ? "main-chat" : undefined}>
 				<div className="flex-1 min-h-0">
-					<ChatView
-						sessionId={sessionTarget.id}
-						active={isActive}
-						title={session ? sessionTitle(session, t) : undefined}
-						subtitle={
-							session?.currentPath
-								? toHomeShortPath(session.currentPath)
-								: undefined
-						}
-						agent={activeTmuxPane?.agent}
-						agentSessionId={activeTmuxPane?.agentSessionId}
-						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
-						peerId={sessionTarget.peerId}
-						blockId={activeTmuxPane?.blockId}
-						working={activeTmuxPane?.indicatorState === "processing"}
-						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
-						// Hermes keeps the turn open while its clarify panel waits, so the
-						// pane reads `processing` and the question has to be read anyway.
-						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
-						background={activeTmuxPane?.background}
-						insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
-						onInsertApplied={controlModeContext.onChatInsertApplied}
-					/>
+					<PartBoundary message="conversation.failed" of={activeTmuxPane?.blockId}>
+						<ChatView
+							sessionId={sessionTarget.id}
+							cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
+							active={isActive}
+							title={session ? sessionTitle(session, t) : undefined}
+							subtitle={
+								session?.currentPath
+									? toHomeShortPath(session.currentPath)
+									: undefined
+							}
+							agent={activeTmuxPane?.agent}
+							agentSessionId={activeTmuxPane?.agentSessionId}
+							agentSessionMissing={activeTmuxPane?.agentSessionMissing}
+							beforeFirstPrompt={activeTmuxPane?.beforeFirstPrompt}
+							peerId={sessionTarget.peerId}
+							blockId={activeTmuxPane?.blockId}
+							working={activeTmuxPane?.indicatorState === "processing"}
+							waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+							statusSince={activeTmuxPane?.statusSince}
+							// Hermes keeps the turn open while its clarify panel waits, so the
+							// pane reads `processing` and the question has to be read anyway.
+							mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
+							background={activeTmuxPane?.background}
+							insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
+							onInsertApplied={controlModeContext.onChatInsertApplied}
+						/>
+					</PartBoundary>
 				</div>
 			</div>
 		) : null;
@@ -612,210 +695,65 @@ function TerminalPane({
 		<div
 			ref={containerRef}
 			data-block-id={blockId}
-			className={`h-full flex flex-col bg-th-bg relative select-none ${isActive && !isMobile ? "ring-2 ring-blue-500" : ""}`}
+			className="h-full flex flex-col bg-th-bg relative select-none"
 			onMouseDown={onFocus}
 		>
-			{/* Pane header: an overlay in the corner. A phone has none - its
-			    controls are in the bottom bar. */}
-			{!isMobile && (
-			<div
-				className="flex items-center px-2 py-1 text-base select-none absolute top-0 right-0 z-50 justify-end pointer-events-auto bg-th-surface/90 backdrop-blur-sm rounded-bl-lg"
-			>
-				<div className={`flex items-center gap-0`}>
-					{onPane("move") && session && !isMain && activeTmuxPane && controlModeContext.onGripPress && (
-						<button
-							type="button"
-							data-testid={actionTestId("move")}
-							data-onboarding="move-block"
-							onPointerDown={(e) => controlModeContext.onGripPress?.(e, activeTmuxPane.blockId)}
-							// The pane takes the focus on a mouse press, which a drag is not.
-							onMouseDown={(e) => e.stopPropagation()}
-							onClick={(e) => {
-								e.stopPropagation();
-								controlModeContext.onBlockMenu?.(activeTmuxPane.blockId);
-							}}
-							style={{ touchAction: "none", WebkitTouchCallout: "none" }}
-							className={`${TABLET_TAP_TARGET} cursor-grab rounded text-th-text/60 transition-colors hover:bg-th-tint/[0.06] hover:text-th-text`}
-							title={t("action.move")}
-							aria-label={t("action.move")}
-						>
-							<GripVertical className="h-4 w-4" />
-						</button>
-					)}
-					{/* Terminal / Chat single-icon toggle — shows the destination mode */}
-					{onPane("chat") && (
-							<button
-								type="button"
-								data-testid={actionTestId("chat")}
-								onClick={(e) => {
-									e.stopPropagation();
-									if (!chatDisabled) handleToggleConversation();
-								}}
-								disabled={chatDisabled}
-								className={`${TABLET_TAP_TARGET} rounded transition-colors ${
-									chatDisabled
-										? "text-th-text/20 cursor-not-allowed"
-										: "text-th-text/60 hover:text-th-text hover:bg-th-tint/[0.06]"
-								}`}
-								title={
-									showConversation
-										? "Switch to terminal"
-										: conversationAvailable
-											? "Switch to conversation history"
-											: "No agent is running"
-								}
-								aria-label={
-									showConversation ? "Switch to Terminal" : "Switch to Chat"
-								}
-							>
-								{showConversation ? (
-									<TerminalIcon
-										className="w-4 h-4"
-									/>
-								) : (
-									<MessageSquare
-										className="w-4 h-4"
-									/>
-								)}
-							</button>
-					)}
-					{/* Open the matching Remote Control session in the Claude app */}
-					{onPane("claude-app") && activeTmuxPane?.bridgeSessionId && (
-						<button
-							type="button"
-							data-testid={actionTestId("claude-app")}
-							onClick={(e) => {
-								e.stopPropagation();
-								const bridgeId = activeTmuxPane.bridgeSessionId;
-								if (!bridgeId) return;
-								openClaudeAppSession(bridgeId);
-							}}
-							className={`${TABLET_TAP_TARGET} rounded transition-colors text-violet-300/80 light:text-violet-700 hover:text-violet-200 light:hover:text-violet-800 hover:bg-violet-500/10`}
-							title={t("session.openInClaudeApp")}
-							aria-label={t("session.openInClaudeApp")}
-						>
-							<ExternalLink
-								className="w-4 h-4"
-							/>
-						</button>
-					)}
-
-					{onPane("zoom") &&
-						sessionKey &&
-						!showConversation &&
-						controlModeContext.zoomPane &&
-						visiblePanes(session).length > 1 && (
-							<button
-								type="button"
-								data-testid={actionTestId("zoom")}
-								onClick={(e) => {
-									e.stopPropagation();
-									controlModeContext.zoomPane?.(blockId);
-								}}
-								className={`p-2.5 transition-colors ${
-									controlModeContext.isZoomed
-										? "text-blue-400 light:text-blue-700 hover:text-blue-300 light:hover:text-blue-700"
-										: "text-th-text/50 hover:text-th-text"
-								}`}
-								title={controlModeContext.isZoomed ? "Unzoom" : "Zoom"}
-							>
-								{controlModeContext.isZoomed ? (
-									<svg
-										aria-hidden="true"
-										className="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											strokeLinecap="round"
-											strokeLinejoin="round"
-											strokeWidth={2}
-											d="M9 4H4m0 0v5m0-5l5 5m6-5h5m0 0v5m0-5l-5 5M9 20H4m0 0v-5m0 5l5-5m6 5h5m0 0v-5m0 5l-5-5"
-										/>
-									</svg>
-								) : (
-									<svg
-										aria-hidden="true"
-										className="w-5 h-5"
-										fill="none"
-										stroke="currentColor"
-										viewBox="0 0 24 24"
-									>
-										<path
-											strokeLinecap="round"
-											strokeLinejoin="round"
-											strokeWidth={2}
-											d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"
-										/>
-									</svg>
-								)}
-							</button>
-						)}
-					{/* Close button with confirmation — only shown when there are
-              multiple panes on screen (the backend rejects closing the last
-              one). Counting every tab's panes would offer to close the only
-              pane the reader can see. */}
-					{onPane("close-block") && visiblePanes(session).length > 1 && (
-						<button
-							type="button"
-							data-testid={actionTestId("close-block")}
-							onClick={(e) => {
-								e.stopPropagation();
-								if (confirmClose) {
-									if (confirmCloseTimerRef.current) {
-										clearTimeout(confirmCloseTimerRef.current);
-										confirmCloseTimerRef.current = null;
-									}
-									setConfirmClose(false);
-									onClose();
-								} else {
-									setConfirmClose(true);
-									confirmCloseTimerRef.current = setTimeout(() => {
-										setConfirmClose(false);
-										confirmCloseTimerRef.current = null;
-									}, 3000);
-								}
-							}}
-							className={`p-2.5 transition-colors ${
-								confirmClose
-									? "text-red-400 light:text-red-700 bg-red-900/50 light:bg-red-500/10 rounded"
-									: "text-th-text/50 hover:text-red-400 light:hover:text-red-700"
-							}`}
-							title={confirmClose ? t("pane.confirmClose") : t("common.close")}
-						>
-							{confirmClose ? (
-								<span
-									className={`text-xs font-bold whitespace-nowrap`}
-								>
-									{t("pane.confirmClose")}
-								</span>
-							) : (
-								<svg
-									aria-hidden="true"
-									className="w-5 h-5"
-									fill="none"
-									stroke="currentColor"
-									viewBox="0 0 24 24"
-								>
-									<path
-										strokeLinecap="round"
-										strokeLinejoin="round"
-										strokeWidth={2}
-										d="M6 18L18 6M6 6l12 12"
-									/>
-								</svg>
-							)}
-						</button>
-					)}
+			{/* A phone's header and its block tabs; elsewhere the pane's header is
+			    one 18px strip, and the selected pane's controls on a tablet are
+			    the app header's. */}
+			{isMobile && (
+				<div ref={phoneTopRef} data-keep-clear="header" className="shrink-0">
+					{mobileHeader}
+					{paneTabs}
 				</div>
-			</div>
+			)}
+			{!isMobile && (
+				<div
+					// Above the grid only when moved down over the room left empty above
+					// it; moved in from a side it overlaps nothing, and raised it would
+					// take the divider above it from the finger.
+					className={stripShift?.top ? "relative z-10 shrink-0" : "shrink-0"}
+					style={
+						stripShift
+							? {
+									transform: `translateY(${stripShift.top}px)`,
+									marginLeft: stripShift.left,
+									marginRight: stripShift.right,
+								}
+							: undefined
+					}
+				>
+				<PaneRail
+					blocks={session?.blocks}
+					block={activeTmuxPane}
+					active={isActive}
+					right={
+						showConversation
+							? t("pane.chat")
+							: paneSize
+								? `${paneSize.cols}×${paneSize.rows}`
+								: undefined
+					}
+					onGripPress={
+						session && !isMain && activeTmuxPane && controlModeContext.onGripPress
+							? (e) => controlModeContext.onGripPress?.(e, activeTmuxPane.blockId)
+							: undefined
+					}
+				/>
+				</div>
 			)}
 
 			{/* Terminal, conversation, or session selector */}
-			<div className="flex-1 min-h-0">
+			<div ref={chatAreaRef} className="relative flex-1 min-h-0">
+				{sizingChip && (
+					<div className="pointer-events-none absolute inset-0 z-30 grid place-items-center">
+						<span className="instrument rounded-control border border-th-border bg-th-bg/85 px-3.5 py-2 font-mono text-heading font-medium text-th-text">
+							{sizingChip.cols} × {sizingChip.rows}
+						</span>
+					</div>
+				)}
 				{showConversation && !isMobile && sessionTarget && (
-					<div className="h-full flex" style={chatTint}>
+					<div className="absolute inset-0 flex" style={{ ...chatTint, ...(chatClear ?? {}) }} data-keyboard-below={!!chatClear?.bottom || undefined}>
 					{spacesPanel && (
 						<nav
 							data-onboarding="spaces"
@@ -838,59 +776,76 @@ function TerminalPane({
 							<Menu className="w-5 h-5" />
 						</button>
 					)}
-					<ChatView
-						sessionId={sessionTarget.id}
-						active={isActive}
-						title={t("conversation.history")}
-						subtitle={session ? sessionTitle(session, t) : undefined}
-						agent={activeTmuxPane?.agent}
-						agentSessionId={activeTmuxPane?.agentSessionId}
-						agentSessionMissing={activeTmuxPane?.agentSessionMissing}
-						peerId={sessionTarget.peerId}
-						blockId={activeTmuxPane?.blockId}
-						working={activeTmuxPane?.indicatorState === "processing"}
-						waiting={activeTmuxPane?.indicatorState === "waiting_input"}
-						// Hermes keeps the turn open while its clarify panel waits, so the
-						// pane reads `processing` and the question has to be read anyway.
-						mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
-						background={activeTmuxPane?.background}
-						insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
-						onInsertApplied={controlModeContext.onChatInsertApplied}
-					/>
+					<PartBoundary message="conversation.failed" of={activeTmuxPane?.blockId}>
+						<ChatView
+							sessionId={sessionTarget.id}
+							cwd={activeTmuxPane?.currentPath ?? session?.currentPath}
+							active={isActive}
+							title={t("conversation.history")}
+							subtitle={session ? sessionTitle(session, t) : undefined}
+							agent={activeTmuxPane?.agent}
+							agentSessionId={activeTmuxPane?.agentSessionId}
+							agentSessionMissing={activeTmuxPane?.agentSessionMissing}
+							beforeFirstPrompt={activeTmuxPane?.beforeFirstPrompt}
+							peerId={sessionTarget.peerId}
+							blockId={activeTmuxPane?.blockId}
+							working={activeTmuxPane?.indicatorState === "processing"}
+							waiting={activeTmuxPane?.indicatorState === "waiting_input"}
+							statusSince={activeTmuxPane?.statusSince}
+							// Hermes keeps the turn open while its clarify panel waits, so the
+							// pane reads `processing` and the question has to be read anyway.
+							mayAsk={activeTmuxPane?.agent === "hermes" && activeTmuxPane?.indicatorState === "processing"}
+							background={activeTmuxPane?.background}
+							insert={controlModeContext.chatInsert?.blockId === blockId ? controlModeContext.chatInsert : null}
+							onInsertApplied={controlModeContext.onChatInsertApplied}
+						/>
+					</PartBoundary>
 					</div>
 					</div>
 				)}
 				{sessionTarget ? (
-					<div className={showConversation && !isMobile ? "hidden" : "h-full"}>
-						<TerminalComponent
-							key={`${sessionKey}-${session?.instanceId ?? "legacy"}-${reloadKey}-${globalReloadKey}`}
-							ref={terminalRef}
-							sessionId={sessionTarget.id}
-							peerId={sessionTarget.peerId}
-							// The phone keeps its InputBar and soft keyboard; the other two
-							// type into the pane directly or through FloatingKeyboard.
-							hideKeyboard={!isMobile}
-							// The chat has its own composer, written with the OS keyboard.
-							lockInputHidden={isMobile && showConversation}
-							overlayContent={
-								bottomBar ? (
-									<>
-										{paneTabs}
-										{bottomBar}
-									</>
-								) : undefined
-							}
-							onConnect={handleConnect}
-							onDisconnect={handleDisconnect}
-							theme={session?.theme}
-							controlMode={controlModeContext.getControlConfig(blockId)}
-							hideTerminalArea={isMobile && showConversation}
-							terminalAreaOverlay={
-								isMobile && showConversation ? (
-									mobileChat
-								) : undefined
-							}
-						/>
+					<div
+						ref={terminalBoxRef}
+						className={showConversation && !isMobile ? "hidden" : "h-full"}
+						onPointerDownCapture={() => {
+							pressedRef.current = true;
+						}}
+					>
+						<TerminalBoundary
+							key={`${sessionKey}-${session?.instanceId ?? "legacy"}-${globalReloadKey}`}
+						>
+							<TerminalComponent
+								ref={terminalRef}
+								sessionId={sessionTarget.id}
+								peerId={sessionTarget.peerId}
+								keyboardPane={
+									activeTmuxPane
+										? {
+												blockId: activeTmuxPane.blockId,
+												agent: activeTmuxPane.agent,
+												cwd: activeTmuxPane.currentPath ?? session?.currentPath,
+											}
+										: undefined
+								}
+								// The phone keeps its InputBar and soft keyboard; the other two
+								// type into the pane directly or through the tablet keyboard.
+								hideKeyboard={!isMobile}
+								dockedKeyboard={isMobile ? controlModeContext.dockedKeyboard : undefined}
+								// The chat has its own composer, with a keyboard of its own.
+								lockInputHidden={isMobile && showConversation}
+								onTyped={markTyped}
+								onConnect={handleConnect}
+								onDisconnect={handleDisconnect}
+								theme={session?.theme}
+								controlMode={controlModeContext.getControlConfig(blockId)}
+								hideTerminalArea={isMobile && showConversation}
+								terminalAreaOverlay={
+									isMobile && showConversation ? (
+										mobileChat
+									) : undefined
+								}
+							/>
+						</TerminalBoundary>
 					</div>
 				) : (
 					!showConversation && (
@@ -949,14 +904,8 @@ interface SplitContainerProps {
 	onFocusPane: (blockId: string) => void;
 	onSelectSession: (blockId: string, sessionKey?: string) => void;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
-	onSplitRatioChange: (
-		nodeId: string,
-		ratio: number[],
-		dividerIndex: number,
-	) => void;
+	onSplitRatioChange: (nodeId: string, dividerIndex: number, move: DividerMove) => void;
 	onSplitDragStateChange?: (active: boolean) => void;
-	onClosePane: (blockId: string) => void;
-	onSplit?: (direction: "horizontal" | "vertical") => void;
 	sessions: ExtendedSession[];
 	terminalRefs: React.RefObject<Map<string, TerminalRef | null>>;
 	variant?: LayoutVariant;
@@ -973,8 +922,6 @@ function SplitContainer({
 	onSessionStateChange,
 	onSplitRatioChange,
 	onSplitDragStateChange,
-	onClosePane,
-	onSplit,
 	sessions,
 	terminalRefs,
 	variant = "tablet",
@@ -983,6 +930,8 @@ function SplitContainer({
 	controlModeContext,
 }: SplitContainerProps) {
 	const containerRef = useRef<HTMLDivElement>(null);
+	// A divider further out being dragged resizes everything in here too.
+	const outerSizing = useContext(PaneSizingContext);
 	const [isDragging, setIsDragging] = useState<number | null>(null);
 	const draggingRef = useRef<number | null>(null);
 
@@ -995,103 +944,80 @@ function SplitContainer({
 	// pointer AND touch events for the same finger, so without this each physical
 	// move rebuilt the whole pane tree twice and the divider lagged behind.
 	const rafRef = useRef<number | null>(null);
-	const pendingRatioRef = useRef<{ ratio: number[]; index: number } | null>(
-		null,
-	);
-	const flushRatio = useCallback(() => {
-		const pending = pendingRatioRef.current;
-		pendingRatioRef.current = null;
-		if (pending)
-			onSplitRatioChange(nodeRef.current.id, pending.ratio, pending.index);
+	const pendingMoveRef = useRef<{ index: number; move: DividerMove } | null>(null);
+	const flushMove = useCallback(() => {
+		const pending = pendingMoveRef.current;
+		pendingMoveRef.current = null;
+		if (pending) onSplitRatioChange(nodeRef.current.id, pending.index, pending.move);
 	}, [onSplitRatioChange]);
-	const scheduleRatioChange = useCallback(
-		(ratio: number[], index: number) => {
-			pendingRatioRef.current = { ratio, index };
+	const scheduleMove = useCallback(
+		(index: number, move: DividerMove) => {
+			pendingMoveRef.current = { index, move };
 			if (rafRef.current !== null) return;
 			rafRef.current = requestAnimationFrame(() => {
 				rafRef.current = null;
-				flushRatio();
+				flushMove();
 			});
 		},
-		[flushRatio],
+		[flushMove],
 	);
 	// Keep the latest drag-state callback in a ref so drag handlers stay stable.
 	const dragStateChangeRef = useRef(onSplitDragStateChange);
 	dragStateChangeRef.current = onSplitDragStateChange;
+
+	// The divider follows the finger, pulled onto a third, a half or two thirds
+	// when it comes close.
+	const moveTo = useCallback(
+		(clientPos: number) => {
+			const dragIndex = draggingRef.current;
+			const rect = containerRef.current?.getBoundingClientRect();
+			if (dragIndex === null || !rect) return;
+			const { direction } = nodeRef.current;
+			const horizontal = direction === "horizontal";
+			const length = horizontal ? rect.width : rect.height;
+			const pos = snapToFractions(clientPos - (horizontal ? rect.left : rect.top), length);
+			scheduleMove(dragIndex, { pos, length, direction });
+		},
+		[scheduleMove],
+	);
 
 	const endDrag = useCallback(() => {
 		if (rafRef.current !== null) {
 			cancelAnimationFrame(rafRef.current);
 			rafRef.current = null;
 		}
-		flushRatio(); // land exactly under the finger, not on the last frame
+		// Land exactly under the finger, not on the last frame. The release
+		// then rounds the ratios to whole cells (`handleSplitDragStateChange`).
+		flushMove();
 		setIsDragging(null);
 		draggingRef.current = null;
 		dragStateChangeRef.current?.(false);
-	}, [flushRatio]);
+	}, [flushMove]);
 
-	// Shared ratio math for both the pointer and touch drag paths.
-	const computeNewRatio = useCallback((clientPos: number): number[] | null => {
-		const dragIndex = draggingRef.current;
-		if (dragIndex === null || !containerRef.current) return null;
-		const currentNode = nodeRef.current;
-		const rect = containerRef.current.getBoundingClientRect();
-		const containerSize =
-			currentNode.direction === "horizontal" ? rect.width : rect.height;
-		const offset =
-			currentNode.direction === "horizontal" ? rect.left : rect.top;
-
-		const newRatio = [...currentNode.ratio];
-		const beforeSum = currentNode.ratio
-			.slice(0, dragIndex + 1)
-			.reduce((a, b) => a + b, 0);
-		const afterSum = currentNode.ratio
-			.slice(dragIndex + 1)
-			.reduce((a, b) => a + b, 0);
-		const position = ((clientPos - offset) / containerSize) * 100;
-		const minRatio = 10;
-		const newBefore = Math.max(
-			minRatio,
-			Math.min(beforeSum + afterSum - minRatio, position),
-		);
-		const diff = newBefore - beforeSum;
-
-		if (
-			newRatio[dragIndex] === undefined ||
-			newRatio[dragIndex + 1] === undefined
-		)
-			return null;
-		newRatio[dragIndex] = newRatio[dragIndex] + diff;
-		newRatio[dragIndex + 1] = newRatio[dragIndex + 1] - diff;
-		if (newRatio[dragIndex] < minRatio || newRatio[dragIndex + 1] < minRatio)
-			return null;
-		return newRatio;
+	const beginDrag = useCallback((index: number) => {
+		setIsDragging(index);
+		draggingRef.current = index;
+		dragStateChangeRef.current?.(true);
 	}, []);
 
 	// Pointer-capture based drag: all pointer events go to the captured element
 	const handlePointerDown = useCallback(
 		(index: number) => (e: React.PointerEvent) => {
 			e.preventDefault();
+			e.stopPropagation();
 			e.currentTarget.setPointerCapture(e.pointerId);
-			setIsDragging(index);
-			draggingRef.current = index;
-			dragStateChangeRef.current?.(true);
+			beginDrag(index);
 		},
-		[],
+		[beginDrag],
 	);
 
 	const handlePointerMove = useCallback(
 		(e: React.PointerEvent) => {
-			const dragIndex = draggingRef.current;
-			if (dragIndex === null) return;
+			if (draggingRef.current === null) return;
 			e.preventDefault();
-			const currentNode = nodeRef.current;
-			const clientPos =
-				currentNode.direction === "horizontal" ? e.clientX : e.clientY;
-			const ratio = computeNewRatio(clientPos);
-			if (ratio) scheduleRatioChange(ratio, dragIndex);
+			moveTo(nodeRef.current.direction === "horizontal" ? e.clientX : e.clientY);
 		},
-		[computeNewRatio, scheduleRatioChange],
+		[moveTo],
 	);
 
 	const handlePointerUp = useCallback(
@@ -1109,11 +1035,10 @@ function SplitContainer({
 			// No preventDefault: React registers `touchstart` passively, so it is
 			// ignored and only produces a console violation. The `touchAction:
 			// "none"` on this element is what keeps the drag from scrolling.
-			setIsDragging(index);
-			draggingRef.current = index;
-			dragStateChangeRef.current?.(true);
+			if (draggingRef.current === index) return;
+			beginDrag(index);
 		},
-		[],
+		[beginDrag],
 	);
 
 	useEffect(() => {
@@ -1121,25 +1046,22 @@ function SplitContainer({
 
 		const handleTouchMove = (e: TouchEvent) => {
 			e.preventDefault();
-			const dragIndex = draggingRef.current;
-			if (dragIndex === null) return;
 			const touch = e.touches[0];
-			if (!touch) return;
-			const currentNode = nodeRef.current;
-			const clientPos =
-				currentNode.direction === "horizontal" ? touch.clientX : touch.clientY;
-			const ratio = computeNewRatio(clientPos);
-			if (ratio) scheduleRatioChange(ratio, dragIndex);
+			if (!touch || draggingRef.current === null) return;
+			moveTo(nodeRef.current.direction === "horizontal" ? touch.clientX : touch.clientY);
+		};
+		const handleTouchEnd = () => {
+			if (draggingRef.current !== null) endDrag();
 		};
 
 		document.addEventListener("touchmove", handleTouchMove, { passive: false });
-		document.addEventListener("touchend", endDrag);
+		document.addEventListener("touchend", handleTouchEnd);
 
 		return () => {
 			document.removeEventListener("touchmove", handleTouchMove);
-			document.removeEventListener("touchend", endDrag);
+			document.removeEventListener("touchend", handleTouchEnd);
 		};
-	}, [isDragging, computeNewRatio, scheduleRatioChange, endDrag]);
+	}, [isDragging, moveTo, endDrag]);
 
 	// Cancel any pending frame if the divider unmounts mid-drag.
 	useEffect(
@@ -1150,82 +1072,92 @@ function SplitContainer({
 	);
 
 	const isHorizontal = node.direction === "horizontal";
-
-	// Sized for a finger.
-	const dividerSize = 8;
+	const count = node.children.length;
+	const lengths = childLengthsCss(node);
+	// The seam is a hairline; what a finger finds is the band around it.
+	const HIT_PX = 24;
+	// Under a stacked divider sits the lower pane's strip, which is how that
+	// pane is picked up; the band reaches mostly into the pane above, whose
+	// bottom row is the least likely place for a tap.
+	const HIT_BELOW_PX = 4;
 
 	// Build elements array with panes and dividers interleaved
 	const elements: React.ReactNode[] = [];
 	node.children.forEach((child, index) => {
-		// Child pane
+		const beside =
+			outerSizing ||
+			(isDragging !== null && (index === isDragging || index === isDragging + 1));
 		elements.push(
 			<div
 				key={child.id}
 				style={{
-					[isHorizontal ? "width" : "height"]:
-						`calc(${node.ratio[index]}% - ${index < node.children.length - 1 ? dividerSize / 2 : 0}px)`,
+					[isHorizontal ? "width" : "height"]: lengths[index],
 					[isHorizontal ? "height" : "width"]: "100%",
 				}}
 				className="flex-shrink-0 overflow-hidden"
 			>
-				<PaneContainer
-					node={child}
-					activePane={activePane}
-					onFocusPane={onFocusPane}
-					onSelectSession={onSelectSession}
-					onSessionStateChange={onSessionStateChange}
-					onSplitRatioChange={onSplitRatioChange}
-					onSplitDragStateChange={onSplitDragStateChange}
-					onClosePane={onClosePane}
-					onSplit={onSplit}
-					sessions={sessions}
-					terminalRefs={terminalRefs}
-					variant={variant}
-					paneTabs={paneTabs}
-					globalReloadKey={globalReloadKey}
-					controlModeContext={controlModeContext}
-				/>
+				<PaneSizingContext.Provider value={beside}>
+					<PaneContainer
+						node={child}
+						activePane={activePane}
+						onFocusPane={onFocusPane}
+						onSelectSession={onSelectSession}
+						onSessionStateChange={onSessionStateChange}
+						onSplitRatioChange={onSplitRatioChange}
+						onSplitDragStateChange={onSplitDragStateChange}
+						sessions={sessions}
+						terminalRefs={terminalRefs}
+						variant={variant}
+						paneTabs={paneTabs}
+						globalReloadKey={globalReloadKey}
+						controlModeContext={controlModeContext}
+					/>
+				</PaneSizingContext.Provider>
 			</div>,
 		);
 
-		// Divider (not after last child)
-		if (index < node.children.length - 1) {
+		if (index < count - 1) {
+			const dragging = isDragging === index;
 			elements.push(
 				<div
 					key={`divider-${child.id}`}
-					style={{
-						[isHorizontal ? "width" : "height"]: `${dividerSize}px`,
-						position: "relative",
-					}}
-					className={`
-            ${isHorizontal ? "h-full cursor-col-resize" : "w-full cursor-row-resize"}
-            flex items-center justify-center bg-th-surface-hover hover:bg-blue-500/50 transition-colors flex-shrink-0 z-10
-            ${isDragging === index ? "bg-blue-500/70" : ""}
-          `}
+					data-divider
+					style={{ [isHorizontal ? "width" : "height"]: `${SEAM_PX}px` }}
+					className={`relative z-10 flex-shrink-0 ${isHorizontal ? "h-full" : "w-full"} ${
+						dragging ? "bg-th-text" : "bg-th-border"
+					}`}
 				>
-					{/* Expanded touch/click target for easier dragging */}
 					<div
 						onPointerDown={handlePointerDown(index)}
 						onPointerMove={handlePointerMove}
 						onPointerUp={handlePointerUp}
+						onPointerCancel={handlePointerUp}
 						onTouchStart={handleTouchStart(index)}
 						style={{
 							position: "absolute",
-							[isHorizontal ? "left" : "top"]: "-16px",
-							[isHorizontal ? "right" : "bottom"]: "-16px",
-							[isHorizontal ? "top" : "left"]: "0",
-							[isHorizontal ? "bottom" : "right"]: "0",
+							[isHorizontal ? "left" : "top"]: isHorizontal
+								? `${(SEAM_PX - HIT_PX) / 2}px`
+								: `${SEAM_PX + HIT_BELOW_PX - HIT_PX}px`,
+							[isHorizontal ? "width" : "height"]: `${HIT_PX}px`,
+							[isHorizontal ? "top" : "left"]: 0,
+							[isHorizontal ? "bottom" : "right"]: 0,
 							touchAction: "none",
 							zIndex: 20,
 						}}
-						className={isHorizontal ? "cursor-col-resize" : "cursor-row-resize"}
-					/>
-					<div
-						className={`
-            ${isHorizontal ? "w-0.5 h-8" : "h-0.5 w-8"}
-            bg-th-text-muted rounded-full pointer-events-none
-          `}
-					/>
+						className={isHorizontal ? "grid cursor-col-resize place-items-center" : "cursor-row-resize"}
+					>
+						<span
+							aria-hidden="true"
+							style={
+								isHorizontal
+									? undefined
+									: { position: "absolute", left: "50%", top: HIT_PX - HIT_BELOW_PX - 2, marginLeft: -15 }
+							}
+							className={`block rounded-full ${isHorizontal ? "h-[30px] w-[3px]" : "h-[3px] w-[30px]"} ${
+								dragging ? "bg-th-text" : "bg-th-text-faint opacity-70"
+							}`}
+						/>
+					</div>
 				</div>,
 			);
 		}
@@ -1234,9 +1166,23 @@ function SplitContainer({
 	return (
 		<div
 			ref={containerRef}
-			className={`h-full w-full flex select-none ${isHorizontal ? "flex-row" : "flex-col"}`}
+			className={`relative h-full w-full flex select-none ${isHorizontal ? "flex-row" : "flex-col"}`}
 		>
 			{elements}
+			{/* Where the divider snaps to, shown while one is held. */}
+			{isDragging !== null &&
+				SNAP_FRACTIONS.map((f) => (
+					<span
+						key={f}
+						aria-hidden="true"
+						className="pointer-events-none absolute z-30 bg-th-text-muted"
+						style={
+							isHorizontal
+								? { left: `${f * 100}%`, top: 0, width: 1, height: 6 }
+								: { top: `${f * 100}%`, left: 0, height: 1, width: 6 }
+						}
+					/>
+				))}
 		</div>
 	);
 }

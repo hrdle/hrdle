@@ -5,11 +5,13 @@
    the 300-400 shades that read on black wash out on paper. */
 @custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
 
-/* Theme CSS variables: dark = default, light = data-theme="light" */
-:root {
+/* Theme CSS variables: dark = default, light = data-theme="light".
+   `[data-palette="night"]` puts the defaults back inside another theme, which
+   is how Settings draws each theme's sample in its own colours. */
+:root,
+[data-palette="night"] {
 	/* Brand / Accent */
 	--color-brand: #3b82f6;
-	--color-brand-dim: #2563eb;
 	--color-brand-glow: rgba(59, 130, 246, 0.3);
 
 	/* Surfaces: the conversation's warm scale, a step darker for chrome. Three
@@ -56,16 +58,6 @@
 	--color-conv-border: #3d3d39;
 	--color-conv-accent: #d97757;
 
-	/* The Even AI card: the G2's own green on black. In the light theme the
-	   same card would be the loudest thing on the page, so there it keeps the
-	   green only for the accents. */
-	--color-g2-bg: #050a06;
-	--color-g2-border: #1f3a26;
-	--color-g2-text: #5dff86;
-	--color-g2-accent: rgba(93, 255, 134, 0.6);
-	--color-g2-rule: rgba(93, 255, 134, 0.3);
-	--color-g2-glow: inset 0 0 24px rgba(93, 255, 134, 0.06);
-
 	/* Syntax tokens, warm to match the surface above. highlight.js ships its
 	   own themes; every one of them is a different room's lighting. */
 	--conv-tok-comment: #85837c;
@@ -77,6 +69,56 @@
 	--conv-tok-meta: #8a8880;
 	--conv-tok-addition: #98c379;
 	--conv-tok-deletion: #e06c75;
+
+	/* Light. The person's voice is neon; the machine is a scanner lamp. Only
+	   these glow - never text, a border or a button's edge.
+	   --lamp: the machine listening or working (an agent's sweep, REC, an error)
+	   --lamp-amber: Needs you, and nothing else
+	   --key: a lit key - Done · unseen, the primary button's face, a meter's fill
+	   --lamp-idle: sound that is not a voice, loading that is not an agent
+	   --lamp-off: an unlit segment of a lamp */
+	--lamp: rgb(255 39 24);
+	--lamp-amber: rgb(255 176 32);
+	--key: #f0efea;
+	--key-text: #1c1b19;
+	--lamp-idle: rgb(150 148 140);
+	--lamp-off: rgba(0, 0, 0, 0.55);
+	/* Light a lamp spills onto the ground, as `filter` values: `none` where the
+	   theme draws flat (Day). */
+	--lamp-glow: drop-shadow(0 0 5px rgba(255, 39, 24, 0.5));
+	--lamp-amber-glow: drop-shadow(0 0 5px rgba(255, 176, 32, 0.6));
+	--key-glow: drop-shadow(0 0 4px rgba(240, 239, 234, 0.45));
+
+	/* Elevation, two steps: a floating thing (menu, chip, toast) and a
+	   surface that takes the screen over (sheet, dialog). Lighter in Day,
+	   where black at 60% reads as a stain. */
+	--elevation-float: 0 4px 14px rgba(0, 0, 0, 0.45);
+	--elevation-sheet: 0 16px 48px rgba(0, 0, 0, 0.6);
+
+	/* A destructive verb's text. Never a fill: red light belongs to the lamp.
+	   Lighter than --color-error, which is under 4.5:1 on Night's surfaces at
+	   the 10-11px an error line is set in. */
+	--danger-text: #f87171;
+
+	/* The dictation wave (utils/voice-wave.ts reads these): five neon colours
+	   as "r g b", the beam through them, and how the light is laid down.
+	   Neon is the voice alone - no lamp takes these colours. */
+	--neon-1: 225 255 70;
+	--neon-2: 60 255 120;
+	--neon-3: 50 235 255;
+	--neon-4: 130 130 255;
+	--neon-5: 255 110 215;
+	--wave-beam: 255 255 255;
+	--wave-beam-alpha: 0.97;
+	--wave-glow: 1;
+	/* `lighter` adds light on a dark ground; a pale one only takes paint. */
+	--wave-blend: lighter;
+
+	/* Film grain over everything (ThemeEffects). */
+	--grain-opacity: 0.11;
+	--grain-blend: overlay;
+	/* The noise layers' strength, where a theme takes noise (data-noise). */
+	--noise-opacity: 0.8;
 
 	/* Typography */
 	font-family: "Inter", "Noto Sans JP", system-ui, -apple-system, sans-serif;
@@ -108,8 +150,11 @@
 	--color-border: #e2dfd4;
 	--color-border-dim: #ece9df;
 	--color-brand: #2563eb;
-	--color-brand-dim: #1d4ed8;
 	--color-brand-glow: rgba(37, 99, 235, 0.3);
+	/* The dark scale's hues are too pale to read on paper. */
+	--color-success: #15803d;
+	--color-warning: #b45309;
+	--color-error: #b91c1c;
 
 	--color-conv-bg: #faf9f5;
 	--color-conv-surface: #f2f0e8;
@@ -121,13 +166,6 @@
 	--color-conv-border: #e2dfd4;
 	--color-conv-accent: #c96442;
 
-	--color-g2-bg: #f4f8f3;
-	--color-g2-border: rgba(21, 128, 61, 0.22);
-	--color-g2-text: #1f1e1d;
-	--color-g2-accent: #15803d;
-	--color-g2-rule: rgba(21, 128, 61, 0.25);
-	--color-g2-glow: none;
-
 	--conv-tok-comment: #8a8780;
 	--conv-tok-keyword: #a04a2a;
 	--conv-tok-string: #4f6b28;
@@ -137,6 +175,171 @@
 	--conv-tok-meta: #7c7a74;
 	--conv-tok-addition: #2f6b32;
 	--conv-tok-deletion: #a03028;
+
+	/* Day: printed matter. Lamps are coloured faces, not light, so each is
+	   dark enough (4.5:1 on the ground and on a surface) to name a state in
+	   text as well. */
+	--lamp: rgb(214 32 18);
+	--lamp-amber: rgb(155 92 0);
+	--key: #1f1e1d;
+	--key-text: #faf9f5;
+	--lamp-idle: rgb(110 108 101);
+	--lamp-off: rgba(31, 30, 29, 0.09);
+	--lamp-glow: none;
+	--lamp-amber-glow: none;
+	--key-glow: none;
+
+	--elevation-float: 0 2px 10px rgba(31, 30, 29, 0.12);
+	--elevation-sheet: 0 12px 36px rgba(31, 30, 29, 0.18);
+	/* --color-error washes out on paper; Day's lamp is the printed red. */
+	--danger-text: var(--lamp);
+
+	/* Deeper, because on a pale ground only colour sets the beam off; the beam
+	   itself is ink. */
+	--neon-1: 190 215 0;
+	--neon-2: 0 205 85;
+	--neon-3: 0 185 235;
+	--neon-4: 105 85 250;
+	--neon-5: 240 60 175;
+	--wave-beam: 31 30 29;
+	--wave-beam-alpha: 0.8;
+	--wave-glow: 1.2;
+	--wave-blend: source-over;
+
+	--grain-opacity: 0.07;
+	--grain-blend: multiply;
+}
+
+/* Mono: black and white. Meaning is carried by brightness and by where a lamp
+   lights, never by hue, so every colour token is a grey. */
+[data-palette="mono"] {
+	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
+	--danger-text: var(--color-text);
+	--color-brand: #5c5c5c;
+	--color-brand-glow: rgba(255, 255, 255, 0.25);
+	--color-bg: #050505;
+	--color-surface: #121212;
+	--color-surface-hover: #1a1a1a;
+	--color-surface-active: #262626;
+	--color-overlay: rgba(0, 0, 0, 0.7);
+	--color-text: #f2f2f2;
+	--color-text-soft: #dcdcdc;
+	--color-text-secondary: #c8c8c8;
+	--color-text-muted: #a8a8a8;
+	--color-text-faint: #6b6b6b;
+	--color-tint: #ffffff;
+	--color-border: #2a2a2a;
+	--color-border-dim: #1a1a1a;
+	--color-success: #e0e0e0;
+	--color-warning: #ffffff;
+	--color-error: #bdbdbd;
+
+	--color-conv-bg: #0a0a0a;
+	--color-conv-surface: #141414;
+	--color-conv-surface-hover: #1f1f1f;
+	--color-conv-bubble: #1a1a1a;
+	--color-conv-text: #f2f2f2;
+	--color-conv-text-secondary: #c8c8c8;
+	--color-conv-text-muted: #8f8f8f;
+	--color-conv-border: #2a2a2a;
+	--color-conv-accent: #ffffff;
+
+	--conv-tok-comment: #7a7a7a;
+	--conv-tok-keyword: #ffffff;
+	--conv-tok-string: #bdbdbd;
+	--conv-tok-number: #d6d6d6;
+	--conv-tok-title: #e8e8e8;
+	--conv-tok-attr: #a8a8a8;
+	--conv-tok-meta: #8a8a8a;
+	--conv-tok-addition: #e0e0e0;
+	--conv-tok-deletion: #8f8f8f;
+
+	--lamp: rgb(255 255 255);
+	--lamp-amber: rgb(255 255 255);
+	--key: #f2f2f2;
+	--key-text: #050505;
+	--lamp-idle: rgb(107 107 107);
+	--lamp-off: rgba(255, 255, 255, 0.08);
+	--lamp-glow: drop-shadow(0 0 5px rgba(255, 255, 255, 0.45));
+	--lamp-amber-glow: drop-shadow(0 0 5px rgba(255, 255, 255, 0.55));
+	--key-glow: drop-shadow(0 0 4px rgba(255, 255, 255, 0.45));
+
+	/* White and grey threads. */
+	--neon-1: 255 255 255;
+	--neon-2: 150 150 150;
+	--neon-3: 235 235 235;
+	--neon-4: 120 120 120;
+	--neon-5: 210 210 210;
+	--wave-beam: 255 255 255;
+	--wave-beam-alpha: 1;
+	--wave-glow: 0.8;
+
+	--grain-opacity: 0.2;
+}
+
+/* Phosphor: the G2's green. */
+[data-palette="phosphor"] {
+	/* No hue for danger: the body's colour, and Button gives it a heavier edge. */
+	--danger-text: var(--color-text);
+	--color-brand: #2f8a55;
+	--color-brand-glow: rgba(140, 255, 180, 0.3);
+	--color-bg: #04140a;
+	--color-surface: #0a2414;
+	--color-surface-hover: #0e3320;
+	--color-surface-active: #14402a;
+	--color-overlay: rgba(0, 8, 3, 0.7);
+	--color-text: #9dffbe;
+	--color-text-soft: #8aefac;
+	--color-text-secondary: #6fcf90;
+	--color-text-muted: #4fa872;
+	--color-text-faint: #2f7a4c;
+	--color-tint: #9dffbe;
+	--color-border: #14402a;
+	--color-border-dim: #0a2414;
+	--color-success: #9dffbe;
+	--color-warning: #d8ffe4;
+	--color-error: #4fa872;
+
+	--color-conv-bg: #04140a;
+	--color-conv-surface: #0a2414;
+	--color-conv-surface-hover: #0e3320;
+	--color-conv-bubble: #0e3320;
+	--color-conv-text: #9dffbe;
+	--color-conv-text-secondary: #7fe6a0;
+	--color-conv-text-muted: #4fa872;
+	--color-conv-border: #14402a;
+	--color-conv-accent: #d8ffe4;
+
+	--conv-tok-comment: #3f8a5c;
+	--conv-tok-keyword: #d8ffe4;
+	--conv-tok-string: #7fe6a0;
+	--conv-tok-number: #b8ffcc;
+	--conv-tok-title: #c4ffd6;
+	--conv-tok-attr: #6fcf90;
+	--conv-tok-meta: #4fa872;
+	--conv-tok-addition: #9dffbe;
+	--conv-tok-deletion: #4fa872;
+
+	--lamp: rgb(184 255 204);
+	--lamp-amber: rgb(216 255 228);
+	--key: #9dffbe;
+	--key-text: #04140a;
+	--lamp-idle: rgb(79 168 114);
+	--lamp-off: rgba(93, 255, 134, 0.08);
+	--lamp-glow: drop-shadow(0 0 5px rgba(140, 255, 180, 0.5));
+	--lamp-amber-glow: drop-shadow(0 0 5px rgba(140, 255, 180, 0.6));
+	--key-glow: drop-shadow(0 0 4px rgba(140, 255, 180, 0.45));
+
+	--neon-1: 200 255 120;
+	--neon-2: 90 255 140;
+	--neon-3: 60 220 120;
+	--neon-4: 160 255 200;
+	--neon-5: 40 200 100;
+	--wave-beam: 220 255 230;
+	--wave-beam-alpha: 0.95;
+	--wave-glow: 0.9;
+
+	--grain-opacity: 0.16;
 }
 
 /* Tailwind v4 @theme: generate th-* utility classes from CSS variables */
@@ -154,7 +357,6 @@
   --color-th-border: var(--color-border);
   --color-th-border-dim: var(--color-border-dim);
   --color-th-brand: var(--color-brand);
-  --color-th-brand-dim: var(--color-brand-dim);
   --color-th-success: var(--color-success);
   --color-th-warning: var(--color-warning);
   --color-th-error: var(--color-error);
@@ -168,6 +370,69 @@
   --color-cv-text-muted: var(--color-conv-text-muted);
   --color-cv-border: var(--color-conv-border);
   --color-cv-accent: var(--color-conv-accent);
+
+  --color-lamp: var(--lamp);
+  --color-lamp-amber: var(--lamp-amber);
+  --color-key: var(--key);
+  --color-key-text: var(--key-text);
+  --color-lamp-idle: var(--lamp-idle);
+  --color-lamp-off: var(--lamp-off);
+  --color-neon-1: rgb(var(--neon-1));
+  --color-neon-2: rgb(var(--neon-2));
+  --color-neon-3: rgb(var(--neon-3));
+  --color-neon-4: rgb(var(--neon-4));
+  --color-neon-5: rgb(var(--neon-5));
+  --color-danger: var(--danger-text);
+
+  /* Corner radius, four steps: a chip or a field, a control (button,
+     segment), a card or popover, a sheet or dialog. Round controls use
+     rounded-full. */
+  --radius-chip: 6px;
+  --radius-control: 10px;
+  --radius-card: 14px;
+  --radius-sheet: 20px;
+
+  --shadow-float: var(--elevation-float);
+  --shadow-sheet: var(--elevation-sheet);
+
+  /* Type, five steps. Written in rem against the 14px base so the UI scale
+     (utils/uiScale.ts) moves them with everything else. */
+  --text-caption: calc(11rem / 14);
+  --text-caption--line-height: 1.45;
+  --text-body: calc(13rem / 14);
+  --text-body--line-height: 1.5;
+  --text-chat: 1rem;
+  --text-chat--line-height: 1.6;
+  --text-title: calc(15rem / 14);
+  --text-title--line-height: 1.4;
+  --text-heading: calc(17rem / 14);
+  --text-heading--line-height: 1.35;
+
+  /* The least a finger can be asked to hit: 44 real pixels at any UI scale
+     below 1, growing with it above. h-tap, min-h-tap, w-tap, min-w-tap. */
+  --spacing-tap: max(44px, calc(44rem / 14));
+}
+
+/* `mono:` and `phosphor:` - for the few places a theme needs more than its
+   tokens. `light:` above is Day. */
+@custom-variant mono (&:where([data-palette="mono"], [data-palette="mono"] *));
+@custom-variant phosphor (&:where([data-palette="phosphor"], [data-palette="phosphor"] *));
+
+/* Instrument numbers (elapsed seconds, token counts, usage, clock times) keep
+   their width as they change. The body face stays Inter / Noto Sans JP. */
+@utility instrument {
+	font-variant-numeric: tabular-nums;
+}
+
+/* Lamp glow as a utility, so a lamp only names which light it is. */
+@utility glow-lamp {
+	filter: var(--lamp-glow);
+}
+@utility glow-amber {
+	filter: var(--lamp-amber-glow);
+}
+@utility glow-key {
+	filter: var(--key-glow);
 }
 
 html,
@@ -194,15 +459,17 @@ body {
 	   a different screen under the bar - and a full-screen overlay (position:
 	   fixed) does not take content padding at all, so some screens cannot be
 	   fixed that way. */
-	transform: translateY(calc(var(--vv-top, 0px) + env(safe-area-inset-top, 0px)));
+	transform: translateY(calc(var(--vv-top, 0px) + env(safe-area-inset-top, 0px) + var(--kb-room-top, 0px)));
 	height: 100%;
 	/* Shortened by what it was moved down, or the bottom runs off the screen.
 	   --vh is the *visual* viewport, so this box is already the area above the
 	   soft keyboard - and the transform above is what a position:fixed child is
 	   positioned against. Nothing else may compensate for the keyboard: doing
 	   it twice moved a fixed bottom bar up by a whole keyboard and parked it
-	   over the header. */
-	height: calc(var(--vh, 100dvh) - env(safe-area-inset-top, 0px));
+	   over the header. Hrdle's own keyboard, typing into a field, does the
+	   same through --kb-room-* (keyboard/field-room.ts); the two are never up
+	   together. */
+	height: calc(var(--vh, 100dvh) - env(safe-area-inset-top, 0px) - var(--kb-room-top, 0px) - var(--kb-room-bottom, 0px));
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
@@ -273,6 +540,80 @@ body {
 	animation: modal-backdrop-in 0.15s ease-out;
 }
 
+@keyframes sheet-in {
+	from {
+		transform: translateY(100%);
+	}
+	to {
+		transform: translateY(0);
+	}
+}
+
+.animate-sheet-in {
+	animation: sheet-in 0.2s ease-out;
+}
+
+@keyframes keyboard-in {
+	from {
+		transform: translateY(var(--keyboard-by));
+	}
+	to {
+		transform: translateY(0);
+	}
+}
+
+[data-keyboard-in] {
+	animation: keyboard-in 0.2s ease-out;
+}
+
+@keyframes keyboard-out {
+	from {
+		transform: translateY(0);
+	}
+	to {
+		transform: translateY(var(--keyboard-by));
+	}
+}
+
+[data-keyboard-out] {
+	animation: keyboard-out 0.2s ease-out forwards;
+}
+
+/* A docked one comes from behind its edge, not over what is past it (the header). */
+[data-docked-keyboard^="top"]:has(> [data-keyboard-in]) {
+	clip-path: inset(0 -50px -50px);
+}
+
+[data-docked-keyboard^="bottom"]:has(> [data-keyboard-in]) {
+	clip-path: inset(-50px -50px 0);
+}
+
+@keyframes toast-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
+}
+
+.animate-toast-in {
+	animation: toast-in 0.15s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.animate-modal-in,
+	.animate-backdrop-in,
+	.animate-sheet-in,
+	[data-keyboard-in],
+	[data-keyboard-out],
+	.animate-toast-in {
+		animation: none;
+	}
+}
+
 @keyframes drawer-in {
 	from {
 		transform: translateX(-100%);
@@ -307,139 +648,147 @@ body {
 	animation: move-dwell linear both;
 }
 
-/* Status glow for waiting state */
-/* The time left to stop a dictated prompt. Kept under reduced motion: it is the
-   information, not an ornament. */
-@keyframes auto-send-grace {
-	from {
-		transform: scaleX(1);
-	}
-	to {
-		transform: scaleX(0);
-	}
-}
-
-@keyframes status-glow {
-	0%,
-	100% {
-		box-shadow: 0 0 4px var(--color-brand-glow);
-	}
-	50% {
-		box-shadow:
-			0 0 8px var(--color-brand-glow),
-			0 0 16px var(--color-brand-glow);
-	}
-}
-
-.animate-status-glow {
-	animation: status-glow 2s ease-in-out infinite;
-}
-
 /* Conversation code: re-colour highlight.js tokens against the conversation
    palette. Two classes deep on purpose — the file viewer imports
    highlight.js/styles/github-dark.css globally, whose single-class rules would
    otherwise paint the transcript in another theme's colours (and its dark
    greys into light mode).
 
-   The same palette serves the file viewer in light mode: github-dark's tokens
-   are pale pinks and blues chosen for a black ground, and on paper they barely
-   read. In dark the file viewer keeps github-dark. */
-[data-theme="light"] .hljs {
+   The same palette serves the file viewer in Day, Mono and Phosphor:
+   github-dark's tokens are pale pinks and blues chosen for a black ground, so
+   on paper they barely read, and they are hues the other two do not have. In
+   Night the file viewer keeps github-dark. */
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs {
 	color: var(--color-text);
 	background: transparent;
 }
 .cv-code .hljs-comment,
-[data-theme="light"] .hljs-comment,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-comment,
 .cv-code .hljs-quote,
-[data-theme="light"] .hljs-quote {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-quote {
 	color: var(--conv-tok-comment);
 	font-style: italic;
 }
 .cv-code .hljs-keyword,
-[data-theme="light"] .hljs-keyword,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-keyword,
 .cv-code .hljs-selector-tag,
-[data-theme="light"] .hljs-selector-tag,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-selector-tag,
 .cv-code .hljs-literal,
-[data-theme="light"] .hljs-literal,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-literal,
 .cv-code .hljs-type,
-[data-theme="light"] .hljs-type,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-type,
 .cv-code .hljs-built_in,
-[data-theme="light"] .hljs-built_in,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-built_in,
 .cv-code .hljs-name,
-[data-theme="light"] .hljs-name {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-name {
 	color: var(--conv-tok-keyword);
 }
 .cv-code .hljs-string,
-[data-theme="light"] .hljs-string,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-string,
 .cv-code .hljs-regexp,
-[data-theme="light"] .hljs-regexp,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-regexp,
 .cv-code .hljs-symbol,
-[data-theme="light"] .hljs-symbol,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-symbol,
 .cv-code .hljs-template-string,
-[data-theme="light"] .hljs-template-string {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-template-string {
 	color: var(--conv-tok-string);
 }
 .cv-code .hljs-number,
-[data-theme="light"] .hljs-number,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-number,
 .cv-code .hljs-variable,
-[data-theme="light"] .hljs-variable,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-variable,
 .cv-code .hljs-template-variable,
-[data-theme="light"] .hljs-template-variable,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-template-variable,
 .cv-code .hljs-bullet,
-[data-theme="light"] .hljs-bullet,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-bullet,
 .cv-code .hljs-link,
-[data-theme="light"] .hljs-link {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-link {
 	color: var(--conv-tok-number);
 }
 .cv-code .hljs-title,
-[data-theme="light"] .hljs-title,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-title,
 .cv-code .hljs-title.function_,
-[data-theme="light"] .hljs-title.function_,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-title.function_,
 .cv-code .hljs-title.class_,
-[data-theme="light"] .hljs-title.class_,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-title.class_,
 .cv-code .hljs-section,
-[data-theme="light"] .hljs-section,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-section,
 .cv-code .hljs-selector-id,
-[data-theme="light"] .hljs-selector-id,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-selector-id,
 .cv-code .hljs-selector-class,
-[data-theme="light"] .hljs-selector-class {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-selector-class {
 	color: var(--conv-tok-title);
 }
 .cv-code .hljs-attr,
-[data-theme="light"] .hljs-attr,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-attr,
 .cv-code .hljs-attribute,
-[data-theme="light"] .hljs-attribute,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-attribute,
 .cv-code .hljs-property,
-[data-theme="light"] .hljs-property,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-property,
 .cv-code .hljs-params,
-[data-theme="light"] .hljs-params {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-params {
 	color: var(--conv-tok-attr);
 }
 .cv-code .hljs-meta,
-[data-theme="light"] .hljs-meta,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-meta,
 .cv-code .hljs-doctag,
-[data-theme="light"] .hljs-doctag,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-doctag,
 .cv-code .hljs-punctuation,
-[data-theme="light"] .hljs-punctuation,
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-punctuation,
 .cv-code .hljs-operator,
-[data-theme="light"] .hljs-operator {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-operator {
 	color: var(--conv-tok-meta);
 }
 .cv-code .hljs-addition,
-[data-theme="light"] .hljs-addition {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-addition {
 	color: var(--conv-tok-addition);
 }
 .cv-code .hljs-deletion,
-[data-theme="light"] .hljs-deletion {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-deletion {
 	color: var(--conv-tok-deletion);
 }
 .cv-code .hljs-strong,
-[data-theme="light"] .hljs-strong {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-strong {
 	font-weight: 600;
 }
 .cv-code .hljs-emphasis,
-[data-theme="light"] .hljs-emphasis {
+:is([data-theme="light"], [data-palette="mono"], [data-palette="phosphor"]) .hljs-emphasis {
 	font-style: italic;
+}
+
+/* Mono and Phosphor have brightness alone to tell tokens apart, and the
+   brightest of them, the keyword, is next to the plain text's own. Weight
+   says it instead. `:root`, because the Even AI card carries the phosphor
+   palette inside Night and Day, and because it outranks github-dark, whose
+   remaining hues the rules after this one take. */
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-built_in, .hljs-name, .hljs-template-tag, .hljs-variable.language_) {
+	color: var(--conv-tok-keyword);
+	font-weight: 700;
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-selector-attr, .hljs-selector-pseudo) {
+	color: var(--conv-tok-attr);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-meta .hljs-string) {
+	color: var(--conv-tok-string);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-code, .hljs-formula) {
+	color: var(--conv-tok-comment);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) :is(.hljs-subst, .hljs-emphasis, .hljs-strong) {
+	color: inherit;
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) .hljs-addition {
+	background: color-mix(in srgb, var(--color-text) 12%, transparent);
+}
+:root:is([data-palette="mono"], [data-palette="phosphor"]) .hljs-deletion {
+	background: transparent;
+}
+
+/* The browser's own selection is blue. Turned over rather than tinted: the
+   dimmest tokens sink into a tint. */
+:root:is([data-palette="mono"], [data-palette="phosphor"]) ::selection {
+	background: var(--color-text);
+	color: var(--color-bg);
 }
 
 /* Math. KaTeX draws in currentColor, so it inherits the transcript's ink and
@@ -457,4 +806,345 @@ body {
    is the one colour here worth replacing. */
 .katex-error {
 	color: var(--color-conv-accent);
+}
+
+/* Theme effects (components/ThemeEffects.tsx): film grain over every theme, and
+   in Mono and Phosphor a noise of the person's choosing. Every layer lets taps
+   through, and under reduced motion each one stops where it is. */
+/* Straight under <body>, not in a wrapper: a fixed wrapper is a stacking
+   context of its own, and the blend would then mix with nothing. */
+.fx-grain,
+.fx-noise {
+	position: fixed;
+	z-index: 2147483000;
+	pointer-events: none;
+}
+
+.fx-grain {
+	inset: -40px;
+	background: url("./assets/grain.png") repeat;
+	opacity: var(--grain-opacity);
+	mix-blend-mode: var(--grain-blend);
+}
+
+/* Moving grain recomposites the whole screen eight times a second, and two
+   thirds of that is the blend: measured on an idle page, from near 0 to over
+   60% of a core in software rendering. A screen left open on a tablet should
+   cost nothing, so the default themes keep their grain still; it moves only
+   in the themes someone chose for their noise. */
+[data-noise] .fx-grain {
+	will-change: transform;
+	/* Four places twice a second: eight shifts a second. */
+	animation: fx-grain 0.5s steps(4) infinite;
+}
+
+@keyframes fx-grain {
+	25% {
+		transform: translate(-13px, 7px);
+	}
+	50% {
+		transform: translate(9px, -11px);
+	}
+	75% {
+		transform: translate(-5px, -6px);
+	}
+}
+
+.fx-noise {
+	inset: 0;
+	overflow: hidden;
+	opacity: var(--noise-opacity);
+}
+
+.fx-noise > * {
+	position: absolute;
+}
+
+/* Film: vignette, flicker, vertical scratches, dust. */
+.fx-vignette {
+	inset: 0;
+	background: radial-gradient(ellipse at center, transparent 50%, rgba(0, 0, 0, 0.6) 100%);
+}
+
+.fx-flicker {
+	inset: 0;
+	background: #fff;
+	mix-blend-mode: overlay;
+	opacity: 0.02;
+	animation: fx-flicker 0.9s steps(1) infinite;
+}
+
+@keyframes fx-flicker {
+	0% {
+		opacity: 0.02;
+	}
+	18% {
+		opacity: 0.08;
+	}
+	31% {
+		opacity: 0;
+	}
+	47% {
+		opacity: 0.05;
+	}
+	62% {
+		opacity: 0.1;
+	}
+	80% {
+		opacity: 0.01;
+	}
+}
+
+.fx-scratch {
+	top: 0;
+	bottom: 0;
+	left: 0;
+	width: 1px;
+	background: rgba(255, 255, 255, 0.4);
+	animation: fx-scratch 1.7s steps(1) infinite;
+}
+
+.fx-scratch.fx-b {
+	width: 2px;
+	background: rgba(0, 0, 0, 0.45);
+	animation-duration: 2.3s;
+	animation-delay: -0.7s;
+}
+
+@keyframes fx-scratch {
+	0% {
+		transform: translateX(22vw);
+		opacity: 0.7;
+	}
+	20% {
+		transform: translateX(71vw);
+		opacity: 0;
+	}
+	35% {
+		transform: translateX(38vw);
+		opacity: 0.45;
+	}
+	60% {
+		transform: translateX(84vw);
+		opacity: 0.6;
+	}
+	80% {
+		transform: translateX(12vw);
+		opacity: 0;
+	}
+}
+
+.fx-dust {
+	top: 0;
+	left: 0;
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.7);
+	animation: fx-dust 1.3s steps(1) infinite;
+}
+
+@keyframes fx-dust {
+	0% {
+		transform: translate(30vw, 20vh);
+		opacity: 1;
+	}
+	12% {
+		opacity: 0;
+	}
+	40% {
+		transform: translate(70vw, 62vh);
+		opacity: 1;
+	}
+	52% {
+		opacity: 0;
+	}
+	75% {
+		transform: translate(18vw, 78vh);
+		opacity: 0.8;
+	}
+	85% {
+		opacity: 0;
+	}
+}
+
+/* Interference: scan lines, a rolling bright band, horizontal tears, and now
+   and then a jolt of the whole screen sideways. */
+.fx-scanlines {
+	inset: 0;
+	background: repeating-linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0 1px, transparent 1px 3px);
+}
+
+[data-palette="phosphor"] .fx-scanlines {
+	background: repeating-linear-gradient(180deg, rgba(157, 255, 190, 0.05) 0 1px, transparent 1px 3px);
+}
+
+.fx-roll {
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 110px;
+	background: linear-gradient(180deg, transparent, rgba(255, 255, 255, 0.07), transparent);
+	animation: fx-roll 7s linear infinite;
+}
+
+@keyframes fx-roll {
+	from {
+		transform: translateY(-110px);
+	}
+	to {
+		transform: translateY(100vh);
+	}
+}
+
+.fx-tear {
+	top: 0;
+	left: -40px;
+	right: -40px;
+	height: 8px;
+	background: url("./assets/grain.png") repeat;
+	mix-blend-mode: screen;
+	opacity: 0;
+	animation: fx-tear 3.7s steps(1) infinite;
+}
+
+.fx-tear.fx-b {
+	height: 3px;
+	animation-duration: 5.3s;
+	animation-delay: -2s;
+}
+
+@keyframes fx-tear {
+	0% {
+		transform: translateY(30vh);
+		opacity: 0;
+	}
+	61% {
+		transform: translateY(30vh);
+		opacity: 0.9;
+	}
+	63% {
+		transform: translateY(58vh);
+		opacity: 0.7;
+	}
+	65% {
+		opacity: 0;
+	}
+	88% {
+		transform: translateY(12vh);
+		opacity: 0.8;
+	}
+	89% {
+		opacity: 0;
+	}
+}
+
+/* `translate`, not `transform`: #root's transform is the top escape. */
+[data-noise="interference"] #root {
+	animation: fx-jolt 4.1s steps(1) infinite;
+}
+
+@keyframes fx-jolt {
+	0% {
+		translate: none;
+	}
+	62% {
+		translate: 3px 0;
+	}
+	63% {
+		translate: -2px 0;
+	}
+	64% {
+		translate: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-noise] .fx-grain,
+	.fx-flicker,
+	[data-noise="interference"] #root {
+		animation: none;
+	}
+	/* Pieces that only make sense moving: held still they would sit on the
+	   screen as a stray line or band. */
+	.fx-scratch,
+	.fx-dust,
+	.fx-roll,
+	.fx-tear {
+		display: none;
+	}
+}
+
+/* A palette set on an element below <html> (the Even AI card). @theme's
+   bridges are declared on :root and resolved there, so a utility such as
+   text-cv-text would still read the page's palette; they are declared again
+   where the palette changes. Keep in step with the @theme block above. */
+[data-palette]:not(:root) {
+	--color-th-bg: var(--color-bg);
+	--color-th-surface: var(--color-surface);
+	--color-th-surface-hover: var(--color-surface-hover);
+	--color-th-surface-active: var(--color-surface-active);
+	--color-th-text: var(--color-text);
+	--color-th-text-soft: var(--color-text-soft);
+	--color-th-text-secondary: var(--color-text-secondary);
+	--color-th-text-muted: var(--color-text-muted);
+	--color-th-text-faint: var(--color-text-faint);
+	--color-th-tint: var(--color-tint);
+	--color-th-border: var(--color-border);
+	--color-th-border-dim: var(--color-border-dim);
+	--color-th-brand: var(--color-brand);
+	--color-th-success: var(--color-success);
+	--color-th-warning: var(--color-warning);
+	--color-th-error: var(--color-error);
+	--color-cv-bg: var(--color-conv-bg);
+	--color-cv-surface: var(--color-conv-surface);
+	--color-cv-surface-hover: var(--color-conv-surface-hover);
+	--color-cv-bubble: var(--color-conv-bubble);
+	--color-cv-text: var(--color-conv-text);
+	--color-cv-text-secondary: var(--color-conv-text-secondary);
+	--color-cv-text-muted: var(--color-conv-text-muted);
+	--color-cv-border: var(--color-conv-border);
+	--color-cv-accent: var(--color-conv-accent);
+	--color-lamp: var(--lamp);
+	--color-lamp-amber: var(--lamp-amber);
+	--color-key: var(--key);
+	--color-key-text: var(--key-text);
+	--color-lamp-idle: var(--lamp-idle);
+	--color-lamp-off: var(--lamp-off);
+	--color-neon-1: rgb(var(--neon-1));
+	--color-neon-2: rgb(var(--neon-2));
+	--color-neon-3: rgb(var(--neon-3));
+	--color-neon-4: rgb(var(--neon-4));
+	--color-neon-5: rgb(var(--neon-5));
+	--color-danger: var(--danger-text);
+}
+
+/* The Even AI card. Its element carries `data-palette="phosphor"` (except in
+   Mono), so these tokens are Phosphor's whatever the theme: the card is lit as
+   the G2 lights it, with the theme's scan lines over it. */
+.even-ai-card {
+	position: relative;
+	overflow: hidden;
+	background: var(--color-bg);
+	border: 1px solid color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+	color: var(--color-conv-text);
+	text-shadow: 0 0 6px var(--color-brand-glow);
+}
+
+.even-ai-card::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	background: repeating-linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--color-text) 6%, transparent) 0 1px,
+		transparent 1px 3px
+	);
+}
+
+/* Swiping there scrolls what is being written, so the keyboard does not go by
+   it. By the focus, because the keyboard is not drawn inside the field's box. */
+:root:has([data-no-swipe-room]:focus-within) [data-put-away-hint] {
+	display: none;
 }

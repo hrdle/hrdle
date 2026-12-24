@@ -49,6 +49,10 @@ export interface DragState {
 	preview?: Rect;
 	/** A swap also shows where the other block goes. */
 	previewBack?: Rect;
+	/** Where the lifted block is, while the window it is in is the one on the stage. */
+	hole?: Rect;
+	/** Held by a finger: Escape is out of reach, and a ghost under it would be covered. */
+	touch: boolean;
 	/** The window a dragged one would go before; `null` is after the last. */
 	caret?: string | null;
 }
@@ -156,8 +160,24 @@ export class MoveDrag {
 			swallowClick();
 			cancel();
 		};
+		// Nothing pressed in the middle of a drag is meant either, whichever
+		// finger it came from.
+		const click = (event: Event) => {
+			if (!this.state) return;
+			event.preventDefault();
+			event.stopPropagation();
+		};
 		const menu = (event: Event) => {
 			if (this.state || held) event.preventDefault();
+		};
+		// A second finger is how a touch says never mind: it has no Escape. It
+		// lands wherever it lands, so what it touches must not be pressed.
+		const second = (event: PointerEvent) => {
+			if (!this.state || event.pointerId === pointerId) return;
+			event.preventDefault();
+			event.stopPropagation();
+			swallowClicksUntilLifted([pointerId, event.pointerId]);
+			cancel();
 		};
 		window.addEventListener("pointermove", move);
 		window.addEventListener("pointerup", up);
@@ -165,6 +185,8 @@ export class MoveDrag {
 		window.addEventListener("blur", cancel);
 		window.addEventListener("keydown", key, true);
 		window.addEventListener("contextmenu", menu);
+		window.addEventListener("pointerdown", second, true);
+		window.addEventListener("click", click, true);
 		this.stop = () => {
 			this.stop = null;
 			window.clearTimeout(timer);
@@ -174,6 +196,8 @@ export class MoveDrag {
 			window.removeEventListener("blur", cancel);
 			window.removeEventListener("keydown", key, true);
 			window.removeEventListener("contextmenu", menu);
+			window.removeEventListener("pointerdown", second, true);
+			window.removeEventListener("click", click, true);
 		};
 	}
 
@@ -198,6 +222,7 @@ export class MoveDrag {
 			goal: null,
 			verdict: { ok: false, text: t("move.drag.hint") },
 			aim: null,
+			touch,
 		});
 		const scroll = () => {
 			this.scrollNearEdge();
@@ -249,10 +274,17 @@ export class MoveDrag {
 			aim: null,
 			preview: undefined,
 			previewBack: undefined,
+			hole: undefined,
 			caret: undefined,
 			verdict: { ok: false, text: t("move.drag.hint") },
 		};
-		if (viewed) this.aim(next, viewed, over, sessions);
+		if (viewed) {
+			this.aim(next, viewed, over, sessions);
+			const { subject } = state;
+			if (subject.kind === "block" && blockOf(viewed, subject.blockId)?.windowId === state.view.windowId) {
+				next.hole = this.boxes(state.view, viewed)?.rects.get(subject.blockId);
+			}
+		}
 		if (next.goal) next.verdict = judge(state.subject, next.goal, t);
 		if (!next.verdict.ok) {
 			next.preview = undefined;
@@ -419,7 +451,7 @@ function split(over: string | null): [string, string] {
 
 function differs(a: DragState, b: DragState): boolean {
 	const shown = (s: DragState) =>
-		JSON.stringify([s.view, s.over, s.dwelling, s.verdict, s.aim, s.preview, s.previewBack, s.caret]);
+		JSON.stringify([s.view, s.over, s.dwelling, s.verdict, s.aim, s.preview, s.previewBack, s.hole, s.caret]);
 	return shown(a) !== shown(b);
 }
 
@@ -438,6 +470,32 @@ export function paneRects(stage: HTMLElement): Map<string, Rect> {
 		});
 	}
 	return out;
+}
+
+/**
+ * Clicks are swallowed until every one of these pointers has lifted: a finger
+ * can rest for seconds before the click it makes on lifting. Bounded, in case
+ * a lift is never reported.
+ */
+function swallowClicksUntilLifted(ids: number[]): void {
+	const down = new Set(ids);
+	const swallow = (e: Event) => {
+		e.preventDefault();
+		e.stopPropagation();
+	};
+	const release = () => {
+		window.clearTimeout(limit);
+		window.removeEventListener("pointerup", lifted, true);
+		window.removeEventListener("pointercancel", lifted, true);
+		window.setTimeout(() => window.removeEventListener("click", swallow, true), 80);
+	};
+	const lifted = (e: PointerEvent) => {
+		if (down.delete(e.pointerId) && down.size === 0) release();
+	};
+	const limit = window.setTimeout(release, 10_000);
+	window.addEventListener("click", swallow, true);
+	window.addEventListener("pointerup", lifted, true);
+	window.addEventListener("pointercancel", lifted, true);
 }
 
 /** The click a pointer makes on lifting would press whatever it was dropped on. */

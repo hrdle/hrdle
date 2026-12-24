@@ -8,8 +8,7 @@ import { bootApp } from './fixtures';
  * uses `DesktopLayout`, and #7 merges the two. The merge is the kind
  * that looks finished long before it is: the trees agree on what the controls
  * *are* (that is `SESSION_ACTIONS` now) and disagree on where everything sits -
- * the bar is at the bottom here and at the top there, a session list is a page
- * here and a modal there, the dashboard is a screen here and a panel there.
+ * a session list is a page here and a modal there, the dashboard is a screen here and a panel there.
  *
  * None of that was asserted anywhere. These are characterisation tests: they
  * pass today, and their job is to keep passing while the tree underneath them
@@ -21,38 +20,39 @@ test.describe('mobile shell', () => {
     'describes the phone layout only',
   );
 
-  test('the session bar is pinned to the bottom edge, full width', async ({
+  test('where it is sits at the top, full width, and typing at the bottom', async ({
     page,
   }) => {
     await bootApp(page);
 
-    const bar = page
-      .getByTestId('action-reload')
-      .locator('xpath=ancestor::div[contains(@class,"fixed")]')
-      .first();
-    const box = await bar.boundingBox();
+    const back = page.getByRole('button', { name: 'セッション一覧へ戻る' });
+    const header = back.locator('xpath=..');
+    const box = await header.boundingBox();
     const viewport = page.viewportSize();
-    if (!box || !viewport) throw new Error('no bar on screen');
-
-    // Flush to the bottom: the phone's controls sit under the thumb, which is
-    // the whole reason this layout differs from the tablet's top bar.
-    expect(Math.round(box.y + box.height)).toBe(viewport.height);
+    if (!box || !viewport) throw new Error('no header on screen');
+    // Back, the session and its state at the top; what to do with it is left
+    // to the thumb at the bottom.
+    expect(Math.round(box.y)).toBe(0);
     expect(Math.round(box.x)).toBe(0);
     expect(Math.round(box.width)).toBe(viewport.width);
+
+    const keyboard = await page.getByRole('button', { name: 'キーボードを表示' }).boundingBox();
+    if (!keyboard) throw new Error('no way to the keyboard on screen');
+    expect(Math.round(keyboard.y + keyboard.height)).toBe(viewport.height);
   });
 
-  test('the terminal fills everything above the bar', async ({ page }) => {
+  test('the terminal has everything between the header and the keyboard key', async ({ page }) => {
     await bootApp(page);
 
-    const terminal = page.locator('[data-onboarding="terminal"]');
-    const terminalBox = await terminal.boundingBox();
+    const header = await page.getByRole('button', { name: 'セッション一覧へ戻る' }).locator('xpath=..').boundingBox();
+    const keyboard = await page.getByRole('button', { name: 'キーボードを表示' }).boundingBox();
     const viewport = page.viewportSize();
-    if (!terminalBox || !viewport) throw new Error('no terminal on screen');
+    if (!header || !keyboard || !viewport) throw new Error('not on screen');
 
-    // Starts at the top and reaches the bar. A merged layout that leaves a
-    // header strip here costs rows on the smallest screen there is.
-    expect(Math.round(terminalBox.y)).toBe(0);
-    expect(terminalBox.height).toBeGreaterThan(viewport.height * 0.8);
+    // Rows are what the smallest screen there is runs short of: the header is
+    // one line and nothing else sits between it and the keyboard's key.
+    expect(header.height).toBeLessThanOrEqual(56);
+    expect(keyboard.y - (header.y + header.height)).toBeGreaterThan(viewport.height * 0.8);
   });
 
   test('the session list is a screen, not a modal over the terminal', async ({
@@ -63,7 +63,7 @@ test.describe('mobile shell', () => {
 
     // Its tabs are what identify the list itself rather than a session name
     // that happens to be on screen either way.
-    const list = page.getByRole('button', { name: 'セッション' });
+    const list = page.getByRole('button', { name: 'セッション', exact: true });
     await expect(list).toBeVisible();
 
     // The list's own header rather than one tab's label width: a merged
@@ -78,13 +78,17 @@ test.describe('mobile shell', () => {
   });
 
   test('the dashboard is a screen too', async ({ page }) => {
+    // No blocks known: the menu still opens, since it is the only way here.
     await bootApp(page);
+    await page.getByTestId('action-block-menu').click();
+    await expect(page.getByTestId('action-reload')).toBeVisible();
+    await expect(page.getByTestId('action-files')).toBeVisible();
     await page.getByTestId('action-dashboard').click();
 
     // The tablet opens this as a side panel beside the terminal; the phone
     // gives it the screen, because half of 393px is not a dashboard.
     await expect(
-      page.getByRole('heading', { name: '使用量リミット' }),
+      page.getByRole('heading', { name: '使用量', exact: true }),
     ).toBeVisible();
   });
 });

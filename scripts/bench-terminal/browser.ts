@@ -3,12 +3,12 @@
 // (never the user's). Each case plays one scenario in N panes of one session
 // and reads the page, the browser's processes, the backend and Rex.
 //
-//   bun scripts/bench-terminal/browser.ts --base ../bench-base --label run1
+//   bun scripts/bench-terminal/browser.ts --base ../bench-base --modes base-cells,cells --label run1
 //   bun scripts/bench-terminal/browser.ts --only claude --panes 1,4 --modes xterm,cells
 //
-// Modes: base-xterm (the --base checkout), xterm, cells (WebGL2, deflate),
-// cells-nodeflate. Both checkouts
-// need `vite build` run in their frontend first: the backend serves dist/.
+// Modes: cells (WebGL2, deflate), xterm, cells-nodeflate, and base-cells for
+// cells as the --base checkout draws them. Every checkout used needs
+// `vite build` run in its frontend first: the backend serves dist/.
 // Writes scripts/bench-terminal/results/browser-<label>.json and a
 // screenshot of each case's last screen beside it.
 import { execFileSync } from 'node:child_process';
@@ -31,7 +31,7 @@ const base = path.resolve(opt('base', path.join(branch, '..', 'bench-base')));
 const label = opt('label', 'run');
 const only = opt('only', '');
 const panesFilter = opt('panes', '');
-const modes = opt('modes', 'base-xterm,xterm,cells,cells-nodeflate').split(',');
+const modes = opt('modes', 'cells,xterm,cells-nodeflate').split(',');
 const port = Number(opt('port', '7797'));
 const workDir = opt('dir', path.join(here, '.run'));
 /** Writes a CPU profile of the page for each case beside the results. */
@@ -41,7 +41,7 @@ const backendProfile = args.includes('--backend-profile');
 
 interface Mode { checkout: string; renderer: 'xterm' | 'cells'; deflate: boolean }
 const MODES: Record<string, Mode> = {
-  'base-xterm': { checkout: base, renderer: 'xterm', deflate: true },
+  'base-cells': { checkout: base, renderer: 'cells', deflate: true },
   xterm: { checkout: branch, renderer: 'xterm', deflate: true },
   cells: { checkout: branch, renderer: 'cells', deflate: true },
   'cells-nodeflate': { checkout: branch, renderer: 'cells', deflate: false },
@@ -278,13 +278,12 @@ async function runCase(name: string, mode: Mode, scenario: string, panes: number
 
     const prefix = IDENTITY.storagePrefix;
     await page.addInitScript(
-      ({ prefix, renderer, font, sessionId }) => {
+      ({ prefix, font, sessionId }) => {
         localStorage.setItem(`${prefix}onboarding-completed`, 'true');
         localStorage.setItem(`${prefix}onboarding-sessionlist-completed`, 'true');
-        localStorage.setItem(`${prefix}terminal-renderer`, renderer);
         localStorage.setItem(`${prefix}terminal-font-size-${sessionId}`, String(font));
       },
-      { prefix, renderer: mode.renderer, font: layout.font, sessionId },
+      { prefix, font: layout.font, sessionId },
     );
     await page.addInitScript(instrument);
     const cdp = await page.context().newCDPSession(page);
@@ -293,7 +292,7 @@ async function runCase(name: string, mode: Mode, scenario: string, panes: number
     page.on('console', (m) => {
       if (m.text().startsWith('[cellwire] renderer: ')) renderer = m.text().slice('[cellwire] renderer: '.length);
     });
-    await page.goto(`https://127.0.0.1:${proxyPort}/?workspace=${encodeURIComponent(sessionId)}`);
+    await page.goto(`https://127.0.0.1:${proxyPort}/?workspace=${encodeURIComponent(sessionId)}&renderer=${mode.renderer}`);
     await page.waitForTimeout(4000);
 
     const input = (b: string, data: string) =>
@@ -434,7 +433,7 @@ try {
         console.log(`failed: ${(err as Error).message}`);
         results.push({ ...c, mode: name, error: (err as Error).message });
       }
-      writeFileSync(out, JSON.stringify({ label, base: commit(base), branch: commit(branch), at: new Date().toISOString(), results }, null, 2));
+      writeFileSync(out, JSON.stringify({ label, base: modes.some((m) => MODES[m]?.checkout === base) ? commit(base) : null, branch: commit(branch), at: new Date().toISOString(), results }, null, 2));
     }
   }
 } finally {

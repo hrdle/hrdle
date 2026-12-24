@@ -5,7 +5,7 @@ import { ViewingReporter } from "../utils/viewing";
 import { reportWsLatency } from "./latency-store";
 import { appendWsToken } from "./peer-ws";
 import { onCellFrame, onCellsSlot, resetCells, setCellSink } from "../cellwire/registry";
-import { setServerCells, wantsCells } from "../cellwire/setting";
+import { setOnCellsFailed, setServerCells, wantsCells } from "../cellwire/renderer";
 
 /**
  * The one `/ws/mux` socket a page holds, shared by every
@@ -89,9 +89,16 @@ function flushConversationPending() {
 
 export type MuxCallbacks = {
 	onPaneViewport?: (blockId: string, viewport: PaneViewport) => void;
+	/**
+	 * `coverApplied`: the server sizes a pane's PTY by the cover a resize carries.
+	 * `keyboardBeside`: it laid the panes out with the keyboard above or below
+	 * them, the cover leaving a pane no usable part.
+	 */
 	onLayoutChange?: (
 		layout: TmuxLayoutNode,
 		zoomedPaneId: string | null,
+		coverApplied: boolean,
+		keyboardBeside: boolean,
 	) => void;
 	onHookEvent?: (
 		event: string,
@@ -118,10 +125,12 @@ let activeCallbacks: MuxCallbacks | null = null;
 
 setCellSink({
 	sendAcks: (acks) => sendRaw({ type: "cells-ack", acks }),
+	resubscribe: () => resubscribeForRenderer(),
 	viewport: (sessionId, blockId, viewport) => {
 		if (activeCallbacks?.sessionId === sessionId) activeCallbacks.onPaneViewport?.(blockId, viewport);
 	},
 });
+setOnCellsFailed(() => resubscribeForRenderer());
 
 function sendRaw(msg: Record<string, unknown>) {
 	if (sharedWs?.readyState === WebSocket.OPEN) {
@@ -228,8 +237,8 @@ function subscribeToSession(
 	sendRaw({ type: "subscribe", sessionId, resumed: force, ...(wantsCells() ? { cells: true } : {}) });
 }
 
-/** Subscribes again, so a renderer chosen in the settings takes effect without a reload. */
-export function resubscribeForRenderer(): void {
+/** Subscribes again, for whole screens, or for text once the page has given up on cells. */
+function resubscribeForRenderer(): void {
 	setServerCells(null);
 	if (subscribedSession && wsReady) subscribeToSession(subscribedSession, subscribedSessionInstance ?? undefined, true);
 }
@@ -412,6 +421,8 @@ export function ensureConnection(token?: string | null, wsBase?: string | null) 
 				cb?.onLayoutChange?.(
 					msg.layout as TmuxLayoutNode,
 					(msg.zoomedPaneId as string | null | undefined) ?? null,
+					msg.coverApplied === true,
+					msg.keyboardBeside === true,
 				);
 				break;
 			}
@@ -573,6 +584,11 @@ export function subscribeConversation(
  * the socket is not open: nothing was asked, and the reconnect's fresh end of
  * the conversation is what comes next.
  */
+/** When a streamed conversation was last known to be up to date: now, while connected. */
+export function conversationReadAt(): number {
+	return sharedWs?.readyState === WebSocket.OPEN && wsReady ? Date.now() : 0;
+}
+
 export function loadOlderConversation(
 	sessionId: string,
 	agentSessionId: string | null | undefined,

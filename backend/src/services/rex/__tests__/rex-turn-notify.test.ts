@@ -54,6 +54,16 @@ describe('startRexTurnNotify', () => {
     expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
   });
 
+  test("Codex's failed turn is a Stop, and the idle at the next prompt is not another", async () => {
+    const posted = watch('codex');
+    emit(status('working', undefined, 'codex'));
+    emit(status('error', undefined, 'codex'));
+    await sleep(80);
+    emit(status('idle', undefined, 'codex'));
+    await sleep(80);
+    expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
+  });
+
   test("Antigravity's idle after working is a turn the person stopped, its error one that failed", async () => {
     const posted = watch('antigravity');
     emit(status('working', undefined, 'antigravity'));

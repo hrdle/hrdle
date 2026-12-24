@@ -6,6 +6,7 @@ import { isAuthRequired } from '../middleware/auth';
 import { loadMainSettings, mainAvailable, resolveMainFolder } from '../services/main-settings';
 import {
   cookieValue,
+  expiredSessionCookie,
   getSpaceOrigin,
   isOwnAddress,
   issueSession,
@@ -68,6 +69,16 @@ spaces.get('/_auth', (c) => {
     headers: { Location: next, 'Set-Cookie': sessionCookie(issueSession()), 'Cache-Control': 'no-store' },
   });
 });
+
+// The app logging out, from its own origin or a peer's. Only an answer from this
+// origin can clear what its spaces stored, and it needs no login: it touches
+// nothing but the browser that asks.
+spaces.post('/_logout', () =>
+  new Response(null, {
+    status: 204,
+    headers: { 'Set-Cookie': expiredSessionCookie(), 'Clear-Site-Data': '"storage", "cache"', 'Cache-Control': 'no-store' },
+  }),
+);
 
 spaces.all('/spaces/:name', (c) => c.redirect(`${c.req.path}/`, 308));
 

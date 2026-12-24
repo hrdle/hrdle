@@ -6,8 +6,8 @@ import { buildSessionsList } from '../services/session-list';
 import { z } from 'zod';
 import {
   noteFallbackUsed,
-  notePrimaryDown,
-  notePrimaryUp,
+  noteTargetDown,
+  noteTargetUp,
   resolveSttDelivery,
   resolveSttEndpoint,
   type SttAttempt,
@@ -66,6 +66,13 @@ function pcmToWav(pcm: Uint8Array, sampleRate: number, channels = 1, bitsPerSamp
   header.writeUInt32LE(pcm.length, 40);
   return Buffer.concat([header, Buffer.from(pcm)]);
 }
+
+/**
+ * What the lens shows in place of its own failure text, which tells the
+ * wearer to say it again. English, like everything the G2 draws.
+ */
+const LOCAL_GONE_SCREEN =
+  '(Haas was not found on the server)\n\nSpeech is set to stay on that machine, so nothing was sent. Install Haas again, or change the order in Settings';
 
 /**
  * POST /api/glasses/stt — transcribe audio via Groq Whisper.
@@ -192,9 +199,8 @@ glasses.post('/stt', async (c) => {
 
   /** The transcript as the caller gets it, once a target has answered. */
   const delivered = ({ target, isPrimary }: SttAttempt, raw: string) => {
-    if (isPrimary) {
-      notePrimaryUp();
-    } else {
+    noteTargetUp(target.url);
+    if (!isPrimary) {
       noteFallbackUsed();
       console.warn(`[glasses/stt] using ${target.label} (primary unavailable)`);
     }
@@ -212,6 +218,13 @@ glasses.post('/stt', async (c) => {
     const isLast = index === attempts.length - 1;
     try {
       if (target.kind === 'local') {
+        // Only ever the one target: speech meant to stay here, with the
+        // engine's files gone (`sttTargets`). Nothing is tried, and the lens
+        // is told why rather than to say it again.
+        if (!(await localStt.install.installed())) {
+          console.error('[glasses/stt] the local engine has gone; speech kept on this machine was not sent');
+          return c.json({ error: 'local engine missing', screen: LOCAL_GONE_SCREEN }, 500);
+        }
         return delivered(attempt, await localStt.transcribe(wavBytes, stt.keywords));
       }
 
@@ -262,8 +275,8 @@ glasses.post('/stt', async (c) => {
         if (!data) {
           lastError = `${target.label} unreadable response`;
           console.error(`[glasses/stt] ${lastError}`);
-          if (isPrimary) notePrimaryUp();
-          else noteFallbackUsed();
+          noteTargetUp(target.url);
+          if (!isPrimary) noteFallbackUsed();
           recordAttempt(target, { ok: false });
           return c.json({ error: 'transcription failed' }, 502);
         }
@@ -276,7 +289,7 @@ glasses.post('/stt', async (c) => {
       // by for; treating it as a configuration error took voice input down for
       // the rest of the day with a working endpoint idle.
       const retryable = res.status >= 500 || res.status === 408 || res.status === 429;
-      if (isPrimary && retryable) notePrimaryDown(target.url);
+      if (retryable) noteTargetDown(target.url);
       lastError = `${target.label} ${res.status}`;
       console.error(`[glasses/stt] ${lastError}: ${detail.slice(0, 300)}`);
       recordAttempt(target, { ok: false });
@@ -292,7 +305,7 @@ glasses.post('/stt', async (c) => {
       if (target.kind !== 'local') {
         void sttUsageService.record({ audioSeconds: 0, billedSeconds: 0, ok: false });
       }
-      if (isPrimary) notePrimaryDown(target.url);
+      noteTargetDown(target.url);
       lastError = `${target.label} unreachable`;
       console.error(`[glasses/stt] ${lastError}:`, err);
       recordAttempt(target, { ok: false });
@@ -350,11 +363,8 @@ glasses.post('/local-stt/install', async (c) => {
   return c.json(await localStt.install.status(), 202);
 });
 
-/** Removes the files, or stops an install under way. Speech goes back to where it went unchosen. */
+/** Removes the files, or stops an install under way. Its place in the order stays, passed over until it is installed again. */
 glasses.delete('/local-stt', async (c) => {
-  if ((await loadGlassesSettings()).sttProvider === 'local') {
-    await updateGlassesSettings({ sttProvider: null });
-  }
   await localStt.remove();
   return c.json(await localStt.install.status());
 });
@@ -382,7 +392,6 @@ glasses.delete('/local-stt', async (c) => {
 async function settingsWithEndpoint() {
   const view = await glassesSettingsView();
   const endpoint = await resolveSttEndpoint();
-  const stored = await loadGlassesSettings();
   const targets = await sttTargets(view.sttModel);
   return {
     ...view,
@@ -390,10 +399,12 @@ async function settingsWithEndpoint() {
       url: endpoint.url ?? null,
       model: endpoint.model ?? null,
       // The stored intent, not the resolution. Choosing `custom` before typing
-      // a URL resolves to Groq, and writing that back snapped the dropdown to
-      // Groq under someone who had just moved it - a save that worked, denied
-      // by the screen. Same reasoning as `fallback` below.
-      provider: stored.sttProvider ?? targets.provider,
+      // a URL resolves to the next one set up, and writing that back snapped
+      // the dropdown away under someone who had just moved it - a save that
+      // worked, denied by the screen. Same reasoning as `fallback` below.
+      provider: targets.order[0],
+      // The whole arrangement, set up or not, for a screen that reorders it.
+      order: targets.order,
       providers: targets.providers,
       providerSource: targets.providerSource,
       // Where speech goes right now, which is the resolution rather than the
@@ -407,6 +418,9 @@ async function settingsWithEndpoint() {
       route: [targets.primary, ...targets.fallbacks]
         .filter((target) => !target.needsKey || view.hasApiKey)
         .map((target) => target.label),
+      // Not something the screen can work out from `providers`: a local
+      // engine deleted by hand is not installed, yet still where speech goes.
+      localGone: targets.localGone,
       source: endpoint.source,
     },
   };
@@ -461,9 +475,19 @@ const GlassesSettingsPatchSchema = z.object({
   // The endpoint's own key, kept apart from the Groq one so neither is sent to
   // the other's destination. Absent means keyless, which a local Whisper is.
   sttEndpointKey: z.string().max(500).nullable().optional(),
-  // Which transcriber speech goes to first, and whether another one is the
-  // escape when it fails.
+  // The transcribers in the order an utterance tries them. Whatever is left
+  // out goes after what is listed.
+  sttOrder: z
+    .array(z.enum(STT_PROVIDERS))
+    .min(1)
+    .max(STT_PROVIDERS.length)
+    .refine((order) => new Set(order).size === order.length, { message: 'each transcriber once' })
+    .nullable()
+    .optional(),
+  // Moves one to the front, for a screen that chooses only the first
+  // (`firstOnlyScreen` in glasses-settings.ts says when this can go).
   sttProvider: z.enum(STT_PROVIDERS).nullable().optional(),
+  // Whether an utterance goes on past the first transcriber when it fails.
   sttFallback: z.enum(['on', 'off']).nullable().optional(),
   shareLocation: z.boolean().nullable().optional(),
 });

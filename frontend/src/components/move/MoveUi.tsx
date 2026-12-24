@@ -5,23 +5,25 @@ import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { closeMoveUi, configureMoves, getMoveUi, subscribeMoveUi } from "../../services/block-moves";
 import { blockOf } from "../../utils/block-move";
 import { sessionKeyOf } from "../../utils/sessionKey";
-import { BlockMenu } from "./BlockMenu";
 import { MoveSheet } from "./MoveSheet";
 import { MoveToastView } from "./MoveToastView";
 
-/** The move sheet, the block menu and the toast, over whatever screen is up. */
+/**
+ * The move sheet and the toast, over whatever screen is up. The phone's block
+ * menu is the layout's, which holds what its rows act on.
+ */
 export function MoveUi({ phone }: { phone: boolean }) {
 	const { t } = useTranslation();
 	const { peers } = usePeers();
 	const { sessions } = useWorkspaces();
-	const { toast, menu, sheet } = useSyncExternalStore(subscribeMoveUi, getMoveUi);
+	const { toast, sheet } = useSyncExternalStore(subscribeMoveUi, getMoveUi);
 	useEffect(() => configureMoves({ peers, t }), [peers, t]);
 
-	const target = sheet ?? menu;
-	const session = target && sessions.find((s) => sessionKeyOf(s) === target.sessionKey);
-	const there = !!session && !!blockOf(session, target.blockId);
-	// The block can be closed while its menu is open.
-	const gone = !!target && sessions.length > 0 && !there;
+	const session = sheet && sessions.find((s) => sessionKeyOf(s) === sheet.sessionKey);
+	const there = !!session && !!blockOf(session, sheet.blockId);
+	// The block can be closed while the sheet is open. A menu stays: without
+	// its block it keeps the rows that are not about one.
+	const gone = !!sheet && sessions.length > 0 && !there;
 	useEffect(() => {
 		if (gone) closeMoveUi();
 	}, [gone]);
@@ -38,7 +40,6 @@ export function MoveUi({ phone }: { phone: boolean }) {
 					onClose={closeMoveUi}
 				/>
 			)}
-			{there && menu && <BlockMenu session={session} blockId={menu.blockId} phone={phone} onClose={closeMoveUi} />}
 			{toast && <MoveToastView key={toast.id} toast={toast} phone={phone} />}
 		</>
 	);

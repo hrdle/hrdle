@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authFetch } from "../../services/api";
 import { paneUrl } from "./pane-url";
@@ -48,30 +48,44 @@ export function usePaneCommands(
 	peerId: string | undefined,
 	wanted: boolean,
 	claude: boolean,
+	/** The pane's agent, where it can change under the same pane: another agent has other commands. */
+	agent?: string,
 ): PaletteEntry[] {
 	const { t } = useTranslation();
 	const [custom, setCustom] = useState<PaletteEntry[]>([]);
 	const loadedFor = useRef<string | null>(null);
 
 	useEffect(() => {
-		const key = `${peerId ?? ""}:${sessionId}:${blockId}`;
+		const key = `${peerId ?? ""}:${sessionId}:${blockId}:${agent ?? ""}`;
 		if (!wanted || loadedFor.current === key) return;
 		loadedFor.current = key;
+		// A failed read is not remembered, so the next `/` asks again.
+		const forget = () => {
+			if (loadedFor.current === key) loadedFor.current = null;
+			setCustom([]);
+		};
 		void authFetch(paneUrl(sessionId, blockId, peerId, "commands"))
-			.then((res) => (res.ok ? res.json() : { commands: [] }))
+			.then((res) => {
+				if (!res.ok) throw new Error(`commands: ${res.status}`);
+				return res.json();
+			})
 			.then((data: { commands?: PaletteEntry[] }) => setCustom(data.commands ?? []))
-			.catch(() => setCustom([]));
-	}, [sessionId, blockId, peerId, wanted]);
+			.catch(forget);
+	}, [sessionId, blockId, peerId, wanted, agent]);
 
-	// Another agent's commands are its built-ins: no badge, as Claude's own have none.
-	if (!claude) return custom.map((c) => (c.kind === "command" ? { ...c, kind: "builtin" } : c));
-	const builtins: PaletteEntry[] = BUILTINS.map((name) => ({
-		name,
-		description: t(`conversation.slash.${name}`),
-		kind: "builtin",
-	}));
-	const builtinNames = new Set<string>(BUILTINS);
-	return [...builtins, ...custom.filter((c) => !builtinNames.has(c.name))];
+	// The same list until something in it changes, so a candidate list made from
+	// it does not start over on every render.
+	return useMemo(() => {
+		// Another agent's commands are its built-ins: no badge, as Claude's own have none.
+		if (!claude) return custom.map((c) => (c.kind === "command" ? { ...c, kind: "builtin" as const } : c));
+		const builtins: PaletteEntry[] = BUILTINS.map((name) => ({
+			name,
+			description: t(`conversation.slash.${name}`),
+			kind: "builtin",
+		}));
+		const builtinNames = new Set<string>(BUILTINS);
+		return [...builtins, ...custom.filter((c) => !builtinNames.has(c.name))];
+	}, [claude, custom, t]);
 }
 
 /** The word being typed when the composer holds only `/word` or `$word` so far, else null. */
@@ -101,9 +115,11 @@ interface SlashPaletteProps {
 	active: number;
 	onPick: (entry: PaletteEntry) => void;
 	onHover: (index: number) => void;
+	/** Hrdle's keyboard is up under the composer and takes the height it would use. */
+	short?: boolean;
 }
 
-export function SlashPalette({ entries, active, onPick, onHover }: SlashPaletteProps) {
+export function SlashPalette({ entries, active, onPick, onHover, short }: SlashPaletteProps) {
 	const { t } = useTranslation();
 	const listRef = useRef<HTMLDivElement>(null);
 
@@ -119,7 +135,7 @@ export function SlashPalette({ entries, active, onPick, onHover }: SlashPaletteP
 			ref={listRef}
 			role="listbox"
 			aria-label={t("conversation.slashTitle")}
-			className="mx-auto mb-2 max-h-[45vh] max-w-3xl overflow-y-auto rounded-2xl border border-cv-border bg-cv-surface shadow-black/30 shadow-lg"
+			className={`mx-auto mb-2 ${short ? "max-h-[22vh]" : "max-h-[45vh]"} max-w-3xl overflow-y-auto rounded-2xl border border-cv-border bg-cv-surface shadow-black/30 shadow-lg`}
 			data-testid="chat-slash-palette"
 		>
 			{entries.map((entry, i) => (
@@ -138,7 +154,7 @@ export function SlashPalette({ entries, active, onPick, onHover }: SlashPaletteP
 					}`}
 				>
 					<span className="flex items-center gap-2">
-						<span className="text-[#e8957a] light:text-cv-accent text-[15px]">
+						<span className="font-medium text-[15px] text-cv-text">
 							{entrySigil(entry)}
 							{entry.name}
 						</span>

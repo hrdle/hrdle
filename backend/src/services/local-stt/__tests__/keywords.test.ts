@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { parseVocabularyEntry } from '../../stt-prompt';
+import { parseVocabularyEntry } from '../../../../../shared/stt-vocabulary';
 import { localSttKeywords, restoreOrdinaryPhrases, termsWithoutReading } from '../keywords';
 
 const keywords = (...terms: string[]) => localSttKeywords(terms.map(parseVocabularyEntry));

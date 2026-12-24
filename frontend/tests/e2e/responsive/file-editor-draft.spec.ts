@@ -122,12 +122,12 @@ async function openEditor(page: Page, disk: Disk, width: number) {
   // The labels below are matched in English; the machine's own locale
   // would otherwise pick the language.
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
+  // The browser asks before a reload with unsaved text.
+  page.on('dialog', (d) => void d.accept());
   await bootApp(page);
   await stubFiles(page, disk);
   await setWidth(page, width);
-
-  await press(page.getByTestId(actionTestId('files')).first());
-  await press(page.getByText('notes.txt', { exact: true }).first());
+  await openFile(page);
   await press(page.getByRole('button', { name: 'Edit', exact: true }));
 
   const editor = page.getByTestId('file-editor');
@@ -138,6 +138,16 @@ async function openEditor(page: Page, disk: Disk, width: number) {
   await page.keyboard.type(TYPED);
   await expect(text).toHaveValue(ON_DISK + TYPED);
   return { editor, text, save: editor.getByRole('button', { name: 'Save', exact: true }) };
+}
+
+async function openFile(page: Page): Promise<void> {
+  // A phone keeps Files in the block menu; the tablet's header (768px and
+  // wider, a phone's project included) has it out.
+  const files = page.getByTestId(actionTestId('files')).first();
+  await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
+  if (!(await files.isVisible())) await press(page.getByTestId(actionTestId('block-menu')).first());
+  await press(files);
+  await press(page.getByText('notes.txt', { exact: true }).first());
 }
 
 for (const [from, to] of [
@@ -216,4 +226,66 @@ test('a save that fails after crossing says so', async ({ page }) => {
   await expect(editor.getByText('Unsaved changes')).toBeVisible();
   await expect(save).toBeEnabled();
   await expect(text).toHaveValue(ON_DISK + TYPED);
+});
+
+/** The page ended without being asked, as a phone ends one in the background. */
+async function comeBack(page: Page): Promise<void> {
+  await page.reload();
+  await openFile(page);
+}
+
+test('unsaved text is offered again after the page has gone', async ({ page }) => {
+  const disk = newDisk();
+  const { editor, text, save } = await openEditor(page, disk, 700);
+  await comeBack(page);
+
+  const strip = page.getByTestId('kept-draft-strip');
+  await expect(strip).toBeVisible();
+  await press(strip.getByRole('button', { name: 'Continue' }));
+  await expect(text).toHaveValue(ON_DISK + TYPED);
+  await expect(editor.getByText('Unsaved changes')).toBeVisible();
+  await expect(page.getByTestId('file-editor-conflict')).toHaveCount(0);
+
+  await press(save);
+  await expect(editor.getByText('Saved', { exact: true })).toBeVisible();
+  expect(disk.content).toBe(ON_DISK + TYPED);
+  await comeBack(page);
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  await expect(strip).toHaveCount(0);
+});
+
+test('text saved as the page went is not offered later as unsaved', async ({ page }) => {
+  const disk = newDisk();
+  await openEditor(page, disk, 700);
+  disk.content = ON_DISK + TYPED;
+  disk.hash = 'h1';
+  await comeBack(page);
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+
+  disk.content = 'theirs\n';
+  disk.hash = 'h2';
+  await comeBack(page);
+  await expect(page.getByText('theirs')).toBeVisible();
+  await expect(page.getByTestId('kept-draft-strip')).toHaveCount(0);
+});
+
+test('a file changed while the page was gone is a conflict, and a discard is for good', async ({ page }) => {
+  const disk = newDisk();
+  const { text } = await openEditor(page, disk, 1024);
+  disk.content = 'theirs\n';
+  disk.hash = 'h9';
+  await comeBack(page);
+
+  await press(page.getByRole('button', { name: 'Edit', exact: true }));
+  await expect(text).toHaveValue(ON_DISK + TYPED);
+  await expect(page.getByTestId('file-editor-conflict')).toBeVisible();
+
+  await comeBack(page);
+  const strip = page.getByTestId('kept-draft-strip');
+  await press(strip.getByRole('button', { name: 'Discard' }));
+  await press(page.getByRole('alertdialog').getByRole('button', { name: 'Discard' }));
+  await expect(strip).toHaveCount(0);
+  await comeBack(page);
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  await expect(strip).toHaveCount(0);
 });

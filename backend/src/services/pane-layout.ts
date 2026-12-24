@@ -23,7 +23,9 @@
  */
 
 import type { ExportedLayoutNode } from './backend/transport-types';
-import type { TmuxLayoutNode } from '../../../shared/types';
+import { coverFit } from '../../../shared/pane-cover';
+import { clampSplitShare, MIN_PANE_CELLS } from '../../../shared/split-share';
+import type { PaneCover, TmuxLayoutNode } from '../../../shared/types';
 
 export interface LeafNode {
   type: 'leaf';
@@ -52,9 +54,6 @@ export interface PaneRect {
   height: number;
 }
 
-const MIN_RATIO = 0.1;
-const MAX_RATIO = 0.9;
-
 /**
  * Convert a transport's exported split tree into a Hrdle `LayoutNode`.
  * `mapPaneId` maps a backend pane ref to the pane id the tree is keyed by,
@@ -76,7 +75,7 @@ export function exportedLayoutToNode(
   const b = exportedLayoutToNode(node.second, mapPaneId);
   if (!a || !b) return null;
   const rawRatio = Number.isFinite(node.ratio) ? node.ratio : 0.5;
-  const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, rawRatio));
+  const ratio = clampSplitShare(rawRatio);
   return {
     type: 'split',
     dir: node.direction === 'right' ? 'h' : 'v',
@@ -271,68 +270,78 @@ export class PaneLayoutTree {
       const node = found as SplitNode;
       // Growing the pane means growing whichever child it sits in.
       const signed = foundInFirst ? delta : -delta;
-      node.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, node.ratio + signed));
+      this.moveSplit(node, node.ratio + signed, totalCols, totalRows);
     }
   }
 
   /**
-   * Set an absolute target size for one pane by adjusting the ratio of its
-   * deepest same-direction ancestor split (per dimension). The pane's extent
-   * equals its branch extent at that split (no same-direction split lies
-   * below it on the path), so the ratio maps directly.
+   * Take `node` to `ratio`, or as far toward it as leaves every pane under it
+   * `MIN_PANE_CELLS` along the split, as a dragged divider does. A pane already
+   * under that is held where it is rather than grown to it.
    */
-  setPaneSize(blockId: string, cols: number, rows: number, totalCols: number, totalRows: number): void {
-    this.setPaneExtent(blockId, 'h', cols, totalCols, totalRows);
-    this.setPaneExtent(blockId, 'v', rows, totalCols, totalRows);
-  }
-
-  private setPaneExtent(
-    blockId: string,
-    dir: 'h' | 'v',
-    desired: number,
-    totalCols: number,
-    totalRows: number,
-  ): void {
-    if (!this.root) return;
-    let found: { node: SplitNode; extent: number; inFirst: boolean } | null = null;
-    const walk = (n: LayoutNode, rect: PaneRect): boolean => {
-      if (n.type === 'leaf') return n.blockId === blockId;
-      const usable = (n.dir === 'h' ? rect.width : rect.height) - 1;
-      const a = Math.max(1, Math.round(usable * n.ratio));
-      const b = Math.max(1, usable - a);
-      const rectA: PaneRect =
-        n.dir === 'h'
-          ? { ...rect, width: a }
-          : { ...rect, height: a };
-      const rectB: PaneRect =
-        n.dir === 'h'
-          ? { x: rect.x + a + 1, y: rect.y, width: b, height: rect.height }
-          : { x: rect.x, y: rect.y + a + 1, width: rect.width, height: b };
-      const inA = walk(n.a, rectA);
-      const inB = inA ? false : walk(n.b, rectB);
-      if ((inA || inB) && n.dir === dir) {
-        // Deeper matches were already recorded (post-order); keep the first
-        // (deepest) one only.
-        if (!found) {
-          found = { node: n, extent: usable, inFirst: inA };
-        }
+  private moveSplit(node: SplitNode, ratio: number, totalCols: number, totalRows: number): void {
+    const min = node.dir === 'h' ? MIN_PANE_CELLS.cols : MIN_PANE_CELLS.rows;
+    const extent = (r: PaneRect | undefined) => (r ? (node.dir === 'h' ? r.width : r.height) : 0);
+    const leaves: string[] = [];
+    const collect = (n: LayoutNode): void => {
+      if (n.type === 'leaf') leaves.push(n.blockId);
+      else {
+        collect(n.a);
+        collect(n.b);
       }
-      return inA || inB;
     };
-    walk(this.root, { x: 0, y: 0, width: totalCols, height: totalRows });
-    if (!found || (found as { extent: number }).extent <= 0) return;
-    const f = found as { node: SplitNode; extent: number; inFirst: boolean };
-    const share = desired / f.extent;
-    const ratio = f.inFirst ? share : 1 - share;
-    f.node.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, ratio));
+    collect(node);
+    const from = node.ratio;
+    const before = this.computeRects(totalCols, totalRows, { ignoreZoom: true });
+    const keeps = (r: number): boolean => {
+      node.ratio = r;
+      const after = this.computeRects(totalCols, totalRows, { ignoreZoom: true });
+      return leaves.every((id) => {
+        const size = extent(after.get(id));
+        return size >= min || size >= extent(before.get(id));
+      });
+    };
+    const to = clampSplitShare(ratio);
+    if (keeps(to)) return;
+    // The panes only shrink further along the way, so the last ratio that
+    // keeps them is found by halving.
+    let ok = from;
+    let bad = to;
+    for (let i = 0; i < 24; i++) {
+      const mid = (ok + bad) / 2;
+      if (keeps(mid)) ok = mid;
+      else bad = mid;
+    }
+    // Found that way the ratio sits on the edge of a rounding, so it is taken
+    // again from the cells it gives the first side.
+    const first = (r: number) => {
+      node.ratio = r;
+      const rects = this.computeRects(totalCols, totalRows, { ignoreZoom: true });
+      const span = (n: LayoutNode): [number, number] => {
+        if (n.type === 'leaf') {
+          const rect = rects.get(n.blockId);
+          const start = rect ? (node.dir === 'h' ? rect.x : rect.y) : 0;
+          return [start, start + extent(rect)];
+        }
+        const [a0, a1] = span(n.a);
+        const [b0, b1] = span(n.b);
+        return [Math.min(a0, b0), Math.max(a1, b1)];
+      };
+      const [a0, a1] = span(node.a);
+      const [, b1] = span(node.b);
+      return { cells: a1 - a0, usable: b1 - a0 - 1 };
+    };
+    const held = first(from);
+    const settled = first(ok);
+    node.ratio = settled.cells === held.cells || settled.usable <= 0 ? from : settled.cells / settled.usable;
   }
 
   /**
    * Set the ratio of the lowest common ancestor split of two panes — the one
    * split whose divider separates paneA's subtree from paneB's, i.e. exactly
-   * the divider the user dragged. setPaneSize cannot express this: it reaches
-   * a pane's *deepest* same-direction ancestor, so the outer divider of
-   * nested same-direction splits (h[h[A,B],C]) is unaddressable per-pane.
+   * the divider the user dragged. Two panes, because one names only its
+   * *deepest* same-direction ancestor, and the outer divider of nested
+   * same-direction splits (h[h[A,B],C]) would be out of reach.
    * `ratio` is paneA's side's share. Returns false (no-op) when the panes
    * don't meet at a split of the expected direction.
    */
@@ -368,7 +377,7 @@ export class PaneLayoutTree {
     const split = target as SplitNode;
     if (split.dir !== dir) return false;
     const share = aInFirst ? ratio : 1 - ratio;
-    split.ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, share));
+    split.ratio = clampSplitShare(share);
     return true;
   }
 
@@ -429,12 +438,16 @@ export class PaneLayoutTree {
    * present zoom itself. Collapsing here is what made a zoomed multi-pane
    * session indistinguishable from a genuine single-pane one on reconnect.
    */
-  toTmuxLayout(cols: number, rows: number): TmuxLayoutNode | null {
+  toTmuxLayout(cols: number, rows: number, cover?: PaneCover): TmuxLayoutNode | null {
     if (!this.root) return null;
     const rects = this.computeRects(cols, rows, { ignoreZoom: true });
+    // A zoomed pane's PTY is the whole window, not its split rect.
+    const zoomed = this.zoomedPane && this.has(this.zoomedPane) ? this.zoomedPane : null;
+    const window: PaneRect = { x: 0, y: 0, width: cols, height: rows };
     const convert = (n: LayoutNode, rect: PaneRect): TmuxLayoutNode => {
       if (n.type === 'leaf') {
         const r = rects.get(n.blockId) ?? rect;
+        const fit = coverFit(n.blockId === zoomed ? window : r, cols, rows, cover);
         return {
           type: 'leaf',
           width: r.width,
@@ -442,6 +455,7 @@ export class PaneLayoutTree {
           x: r.x,
           y: r.y,
           blockId: paneWireId(n.blockId),
+          ...(fit ? { fit } : {}),
         };
       }
       const childRect = (child: LayoutNode): PaneRect => boundingRect(child, rects) ?? rect;
@@ -451,11 +465,27 @@ export class PaneLayoutTree {
         height: rect.height,
         x: rect.x,
         y: rect.y,
+        share: n.ratio,
         children: [convert(n.a, childRect(n.a)), convert(n.b, childRect(n.b))],
       };
     };
     return convert(this.root, { x: 0, y: 0, width: cols, height: rows });
   }
+}
+
+/** Each pane's PTY size: its rect (the whole window when zoomed), or what `cover` leaves of it. */
+export function ptySizes(
+  tree: PaneLayoutTree,
+  cols: number,
+  rows: number,
+  cover?: PaneCover,
+): Map<string, { cols: number; rows: number }> {
+  const sizes = new Map<string, { cols: number; rows: number }>();
+  for (const [blockId, rect] of tree.computeRects(cols, rows)) {
+    const fit = coverFit(rect, cols, rows, cover);
+    sizes.set(blockId, fit ? { cols: fit.cols, rows: fit.rows } : { cols: rect.width, rows: rect.height });
+  }
+  return sizes;
 }
 
 /**

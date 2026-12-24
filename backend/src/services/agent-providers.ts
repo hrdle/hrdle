@@ -1,5 +1,6 @@
 import type { AgentProvider, ConversationMessage, HistorySession } from '../../../shared/types';
 import type { ProjectInfo } from './session-history';
+import type { TranscriptSource } from './transcript-pages';
 
 /**
  * Common surface for thread-based agents (Codex, Grok, ...). Claude stays on
@@ -47,9 +48,14 @@ export interface AgentThreadService {
 export interface AgentHistoryProvider {
   getProjects(): Promise<ProjectInfo[]>;
   getProjectSessions(dirName: string): Promise<HistorySession[]>;
-  getRecentSessions(limit?: number): Promise<HistorySession[]>;
   searchSessions(query: string, limit?: number): Promise<HistorySession[]>;
   getConversation(sessionId: string): Promise<ConversationMessage[]>;
+  /**
+   * The file a conversation is appended to, for an agent that keeps one. The
+   * chat then reads its end and what is added to it, rather than all of it
+   * every few seconds.
+   */
+  getTranscript?(sessionId: string): Promise<TranscriptSource | undefined>;
   /**
    * The directory the conversation ran in, for an agent that writes paths
    * relative to it in its answers. Absent where nothing reads it.

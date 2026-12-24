@@ -19,9 +19,13 @@ import { mainAvailable } from './services/main-settings';
 import { scheduleUpdateJobReregistration } from './services/launchd-update-job';
 import { integrations } from './routes/integrations';
 import { agents } from './routes/agents';
+import { keyboard } from './routes/keyboard';
+import { licenses } from './routes/licenses';
 import { rex } from './routes/rex';
 import { main } from './routes/main';
 import { spaces, spacesOnAppPort } from './routes/spaces';
+import { viewerFrame } from './routes/viewer-frame';
+import { VIEWER_FRAME_PREFIX } from './services/viewers/viewer-frame';
 import { SPACE_PORT_OFFSET, setSpaceOrigin } from './services/spaces/space-auth';
 import { loadTemplate, setMainServerUrl, startTemplateUpdates } from './services/main-folder';
 import { glasses } from './routes/glasses';
@@ -36,7 +40,6 @@ import { parseArgs, runCli, VERSION } from './cli';
 import { conditionalAuthMiddleware, isAuthRequired, getJwtSecret, initJwtSecret } from './middleware/auth';
 import { fileAuthMiddleware } from './services/media-ticket';
 import { AuthService } from './services/auth';
-import { getDataDir } from './utils/storage';
 import { backend } from './services/backend';
 import { t } from './i18n';
 import { IDENTITY, PASSWORD_ENV, TMP_PATHS, envVar } from '../../shared/identity';
@@ -201,7 +204,6 @@ app.use('/api/conversations', conditionalAuthMiddleware);
 app.use('/api/conversations/*', conditionalAuthMiddleware);
 app.use('/api/projects', conditionalAuthMiddleware);
 app.use('/api/projects/*', conditionalAuthMiddleware);
-app.use('/api/prompts/*', conditionalAuthMiddleware);
 // The upload only: a stored image is read without a token (`/api/images/:filename` above).
 app.use('/api/images', conditionalAuthMiddleware);
 app.use('/api/files/*', fileAuthMiddleware);
@@ -212,6 +214,7 @@ app.use('/api/peers', conditionalAuthMiddleware);
 app.use('/api/peers/*', fileAuthMiddleware);
 app.use('/api/integrations/*', conditionalAuthMiddleware);
 app.use('/api/agents/*', conditionalAuthMiddleware);
+app.use('/api/keyboard/*', conditionalAuthMiddleware);
 app.use('/api/rex/*', conditionalAuthMiddleware);
 app.use('/api/main', conditionalAuthMiddleware);
 app.use('/api/location', conditionalAuthMiddleware);
@@ -249,8 +252,11 @@ app.route('/api/peers', peers);
 setLocalApi((req) => app.fetch(req));
 app.route('/api/integrations', integrations);
 app.route('/api/agents', agents);
+app.route('/api/keyboard', keyboard);
+app.route('/licenses', licenses);
 app.route('/api/rex', rex);
 app.route('/api/main', main);
+app.route(VIEWER_FRAME_PREFIX, viewerFrame);
 app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
@@ -317,9 +323,6 @@ if (EMBEDDED_MODE && getStaticAsset) {
   app.get('*', serveStatic({ root: staticRoot, path: '/index.html' }));
 }
 
-// Export app type for Hono RPC
-export type AppType = typeof app;
-
 // Tailscale certificate setup (required)
 const fs = await import('node:fs');
 const path = await import('node:path');
@@ -350,6 +353,13 @@ import('./services/rex/notify-hook-cleanup')
 import('./services/rex/unit-herdr-cleanup')
   .then(({ removeHerdrFromUnit }) => removeHerdrFromUnit())
   .catch((err: unknown) => console.warn('warning: could not take herdr out of the service unit:', err));
+
+// Migration: delete a week after 0.5.0 is released, with
+// readLegacySttProvider in glasses-settings.ts.
+// Reading the settings once writes an old file back in the new shape.
+import('./services/glasses-settings')
+  .then(({ loadGlassesSettings }) => loadGlassesSettings())
+  .catch((err: unknown) => console.warn('warning: could not read the glasses settings:', err));
 
 // Needs Rex, so it runs here rather than at import time.
 import('./services/block-moves')
@@ -533,7 +543,7 @@ const serverOptions = {
           return new Response('Authentication required', { status: 401 });
         }
         try {
-          const authService = new AuthService(getDataDir(), getJwtSecret());
+          const authService = new AuthService(getJwtSecret());
           await authService.verifyToken(token);
         } catch {
           return new Response('Invalid or expired token', { status: 401 });

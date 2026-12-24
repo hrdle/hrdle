@@ -10,6 +10,7 @@ import {
 } from "../../shared/types";
 import { MobileDashboard } from "./components/dashboard/MobileDashboard";
 import { SettingsScreen } from "./components/settings/SettingsScreen";
+import { OPEN_SETTINGS_EVENT, type OpenSettingsDetail, requestOpenSettings } from "./utils/settings-open";
 import { MoveUi } from "./components/move/MoveUi";
 import { SpacesOverlay } from "./components/spaces/SpacesOverlay";
 import { DesktopLayout } from "./components/DesktopLayout";
@@ -23,9 +24,12 @@ import {
 } from "./utils/sessionKey";
 import { useAuth } from "./hooks/useAuth";
 import { useWorkspaces } from "./hooks/useWorkspaces";
+import { ModelPreload } from "./keyboard/ModelDownload";
 import { LinkMenu } from "./components/LinkMenu";
 import { ServerUnreachableHint } from "./components/ServerUnreachable";
+import { FieldKeyboard } from "./keyboard/FieldKeyboard";
 import { authFetch, isTransientNetworkError } from "./services/api";
+import { fetchWhileAnswering } from "./services/patient-fetch";
 import {
 	findNotificationSession,
 	isSameNotificationPeer,
@@ -39,19 +43,27 @@ import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail }
 import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
 import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
 import { useMainChatOnScreen } from "./utils/main-chat-presence";
+import { type DeviceType, checkDeviceType } from "./utils/device-type";
+import { Button } from "./components/ui/Button";
+import { ErrorBanner } from "./components/ui/ErrorBanner";
+import { Spinner } from "./components/ui/Spinner";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
 	phase,
+	answering,
 	error,
 	onRetry,
 }: {
 	phase: "auth" | "sessions";
+	/** The server answers other requests, so only the list is slow. */
+	answering: boolean;
 	error: string | null;
 	onRetry: () => void;
 }) {
 	const { t } = useTranslation();
 	const [elapsed, setElapsed] = useState(0);
+	const failed = error !== null;
 
 	useEffect(() => {
 		setElapsed(0);
@@ -60,7 +72,7 @@ function LoadingScreen({
 			setElapsed(Math.floor((Date.now() - start) / 1000));
 		}, 1000);
 		return () => clearInterval(timer);
-	}, [phase]);
+	}, [phase, failed]);
 
 	const phaseText =
 		phase === "auth"
@@ -68,29 +80,29 @@ function LoadingScreen({
 			: t("loading.fetchingSessions");
 
 	return (
-		<div className="flex flex-col items-center justify-center h-full bg-th-bg gap-3">
+		<div className="flex flex-col items-center justify-center h-full bg-th-bg gap-3 px-4">
 			{error ? (
 				<>
-					<div className="text-red-400 text-sm">{error}</div>
+					<ErrorBanner title={error} className="w-full max-w-sm" />
 					{/* The error alone says the connection failed; this says what to do
 					    about it, which from a phone is almost always the VPN. */}
 					<ServerUnreachableHint />
-					<button
-						type="button"
-						onClick={onRetry}
-						className="px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-md text-white text-sm font-medium transition-colors"
-					>
+					<Button variant="primary" onClick={onRetry}>
 						{t("loading.retry")}
-					</button>
+					</Button>
 				</>
 			) : (
 				<>
-					<div className="w-5 h-5 border-2 border-th-surface-active border-t-blue-500 rounded-full animate-spin" />
-					<div className="text-th-text-secondary text-sm">{phaseText}</div>
+					<div role="status">
+						<Spinner label={phaseText} size="md" />
+					</div>
 					{elapsed >= 5 && (
-						<div className="text-th-text-muted text-xs">
-							{t("loading.slow", { seconds: elapsed })}
+						<div className="text-th-text-muted text-caption">
+							{t(answering ? "loading.slowList" : "loading.slow", { seconds: elapsed })}
 						</div>
+					)}
+					{elapsed >= 30 && (
+						<div className="text-th-text-secondary text-caption">{t("loading.long")}</div>
 					)}
 				</>
 			)}
@@ -136,30 +148,6 @@ function getSavedOpenSessionKeys(): string[] {
 	}
 }
 
-// Device type detection. A PC gets the tablet layout: there is no desktop one.
-// - tablet: a touch device with width >= 640px && height >= 500px, or a
-//   non-touch window at least 640px wide
-// - mobile: anything smaller
-type DeviceType = "mobile" | "tablet";
-
-function checkIsTouchDevice(): boolean {
-	const hasTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
-	const hasCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
-	return hasTouch && hasCoarsePointer;
-}
-
-function checkDeviceType(): DeviceType {
-	// Real touch device: decided by the shorter side of the physical resolution (orientation-independent)
-	if (checkIsTouchDevice()) {
-		const shortSide = Math.min(screen.width, screen.height);
-		const longSide = Math.max(screen.width, screen.height);
-		if (shortSide >= 500 && longSide >= 640) return "tablet";
-		return "mobile";
-	}
-	// Non-touch device (a PC, including DevTools emulation): decided by viewport width
-	return window.innerWidth < 640 ? "mobile" : "tablet";
-}
-
 export function App() {
 	const { t } = useTranslation();
 	const tRef = useRef(t);
@@ -176,6 +164,8 @@ export function App() {
 		completeMainCardOnboarding,
 		showMainChatOnboarding,
 		completeMainChatOnboarding,
+		showLampsOnboarding,
+		completeLampsOnboarding,
 	} = useOnboarding();
 	const mainOn = useSpacesAvailable();
 	const mainChatOnScreen = useMainChatOnScreen();
@@ -193,11 +183,17 @@ export function App() {
 		!showOnboarding &&
 		!showSessionListOnboarding &&
 		!mainChatTour;
+	const lampsTour =
+		showLampsOnboarding &&
+		!showOnboarding &&
+		!showSessionListOnboarding &&
+		!mainChatTour &&
+		!mainCardTour;
 	const [sessionModalRequest, setSessionModalRequest] = useState(0);
 	const [sessionModalOpen, setSessionModalOpen] = useState(false);
 
 	// Keyboard control for onboarding. The layout registers it - a tablet's is
-	// FloatingKeyboard, a phone's is the InputBar inside the pane - so which one
+	// TabletKeyboard, a phone's is the InputBar inside the pane - so which one
 	// gets opened is not a question the app has to answer.
 	const keyboardControlRef = useRef<{
 		open: () => void;
@@ -247,13 +243,31 @@ export function App() {
 		const timer = setTimeout(() => setFirstScreenSettled(true), 1500);
 		return () => clearTimeout(timer);
 	}, [isLoading, loadError, firstScreenSettled]);
+	const [serverAnswering, setServerAnswering] = useState(false);
+	const loadErrorRef = useRef(loadError);
+	loadErrorRef.current = loadError;
 	const [retryCount, setRetryCount] = useState(0);
 	const fetchingSessionsRef = useRef(false);
 	const [showSessionList, setShowSessionList] = useState(false);
 	// The dashboard reached from the session list's own header. The one the
 	// session bar opens belongs to the layout.
 	const [listDashboardOpen, setListDashboardOpen] = useState(false);
-	const [listSettingsOpen, setListSettingsOpen] = useState(false);
+	// Settings, over everything, opened from wherever requestOpenSettings() is
+	// called: the list's gear, the tablet header's menu, a pane's menu.
+	const [settingsRequest, setSettingsRequest] = useState<
+		(OpenSettingsDetail & { seq: number }) | null
+	>(null);
+	useEffect(() => {
+		// A new seq remounts the screen, so asking for a page while it is
+		// already open goes to that page.
+		const open = (e: Event) =>
+			setSettingsRequest((previous) => ({
+				...((e as CustomEvent<OpenSettingsDetail>).detail ?? {}),
+				seq: (previous?.seq ?? 0) + 1,
+			}));
+		window.addEventListener(OPEN_SETTINGS_EVENT, open);
+		return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+	}, []);
 
 	// The session list can name a pane, not just a workspace. The layout owns
 	// which pane is in front, so this is a request rather than a value.
@@ -372,20 +386,40 @@ export function App() {
 		// this one, which then writes nothing: answering late, it would put the
 		// error back over what the later one opened.
 		let superseded = false;
+		const given = new AbortController();
+		// A list that takes long is still loading while the server answers other
+		// requests; only one that answers none is said to be unreachable.
+		const fetchSessions = async (query: string): Promise<ExtendedSessionResponse[]> => {
+			const res = await fetchWhileAnswering(`${API_BASE}/api/sessions${query}`, given.signal, {
+				// A retry made with the error up takes it down as soon as anything answers.
+				firstProbeMs: loadErrorRef.current ? 0 : undefined,
+				onAnswering: () => {
+					if (superseded) return;
+					setServerAnswering(true);
+					if (!loadErrorRef.current) return;
+					setLoadError(null);
+					setIsLoading(true);
+				},
+			});
+			return res.ok ? (await res.json()).sessions : [];
+		};
 		const fetchAndOpenSession = async () => {
 			fetchingSessionsRef.current = true;
+			setServerAnswering(false);
 			try {
-				// Fetch all sessions (including external)
-				const sessionsRes = await authFetch(`${API_BASE}/api/sessions`);
+				// This server's own first: with the peers' merged in, the answer waits
+				// for a peer that is down.
+				let allSessions = await fetchSessions("?local=1");
 				if (superseded) return;
 				// The server answered. An automatic retry got here with the error
 				// still up; the spinner covers the restore below, which would
 				// otherwise show as an empty list until it is done.
 				setLoadError(null);
 				setIsLoading(true);
-				const allSessions: ExtendedSessionResponse[] = sessionsRes.ok
-					? (await sessionsRes.json()).sessions
-					: [];
+				if (allSessions.length === 0) {
+					allSessions = await fetchSessions("");
+					if (superseded) return;
+				}
 
 				// Try to restore previously open sessions. The initial fetch only
 				// covers the local Hub, so remote-peer keys stay unresolved here —
@@ -476,6 +510,7 @@ export function App() {
 		fetchAndOpenSession();
 		return () => {
 			superseded = true;
+			given.abort();
 		};
 		// `t` (useTranslation) can change identity while i18n hydrates. If that
 		// re-runs fetchAndOpenSession it reads localStorage from before
@@ -727,7 +762,7 @@ export function App() {
 				sessionKey: key,
 				requestId: ++notificationRequestIdRef.current,
 			});
-			setListSettingsOpen(false);
+			setSettingsRequest(null);
 			setShowSessionList(false);
 		};
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
@@ -807,6 +842,7 @@ export function App() {
 		return (
 			<LoadingScreen
 				phase={auth.isLoading ? "auth" : "sessions"}
+				answering={!auth.isLoading && serverAnswering}
 				error={loadError}
 				onRetry={handleRetry}
 			/>
@@ -832,20 +868,17 @@ export function App() {
 				<WorkspaceList
 					fullScreen
 					onePaneAtATime
+					activeSessionKey={activeSessionKey}
 					onSelectSession={handleSelectSession}
 					onSelectPane={handleSelectPane}
 					onBack={openSessions.length > 0 ? handleBackFromList : undefined}
 					isOnboarding={showSessionListOnboarding}
 					onToggleDashboard={() => setListDashboardOpen((v) => !v)}
 					dashboardOpen={listDashboardOpen}
-					onOpenSettings={() => setListSettingsOpen(true)}
-					settingsOpen={listSettingsOpen}
+					onOpenSettings={() => requestOpenSettings()}
 				/>
 				{listDashboardOpen && (
 					<MobileDashboard onClose={() => setListDashboardOpen(false)} />
-				)}
-				{listSettingsOpen && (
-					<SettingsScreen variant="full" onClose={() => setListSettingsOpen(false)} />
 				)}
 				{showSessionListOnboarding && (
 					<Onboarding
@@ -854,6 +887,7 @@ export function App() {
 					/>
 				)}
 				{mainCardTour && <Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />}
+				{lampsTour && <Onboarding type="lamps" onComplete={completeLampsOnboarding} />}
 			</div>
 		) : null;
 
@@ -879,11 +913,25 @@ export function App() {
 
 			{sessionListOverlay}
 
+			<ModelPreload />
+
 			<LinkMenu />
 
 			<SpacesOverlay />
 
 			<MoveUi phone={deviceType === "mobile"} />
+
+			<FieldKeyboard phone={deviceType === "mobile"} />
+
+			{settingsRequest && (
+				<SettingsScreen
+					key={settingsRequest.seq}
+					phone={deviceType === "mobile"}
+					initialPage={settingsRequest.page}
+					onClose={() => setSettingsRequest(null)}
+					canLogOut={!!auth.token}
+				/>
+			)}
 
 			{terminalTour && !sessionModalOpen && (
 				<Onboarding
@@ -903,6 +951,10 @@ export function App() {
 			)}
 			{mainCardTour && deviceType !== "mobile" && (
 				<Onboarding type="mainCard" onComplete={completeMainCardOnboarding} />
+			)}
+			{/* Its steps are on the session list, which a tablet shows in the modal. */}
+			{lampsTour && deviceType !== "mobile" && sessionModalOpen && (
+				<Onboarding type="lamps" onComplete={completeLampsOnboarding} />
 			)}
 		</>
 	);

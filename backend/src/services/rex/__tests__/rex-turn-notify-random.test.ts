@@ -99,7 +99,7 @@ function runsOf(app: App, steps: Step[]): Run[] {
     if (step.do === 'wait') now += step.ms;
     else if (step.do === 'exit') current?.exits.push(now);
     else if (!step.subtask) {
-      const failedTurn = step.state === 'error' && (isProgram(app) || app === 'sakana-code' || app === 'antigravity');
+      const failedTurn = step.state === 'error' && (isProgram(app) || app === 'codex' || app === 'sakana-code' || app === 'antigravity');
       const state = failedTurn ? 'done' : step.state;
       const key = isProgram(app) ? `${state}@${step.pid}` : state;
       const report = { at: now, msg: step.msg };

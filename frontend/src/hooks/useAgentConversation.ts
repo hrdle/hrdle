@@ -4,6 +4,7 @@ import {
 	agentSupportsConversationMetadata,
 	threadAgentOf,
 } from "../../../shared/types";
+import { conversationReadAt } from "../services/mux-connection";
 import {
 	type ConversationStatus,
 	conversationStatus,
@@ -22,12 +23,19 @@ export interface UseAgentConversationOptions {
 	 * panes, and then the workspace id alone names two conversations.
 	 */
 	agentSessionId: string | null | undefined;
+	/** `beforeFirstPrompt` on the pane. */
+	beforeFirstPrompt?: boolean;
 	/** The peer the session runs on, when it is not this machine. */
 	peerId?: string;
 }
 
 export interface UseAgentConversationResult {
 	messages: ConversationMessage[];
+	/** Which reading of it `messages` are, absent before the first, and how many were put above that. */
+	window?: object;
+	above?: number;
+	/** The latest messages were said while the conversation was open. */
+	live?: boolean;
 	/**
 	 * Identifier shown in the conversation header subtitle (e.g. last 8 chars).
 	 * Claude → ccSessionId resolved over the WebSocket; Codex → the rollout
@@ -42,6 +50,8 @@ export interface UseAgentConversationResult {
 	hasOlder?: boolean;
 	loadingOlder?: boolean;
 	loadOlder?: () => void;
+	/** When the conversation was last read; for one that is streamed, now while connected. */
+	lastReadAt?: () => number;
 }
 
 /**
@@ -59,6 +69,7 @@ export function useAgentConversation({
 	agent,
 	sessionId,
 	agentSessionId,
+	beforeFirstPrompt,
 	peerId,
 }: UseAgentConversationOptions): UseAgentConversationResult {
 	const isStream = agentSupportsConversationMetadata(agent);
@@ -79,6 +90,9 @@ export function useAgentConversation({
 	if (isStream) {
 		return {
 			messages: claude.messages,
+			window: claude.window,
+			above: claude.above,
+			live: claude.live,
 			conversationId: claude.ccSessionId,
 			status: conversationStatus({
 				agent,
@@ -86,15 +100,20 @@ export function useAgentConversation({
 				isReady: claude.isReady,
 				messageCount: claude.messages.length,
 				found: claude.isReady ? claude.ccSessionId !== null : undefined,
+				beforeFirstPrompt,
 			}),
 			hasOlder: claude.hasOlder,
 			loadingOlder: claude.loadingOlder,
 			loadOlder: claude.loadOlder,
+			lastReadAt: conversationReadAt,
 		};
 	}
 	if (threadAgent) {
 		return {
 			messages: thread.messages,
+			window: thread.window,
+			above: thread.above,
+			live: thread.live,
 			conversationId: agentSessionId ?? null,
 			workingDir: thread.cwd,
 			status: conversationStatus({
@@ -104,6 +123,10 @@ export function useAgentConversation({
 				messageCount: thread.messages.length,
 				failed: thread.failed,
 			}),
+			hasOlder: thread.hasOlder,
+			loadingOlder: thread.loadingOlder,
+			loadOlder: thread.loadOlder,
+			lastReadAt: thread.lastReadAt,
 		};
 	}
 	return {

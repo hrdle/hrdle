@@ -57,12 +57,6 @@
         "deps": []
       },
       {
-        "name": "PaneSizing",
-        "file": "backend/src/services/pane-sizing.ts",
-        "summary": "Reconciles many clients' reported render sizes into one PTY size per pane. A pane has exactly one PTY, so the smallest requested extent wins per dimension (tmux's policy; the larger client sees unused margin) and a pane no client reports keeps its last size. Pure policy - it holds no state and talks to nothing",
-        "deps": []
-      },
-      {
         "name": "PaneReaders",
         "file": "backend/src/services/pane-readers/",
         "summary": "What a pane is asking, read the way that pane's agent draws it. Dispatched on BlockInfo.agent, and an agent with no reader gets no options rather than a general rule - a guess offered to someone wearing the glasses is answered, while an omission is only read. One shape-matching reader for all of them offered a grep hit and a line of prose as answers. The blast radius is per agent: a TUI that changes breaks its own reader and no one else's. Beside the readers: screen-shape.ts, the read by shape alone that the glasses relay uses where no reader applies (an agent without one, a permission prompt), and picker-keys.ts, the keys each row of a read picker answers to, shared by the relay and the question API",
@@ -92,18 +86,6 @@
         "name": "SessionMetadataService",
         "file": "backend/src/services/session-metadata.ts",
         "summary": "Persists a session's theme, its STT vocabulary and the last known sessions for recovery after a reboot. Deliberately not the session order or the title - both live in Rex (order = session order, title = session label), so nothing here can disagree with what Rex shows",
-        "deps": []
-      },
-      {
-        "name": "SessionsService",
-        "file": "backend/src/services/sessions.ts",
-        "summary": "File-based CRUD for session metadata (id, name, createdAt, lastAccessedAt, state), sorted by lastAccessedAt descending",
-        "deps": []
-      },
-      {
-        "name": "PromptHistoryService",
-        "file": "backend/src/services/prompt-history.ts",
-        "summary": "Substring search over ~/.claude/history.jsonl (case-insensitive), returning matches newest first with their project path and session ID",
         "deps": []
       },
       {
@@ -390,20 +372,19 @@
         "summary": "One instance per session for the terminal WebSocket. Owns the split tree, tracks focus, opens a pane's stream lazily (WS subscribe or first input; read-only REST never does), tracks the cursor and alt-screen state from the output, and gives a client a 30s grace period. Renders a single tab and follows tab switches; selectTab / createTab / closeTab drive the tab set. captureViewport composes the viewport from the block's format read",
         "deps": [
           "RexTransport",
-          "PaneLayout",
-          "PaneSizing"
+          "PaneLayout"
         ]
       },
       {
         "name": "PaneLayout",
         "file": "backend/src/services/pane-layout.ts",
-        "summary": "The split tree this app owns, because each client's screen is a different size from the server's own window. Split, close, zoom, ratio adjustment and absolute sizing, rendered to tmux-convention TmuxLayoutNode rectangles shipped as cells. The phone's one-pane view is a zoom here, not Rex's",
+        "summary": "The split tree this app owns, because each client's screen is a different size from the server's own window. Split, close, zoom and ratio adjustment, rendered to tmux-convention TmuxLayoutNode rectangles shipped as cells. The phone's one-pane view is a zoom here, not Rex's",
         "deps": []
       },
       {
         "name": "AgentIntegrations",
         "file": "backend/src/services/agent-integrations.ts",
-        "summary": "What makes each agent report which conversation a pane holds, where it does not do so itself (rex/rex-integrations.ts): a SessionStart hook for Codex and Grok that writes the resume command to the agent's terminal as OSC 7577, a TUI plugin for OpenCode, and trust rules in a marked block of ~/.config/rex/init.lua (Grok, Codex's --no-daemon and detect). Missing pieces are listed on the dashboard and installed by POST /api/integrations/install or hrdle setup",
+        "summary": "What makes each agent report which conversation a pane holds, where it does not do so itself (rex/rex-integrations.ts): a SessionStart hook for Grok and a hook plugin for Antigravity CLI that write the resume command to the agent's terminal as OSC 7577, a TUI plugin for OpenCode, and trust rules in a marked block of ~/.config/rex/init.lua (Grok, Sakana Code, Antigravity CLI, Codex's --no-daemon and detect). Nothing is installed in Codex or Sakana Code, which report their own conversation; a Codex older than 0.176 is asked to update. Missing pieces are listed on the dashboard and installed by POST /api/integrations/install or hrdle setup",
         "deps": [
           "RexClient"
         ]
@@ -419,7 +400,7 @@
       {
         "name": "NotifyHookCleanup",
         "file": "backend/src/services/rex/notify-hook-cleanup.ts",
-        "summary": "Migration code, deleted one week after the Rex release: the installed binary takes its own notify hooks out of the Claude, Codex and Kimi configs on start (each file copied aside first), because a hook still posting a Stop would notify each turn twice",
+        "summary": "Migration code, deleted a month after the Rex release: the installed binary takes its own notify hooks out of the Claude, Codex and Kimi configs on start (each file copied aside first), because a hook still posting a Stop would notify each turn twice",
         "deps": [
           "NotifyCommand"
         ]
@@ -427,7 +408,7 @@
       {
         "name": "MigrateRex",
         "file": "backend/src/commands/migrate-rex.ts",
-        "summary": "Migration code, deleted one week after the Rex release: makes each workspace in herdr's saved state again as a Rex session (label, order, tabs, splits, directories, each agent on its own conversation) and carries theme and speech vocabulary to the new id. --apply is refused while herdr runs",
+        "summary": "Migration code, deleted a month after the Rex release: makes each workspace in herdr's saved state again as a Rex session (label, order, tabs, splits, directories, each agent on its own conversation) and carries theme and speech vocabulary to the new id. --apply is refused while herdr runs",
         "deps": [
           "RexBackend",
           "SessionMetadataService"
@@ -436,7 +417,7 @@
       {
         "name": "CleanupHerdr",
         "file": "backend/src/commands/cleanup-herdr.ts",
-        "summary": "Migration code, deleted one week after the Rex release: lists what the herdr setup left (agent integrations, the supervised server, Hermes's HERDR_* passthrough entries) and takes it back only with --apply, keeping herdr itself and its state. The dashboard lists the same steps with the command to copy",
+        "summary": "Migration code, deleted a month after the Rex release: lists what the herdr setup left (agent integrations, the supervised server, Hermes's HERDR_* passthrough entries) and takes it back only with --apply, keeping herdr itself and its state. The dashboard lists the same steps with the command to copy",
         "deps": [
           "HermesPassthrough"
         ]
@@ -648,16 +629,9 @@
       },
       {
         "method": "GET",
-        "path": "/api/conversations",
+        "path": "/api/conversations/search/stream",
         "group": "Conversations",
-        "description": "The most recent conversations across every project",
-        "file": "backend/src/routes/conversations.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/conversations/search",
-        "group": "Conversations",
-        "description": "Searches them; /search/stream streams the matches (SSE)",
+        "description": "Searches every project's conversations, streaming the matches (SSE)",
         "file": "backend/src/routes/conversations.ts"
       },
       {
@@ -665,13 +639,6 @@
         "path": "/api/conversations/:conversationId",
         "group": "Conversations",
         "description": "One conversation's messages (?agent, projectDirName, last); a peer's id is forwarded",
-        "file": "backend/src/routes/conversations.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/conversations/metadata",
-        "group": "Conversations",
-        "description": "Metadata for { conversationIds }, loaded lazily",
         "file": "backend/src/routes/conversations.ts"
       },
       {
@@ -693,13 +660,6 @@
         "path": "/api/projects/:dirName/conversations",
         "group": "Conversations",
         "description": "One project's conversations",
-        "file": "backend/src/routes/conversations.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/prompts/search",
-        "group": "Conversations",
-        "description": "Searches prompt history",
         "file": "backend/src/routes/conversations.ts"
       },
       {
@@ -774,20 +734,6 @@
       },
       {
         "method": "GET",
-        "path": "/api/files/language",
-        "group": "Files",
-        "description": "Derives the language identifier, isImage and isText from a file path",
-        "file": "backend/src/routes/files.ts"
-      },
-      {
-        "method": "GET",
-        "path": "/api/files/images/:filename",
-        "group": "Files",
-        "description": "Serves images uploaded for a conversation",
-        "file": "backend/src/routes/files.ts"
-      },
-      {
-        "method": "GET",
         "path": "/api/peers",
         "group": "Peers",
         "description": "The registered peers (including self)",
@@ -837,13 +783,6 @@
       },
       {
         "method": "GET",
-        "path": "/api/peers/sessions",
-        "group": "Peers",
-        "description": "Merges and returns the active sessions of every peer (with per-peer errors alongside)",
-        "file": "backend/src/routes/peers.ts"
-      },
-      {
-        "method": "GET",
         "path": "/api/peers/projects",
         "group": "Peers",
         "description": "Projects of every peer, merged; each carries the peer's id, nickname and color",
@@ -853,7 +792,7 @@
         "method": "ALL",
         "path": "/api/peers/:peerId/*",
         "group": "Peers",
-        "description": "/api/<path> on that peer with its token, Range and status passed through: sessions, conversations, projects, prompts, files, images, dashboard, agents, main. The local peer is answered by this server's own API",
+        "description": "/api/<path> on that peer with its token, Range and status passed through: sessions, conversations, projects, files, images, dashboard, agents, main. The local peer is answered by this server's own API",
         "file": "backend/src/routes/peers.ts"
       },
       {
@@ -941,13 +880,6 @@
         "file": "backend/src/routes/push.ts"
       },
       {
-        "method": "GET",
-        "path": "/api/push/subscriptions",
-        "group": "Push",
-        "description": "The registered push subscriptions",
-        "file": "backend/src/routes/push.ts"
-      },
-      {
         "method": "POST",
         "path": "/api/push/subscribe",
         "group": "Push",
@@ -959,13 +891,6 @@
         "path": "/api/push/renew",
         "group": "Push",
         "description": "Refreshes an existing subscription the browser has re-issued",
-        "file": "backend/src/routes/push.ts"
-      },
-      {
-        "method": "POST",
-        "path": "/api/push/unsubscribe",
-        "group": "Push",
-        "description": "Removes a push subscription",
         "file": "backend/src/routes/push.ts"
       },
       {
@@ -1069,7 +994,7 @@
       {
         "name": "WorkspaceList",
         "file": "frontend/src/components/WorkspaceList.tsx",
-        "summary": "The workspace list (Active / History / Dashboard tabs): pane operations, drag-to-reorder, pinch zoom and the History V1/V2 split. Starting work from a phone rather than only watching it is what this screen is for. Its rows, the create-session modal and the session menu live in components/workspace-list/",
+        "summary": "The workspace list (Active / History / Dashboard tabs): pane operations, drag-to-reorder and the History V1/V2 split. Starting work from a phone rather than only watching it is what this screen is for. Its rows, the create-session modal and the session menu live in components/workspace-list/",
         "hooks": [
           "useWorkspaces",
           "useSessionHistory"
@@ -1197,28 +1122,29 @@
       {
         "name": "InputBar",
         "file": "frontend/src/components/InputBar.tsx",
-        "summary": "The persistent input bar above the terminal: prompt history, the slash-command picker and image upload",
+        "summary": "The phone's place for the pane keyboard, under the terminal, with image upload",
         "hooks": [],
         "parents": [
           "DesktopLayout"
         ]
       },
       {
-        "name": "FloatingKeyboard",
-        "file": "frontend/src/components/FloatingKeyboard.tsx",
-        "summary": "The draggable floating keyboard for tablets. Minimizable, and its position is saved per input mode",
+        "name": "TabletKeyboard",
+        "file": "frontend/src/components/TabletKeyboard.tsx",
+        "summary": "The keyboard over the panes, on a tablet and on a phone held sideways: at the edge and the size this device chose, with the panes shrinking around it. The chat's keyboard is drawn in the same slot, and the chat keeps clear of it",
         "hooks": [],
         "parents": [
           "DesktopLayout"
         ]
       },
       {
-        "name": "Keyboard",
-        "file": "frontend/src/components/Keyboard.tsx",
-        "summary": "The virtual keyboard for mobile. Long press for symbols, and a JA toggle for the IME",
+        "name": "PaneKeyboard",
+        "file": "frontend/src/keyboard/PaneKeyboard.tsx",
+        "summary": "Hrdle's flick keyboard typing straight into a pane, with the row of terminal keys",
         "hooks": [],
         "parents": [
-          "InputBar"
+          "InputBar",
+          "TabletKeyboard"
         ]
       },
       {
@@ -1334,8 +1260,7 @@
           "useDashboard",
           "usePeers",
           "useTheme",
-          "useUiScale",
-          "useIsLightMode"
+          "useUiScale"
         ],
         "parents": [
           "WorkspaceList",
@@ -1559,11 +1484,6 @@
         "summary": "Dark and light theme switching (localStorage)"
       },
       {
-        "name": "useIsLightMode",
-        "file": "frontend/src/hooks/useIsLightMode.ts",
-        "summary": "Tracks the data-theme attribute the theme toggle stamps on <html>. SVG charts pick their grid and background colours in JS rather than CSS, so they need the theme as a value"
-      },
-      {
         "name": "useServiceWorkerUpdate",
         "file": "frontend/src/hooks/useServiceWorkerUpdate.ts",
         "summary": "Registers the service worker at module scope (before React mounts, so a worker already waiting from a previous visit is reported immediately) and re-checks sw.js every 30 minutes - a tablet left on one page for hours would otherwise miss a release until the next manual reload"
@@ -1645,7 +1565,6 @@
         "subscribe-conversation",
         "unsubscribe-conversation",
         "subscribe-glasses-relay",
-        "unsubscribe-glasses-relay",
         "subscribe-glasses-screen",
         "unsubscribe-glasses-screen",
         "glasses-screen",
@@ -1656,17 +1575,12 @@
         "resize",
         "split",
         "close-block",
-        "resize-block",
         "select-block",
         "adjust-block",
         "equalize-blocks",
         "zoom-block",
         "set-split-ratios",
-        "pane-demands",
         "request-viewport",
-        "select-window",
-        "create-window",
-        "close-window",
         "ping",
         "client-info",
         "cells-ack"
@@ -1713,11 +1627,11 @@
     },
     {
       "name": "ExtendedSessionResponse",
-      "fields": "extends SessionResponse + indicatorState, ccSessionId, bridgeSessionId, agentSessionId, currentCommand, ccSummary, ccFirstPrompt, ccRecap, ccRecapAt, ccRecapKind, waitingToolName, panes, tabs, activeTabId, messageCount, gitBranch, durationMinutes, firstMessageId, metrics, peerId, peerNickname, peerColor"
+      "fields": "extends SessionResponse + indicatorState, ccSessionId, bridgeSessionId, agentSessionId, currentCommand, ccSummary, ccFirstPrompt, ccRecap, ccRecapAt, ccRecapKind, waitingToolName, panes, tabs, activeTabId, gitBranch, durationMinutes, metrics, peerId, peerNickname, peerColor"
     },
     {
       "name": "BlockInfo",
-      "fields": "blockId, currentCommand, currentPath, agentName, agentColor, isActive, indicatorState, pid"
+      "fields": "blockId, currentCommand, currentPath, isActive, indicatorState, pid"
     },
     {
       "name": "WindowInfo",
@@ -1740,12 +1654,8 @@
       "fields": "altScreen (whether this is an alternate screen, as vim or htop use)"
     },
     {
-      "name": "PaneDemand",
-      "fields": "One client's reported render size for one pane. A pane has one PTY, so the smallest requested extent per dimension wins"
-    },
-    {
       "name": "ControlClientMessage",
-      "fields": "input | resize | split | close-block | resize-block | select-block | adjust-block | equalize-blocks | zoom-block | set-split-ratios | pane-demands | request-viewport | select-window | create-window | close-window | ping | client-info"
+      "fields": "input | resize | split | close-block | select-block | adjust-block | equalize-blocks | zoom-block | set-split-ratios | request-viewport | ping | client-info"
     },
     {
       "name": "ControlServerMessage",
@@ -1753,7 +1663,7 @@
     },
     {
       "name": "MuxClientMessage",
-      "fields": "subscribe | unsubscribe | subscribe-conversation | unsubscribe-conversation | subscribe-glasses-relay | unsubscribe-glasses-relay | subscribe-glasses-screen | unsubscribe-glasses-screen | glasses-screen | glasses-input | (ControlClientMessage + sessionId)"
+      "fields": "subscribe | unsubscribe | subscribe-conversation | unsubscribe-conversation | subscribe-glasses-relay | subscribe-glasses-screen | unsubscribe-glasses-screen | glasses-screen | glasses-input | (ControlClientMessage + sessionId)"
     },
     {
       "name": "MuxServerMessage",
@@ -1785,7 +1695,7 @@
     },
     {
       "name": "PeerClientView",
-      "fields": "extends Peer + wsToken (the Bearer for a WS straight to the peer), status, lastSeenAt, latencyMs, errorMessage"
+      "fields": "extends Peer + wsToken (the Bearer for a WS straight to the peer), status, lastSeenAt, errorMessage"
     },
     {
       "name": "DiscoveredPeer",
@@ -1793,7 +1703,7 @@
     },
     {
       "name": "HistorySession",
-      "fields": "sessionId, projectPath, projectName, firstPrompt (an old name; it actually holds the last user message), lastPrompt, summary, recap, recapAt, modified, startTime, endTime, durationMinutes, messageCount, gitBranch, agent, peerId"
+      "fields": "sessionId, projectPath, projectName, firstPrompt (an old name; it actually holds the last user message), lastPrompt, summary, recap, recapAt, modified, startTime, gitBranch, agent, peerId"
     },
     {
       "name": "SessionMetrics",

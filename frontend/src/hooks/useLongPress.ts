@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { ignorePress } from "../utils/ignored-press";
 
 const HOLD_MS = 600;
 /** Browsers repeat a touch as mouse events; one this soon after it is that. */
@@ -28,6 +29,8 @@ export function useLongPress(onLongPress: (() => void) | undefined) {
 		cancel();
 		if (firedRef.current) return;
 		firedRef.current = true;
+		// What opens is under the finger, and lifting is the end of the hold, not a choice.
+		ignorePress();
 		onLongPressRef.current?.();
 	};
 	const start = () => {

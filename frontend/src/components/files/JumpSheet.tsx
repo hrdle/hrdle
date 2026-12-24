@@ -1,6 +1,7 @@
 import { Clock, Folder, Home, Star, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../ui/Button";
 import type { FileInfo } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
 import { expandPath } from "../../utils/file-places";
@@ -129,7 +130,7 @@ export function JumpSheet({
 			role="presentation"
 		>
 			<div
-				className="flex max-h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-th-border bg-th-surface sm:max-w-md sm:rounded-2xl sm:border"
+				className="flex max-h-[min(85vh,100%)] w-full flex-col overflow-hidden rounded-t-2xl border-t border-th-border bg-th-surface sm:max-w-md sm:rounded-2xl sm:border"
 				onClick={(e) => e.stopPropagation()}
 				onKeyDown={(e) => e.stopPropagation()}
 				role="dialog"
@@ -162,7 +163,7 @@ export function JumpSheet({
 						>
 							{t("files.jumpInputLabel")}
 						</label>
-						<div className="flex h-12 items-center gap-2 rounded-xl border-[1.5px] border-blue-500 bg-th-bg px-3">
+						<div className="flex h-12 items-center gap-2 rounded-xl border-[1.5px] border-key bg-th-bg px-3">
 							<input
 								id="file-jump-path"
 								ref={inputRef}
@@ -183,16 +184,13 @@ export function JumpSheet({
 								spellCheck={false}
 								className="min-w-0 flex-1 bg-transparent font-mono text-[15px] text-th-text outline-none"
 							/>
-							<button
-								type="submit"
-								className="h-8 shrink-0 rounded-lg bg-blue-600 px-3 text-[13px] text-white"
-							>
+							<Button type="submit" variant="primary" className="px-3.5">
 								{t("files.jumpOpen")}
-							</button>
+							</Button>
 						</div>
-						{error && <div className="ml-1 mt-1.5 text-xs text-red-400 light:text-red-700">{error}</div>}
+						{error && <div className="ml-1 mt-1.5 text-xs text-danger">{error}</div>}
 						{suggestions.length > 0 && (
-							<div className="mt-1.5 overflow-hidden rounded-xl border border-th-border bg-th-surface">
+							<div data-keeps-keyboard className="mt-1.5 overflow-hidden rounded-xl border border-th-border bg-th-surface">
 								{suggestions.map((path) => (
 									<button
 										key={path}
@@ -200,7 +198,7 @@ export function JumpSheet({
 										onClick={() => complete(path)}
 										className="flex min-h-11 w-full items-center gap-3 px-4 text-left active:bg-th-surface-hover"
 									>
-										<Folder className="h-[18px] w-[18px] shrink-0 text-yellow-400 light:text-yellow-700" />
+										<Folder className="h-[18px] w-[18px] shrink-0 text-th-text-soft" />
 										<span className="truncate font-mono text-sm text-th-text">
 											{path.slice(path.lastIndexOf("/") + 1)}/
 										</span>
@@ -212,7 +210,7 @@ export function JumpSheet({
 
 					<div className={section}>{t("files.jumpThisSession")}</div>
 					<button type="button" className={row} onClick={() => onNavigate(workingDir)}>
-						<Home className="h-[18px] w-[18px] shrink-0 text-blue-400 light:text-blue-700" />
+						<Home className="h-[18px] w-[18px] shrink-0 text-th-text-soft" />
 						<span className="flex min-w-0 flex-col">
 							<span className="text-sm">{t("files.jumpWorkingDir")}</span>
 							<span className="truncate font-mono text-xs text-th-text-muted">
@@ -248,7 +246,7 @@ export function JumpSheet({
 							<div className={section}>{t("files.jumpBookmarks")}</div>
 							{bookmarks.map((path) => (
 								<button key={path} type="button" className={row} onClick={() => onNavigate(path)}>
-									<Star className="h-[18px] w-[18px] shrink-0 text-amber-500 light:text-amber-700" />
+									<Star className="h-[18px] w-[18px] shrink-0 fill-current text-th-text-soft" />
 									<span className="truncate font-mono text-sm">{toHomeShortPath(path)}</span>
 								</button>
 							))}

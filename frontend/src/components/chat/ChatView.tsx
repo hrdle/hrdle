@@ -1,18 +1,20 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import type {
 	AgentSessionMissing,
 	AgentProvider,
-	ConversationMessage,
-	ToolResultImage,
 } from "../../../../shared/types";
 import { useAgentConversation } from "../../hooks/useAgentConversation";
+import { draftKey, getDraft, type SentPrompt, subscribeDrafts, updateDraft } from "../../services/chat-drafts";
 import type { ConversationStatus } from "../../utils/conversation-status";
-import { ConversationViewer, type PendingPrompt } from "../ConversationViewer";
+import { endOf, withoutRecorded } from "../../utils/sent-prompts";
+import { ConversationViewer } from "../ConversationViewer";
 import { ChatComposer } from "./ChatComposer";
 
 interface ChatViewProps {
 	sessionId: string;
+	/** The pane's directory, where `@` on Hrdle's keyboard looks for files. */
+	cwd?: string;
 	title?: string;
 	subtitle?: string;
 	/** Provider for the active session. Codex sessions skip the WebSocket stream
@@ -22,6 +24,8 @@ interface ChatViewProps {
 	agentSessionId?: string | null;
 	/** Why the pane has no session id, when the server knows. */
 	agentSessionMissing?: AgentSessionMissing;
+	/** Nothing was sent in the conversation yet, so it has no transcript. */
+	beforeFirstPrompt?: boolean;
 	/** The peer the session runs on, when it is not this machine. */
 	peerId?: string;
 	/** The pane the conversation belongs to; the composer writes to its agent. */
@@ -32,6 +36,8 @@ interface ChatViewProps {
 	working?: boolean;
 	/** The pane's agent is waiting on the person: a question may be up. */
 	waiting?: boolean;
+	/** When the pane entered the state it is in (`statusSince`). */
+	statusSince?: string;
 	/** The agent may be asking something its status does not report as
 	 *  `waiting_input` (Hermes keeps the turn open while its clarify waits). */
 	mayAsk?: boolean;
@@ -42,35 +48,15 @@ interface ChatViewProps {
 	onInsertApplied?: (id: number) => void;
 }
 
-interface SentPrompt {
-	text: string;
-	images: ToolResultImage[];
-	/** The conversation's last message when it was sent. */
-	afterId: string | undefined;
-	conversationId: string | null;
-}
-
 /**
- * Whether the transcript has caught up with a prompt sent from here: a turn of
- * the person's own after the message that was last when it went. Not matched by
- * text, since a slash command comes back reworded and images come back as
- * references.
+ * A prompt still missing from a transcript read this long after it was sent,
+ * with the agent at rest and nothing else written either, was a command of the
+ * agent's own (Codex's `/model`), which it answers on its screen and never
+ * records.
  */
-function hasArrived(sent: SentPrompt, messages: ConversationMessage[]): boolean {
-	const from = sent.afterId
-		? messages.findIndex((m) => m.id === sent.afterId)
-		: -1;
-	if (sent.afterId && from < 0) return true;
-	return messages
-		.slice(from + 1)
-		.some(
-			(m) =>
-				m.role === "user" &&
-				!m.system &&
-				(!!m.content || !!m.images?.length) &&
-				!m.toolResult?.length,
-		);
-}
+const UNRECORDED_MS = 10_000;
+
+const NONE_SENT: SentPrompt[] = [];
 
 /** Statuses that are a reason rather than a conversation. */
 /** A more specific explanation for `no-session-id`, when the server has one. */
@@ -155,16 +141,19 @@ const ANTIGRAVITY_BEFORE_FIRST_PROMPT = {
  */
 export function ChatView({
 	sessionId,
+	cwd,
 	title,
 	subtitle,
 	agent,
 	agentSessionId,
 	agentSessionMissing,
+	beforeFirstPrompt,
 	peerId,
 	blockId,
 	active,
 	working = false,
 	waiting = false,
+	statusSince,
 	mayAsk = false,
 	background,
 	insert,
@@ -172,22 +161,43 @@ export function ChatView({
 }: ChatViewProps) {
 	const { t } = useTranslation();
 	const [followSignal, setFollowSignal] = useState(0);
-	const [sent, setSent] = useState<SentPrompt | null>(null);
-	const { messages, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder } = useAgentConversation({
+	const draftOf = blockId ? draftKey(blockId, peerId) : "";
+	const sent = useSyncExternalStore(subscribeDrafts, () => getDraft(draftOf).sent ?? NONE_SENT);
+	const { messages, window: reading, above, live, conversationId, status, workingDir, hasOlder, loadingOlder, loadOlder, lastReadAt } = useAgentConversation({
 		agent,
 		sessionId,
 		agentSessionId,
+		beforeFirstPrompt,
 		peerId,
 	});
-	const pendingPrompt = useMemo<PendingPrompt | null>(
+	const left = useMemo(() => withoutRecorded(sent, { messages, window: reading, above }), [sent, messages, reading, above]);
+	useEffect(() => {
+		if (left !== sent) updateDraft(draftOf, (d) => (d.sent === sent ? { sent: left } : {}));
+	}, [left, sent, draftOf]);
+	const pending = useMemo(
 		() =>
-			sent &&
-			sent.conversationId === conversationId &&
-			!hasArrived(sent, messages)
-				? { text: sent.text, images: sent.images }
-				: null,
-		[sent, conversationId, messages],
+			left.filter(
+				(p) =>
+					!p.recorded &&
+					// None before the agent's first prompt, which is what begins one.
+					(p.conversationId === null || conversationId === null || p.conversationId === conversationId),
+			),
+		[left, conversationId],
 	);
+	const sending = pending.some((p) => p.sending);
+	const mayBeUnrecorded = !sending && !working && !waiting && sent.some((p) => !p.sending && !p.returning);
+	// With no conversation there is nothing to read; the time alone decides.
+	const readAt = conversationId ? lastReadAt : Date.now;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: another prompt, or anything written, starts the time again
+	useEffect(() => {
+		if (!mayBeUnrecorded || !readAt) return;
+		const since = Date.now();
+		const timer = setInterval(() => {
+			if (readAt() - since < UNRECORDED_MS) return;
+			updateDraft(draftOf, (d) => ({ sent: d.sent?.filter((p) => p.sending || p.returning) }));
+		}, 1000);
+		return () => clearInterval(timer);
+	}, [mayBeUnrecorded, sent, messages, readAt, draftOf]);
 
 	const resolvedTitle = title ?? t("conversation.claude");
 	const resolvedSubtitle =
@@ -206,8 +216,16 @@ export function ChatView({
 					: status === "no-session-id" && agent === "antigravity"
 						? ANTIGRAVITY_BEFORE_FIRST_PROMPT
 						: REASON_KEYS[status];
+	// A prompt is to be seen from the moment it leaves the box, whatever there is
+	// to read; once the server has it, what explains an unreadable pane is back.
+	const showPending =
+		pending.length > 0 &&
+		(sending ||
+			status === "empty" ||
+			status === "loading" ||
+			(status === "no-session-id" && !agentSessionMissing));
 	let content: React.ReactNode;
-	if (reason) {
+	if (reason && !showPending) {
 		content = (
 			<div
 				className="flex h-full flex-col items-center justify-center px-6 text-center"
@@ -226,7 +244,7 @@ export function ChatView({
 				</div>
 			</div>
 		);
-	} else if (status === "loading") {
+	} else if (status === "loading" && !showPending) {
 		// Avoid showing a "Loading..." flash every time the view opens. Until the
 		// initial conversation arrives, render an empty container.
 		content = <div className="h-full" data-conversation-status={status} />;
@@ -241,8 +259,9 @@ export function ChatView({
 					/* close handled by parent */
 				}}
 				scrollToBottom
+				live={live}
 				followSignal={followSignal}
-				pendingPrompt={pendingPrompt}
+				pendingPrompts={pending}
 				inline
 				agent={agent}
 				peerId={peerId}
@@ -265,11 +284,13 @@ export function ChatView({
 			{canPrompt && blockId && (
 				<ChatComposer
 					sessionId={sessionId}
+					cwd={cwd ?? workingDir}
 					active={active}
 					blockId={blockId}
 					peerId={peerId}
 					working={working}
 					waiting={waiting}
+					statusSince={statusSince}
 					mayAsk={mayAsk}
 					background={agent === "claude" ? background : undefined}
 					modeAgent={agent === "claude" || agent === "sakana" || agent === "antigravity" ? agent : undefined}
@@ -278,19 +299,11 @@ export function ChatView({
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}
 					onInsertApplied={onInsertApplied}
-					onSent={(prompt, images) => {
-						setSent(
-							prompt.trim() || images.length > 0
-								? {
-										text: prompt,
-										images,
-										afterId: messages[messages.length - 1]?.id,
-										conversationId,
-									}
-								: null,
-						);
-						setFollowSignal((n) => n + 1);
+					conversation={{
+						after: status === "no-session-id" ? { begins: true } : endOf({ messages, window: reading, above }),
+						conversationId,
 					}}
+					onSend={() => setFollowSignal((n) => n + 1)}
 				/>
 			)}
 		</div>

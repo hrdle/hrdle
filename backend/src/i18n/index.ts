@@ -71,15 +71,15 @@ const translations: Record<string, Translations> = {
       cmdRestart: "systemctl --user restart {{service}}   # Restart",
       cmdStop: "systemctl --user stop {{service}}      # Stop",
       cmdLogs: "journalctl --user -u {{service}} -f    # View logs",
-      enablingAutostart: "Enabling autostart on boot...",
+      enablingAutostart: "Enabling autostart on boot…",
       autostartEnabled: "Autostart on boot enabled",
       autostartFailed: "Failed to enable autostart. Run manually:",
       autostartCommand: "loginctl enable-linger $USER",
       passwordNotSetEnv: "Password not set: Edit ~/.config/{{configDir}}/env"
     },
     uninstall: {
-      hermesPaneEnvRemoved: "Removed the block variables hrdle added to Hermes",
-      hermesPaneEnvFailed: "warning: Could not remove the block variables from Hermes profile {{profile}}: {{error}}",
+      hermesPaneEnvRemoved: "Removed the pane variables hrdle added to Hermes",
+      hermesPaneEnvFailed: "warning: Could not remove the pane variables from Hermes profile {{profile}}: {{error}}",
       title: "{{product}} Uninstall",
       removedService: "Removed service",
       removedUpdate: "Removed update service",
@@ -115,33 +115,29 @@ const translations: Record<string, Translations> = {
       rateLimitHintAnon: "Hint: Authenticate to raise the limit to 5000/hr",
       rateLimitResetAt: "Resets at: {{time}}"
     },
-    usage: {
-      limitReached: "Limit reached",
-      willHitLimit: "Will hit limit in {{time}} at this pace"
-    },
     widget: {
-      needsYou: "Waiting on you: {{count}}",
-      needsNone: "Nothing waiting on you",
+      needsYou: "Needs you {{count}}",
+      needsNone: "Needs you: none",
       question: "question",
       permission: "permission",
       input: "input",
       more: "and {{count}} more",
-      status: "Working {{working}} · Unseen {{unseen}}",
+      status: "Working {{working}} / Done · unseen {{unseen}}",
       main: "Main:",
       mainNone: "Main: nothing yet",
-      groupNeedsYou: "Waiting",
-      groupUnseen: "Unseen",
+      groupNeedsYou: "Needs you",
+      groupUnseen: "Done · unseen",
       groupWorking: "Working",
       usage: "Claude 5h {{fiveHour}}% · week {{sevenDay}}%",
       weekdays: "Sun,Mon,Tue,Wed,Thu,Fri,Sat",
       clock: "{{weekday}} {{month}}/{{day}} {{time}}"
     },
     evenAgent: {
-      noMain: "The main is not running. Turn it on in Hrdle's settings.",
-      blocked: "The main is waiting for an answer on its screen. Answer it in Hrdle first.",
-      failed: "Could not reach the main.",
-      stillWorking: "Still working on it. The answer will be in the main's chat in Hrdle.",
-      busy: "The main is still answering the last thing you said. Ask again once it is done."
+      noMain: "Main is not running. Turn it on in Hrdle's settings.",
+      blocked: "Main is waiting for an answer on its screen. Answer it in Hrdle first.",
+      failed: "Could not reach Main.",
+      stillWorking: "Still working on it. The answer will be in Main's chat in Hrdle.",
+      busy: "Main is still answering the last thing you said. Ask again once it is done."
     }
   },
   ja: {
@@ -206,15 +202,15 @@ const translations: Record<string, Translations> = {
       cmdRestart: "systemctl --user restart {{service}}   # 再起動",
       cmdStop: "systemctl --user stop {{service}}      # 停止",
       cmdLogs: "journalctl --user -u {{service}} -f    # ログ表示",
-      enablingAutostart: "PC起動時の自動起動を有効化中...",
+      enablingAutostart: "PC起動時の自動起動を有効化中…",
       autostartEnabled: "PC起動時の自動起動を有効化しました",
       autostartFailed: "自動起動の有効化に失敗しました。手動で実行してください:",
       autostartCommand: "loginctl enable-linger $USER",
       passwordNotSetEnv: "パスワード未設定: ~/.config/{{configDir}}/env を編集してください"
     },
     uninstall: {
-      hermesPaneEnvRemoved: "hrdle が Hermes に追加したブロックの変数を外しました",
-      hermesPaneEnvFailed: "警告: Hermes のプロファイル {{profile}} からブロックの変数を外せませんでした: {{error}}",
+      hermesPaneEnvRemoved: "hrdle が Hermes に追加したペインの変数を外しました",
+      hermesPaneEnvFailed: "警告: Hermes のプロファイル {{profile}} からペインの変数を外せませんでした: {{error}}",
       title: "{{product}} アンインストール",
       removedService: "サービスを削除しました",
       removedUpdate: "更新サービスを削除しました",
@@ -250,33 +246,29 @@ const translations: Record<string, Translations> = {
       rateLimitHintAnon: "ヒント: 認証すると上限が 5000/時 に拡大されます",
       rateLimitResetAt: "リセット時刻: {{time}}"
     },
-    usage: {
-      limitReached: "リミット到達中",
-      willHitLimit: "このペースで{{time}}後にリミット到達"
-    },
     widget: {
-      needsYou: "あなた待ち {{count}}",
-      needsNone: "あなた待ちなし",
+      needsYou: "Needs you {{count}}",
+      needsNone: "Needs you なし",
       question: "質問",
       permission: "許可",
       input: "入力",
       more: "ほか{{count}}件",
-      status: "作業中 {{working}} · 未読 {{unseen}}",
-      main: "メイン:",
-      mainNone: "メイン: まだ報告なし",
-      groupNeedsYou: "あなた待ち",
-      groupUnseen: "未読",
-      groupWorking: "作業中",
+      status: "Working {{working}} / Done · unseen {{unseen}}",
+      main: "Main:",
+      mainNone: "Main: まだ報告なし",
+      groupNeedsYou: "Needs you",
+      groupUnseen: "Done · unseen",
+      groupWorking: "Working",
       usage: "Claude 5h {{fiveHour}}% · 週 {{sevenDay}}%",
       weekdays: "日,月,火,水,木,金,土",
       clock: "{{month}}/{{day}}({{weekday}}) {{time}}"
     },
     evenAgent: {
-      noMain: "メインが動いていません。Hrdle の設定でオンにしてください。",
-      blocked: "メインが画面の質問への答えを待っています。先に Hrdle で答えてください。",
-      failed: "メインに届けられませんでした。",
-      stillWorking: "まだ作業中です。答えは Hrdle のメインのチャットに出ます。",
-      busy: "メインはまだ前の話に答えています。終わってからもう一度話しかけてください。"
+      noMain: "Main が動いていません。Hrdle の設定でオンにしてください。",
+      blocked: "Main が画面の質問への答えを待っています。先に Hrdle で答えてください。",
+      failed: "Main に届けられませんでした。",
+      stillWorking: "まだ作業中です。答えは Hrdle の Main のチャットに出ます。",
+      busy: "Main はまだ前の話に答えています。終わってからもう一度話しかけてください。"
     }
   }
 };
@@ -295,11 +287,6 @@ function detectLanguage(): string {
 }
 
 const currentLanguage = detectLanguage();
-
-/** Which language this host speaks, for text composed rather than looked up. */
-export function currentLocale(): string {
-  return currentLanguage;
-}
 
 // Get nested value from object using dot notation
 function getNestedValue(obj: Translations, key: string): string | undefined {

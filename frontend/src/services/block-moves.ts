@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { BlockMoveResult, MoveErrorCode, PeerClientView } from "../../../shared/types";
+import { type BlockMoveResult, MOVE_UNDO_MS, type MoveErrorCode, type PeerClientView } from "../../../shared/types";
 import {
 	blockNameIn,
 	type MoveGoal,
@@ -21,7 +21,10 @@ import { sessionFetch } from "./peer-fetch";
  * outlives whichever of those asked.
  */
 
-interface MoveRecord {
+/** What the sheet promises; a move's own record carries what the server granted. */
+export const UNDO_SECONDS = MOVE_UNDO_MS / 1000;
+
+export interface MoveRecord {
 	moveId: string;
 	peerId: string;
 	fromSessionId: string;
@@ -40,6 +43,8 @@ export interface MoveToast {
 	record?: MoveRecord;
 	/** The block is somewhere this page is not showing. */
 	elsewhere?: boolean;
+	/** The undo a notice covers, back once the notice goes. */
+	covers?: MoveToast;
 }
 
 /** The block a menu or the move sheet is open for. */
@@ -94,11 +99,17 @@ export const openMoveSheet = (sheet: MoveTarget) => set({ sheet, menu: null });
 export const closeMoveUi = () => set({ menu: null, sheet: null });
 
 export function dismissMoveToast(id: number): void {
-	if (state.toast?.id === id) set({ toast: null });
+	const { toast } = state;
+	if (toast?.id !== id) return;
+	const under = toast.covers;
+	const undoable = under?.record && state.records.includes(under.record) && under.record.expiresAt > Date.now();
+	set({ toast: undoable ? under : null });
 }
 
+/** A notice in front of the undo toast, which stays undoable behind it. */
 export function showMoveNotice(text: string, error = false): void {
-	set({ toast: { id: ++toastId, text, error } });
+	const covers = state.toast?.record ? state.toast : state.toast?.covers;
+	set({ toast: { id: ++toastId, text, error, covers } });
 }
 
 /** The move an undo would take back, as long as the server still can. */
@@ -144,9 +155,13 @@ function doneText(subject: MoveSubject, goal: MoveGoal, emptied: boolean, t: TFu
 			? t("move.done.toNewSession", { name })
 			: goal.kind === "swap"
 				? t("move.done.swapped", { name, other: blockNameIn(goal.session, goal.blockId, t) })
-				: goal.session.id === from.id
-					? t("move.done.moved", { name })
-					: t("move.done.toSession", { name, session: sessionTitle(goal.session, t) });
+				: goal.session.id !== from.id
+					? t("move.done.toSession", { name, session: sessionTitle(goal.session, t) })
+					: goal.kind === "beside"
+						? t(`move.done.beside.${goal.side}`, { name, other: blockNameIn(goal.session, goal.blockId, t) })
+						: goal.kind === "edge"
+							? t(`move.done.edge.${goal.side}`, { name })
+							: t("move.done.moved", { name });
 	return emptied ? `${said} ${t("move.done.closed", { session: sessionTitle(from, t) })}` : said;
 }
 

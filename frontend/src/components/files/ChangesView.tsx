@@ -33,20 +33,20 @@ function gitStatusLabel(status: string): {
 		case "A":
 			return {
 				label: "Added",
-				color: "text-green-400 light:text-green-700",
-				dotColor: "bg-green-500",
+				color: "text-th-success",
+				dotColor: "bg-th-success",
 			};
 		case "D":
 			return {
 				label: "Deleted",
-				color: "text-red-400 light:text-red-700",
-				dotColor: "bg-red-500",
+				color: "text-danger",
+				dotColor: "bg-danger",
 			};
 		case "R":
 			return {
 				label: "Renamed",
-				color: "text-blue-400 light:text-blue-700",
-				dotColor: "bg-blue-500",
+				color: "text-th-text",
+				dotColor: "bg-key",
 			};
 		case "??":
 			return {
@@ -57,14 +57,14 @@ function gitStatusLabel(status: string): {
 		case "U":
 			return {
 				label: "Conflict",
-				color: "text-orange-400 light:text-orange-700",
-				dotColor: "bg-orange-500",
+				color: "text-th-warning",
+				dotColor: "bg-th-warning",
 			};
 		default:
 			return {
 				label: "Modified",
-				color: "text-yellow-400 light:text-yellow-700",
-				dotColor: "bg-yellow-500",
+				color: "text-th-warning",
+				dotColor: "bg-th-warning",
 			};
 	}
 }
@@ -198,8 +198,8 @@ function TreeView({
 									? statusInfo.dotColor
 									: isClaudeChange &&
 											(node.change as FileChange).toolName === "Write"
-										? "bg-green-500"
-										: "bg-yellow-500"
+										? "bg-th-success"
+										: "bg-th-warning"
 							}`}
 						/>
 						<span className="text-sm truncate flex-1">{node.name}</span>
@@ -419,8 +419,8 @@ export function ChangesView({
 										<div
 											className={`w-2 h-2 rounded-full shrink-0 ${
 												change.toolName === "Write"
-													? "bg-green-500"
-													: "bg-yellow-500"
+													? "bg-th-success"
+													: "bg-th-warning"
 											}`}
 										/>
 										<div className="flex-1 min-w-0">

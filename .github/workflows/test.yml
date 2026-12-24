@@ -2,9 +2,16 @@ name: Test
 
 on:
   push:
-    branches: [main]
+    branches: [main, ux/rebuild]
   pull_request:
-    branches: [main]
+    branches: [main, ux/rebuild]
+
+# A push to a pull request stops the run of the commit it replaces. Pushes to a
+# branch each get a group of their own: in a shared one a waiting run is
+# dropped for the next even without cancel-in-progress.
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -38,8 +45,12 @@ jobs:
   # Mobile renders a different component tree from desktop and tablet, and until
   # this job existed no viewport other than desktop was ever exercised. These
   # specs stub every /api call, so they need neither a backend nor herdr.
-  responsive:
+  responsive-shard:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     steps:
       - name: Checkout
@@ -53,18 +64,63 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(bunx playwright --version | tr -dc '0-9.')" >> "$GITHUB_OUTPUT"
+        working-directory: frontend
+
+      - name: Cache Playwright chromium
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # Downloads nothing when the cache holds it.
       - name: Install Playwright chromium
-        run: bunx playwright install --with-deps chromium
+        run: bunx playwright install chromium
+        working-directory: frontend
+
+      # A slow package mirror has taken 13 minutes over what is usually done in
+      # 15 seconds. The limit is on the download alone: stopped while it installs,
+      # apt leaves a dpkg behind that holds the lock. Run as root so that the
+      # limit ends apt as well, and not only the command that started it.
+      - name: Install chromium's system packages
+        run: |
+          echo 'APT::Get::Download-Only "true";' > "$RUNNER_TEMP/download-only"
+          for try in 1 2 3; do
+            if sudo env "PATH=$PATH" "APT_CONFIG=$RUNNER_TEMP/download-only" timeout --kill-after=10 180 bunx playwright install-deps chromium; then
+              bunx playwright install-deps chromium
+              exit 0
+            fi
+            echo "::warning::system packages: try $try did not finish"
+          done
+          exit 1
         working-directory: frontend
 
       - name: Run responsive e2e (desktop / tablet / mobile)
-        run: bun run test:e2e:responsive
+        run: bun run test:e2e:responsive --shard=${{ matrix.shard }}/${{ strategy.job-total }}
         working-directory: frontend
 
       - name: Upload report on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: frontend/playwright-report/
           retention-days: 7
+
+  # The one check to look at for all the shards.
+  responsive:
+    runs-on: ubuntu-latest
+    needs: responsive-shard
+    # Without this a failed or cancelled shard skips the job, and a skipped
+    # check counts as passed.
+    if: always()
+
+    steps:
+      - name: Every shard passed
+        env:
+          RESULT: ${{ needs.responsive-shard.result }}
+        run: |
+          echo "responsive shards: $RESULT"
+          test "$RESULT" = success

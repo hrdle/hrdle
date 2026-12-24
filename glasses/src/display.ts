@@ -423,6 +423,8 @@ export interface AppState {
    * a clear recording of silence.
    */
   voiceFailed?: boolean
+  /** What the server said instead, when it said why: shown in place of the stock text. */
+  voiceFailedScreen?: string
   // ── Glasses relay channel ──
   /** Active waiting items, priority order (first = shown in the overlay). */
   /**
@@ -716,23 +718,6 @@ const SPINNER = ['·', '•']
 /** Slow on purpose: each frame costs a BLE round trip, and the question is
  *  only whether something is alive. */
 export const SPINNER_INTERVAL_MS = 3000
-
-/**
- * How much quiet closes a microphone nobody is speaking into.
- *
- * A recording is not capped: dictating a long instruction, or stopping to
- * think in the middle of one, must not be the thing that ends it. What is
- * capped is silence, because an open microphone is far more likely to be one
- * somebody forgot to stop than one still being spoken into, and left running
- * it costs the wearer's battery and the upload.
- *
- * The screen says the number rather than counting down to it. A countdown
- * would mean redrawing the panel every second over BLE for the entire
- * recording, which is the opposite of how everything else here behaves: the
- * spinner is deliberately slow for the same reason, and an idle app sends
- * nothing at all.
- */
-export const IDLE_STOP_MS = 30_000
 
 function spinnerFrame(state: AppState): string {
   return SPINNER[(state.spinnerTick ?? 0) % SPINNER.length]
@@ -2097,7 +2082,8 @@ function voiceContent(state: AppState): { headerText: string; bodyText: string; 
               ? '(the microphone did not open)\n\nThe exit dialog keeps it closed. Close this app and open it again'
               : '(the microphone did not open)\n\nNothing was listening, so there is nothing to send'
             : state.voiceFailed
-              ? '(the transcription did not come back)\n\nSay it again - the recording was not the problem'
+              ? state.voiceFailedScreen ??
+                '(the transcription did not come back)\n\nSay it again - the recording was not the problem'
               : state.voicePhrases?.length
                 ? '(nothing was recognized)\n\nDouble-tap to speak again'
                 : state.voiceHeardSpeech

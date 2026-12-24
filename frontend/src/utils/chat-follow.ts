@@ -1,12 +1,10 @@
 /**
  * Whether the chat view follows new messages to the end.
  *
- * It follows only while the reader is at the live edge. Being at the edge is
- * read off the scroll geometry, so it has to be read again whenever the
- * geometry changes - not only when the list scrolls. A tool card the reader
- * opens near the end grows the list below them without a scroll event, and a
- * verdict left over from before it would carry the next message's follow
- * straight past the output they opened it to read.
+ * It follows until the reader moves up, and that is kept as a fact rather than
+ * worked out from the position: a keyboard opening, a reply arriving and the
+ * list library correcting its estimates all move the end away from the view,
+ * and several of them can land between two scroll events.
  */
 
 export interface ScrollGeometry {
@@ -15,68 +13,60 @@ export interface ScrollGeometry {
 	clientHeight: number;
 }
 
-export interface EdgeState {
-	/** The reader left the edge on purpose; only reaching the very end clears it. */
-	leftEdge: boolean;
-	/** New messages scroll into view. */
-	atBottom: boolean;
-}
-
 /**
- * How far from the end still counts as the end. Following aligns the last
- * message to the viewport's edge and leaves the column's own bottom space
- * unscrolled below it, so the space itself has to count as "at the end".
+ * How far from the end still counts as the end for a card the reader opened:
+ * the column's own space below the last message, and a line or two.
  */
 export function bottomThreshold(bottomSpace: number): number {
 	return bottomSpace + 48;
 }
 
-function fromEnd(g: ScrollGeometry): number {
+export function fromEnd(g: ScrollGeometry): number {
 	return g.scrollHeight - g.scrollTop - g.clientHeight;
 }
 
-function settle(
-	leftEdge: boolean,
-	g: ScrollGeometry,
-	bottomSpace: number,
-): EdgeState {
-	return {
-		leftEdge,
-		atBottom: !leftEdge && fromEnd(g) <= bottomThreshold(bottomSpace),
-	};
+/** What a scroll event came from, as far as it can be told. */
+export interface ScrollCause {
+	/** The position is one the app or the list library wrote. */
+	written: boolean;
+	/** A finger, wheel, key or pointer is moving the list, or did a moment ago. */
+	byHand: boolean;
 }
 
 /**
- * After the list scrolled. A move up by the reader's own hand leaves the edge
- * however close to it they still are: the threshold is for where a
- * programmatic follow lands, not for what a finger meant.
+ * Whether the reader scrolled the list from `before` to `now`. A move nothing
+ * accounts for - not written, and no size changed - is theirs too: find in page
+ * and a screen reader scroll with no input the list hears of.
  */
-export function afterScroll(
-	state: EdgeState,
-	g: ScrollGeometry,
-	movedUpByHand: boolean,
+export function movedByReader(before: ScrollGeometry, now: ScrollGeometry, { written, byHand }: ScrollCause): boolean {
+	// The browser can send a second event for a move already heard of.
+	if (written || now.scrollTop === before.scrollTop) return false;
+	return byHand || (before.scrollHeight === now.scrollHeight && before.clientHeight === now.clientHeight);
+}
+
+/** After the list scrolled from `before` to `now`. */
+export function followAfterScroll(
+	following: boolean,
+	before: ScrollGeometry,
+	now: ScrollGeometry,
+	cause: ScrollCause,
 	bottomSpace: number,
-): EdgeState {
-	let leftEdge = state.leftEdge;
-	if (movedUpByHand) leftEdge = true;
-	else if (fromEnd(g) <= bottomSpace + 8) leftEdge = false;
-	return settle(leftEdge, g, bottomSpace);
+): boolean {
+	// The browser's own clamping, when the view grows or the list shrinks, ends here.
+	if (fromEnd(now) <= 1) return true;
+	if (!movedByReader(before, now, cause)) return following;
+	if (now.scrollTop < before.scrollTop - 1) return false;
+	// The empty space below the last message need not be scrolled through.
+	if (now.scrollTop > before.scrollTop && fromEnd(now) <= bottomSpace + 8) return true;
+	return following;
 }
 
 /**
- * After the list changed size because of something the reader did in it
- * (opened or closed a card). Content that now runs past the edge means they
- * are reading it, not waiting at the end; content that shrank back is left to
- * the scroll event its clamping fires.
+ * After the reader opened or closed a card. Content that now runs past the
+ * edge means they are reading it, not waiting at the end.
  */
-export function afterReaderResize(
-	state: EdgeState,
-	g: ScrollGeometry,
-	bottomSpace: number,
-): EdgeState {
-	const leftEdge =
-		state.leftEdge || fromEnd(g) > bottomThreshold(bottomSpace);
-	return settle(leftEdge, g, bottomSpace);
+export function followAfterCard(following: boolean, now: ScrollGeometry, bottomSpace: number): boolean {
+	return following && fromEnd(now) <= bottomThreshold(bottomSpace);
 }
 
 /**
@@ -91,6 +81,11 @@ export function watchingVideo(list: Element): boolean {
 		if (box.bottom > view.top && box.top < view.bottom) return true;
 	}
 	return false;
+}
+
+/** Whether some of the list's text is selected, which stays so after the finger or the mouse lets go. */
+export function selectingIn(list: Element, selection = document.getSelection()): boolean {
+	return !!selection && !selection.isCollapsed && (list.contains(selection.anchorNode) || list.contains(selection.focusNode));
 }
 
 /** The rows to render with the ones that must stay rendered, in order. */

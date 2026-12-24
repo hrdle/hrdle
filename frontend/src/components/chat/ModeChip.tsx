@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { authFetch } from "../../services/api";
+import { failureText } from "./failure-text";
 import { paneUrl } from "./pane-url";
 
 export type ModeAgent = "claude" | "sakana" | "antigravity";
@@ -90,7 +91,7 @@ export function ModeChip({ agent, sessionId, blockId, peerId, readable }: ModeCh
 			if (data.mode) setMode(data.mode);
 			if (!res.ok) throw new Error(data.error || `status ${res.status}`);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : String(err));
+			setError(failureText(t, err, "conversation.modeFailed"));
 		} finally {
 			setChanging(false);
 		}
@@ -106,12 +107,12 @@ export function ModeChip({ agent, sessionId, blockId, peerId, readable }: ModeCh
 				disabled={changing || !readable}
 				aria-expanded={open}
 				aria-label={t("conversation.modeLabel", { mode: t(`conversation.mode.${mode}`) })}
-				title={error ? t("conversation.modeFailed", { reason: error }) : undefined}
+				title={error ?? undefined}
 				className={`flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] disabled:opacity-50 ${
 					open
 						? "border-cv-text-muted bg-cv-surface-hover text-cv-text"
 						: error
-							? "border-red-400/60 text-cv-text-secondary"
+							? "border-danger/60 text-cv-text-secondary"
 							: "border-cv-border text-cv-text-secondary hover:bg-cv-surface-hover"
 				}`}
 			>

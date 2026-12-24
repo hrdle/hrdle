@@ -23,6 +23,7 @@ import { API_BASE, authFetch } from "../../services/api";
 import { coverPanes } from "../../services/mux-connection";
 import { formatRelativeTime } from "../../utils/format";
 import { createLayerHistory, type LayerHistory } from "../../utils/layer-history";
+import { rememberSpaceOrigin } from "../../utils/space-origins";
 import { requestMainChatInsert, requestOpenMain } from "../../utils/main-open";
 import {
 	mainApiPath,
@@ -66,7 +67,11 @@ function useSpaceUrl(
 		setState((s) => ({ ...s, url: null, failed: false }));
 		authFetch(`${API_BASE}${spacesApiPath(peerId)}/${encodeURIComponent(name)}/open`)
 			.then((res) => (res.ok ? (res.json() as Promise<{ url: string; page: string }>) : Promise.reject(res.status)))
-			.then((r) => !cancelled && setState({ url: r.url, page: r.page, failed: false }))
+			.then((r) => {
+				if (cancelled) return;
+				rememberSpaceOrigin(r.url);
+				setState({ url: r.url, page: r.page, failed: false });
+			})
 			.catch(() => !cancelled && setState({ url: null, page: null, failed: true }));
 		return () => {
 			cancelled = true;
@@ -167,13 +172,13 @@ function SpaceRow({
 				zIndex: isDragging ? 10 : undefined,
 				position: "relative",
 			}}
-			className="flex items-stretch bg-th-surface"
+			className={`flex items-stretch rounded-control ${isDragging ? "bg-th-surface-active" : ""}`}
 		>
 			{sortable && (
 				<button
 					type="button"
 					aria-label={t("spaces.reorder")}
-					className="flex w-9 shrink-0 touch-none items-center justify-center text-th-text-faint hover:text-th-text-secondary cursor-grab active:cursor-grabbing"
+					className="flex w-tap shrink-0 touch-none items-center justify-center text-th-text-faint hover:text-th-text-secondary cursor-grab active:cursor-grabbing"
 					{...attributes}
 					{...listeners}
 				>
@@ -183,33 +188,30 @@ function SpaceRow({
 			<button
 				type="button"
 				onClick={() => onOpen(space.name)}
-				className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 py-3 text-left transition-colors hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] ${sortable ? "" : "pl-4"}`}
+				className={`flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-control py-2 text-left transition-colors hover:bg-th-surface-hover active:bg-th-surface-active ${sortable ? "" : "pl-3"}`}
 			>
-				{space.screenshotAt && (
-					<SpaceThumbnail
-						space={space}
-						peerId={peerId}
-						className="h-14 w-10 shrink-0 rounded-md border border-th-border object-cover object-top"
-					/>
-				)}
-				<div className="min-w-0 flex-1">
-					<div className="truncate text-[15px] text-th-text">{space.title}</div>
-					{space.description && (
-						<p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-th-text-muted">
-							{space.description}
-						</p>
+				<span className="flex h-10 w-[58px] shrink-0 items-center justify-center overflow-hidden rounded-chip border border-th-border bg-th-surface">
+					{space.screenshotAt ? (
+						<SpaceThumbnail space={space} peerId={peerId} className="h-full w-full object-cover object-top" />
+					) : (
+						<LayoutGrid className="h-4 w-4 text-th-text-faint" aria-hidden="true" />
 					)}
-					<p className="mt-1 text-[11px] text-th-text-faint">
+				</span>
+				<span className="min-w-0 flex-1">
+					<span className="block truncate font-semibold text-[15px] text-th-text">{space.title}</span>
+					{space.description && (
+						<span className="line-clamp-2 text-[12.5px] text-th-text-muted">{space.description}</span>
+					)}
+					<span className="block truncate text-[11.5px] text-th-text-faint">
 						{t("spaces.updated", { when: formatRelativeTime(space.updatedAt, t, i18n.language) })}
-					</p>
-				</div>
-				<ChevronRight className="h-4 w-4 shrink-0 text-th-text-faint" />
+					</span>
+				</span>
 			</button>
 			<button
 				type="button"
 				onClick={() => onMenu(space)}
 				aria-label={t("spaces.more", { title: space.title })}
-				className="flex w-11 shrink-0 items-center justify-center text-th-text-muted transition-colors hover:text-th-text-soft"
+				className="flex w-tap shrink-0 items-center justify-center rounded-control text-th-text-muted transition-colors hover:text-th-text-soft"
 			>
 				<MoreHorizontal className="h-5 w-5" />
 			</button>
@@ -265,7 +267,7 @@ function SpaceMenu({
 							<button
 								type="button"
 								onClick={onDelete}
-								className="min-h-10 rounded-md bg-red-600 px-4 text-sm font-medium text-white"
+								className="min-h-10 rounded-md border border-danger/40 px-4 text-sm font-medium text-danger hover:bg-danger/10"
 							>
 								{t("spaces.delete")}
 							</button>
@@ -282,7 +284,7 @@ function SpaceMenu({
 						<button
 							type="button"
 							role="menuitem"
-							className={`${row} text-red-400 light:text-red-700`}
+							className={`${row} text-danger`}
 							onClick={() => setConfirmDelete(true)}
 						>
 							{t("spaces.delete")}
@@ -336,11 +338,8 @@ function SpaceList({
 
 	return (
 		<>
-			<div className="flex shrink-0 items-center justify-between gap-2 border-b border-th-tint/[0.06] px-4 py-2">
-				<h1 className="inline-flex items-center gap-2 text-sm font-medium text-th-text">
-					<LayoutGrid className="h-4 w-4 text-th-text-muted" />
-					{t("spaces.title")}
-				</h1>
+			<div className="flex shrink-0 items-center justify-between gap-2 py-2 pr-1.5 pl-4">
+				<h1 className="font-bold text-[20px] text-th-text">{t("spaces.title")}</h1>
 				{onClose && (
 					<button type="button" onClick={onClose} aria-label={t("spaces.closeMenu")} title={t("spaces.closeMenu")} className={iconButton}>
 						{closeIcon === "collapse" ? <PanelLeftClose className="h-5 w-5" /> : <X className="h-5 w-5" />}
@@ -348,7 +347,7 @@ function SpaceList({
 				)}
 			</div>
 			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-				<div className="w-full space-y-6 px-3 py-3">
+				<div className="w-full space-y-3 px-2 pb-3">
 					{failed && data === null && (
 						<p className="px-1 py-6 text-sm text-th-text-muted">{t("spaces.loadFailed")}</p>
 					)}
@@ -361,7 +360,7 @@ function SpaceList({
 					{spaces && spaces.length > 0 && (
 						<DndContext collisionDetection={closestCenter} onDragEnd={onDragEnd}>
 							<SortableContext items={spaces.map((s) => s.name)} strategy={verticalListSortingStrategy}>
-								<ul className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim">
+								<ul className="space-y-0.5">
 									{spaces.map((space) => (
 										<SpaceRow
 											key={space.name}
@@ -377,18 +376,18 @@ function SpaceList({
 						</DndContext>
 					)}
 					{hidden.length > 0 && (
-						<section className="space-y-1.5">
+						<section className="space-y-1.5 border-th-border border-t pt-2">
 							<button
 								type="button"
 								onClick={() => setShowHidden((v) => !v)}
 								aria-expanded={showHidden}
-								className="inline-flex min-h-10 items-center gap-1 px-1 text-xs font-medium text-th-text-muted hover:text-th-text-soft"
+								className="inline-flex min-h-tap items-center gap-1 px-1 text-[13.5px] text-th-text-muted hover:text-th-text-soft"
 							>
 								{showHidden ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
 								{t("spaces.past", { count: hidden.length })}
 							</button>
 							{showHidden && (
-								<ul className="divide-y divide-th-border overflow-hidden rounded-xl border border-th-border-dim opacity-80">
+								<ul className="space-y-0.5 opacity-80">
 									{hidden.map((space) => (
 										<SpaceRow
 											key={space.name}

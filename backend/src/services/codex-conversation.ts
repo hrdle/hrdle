@@ -1,9 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { Database } from 'bun:sqlite';
 import type { ConversationMessage, ToolResultImage, ToolUseInfo, ToolResultInfo } from '../../../shared/types';
-import { externalizeImages } from './conversation-images';
+import { codexErrorText } from './codex';
+import { type RecordPlace, type TranscriptFormat, type TranscriptParser, TranscriptPages, transcriptPages } from './transcript-pages';
 
 interface RolloutEvent {
   timestamp?: string;
@@ -21,6 +22,8 @@ interface RolloutEvent {
     summary?: Array<{ type?: string; text?: string }>;
     local_images?: unknown;
     images?: unknown;
+    error?: unknown;
+    last_agent_message?: unknown;
   };
 }
 
@@ -152,7 +155,202 @@ function toolFromItem(item: RolloutItem): { use: ToolUseInfo; result: ToolResult
 }
 
 /**
- * Reads conversation messages from a Codex thread's rollout JSONL.
+ * Records that are never read here and can be tens of megabytes: a compaction
+ * carries the whole context again. Told by the head of the line, before it is
+ * parsed.
+ */
+const SKIPPED = /^.{0,200}?"type":"compacted"/;
+
+const TOOL_ITEMS = new Set(['CommandExecution', 'FileChange', 'ImageView', 'Extension']);
+
+function placeOf({ type, payload }: RolloutEvent): RecordPlace | undefined {
+  if (type === 'event_msg') {
+    if (payload?.type === 'user_message') return 'turn';
+    if (payload?.type === 'agent_message') return 'message';
+    if (payload?.type === 'task_complete') return payload.error ? 'message' : undefined;
+    if (payload?.type !== 'item_completed') return undefined;
+    const item = payload.item?.type ?? '';
+    if (item === 'UserMessage') return 'turn';
+    return item === 'AgentMessage' || TOOL_ITEMS.has(item) ? 'message' : undefined;
+  }
+  if (type !== 'response_item') return undefined;
+  switch (payload?.type) {
+    // It carries the images of the `UserMessage` after it.
+    case 'message':
+      return payload.role === 'user' ? 'lead' : undefined;
+    case 'function_call':
+      return 'message';
+    case 'function_call_output':
+      return 'result';
+    default:
+      return undefined;
+  }
+}
+
+function createCodexParser(): TranscriptParser<RolloutEvent> {
+  const messages: ConversationMessage[] = [];
+  let current: ConversationMessage | null = null;
+  const callIdToName = new Map<string, string>();
+  let userImages: ToolResultImage[] = [];
+  const awaitingImage: { result: ToolResultInfo; at: number }[] = [];
+  let reported: string | undefined;
+  let first: number | undefined;
+
+  const touch = (at: number) => {
+    first = first === undefined ? at : Math.min(first, at);
+  };
+  const add = (message: ConversationMessage) => {
+    messages.push(message);
+    touch(messages.length - 1);
+  };
+  /** The turn being written, begun if the last one was the other side's. */
+  const ensureRole = (role: 'user' | 'assistant', timestamp?: string): ConversationMessage => {
+    if (current?.role !== role) {
+      current = { role, content: '', timestamp };
+      add(current);
+    }
+    touch(messages.length - 1);
+    return current;
+  };
+
+  const read = (event: RolloutEvent): void => {
+    const payload = event.payload;
+    if (!payload) return;
+    const ts = event.timestamp;
+
+    if (event.type === 'event_msg' && (payload.type === 'task_started' || payload.type === 'turn_aborted')) {
+      reported = undefined;
+      return;
+    }
+
+    if (event.type === 'event_msg' && payload.type === 'error') {
+      reported = codexErrorText(payload);
+      return;
+    }
+
+    if (event.type === 'event_msg' && payload.type === 'task_complete') {
+      const error = codexErrorText(payload.error) ?? (payload.last_agent_message ? undefined : reported);
+      reported = undefined;
+      if (!error) return;
+      add({ role: 'assistant', content: `Error: ${error}`, timestamp: ts });
+      current = null;
+      return;
+    }
+
+    if (event.type === 'response_item' && payload.type === 'message') {
+      if (payload.role === 'user') userImages = partImages(payload.content);
+      return;
+    }
+
+    if (event.type === 'response_item' && payload.type === 'reasoning') {
+      const text = (Array.isArray(payload.summary) ? payload.summary : [])
+        .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+        .filter(Boolean)
+        .join('\n\n');
+      if (!text) return;
+      const turn = ensureRole('assistant', ts);
+      turn.thinking = turn.thinking ? `${turn.thinking}\n\n${text}` : text;
+      return;
+    }
+
+    if (event.type === 'event_msg' && payload.type === 'user_message') {
+      current = null;
+      const content = typeof payload.message === 'string' ? payload.message : '';
+      const attached = [payload.local_images, payload.images].some((list) => Array.isArray(list) && list.length > 0);
+      const images = attached ? userImages : [];
+      userImages = [];
+      if (content || images.length) add({ role: 'user', content, timestamp: ts, ...(images.length ? { images } : {}) });
+      return;
+    }
+
+    if (event.type === 'event_msg' && payload.type === 'agent_message') {
+      const content = typeof payload.message === 'string' ? payload.message : '';
+      if (!content) return;
+      const turn = ensureRole('assistant', ts);
+      turn.content = turn.content ? `${turn.content}\n\n${content}` : content;
+      turn.timestamp ??= ts;
+      return;
+    }
+
+    if (event.type === 'event_msg' && payload.type === 'item_completed' && payload.item) {
+      const item = payload.item;
+      if (item.type === 'UserMessage') {
+        current = null;
+        const content = itemText(item);
+        const attached = Array.isArray(item.content) && item.content.some((part) => part?.type === 'local_image' || part?.type === 'image');
+        const images = attached ? userImages : [];
+        userImages = [];
+        if (content || images.length) add({ role: 'user', content, timestamp: ts, ...(images.length ? { images } : {}) });
+        return;
+      }
+      if (item.type === 'AgentMessage') {
+        const content = itemText(item);
+        if (!content) return;
+        const turn = ensureRole('assistant', ts);
+        turn.content = turn.content ? `${turn.content}\n\n${content}` : content;
+        return;
+      }
+      const tool = toolFromItem(item);
+      if (!tool) return;
+      const call = ensureRole('assistant', ts);
+      call.toolUse = call.toolUse ? [...call.toolUse, tool.use] : [tool.use];
+      const reply = ensureRole('user', ts);
+      reply.toolResult = reply.toolResult ? [...reply.toolResult, tool.result] : [tool.result];
+      if (item.type === 'ImageView') awaitingImage.push({ result: tool.result, at: messages.length - 1 });
+      return;
+    }
+
+    if (event.type === 'response_item' && payload.type === 'custom_tool_call_output') {
+      for (const image of partImages(payload.output)) {
+        const waiting = awaitingImage.shift();
+        if (!waiting) break;
+        const { result, at } = waiting;
+        touch(at);
+        result.images = [...(result.images ?? []), image];
+      }
+      return;
+    }
+
+    if (event.type === 'response_item' && payload.type === 'function_call') {
+      const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
+      const name = typeof payload.name === 'string' ? payload.name : 'tool';
+      if (callId) callIdToName.set(callId, name);
+      const turn = ensureRole('assistant', ts);
+      const tool: ToolUseInfo = {
+        id: callId,
+        name,
+        input: parseFunctionArguments(payload.arguments),
+      };
+      turn.toolUse = turn.toolUse ? [...turn.toolUse, tool] : [tool];
+      return;
+    }
+
+    if (event.type === 'response_item' && payload.type === 'function_call_output') {
+      const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
+      const turn = ensureRole('user', ts);
+      const result: ToolResultInfo = {
+        toolUseId: callId,
+        toolName: callIdToName.get(callId),
+        output: outputText(payload.output),
+      };
+      const images = partImages(payload.output);
+      if (images.length) result.images = images;
+      turn.toolResult = turn.toolResult ? [...turn.toolResult, result] : [result];
+    }
+  };
+
+  return {
+    messages,
+    push(event) {
+      first = undefined;
+      read(event);
+      return first;
+    },
+  };
+}
+
+/**
+ * A Codex thread's rollout JSONL.
  *
  * Codex emits a stream of events; we collapse them into Claude-shaped
  * conversation turns:
@@ -179,22 +377,47 @@ function toolFromItem(item: RolloutItem): { use: ToolUseInfo; result: ToolResult
  * user `message` before its `UserMessage` item, and a `view_image`'s from the
  * `input_image` in the script output that follows it; a script's image with
  * no `view_image` waiting for it is not shown, since nothing says what it is.
+ * A turn that ended in an error says so in its `task_complete`; older CLIs
+ * (0.128) write an `error` event instead and then a `task_complete` with no
+ * words, so that event is shown only once the turn has ended that way.
  * `reasoning` summaries become the turn's thinking. `function_call` stays read, because a tool such as
  * `request_user_input` still arrives that way and has no item.
  */
+export const codexFormat: TranscriptFormat<RolloutEvent> = {
+  read(line) {
+    if (!line || SKIPPED.test(line)) return undefined;
+    try {
+      const event = JSON.parse(line) as RolloutEvent | null;
+      return event?.payload ? event : undefined;
+    } catch {
+      return undefined;
+    }
+  },
+  place: placeOf,
+  calls({ type, payload }) {
+    if (type !== 'response_item' || !payload?.call_id) return {};
+    // A script's items are written while it runs, and the images they are
+    // shown with only in its output.
+    if (payload.type === 'function_call' || payload.type === 'custom_tool_call') return { made: [payload.call_id] };
+    const answers = payload.type === 'function_call_output' || payload.type === 'custom_tool_call_output';
+    return answers ? { answered: [payload.call_id] } : {};
+  },
+  parser: createCodexParser,
+};
+
+/** Finds a Codex thread's rollout and reads it whole. */
 export class CodexConversationService {
   private dbPath: string;
-  private imagesDir: string | undefined;
+  private pages: TranscriptPages;
 
   constructor(dbPath = join(homedir(), '.codex', 'state_5.sqlite'), imagesDir?: string) {
     this.dbPath = dbPath;
-    this.imagesDir = imagesDir;
+    this.pages = imagesDir ? new TranscriptPages(imagesDir) : transcriptPages;
   }
 
   async getConversation(threadId: string): Promise<ConversationMessage[]> {
     const rolloutPath = this.lookupRolloutPath(threadId);
-    if (!rolloutPath) return [];
-    return externalizeImages(this.parseRollout(rolloutPath), this.imagesDir);
+    return rolloutPath ? this.readRollout(rolloutPath) : [];
   }
 
   lookupRolloutPath(threadId: string): string | null {
@@ -213,152 +436,11 @@ export class CodexConversationService {
     }
   }
 
-  /** Exposed for tests. */
-  parseRollout(rolloutPath: string): ConversationMessage[] {
-    if (!existsSync(rolloutPath)) return [];
-    let text: string;
+  async readRollout(rolloutPath: string): Promise<ConversationMessage[]> {
     try {
-      text = readFileSync(rolloutPath, 'utf8');
+      return await this.pages.all({ path: rolloutPath, format: codexFormat });
     } catch {
       return [];
     }
-
-    const messages: ConversationMessage[] = [];
-    let current: ConversationMessage | null = null;
-    const callIdToName = new Map<string, string>();
-    let userImages: ToolResultImage[] = [];
-    const awaitingImage: ToolResultInfo[] = [];
-
-    const flush = () => {
-      if (!current) return;
-      const hasContent = !!current.content || !!current.thinking || !!current.toolUse?.length || !!current.toolResult?.length;
-      if (hasContent) messages.push(current);
-      current = null;
-    };
-
-    const ensureRole = (role: 'user' | 'assistant', timestamp?: string): ConversationMessage => {
-      if (current?.role !== role) {
-        flush();
-        current = { role, content: '', timestamp };
-      }
-      return current as ConversationMessage;
-    };
-
-    for (const line of text.split('\n')) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      let event: RolloutEvent;
-      try {
-        event = JSON.parse(trimmed) as RolloutEvent;
-      } catch {
-        continue;
-      }
-
-      const payload = event.payload;
-      if (!payload) continue;
-      const ts = event.timestamp;
-
-      if (event.type === 'response_item' && payload.type === 'message') {
-        if (payload.role === 'user') userImages = partImages(payload.content);
-        continue;
-      }
-
-      if (event.type === 'response_item' && payload.type === 'reasoning') {
-        const text = (Array.isArray(payload.summary) ? payload.summary : [])
-          .map((part) => (typeof part?.text === 'string' ? part.text : ''))
-          .filter(Boolean)
-          .join('\n\n');
-        if (!text) continue;
-        const turn = ensureRole('assistant', ts);
-        turn.thinking = turn.thinking ? `${turn.thinking}\n\n${text}` : text;
-        continue;
-      }
-
-      if (event.type === 'event_msg' && payload.type === 'user_message') {
-        flush();
-        const content = typeof payload.message === 'string' ? payload.message : '';
-        const attached = [payload.local_images, payload.images].some((list) => Array.isArray(list) && list.length > 0);
-        const images = attached ? userImages : [];
-        userImages = [];
-        if (content || images.length) messages.push({ role: 'user', content, timestamp: ts, ...(images.length ? { images } : {}) });
-        continue;
-      }
-
-      if (event.type === 'event_msg' && payload.type === 'agent_message') {
-        const content = typeof payload.message === 'string' ? payload.message : '';
-        if (!content) continue;
-        const turn = ensureRole('assistant', ts);
-        turn.content = turn.content ? `${turn.content}\n\n${content}` : content;
-        turn.timestamp ??= ts;
-        continue;
-      }
-
-      if (event.type === 'event_msg' && payload.type === 'item_completed' && payload.item) {
-        const item = payload.item;
-        if (item.type === 'UserMessage') {
-          flush();
-          const content = itemText(item);
-          const attached = Array.isArray(item.content) && item.content.some((part) => part?.type === 'local_image' || part?.type === 'image');
-          const images = attached ? userImages : [];
-          userImages = [];
-          if (content || images.length) messages.push({ role: 'user', content, timestamp: ts, ...(images.length ? { images } : {}) });
-          continue;
-        }
-        if (item.type === 'AgentMessage') {
-          const content = itemText(item);
-          if (!content) continue;
-          const turn = ensureRole('assistant', ts);
-          turn.content = turn.content ? `${turn.content}\n\n${content}` : content;
-          continue;
-        }
-        const tool = toolFromItem(item);
-        if (!tool) continue;
-        const call = ensureRole('assistant', ts);
-        call.toolUse = call.toolUse ? [...call.toolUse, tool.use] : [tool.use];
-        const reply = ensureRole('user', ts);
-        reply.toolResult = reply.toolResult ? [...reply.toolResult, tool.result] : [tool.result];
-        if (item.type === 'ImageView') awaitingImage.push(tool.result);
-        continue;
-      }
-
-      if (event.type === 'response_item' && payload.type === 'custom_tool_call_output') {
-        for (const image of partImages(payload.output)) {
-          const result = awaitingImage.shift();
-          if (!result) break;
-          result.images = [...(result.images ?? []), image];
-        }
-        continue;
-      }
-
-      if (event.type === 'response_item' && payload.type === 'function_call') {
-        const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
-        const name = typeof payload.name === 'string' ? payload.name : 'tool';
-        if (callId) callIdToName.set(callId, name);
-        const turn = ensureRole('assistant', ts);
-        const tool: ToolUseInfo = {
-          id: callId,
-          name,
-          input: parseFunctionArguments(payload.arguments),
-        };
-        turn.toolUse = turn.toolUse ? [...turn.toolUse, tool] : [tool];
-        continue;
-      }
-
-      if (event.type === 'response_item' && payload.type === 'function_call_output') {
-        const callId = typeof payload.call_id === 'string' ? payload.call_id : '';
-        const turn = ensureRole('user', ts);
-        const result: ToolResultInfo = {
-          toolUseId: callId,
-          toolName: callIdToName.get(callId),
-          output: outputText(payload.output),
-        };
-        const images = partImages(payload.output);
-        if (images.length) result.images = images;
-        turn.toolResult = turn.toolResult ? [...turn.toolResult, result] : [result];
-      }
-    }
-
-    flush();
-    return messages;
   }
 }

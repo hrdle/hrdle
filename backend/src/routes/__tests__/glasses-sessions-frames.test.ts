@@ -113,4 +113,14 @@ describe('ブラウザの接続へ送る一覧', () => {
 
     expect(merged).toBe(0);
   });
+
+  test('only the glasses get a name for an unnamed pane', async () => {
+    const list = [{ ...session('w1'), blocks: [{ blockId: 'block:1', agent: 'claude', isActive: true }] }] as ExtendedSessionResponse[];
+    const glasses = socket({ isGlasses: true });
+    const browser = socket({ isGlasses: false });
+    await sendSessionsTo(glasses.ws, list, merge);
+    await sendSessionsTo(browser.ws, list, merge);
+    expect(glasses.frames[0].sessions?.[0].blocks?.[0].label).toBe('Claude');
+    expect(browser.frames[0].sessions?.[0].blocks?.[0].label).toBeUndefined();
+  });
 });

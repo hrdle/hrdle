@@ -28,14 +28,14 @@ describe('localAuthHeaders', () => {
     const headers = await localAuthHeaders();
     const token = headers.Authorization?.replace(/^Bearer /, '');
     expect(token).toBeTruthy();
-    const payload = await new AuthService(tempDir, 'server-secret').verifyToken(token as string);
+    const payload = await new AuthService('server-secret').verifyToken(token as string);
     expect(payload.username).toBe('local-cli');
   });
 
   test('a server signing with another secret rejects it', async () => {
     await writeFile(join(tempDir, 'jwt-secret'), 'stale-file-secret');
     const token = (await localAuthHeaders()).Authorization?.replace(/^Bearer /, '') as string;
-    await expect(new AuthService(tempDir, 'env-secret').verifyToken(token)).rejects.toThrow();
+    await expect(new AuthService('env-secret').verifyToken(token)).rejects.toThrow();
   });
 
   test('no secret on disk sends no header', async () => {

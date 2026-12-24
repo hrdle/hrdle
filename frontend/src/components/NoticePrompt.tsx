@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useServiceWorkerUpdate } from "../hooks/useServiceWorkerUpdate";
 import { NOTICES, dismissNotice, readDismissed, visibleNotices } from "../utils/notices";
+import { IconButton } from "./ui/IconButton";
 
 /**
  * The release's announcement, one at a time, at the top where the update
@@ -23,23 +24,21 @@ export function NoticePrompt() {
 		<div
 			role="dialog"
 			aria-labelledby="hrdle-notice-title"
-			className="fixed inset-x-0 top-0 z-[10010] flex justify-center px-3 pt-2 pointer-events-none"
+			className="fixed inset-x-0 top-[var(--phone-chrome-bottom,0px)] z-[10010] flex justify-center px-3 pt-2 pointer-events-none"
 		>
-			<div className="pointer-events-auto w-full max-w-md rounded-lg border border-th-border bg-th-surface px-4 py-3 shadow-xl">
+			<div className="pointer-events-auto w-full max-w-md rounded-card border border-th-border bg-th-surface px-4 py-3 shadow-sheet">
 				<div className="flex items-start gap-2">
-					<p id="hrdle-notice-title" className="flex-1 text-sm font-medium text-th-text">
+					<p id="hrdle-notice-title" className="flex-1 pt-0.5 text-body font-semibold text-th-text">
 						{t(`notices.${notice.id}.title`)}
 					</p>
-					<button
-						type="button"
+					<IconButton
+						label={t("notices.dismiss")}
+						icon={<X />}
 						onClick={() => setDismissed(dismissNotice(notice.id))}
-						aria-label={t("notices.dismiss")}
-						className="-mr-3 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-th-text-secondary hover:text-th-text"
-					>
-						<X className="h-4 w-4" />
-					</button>
+						className="-mr-3 -mt-2.5"
+					/>
 				</div>
-				<p className="mt-1 whitespace-pre-line text-xs text-th-text-secondary">{t(`notices.${notice.id}.body`)}</p>
+				<p className="mt-1 whitespace-pre-line text-caption text-th-text-secondary">{t(`notices.${notice.id}.body`)}</p>
 			</div>
 		</div>
 	);

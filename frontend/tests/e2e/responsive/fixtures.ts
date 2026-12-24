@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, WebSocketRoute } from '@playwright/test';
 import type { ConversationMessage } from '../../../../shared/types';
 import { NOTICES } from '../../../src/utils/notices';
 
@@ -48,7 +48,7 @@ const ROUTES: Array<[RegExp, unknown]> = [
   [/\/api\/auth\/required$/, { required: false }],
   [/\/api\/auth\/me$/, { authenticated: true }],
   [/\/api\/workspaces$/, { sessions: SESSIONS }],
-  [/\/api\/sessions$/, { sessions: SESSIONS }],
+  [/\/api\/sessions(\?|$)/, { sessions: SESSIONS }],
   [/\/api\/peers$/, { peers: [] }],
   [/\/api\/notify\/hook-status$/, { missing: [] }],
 ];
@@ -80,6 +80,12 @@ export interface BootOptions {
    *  after the spec's own `routeWebSocket` - so without this the refusal below
    *  would shadow a socket the spec had deliberately set up. */
   ownsWebSocket?: boolean;
+  /** Let sheets and dialogs come in as they do for a person. Still by default:
+   *  a press that begins while one moves is ignored, and a spec presses sooner
+   *  than anyone can. */
+  sheetsMove?: boolean;
+  /** The same for the keyboard, whose keys a spec measures as soon as it is up. */
+  keyboardSlides?: boolean;
   /** The sessions list whole, in place of `demo` and `notes`. The list screen
    *  hears its sessions from a socket per server and nowhere else, so this
    *  answers those sockets with it. */
@@ -97,9 +103,6 @@ const AGENT_PANE = {
   isActive: true,
   agent: 'claude',
   agentSessionId: 'sess-1',
-  // What the tab is labelled with. Taken from a real payload: `agentName` is
-  // only set for an agent started through `herdr agent start`, so the label
-  // that actually reaches the screen is this one.
   currentCommand: 'claude',
   currentPath: '/home/dev/project',
 };
@@ -117,13 +120,51 @@ const SECOND_AGENT_PANE = {
   currentPath: '/home/dev/project',
 };
 
+/**
+ * Lets the page draw its terminals with the WebGL2 a headless browser has. It
+ * runs in software, which the app refuses, and every spec would then be about
+ * the fallback.
+ */
+async function allowSoftwareGl(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+      return getContext.call(this, type, type === 'webgl2' ? { ...options, failIfMajorPerformanceCaveat: false } : options);
+    } as typeof getContext;
+  });
+}
+
+/** Answers a subscribe as the server does, with cells for each of `panes` where the page asked for them. */
+export function answerSubscribe(ws: WebSocketRoute, msg: { sessionId: string; cells?: boolean }, panes: string[]): boolean {
+  const cells = msg.cells === true;
+  ws.send(JSON.stringify({ type: 'subscribed', sessionId: msg.sessionId, ...(cells ? { cells: true } : {}) }));
+  if (cells) for (const blockId of panes) ws.send(JSON.stringify({ type: 'cells-slot', sessionId: msg.sessionId, blockId, slot: Number(blockId.slice(1)) }));
+  return cells;
+}
+
 export async function bootApp(page: Page, options: BootOptions = {}): Promise<void> {
+  await allowSoftwareGl(page);
+  if (!options.sheetsMove) {
+    await page.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync('.animate-sheet-in, .animate-modal-in { animation: none !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    });
+  }
+  if (!options.keyboardSlides) {
+    await page.addInitScript(() => {
+      const still = new CSSStyleSheet();
+      still.replaceSync('[data-keyboard-in], [data-keyboard-out] { animation: none !important; }');
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    });
+  }
   // Onboarding is a full-screen overlay; skipping it exposes the real UI, which
   // is what these specs are measuring.
   // A release's notice is drawn over the header the same way.
   await page.addInitScript((noticeIds) => {
     localStorage.setItem('hrdle-onboarding-completed', 'true');
     localStorage.setItem('hrdle-onboarding-sessionlist-completed', 'true');
+    localStorage.setItem('hrdle-onboarding-lamps-completed', 'true');
     localStorage.setItem('hrdle-notices-dismissed', JSON.stringify(noticeIds));
   }, NOTICES.map((n) => n.id));
 
@@ -157,7 +198,7 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
   const sessionRoutes: Array<[RegExp, unknown]> = [
     [/\/api\/peers$/, { peers }],
     [/\/api\/workspaces$/, { sessions }],
-    [/\/api\/sessions$/, { sessions }],
+    [/\/api\/sessions(\?|$)/, { sessions }],
   ];
 
   // Before `goto`, or the app's first connection is made before this is in
@@ -188,20 +229,51 @@ export async function bootApp(page: Page, options: BootOptions = {}): Promise<vo
     });
   });
 
+  await page.addInitScript(() => {
+    const counted = window as unknown as { conversationListeners: number };
+    counted.conversationListeners = 0;
+    for (const [method, by] of [['addEventListener', 1], ['removeEventListener', -1]] as const) {
+      const native = window[method].bind(window) as (...args: unknown[]) => void;
+      Object.assign(window, {
+        [method]: (...args: unknown[]) => {
+          native(...args);
+          if (args[0] === 'hrdle-conversation') counted.conversationListeners += by;
+        },
+      });
+    }
+  });
+
   await page.goto('/');
   // The bundle is large; wait for React to have painted something real.
   await page.locator('#root > *').first().waitFor({ state: 'attached' });
 }
 
 /**
+ * Switch the selected pane to its chat: the phone's bar has one toggle, the
+ * tablet's header a Chat / Terminal pair under the same test id.
+ */
+export async function openChatView(page: Page, options: { timeout?: number } = {}): Promise<void> {
+  const control = page.getByTestId('action-chat').first();
+  await control.waitFor({ timeout: options.timeout });
+  const segment = control.getByRole('button', { name: 'Chat', exact: true });
+  await ((await segment.count()) > 0 ? segment : control).click({ timeout: options.timeout });
+}
+
+/**
  * Put a transcript in the open chat, as the socket these specs refuse would
- * have: needs `withAgentPane`, and the chat already on screen to hear it.
+ * have: needs `withAgentPane`, and the chat opened to hear it.
  */
 export async function showConversation(
   page: Page,
   messages: ConversationMessage[],
   type: 'initial-conversation' | 'conversation-update' = 'initial-conversation',
+  /** False for one the chat is not expected to draw. */
+  drawn = true,
 ): Promise<void> {
+  // The app asks for a conversation only once it listens for one; sent before
+  // that, it is lost. Sent once and never again, so that a conversation the
+  // app itself drops still fails the spec.
+  await page.waitForFunction(() => (window as unknown as { conversationListeners: number }).conversationListeners > 0);
   await page.evaluate(
     ({ messages, type }) => {
       const send = (detail: object) =>
@@ -211,4 +283,46 @@ export async function showConversation(
     },
     { messages, type },
   );
+  // Not for an update: its rows may be below the screen, which is a spec's to say.
+  if (drawn && type === 'initial-conversation' && messages.length > 0) {
+    await page.locator('[data-testid="conversation-scroll"] [data-index]').first().waitFor();
+  }
 }
+
+/**
+ * Changes the chat's height and keeps the page busy from the moment the
+ * composer hears of it, so that what is sent meanwhile is the first thing after
+ * it. Resolves while the page is busy.
+ */
+export async function layOutAgainAndHold(page: Page) {
+  await page.getByTestId('chat-composer').evaluate((composer) => {
+    const chat = composer.parentElement as HTMLElement;
+    let first = true;
+    const ro = new ResizeObserver(() => {
+      if (first) {
+        first = false;
+        const less = chat.style.maxHeight ? '' : `${chat.clientHeight - 60}px`;
+        setTimeout(() => { chat.style.maxHeight = less; }, 200);
+        return;
+      }
+      ro.disconnect();
+      for (const until = performance.now() + 600; performance.now() < until; );
+    });
+    ro.observe(chat);
+  });
+  await page.waitForTimeout(450);
+}
+
+/**
+ * Press a button of the session list's header. A phone's header keeps
+ * Settings and the dashboard behind its menu; a wider one shows them.
+ */
+export async function pressInListHeader(page: Page, name: string): Promise<void> {
+  await page.locator('[data-onboarding="new-session"]').filter({ visible: true }).first().waitFor();
+  const more = page.locator('[data-onboarding="list-more"]');
+  if (await more.isVisible()) await more.click();
+  await page.getByRole('button', { name, exact: true }).filter({ visible: true }).first().click();
+}
+
+/** The list's view switch: two segments on a wide header, one button that names the other view on a phone. */
+export const boardSwitch = (page: Page) => page.getByRole('button', { name: /^ボード(に切り替える)?$/ });

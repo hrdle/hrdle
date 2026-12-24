@@ -6,7 +6,8 @@ import { bootApp } from './fixtures';
 
 /**
  * Two machines with the same directory: what the file viewer shows and what it
- * changes are on the machine of the session on screen.
+ * changes are on the machine of the session on screen, and text not saved yet
+ * goes only when someone says so.
  */
 
 const DIR = '/home/dev/project';
@@ -22,10 +23,14 @@ interface Disks {
   text: Record<Machine, string>;
   /** Every change asked for, as `machine endpoint`. */
   changes: string[];
+  /** Reads fail as they do with no connection. */
+  down: boolean;
+  /** Sends the peer's sessions again, the one with no directory in `dir`. */
+  locate: (dir: string) => void;
 }
 
 async function boot(page: Page): Promise<Disks> {
-  const disks: Disks = { text: { here: 'on here\n', there: 'on there\n' }, changes: [] };
+  const disks: Disks = { text: { here: 'on here\n', there: 'on there\n' }, changes: [], down: false, locate: () => {} };
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'en'));
   await bootApp(page, { sessions: [session('work-here')], peerSessions: [session('work-there')] });
   await page.route('**/api/peers', (route) =>
@@ -42,9 +47,14 @@ async function boot(page: Page): Promise<Disks> {
         name, path: `${DIR}/${name}`, type: 'file', size: 8, modifiedAt: at, isHidden: false, extension: 'txt',
       }));
       body = { path: DIR, parentPath: '/home/dev', files };
+    } else if (endpoint === 'browse') {
+      if (disks.down) return route.abort('internetdisconnected');
+      body = { path: '/home/dev', directories: [] };
     } else if (endpoint === 'read') {
-      const content = disks.text[machine];
-      body = { file: { path: `${DIR}/notes.txt`, content, encoding: 'utf-8', mimeType: 'text/plain', size: content.length, truncated: false, hash: content } };
+      if (disks.down) return route.abort('internetdisconnected');
+      const path = url.searchParams.get('path');
+      const content = path?.endsWith('notes.txt') ? disks.text[machine] : 'another file\n';
+      body = { file: { path, content, encoding: 'utf-8', mimeType: 'text/plain', size: content.length, truncated: false, hash: content } };
     } else if (['write', 'delete', 'rename', 'mkdir', 'upload'].includes(endpoint)) {
       disks.changes.push(`${machine} ${endpoint}`);
       if (endpoint === 'write' && route.request().postDataJSON().path === `${DIR}/notes.txt`) disks.text[machine] = route.request().postDataJSON().content;
@@ -54,6 +64,19 @@ async function boot(page: Page): Promise<Disks> {
     }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
   });
+  const nowhere = { ...session('nowhere'), currentPath: undefined as string | undefined };
+  const peerSends: Array<() => void> = [];
+  await page.routeWebSocket('**/ws/**', (ws) => {
+    const peer = ws.url().includes('mac-mini');
+    const send = () =>
+      ws.send(JSON.stringify({ type: 'sessions-updated', sessions: peer ? [session('work-there'), nowhere] : [session('work-here')] }));
+    send();
+    if (peer) peerSends.push(send);
+  });
+  disks.locate = (dir) => {
+    nowhere.currentPath = dir;
+    for (const send of peerSends) send();
+  };
   await page.reload();
   await page.locator('#root > *').first().waitFor({ state: 'attached' });
   return disks;
@@ -65,17 +88,40 @@ async function press(target: Locator): Promise<void> {
 }
 
 async function openFiles(page: Page): Promise<void> {
-  // Pressed before the session's directory has come, it opens nothing.
-  await expect(async () => {
-    if ((await shown(page, 'notes.txt').count()) === 0) await press(page.getByTestId(actionTestId('files')).filter({ visible: true }).first());
-    await expect(shown(page, 'notes.txt').first()).toBeVisible({ timeout: 1000 });
-  }).toPass();
+  // Pressed before the session's directory has come, it opens the home instead.
+  if (test.info().project.name === 'responsive-mobile') await expect(shown(page, /~\/project$/)).toHaveCount(1);
+  await pressFiles(page);
 }
 
-/** To another session from the file viewer, which covers the screen and names the session it is over. */
+async function pressFiles(page: Page): Promise<void> {
+  const files = page.getByTestId(actionTestId('files')).first();
+  await files.or(page.getByTestId(actionTestId('block-menu')).first()).first().waitFor();
+  if (!(await files.isVisible())) {
+    await press(page.getByTestId(actionTestId('block-menu')).first());
+    // Pressed while the menu still slides in, the row beside it takes the click.
+    await page.locator('.animate-sheet-in').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  }
+  await press(files);
+}
+
+/**
+ * To another session with the file viewer open. On a phone it covers the
+ * screen, so the back gesture puts it away and it is opened again.
+ */
 async function switchTo(page: Page, name: string): Promise<void> {
-  await press(page.getByRole('button', { name: /work-/ }).filter({ visible: true }).last());
+  const phone = test.info().project.name === 'responsive-mobile';
+  if (phone) await page.goBack();
+  await press(
+    phone
+      ? page.getByRole('button', { name: 'Back to sessions' })
+      : page.locator('[data-onboarding="session-list"]').filter({ visible: true }).first(),
+  );
   await press(page.getByText(name, { exact: true }).filter({ visible: true }).last());
+  if (!phone) return;
+  // Its row in the list is drawn before the session is the open one.
+  await expect(page.getByText('Connecting').filter({ visible: true })).toHaveCount(1);
+  await page.waitForTimeout(500);
+  await openFiles(page);
 }
 
 const shown = (page: Page, text: string | RegExp) => page.getByText(text, { exact: true }).filter({ visible: true });
@@ -87,16 +133,22 @@ async function editNotes(page: Page): Promise<Locator> {
   return page.getByTestId('file-editor').locator('textarea').filter({ visible: true });
 }
 
-/** Out of the file just made, whose editor takes the whole of a phone's screen. */
+/** Out of the file just made, where the list is not beside it. */
 async function backToList(page: Page): Promise<void> {
   const create = button(page, 'New or upload');
+  const back = button(page, /^Back/).last();
   await expect(async () => {
-    if ((await create.count()) === 0) {
-      if (await page.getByTestId('file-editor').isVisible()) await press(button(page, 'Close').last());
-      else await page.evaluate(() => window.history.back());
-    }
+    if ((await create.count()) === 0) await press(back);
     await expect(create).toHaveCount(1, { timeout: 500 });
   }).toPass();
+}
+
+/** As a file's link in the chat does, with whatever is open left open. */
+async function fileLink(page: Page, name: string, peerId?: string): Promise<void> {
+  await page.evaluate(
+    ([event, path, peerId]) => window.dispatchEvent(new CustomEvent(event as string, { detail: { path, peerId } })),
+    [OPEN_FILE_EVENT, `${DIR}/${name}`, peerId],
+  );
 }
 
 test('switching to the same directory on another machine changes files there', async ({ page }) => {
@@ -185,11 +237,7 @@ test('unsaved text stays on its machine across a switch and back', async ({ page
 
 test('a link to the same path on another machine opens that machine\'s file', async ({ page }) => {
   await boot(page);
-  const link = (peerId?: string) =>
-    page.evaluate(
-      ([event, path, peerId]) => window.dispatchEvent(new CustomEvent(event as string, { detail: { path, peerId } })),
-      [OPEN_FILE_EVENT, `${DIR}/notes.txt`, peerId],
-    );
+  const link = (peerId?: string) => fileLink(page, 'notes.txt', peerId);
   // The layout that hears the link is up once its own control is.
   await openFiles(page);
   await link();
@@ -197,4 +245,144 @@ test('a link to the same path on another machine opens that machine\'s file', as
   await link(PEER.id);
   await expect(shown(page, 'on there')).toHaveCount(1);
   await expect(shown(page, 'on here')).toHaveCount(0);
+});
+
+const ASK = 'Discard your changes?';
+
+test('a link to another file asks before unsaved text goes', async ({ page }) => {
+  await boot(page);
+  await openFiles(page);
+  const text = await editNotes(page);
+  await text.fill('typed\n');
+
+  await fileLink(page, 'only-here.txt');
+  await expect(shown(page, ASK)).toHaveCount(1);
+  await press(button(page, 'Keep editing'));
+  await expect(shown(page, ASK)).toHaveCount(0);
+  await expect(text).toHaveValue('typed\n');
+
+  await fileLink(page, 'only-here.txt');
+  await press(button(page, /^Discard$/));
+  await expect(shown(page, 'another file')).toHaveCount(1);
+  await expect(page.getByTestId('file-editor')).toHaveCount(0);
+});
+
+test('a link to the file being edited leaves its text alone, even with no connection', async ({ page }) => {
+  const disks = await boot(page);
+  await openFiles(page);
+  const text = await editNotes(page);
+  await text.fill('typed\n');
+  disks.down = true;
+  await fileLink(page, 'notes.txt');
+  await page.waitForTimeout(500);
+  await expect(text).toHaveValue('typed\n');
+  await expect(shown(page, ASK)).toHaveCount(0);
+});
+
+test('unsaved text outlives the back gesture, closing the files and a reload', async ({ page }) => {
+  await boot(page);
+  await openFiles(page);
+  const text = await editNotes(page);
+  await text.fill('typed\n');
+
+  await page.evaluate(() => window.history.back());
+  await expect(shown(page, ASK)).toHaveCount(1);
+  await press(button(page, 'Keep editing'));
+  await expect(text).toHaveValue('typed\n');
+
+  if (test.info().project.name !== 'responsive-mobile') {
+    const files = page.getByTestId(actionTestId('files')).first();
+    await press(files);
+    await expect(text).toHaveCount(0);
+    await press(files);
+    await expect(text).toHaveValue('typed\n');
+  }
+
+  const asked: string[] = [];
+  page.on('dialog', (d) => {
+    asked.push(d.type());
+    void d.dismiss();
+  });
+  await page.evaluate(() => {
+    window.setTimeout(() => window.location.reload());
+  });
+  await expect.poll(() => asked).toEqual(['beforeunload']);
+  await expect(text).toHaveValue('typed\n');
+
+  await press(button(page, 'Save'));
+  await expect(shown(page, 'Saved')).toHaveCount(1);
+  await page.reload();
+  expect(asked).toEqual(['beforeunload']);
+});
+
+test("while a session's directory is not known, the last machine's files cannot be reached", async ({ page }) => {
+  const disks = await boot(page);
+  await openFiles(page);
+  await (await editNotes(page)).fill('typed for here\n');
+
+  await followLink(page, 'nowhere', PEER.id);
+  await expect(page.getByText('nowhere').filter({ visible: true }).first()).toBeVisible();
+  await expect(page.getByTestId('file-editor').filter({ visible: true })).toHaveCount(0);
+  await expect(button(page, 'Save')).toHaveCount(0);
+
+  disks.locate(DIR);
+  await expect(shown(page, 'only-there.txt')).toHaveCount(1);
+  expect(disks.changes).toEqual([]);
+
+  await followLink(page, 'work-here');
+  await expect(page.getByTestId('file-editor').locator('textarea').filter({ visible: true })).toHaveValue('typed for here\n');
+});
+
+test('a file on a machine other than the open session\'s says which machine', async ({ page }) => {
+  const disks = await boot(page);
+  await openFiles(page);
+  const machine = page.getByTestId('file-machine').filter({ visible: true });
+  await expect(shown(page, 'only-here.txt')).toHaveCount(1);
+  await expect(machine).toHaveCount(0);
+
+  await fileLink(page, 'notes.txt', PEER.id);
+  await expect(page.getByTestId('file-header').filter({ visible: true }).getByTestId('file-machine')).toHaveText('mac-mini');
+  await press(button(page, 'Edit'));
+  await page.getByTestId('file-editor').locator('textarea').filter({ visible: true }).fill('typed\n');
+  await press(button(page, 'Save'));
+  await expect(shown(page, 'Saved on mac-mini')).toHaveCount(1);
+
+  await press(button(page, 'More actions'));
+  await press(button(page, /^Delete/).last());
+  await expect(shown(page, 'Delete this file on mac-mini? This cannot be undone.')).toHaveCount(1);
+  await press(button(page, 'Cancel'));
+  await page.keyboard.press('Escape');
+  expect(disks.changes).toEqual(['there write']);
+
+  // Its own session on screen, there is nothing to tell apart.
+  await followLink(page, 'work-there', PEER.id);
+  await expect(page.getByText('work-there').filter({ visible: true }).first()).toBeVisible();
+  await expect(machine).toHaveCount(0);
+
+  await fileLink(page, 'notes.txt');
+  await expect(machine.first()).toHaveText('here');
+});
+
+test("a session whose directory stays unknown offers its machine's home", async ({ page }) => {
+  const disks = await boot(page);
+  await openFiles(page);
+  await followLink(page, 'nowhere', PEER.id);
+  await expect(page.getByText('nowhere').filter({ visible: true }).first()).toBeVisible();
+  // The files cover a phone and are put away there, so their own control is what opens the home.
+  const phone = test.info().project.name === 'responsive-mobile';
+  const openHome = async () => {
+    if (phone) await pressFiles(page);
+    else await press(button(page, "Open this machine's home"));
+  };
+  if (!phone) await expect(shown(page, "This session's folder is not known.")).toHaveCount(1);
+
+  disks.down = true;
+  await openHome();
+  await expect(shown(page, 'Could not open the home folder. The machine may not be connected.')).toHaveCount(1);
+  await expect(shown(page, 'only-there.txt')).toHaveCount(0);
+
+  disks.down = false;
+  await openHome();
+  await expect(shown(page, 'only-there.txt')).toHaveCount(1);
+  await expect(shown(page, 'only-here.txt')).toHaveCount(0);
 });

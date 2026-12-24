@@ -1,64 +1,49 @@
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { BOARD_GROUPS, groupSessionsForBoard } from "../../../shared/board-groups";
 import {
 	AGENT_PROVIDERS,
+	type BlockInfo,
 	type ExtendedSessionResponse,
 	isAgentProvider,
 	LOCAL_PEER_ID,
 } from "../../../shared/types";
-import {
-	BOARD_GROUPS,
-	type BoardGroup,
-	boardPaneOf,
-	groupSessionsForBoard,
-} from "../../../shared/board-groups";
-import { BOARD_TONE } from "../utils/board-tone";
 import { formatRelativeTime } from "../utils/format";
 import { sessionTitle } from "../utils/main-session";
-
-const LABEL_KEY: Record<BoardGroup, string> = {
-	needsYou: "board.needsYou",
-	unseen: "board.unseen",
-	working: "board.working",
-	idle: "board.idle",
-};
+import { cardLead, paneCounts, stateNameKey } from "../utils/session-card";
+import { Lamp } from "./Lamp";
+import { ReasonChip, StateCounts } from "./workspace-list/PaneRows";
 
 interface WorkspaceBoardProps {
 	sessions: ExtendedSessionResponse[];
-	onSelectSession: (session: ExtendedSessionResponse) => void;
-	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
+	/** The session open behind the list. */
+	selectedKey?: string | null;
+	/** Whether a session's server has stopped answering. */
+	isStill?: (session: ExtendedSessionResponse) => boolean;
+	/** Open a pane of the session, switching to its window first. */
+	onOpenPane: (session: ExtendedSessionResponse, pane: BlockInfo | undefined) => void;
 }
+
+const keyOf = (s: ExtendedSessionResponse) => `${s.peerId ?? LOCAL_PEER_ID}:${s.id}`;
 
 /**
  * The workspace list regrouped by what each agent needs from a person, one
- * line per workspace. It is a way to find a session, not to manage one:
- * renaming, reordering and pane operations stay on the list.
+ * row per workspace. It is a way to find a session, not to manage one:
+ * renaming, reordering and pane operations stay on the list. A row says what
+ * the list's card says - the question, else the latest words - of the same
+ * pane, and opens that pane.
  */
-export function WorkspaceBoard({
-	sessions,
-	onSelectSession,
-	onSelectPane,
-}: WorkspaceBoardProps) {
+export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: WorkspaceBoardProps) {
 	const { t, i18n } = useTranslation();
 	const containerRef = useRef<HTMLDivElement>(null);
 	// A session remembered from before a restart has no agent to report on;
 	// it would only inflate "idle". The list is where it is resumed from.
-	const sections = groupSessionsForBoard(
-		sessions.filter((s) => s.state !== "lost"),
-	);
-
-	const open = (session: ExtendedSessionResponse) => {
-		const pane = boardPaneOf(session);
-		if (pane && onSelectPane) onSelectPane(session, pane.blockId);
-		else onSelectSession(session);
-	};
+	const sections = groupSessionsForBoard(sessions.filter((s) => s.state !== "lost"));
 
 	const moveFocus = (e: React.KeyboardEvent<HTMLDivElement>) => {
 		if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
 		const rows = Array.from(
-			containerRef.current?.querySelectorAll<HTMLButtonElement>(
-				"[data-board-row]",
-			) ?? [],
+			containerRef.current?.querySelectorAll<HTMLButtonElement>("[data-board-row]") ?? [],
 		);
 		if (rows.length === 0) return;
 		e.preventDefault();
@@ -71,103 +56,87 @@ export function WorkspaceBoard({
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: arrow keys move between the row buttons inside
 		<div ref={containerRef} onKeyDown={moveFocus}>
-			<div className="flex flex-wrap gap-1.5 mb-4">
-				{BOARD_GROUPS.map((group) => (
-					<div
-						key={group}
-						className="flex items-baseline gap-1.5 px-2.5 py-1 rounded-md bg-th-tint/[0.04]"
-					>
-						<span
-							className={`text-[15px] font-semibold tabular-nums ${
-								sections[group].length > 0
-									? BOARD_TONE[group].text
-									: "text-th-text-faint"
-							}`}
-						>
-							{sections[group].length}
-						</span>
-						<span className="text-[12px] text-th-text-muted">
-							{t(LABEL_KEY[group])}
-						</span>
-					</div>
-				))}
-			</div>
-
 			{BOARD_GROUPS.map((group) => {
 				const rows = sections[group];
 				if (rows.length === 0) return null;
-				const style = BOARD_TONE[group];
 				return (
-					<section key={group} className="mb-5">
-						<div className="flex items-center gap-2 mb-1">
-							<h3
-								className={`text-[11px] font-medium uppercase tracking-wider ${style.text}`}
-							>
-								{t(LABEL_KEY[group])} {rows.length}
-							</h3>
-							<div className="flex-1 h-px bg-th-tint/[0.06]" />
-						</div>
+					<section key={group} className="mb-3">
+						<h3 className="px-2 pt-3 pb-0.5 text-[13px] font-bold text-th-text">
+							{t(stateNameKey(group))}{" "}
+							<span className="font-medium text-th-text-muted tabular-nums">{rows.length}</span>
+						</h3>
 						{rows.map((session) => {
-							const pane = boardPaneOf(session);
-							const title =
-								pane?.recap ||
-								session.ccRecap ||
-								session.ccSummary ||
-								session.ccFirstPrompt ||
-								"";
-							const since =
-								pane?.statusSince || pane?.recapAt || session.ccRecapAt;
+							const { panes, pane, state, statement } = cardLead(session);
+							const since = pane?.statusSince || statement?.at;
 							const background = pane?.background;
 							const agent = pane?.agent ?? session.agent;
 							const agentLabel =
-								agent && isAgentProvider(agent)
-									? t(AGENT_PROVIDERS[agent].labelKey)
-									: pane?.program;
+								agent && isAgentProvider(agent) ? t(AGENT_PROVIDERS[agent].labelKey) : pane?.program;
 							const remote =
-								session.peerId && session.peerId !== LOCAL_PEER_ID
-									? session.peerNickname
-									: undefined;
+								session.peerId && session.peerId !== LOCAL_PEER_ID ? session.peerNickname : undefined;
 							const where = [agentLabel, remote].filter(Boolean).join(" · ");
+							const selected = !!selectedKey && keyOf(session) === selectedKey;
+							const asking = group === "needsYou";
 							return (
 								<button
-									key={`${session.peerId ?? "local"}:${session.id}`}
+									key={keyOf(session)}
 									type="button"
 									data-board-row
-									onClick={() => open(session)}
-									className="w-full text-left grid grid-cols-[auto_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(0,14rem)_minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-0.5 px-2 py-2 rounded-md hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] focus:outline-none focus-visible:ring-1 focus-visible:ring-blue-400/60"
+									aria-current={selected || undefined}
+									onClick={() => onOpenPane(session, pane)}
+									className="w-full text-left block px-2 py-2 rounded-control hover:bg-th-tint/[0.04] active:bg-th-tint/[0.06] focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-th-text"
 								>
-									<span
-										className={`w-2 h-2 rounded-full shrink-0 ${style.dot}`}
-									/>
-									<span
-										className={`text-[14px] font-medium text-th-text truncate ${
-											title || background ? "" : "sm:col-span-2"
-										}`}
-									>
-										{sessionTitle(session, t)}
+									<span className="flex items-center gap-2.5 min-h-[22px]">
+										{/* The section's heading names the state; the lamp is its picture. */}
+										<Lamp
+											variant={selected ? "band" : "single"}
+											size="sm"
+											state={group}
+											still={isStill?.(session)}
+											label={t(stateNameKey(group))}
+										/>
+										<span className="text-[15px] font-semibold text-th-text truncate min-w-0">
+											{sessionTitle(session, t)}
+										</span>
+										{where && (
+											<span className="text-[12px] text-th-text-muted truncate min-w-0 max-sm:hidden">
+												{where}
+											</span>
+										)}
+										<span className="ml-auto shrink-0 text-[12px] text-th-text-muted tabular-nums whitespace-nowrap">
+											{since ? formatRelativeTime(since, t, i18n.language) : ""}
+										</span>
 									</span>
-									{(title || background) && (
-										<span className="flex items-center gap-2 min-w-0 max-sm:col-start-2 max-sm:row-start-2 max-sm:col-span-2">
-											{title && (
-												<span className="text-[13px] text-th-text-secondary truncate">
-													{title}
+									{!statement && state.reason && (
+										<span className="mt-0.5 block">
+											<ReasonChip reason={state.reason} />
+										</span>
+									)}
+									{(statement || background) && (
+										<span className="mt-0.5 flex items-start gap-2 min-w-0">
+											{statement && (
+												<span
+													className={`min-w-0 text-[13.5px] leading-snug [overflow-wrap:anywhere] ${
+														asking ? "line-clamp-2 text-th-text-soft" : "line-clamp-1 text-th-text-muted"
+													}`}
+												>
+													{/* The reason leads the question, so the title keeps the top line. */}
+													{state.reason && <ReasonChip reason={state.reason} className="mr-1.5 align-[1px]" />}
+													{statement.text}
 												</span>
 											)}
 											{background && (
-												<span className="shrink-0 px-1.5 py-px rounded border border-blue-400/40 text-[11px] text-blue-300 light:text-blue-700 whitespace-nowrap">
-													{t("board.background", {
-														what: background.join(", "),
-													})}
+												<span className="shrink-0 px-1.5 rounded-chip border border-th-border text-caption leading-[18px] text-th-text-secondary whitespace-nowrap">
+													{t("board.background", { what: background.join(", ") })}
 												</span>
 											)}
 										</span>
 									)}
-									<span className="text-[12px] text-th-text-faint truncate max-sm:hidden">
-										{where}
-									</span>
-									<span className="text-[12px] text-th-text-faint tabular-nums whitespace-nowrap max-sm:col-start-3 max-sm:row-start-1">
-										{since ? formatRelativeTime(since, t, i18n.language) : ""}
-									</span>
+									{/* The one lamp is the lead's; every pane is counted here. */}
+									<StateCounts
+										counts={paneCounts(panes, pane)}
+										className="mt-0.5 text-[12px] text-th-text-muted"
+									/>
 								</button>
 							);
 						})}

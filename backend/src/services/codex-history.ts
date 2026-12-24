@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs';
+import { createReadStream, existsSync } from 'node:fs';
 import { readdir, stat } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 import { homedir } from 'node:os';
@@ -6,8 +6,9 @@ import { join } from 'node:path';
 import type { ConversationMessage, HistorySession } from '../../../shared/types';
 import { claudeProjectDirName } from '../utils/claude-project-path';
 import { readRolloutTail } from './codex';
-import { CodexConversationService } from './codex-conversation';
+import { CodexConversationService, codexFormat } from './codex-conversation';
 import type { ProjectInfo } from './session-history';
+import type { TranscriptSource } from './transcript-pages';
 import { homeShortPath } from '../utils/home-path';
 import { readFileTailSync } from '../utils/file-slice';
 
@@ -215,12 +216,6 @@ export class CodexHistoryService {
     return sessions;
   }
 
-  async getRecentSessions(limit = 30): Promise<HistorySession[]> {
-    const rollouts = await this.listRollouts();
-    rollouts.sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime());
-    return rollouts.slice(0, limit).map((r) => this.toHistorySession(r));
-  }
-
   async searchSessions(query: string, limit = 50): Promise<HistorySession[]> {
     if (!query.trim()) return [];
     const needle = query.toLowerCase();
@@ -248,7 +243,14 @@ export class CodexHistoryService {
     if (viaDb.length > 0) return viaDb;
     const rollouts = await this.listRollouts();
     const hit = rollouts.find((r) => r.sessionId === sessionId);
-    return hit ? this.conversationService.parseRollout(hit.rolloutPath) : [];
+    return hit ? this.conversationService.readRollout(hit.rolloutPath) : [];
+  }
+
+  async getTranscript(sessionId: string): Promise<TranscriptSource | undefined> {
+    const viaDb = this.conversationService.lookupRolloutPath(sessionId);
+    const path =
+      viaDb && existsSync(viaDb) ? viaDb : (await this.listRollouts()).find((r) => r.sessionId === sessionId)?.rolloutPath;
+    return path ? { path, format: codexFormat } : undefined;
   }
 
   /**

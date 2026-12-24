@@ -60,7 +60,7 @@ describe('a departing subscription says what it was', () => {
   });
 
   test('unsubscribing twice reports nothing the second time', async () => {
-    // `muxClose` runs after an explicit `unsubscribe-glasses-relay`, so the
+    // A superseded run is taken off the relay before its socket closes, so the
     // second call must not produce a second departure for one run.
     const ws = socket();
     await subscribeGlassesRelay(ws, true, 'dupe');

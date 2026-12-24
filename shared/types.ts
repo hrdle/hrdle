@@ -16,34 +16,9 @@ export type SessionState =
 // Entities
 // =============================================================================
 
-export interface User {
-  id: string;
-  username: string;
-  passwordHash: string;
-  createdAt: string;
-}
-
-export interface Session {
-  id: string;
-  name: string;
-  createdAt: string;
-  lastAccessedAt: string;
-  state: SessionState;
-  ownerId: string;
-}
-
-
 // =============================================================================
 // API Response Types
 // =============================================================================
-
-export interface AuthResponse {
-  token: string;
-  user: {
-    id: string;
-    username: string;
-  };
-}
 
 // Session theme colors
 export type SessionTheme = 'red' | 'orange' | 'amber' | 'green' | 'teal' | 'blue' | 'indigo' | 'purple' | 'pink';
@@ -239,10 +214,6 @@ export interface SessionResponse {
   sttPrompt?: string;
 }
 
-export interface SessionListResponse {
-  sessions: SessionResponse[];
-}
-
 /** One tab of a workspace (herdr workspace > tab > pane). Surfaced so the UI
  *  can list a multi-tab workspace's tabs and switch between them. */
 export interface WindowInfo {
@@ -252,11 +223,6 @@ export interface WindowInfo {
   label: string;
   blockCount: number;
   active: boolean;
-}
-
-export interface ErrorResponse {
-  error: string;
-  code?: string;
 }
 
 // =============================================================================
@@ -281,7 +247,7 @@ export const PANE_ID_PATTERN = /^(%[0-9A-Za-z]+|block:[0-9a-f]{8}-[0-9a-f]{4}-[0
 export const PaneIdSchema = z.string().regex(PANE_ID_PATTERN, 'Invalid pane ID');
 
 /** A Rex session's id, the only address a move takes: a label can name two. */
-export const RexSessionIdSchema = z.string().regex(/^session:[0-9a-f-]{36}$/, 'Invalid session id');
+const RexSessionIdSchema = z.string().regex(/^session:[0-9a-f-]{36}$/, 'Invalid session id');
 
 const NewSessionSchema = z.object({ name: z.string().trim().min(1).max(100) });
 
@@ -325,6 +291,9 @@ export const WindowMoveTargetSchema = z
   })
   .refine((t) => !t.newSession || !(t.sessionId || t.beforeWindowId), 'a new session has nothing to be placed beside');
 export type WindowMoveTarget = z.infer<typeof WindowMoveTargetSchema>;
+
+/** How long a move can be taken back, and an emptied session is kept for it. */
+export const MOVE_UNDO_MS = 60_000;
 
 export interface BlockMoveResult {
   /** Names the move for `.../moves/:moveId/undo`, for `undoMs`. */
@@ -370,8 +339,12 @@ export interface BlockInfo {
   agentSessionId?: string;
   /** Set only when `agentSessionId` is absent and the reason is known. */
   agentSessionMissing?: AgentSessionMissing;
-  agentName?: string;      // Team agent name from --agent-name process arg
-  agentColor?: string;     // Team agent color from --agent-color process arg
+  /**
+   * Nothing was sent in this conversation yet, or only just now. Claude Code
+   * only: it writes the transcript a moment after the first prompt, so having
+   * none is no fault until then.
+   */
+  beforeFirstPrompt?: boolean;
   /**
    * The program on this pane that reports its state (OSC 7501) without being an
    * agent hrdle knows, by the name it gives itself. Its state is in
@@ -510,22 +483,10 @@ export const CreateSessionSchema = z.object({
  * response. The workspace exists whatever this says.
  */
 export interface AgentLaunchReport {
-  agentName?: string;
   agentReady?: boolean;
   agentError?: { code: string; message: string };
   promptSent?: boolean;
 }
-
-export const ResizeTerminalSchema = z.object({
-  cols: z.number().int().min(1).max(500),
-  rows: z.number().int().min(1).max(200),
-});
-
-
-// Type inference from schemas
-export type LoginInput = z.infer<typeof LoginSchema>;
-export type CreateSessionInput = z.infer<typeof CreateSessionSchema>;
-export type ResizeTerminalInput = z.infer<typeof ResizeTerminalSchema>;
 
 // =============================================================================
 // Peer (multi-server) Types
@@ -557,22 +518,11 @@ export interface PeerClientView extends Peer {
   wsToken?: string;      // Bearer token for connecting a WS straight to the peer (not needed for self)
   status: PeerStatus;
   lastSeenAt?: string;   // ISO8601
-  latencyMs?: number;    // Latency measured by the most recent verify
   errorMessage?: string; // Why it is unauthorized, offline, ...
-}
-
-export interface PeerListResponse {
-  peers: PeerClientView[];
 }
 
 // An entry of the merged session list. The peer fields live directly on ExtendedSessionResponse
 export type PeerSession = ExtendedSessionResponse & { peerId: string };
-
-export interface PeerSessionsResponse {
-  sessions: PeerSession[];
-  // Per-peer errors, so one peer being down still lets the rest render
-  errors?: { peerId: string; message: string }[];
-}
 
 export interface DiscoveredPeer {
   /** Short host name as Tailscale reports it */
@@ -623,15 +573,8 @@ export const PeerOrderSchema = z.object({
   order: z.array(z.string()),  // Array of peer ids
 });
 
-// Cross-peer session display order. Each entry is `${peerId}:${sessionId}`.
-export const CrossPeerSessionOrderSchema = z.object({
-  order: z.array(z.string()),
-});
-
 export type PeerCreateInput = z.infer<typeof PeerCreateSchema>;
 export type PeerUpdateInput = z.infer<typeof PeerUpdateSchema>;
-export type PeerOrderInput = z.infer<typeof PeerOrderSchema>;
-export type CrossPeerSessionOrderInput = z.infer<typeof CrossPeerSessionOrderSchema>;
 
 // =============================================================================
 // File Viewer Types
@@ -711,26 +654,6 @@ export interface GitDiffResponse {
 
 export type IndicatorState = 'processing' | 'waiting_input' | 'idle' | 'completed';
 
-export interface LimitRange {
-  min: number;
-  max: number;
-}
-
-export interface CycleLimitInfo {
-  used: number;
-  limit: LimitRange;
-  percentage: number;
-  resetTime?: string;
-  isStale?: boolean; // Data is older than expected cycle
-}
-
-export interface LimitsInfo {
-  plan: string;
-  cycle5h: CycleLimitInfo;
-  weeklyOpus: CycleLimitInfo;
-  weeklySonnet: CycleLimitInfo;
-}
-
 export interface DailyActivity {
   date: string;
   messageCount: number;
@@ -750,11 +673,10 @@ export interface ModelUsage {
 // Usage limits from Anthropic API
 export interface UsageCycleInfo {
   utilization: number;
-  resetsAt: string;
+  /** Null while no cycle is running: Anthropic reports none once the account has been idle past the window. */
+  resetsAt: string | null;
   timeRemaining: string;
-  estimatedHitTime?: string; // When limit will be hit at current rate
   status?: 'safe' | 'warning' | 'danger' | 'exceeded'; // Overall status
-  statusMessage?: string; // Human-readable prediction message
 }
 
 /**
@@ -879,7 +801,7 @@ export const STT_MODELS = ['whisper-large-v3-turbo', 'whisper-large-v3'] as cons
 export type SttModel = (typeof STT_MODELS)[number];
 
 /** Groq's limits for one model on one plan. */
-export interface GroqSttLimits {
+interface GroqSttLimits {
   requestsPerMinute: number;
   requestsPerDay: number;
   audioSecondsPerHour: number;
@@ -916,6 +838,12 @@ export interface LocalSttStatus {
   supported: boolean;
   installed: boolean;
   label?: string;
+  /**
+   * What transcribes here now, or what an install would bring when there is
+   * none. During an upgrade, and after one that failed, that is not what this
+   * release pins. `engine` is absent for an install that did not record it.
+   */
+  version?: { model: string; engine?: string };
   /** Language codes it recognizes; speech in another is refused. */
   languages?: string[];
   downloadBytes?: number;
@@ -926,7 +854,7 @@ export interface LocalSttStatus {
   error?: 'download' | 'corrupt' | 'no-space' | 'cannot-run' | 'failed';
 }
 
-export interface SttUsageWindow {
+interface SttUsageWindow {
   requests: number;
   /** Requests that failed. Counted within `requests`, not on top of it. */
   failures: number;
@@ -1027,10 +955,6 @@ export interface UsageSnapshot {
    * key as "no sample" rather than 0%.
    */
   scoped?: Record<string, { utilization: number; resetsAt: string }>;
-}
-
-export interface UsageHistoryResponse {
-  snapshots: UsageSnapshot[];
 }
 
 export interface SystemMetricsSnapshot {
@@ -1136,8 +1060,7 @@ export interface RexReadiness {
 }
 
 export interface DashboardResponse {
-  limits: LimitsInfo | null; // Deprecated, kept for compatibility
-  usageLimits: UsageLimits | null; // New: from Anthropic API
+  usageLimits: UsageLimits | null; // From Anthropic API
   usageLimitsStatus?: UsageLimitsStatus; // Error/state info for UI
   codexUsageLimits?: CodexUsageLimits | null; // From Codex rollouts
   grokUsage?: AgentUsageSummary | null; // From Grok updates.jsonl turn_completed records
@@ -1215,6 +1138,57 @@ export interface SpacesResponse {
   hidden: SpaceSummary[];
 }
 
+/**
+ * A viewer in the main's folder (`viewers/<name>/`): a static page that draws
+ * a file it is handed and nothing else. Read-only and with no server code;
+ * its frame allows no request, which stops accidents rather than a viewer
+ * written to leak.
+ */
+export interface ViewerSummary {
+  /** Its folder name. */
+  name: string;
+  /** From `viewer.json`; the name when it has none. */
+  title: string;
+  description?: string;
+  /** Lower case, without the dot: `md`, `csv`. */
+  extensions: string[];
+  /** `text/markdown`, or a whole family as `image/*`. */
+  mimeTypes: string[];
+}
+
+export interface ViewersResponse {
+  viewers: ViewerSummary[];
+}
+
+/** Where the app frames a viewer: a URL on the app's own origin. */
+export interface ViewerOpenResponse {
+  url: string;
+}
+
+/**
+ * What the app posts to a viewer's page, once it has loaded and again each
+ * time the file or the theme changes. Exactly one of `text` and `bytes`.
+ */
+export interface ViewerFileMessage {
+  type: typeof VIEWER_FILE_MESSAGE;
+  file: {
+    name: string;
+    path: string;
+    mimeType: string;
+    size: number;
+    text?: string;
+    bytes?: ArrayBuffer;
+  };
+  theme: {
+    scheme: 'light' | 'dark';
+    colors: { background: string; surface: string; text: string; muted: string; border: string; accent: string };
+  };
+}
+
+export const VIEWER_FILE_MESSAGE = 'viewer:file';
+/** A viewer that set up its listener late asks for the file again with this. */
+export const VIEWER_READY_MESSAGE = 'viewer:ready';
+
 export interface ExtendedSessionResponse extends SessionResponse {
   /** This workspace is the main: kept first in the list and shown under its own name. */
   main?: boolean;
@@ -1269,13 +1243,11 @@ export interface ExtendedSessionResponse extends SessionResponse {
    *  single-window session renders no window list. `blocks` reflects the active window. */
   windows?: WindowInfo[];
   activeWindowId?: string;
-  messageCount?: number;
   gitBranch?: string;
   durationMinutes?: number;
-  firstMessageId?: string;
   metrics?: SessionMetrics;
-  // Multi-server: which peer owns this session. Set when it comes back from
-  // `/api/peers/sessions`; unset in the usual single-peer (local only) setup.
+  // Multi-server: which peer owns this session. Set on what a
+  // peer sent; unset in the usual single-peer (local only) setup.
   peerId?: string;
   peerNickname?: string;
   peerColor?: string;
@@ -1299,14 +1271,8 @@ export interface HistorySession {
   /** ISO timestamp of the recap that produced `recap`. */
   recapAt?: string;
   modified: string;
-  // Phase 2 additions
   startTime?: string;
-  endTime?: string;
-  durationMinutes?: number;
-  messageCount?: number;
   gitBranch?: string;
-  // For session matching with active sessions
-  firstMessageUuid?: string;
   // Which agent produced this history entry. Drives the resume command
   // (`claude -r <id>` vs `codex resume <id>`) and the badge in the UI.
   agent?: AgentProvider;
@@ -1314,10 +1280,6 @@ export interface HistorySession {
   peerId?: string;
   peerNickname?: string;
   peerColor?: string;
-}
-
-export interface HistorySessionsResponse {
-  sessions: HistorySession[];
 }
 
 // Multi-server: a history project (one directory under ~/.claude/projects/)
@@ -1330,8 +1292,6 @@ export interface PeerHistoryProject {
   peerId: string;
   peerNickname?: string;
   peerColor?: string;
-  /** Reserved for a future cwd-based grouping (resolves the `/` and `.` -> `-` encoding collision). Populated by the backend in a later PR; safe to ignore until then. */
-  cwdKey?: string;
 }
 
 export interface PeerHistoryProjectsResponse {
@@ -1377,12 +1337,6 @@ export interface ConversationMessage {
    * turn to the agent, so `role` stays `user`.
    */
   system?: boolean;
-  /**
-   * News hrdle used to send the main about other workspaces (`system` too). `content`
-   * is its Markdown list, links included; the instructions to the main are
-   * left out.
-   */
-  news?: boolean;
   /** The summary a compaction carries the conversation forward with. */
   summary?: boolean;
   /**
@@ -1408,6 +1362,23 @@ export interface ConversationMessage {
   cwd?: string;
 }
 
+/**
+ * A part of a thread agent's conversation (`GET /api/conversations/:id` with
+ * `page`, `since` or `before`). `cursor` names what the client then holds and
+ * goes back as `since`. A server that does not know these parameters answers
+ * with the whole conversation and no cursor.
+ */
+export type ConversationPart =
+  | { cursor: string; unchanged: true }
+  /** Replaces what is held from message `from` of the end that was sent. */
+  | { cursor: string; from: number; messages: ConversationMessage[] }
+  /** The conversation's end anew; `older` is where the page above is read from. */
+  | { cursor: string; reset: true; messages: ConversationMessage[]; older?: number; cwd?: string }
+  /** The page above the first message held. */
+  | { cursor: string; messages: ConversationMessage[]; older?: number }
+  /** The page asked for is of a transcript that is no longer there. */
+  | { cursor: string; stale: true };
+
 export interface ConversationResponse {
   messages: ConversationMessage[];
 }
@@ -1417,6 +1388,37 @@ export interface ConversationResponse {
 // =============================================================================
 
 // Layout tree node (tmux rect conventions; produced by herdr-layout.ts)
+/**
+ * What a client draws over its window (the tablet's keyboard), as a rectangle
+ * in its cells: columns `col0` to `col1`, and `rows` rows from its top or
+ * bottom `edge`. Sent as a rectangle rather than per pane because the server
+ * applies it to whatever it shows next (another tab, a zoom, a split, a closed
+ * pane) before the client has seen that layout to measure it.
+ *
+ * `rows` is also what the panes give up when it goes beside them instead
+ * (`coverLayout`). The two can differ, as the panes' rows are rounded to other
+ * boxes there; then `over` is what it covers over them. A server that does not
+ * know `over` takes `rows` for both.
+ */
+export interface PaneCover {
+  edge: 'top' | 'bottom';
+  rows: number;
+  over?: number;
+  col0: number;
+  col1: number;
+}
+
+/**
+ * The part of a pane a cover leaves it: the widest rectangle of the pane on
+ * one `side` of the cover, `cols` by `rows`. The client draws the pane's grid
+ * against that side of its box.
+ */
+export interface PaneFit {
+  side: 'top' | 'bottom' | 'left' | 'right';
+  cols: number;
+  rows: number;
+}
+
 export interface TmuxLayoutNode {
   type: 'leaf' | 'horizontal' | 'vertical';
   width: number;
@@ -1428,6 +1430,13 @@ export interface TmuxLayoutNode {
   // through paneIdFromLayout rather than interpolating it: `%${blockId}` on a
   // string produces `%%A`.
   blockId?: number | string;
+  // Leaf only: the size-owning client's `cover` lies over this pane, and its
+  // PTY is `fit` rather than `width` x `height`, which stay the split geometry
+  // so the tree's ratios are unaffected.
+  fit?: PaneFit;
+  // Split only: the share of the first child the server rounds the cells from,
+  // so a client can tell what they will be in a window of another size.
+  share?: number;
   children?: TmuxLayoutNode[];
 }
 
@@ -1456,16 +1465,6 @@ export interface PaneModes {
   // The client's xterm owns the paste event, and it wraps a paste in
   // ESC[200~ only when it knows the app asked for that.
   bracketedPaste?: boolean;
-}
-
-// A client's reported render size for one pane it is currently displaying.
-// Part of the per-client sizing model (see `pane-demands`): instead of one
-// shared session size + a shared zoom, each client reports the size at which
-// it shows each visible pane, and the server reconciles a single PTY size per
-// pane. A client that shows only one pane (mobile) reports just that pane.
-export interface PaneDemand {
-  cols: number;
-  rows: number;
 }
 
 export interface PaneViewport {
@@ -1501,10 +1500,11 @@ export type ControlClientMessage =
   // active client owns the shared size, so two devices on one session don't
   // fight over it. Sent on a genuine user tap/focus; automatic (layout-driven)
   // resizes omit it and only take effect if the client is already active.
-  | { type: 'resize'; cols: number; rows: number; active?: boolean }
+  // `cover`: the client draws something over part of its window (the
+  // tablet's keyboard). See PaneCover.
+  | { type: 'resize'; cols: number; rows: number; active?: boolean; cover?: PaneCover }
   | { type: 'split'; blockId: string; direction: 'h' | 'v' }
   | { type: 'close-block'; blockId: string }
-  | { type: 'resize-block'; blockId: string; cols: number; rows: number }
   | { type: 'select-block'; blockId: string }
   | { type: 'ping'; timestamp: number }
   // `visible` mirrors document.visibilityState. It decides which client owns
@@ -1523,12 +1523,6 @@ export type ControlClientMessage =
   // fresh": a tab open since before this shipped is exactly the one that must
   // not claim.
   | { type: 'client-info'; deviceType: 'mobile' | 'tablet' | 'desktop'; visible?: boolean; automated?: boolean; fresh?: boolean }
-  // Per-client sizing (see `PaneDemand`): the sizes at which THIS client is
-  // currently rendering each pane it displays. Keyed by tmux-style `%N`. The
-  // server reconciles one PTY size per pane across all clients' demands. A
-  // client sends only the panes it shows (mobile: one; desktop: its split
-  // rects). Additive to `resize`; ignored unless per-client sizing is enabled.
-  | { type: 'pane-demands'; demands: Record<string, PaneDemand> }
   | { type: 'adjust-block'; blockId: string; direction: 'L' | 'R' | 'U' | 'D'; amount: number }
   // Set the ratios of specific splits in one shot. Each entry identifies a
   // split as the lowest common ancestor of paneA and paneB (expected direction
@@ -1538,6 +1532,10 @@ export type ControlClientMessage =
   | {
       type: 'set-split-ratios';
       entries: Array<{ paneA: string; paneB: string; dir: 'h' | 'v'; ratio: number }>;
+      // The cover the new ratios leave, when it changes with them (null: none
+      // now), so the panes are resized once rather than to the ratios and
+      // then to the cover.
+      cover?: PaneCover | null;
     }
   | { type: 'equalize-blocks'; direction: 'horizontal' | 'vertical' }
   // Zoom a pane to fill the client area. `zoomed` makes the intent explicit
@@ -1548,13 +1546,7 @@ export type ControlClientMessage =
   // Ask the server for a viewport `offset` rows above the live edge.
   // offset=0 means live mode; the server will also push fresh viewports
   // unsolicited when new output arrives.
-  | { type: 'request-viewport'; blockId: string; offset: number }
-  // Tab operations (herdr workspace > tab > pane). Hrdle renders one tab at a
-  // time; these switch/create/close the workspace's tabs. `windowId` is a herdr
-  // tab id echoed back from `SessionResponse.windows`.
-  | { type: 'select-window'; windowId: string }
-  | { type: 'create-window' }
-  | { type: 'close-window'; windowId: string };
+  | { type: 'request-viewport'; blockId: string; offset: number };
 
 // Server → Client messages
 export type ControlServerMessage =
@@ -1563,7 +1555,17 @@ export type ControlServerMessage =
   // nothing is zoomed). This keeps a zoomed session distinguishable from a real
   // single-pane one, so clients (esp. mobile) can render the full pane list /
   // tab bar from server truth instead of guessing.
-  | { type: 'layout'; layout: TmuxLayoutNode; zoomedPaneId?: string | null }
+  // `coverApplied`: this server honours a resize's `cover`. A server without it
+  // sizes every pane to its full rect. `keyboardBeside`: the cover would have
+  // left a pane no usable part, so the panes were laid out shorter by its rows,
+  // with the keyboard to go above or below them (`coverLayout`).
+  | {
+      type: 'layout';
+      layout: TmuxLayoutNode;
+      zoomedPaneId?: string | null;
+      coverApplied?: boolean;
+      keyboardBeside?: boolean;
+    }
   // Viewport payload. Sent in reply to `request-viewport` and pushed
   // unsolicited to live-mode (offset=0) subscribers when the pane emits output.
   | { type: 'viewport'; viewport: PaneViewport }
@@ -1956,7 +1958,6 @@ export type MuxClientMessage =
   // place that can. Absent means an ehpk older than the field, which is left
   // alone rather than retired on a guess.
   | { type: 'subscribe-glasses-relay'; onDevice?: boolean; instanceId?: string }
-  | { type: 'unsubscribe-glasses-relay' }
   // The wearer picked a session with the ring. The only thing on a glasses
   // connection that is a person's act rather than the focus election's own
   // output: everything else the app subscribes to, it subscribes to *because*
@@ -1995,12 +1996,25 @@ const WsPaneDim = z.number().int().min(1).max(2000);
 const WsAmount = z.number().int().min(1).max(2000);
 const WsOffset = z.number().int().min(0).max(10_000_000);
 
+const PaneCoverSchema = z.object({
+  edge: z.enum(['top', 'bottom']),
+  rows: z.number().int().min(0).max(2000),
+  over: z.number().int().min(1).max(2000).optional(),
+  col0: z.number().int().min(0).max(2000),
+  col1: z.number().int().min(0).max(2000),
+});
+
 const controlClientMessageOptions = [
   z.object({ type: z.literal('input'), blockId: PaneIdSchema, data: z.string() }),
-  z.object({ type: z.literal('resize'), cols: WsPaneDim, rows: WsPaneDim, active: z.boolean().optional() }),
+  z.object({
+    type: z.literal('resize'),
+    cols: WsPaneDim,
+    rows: WsPaneDim,
+    active: z.boolean().optional(),
+    cover: PaneCoverSchema.optional(),
+  }),
   z.object({ type: z.literal('split'), blockId: PaneIdSchema, direction: z.enum(['h', 'v']) }),
   z.object({ type: z.literal('close-block'), blockId: PaneIdSchema }),
-  z.object({ type: z.literal('resize-block'), blockId: PaneIdSchema, cols: WsPaneDim, rows: WsPaneDim }),
   z.object({ type: z.literal('select-block'), blockId: PaneIdSchema }),
   z.object({ type: z.literal('ping'), timestamp: z.number() }),
   z.object({
@@ -2024,21 +2038,13 @@ const controlClientMessageOptions = [
       )
       .min(1)
       .max(32),
+    cover: PaneCoverSchema.nullable().optional(),
   }),
   z.object({ type: z.literal('equalize-blocks'), direction: z.enum(['horizontal', 'vertical']) }),
   // `zoomed` carries the explicit zoom/unzoom intent; without it here zod
   // strips the field and the server silently falls back to toggle semantics.
   z.object({ type: z.literal('zoom-block'), blockId: PaneIdSchema, zoomed: z.boolean().optional() }),
   z.object({ type: z.literal('request-viewport'), blockId: PaneIdSchema, offset: WsOffset }),
-  z.object({ type: z.literal('select-window'), windowId: TabIdSchema }),
-  z.object({ type: z.literal('create-window') }),
-  z.object({ type: z.literal('close-window'), windowId: TabIdSchema }),
-  z.object({
-    type: z.literal('pane-demands'),
-    demands: z
-      .record(PaneIdSchema, z.object({ cols: WsPaneDim, rows: WsPaneDim }))
-      .refine((d) => Object.keys(d).length <= 64, { message: 'too many pane demands' }),
-  }),
 ] as const;
 
 export const MuxClientMessageSchema = z.discriminatedUnion('type', [
@@ -2076,7 +2082,6 @@ export const MuxClientMessageSchema = z.discriminatedUnion('type', [
     onDevice: z.boolean().optional(),
     instanceId: z.string().min(1).max(64).optional(),
   }),
-  z.object({ type: z.literal('unsubscribe-glasses-relay') }),
   z.object({ type: z.literal('glasses-focus'), sessionId: z.string().min(1) }),
   z.object({ type: z.literal('viewing'), blockIds: z.array(PaneIdSchema).max(64) }),
   z.object({

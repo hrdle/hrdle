@@ -3,7 +3,7 @@
 import { FitAddon } from "@xterm/addon-fit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebglAddon } from "@xterm/addon-webgl";
-import { Terminal } from "@xterm/xterm";
+import { type ITerminalOptions, Terminal } from "@xterm/xterm";
 import {
 	forwardRef,
 	memo,
@@ -13,12 +13,13 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import "@xterm/xterm/css/xterm.css";
 import { CellTerm } from "../cellwire/cell-term";
-import { useCellRenderer } from "../cellwire/setting";
-import { CTRL_ENTER_INPUT, type PaneViewport, type SessionTheme } from "../../../shared/types";
+import { useCellRenderer } from "../cellwire/renderer";
+import { CTRL_ENTER_INPUT, type PaneFit, type PaneViewport, type SessionTheme } from "../../../shared/types";
 import { useSelectionMode } from "../hooks/useSelectionMode";
-import { bench } from "../utils/bench";
+import { useTheme } from "../hooks/useTheme";
 import { copyText } from "../utils/clipboard";
 import {
 	filterMouseTrackingInput,
@@ -27,14 +28,23 @@ import {
 import { handleExternalLinkClick } from "../utils/link-menu";
 import { extractViewportUrls } from "../utils/terminal-links";
 import { viewportToVTSequence } from "../utils/viewport-render";
+import { cutRowsOnResize, NO_REWRAP } from "../utils/xterm-resize";
+import { FontSizeNote } from "./FontSizeNote";
 import { InputBar, type InputBarRef, type InputMode } from "./InputBar";
+import { PreeditOverlay } from "./PreeditOverlay";
+import { countPutAway, HOLD_MS, isSwipe } from "../keyboard/put-away";
+import type { KeyboardPane } from "../keyboard/word-candidates";
+import { type CursorText, type PaneTerm, cursorText } from "./pane-term";
 import { SelectionOverlay } from "./SelectionOverlay";
+import { PartBoundary } from "./TerminalBoundary";
 import { fitInParent } from "../utils/terminal-fit";
+import type { Box } from "../utils/keyboard-cover";
 import {
 	DEFAULT_FONT_SIZE,
 	terminalColors,
-	isLightMode,
-	LIGHT_ANSI_COLORS,
+	terminalContrast,
+	terminalRenderOptions,
+	terminalTheme,
 	loadFontSize,
 	MAX_FONT_SIZE,
 	MIN_FONT_SIZE,
@@ -69,9 +79,8 @@ export interface ControlModeConfig {
 	 *  control mode is responsible for clamping to [0, historySize] and
 	 *  re-requesting the viewport from the server. */
 	scrollBy?: (lines: number) => void;
-	/** Snap the viewport back to the live edge (offset=0). Equivalent to
-	 *  the old `term.scrollToBottom()` in the days of frontend scrollback.
-	 *  No-op if already at the live edge. */
+	/** Snap the viewport back to the live edge (offset=0). No-op if already
+	 *  there. */
 	scrollToLive?: () => void;
 	/** Claim the session size for this client (tap-to-resize): when the user taps
 	 *  to interact with this device, it takes ownership of the shared size so two
@@ -81,6 +90,20 @@ export interface ControlModeConfig {
 	refreshViewport?: () => void;
 	/** Snapshot of the current scroll state for indicator UI. */
 	getScrollState?: () => { offset: number; historySize: number };
+	/** What covers part of the panes (the tablet's keyboard), in viewport
+	 *  pixels, or null. */
+	coveredBy?: () => Box | null;
+	/** The part of this pane the server's layout leaves it beside that cover. */
+	fit?: () => PaneFit | undefined;
+	/** The grid the server's last layout gives this pane. */
+	size?: () => { cols: number; rows: number } | undefined;
+}
+
+/** The keyboard the layout places over the panes, opened and closed from the pane. */
+export interface DockedKeyboardControl {
+	shown: boolean;
+	show: () => void;
+	hide: () => void;
 }
 
 interface TerminalProps {
@@ -88,25 +111,24 @@ interface TerminalProps {
 	/** Peer this session belongs to. Routes image uploads to the right host
 	 *  so the Claude Code instance can actually read the file. */
 	peerId?: string;
+	/** The pane the input bar types into, for Hrdle's keyboard. */
+	keyboardPane?: KeyboardPane;
 	onConnect?: () => void;
 	onDisconnect?: () => void;
-	onError?: (error: string) => void;
-	onReady?: (send: (data: string) => void) => void;
 	hideKeyboard?: boolean;
+	/** Set while the layout places the keyboard, which then stands in for the bar under the terminal. */
+	dockedKeyboard?: DockedKeyboardControl;
 	/**
-	 * Keep the pane's own input closed, without taking the bottom bar with it.
+	 * Keep the pane's own input closed, and the strip that opens it away.
 	 *
 	 * For an overlay that has a composer of its own: two places to type over one
-	 * pane, and the one on screen was not the one listening. `hideKeyboard`
-	 * cannot do this - it removes the bar as well, and the bar is how a phone
-	 * navigates.
+	 * pane, and the one on screen was not the one listening.
 	 */
 	lockInputHidden?: boolean;
-	overlayContent?: React.ReactNode;
-	onOverlayTap?: () => void;
-	showOverlay?: boolean;
 	theme?: SessionTheme;
 	controlMode?: ControlModeConfig;
+	/** Something was typed for the pane, sent or still being composed. */
+	onTyped?: () => void;
 	/** When true, hides the xterm area but keeps the InputBar visible. */
 	hideTerminalArea?: boolean;
 	/** Replacement content shown in the xterm area when hideTerminalArea is true. */
@@ -124,12 +146,19 @@ export interface TerminalRef {
 	hideKeyboard: () => void;
 	getCellDimensions: () => { width: number; height: number } | null;
 	getSize: () => { cols: number; rows: number } | null;
-	getProposedSize: () => { cols: number; rows: number } | null;
-	setExactSize: (cols: number, rows: number) => void;
-	scrollToBottom: () => void;
+	/** The box the pane's grid is drawn in, in viewport pixels. */
+	getGridBox: () => Box | null;
+	/** `side`: which side of its box the grid is drawn against, for a fit. */
+	setExactSize: (cols: number, rows: number, side?: PaneFit["side"]) => void;
 	setInputText: (text: string) => void;
 	changeFontSize: (delta: number) => number;
 	getFontSize: () => number;
+	/** The word a keyboard outside the terminal is composing for it, drawn at its cursor. */
+	setPreedit: (text: string) => void;
+	/** What is on screen either side of the pane's cursor; null when it cannot be told. */
+	cursorText: () => CursorText | null;
+	/** Hands the pane's own field to the system keyboard, or takes it back for Hrdle's. */
+	systemKeyboard: (on: boolean) => void;
 }
 
 export const TerminalComponent = memo(
@@ -137,15 +166,13 @@ export const TerminalComponent = memo(
 		{
 			sessionId,
 			peerId,
+			keyboardPane,
 			onConnect,
 			onDisconnect,
-			onError,
-			onReady,
 			hideKeyboard,
+			dockedKeyboard,
 			lockInputHidden,
-			overlayContent,
-			onOverlayTap,
-			showOverlay = true,
+			onTyped,
 			theme: sessionTheme,
 			controlMode,
 			hideTerminalArea,
@@ -155,43 +182,79 @@ export const TerminalComponent = memo(
 	) {
 		const containerRef = useRef<HTMLDivElement>(null);
 		const overlayRef = useRef<HTMLDivElement>(null);
-		const terminalRef = useRef<Terminal | null>(null);
+		const terminalRef = useRef<PaneTerm | null>(null);
 		// Cells from the server drawn by the page, or xterm.js; CellTerm takes
 		// xterm's place behind the same calls.
 		const cells = useCellRenderer();
+		// Re-rendered on a change of look, for the container's own background.
+		useTheme();
 		const fitAddonRef = useRef<FitAddon | null>(null);
+		const gridBoxNow = useCallback((): Box | null => {
+			const container = containerRef.current;
+			if (!container) return null;
+			const r = container.getBoundingClientRect();
+			const css = getComputedStyle(container);
+			const px = (v: string) => Number.parseFloat(v) || 0;
+			return {
+				left: r.left + px(css.paddingLeft),
+				top: r.top + px(css.paddingTop),
+				right: r.right - px(css.paddingRight),
+				bottom: r.bottom - px(css.paddingBottom),
+			};
+		}, []);
+		// The grid goes against the side of its box the server's fit names, so
+		// the cells it is short of are the ones under the keyboard.
+		const alignGrid = useCallback((side: PaneFit["side"] | undefined) => {
+			const container = containerRef.current;
+			if (!container) return;
+			const flex = side === "bottom" || side === "right";
+			container.style.display = flex ? "flex" : "";
+			container.style.flexDirection = side === "right" ? "row" : flex ? "column" : "";
+			container.style.justifyContent = flex ? "flex-end" : "";
+			container.style.alignItems = side === "right" ? "flex-start" : "";
+		}, []);
 		const sendRef = useRef<(data: string) => void>(() => {});
 		const resizeRef = useRef<(cols: number, rows: number) => void>(() => {});
 		const refreshRef = useRef<() => void>(() => {});
 		const closeInputBarRef = useRef<() => void>(() => {});
 		const showKeyboardRef = useRef<() => void>(() => {});
+		const systemKeyboardRef = useRef<(on: boolean) => void>(() => {});
 		const inputBarRef = useRef<InputBarRef>(null);
 		const selectionRef = useRef<string>("");
 		const [isInitialized, setIsInitialized] = useState(false);
 		const [inputMode, setInputMode] = useState<InputMode>("hidden");
+		const [preedit, setPreedit] = useState("");
+		const onTypedRef = useRef(onTyped);
+		onTypedRef.current = onTyped;
+		useEffect(() => {
+			if (preedit) onTypedRef.current?.();
+		}, [preedit]);
 		useEffect(() => {
 			if (lockInputHidden) setInputMode("hidden");
 		}, [lockInputHidden]);
-		const effectiveInputMode: InputMode = lockInputHidden ? "hidden" : inputMode;
+		const docked = !!dockedKeyboard;
+		const effectiveInputMode: InputMode = lockInputHidden || docked ? "hidden" : inputMode;
+		const keyboardOpen = dockedKeyboard ? dockedKeyboard.shown : effectiveInputMode === "input";
+		const dockedKeyboardRef = useRef(dockedKeyboard);
+		// Turning the phone moves the keyboard between the two places: one that is
+		// up stays up.
+		const lastDockedRef = useRef(dockedKeyboard);
+		useEffect(() => {
+			const before = lastDockedRef.current;
+			lastDockedRef.current = dockedKeyboard;
+			dockedKeyboardRef.current = dockedKeyboard;
+			if (!before === !dockedKeyboard) return;
+			if (dockedKeyboard) {
+				if (inputMode === "input") dockedKeyboard.show();
+				setInputMode("hidden");
+			} else if (before?.shown) {
+				setInputMode("input");
+				before.hide();
+			}
+		}, [dockedKeyboard, inputMode]);
+		const { t } = useTranslation();
 		const [fontSize, setFontSize] = useState(() => loadFontSize(sessionId));
 		const [keyboardOffset, setKeyboardOffset] = useState(0);
-		/** How tall the fixed bottom bar is, so an overlay can leave room for it.
-		 *  Measured rather than assumed: what the bar holds varies with the
-		 *  session, and a fixed guess leaves a gap or clips the last row. */
-		const barRef = useRef<HTMLDivElement>(null);
-		const [barHeight, setBarHeight] = useState(0);
-		useEffect(() => {
-			const el = barRef.current;
-			if (!el) {
-				setBarHeight(0);
-				return;
-			}
-			const observer = new ResizeObserver(() => setBarHeight(el.offsetHeight));
-			observer.observe(el);
-			setBarHeight(el.offsetHeight);
-			return () => observer.disconnect();
-		});
-		const [showFontSizeIndicator, setShowFontSizeIndicator] = useState(false);
 		const [scrollIndicator, setScrollIndicator] = useState<{
 			text: string;
 			loading: boolean;
@@ -199,10 +262,13 @@ export const TerminalComponent = memo(
 		const scrollIndicatorTimerRef = useRef<number | null>(null);
 		// URLs on the screen right now, rejoined across the rows they were
 		// wrapped over. The pane's own "c to copy" cannot reach a browser's
-		// clipboard (herdr consumes the OSC 52 it writes), so this is how a
+		// clipboard (the OSC 52 it writes stops at Rex), so this is how a
 		// login URL gets off a tablet's screen.
 		const [screenUrls, setScreenUrls] = useState<string[]>([]);
 		const [urlsOpen, setUrlsOpen] = useState(false);
+		// How far what sits in the pane's bottom-right corner moves up or left
+		// to stay out from under the keyboard.
+		const [cornerShift, setCornerShift] = useState<{ bottom: number; right: number }>({ bottom: 0, right: 0 });
 		const [urlCopied, setUrlCopied] = useState<string | null>(null);
 		const urlCopiedTimerRef = useRef<number | null>(null);
 
@@ -211,28 +277,15 @@ export const TerminalComponent = memo(
 			const hasCoarsePointer = window.matchMedia("(pointer: coarse)").matches;
 			return hasTouch && hasCoarsePointer;
 		});
-		const [isTablet, setIsTablet] = useState(() => window.innerWidth >= 640);
-		const fontSizeTimeoutRef = useRef<number | null>(null);
 
 		// Use refs to avoid recreating callbacks
 		const onConnectRef = useRef(onConnect);
 		const onDisconnectRef = useRef(onDisconnect);
-		const onErrorRef = useRef(onError);
-		const onReadyRef = useRef(onReady);
 
 		useEffect(() => {
 			onConnectRef.current = onConnect;
 			onDisconnectRef.current = onDisconnect;
-			onErrorRef.current = onError;
-			onReadyRef.current = onReady;
 		});
-
-		// Update tablet detection on resize
-		useEffect(() => {
-			const handleResize = () => setIsTablet(window.innerWidth >= 640);
-			window.addEventListener("resize", handleResize);
-			return () => window.removeEventListener("resize", handleResize);
-		}, []);
 
 		const controlCleanupRef = useRef<(() => void) | null>(null);
 		const controlModeRef = useRef(controlMode);
@@ -254,8 +307,8 @@ export const TerminalComponent = memo(
 			const filtered = filterMouseTrackingInput(data);
 			if (filtered.length > 0) {
 				terminalRef.current?.clearSelection();
+				onTypedRef.current?.();
 				controlModeRef.current?.sendInput(filtered);
-				terminalRef.current?.scrollToBottom();
 			}
 		}, []);
 
@@ -276,6 +329,14 @@ export const TerminalComponent = memo(
 			resizeRef.current = resize;
 			refreshRef.current = refresh;
 		}, [send, resize, refresh]);
+
+		const cursorTextNow = () => {
+			const term = terminalRef.current;
+			if (!term || (controlMode?.getScrollState?.()?.offset ?? 0) > 0) return null;
+			return cursorText(term);
+		};
+		const cursorTextRef = useRef(cursorTextNow);
+		cursorTextRef.current = cursorTextNow;
 
 		// Expose ref API
 		useImperativeHandle(
@@ -302,21 +363,18 @@ export const TerminalComponent = memo(
 					if (!term || term.cols <= 0 || term.rows <= 0) return null;
 					return { cols: term.cols, rows: term.rows };
 				},
-				getProposedSize: () => {
-					const fit = fitAddonRef.current;
-					if (!fit) return null;
-					const dims = fit.proposeDimensions();
-					if (!dims || dims.cols <= 0 || dims.rows <= 0) return null;
-					return { cols: dims.cols, rows: dims.rows };
-				},
-				setExactSize: (cols: number, rows: number) => {
+				getGridBox: () => gridBoxNow(),
+				setExactSize: (cols: number, rows: number, side?: PaneFit["side"]) => {
+					alignGrid(side);
 					const term = terminalRef.current;
 					if (!term) return;
 					if (term.cols !== cols || term.rows !== rows) {
 						term.resize(cols, rows);
 					}
 				},
-				scrollToBottom: () => terminalRef.current?.scrollToBottom(),
+				setPreedit: (text: string) => setPreedit(text),
+				cursorText: () => cursorTextRef.current(),
+				systemKeyboard: (on: boolean) => systemKeyboardRef.current(on),
 				setInputText: (text: string) => {
 					inputBarRef.current?.setText(text);
 				},
@@ -353,21 +411,24 @@ export const TerminalComponent = memo(
 			if (fit && term) {
 				const dims = fit.proposeDimensions();
 				if (dims && dims.cols > 0 && dims.rows > 0) {
-					if (term.cols !== dims.cols || term.rows !== dims.rows) {
-						term.resize(dims.cols, dims.rows);
+					const fit = controlModeRef.current?.fit?.();
+					const given = controlModeRef.current?.size?.();
+					const cols = fit?.cols ?? given?.cols ?? dims.cols;
+					const rows = fit?.rows ?? given?.rows ?? dims.rows;
+					alignGrid(fit?.side);
+					if (term.cols !== cols || term.rows !== rows) {
+						term.resize(cols, rows);
 					}
 					resizeRef.current(dims.cols, dims.rows);
 				}
 			}
-		}, []);
+		}, [alignGrid]);
 
-		// Notify parent when ready and trigger resize on connect
 		useEffect(() => {
 			if (isConnected) {
-				onReadyRef.current?.(send);
 				setTimeout(() => fitTerminal(), 150);
 			}
-		}, [isConnected, send, fitTerminal]);
+		}, [isConnected, fitTerminal]);
 
 		// Create terminal - run only once per sessionId
 		useEffect(() => {
@@ -375,7 +436,6 @@ export const TerminalComponent = memo(
 
 			const container = containerRef.current;
 			const initialFontSize = loadFontSize(sessionId);
-			const themeColors = terminalColors(sessionTheme);
 			// Captured in the effect closure so the cleanup can clear the WebGL
 			// context-loss reload timer if the effect tears down before it fires.
 			let webglReloadTimer: number | null = null;
@@ -390,64 +450,36 @@ export const TerminalComponent = memo(
 				cursorStyle: "block",
 				cursorBlink: false,
 				cursorInactiveStyle: "outline",
-				// Server-side scrollback: tmux is the authoritative store; xterm.js
-				// is a pure render surface for the current viewport. The client
-				// re-requests previous viewports when the user scrolls up.
+				// Rex holds the history: this draws the current viewport alone, and
+				// earlier ones are asked for as the person scrolls up.
 				scrollback: 0,
+				...NO_REWRAP,
 				smoothScrollDuration: 0,
 				scrollSensitivity: 3,
 				allowProposedApi: true,
-				minimumContrastRatio: isLightMode() ? 4.5 : 1,
+				minimumContrastRatio: terminalContrast(),
 				rescaleOverlappingGlyphs: true,
 				drawBoldTextInBrightColors: false,
 				convertEol: false,
 				ignoreBracketedPasteMode: false,
-				theme: {
-					background: themeColors.background,
-					foreground: themeColors.foreground,
-					cursor: themeColors.foreground,
-					cursorAccent: themeColors.background,
-					selectionBackground: isLightMode()
-						? "rgba(59, 130, 246, 0.3)"
-						: "rgba(59, 130, 246, 0.5)",
-					...(isLightMode() ? LIGHT_ANSI_COLORS : {}),
-				},
-			};
-			const term = cells
-				? (new CellTerm(options) as unknown as Terminal)
-				: new Terminal(options as ConstructorParameters<typeof Terminal>[0]);
+				theme: terminalTheme(sessionTheme),
+			} satisfies ITerminalOptions;
+			const term: PaneTerm = cells ? new CellTerm(options) : new Terminal(options);
 
 			const fitAddon = new FitAddon();
 			term.loadAddon(fitAddon);
 			fitAddon.proposeDimensions = () => fitInParent(term);
 
-			if (!cells) {
+			if (term instanceof Terminal) {
 				const unicode11Addon = new Unicode11Addon();
 				term.loadAddon(unicode11Addon);
 				term.unicode.activeVersion = "11";
+				cutRowsOnResize(term);
 			}
 
 			term.open(container);
-			if (cells && controlModeRef.current) {
-				(term as unknown as CellTerm).attach(controlModeRef.current.blockId);
-			}
-
-			// Hide xterm.js native scrollbar
-			const xtermViewport = container.querySelector(
-				".xterm-viewport",
-			) as HTMLElement;
-			if (xtermViewport) {
-				xtermViewport.style.setProperty("scrollbar-width", "none");
-				const styleId = "xterm-hide-scrollbar";
-				if (!document.getElementById(styleId)) {
-					const style = document.createElement("style");
-					style.id = styleId;
-					style.textContent = `
-          .xterm-viewport::-webkit-scrollbar { display: none !important; }
-          .xterm, .xterm-viewport, .xterm-screen { touch-action: none !important; }
-        `;
-					document.head.appendChild(style);
-				}
+			if (term instanceof CellTerm && controlModeRef.current) {
+				term.attach(controlModeRef.current.blockId);
 			}
 
 			// Prevent OS keyboard on touch devices
@@ -465,7 +497,7 @@ export const TerminalComponent = memo(
 			}
 
 			// Load WebGL addon
-			if (!cells) try {
+			if (term instanceof Terminal) try {
 				const webglAddon = new WebglAddon();
 				webglAddon.onContextLoss(() => {
 					console.warn(
@@ -478,7 +510,7 @@ export const TerminalComponent = memo(
 							const newWebgl = new WebglAddon();
 							newWebgl.onContextLoss(() => {
 								console.warn(
-									"[Terminal] WebGL context lost again, staying on canvas",
+									"[Terminal] WebGL context lost again, drawing in the DOM",
 								);
 								newWebgl.dispose();
 							});
@@ -488,7 +520,7 @@ export const TerminalComponent = memo(
 							);
 						} catch {
 							console.warn(
-								"[Terminal] WebGL reload failed, using canvas renderer",
+								"[Terminal] WebGL reload failed, drawing in the DOM",
 							);
 						}
 						term.refresh(0, term.rows - 1);
@@ -498,48 +530,31 @@ export const TerminalComponent = memo(
 				console.log("[Terminal] WebGL renderer loaded");
 			} catch (e) {
 				console.warn(
-					"[Terminal] WebGL not available, using canvas renderer:",
+					"[Terminal] WebGL not available, drawing in the DOM:",
 					e,
 				);
 			}
 
-			// Handle OSC 52 (clipboard).
-			//
-			// Dormant, and kept anyway. Nothing reaches it today: xterm only sees
-			// what `viewportToVTSequence` writes, and the sequence is consumed by
-			// herdr's renderer well before that — it is absent from the control
-			// stream's frames and from the socket API's schema alike (measured on
-			// herdr 0.7.5, 2026-08-09). It fires the day a pane's copy is
-			// forwarded to API clients, which is asked for in
-			// herdrdev/herdr#1459; until then `terminal-links.ts` recovers URLs
-			// from the rendered rows instead.
-			term.parser.registerOscHandler(52, (data) => {
-				const parts = data.split(";");
-				if (parts.length >= 2) {
-					const base64Data = parts.slice(1).join(";");
-					try {
-						const binaryString = atob(base64Data);
-						const bytes = new Uint8Array(binaryString.length);
-						for (let i = 0; i < binaryString.length; i++) {
-							bytes[i] = binaryString.charCodeAt(i);
-						}
-						const text = new TextDecoder("utf-8").decode(bytes);
-						navigator.clipboard.writeText(text).catch(console.error);
-					} catch {
-						// Invalid base64, ignore
-					}
-				}
-				return true;
-			});
-
 			fitAddon.fit();
+			// A pane mounted onto a layout that already gives it a grid (another
+			// tab, another session, the pane a split remounts) starts in it, rather
+			// than in what its box measures, under a keyboard there or past its
+			// bottom, until the layout is applied.
+			const initialFit = controlModeRef.current?.fit?.();
+			const initial = initialFit ?? controlModeRef.current?.size?.();
+			if (initial) {
+				alignGrid(initialFit?.side);
+				if (term.cols !== initial.cols || term.rows !== initial.rows) {
+					term.resize(initial.cols, initial.rows);
+				}
+			}
 
 			terminalRef.current = term;
 			fitAddonRef.current = fitAddon;
 			setIsInitialized(true);
 			// The symbol font is subset to a unicode-range, so nothing loads it until
-			// a glyph from it is drawn in the DOM, and the canvas renderer never
-			// does: it would paint tofu and keep it in its glyph atlas. Load it
+			// a glyph from it is drawn in the DOM, and a canvas never does that: it
+			// would paint tofu and keep it in its glyph atlas. Load it
 			// here and redraw once it is in.
 			document.fonts
 				?.load('16px "Noto Sans Symbols 2"', "\u23f5")
@@ -551,7 +566,7 @@ export const TerminalComponent = memo(
 				.catch(() => {});
 			// Dev-only: expose the xterm instance for browser-console debugging.
 			if (import.meta.env.DEV) {
-				(window as unknown as { __hrdle_term?: Terminal }).__hrdle_term = term;
+				(window as unknown as { __hrdle_term?: PaneTerm }).__hrdle_term = term;
 			}
 			console.log(
 				`[Terminal] Initialized for session ${sessionId}, size: ${term.cols}x${term.rows}`,
@@ -585,6 +600,8 @@ export const TerminalComponent = memo(
 			});
 
 			const onDataDisposable = term.onData((data) => sendRef.current(data));
+			// xterm.js draws its own; the canvas shows it as our keyboard's is.
+			if (term instanceof CellTerm) term.onComposition(setPreedit);
 
 			// Track selection changes - auto-copy on desktop
 			const isCoarseTouch =
@@ -626,7 +643,7 @@ export const TerminalComponent = memo(
 				}, 50);
 			};
 
-			if (cells) (term as unknown as CellTerm).onMetricsChange = doResize;
+			if (term instanceof CellTerm) term.onMetricsChange = doResize;
 			const resizeObserver = new ResizeObserver(doResize);
 			resizeObserver.observe(container);
 
@@ -648,6 +665,7 @@ export const TerminalComponent = memo(
 			// --- Touch handling ---
 			let touchStartY: number | null = null;
 			let touchMoved = false;
+			let swiped = false;
 			let accumulatedDelta = 0;
 			let scrollRafId: number | null = null;
 			let momentumRafId: number | null = null;
@@ -658,7 +676,7 @@ export const TerminalComponent = memo(
 			let initialFontSizeOnPinch: number = initialFontSize;
 			let longPressTimer: number | null = null;
 			let longPressTriggered = false;
-			const LONG_PRESS_DURATION = 400;
+			const LONG_PRESS_DURATION = HOLD_MS;
 
 			// rAF-coalesce scrollBy: a single wheel notch can fire several wheel
 			// events back-to-back, and touch momentum produces 50+ scroll ticks/sec.
@@ -774,6 +792,16 @@ export const TerminalComponent = memo(
 			let touchStartClientX = 0;
 			let touchStartClientY = 0;
 
+			const applyPinch = (size: number) => {
+				term.options.fontSize = size;
+				const dims = fitAddonRef.current?.proposeDimensions();
+				if (dims && dims.cols > 0 && dims.rows > 0) {
+					term.resize(dims.cols, dims.rows);
+					resizeRef.current(dims.cols, dims.rows);
+				}
+				announceFontSize(sessionId, size);
+			};
+
 			const handleTouchStart = (e: TouchEvent) => {
 				if (selection.selectionModeRef.current) {
 					const target = e.target as HTMLElement;
@@ -807,6 +835,7 @@ export const TerminalComponent = memo(
 					initialPinchDistance = getPinchDistance(e.touches);
 					initialFontSizeOnPinch = term.options.fontSize || initialFontSize;
 					touchMoved = true;
+					swiped = true;
 				} else if (e.touches.length === 1) {
 					touchStartY = e.touches[0].clientY;
 					touchStartClientX = e.touches[0].clientX;
@@ -814,6 +843,7 @@ export const TerminalComponent = memo(
 					lastTouchY = e.touches[0].clientY;
 					lastTouchTime = e.timeStamp;
 					touchMoved = false;
+					swiped = false;
 					longPressTriggered = false;
 					accumulatedDelta = 0;
 					velocityHistory.length = 0;
@@ -903,14 +933,8 @@ export const TerminalComponent = memo(
 							MIN_FONT_SIZE,
 							Math.min(MAX_FONT_SIZE, newSize),
 						);
-						term.options.fontSize = clampedSize;
 						setFontSize(clampedSize);
-						const dims = fitAddonRef.current?.proposeDimensions();
-						if (dims && dims.cols > 0 && dims.rows > 0) {
-							term.resize(dims.cols, dims.rows);
-							resizeRef.current(dims.cols, dims.rows);
-						}
-						announceFontSize(sessionId, clampedSize);
+						applyPinch(clampedSize);
 					}
 					return;
 				}
@@ -919,8 +943,14 @@ export const TerminalComponent = memo(
 				if (touchStartY === null || e.touches.length !== 1) return;
 				const currentY = e.touches[0].clientY;
 				const deltaY = touchStartY - currentY;
+				// The same swipe as over any other screen, though scrolling starts
+				// sooner. From where the finger landed: touchStartY moves with it.
+				if (!swiped && isSwipe(e.touches[0].clientX - touchStartClientX, currentY - touchStartClientY)) {
+					swiped = true;
+					if (swipeHidesRef.current) countPutAway("swipe");
+					closeInputBarRef.current();
+				}
 				if (Math.abs(deltaY) > 5) {
-					if (!touchMoved) closeInputBarRef.current();
 					touchMoved = true;
 					e.preventDefault();
 					const now = e.timeStamp;
@@ -993,7 +1023,18 @@ export const TerminalComponent = memo(
 					initialPinchDistance = null;
 				}
 
-				// Momentum scroll
+				// Fingers lift one after the other: until the last one does, this is
+				// still the gesture they made together, never a tap.
+				if (e.touches.length > 0) {
+					touchMoved = true;
+					touchStartY = null;
+					velocityHistory.length = 0;
+					return;
+				}
+
+				// Momentum scroll. A finger at rest sends no moves, so the speeds
+				// from before it rested are dropped here.
+				while (velocityHistory.length > 0 && e.timeStamp - velocityHistory[0].t > 100) velocityHistory.shift();
 				if (touchMoved && velocityHistory.length > 0) {
 					const sum = velocityHistory.reduce((acc, s) => acc + s.v, 0);
 					let vel = sum / velocityHistory.length;
@@ -1245,22 +1286,38 @@ export const TerminalComponent = memo(
 			prevControlPaneIdRef.current = cm.blockId;
 
 			const term = terminalRef.current;
-			if (cells) (term as unknown as CellTerm).attach(cm.blockId);
-			if (term) {
+			if (term instanceof CellTerm) term.attach(cm.blockId);
+			else {
 				// Disable any mouse tracking modes the previous tenant of this xterm
 				// may have left enabled; mouse events stay in the browser.
 				term.write("\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?1015l");
 			}
 
+			// A fit, or its end, always arrives as a change of size.
+			const measureCover = term.onResize(() => {
+				const container = containerRef.current;
+				const cover = controlModeRef.current?.coveredBy?.();
+				const side = controlModeRef.current?.fit?.()?.side;
+				const box = container?.getBoundingClientRect();
+				setCornerShift({
+					bottom: cover && box && side === "top" ? Math.max(0, Math.round(box.bottom - cover.top)) : 0,
+					right: cover && box && side === "left" ? Math.max(0, Math.round(box.right - cover.left)) : 0,
+				});
+			});
 			const applyResize = (cols: number, rows: number) => {
 				term.resize(cols, rows);
 				const fit = fitAddonRef.current;
 				const dims = fit?.proposeDimensions();
+				// A covered pane is short of what fits on the side the cover took,
+				// and that is the size it was given rather than a stuck one.
+				const side = cm.fit?.()?.side;
+				const colsShort = side === "left" || side === "right";
+				const rowsShort = side === "top" || side === "bottom";
 				if (
 					dims &&
 					dims.cols > 0 &&
 					dims.rows > 0 &&
-					(dims.cols !== cols || dims.rows !== rows)
+					((!colsShort && dims.cols !== cols) || (!rowsShort && dims.rows !== rows))
 				) {
 					cm.forceResize?.(dims.cols, dims.rows);
 				}
@@ -1273,11 +1330,10 @@ export const TerminalComponent = memo(
 					applyResize(viewport.cols, viewport.rows);
 				}
 				lastViewportRef.current = viewport;
-				const vt = viewportToVTSequence(viewport, { light: isLightMode() });
-				const t0 = bench.recordWriteStart();
-				term.write(vt, () => {
-					bench.recordWriteEnd(t0, vt.length);
-				});
+				// CellTerm draws from the registry; this frame is only read below.
+				if (!(term instanceof CellTerm)) {
+					term.write(viewportToVTSequence(viewport, terminalRenderOptions()));
+				}
 				// Runs on every frame, so the no-URL screen costs one substring
 				// scan and the state is only replaced when the set changes —
 				// otherwise every keystroke would re-render the chip.
@@ -1318,6 +1374,7 @@ export const TerminalComponent = memo(
 			controlCleanupRef.current = cleanup;
 			return () => {
 				cleanup();
+				measureCover.dispose();
 				controlCleanupRef.current = null;
 				// Another pane's URLs are not this one's.
 				setScreenUrls([]);
@@ -1396,23 +1453,6 @@ export const TerminalComponent = memo(
 			[sessionId],
 		);
 
-		// Show font size indicator
-		useEffect(() => {
-			if (isInitialized) {
-				setShowFontSizeIndicator(true);
-				if (fontSizeTimeoutRef.current)
-					clearTimeout(fontSizeTimeoutRef.current);
-				fontSizeTimeoutRef.current = window.setTimeout(
-					() => setShowFontSizeIndicator(false),
-					1500,
-				);
-			}
-			return () => {
-				if (fontSizeTimeoutRef.current)
-					clearTimeout(fontSizeTimeoutRef.current);
-			};
-		}, [isInitialized, fontSize]);
-
 		// Update terminal theme
 		useEffect(() => {
 			const term = terminalRef.current;
@@ -1421,18 +1461,8 @@ export const TerminalComponent = memo(
 
 			const applyTerminalTheme = () => {
 				const themeColors = terminalColors(sessionTheme);
-				const light = isLightMode();
-				term.options.minimumContrastRatio = light ? 4.5 : 1;
-				term.options.theme = {
-					background: themeColors.background,
-					foreground: themeColors.foreground,
-					cursor: themeColors.foreground,
-					cursorAccent: themeColors.background,
-					selectionBackground: light
-						? "rgba(0, 0, 0, 0.15)"
-						: "rgba(255, 255, 255, 0.3)",
-					...(light ? LIGHT_ANSI_COLORS : {}),
-				};
+				term.options.minimumContrastRatio = terminalContrast();
+				term.options.theme = terminalTheme(sessionTheme);
 				const viewport = container.querySelector(
 					".xterm-viewport",
 				) as HTMLElement;
@@ -1446,40 +1476,62 @@ export const TerminalComponent = memo(
 
 			const observer = new MutationObserver((mutations) => {
 				for (const m of mutations) {
-					if (m.type === "attributes" && m.attributeName === "data-theme") {
+					if (m.type === "attributes") {
 						applyTerminalTheme();
 						// Colors fixed for a dark terminal are rewritten per frame in
 						// light mode, so the frame on screen is repainted in the new
 						// theme rather than waiting for the pane to draw again.
 						const shown = lastViewportRef.current;
-						if (shown) term.write(viewportToVTSequence(shown, { light: isLightMode() }));
+						if (shown && !(term instanceof CellTerm)) term.write(viewportToVTSequence(shown, terminalRenderOptions()));
 					}
 				}
 			});
 			observer.observe(document.documentElement, {
 				attributes: true,
-				attributeFilter: ["data-theme"],
+				attributeFilter: ["data-theme", "data-palette"],
 			});
 			return () => observer.disconnect();
 		}, [sessionTheme]);
 
+		/**
+		 * The system keyboard types into xterm's own field, whose IME composes
+		 * in place: the field is kept from raising it on a touch screen until it
+		 * is asked for, and kept from it again once Hrdle's comes back.
+		 */
+		const systemKeyboard = useCallback((on: boolean) => {
+			const el = containerRef.current?.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea");
+			if (!el) return;
+			if (on) {
+				el.removeAttribute("inputmode");
+				el.removeAttribute("readonly");
+				el.focus();
+			} else {
+				el.setAttribute("inputmode", "none");
+				el.setAttribute("readonly", "readonly");
+				el.blur();
+			}
+		}, []);
+
+		systemKeyboardRef.current = systemKeyboard;
+
+		const swipeHidesRef = useRef(false);
+		swipeHidesRef.current = keyboardOpen && !hideKeyboard;
 		const handleCloseInputBar = useCallback(() => {
-			setInputMode("hidden");
+			if (dockedKeyboardRef.current) dockedKeyboardRef.current.hide();
+			else setInputMode("hidden");
 			setTimeout(() => fitTerminal(), 50);
 		}, [fitTerminal]);
 		closeInputBarRef.current = handleCloseInputBar;
 
 		const handleShowKeyboard = useCallback(() => {
-			setInputMode("input");
+			if (dockedKeyboardRef.current) dockedKeyboardRef.current.show();
+			else setInputMode("input");
 			// Tapping to interact claims the session size for this device.
 			controlModeRef.current?.claimActive?.();
-			// Snap back to the live edge when the user taps to interact, matching
-			// the pre-server-side-scrollback behavior. `term.scrollToBottom()` is
-			// a no-op now (xterm scrollback is 0); the actual reset goes through
-			// the control mode's offset.
+			// Snap back to the live edge when the user taps to interact.
 			if (altScreenRef.current) {
 				// Fullscreen TUIs (Claude/Codex) own their own transcript scroll, so
-				// there is no tmux offset to reset — send Ctrl+End so the app jumps
+				// there is no offset of ours to reset — send Ctrl+End so the app jumps
 				// its transcript to the bottom. No-op when already at the live edge.
 				controlModeRef.current?.sendInput("\x1b[1;5F");
 			} else {
@@ -1525,7 +1577,6 @@ export const TerminalComponent = memo(
 				{/* Terminal area */}
 				<div
 					className={`flex-1 relative min-h-0 overflow-hidden${isTouchDevice ? " select-none" : ""}`}
-					onMouseUp={(e) => e.stopPropagation()}
 				>
 					<div
 						ref={containerRef}
@@ -1544,12 +1595,6 @@ export const TerminalComponent = memo(
 							className="absolute inset-0 z-20 bg-th-bg"
 							style={{
 								display: hideTerminalArea ? "block" : "none",
-								// The bottom bar is fixed and floats over this. The xterm
-								// underneath has always lived with that - a row or two of
-								// scrollback behind the bar - but an overlay anchored to its
-								// own bottom puts the newest message there, and the control
-								// on it cannot be tapped.
-								paddingBottom: barHeight || undefined,
 							}}
 						>
 							{terminalAreaOverlay}
@@ -1564,25 +1609,19 @@ export const TerminalComponent = memo(
 					    mode keeps isConnected=false by design — no live subscription). */}
 					{!hideTerminalArea && (!isInitialized || !isConnected) && (
 						<div className="absolute top-2 left-2 z-30 pointer-events-none">
-							<div className="flex items-center gap-2 bg-yellow-900/80 light:bg-yellow-500/10 text-yellow-200 light:text-yellow-800 text-xs px-2.5 py-1 rounded-lg shadow">
-								<div className="w-3 h-3 border-2 border-yellow-400 border-t-transparent rounded-full animate-spin" />
-								{!isInitialized ? "Loading..." : "Connecting..."}
+							<div className="flex items-center gap-2 bg-[var(--color-overlay)] light:bg-th-surface-active text-th-text-secondary text-xs px-2.5 py-1 rounded-lg shadow">
+								<div className="w-3 h-3 border-2 border-th-text-muted border-t-transparent rounded-full animate-spin" />
+								{!isInitialized ? t("common.loading") : t("terminal.connecting")}
 							</div>
 						</div>
 					)}
-					{showFontSizeIndicator && (
-						<div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active light:shadow-md px-4 py-2 rounded-lg pointer-events-none">
-							<span className="text-th-text text-lg font-medium">
-								{fontSize}px
-							</span>
-						</div>
-					)}
+					<FontSizeNote size={fontSize} />
 					{scrollIndicator && (
 						<div
 							className={`absolute top-2 right-2 z-30 bg-[var(--color-overlay)] light:bg-th-surface-active px-2 py-1 rounded text-xs pointer-events-none font-mono ${
 								scrollIndicator.loading
-									? "text-blue-300/90 light:text-blue-700"
-									: "text-yellow-400/80 light:text-yellow-700 light:text-amber-700"
+									? "text-th-text-muted"
+									: "text-th-text-secondary"
 							}`}
 						>
 							{scrollIndicator.text}
@@ -1592,16 +1631,22 @@ export const TerminalComponent = memo(
 						</div>
 					)}
 					{/* URLs on screen. The pane's own copy key writes an OSC 52
-					    sequence that herdr consumes, so on a tablet this is the only
+					    sequence that stops at Rex, so on a tablet this is the only
 					    way a login URL reaches the browser's clipboard. Hidden in
 					    selection mode, whose panel sits over the same corner. */}
 					{!hideTerminalArea &&
 						!selection.selectionMode &&
 						screenUrls.length > 0 && (
-							<div className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2">
+							<div
+								className="absolute bottom-2 right-2 z-30 flex max-w-[min(30rem,calc(100%-1rem))] flex-col items-end gap-2"
+								style={{
+									...(cornerShift.bottom > 0 ? { bottom: cornerShift.bottom + 8 } : {}),
+									...(cornerShift.right > 0 ? { right: cornerShift.right + 8 } : {}),
+								}}
+							>
 								{urlsOpen && (
 									<div
-										className="w-full overflow-hidden rounded-lg border border-blue-500/50 bg-th-bg/90 shadow-xl"
+										className="w-full overflow-hidden rounded-lg border border-th-border bg-th-bg/90 shadow-xl"
 										onMouseDown={(e) => e.stopPropagation()}
 									>
 										{screenUrls.map((url) => (
@@ -1609,13 +1654,13 @@ export const TerminalComponent = memo(
 												key={url}
 												className="border-b border-th-tint/10 px-2.5 py-2 last:border-b-0"
 											>
-												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-blue-200 light:text-blue-800">
+												<div className="line-clamp-2 break-all font-mono text-[11px] leading-snug text-th-text">
 													{url}
 												</div>
 												<div className="mt-1.5 flex gap-2">
 													<button
 														type="button"
-														className="rounded bg-blue-600 px-3 py-1 text-xs font-medium text-white active:bg-blue-700"
+														className="rounded bg-key px-3 py-1 text-xs font-medium text-key-text active:opacity-80"
 														onTouchEnd={(e) => {
 															e.preventDefault();
 															e.stopPropagation();
@@ -1623,7 +1668,7 @@ export const TerminalComponent = memo(
 														}}
 														onClick={() => handleCopyUrl(url)}
 													>
-														{urlCopied === url ? "Copied!" : "Copy"}
+														{urlCopied === url ? t("url.copied") : t("url.copy")}
 													</button>
 													<a
 														href={url}
@@ -1635,7 +1680,7 @@ export const TerminalComponent = memo(
 															handleExternalLinkClick(e);
 														}}
 													>
-														Open
+														{t("url.open")}
 													</a>
 												</div>
 											</div>
@@ -1644,9 +1689,9 @@ export const TerminalComponent = memo(
 								)}
 								<button
 									type="button"
-									aria-label="URLs on screen"
+									aria-label={t("terminal.urlsOnScreen")}
 									aria-expanded={urlsOpen}
-									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] light:bg-th-surface-active px-2.5 py-1.5 text-xs text-blue-300/90 light:text-blue-700 active:bg-blue-700/60"
+									className="flex items-center gap-1 rounded-full bg-[var(--color-overlay)] light:bg-th-surface-active px-2.5 py-1.5 text-xs text-th-text active:bg-th-surface-hover"
 									onTouchEnd={(e) => {
 										e.preventDefault();
 										e.stopPropagation();
@@ -1672,6 +1717,11 @@ export const TerminalComponent = memo(
 								</button>
 							</div>
 						)}
+					<PreeditOverlay
+						terminalRef={terminalRef}
+						containerRef={containerRef}
+						text={preedit}
+					/>
 					{/* Selection mode controls */}
 					{selection.selectionMode && (
 						<SelectionOverlay
@@ -1688,43 +1738,30 @@ export const TerminalComponent = memo(
 				</div>
 
 				{/* Input bar (mobile/tablet keyboard) */}
-				<InputBar
-					ref={inputBarRef}
-					inputMode={effectiveInputMode}
-					setInputMode={setInputMode}
-					sendRef={sendRef}
-					fitTerminal={fitTerminal}
-					isTablet={isTablet}
-					overlayContent={overlayContent}
-					onOverlayTap={onOverlayTap}
-					showOverlay={showOverlay}
-					hideKeyboard={hideKeyboard}
-					peerId={peerId}
-				/>
+				<PartBoundary message="inputBar.failed" hidden={hideKeyboard || effectiveInputMode === "hidden"}>
+					<InputBar
+						ref={inputBarRef}
+						inputMode={effectiveInputMode}
+						setInputMode={setInputMode}
+						sendRef={sendRef}
+						onReading={setPreedit}
+						cursorTextRef={cursorTextRef}
+						onSystemKeyboard={systemKeyboard}
+						hideKeyboard={hideKeyboard}
+						peerId={peerId}
+						sessionId={sessionId}
+						pane={keyboardPane}
+					/>
+				</PartBoundary>
 
-				{/* Bottom overlay when keyboard is hidden (mobile only) */}
-				{/* No keyboard compensation here, and do not add one: `#root` is
-				    already exactly the visible area (`--vh` is the *visual*
-				    viewport's height, and its transform is what a fixed child is
-				    positioned against), so a second correction moved this bar up by
-				    a whole keyboard and parked it over the header. Measured on an
-				    Android phone in 0.3.148. */}
-				{!hideKeyboard && effectiveInputMode === "hidden" && overlayContent && (
-					<div
-						ref={barRef}
-						className="fixed bottom-0 left-0 right-0 z-40 bg-th-bg border-t border-th-border"
-					>
-						{overlayContent}
-						{!showOverlay && onOverlayTap && (
-							<div className="absolute inset-0 z-50" onClick={onOverlayTap} />
-						)}
-					</div>
-				)}
-
-				{/* Tap area at bottom when keyboard hidden */}
-				{!hideKeyboard && effectiveInputMode === "hidden" && !overlayContent && (
-					<div
-						className="fixed bottom-0 left-0 right-0 h-8 z-40 bg-[var(--color-overlay)] light:bg-th-surface flex items-center justify-center"
+				{/* With the keyboard put away, the strip that brings it back. In the
+				    column rather than fixed over it, so the terminal's last row is
+				    not under it; the chat has a composer of its own. */}
+				{!hideKeyboard && !keyboardOpen && !lockInputHidden && (
+					<button
+						type="button"
+						aria-label={t("action.showKeyboard")}
+						className="h-tap w-full shrink-0 border-t border-th-border bg-th-bg flex items-center justify-center"
 						onClick={handleShowKeyboard}
 					>
 						<svg
@@ -1738,7 +1775,7 @@ export const TerminalComponent = memo(
 							<rect x="2" y="6" width="20" height="12" rx="2" />
 							<path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8" />
 						</svg>
-					</div>
+					</button>
 				)}
 			</div>
 		);

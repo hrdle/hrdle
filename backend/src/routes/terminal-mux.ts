@@ -7,7 +7,6 @@ import { recordGlassesInput } from '../services/glasses-screen-recorder';
 import { glassesDeviceService } from '../services/glasses-device';
 import type { ControlClientMessage, MuxClientMessage } from '../../../shared/types';
 import { MuxClientMessageSchema } from '../../../shared/types';
-import { invalidateWorkspacesCache } from '../services/session-list';
 import {
   applyClientInfoFocus,
   applySubscribeFocus,
@@ -19,7 +18,6 @@ import { handleLoadOlderConversation, handleSubscribeConversation, handleUnsubsc
 import { publishGlassesScreen, releaseGlassesScreen, watchGlassesScreen } from './mux/glasses-screen';
 import {
   maybePushFocus,
-  pushSessionsNow,
   sendInitialSessions,
   startSessionsPush,
   stopSessionsPush,
@@ -27,6 +25,7 @@ import {
 import { seenOnGlasses, setViewing } from './mux/viewing';
 import { dropCells, handleCellsAck, resetCells } from './mux/cell-push';
 import { emitInitialViewports, pushViewport, schedulePush } from './mux/viewport-push';
+import { loadVt, vtFailed } from '../services/terminal-mirror/vt';
 
 
 export async function muxOpen(ws: ServerWebSocket<MuxData>) {
@@ -128,14 +127,6 @@ export async function muxMessage(ws: ServerWebSocket<MuxData>, message: string |
     // What puts the battery card on the dashboard: this server is one the
     // glasses app is used with. The simulator does not count.
     if (msg.onDevice !== false) void glassesDeviceService.noteAppSeen(ws);
-    return;
-  }
-
-  if (msg.type === 'unsubscribe-glasses-relay') {
-    unsubscribeGlassesRelay(ws);
-    ws.data.glassesFocusSessionId = undefined;
-    ws.data.glassesFocusAt = undefined;
-    maybePushFocus();
     return;
   }
 
@@ -267,7 +258,9 @@ function isCurrentSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, gen
   return subscribeGenerations.get(ws)?.get(sessionId) === generation;
 }
 
-async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, cells: boolean) {
+async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, wantsCells: boolean) {
+  // A page told it gets cells waits for them, and draws nothing without.
+  let cells = wantsCells && !vtFailed();
   console.log(`[mux] subscribe: ${sessionId} (current subs: ${ws.data.subscriptions.size})`);
   // Already subscribed — reset state so the next resize re-emits initial viewports.
   let existing = ws.data.subscriptions.get(sessionId);
@@ -295,6 +288,15 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, 
   }
 
   const generation = bumpSubscribeGeneration(ws, sessionId);
+  if (cells) {
+    cells = await loadVt().then(
+      () => true,
+      (err) => {
+        console.warn('[mux] cells cannot be made, sending text:', err);
+        return false;
+      },
+    );
+  }
   const exists = await backend.sessionExists(sessionId).catch((err: unknown) => {
     console.warn(`[mux] could not look up ${sessionId}:`, err);
     return false;
@@ -348,7 +350,16 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, 
     cleanupFns.push(
       controlSession.onLayoutChange((layout, zoomedPaneId) => {
         try {
-          ws.send(JSON.stringify({ type: 'layout', layout, zoomedPaneId, sessionId }));
+          ws.send(
+            JSON.stringify({
+              type: 'layout',
+              layout,
+              zoomedPaneId,
+              sessionId,
+              coverApplied: true,
+              keyboardBeside: controlSession?.keyboardBeside || undefined,
+            }),
+          );
         } catch { /* disconnected */ }
       })
     );
@@ -386,6 +397,8 @@ async function handleSubscribe(ws: ServerWebSocket<MuxData>, sessionId: string, 
             layout,
             zoomedPaneId: controlSession.zoomedPaneId,
             sessionId,
+            coverApplied: true,
+            keyboardBeside: controlSession.keyboardBeside || undefined,
           }),
         );
       }
@@ -446,8 +459,6 @@ function cleanupSubscription(ws: ServerWebSocket<MuxData>, _sessionId: string, s
   sub.pushTimers.clear();
   sub.lastPushAt.clear();
   dropCells(ws, sub);
-  sub.controlSession.removeClientDeviceType(ws.data.visitorId);
-  sub.controlSession.removeClientDemands(ws.data.visitorId);
   sub.controlSession.removeClientSize(ws.data.visitorId);
   sub.controlSession.removeClient();
 }
@@ -485,18 +496,18 @@ async function handleControlMessage(
         try {
           if (msg.active) {
             // Explicit tap/focus claim: this client takes ownership of the size.
-            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows, true);
+            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows, true, msg.cover);
           } else if (!sub.firstResizeReceived) {
             // First resize: force the panes to adopt the new client size
             // synchronously. Subsequent resizes go through the dedup'd path.
-            await controlSession.setClientSizeImmediate(ws.data.visitorId, msg.cols, msg.rows);
+            await controlSession.setClientSizeImmediate(ws.data.visitorId, msg.cols, msg.rows, msg.cover);
             sub.firstResizeReceived = true;
             // Brief settle window so the panes reflow before we capture, then
             // push viewports at the new size (the ones we emitted at subscribe
             // time were at whatever size the panes had previously).
             await new Promise(resolve => setTimeout(resolve, 100));
           } else {
-            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows);
+            controlSession.setClientSize(ws.data.visitorId, msg.cols, msg.rows, false, msg.cover);
           }
           for (const blockId of sub.knownPanes) {
             if ((sub.liveOffset.get(blockId) ?? 0) === 0) {
@@ -525,10 +536,6 @@ async function handleControlMessage(
         }
         break;
       }
-      case 'resize-block': {
-        await controlSession.resizePane(msg.blockId, msg.cols, msg.rows);
-        break;
-      }
       case 'select-block': {
         await controlSession.selectPane(msg.blockId);
         break;
@@ -538,7 +545,10 @@ async function handleControlMessage(
         break;
       }
       case 'set-split-ratios': {
-        await controlSession.setSplitRatios(msg.entries);
+        await controlSession.setSplitRatios(
+          msg.entries,
+          msg.cover === undefined ? undefined : { clientId: ws.data.visitorId, cover: msg.cover ?? undefined },
+        );
         break;
       }
       case 'equalize-blocks': {
@@ -564,7 +574,6 @@ async function handleControlMessage(
         break;
       }
       case 'client-info': {
-        controlSession.setClientDeviceType(ws.data.visitorId, msg.deviceType);
         // Focus follow. A client competes for the glasses focus only
         // while its page is visible; picking a device back up re-claims it,
         // which is the same intent as opening a session on it.
@@ -576,33 +585,6 @@ async function handleControlMessage(
           applyClientInfoFocus(ws.data, { visible: msg.visible, fresh: msg.fresh }, Date.now());
           logFocusClaim(ws, claimed, msg.fresh ? 'opened the page' : 'picked the device up');
           maybePushFocus();
-        }
-        break;
-      }
-      case 'pane-demands': {
-        // Record this client's per-pane render sizes (per-client sizing).
-        // Dormant until per-client sizing is enabled — recorded, not yet
-        // consulted for PTY sizing.
-        controlSession.setPaneDemands(ws.data.visitorId, msg.demands);
-        break;
-      }
-      case 'select-window':
-      case 'create-window':
-      case 'close-window': {
-        try {
-          if (msg.type === 'select-window') await controlSession.selectTab(msg.windowId);
-          else if (msg.type === 'create-window') await controlSession.createTab();
-          else await controlSession.closeTab(msg.windowId);
-          // Reflect the new tab set / active tab in the pushed session list now,
-          // not after the 2s cache TTL (the layout already switched via reconcile).
-          invalidateWorkspacesCache();
-          pushSessionsNow();
-        } catch (e) {
-          ws.send(JSON.stringify({
-            type: 'error',
-            message: e instanceof Error ? e.message : 'Tab operation failed',
-            sessionId,
-          }));
         }
         break;
       }

@@ -48,7 +48,7 @@ export function ImageViewer({
 		<div className="flex flex-col h-full bg-th-bg text-th-text">
 			{/* Header */}
 			<div className="flex items-center gap-2 px-3 py-2 border-b border-th-border bg-th-surface">
-				<Image className="w-4 h-4 text-green-400 light:text-green-700 shrink-0" />
+				<Image className="w-4 h-4 text-th-text-muted shrink-0" />
 				{fileName && (
 					<span className="text-sm text-th-text-secondary truncate flex-1">
 						{fileName}
@@ -90,14 +90,14 @@ export function ImageViewer({
 			{/* Image */}
 			<div className="flex-1 overflow-auto flex items-center justify-center p-4 bg-th-bg">
 				<div
-					className="flex items-center justify-center"
+					className="flex items-center justify-center [--checker:#374151] mono:[--checker:var(--color-border)] phosphor:[--checker:var(--color-border)]"
 					style={{
 						// Checkered background for transparency
 						backgroundImage: `
-              linear-gradient(45deg, #374151 25%, transparent 25%),
-              linear-gradient(-45deg, #374151 25%, transparent 25%),
-              linear-gradient(45deg, transparent 75%, #374151 75%),
-              linear-gradient(-45deg, transparent 75%, #374151 75%)
+              linear-gradient(45deg, var(--checker) 25%, transparent 25%),
+              linear-gradient(-45deg, var(--checker) 25%, transparent 25%),
+              linear-gradient(45deg, transparent 75%, var(--checker) 75%),
+              linear-gradient(-45deg, transparent 75%, var(--checker) 75%)
             `,
 						backgroundSize: "20px 20px",
 						backgroundPosition: "0 0, 0 10px, 10px -10px, -10px 0px",

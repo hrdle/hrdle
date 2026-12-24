@@ -1,4 +1,5 @@
 import type { FileContent } from "../../../../shared/types";
+import { dropKeptDraft, type KeptDraft, keepDraft } from "./kept-drafts";
 
 /** What is on disk when it is no longer the version being edited. */
 export interface DiskVersion {
@@ -18,6 +19,8 @@ export interface EditorDraft {
 	 *  session that started it, never a later opening of the same path. */
 	session: number;
 	path: string;
+	/** Where this browser keeps it past the page, or null when it does not. */
+	keptAs: string | null;
 	/** The text as last read or saved: what `content` is unsaved against. */
 	original: string;
 	/** The hash `original` was read or saved with, sent back on save. */
@@ -32,14 +35,25 @@ export interface EditorDraft {
 
 let nextSession = 1;
 
-export function draftFromFile(file: FileContent): EditorDraft {
+/**
+ * `kept` is the edit a page that has gone left behind. It goes on from the
+ * version it began with, so a file changed since shows as a conflict.
+ */
+export function draftFromFile(
+	file: FileContent,
+	keptAs: string | null = null,
+	kept: KeptDraft | null = null,
+): EditorDraft {
+	const hash = file.hash ?? null;
+	const baseHash = kept ? kept.baseHash : hash;
 	return {
 		session: nextSession++,
 		path: file.path,
+		keptAs,
 		original: file.content,
-		baseHash: file.hash ?? null,
-		content: file.content,
-		disk: null,
+		baseHash,
+		content: kept ? kept.content : file.content,
+		disk: baseHash === hash ? null : { hash, content: file.content },
 		saving: false,
 		saveError: null,
 	};
@@ -54,10 +68,12 @@ export function draftFor(
 	held: EditorDraft | null,
 	file: FileContent | null,
 	editing: boolean,
+	keptAs: string | null = null,
+	kept: KeptDraft | null = null,
 ): EditorDraft | null {
 	if (!editing || !file) return null;
 	if (held && held.path === file.path) return held;
-	return draftFromFile(file);
+	return draftFromFile(file, keptAs, kept);
 }
 
 export function isDirty(draft: EditorDraft | null): boolean {
@@ -123,9 +139,19 @@ export class DraftStore {
 	 * are not told: a new draft gets a new session, and the editor showing it
 	 * is mounted fresh under that key and reads it as it mounts.
 	 */
-	follow(file: FileContent | null, editing: boolean): EditorDraft | null {
-		this.draft = draftFor(this.draft, file, editing);
+	follow(
+		file: FileContent | null,
+		editing: boolean,
+		keptAs: string | null = null,
+		kept: KeptDraft | null = null,
+	): EditorDraft | null {
+		this.draft = draftFor(this.draft, file, editing, keptAs, kept);
 		return this.draft;
+	}
+
+	/** The person threw the edit away, so the browser forgets it too. */
+	discard(): void {
+		if (this.draft?.keptAs) dropKeptDraft(this.draft.keptAs);
 	}
 
 	/** Apply `update` to the draft, if it is still the `session` given. */
@@ -135,6 +161,12 @@ export class DraftStore {
 		const next = update(draft);
 		if (next === draft) return;
 		this.draft = next;
+		if (next.keptAs) {
+			if (!isDirty(next)) dropKeptDraft(next.keptAs);
+			else if (next.content !== draft.content || next.baseHash !== draft.baseHash) {
+				keepDraft(next.keptAs, { content: next.content, baseHash: next.baseHash, at: Date.now() });
+			}
+		}
 		for (const listener of this.listeners) listener();
 	}
 }

@@ -24,19 +24,23 @@ import { sessionFetch } from "../services/peer-fetch";
 import { SessionHistoryV2 } from "./history/SessionHistoryV2";
 import { storageKey } from "../utils/app-storage";
 import { WorkspaceBoard } from "./WorkspaceBoard";
+import { PhoneListHeader } from "./workspace-list/PhoneListHeader";
 import { CreateSessionModal } from "./workspace-list/CreateSessionModal";
 import {
 	AGENT_FAILURE_KEYS,
+	SessionItem,
 	SortableSessionItem,
 	sessionCompositeKey,
 } from "./workspace-list/SessionItem";
+import { ErrorBanner } from "./ui/ErrorBanner";
+import { sessionsReceivedAt } from "../hooks/usePeerSessionsWatcher";
 import { paneName } from "./workspace-list/PaneRows";
 import { openMoveSheet } from "../services/block-moves";
 import { sessionKeyOf } from "../utils/sessionKey";
 import { PaneMenuDialog } from "./workspace-list/PaneMenuDialog";
 import { DeleteSessionDialog, SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
 import { fullPaneId } from "../utils/pane-ids";
-import { isPrimaryPane, paneStateKey, saysInCard, windowName } from "../utils/session-card";
+import { cardPanes, isPrimaryPane, paneState, paneStateWords, saysInCard, windowName } from "../utils/session-card";
 import { refusesPlainShell } from "../utils/plain-shell";
 
 function windowOf(session: ExtendedSessionResponse, pane: BlockInfo, t: TFunction) {
@@ -52,7 +56,7 @@ function windowOf(session: ExtendedSessionResponse, pane: BlockInfo, t: TFunctio
 				name: paneName(p, t),
 				state:
 					p.agent || p.program
-						? t(paneStateKey(session, p, isPrimaryPane(session, p, panes)))
+						? paneStateWords(paneState(session, p, isPrimaryPane(session, p, panes)), t)
 						: undefined,
 			})),
 		only: (session.windows?.length ?? 0) < 2,
@@ -64,12 +68,10 @@ interface SessionListProps {
 	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 	onBack?: () => void;
 	onClose?: () => void; // Close button in header (used in modal)
-	contentScale?: number; // Scale factor for content (tabs remain fixed)
 	isOnboarding?: boolean; // Show dummy session for onboarding
 	onToggleDashboard?: () => void; // Show a dashboard toggle in the header when provided
 	dashboardOpen?: boolean; // Active state for the dashboard toggle button
 	onOpenSettings?: () => void;
-	settingsOpen?: boolean;
 	// Whether this list is the whole screen. It is what decides the bottom
 	// room: the browser toolbar overlaps the viewport itself, so a list ending
 	// at the bottom edge loses its last row. Inside the desktop picker the
@@ -77,6 +79,8 @@ interface SessionListProps {
 	fullScreen?: boolean;
 	/** Whether the screen a pane opens on shows one at a time (a phone's). */
 	onePaneAtATime?: boolean;
+	/** The session open behind the list (`peerId:id`): its row carries the icon's eleven lamps. */
+	activeSessionKey?: string | null;
 }
 
 export function WorkspaceList({
@@ -84,14 +88,13 @@ export function WorkspaceList({
 	onSelectPane,
 	onBack,
 	onClose,
-	contentScale,
 	isOnboarding = false,
 	onToggleDashboard,
 	dashboardOpen = false,
 	onOpenSettings,
-	settingsOpen = false,
 	fullScreen = false,
 	onePaneAtATime = false,
+	activeSessionKey = null,
 }: SessionListProps) {
 	const { t } = useTranslation();
 	const {
@@ -135,6 +138,9 @@ export function WorkspaceList({
 			// private mode: the choice lasts for this page only
 		}
 	};
+	const [historyQuery, setHistoryQuery] = useState("");
+	const [historyFiltersOpen, setHistoryFiltersOpen] = useState(false);
+	const [historyBar, setHistoryBar] = useState({ sidebar: false, filters: 0 });
 	const [showSearch, setShowSearch] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
 
@@ -258,6 +264,27 @@ export function WorkspaceList({
 		[peers],
 	);
 
+	// The list's card and the board's row open the same pane the same way. The
+	// terminal shows one window at a time, so switch to the pane's first, or
+	// the tap lands on some other window's.
+	const openPane = useCallback(
+		async (session: ExtendedSessionResponse, pane: BlockInfo | undefined) => {
+			if (!pane || cardPanes(session).length === 1 || !onSelectPane) {
+				onSelectSession(session);
+				return;
+			}
+			const activeWindowId =
+				session.activeWindowId ?? session.windows?.find((w) => w.active)?.id;
+			if (pane.windowId && activeWindowId && pane.windowId !== activeWindowId) {
+				const switched = await handleTabAction(session, "select", pane.windowId);
+				setOpenPaneFailed(!switched);
+				if (!switched) return;
+			}
+			onSelectPane(session, pane.blockId);
+		},
+		[onSelectSession, onSelectPane, handleTabAction],
+	);
+
 	// Drag-to-reorder handler. The order lives in herdr (workspace order) and
 	// nowhere else, so a drag writes straight through to the owning peer's
 	// herdr and the resulting `sessions-updated` push is what actually reorders
@@ -349,7 +376,7 @@ export function WorkspaceList({
 			);
 			if (attempt !== createAttemptRef.current) return;
 			if (created) {
-				const { agentName, agentReady, agentError, promptSent, ...session } = created;
+				const { agentReady, agentError, promptSent, ...session } = created;
 				if (agentError && agent !== PLAIN_SHELL) {
 					setAgentFailure({
 						session,
@@ -517,7 +544,25 @@ export function WorkspaceList({
 		);
 	}
 
-	const tally = mainTally(sessions);
+	const others = mainTally(sessions);
+
+	// A connection that fails is not a state of any session: it is said once,
+	// above the list, and the sessions it affects keep the state last reported,
+	// held still. The whole list when this server is not answering, else each
+	// peer that is not.
+	const hubDown = serverReachable === false;
+	const downPeers = hubDown
+		? []
+		: peers.filter(
+				(p) =>
+					p.id !== LOCAL_PEER_ID &&
+					p.status === "offline" &&
+					sessions.some((s) => s.peerId === p.id),
+			);
+	const isStill = (s: ExtendedSessionResponse) =>
+		hubDown || downPeers.some((p) => p.id === s.peerId);
+	const lastConfirmed = (peerId: string, lastSeenAt?: string) =>
+		Math.max(sessionsReceivedAt(peerId) ?? 0, lastSeenAt ? Date.parse(lastSeenAt) || 0 : 0) || undefined;
 
 	const listed = sessions.filter((s) => !isPeerMain(s));
 	// Filter sessions by search query
@@ -533,6 +578,9 @@ export function WorkspaceList({
 			})
 		: listed;
 
+	const mainSession = filteredSessions.find((s) => s.main);
+	const workSessions = filteredSessions.filter((s) => !s.main);
+
 	const isDraggable = !searchQuery; // Disable drag during search
 
 	// One search, drawn either always-open (wide header) or behind the search
@@ -545,8 +593,8 @@ export function WorkspaceList({
 				autoFocus={autoFocus}
 				value={searchQuery}
 				onChange={(e) => setSearchQuery(e.target.value)}
-				placeholder={`${t("session.title")}...`}
-				className="w-full pl-9 pr-8 py-1.5 bg-th-tint/[0.05] border border-th-tint/[0.08] rounded-lg text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/20 transition-all"
+				placeholder={`${t("session.title")}…`}
+				className="w-full pl-9 pr-8 py-1.5 bg-th-tint/[0.05] border border-th-tint/[0.08] rounded-lg text-[13px] text-th-text placeholder:text-th-text-faint focus:outline-none focus:border-th-text-muted focus:ring-1 focus:ring-th-text-muted transition-all"
 			/>
 			{searchQuery && (
 				<button
@@ -569,217 +617,244 @@ export function WorkspaceList({
 			    join into one. That is decided by the header's own width rather
 			    than the device, because a dashboard opened beside the list
 			    narrows it on a tablet. */}
-			<div className="@container shrink-0 px-4 pt-3 pb-2 bg-th-bg/80 backdrop-blur-xl border-b border-th-tint/[0.06] sticky top-0 z-10">
-				<div className="flex flex-wrap items-center gap-x-1 gap-y-2 mb-2">
-					<div className="order-1 flex items-center gap-2 min-w-0">
-						{onBack && (
-							<button
-								type="button"
-								onClick={onBack}
-								className="p-1.5 -ml-1.5 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors shrink-0"
-							>
-								<ChevronLeft className="w-[18px] h-[18px]" />
-							</button>
+			{fullScreen ? (
+				<PhoneListHeader
+					tab={activeTab}
+					onTab={setActiveTab}
+					board={boardView}
+					onBoard={chooseBoardView}
+					query={activeTab === "sessions" ? searchQuery : historyQuery}
+					onQuery={activeTab === "sessions" ? setSearchQuery : setHistoryQuery}
+					searchPlaceholder={activeTab === "sessions" ? `${t("session.title")}…` : t("history.searchPlaceholder")}
+					onFilters={historyBar.sidebar ? undefined : () => setHistoryFiltersOpen(true)}
+					filterCount={historyBar.filters}
+					onBack={onBack}
+					onSettings={onOpenSettings}
+					onDashboard={onToggleDashboard}
+					onCreate={() => setShowCreateModal(true)}
+				/>
+			) : (
+				<div className="@container shrink-0 px-4 pt-3 pb-2 bg-th-bg/80 backdrop-blur-xl border-b border-th-tint/[0.06] sticky top-0 z-10">
+					<div className="flex flex-wrap items-center gap-x-1 gap-y-2 mb-2">
+						<div className="order-1 flex items-center gap-2 min-w-0">
+							{onBack && (
+								<button
+									type="button"
+									onClick={onBack}
+									className="p-1.5 -ml-1.5 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors shrink-0"
+								>
+									<ChevronLeft className="w-[18px] h-[18px]" />
+								</button>
+							)}
+							<div className="inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
+								<button
+									type="button"
+									onClick={() => setActiveTab("sessions")}
+									className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+										activeTab === "sessions"
+											? "bg-th-tint/[0.09] text-th-text shadow-sm"
+											: "text-th-text-muted hover:text-th-text-secondary"
+									}`}
+								>
+									{t("session.title")}
+								</button>
+								<button
+									type="button"
+									onClick={() => setActiveTab("history")}
+									className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+										activeTab === "history"
+											? "bg-th-tint/[0.09] text-th-text shadow-sm"
+											: "text-th-text-muted hover:text-th-text-secondary"
+									}`}
+									data-onboarding="history-tab"
+								>
+									{t("history.title")}
+								</button>
+							</div>
+						</div>
+
+						{activeTab === "sessions" && (
+							<>
+								<div aria-hidden className="order-3 basis-full h-0 @3xl:hidden" />
+								<span
+									aria-hidden
+									className="hidden @3xl:block order-4 w-px h-5 mx-2 bg-th-tint/[0.1]"
+								/>
+								<div className="order-4 inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
+									<button
+										type="button"
+										onClick={() => chooseBoardView(false)}
+										aria-pressed={!boardView}
+										className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+											!boardView
+												? "bg-th-tint/[0.09] text-th-text shadow-sm"
+												: "text-th-text-muted hover:text-th-text-secondary"
+										}`}
+									>
+										<LayoutGrid className="w-3.5 h-3.5" />
+										{t("board.list")}
+									</button>
+									<button
+										type="button"
+										onClick={() => chooseBoardView(true)}
+										aria-pressed={boardView}
+										className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
+											boardView
+												? "bg-th-tint/[0.09] text-th-text shadow-sm"
+												: "text-th-text-muted hover:text-th-text-secondary"
+										}`}
+									>
+										<Rows3 className="w-3.5 h-3.5" />
+										{t("board.board")}
+									</button>
+								</div>
+								<div className="order-5 ml-auto flex items-center min-w-0">
+									<button
+										type="button"
+										onClick={() => setShowSearch(!showSearch)}
+										title={t("common.search")}
+										className={`@3xl:hidden p-2 rounded-lg transition-colors ${
+											showSearch
+												? "text-th-text"
+												: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
+										}`}
+									>
+										<Search className="w-[18px] h-[18px]" />
+									</button>
+									<div className="hidden @3xl:block w-60 mr-1">
+										{renderSearchInput(false)}
+									</div>
+								</div>
+							</>
 						)}
-						<div className="inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
+
+						<div
+							className={`order-2 @3xl:order-6 flex items-center gap-1 shrink-0 ${
+								activeTab === "sessions" ? "ml-auto @3xl:ml-0" : "ml-auto"
+							}`}
+						>
+							{onOpenSettings && (
+								<button
+									type="button"
+									onClick={onOpenSettings}
+									data-onboarding="settings"
+									className="p-2 rounded-lg transition-colors text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
+									title={t("settings.title")}
+									aria-label={t("settings.title")}
+								>
+									<Settings className="w-[18px] h-[18px]" />
+								</button>
+							)}
+							{onToggleDashboard && (
+								<button
+									type="button"
+									onClick={onToggleDashboard}
+									className={`p-2 rounded-lg transition-colors ${
+										dashboardOpen
+											? "text-th-text"
+											: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
+									}`}
+									title={t("dashboard.title")}
+									aria-pressed={dashboardOpen}
+								>
+									<BarChart3 className="w-[18px] h-[18px]" />
+								</button>
+							)}
 							<button
 								type="button"
-								onClick={() => setActiveTab("sessions")}
-								className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-									activeTab === "sessions"
-										? "bg-th-tint/[0.09] text-th-text shadow-sm"
-										: "text-th-text-muted hover:text-th-text-secondary"
-								}`}
+								onClick={() => setShowCreateModal(true)}
+								className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
+								data-onboarding="new-session"
 							>
-								{t("session.title")}
+								<Plus className="w-[18px] h-[18px]" />
 							</button>
-							<button
-								type="button"
-								onClick={() => setActiveTab("history")}
-								className={`px-3 sm:px-5 py-1.5 text-[13px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-									activeTab === "history"
-										? "bg-th-tint/[0.09] text-th-text shadow-sm"
-										: "text-th-text-muted hover:text-th-text-secondary"
-								}`}
-								data-onboarding="history-tab"
-							>
-								{t("history.title")}
-							</button>
+							{onClose && (
+								<button
+									type="button"
+									onClick={onClose}
+									className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
+								>
+									<X className="w-[18px] h-[18px]" />
+								</button>
+							)}
 						</div>
 					</div>
 
-					{activeTab === "sessions" && (
-						<>
-							<div aria-hidden className="order-3 basis-full h-0 @3xl:hidden" />
-							<span
-								aria-hidden
-								className="hidden @3xl:block order-4 w-px h-5 mx-2 bg-th-tint/[0.1]"
-							/>
-							<div className="order-4 inline-flex bg-th-tint/[0.04] rounded-lg p-0.5">
-								<button
-									type="button"
-									onClick={() => chooseBoardView(false)}
-									aria-pressed={!boardView}
-									className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-										!boardView
-											? "bg-th-tint/[0.09] text-th-text shadow-sm"
-											: "text-th-text-muted hover:text-th-text-secondary"
-									}`}
-								>
-									<LayoutGrid className="w-3.5 h-3.5" />
-									{t("board.list")}
-								</button>
-								<button
-									type="button"
-									onClick={() => chooseBoardView(true)}
-									aria-pressed={boardView}
-									className={`flex items-center gap-1.5 px-2.5 py-1 text-[12px] font-medium whitespace-nowrap rounded-md transition-all duration-200 ${
-										boardView
-											? "bg-th-tint/[0.09] text-th-text shadow-sm"
-											: "text-th-text-muted hover:text-th-text-secondary"
-									}`}
-								>
-									<Rows3 className="w-3.5 h-3.5" />
-									{t("board.board")}
-								</button>
-							</div>
-							<div className="order-5 ml-auto flex items-center min-w-0">
-								<button
-									type="button"
-									onClick={() => setShowSearch(!showSearch)}
-									title={t("common.search")}
-									className={`@3xl:hidden p-2 rounded-lg transition-colors ${
-										showSearch
-											? "text-blue-400 light:text-blue-700"
-											: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
-									}`}
-								>
-									<Search className="w-[18px] h-[18px]" />
-								</button>
-								<div className="hidden @3xl:block w-60 mr-1">
-									{renderSearchInput(false)}
-								</div>
-							</div>
-						</>
+					{showSearch && activeTab === "sessions" && (
+						<div className="mb-2 max-w-sm @3xl:hidden">
+							{renderSearchInput(true)}
+						</div>
 					)}
-
-					<div
-						className={`order-2 @3xl:order-6 flex items-center gap-1 shrink-0 ${
-							activeTab === "sessions" ? "ml-auto @3xl:ml-0" : "ml-auto"
-						}`}
-					>
-						{onOpenSettings && (
-							<button
-								type="button"
-								onClick={onOpenSettings}
-								className={`p-2 rounded-lg transition-colors ${
-									settingsOpen
-										? "text-blue-400 light:text-blue-700"
-										: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
-								}`}
-								title={t("settings.title")}
-								aria-label={t("settings.title")}
-								aria-pressed={settingsOpen}
-							>
-								<Settings className="w-[18px] h-[18px]" />
-							</button>
-						)}
-						{onToggleDashboard && (
-							<button
-								type="button"
-								onClick={onToggleDashboard}
-								className={`p-2 rounded-lg transition-colors ${
-									dashboardOpen
-										? "text-blue-400 light:text-blue-700"
-										: "text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06]"
-								}`}
-								title={t("dashboard.title")}
-								aria-pressed={dashboardOpen}
-							>
-								<BarChart3 className="w-[18px] h-[18px]" />
-							</button>
-						)}
-						<button
-							type="button"
-							onClick={() => setShowCreateModal(true)}
-							className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
-							data-onboarding="new-session"
-						>
-							<Plus className="w-[18px] h-[18px]" />
-						</button>
-						{onClose && (
-							<button
-								type="button"
-								onClick={onClose}
-								className="p-2 rounded-lg text-th-text-muted hover:text-th-text-soft hover:bg-th-tint/[0.06] transition-colors"
-							>
-								<X className="w-[18px] h-[18px]" />
-							</button>
-						)}
-					</div>
 				</div>
+			)}
 
-				{showSearch && activeTab === "sessions" && (
-					<div className="mb-2 max-w-sm @3xl:hidden">
-						{renderSearchInput(true)}
-					</div>
-				)}
-			</div>
-
-			{/* Error message */}
 			{error && activeTab === "sessions" && (
-				<div className="px-4 py-2.5 bg-red-900/30 light:bg-red-500/10 text-red-400 light:text-red-700 text-[12px] border-b border-red-500/20 shrink-0">
-					{error}
+				<div className="px-3 pt-3 shrink-0">
+					<ErrorBanner title={error} />
 				</div>
 			)}
 
 			{/* ─── Content ─── */}
 			<div className="flex-1 min-h-0 overflow-hidden">
-				<div
-					className="h-full"
-					style={
-						contentScale
-							? {
-									transform: `scale(${contentScale})`,
-									transformOrigin: "top left",
-									width: `${100 / contentScale}%`,
-									height: `${100 / contentScale}%`,
-								}
-							: undefined
-					}
-				>
+				<div className="h-full">
 					{activeTab === "sessions" && (
 						<div className="h-full overflow-y-auto overscroll-contain">
 							<div className={fullScreen ? "px-3 pt-3 scroll-bottom-room" : "px-3 py-3"}>
 								{/* The list below is whatever last arrived. The server is not
 								    answering now, so say so before any of it is acted on. */}
-								{serverReachable === false && <ServerUnreachableBanner />}
+								{hubDown && (
+									<ServerUnreachableBanner since={lastConfirmed(LOCAL_PEER_ID)} className="mb-3" />
+								)}
+								{downPeers.map((p) => (
+									<ServerUnreachableBanner
+										key={p.id}
+										name={p.nickname}
+										since={lastConfirmed(p.id, p.lastSeenAt)}
+										className="mb-3"
+									/>
+								))}
 								{openPaneFailed && (
-									<p
-										role="alert"
-										className="mb-3 rounded-md bg-red-500/15 px-3 py-2 text-[13px] text-red-400 light:text-red-700"
-									>
-										{t("session.openPaneFailed")}
-									</p>
+									<ErrorBanner
+										title={t("session.openPaneFailed")}
+										onDismiss={() => setOpenPaneFailed(false)}
+										className="mb-3"
+									/>
+								)}
+								{/* The main sees every other session, so it sits above both views. */}
+								{mainSession && (
+									<div data-onboarding="main-card" className="mb-1 -mx-2">
+										<SessionItem
+											session={mainSession}
+											others={others}
+											selected={sessionCompositeKey(mainSession) === activeSessionKey}
+											still={isStill(mainSession)}
+											onSelect={onSelectSession}
+											onOpenPane={(s, pane) => void openPane(s, pane)}
+											onShowMenu={handleShowMenu}
+										/>
+									</div>
 								)}
 
 
-								{filteredSessions.length === 0 && listed.length === 0 ? (
+								{workSessions.length === 0 && listed.length === 0 ? (
 									<div className="text-center text-th-text-faint py-12">
 										<p className="text-[14px]">{t("session.noSessions")}</p>
 										<p className="text-[12px] mt-1">
 											{t("session.noSessionsHint")}
 										</p>
 									</div>
-								) : filteredSessions.length === 0 && searchQuery ? (
+								) : workSessions.length === 0 && searchQuery ? (
+									mainSession ? null : (
 									<div className="text-center text-th-text-faint py-12">
 										<p className="text-[13px]">No matching sessions</p>
 									</div>
+									)
 								) : boardView ? (
 									<WorkspaceBoard
-										sessions={filteredSessions}
-										onSelectSession={onSelectSession}
-										onSelectPane={onSelectPane}
+										sessions={workSessions}
+										selectedKey={activeSessionKey}
+										isStill={isStill}
+										onOpenPane={(s, pane) => void openPane(s, pane)}
 									/>
 								) : (
 									<>
@@ -788,26 +863,27 @@ export function WorkspaceList({
 											onDragEnd={handleDragEnd}
 										>
 											<SortableContext
-												items={filteredSessions.map(sessionCompositeKey)}
+												items={workSessions.map(sessionCompositeKey)}
 												strategy={verticalListSortingStrategy}
 												disabled={!isDraggable}
 											>
 												{/* By the list's own width: a side panel can leave it half the screen. */}
 												<div className="@container">
 													<div className="grid grid-cols-1 @min-[600px]:grid-cols-2 [&>*]:border-b [&>*]:border-th-border-dim @min-[600px]:[&>*:nth-child(odd)]:border-r">
-														{filteredSessions.map((session, index) => (
+														{workSessions.map((session, index) => (
 															<SortableSessionItem
 																key={sessionCompositeKey(session)}
 																session={session}
 																index={index}
 																isDraggable={isDraggable}
+																selected={sessionCompositeKey(session) === activeSessionKey}
+																still={isStill(session)}
 																onSelect={onSelectSession}
-																onSelectPane={onSelectPane}
+																onOpenPane={(s, pane) => void openPane(s, pane)}
 																onShowMenu={handleShowMenu}
 																onResume={handleResume}
 																onDelete={(s) => setLostToDeleteKey(sessionCompositeKey(s))}
 																onePaneAtATime={onePaneAtATime}
-																mainTally={session.main ? tally : undefined}
 																onPaneMenu={(s, pane, name) =>
 																	setPaneMenuFor({
 																		sessionKey: sessionCompositeKey(s),
@@ -815,11 +891,6 @@ export function WorkspaceList({
 																		name,
 																	})
 																}
-																onSelectTab={async (s, windowId) => {
-																	const switched = await handleTabAction(s, "select", windowId);
-																	setOpenPaneFailed(!switched);
-																	return switched;
-																}}
 																onCreateTab={(s) => handleTabAction(s, "create")}
 															/>
 														))}
@@ -855,6 +926,16 @@ export function WorkspaceList({
 									setActiveTab("sessions");
 								}}
 								activeSessions={sessions}
+								hostBar={
+									fullScreen
+										? {
+												query: historyQuery,
+												filtersOpen: historyFiltersOpen,
+												onFiltersOpenChange: setHistoryFiltersOpen,
+												onState: setHistoryBar,
+											}
+										: undefined
+								}
 							/>
 						</div>
 					)}
@@ -927,6 +1008,11 @@ export function WorkspaceList({
 						setAgentFailure(null);
 					}}
 					existingNames={new Set(sessions.map((s) => s.name))}
+					openSessions={sessions.map((s) => ({
+						name: sessionTitle(s, t),
+						path: s.currentPath,
+						peerId: s.peerId ?? LOCAL_PEER_ID,
+					}))}
 					externalError={createError}
 					agentFailure={
 						agentFailure && {

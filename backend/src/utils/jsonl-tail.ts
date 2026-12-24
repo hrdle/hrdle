@@ -4,6 +4,42 @@ const CHUNK_BYTES = 4 * 1024 * 1024;
 const BACKWARD_CHUNK_BYTES = 256 * 1024;
 const NEWLINE = 0x0a;
 
+/** Whether byte `offset` is just past a newline, i.e. a line starts there. */
+export async function endsLine(filePath: string, offset: number): Promise<boolean> {
+  const handle = await open(filePath, 'r');
+  try {
+    const byte = new Uint8Array(1);
+    const { bytesRead } = await handle.read(byte, 0, 1, offset - 1);
+    return bytesRead === 1 && byte[0] === NEWLINE;
+  } finally {
+    await handle.close();
+  }
+}
+
+/** The bytes from `from` up to `to`, fewer where the file ends first. */
+export async function readBytes(filePath: string, from: number, to: number): Promise<Uint8Array> {
+  const handle = await open(filePath, 'r');
+  try {
+    const bytes = new Uint8Array(to - from);
+    const { bytesRead } = await handle.read(bytes, 0, bytes.length, from);
+    return bytes.subarray(0, bytesRead);
+  } finally {
+    await handle.close();
+  }
+}
+
+/** How much of a file is compared to tell that it is still the one that was read. */
+export const MARK_BYTES = 256;
+
+/**
+ * What comes right before `end`, to be compared before reading on from there:
+ * a file written over in place, or deleted and made again, can keep its inode
+ * and be longer than it was.
+ */
+export async function markBefore(filePath: string, end: number): Promise<number> {
+  return Bun.hash.crc32(await readBytes(filePath, Math.max(0, end - MARK_BYTES), end));
+}
+
 /**
  * Hands every complete line from byte `from` to the end of the file (or to
  * `to`, a line boundary) to `onLine`, and returns the offset just past the
@@ -14,13 +50,18 @@ const NEWLINE = 0x0a;
  *
  * Returns `null` when the file is shorter than `from`, i.e. it was replaced or
  * truncated and an offset into it no longer means anything.
+ *
+ * With `containing`, only the lines holding those bytes are decoded and handed
+ * over, so a file that is mostly something else costs little more than its read.
  */
 export async function readCompleteLines(
   filePath: string,
   from: number,
   onLine: (line: string) => void,
   to?: number,
+  containing?: string,
 ): Promise<number | null> {
+  const wanted = containing === undefined ? null : Buffer.from(containing);
   const handle = await open(filePath, 'r');
   try {
     const { size: fileSize } = await handle.stat();
@@ -48,7 +89,10 @@ export async function readCompleteLines(
 
       let start = 0;
       for (let end = bytes.indexOf(NEWLINE); end !== -1; end = bytes.indexOf(NEWLINE, start)) {
-        if (end > start) onLine(decoder.decode(bytes.subarray(start, end)));
+        if (end > start) {
+          const line = bytes.subarray(start, end);
+          if (!wanted || Buffer.from(line.buffer, line.byteOffset, line.length).includes(wanted)) onLine(decoder.decode(line));
+        }
         start = end + 1;
       }
       lineStart = position - (bytes.length - start);
@@ -84,7 +128,9 @@ export async function readLinesBackward(
     let terminated = false;
 
     while (position > 0) {
-      const length = Math.min(BACKWARD_CHUNK_BYTES, position);
+      // Doubled while one line goes on: each read copies what is pending, and
+      // a line can be tens of megabytes.
+      const length = Math.min(Math.max(BACKWARD_CHUNK_BYTES, pending.length), position);
       position -= length;
       const chunk = new Uint8Array(length + pending.length);
       const { bytesRead } = await handle.read(chunk, 0, length, position);

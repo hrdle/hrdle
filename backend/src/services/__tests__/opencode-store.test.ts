@@ -426,7 +426,7 @@ describe('OpenCodeHistoryService', () => {
 
   test('history sessions are tagged with the agent', async () => {
     const service = new OpenCodeHistoryService(new OpenCodeSessionStore(standardFixture()));
-    const [session] = await service.getRecentSessions();
+    const [session] = await service.searchSessions('note.txt');
     expect(session?.agent).toBe('opencode');
     expect(session?.summary).toBe('Read note.txt contents');
   });

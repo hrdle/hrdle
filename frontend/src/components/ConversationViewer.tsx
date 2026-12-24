@@ -1,10 +1,13 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: tap-to-zoom images */
 import { SpacePreviewCard } from "./spaces/SpacePreviewCard";
+import { FontSizeNote } from "./FontSizeNote";
 import { ImageLightbox } from "./ImageLightbox";
+import { CHAT_BOTTOM_SPACE } from "../utils/composer-height";
 import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
-import { defaultRangeExtractor, type Range, useVirtualizer } from "@tanstack/react-virtual";
+import { useTheme } from "../hooks/useTheme";
+import { defaultRangeExtractor, elementScroll, type Range, useVirtualizer } from "@tanstack/react-virtual";
 import {
 	ArrowDown,
 	Bell,
@@ -17,7 +20,6 @@ import {
 	CircleDot,
 	Copy,
 	FileText,
-	Glasses,
 	Globe,
 	ListTodo,
 	Paperclip,
@@ -48,6 +50,9 @@ import { HtmlCard } from "./chat/HtmlCard";
 import { KeepMountedContext, SentFiles } from "./chat/SentFiles";
 import { isSendFileCall, sentCaption, sentFiles, sentSummary } from "../utils/sent-files";
 import { openLightbox, zoomHandlers } from "../utils/zoom-handlers";
+import { type Reply, saidSince } from "../utils/reply-flow";
+import { type FlowLeave, ReplyWords } from "./chat/ReplyWords";
+import { flushSync } from "react-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { useAuthBlobUrl } from "../hooks/useAuthBlobUrl";
 import { authFetch } from "../services/api";
@@ -73,6 +78,8 @@ import { TMP_PATHS } from "../../../shared/identity";
 import { agentBadge } from "../utils/agentDisplay";
 import { evenAiUtterance } from "../utils/even-ai";
 import { handleExternalLinkClick, type LinkOwner, ownedHref, peerOrigin } from "../utils/link-menu";
+import { workspaceIdFromUrl } from "../utils/workspace-link";
+import { WorkspaceGroupsProvider, WorkspaceLinkChip } from "./WorkspaceLinkChip";
 import {
 	chatFontStyle,
 	useChatFontSize,
@@ -84,13 +91,8 @@ import {
 	languageFromClassName,
 } from "../utils/codeHighlight";
 import { getToolSummary } from "../utils/toolSummary";
-import {
-	type EdgeState,
-	afterReaderResize,
-	afterScroll,
-	watchingVideo,
-	withKept,
-} from "../utils/chat-follow";
+import { useFollowEnd } from "../hooks/useFollowEnd";
+import { withKept } from "../utils/chat-follow";
 import { ansiSegments } from "../utils/ansi-segments";
 import { type ToolInputField, toolInputFields } from "../utils/toolInputView";
 import {
@@ -104,20 +106,6 @@ import {
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
 // Conversation font size (shared across all sessions)
-/**
- * Space kept under the last message.
- *
- * Without it the transcript ends flush against the bottom edge, where a phone
- * puts its home indicator and the app puts its session bar: the last line was
- * there, and unreachable, because there was nothing left to scroll.
- *
- * It covers a second thing, measured on the way in. The virtualizer's
- * `getTotalSize()` runs a steady ~45px short of what the rows actually render
- * to, so the tail of the final message hung below the sized container and was
- * clipped. This space absorbs that too.
- */
-const CV_BOTTOM_SPACE = 128;
-
 // Convert [Image: source: <imagesDir>/xxx.png] into an actual image.
 //
 // The directory is identity's — spelled out, it stops matching the
@@ -160,6 +148,21 @@ export const ConversationCwdContext = createContext<string | undefined>(undefine
 
 function ChatLink({ href, children }: { href?: string; children?: React.ReactNode }) {
 	const owner = useContext(ConversationPeerContext);
+	// No location when the transcript is rendered to a string (the tests): no app to open a workspace in either.
+	const origin = owner?.origin || globalThis.location?.origin;
+	const workspaceId = href && origin ? workspaceIdFromUrl(href, origin) : null;
+	if (workspaceId) {
+		return (
+			<WorkspaceLinkChip
+				workspaceId={workspaceId}
+				peerId={owner?.peerId}
+				href={ownedHref(href, owner)}
+				onClick={(e) => handleExternalLinkClick(e, owner)}
+			>
+				{children}
+			</WorkspaceLinkChip>
+		);
+	}
 	return (
 		<a
 			href={ownedHref(href, owner)}
@@ -603,7 +606,7 @@ function TodoChecklist({ items }: { items: TodoDisplayItem[] }) {
 				// biome-ignore lint/suspicious/noArrayIndexKey: render-only, order-stable
 				<li key={idx} className="flex items-start gap-2">
 					{item.status === "done" ? (
-						<Check className="mt-px h-3.5 w-3.5 shrink-0 text-emerald-500 light:text-emerald-700" />
+						<Check className="mt-px h-3.5 w-3.5 shrink-0 text-th-success" />
 					) : item.status === "in_progress" ? (
 						<CircleDot className="mt-px h-3.5 w-3.5 shrink-0 text-cv-accent" />
 					) : (
@@ -681,7 +684,7 @@ function ToolResultBody({
 			{hasOutput && (
 				<pre
 					className={`cv-code whitespace-pre-wrap break-all font-mono text-[length:var(--cv-fs-meta,12px)] ${
-						result.isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"
+						result.isError ? "text-danger" : "text-cv-text-secondary"
 					}`}
 				>
 					{isLong ? (
@@ -747,8 +750,8 @@ const CODE_TEXT =
 function DiffLines({ text, sign }: { text: string; sign: "-" | "+" }) {
 	const tone =
 		sign === "-"
-			? "bg-red-500/10 text-red-300 light:text-red-800"
-			: "bg-green-500/10 text-green-300 light:text-green-800";
+			? "bg-danger/10 text-danger"
+			: "bg-th-success/10 text-th-success";
 	return (
 		<div className={tone}>
 			{text.split("\n").map((line, i) => (
@@ -939,11 +942,11 @@ function ToolCard({
 					className={`${FIRST_LINE_ICON} w-3 text-cv-text-muted transition-transform ${open ? "rotate-90" : ""}`}
 				/>
 				<Icon
-					className={`${FIRST_LINE_ICON} w-3.5 ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-muted"}`}
+					className={`${FIRST_LINE_ICON} w-3.5 ${isError ? "text-danger" : "text-cv-text-muted"}`}
 				/>
 				<span className="flex min-w-0 flex-1 flex-wrap gap-x-2">
 					<span
-						className={`max-w-full [overflow-wrap:anywhere] font-medium ${isError ? "text-red-400 light:text-red-700" : "text-cv-text-secondary"}`}
+						className={`max-w-full [overflow-wrap:anywhere] font-medium ${isError ? "text-danger" : "text-cv-text-secondary"}`}
 					>
 						{name}
 						{todos ? ` (${done}/${todos.length})` : ""}
@@ -1068,10 +1071,15 @@ function CommandOutputCard({ output }: { output: string }) {
 					<span
 						// biome-ignore lint/suspicious/noArrayIndexKey: segments are positional and never reorder
 						key={i}
-						className={`${seg.color ? "text-[color:var(--ansi-dark)] light:text-[color:var(--ansi-light)]" : ""}${seg.bold ? " font-semibold text-cv-text" : ""}${seg.dim ? " opacity-70" : ""}`}
+						className={`${seg.color ? "text-[color:var(--ansi-dark)] light:text-[color:var(--ansi-light)] mono:text-[color:var(--ansi-mono)] phosphor:text-[color:var(--ansi-phosphor)]" : ""}${seg.bold ? " font-semibold text-cv-text" : ""}${seg.dim ? " opacity-70" : ""}`}
 						style={
 							seg.color
-								? ({ "--ansi-dark": seg.color.dark, "--ansi-light": seg.color.light } as CSSProperties)
+								? ({
+										"--ansi-dark": seg.color.dark,
+										"--ansi-light": seg.color.light,
+										"--ansi-mono": seg.color.mono,
+										"--ansi-phosphor": seg.color.phosphor,
+									} as CSSProperties)
 								: undefined
 						}
 					>
@@ -1088,28 +1096,6 @@ function CommandOutputCard({ output }: { output: string }) {
  * finishing, a Monitor event. The agent acts on it, so it stays in place as a
  * line saying what happened, not as something the person said.
  */
-/**
- * News hrdle sent the main: a notice, since the person did not write it, but
- * with its links live, since each one is the way into the workspace it names.
- */
-function NewsRow({ text }: { text: string }) {
-	const { t } = useTranslation();
-	return (
-		<div
-			className="flex items-start gap-2 text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted"
-			data-testid="chat-news"
-		>
-			<Bell className="mt-[0.2em] h-3 w-3 shrink-0" />
-			<div className="min-w-0 break-words">
-				<div>{t("conversation.news")}</div>
-				<div className="text-cv-text-secondary">
-					<Markdown content={text} />
-				</div>
-			</div>
-		</div>
-	);
-}
-
 function NoticeRow({ text }: { text: string }) {
 	const [head, ...rest] = text.split("\n");
 	const detail = rest.join("\n").trim();
@@ -1149,10 +1135,12 @@ interface DisplayRow {
 	orphanResults: ToolResultInfo[];
 	/** First row of a turn. A burst of tool calls is one speaker, not twelve. */
 	showSpeaker: boolean;
-	/** Sent from here and not yet in the transcript. */
-	pending?: boolean;
+	/** Sent from here and not yet in the transcript: which one. */
+	pending?: number;
+	/** When it was sent, while the server has not answered for it. */
+	sendingSince?: number;
 	/** A turn spoken to Even AI, drawn with the main's answer as one card. */
-	evenAi?: { utterance: string; reply?: string };
+	evenAi?: { utterance: string; reply?: string; at?: string };
 	/** The main's work on an Even AI turn: its words are in the card above. */
 	evenAiWork?: boolean;
 }
@@ -1172,12 +1160,12 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 	let prevRole: ConversationMessage["role"] | null = null;
 	// What the main says until the person's next turn is its answer to Even
 	// AI; the last of it is what went back, so the card shows that.
-	let evenAi: { utterance: string; reply?: string } | null = null;
+	let evenAi: { utterance: string; reply?: string; at?: string } | null = null;
 	for (const msg of messages) {
 		if (msg.role === "user" && !msg.toolResult?.length) {
 			const utterance = evenAiUtterance(msg.content);
 			if (utterance !== null) {
-				evenAi = { utterance };
+				evenAi = { utterance, at: msg.timestamp || undefined };
 				rows.push({ msg, results: [], orphanResults: [], showSpeaker: true, evenAi });
 				prevRole = null;
 				continue;
@@ -1210,6 +1198,16 @@ function buildRows(messages: ConversationMessage[]): DisplayRow[] {
 	return rows;
 }
 
+/** The row holding the last thing the agent said, and its words. */
+function lastReplyOf(rows: DisplayRow[]): { index: number; reply: Reply } | null {
+	for (let index = rows.length - 1; index >= 0; index--) {
+		const { msg, evenAi, evenAiWork } = rows[index];
+		const words = evenAi ? evenAi.reply : msg.role === "assistant" && !evenAiWork ? msg.content : undefined;
+		if (words) return { index, reply: { id: msg.id, words } };
+	}
+	return null;
+}
+
 /** Images the person attached, above their words as the Claude app puts them. */
 function AttachedImages({ images }: { images: ToolResultImage[] }) {
 	const imagePeerId = useContext(ConversationPeerContext)?.peerId;
@@ -1235,70 +1233,68 @@ function AttachedImages({ images }: { images: ToolResultImage[] }) {
 	);
 }
 
-/**
- * A turn spoken to Even AI on the glasses and the main's answer, drawn as the
- * G2 showed it: green on black. The answer is the main's last words of the
- * turn, the ones that went back; until they exist the card says it is waiting.
- */
-/** Colours from `--color-g2-*`: the G2's own in the dark theme, quieter in the light one. */
-const G2_CARD = {
-	background: "var(--color-g2-bg)",
-	borderColor: "var(--color-g2-border)",
-	color: "var(--color-g2-text)",
-	boxShadow: "var(--color-g2-glow)",
-} as const;
-const G2_DIM = { color: "var(--color-g2-accent)" } as const;
+/** When an Even AI turn was spoken, as the card's heading gives it: the time, and the date once it is not today. */
+function evenAiTime(at: string | undefined, locale: string): string | null {
+	const ts = at ? Date.parse(at) : Number.NaN;
+	if (Number.isNaN(ts)) return null;
+	const when = new Date(ts);
+	const time = when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+	if (when.toDateString() === new Date().toDateString()) return time;
+	return `${when.toLocaleDateString(locale, { month: "numeric", day: "numeric" })} ${time}`;
+}
 
-function EvenAiCard({ utterance, reply }: { utterance: string; reply?: string }) {
-	const { t } = useTranslation();
+/**
+ * A turn spoken to Even AI on the glasses and the main's answer, lit as the
+ * G2 lights it: the card takes Phosphor's tokens whatever the theme, so its
+ * green is the Phosphor theme's own. Mono keeps its own, as it has no hue to
+ * give. The answer is the main's last words of the turn, the ones that went
+ * back; until they exist the card says it is waiting.
+ */
+function EvenAiCard({ utterance, reply, at, flow }: { utterance: string; reply?: string; at?: string; flow?: FlowLeave }) {
+	const { t, i18n } = useTranslation();
+	const { theme } = useTheme();
+	const time = evenAiTime(at, i18n.language);
 	return (
 		<div
-			className="rounded-2xl border px-4 py-3 font-mono"
-			style={G2_CARD}
+			className="even-ai-card rounded-card px-3.5 py-3 font-mono"
+			data-palette={theme === "mono" ? undefined : "phosphor"}
 			data-testid="chat-even-ai-card"
 		>
-			<div
-				className="mb-2 flex items-center gap-1.5 text-[length:var(--cv-fs-meta,12px)]"
-				style={G2_DIM}
-			>
-				<Glasses size={14} aria-hidden="true" />
-				{t("evenAgent.chatLabel")}
+			<div className="mb-1 text-[length:var(--cv-fs-meta,12px)] text-th-text-muted uppercase tracking-[0.08em]">
+				{[t("evenAgent.chatLabel"), "G2", time].filter(Boolean).join(" \u00B7 ")}
 			</div>
 			<div className="whitespace-pre-wrap break-words">
-				<span aria-hidden="true" style={G2_DIM}>
-					{"\u25B8 "}
-				</span>
+				<span aria-hidden="true">{"> "}</span>
 				{utterance}
 			</div>
-			<div className="my-2 border-t border-dashed" style={{ borderColor: "var(--color-g2-rule)" }} />
 			{/* Drawn as any reply in the chat is: only what goes back to Even is
 			    stripped to plain text, on the server. */}
 			{reply ? (
-				<div className="font-sans">
+				<ReplyWords words={reply} flow={flow} className="mt-1 text-cv-accent">
 					<Markdown content={reply} />
-				</div>
+				</ReplyWords>
 			) : (
-				<div style={G2_DIM}>{t("evenAgent.chatWaiting")}</div>
+				<div className="mt-1 text-th-text-muted">{t("evenAgent.chatWaiting")}</div>
 			)}
 		</div>
 	);
 }
 
-/** How long after the last touch or wheel the list may still be moving on its own. */
-const FLING_MS = 1200;
+/** What came while the page was hidden can be handed over only once it shows again. */
+const SHOWN_MS = 1000;
 
 /** How near the top, in screens, the page above is asked for: a fling should not reach the end of what is held. */
 const OLDER_WITHIN_SCREENS = 2;
 
-/** How long after a tap a resize of the list is still the tap's doing. */
-const READER_RESIZE_MS = 1000;
-
 const MessageRow = memo(function MessageRow({
 	row,
 	agent,
+	flow,
 }: {
 	row: DisplayRow;
 	agent?: string;
+	/** Given to the row whose words have just arrived. */
+	flow?: FlowLeave;
 }) {
 	const { msg, results, orphanResults } = row;
 	const calls = msg.toolUse ?? [];
@@ -1309,13 +1305,12 @@ const MessageRow = memo(function MessageRow({
 	));
 
 	if (msg.role === "user") {
-		if (msg.news) return <NewsRow text={msg.content} />;
 		if (msg.system) return <NoticeRow text={msg.content} />;
 		if (msg.commandOutput) return <CommandOutputCard output={msg.commandOutput} />;
 		if (msg.summary || (msg.content && isSystemSummary(msg.content))) {
 			return <SummaryCard text={msg.content} />;
 		}
-		if (row.evenAi) return <EvenAiCard {...row.evenAi} />;
+		if (row.evenAi) return <EvenAiCard {...row.evenAi} flow={flow} />;
 		// The user's own turn: a bubble on the right, the one place in the view
 		// where text is not the full column width.
 		const words = msg.images?.length
@@ -1323,12 +1318,17 @@ const MessageRow = memo(function MessageRow({
 			: msg.content;
 		return (
 			<div
-				className={`flex flex-col items-end gap-1${row.pending ? " opacity-60" : ""}`}
+				className="relative flex flex-col items-end gap-1"
 				data-testid={row.pending ? "chat-pending-prompt" : undefined}
 			>
-				{!!msg.images?.length && <AttachedImages images={msg.images} />}
+				{!!msg.images?.length && (
+					<div className={row.pending ? "contents *:opacity-60" : "contents"}>
+						<AttachedImages images={msg.images} />
+					</div>
+				)}
+				{row.sendingSince !== undefined && <SendingMark since={row.sendingSince} />}
 				{words && (
-					<div className="max-w-[85%] rounded-2xl bg-cv-bubble px-4 py-2.5 text-cv-text">
+					<div className={`max-w-[85%]${row.pending ? " opacity-60" : ""} rounded-2xl bg-cv-bubble px-4 py-2.5 text-cv-text`}>
 						<Markdown content={words} />
 					</div>
 				)}
@@ -1343,7 +1343,7 @@ const MessageRow = memo(function MessageRow({
 		<div>
 			{row.showSpeaker && (
 				<div className="mb-1 flex items-center gap-1.5">
-					<span className={`h-1.5 w-1.5 rounded-full ${badge.barClassName}`} />
+					<span className={`h-1.5 w-1.5 rounded-full ${badge.barClassName} mono:bg-cv-text-secondary phosphor:bg-cv-text-secondary`} />
 					<span className="text-[length:var(--cv-fs-meta,12px)] font-medium text-cv-text-muted">
 						{badge.label}
 					</span>
@@ -1351,9 +1351,9 @@ const MessageRow = memo(function MessageRow({
 			)}
 			{msg.thinking && !row.evenAiWork && <ThinkingBlock text={msg.thinking} />}
 			{msg.content && !row.evenAiWork && (
-				<div className="text-cv-text">
+				<ReplyWords words={msg.content} flow={flow} className="text-cv-text">
 					<Markdown content={msg.content} />
-				</div>
+				</ReplyWords>
 			)}
 			{spaces.map((name) => (
 				<SpacePreviewCard key={name} name={name} peerId={owner?.peerId} />
@@ -1371,9 +1371,40 @@ const MessageRow = memo(function MessageRow({
 // =============================================================================
 
 export interface PendingPrompt {
+	key: number;
 	text: string;
 	/** The uploads that went with it, shown until the transcript's copies arrive. */
 	images?: ToolResultImage[];
+	/** The server has not answered for it. */
+	sending: boolean;
+	/** When it was sent. */
+	at: number;
+}
+
+/** An ordinary answer comes sooner than this, and a mark for it would only flash. */
+const SENDING_MARK_MS = 1000;
+
+function SendingMark({ since }: { since: number }) {
+	const { t } = useTranslation();
+	const [late, setLate] = useState(() => Date.now() - since >= SENDING_MARK_MS);
+	useEffect(() => {
+		const left = since + SENDING_MARK_MS - Date.now();
+		setLate(left <= 0);
+		if (left <= 0) return;
+		const timer = setTimeout(() => setLate(true), left);
+		return () => clearTimeout(timer);
+	}, [since]);
+	return (
+		// Out of the flow: it comes and goes without moving the conversation.
+		<div role="status" className="absolute top-full right-1 flex items-center gap-1.5 text-[length:var(--cv-fs-meta,12px)] text-cv-text-muted">
+			{late && (
+				<>
+					<span className="h-3 w-3 animate-spin rounded-full border-2 border-cv-text-muted border-t-transparent motion-reduce:animate-none" />
+					{t("conversation.autoSendGoing")}
+				</>
+			)}
+		</div>
+	);
 }
 
 interface ConversationViewerProps {
@@ -1397,6 +1428,11 @@ interface ConversationViewerProps {
 	resumeError?: string | null;
 	scrollToBottom?: boolean;
 	/**
+	 * The latest change to `messages` was said while the chat was open, rather
+	 * than read when it was opened or after a gap. Words that arrive so flow in.
+	 */
+	live?: boolean;
+	/**
 	 * Changes each time the person sends from the composer. The view jumps to
 	 * the end and follows from there, even if they had scrolled up to read:
 	 * having just written, the next thing they want is the reply.
@@ -1409,9 +1445,8 @@ interface ConversationViewerProps {
 	 * closes - and a prompt sent mid-turn only once the agent takes it in, so
 	 * without this the view shows nothing for what was just sent.
 	 */
-	pendingPrompt?: PendingPrompt | null;
+	pendingPrompts?: PendingPrompt[];
 	isActive?: boolean; // Whether the session is actively running
-	onRefresh?: () => void; // Callback to refresh conversation
 	inline?: boolean; // If true, render inline instead of fullscreen modal
 	/** Agent that produced these messages. Switches the assistant label. */
 	agent?: string;
@@ -1437,10 +1472,10 @@ export function ConversationViewer({
 	isResuming,
 	resumeError,
 	scrollToBottom = false,
+	live = false,
 	followSignal = 0,
-	pendingPrompt = null,
+	pendingPrompts,
 	isActive = false,
-	onRefresh,
 	inline = false,
 	agent,
 	peerId,
@@ -1457,26 +1492,22 @@ export function ConversationViewer({
 		return { peerId: id, origin: peerOrigin(peers.find((p) => p.id === id)?.url) };
 	}, [peerId, peers]);
 	const parentRef = useRef<HTMLDivElement>(null);
-	const [prevRowCount, setPrevRowCount] = useState(0);
 	const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
 
 	const rows = useMemo(() => {
 		const built = buildRows(messages);
-		if (!pendingPrompt) return built;
-		const last = built[built.length - 1];
-		built.push({
-			msg: {
-				role: "user",
-				content: pendingPrompt.text,
-				images: pendingPrompt.images,
-			},
-			results: [],
-			orphanResults: [],
-			showSpeaker: last?.msg.role !== "user",
-			pending: true,
-		});
+		for (const p of pendingPrompts ?? []) {
+			built.push({
+				msg: { role: "user", content: p.text, images: p.images },
+				results: [],
+				orphanResults: [],
+				showSpeaker: built[built.length - 1]?.msg.role !== "user",
+				pending: p.key,
+				sendingSince: p.sending ? p.at : undefined,
+			});
+		}
 		return built;
-	}, [messages, pendingPrompt]);
+	}, [messages, pendingPrompts]);
 
 	// Inline images (rendered by markdownComponents) dispatch this event when
 	// tapped. Listening at the component level (rather than event delegation
@@ -1494,143 +1525,51 @@ export function ConversationViewer({
 	const closeLightbox = useCallback(() => setLightboxSrc(null), []);
 
 	const chatFont = useChatFontSize();
-	const { fontSize, changeFontSize, resetFontSize } = chatFont;
-	const [showFontSizeIndicator, setShowFontSizeIndicator] = useState(false);
-	const fontSizeIndicatorTimerRef = useRef<number | null>(null);
-
-	// Briefly show the size indicator after any change
-	useEffect(() => {
-		setShowFontSizeIndicator(true);
-		if (fontSizeIndicatorTimerRef.current)
-			clearTimeout(fontSizeIndicatorTimerRef.current);
-		fontSizeIndicatorTimerRef.current = window.setTimeout(
-			() => setShowFontSizeIndicator(false),
-			1200,
-		);
-		return () => {
-			if (fontSizeIndicatorTimerRef.current)
-				clearTimeout(fontSizeIndicatorTimerRef.current);
-		};
-	}, [fontSize]);
-
+	const { fontSize } = chatFont;
 	usePinchFontSize(parentRef, chatFont);
 
-	// Whether the reader is at the live edge. Streaming output only follows the
-	// scroll when they are — otherwise reading older output yanks them back.
-	const atBottomRef = useRef(true);
-	// A finger on the list, or the fling it left behind. Moving the scroll
-	// position under either stops the gesture dead on a phone, which while an
-	// agent works and rows keep arriving reads as a list that will not scroll.
-	const touchingRef = useRef(false);
-	const lastInputRef = useRef(0);
-	const followPendingRef = useRef(false);
-	// Set by a move up by hand and cleared only back at the very end, so the
-	// slack below the last message cannot quietly put the reader back on the
-	// live edge they just left.
-	const leftEdgeRef = useRef(false);
-	const userScrolling = useCallback(
-		() => touchingRef.current || performance.now() - lastInputRef.current < FLING_MS,
-		[],
-	);
-	useEffect(() => {
-		const el = parentRef.current;
-		if (!el) return;
-		const onInput = () => {
-			lastInputRef.current = performance.now();
-		};
-		const onTouchStart = () => {
-			touchingRef.current = true;
-			onInput();
-		};
-		const onTouchEnd = () => {
-			touchingRef.current = false;
-			onInput();
-		};
-		el.addEventListener("touchstart", onTouchStart, { passive: true });
-		el.addEventListener("touchend", onTouchEnd, { passive: true });
-		el.addEventListener("touchcancel", onTouchEnd, { passive: true });
-		el.addEventListener("wheel", onInput, { passive: true });
-		return () => {
-			el.removeEventListener("touchstart", onTouchStart);
-			el.removeEventListener("touchend", onTouchEnd);
-			el.removeEventListener("touchcancel", onTouchEnd);
-			el.removeEventListener("wheel", onInput);
-		};
-	}, []);
-	// New rows arrived while the reader was away from the end.
-	const [unseen, setUnseen] = useState(false);
-	const applyEdge = useCallback((next: EdgeState) => {
-		leftEdgeRef.current = next.leftEdge;
-		atBottomRef.current = next.atBottom;
-		if (next.atBottom) setUnseen(false);
-	}, []);
-	const edgeState = useCallback(
-		(): EdgeState => ({
-			leftEdge: leftEdgeRef.current,
-			atBottom: atBottomRef.current,
-		}),
-		[],
-	);
-	useEffect(() => {
-		const el = parentRef.current;
-		if (!el) return;
-		let lastTop = el.scrollTop;
-		const onScroll = () => {
-			const top = el.scrollTop;
-			const movedUp = top < lastTop - 1;
-			const movedUpByHand = userScrolling() && movedUp;
-			lastTop = top;
-			applyEdge(afterScroll(edgeState(), el, movedUpByHand, CV_BOTTOM_SPACE));
-			settleRef.current();
-			if (movedUp && top < el.clientHeight * OLDER_WITHIN_SCREENS) loadOlderRef.current();
-		};
-		el.addEventListener("scroll", onScroll, { passive: true });
-		return () => el.removeEventListener("scroll", onScroll);
-	}, [userScrolling, applyEdge, edgeState]);
+	const { unseen, follow, isFollowing, writeScroll, heldRow, rowSized, mustRest } = useFollowEnd({
+		listRef: parentRef,
+		rowCount: isLoading ? 0 : rows.length,
+		lastKey: rows[rows.length - 1]?.msg.id ?? rows.length,
+		startAtEnd: scrollToBottom,
+		bottomSpace: CHAT_BOTTOM_SPACE,
+	});
 
-	// Opening a card grows the list under the reader without scrolling it, so
-	// the scroll handler never hears of it. The column is resized only once the
-	// virtualizer has measured the row, a frame or two after the tap.
-	const readerActedAtRef = useRef(-Infinity);
+	const shownAtRef = useRef(Number.NEGATIVE_INFINITY);
 	useEffect(() => {
-		const el = parentRef.current;
-		const column = el?.firstElementChild;
-		if (!el || !column) return;
-		const onAct = () => {
-			readerActedAtRef.current = performance.now();
+		const onVisibility = () => {
+			if (!document.hidden) shownAtRef.current = performance.now();
 		};
-		const ro = new ResizeObserver(() => {
-			if (performance.now() - readerActedAtRef.current > READER_RESIZE_MS) return;
-			applyEdge(afterReaderResize(edgeState(), el, CV_BOTTOM_SPACE));
+		document.addEventListener("visibilitychange", onVisibility);
+		return () => document.removeEventListener("visibilitychange", onVisibility);
+	}, []);
+	const inFrontOfReader = () =>
+		isFollowing() && !document.hidden && performance.now() - shownAtRef.current >= SHOWN_MS;
+	const rowResizedRef = useRef<(row: HTMLElement) => void>(() => {});
+	// Decided while rendering, so that the reply is first drawn with none of it out.
+	const said = useMemo(() => lastReplyOf(rows), [rows]);
+	const [heard, setHeard] = useState<{ rows: DisplayRow[]; reply: Reply | null; flow?: FlowLeave }>({
+		rows,
+		reply: said?.reply ?? null,
+	});
+	if (heard.rows !== rows) {
+		const reply = said?.reply ?? null;
+		const isNew = saidSince(heard.reply, reply, rows.map((r) => r.msg.id));
+		setHeard({
+			rows,
+			reply,
+			flow: !isNew ? heard.flow : live ? { open: true, list: () => (inFrontOfReader() ? parentRef.current : null), resized: (row) => rowResizedRef.current(row) } : undefined,
 		});
-		el.addEventListener("click", onAct, true);
-		el.addEventListener("keydown", onAct, true);
-		ro.observe(column);
-		return () => {
-			el.removeEventListener("click", onAct, true);
-			el.removeEventListener("keydown", onAct, true);
-			ro.disconnect();
-		};
-	}, [applyEdge, edgeState]);
-
-	// A row that arrived mid-gesture was not followed; once the list comes to
-	// rest at the bottom, catch up with it. Armed by the deferral itself as
-	// well as by scrolling, because a tap moves nothing and fires no scroll.
-	const settleTimerRef = useRef<number | undefined>(undefined);
-	const settleRef = useRef(() => {});
-	settleRef.current = () => {
-		window.clearTimeout(settleTimerRef.current);
-		settleTimerRef.current = window.setTimeout(() => {
-			if (!followPendingRef.current) return;
-			if (userScrolling()) {
-				settleRef.current();
-				return;
-			}
-			followPendingRef.current = false;
-			if (atBottomRef.current && !(parentRef.current && watchingVideo(parentRef.current))) followEndRef.current();
-		}, FLING_MS);
-	};
-	useEffect(() => () => window.clearTimeout(settleTimerRef.current), []);
+	}
+	const { flow } = heard;
+	useEffect(() => {
+		if (!flow) return;
+		const frame = requestAnimationFrame(() => {
+			flow.open = false;
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [flow]);
 
 	// Calls whose video or sound has been started: their rows stay rendered
 	// wherever the reader scrolls and however many messages arrive, because a
@@ -1644,8 +1583,9 @@ export function ConversationViewer({
 		return rows.flatMap((row, i) => (row.msg.toolUse?.some((c) => keptCalls.has(c.id)) ? [i] : []));
 	}, [rows, keptCalls]);
 	const rangeExtractor = useCallback(
-		(range: Range) => withKept(defaultRangeExtractor(range), keptRows),
-		[keptRows],
+		(range: Range) =>
+			withKept(defaultRangeExtractor(range), [...keptRows, ...heldRow().filter((i) => i < range.count)]),
+		[keptRows, heldRow],
 	);
 
 	// Read in what precedes the first row: as the reader nears the top, and at
@@ -1684,8 +1624,9 @@ export function ConversationViewer({
 		// folding into their call) would otherwise inherit another row's height
 		// and be measured again, and every measurement above the fold moves
 		// the scroll position.
-		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? "pending" : index),
+		getItemKey: (index) => rows[index]?.msg.id ?? (rows[index]?.pending ? `pending-${rows[index].pending}` : index),
 		getScrollElement: () => parentRef.current,
+		scrollToFn: (offset, options, instance) => writeScroll(() => elementScroll(offset, options, instance)),
 		estimateSize: (index) => {
 			// Better estimate based on content length to reduce scroll jank
 			const row = rows[index];
@@ -1697,170 +1638,71 @@ export function ConversationViewer({
 			if (len < 2000) return 320 + tools;
 			return 520 + tools;
 		},
+		// Rows are laid out one after another, and text gives them heights like
+		// 89.5px. The library's own measure rounds each, so every row kept above
+		// the screen moved what is on it by a fraction as rows came and went.
+		measureElement: (element, entry, { itemSizeCache, options, indexFromElement }) =>
+			entry?.borderBoxSize[0]?.blockSize ??
+			itemSizeCache.get(options.getItemKey(indexFromElement(element))) ??
+			element.getBoundingClientRect().height,
 		overscan: 10,
 	});
+	// useFollowEnd keeps the reader's place, and is the only one to. Told here
+	// as well as after the render this leads to, which comes a frame too late.
+	// True renders at once, and writes a position that `writeScroll` turns into
+	// the end.
+	virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (row, _, { scrollOffset }) =>
+		rowSized() && row.start < (scrollOffset ?? 0);
+	// The library leaves a row that comes in as the list scrolls to be measured
+	// later. Until then what is below is off by what its height was guessed
+	// wrong; put right by the reader's place, that can take the row out again
+	// unmeasured, and so on with every frame. Not where that waits for rest.
+	const measureRow = useCallback(
+		(node: HTMLDivElement | null) => {
+			virtualizer.measureElement(node);
+			const index = Number(node?.dataset.index);
+			if (node && !mustRest() && !virtualizer.itemSizeCache.has(virtualizer.options.getItemKey(index)))
+				virtualizer.resizeItem(index, node.getBoundingClientRect().height);
+		},
+		[virtualizer, mustRest],
+	);
+	rowResizedRef.current = (row) => {
+		const index = Number(row.dataset.index);
+		flushSync(() => virtualizer.resizeItem(index, row.getBoundingClientRect().height));
+	};
 
-	const scrollToEnd = useCallback(() => {
-		if (rows.length > 0) {
-			virtualizer.scrollToIndex(rows.length - 1, { align: "end" });
-		}
-	}, [virtualizer, rows.length]);
-
-	// Only rows added at the end are new to the reader; rows read in above are not.
-	const lastRowKeyRef = useRef<unknown>(undefined);
 	useEffect(() => {
-		if (scrollToBottom && rows.length > 0 && !isLoading) {
-			const lastKey = rows[rows.length - 1]?.msg.id ?? rows.length;
-			const appended = lastKey !== lastRowKeyRef.current;
-			lastRowKeyRef.current = lastKey;
-			if (rows.length > prevRowCount && (appended || prevRowCount === 0)) {
-				if (atBottomRef.current && parentRef.current && watchingVideo(parentRef.current)) {
-					setUnseen(true);
-				} else if (atBottomRef.current) {
-					if (userScrolling()) {
-						followPendingRef.current = true;
-						settleRef.current();
-					} else {
-						requestAnimationFrame(() => {
-							scrollToEnd();
-						});
-					}
-				} else if (prevRowCount > 0) {
-					setUnseen(true);
-				}
-			}
-			setPrevRowCount(rows.length);
-		}
-	}, [rows.length, isLoading, scrollToBottom, prevRowCount, scrollToEnd]);
-
-	const rowsLenRef = useRef(rows.length);
-	rowsLenRef.current = rows.length;
-	const followEndRef = useRef(scrollToEnd);
-	followEndRef.current = scrollToEnd;
-
-	const followFromHere = useCallback(() => {
-		applyEdge({ leftEdge: false, atBottom: true });
-		requestAnimationFrame(() => {
-			if (rowsLenRef.current > 0) {
-				virtualizer.scrollToIndex(rowsLenRef.current - 1, { align: "end" });
-			}
-		});
-	}, [applyEdge, virtualizer]);
+		const el = parentRef.current;
+		if (!el) return;
+		let lastTop = el.scrollTop;
+		const onScroll = () => {
+			const top = el.scrollTop;
+			const movedUp = top < lastTop - 1;
+			lastTop = top;
+			if (movedUp && top < el.clientHeight * OLDER_WITHIN_SCREENS) loadOlderRef.current();
+		};
+		el.addEventListener("scroll", onScroll, { passive: true });
+		return () => el.removeEventListener("scroll", onScroll);
+	}, []);
 
 	useEffect(() => {
 		if (followSignal === 0) return;
-		followFromHere();
-	}, [followSignal, followFromHere]);
-
-	// Snap to bottom when the container becomes visible (e.g. unhidden after
-	// mounting under display:none). Without this, scrollToEnd above runs while
-	// the parent has 0 height and silently no-ops.
-	useEffect(() => {
-		if (!scrollToBottom) return;
-		const el = parentRef.current;
-		if (!el) return;
-		let prevHeight = el.clientHeight;
-		const ro = new ResizeObserver(() => {
-			const h = el.clientHeight;
-			if (h > 0 && prevHeight === 0 && rowsLenRef.current > 0) {
-				requestAnimationFrame(() => {
-					virtualizer.scrollToIndex(rowsLenRef.current - 1, { align: "end" });
-				});
-			}
-			prevHeight = h;
-		});
-		ro.observe(el);
-		return () => ro.disconnect();
-	}, [scrollToBottom, virtualizer]);
-
-	// Auto-refresh when session is active (silently in background)
-	useEffect(() => {
-		if (!isActive || !onRefresh) return;
-		const interval = setInterval(() => {
-			onRefresh();
-		}, 3000);
-		return () => clearInterval(interval);
-	}, [isActive, onRefresh]);
+		follow();
+	}, [followSignal, follow]);
 
 	const containerClass = inline
 		? "h-full flex flex-col relative bg-cv-bg"
 		: "fixed inset-0 z-50 flex flex-col bg-cv-bg";
 
 	return (
+		<WorkspaceGroupsProvider>
 		<ConversationPeerContext.Provider value={peerOwner}>
 		<ConversationAgentContext.Provider value={agent}>
 		<ConversationCwdContext.Provider value={workingDir}>
 		<KeepMountedContext.Provider value={keepMounted}>
 		<div className={containerClass}>
-			{/* Floating font-size controls (bottom-left) — only visible when the
-          user is actively changing the size (via pinch / button) or hovering
-          the bottom-left hot-zone on desktop. Tap the small "Aa" badge on
-          touch devices to reveal. */}
-			{inline && (
-				<div className="group absolute bottom-2 left-2 z-30">
-					<button
-						type="button"
-						onClick={() => {
-							setShowFontSizeIndicator(true);
-							if (fontSizeIndicatorTimerRef.current)
-								clearTimeout(fontSizeIndicatorTimerRef.current);
-							fontSizeIndicatorTimerRef.current = window.setTimeout(
-								() => setShowFontSizeIndicator(false),
-								4000,
-							);
-						}}
-						className={`flex h-6 w-6 items-center justify-center rounded text-[10px] font-medium text-cv-text-muted transition-opacity hover:text-cv-text ${
-							showFontSizeIndicator
-								? "opacity-0"
-								: "opacity-60 hover:opacity-100"
-						}`}
-						aria-label="Show font size controls"
-						title="Font size"
-					>
-						Aa
-					</button>
-					<div
-						className={`absolute bottom-0 left-0 flex items-center gap-1 transition-opacity duration-150 ${
-							showFontSizeIndicator
-								? "pointer-events-auto opacity-100"
-								: "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
-						}`}
-					>
-						<div className="flex items-center rounded-lg border border-cv-border bg-cv-surface">
-							<button
-								type="button"
-								onClick={() => changeFontSize(-1)}
-								className="flex h-7 w-7 items-center justify-center text-sm text-cv-text-secondary transition-colors hover:bg-cv-surface-hover hover:text-cv-text"
-								aria-label="Decrease font size"
-								title="Decrease font size"
-							>
-								−
-							</button>
-							<button
-								type="button"
-								onClick={resetFontSize}
-								className="h-7 border-x border-cv-border px-1.5 text-[10px] text-cv-text-muted transition-colors hover:bg-cv-surface-hover hover:text-cv-text"
-								aria-label="Reset font size"
-								title="Reset font size"
-							>
-								A
-							</button>
-							<button
-								type="button"
-								onClick={() => changeFontSize(1)}
-								className="flex h-7 w-7 items-center justify-center text-sm text-cv-text-secondary transition-colors hover:bg-cv-surface-hover hover:text-cv-text"
-								aria-label="Increase font size"
-								title="Increase font size"
-							>
-								＋
-							</button>
-						</div>
-						<div className="rounded bg-cv-surface px-2 py-1 text-[11px] font-medium text-cv-text-secondary">
-							{fontSize}px
-						</div>
-					</div>
-				</div>
-			)}
+			{/* Pinched here; the steps are in Settings, off the text. */}
+			<FontSizeNote size={fontSize} />
 
 			{loadingOlder && (
 				<div
@@ -1874,7 +1716,7 @@ export function ConversationViewer({
 			{/* Messages */}
 			<div
 				ref={parentRef}
-				className="relative flex-1 select-text overflow-y-auto overscroll-contain"
+				className="relative flex-1 select-text overflow-y-auto overscroll-contain [overflow-anchor:none]"
 				data-testid="conversation-scroll"
 				style={{
 					WebkitUserSelect: "text",
@@ -1885,9 +1727,7 @@ export function ConversationViewer({
 			>
 				<div
 					className="mx-auto w-full max-w-[46rem] px-4 pt-5"
-					style={{
-						paddingBottom: `calc(env(safe-area-inset-bottom, 0px) + ${CV_BOTTOM_SPACE}px)`,
-					}}
+					style={{ paddingBottom: CHAT_BOTTOM_SPACE }}
 				>
 					{isLoading ? (
 						<div className="py-10 text-center text-cv-text-muted">
@@ -1922,7 +1762,7 @@ export function ConversationViewer({
 									)}
 									<div
 										data-index={virtualRow.index}
-										ref={virtualizer.measureElement}
+										ref={measureRow}
 									>
 										<div
 											className={
@@ -1931,7 +1771,11 @@ export function ConversationViewer({
 													: "pb-1"
 											}
 										>
-											<MessageRow row={rows[virtualRow.index]} agent={agent} />
+											<MessageRow
+												row={rows[virtualRow.index]}
+												agent={agent}
+												flow={virtualRow.index === said?.index ? flow : undefined}
+											/>
 										</div>
 									</div>
 									</Fragment>
@@ -1945,7 +1789,7 @@ export function ConversationViewer({
 			{unseen && (
 				<button
 					type="button"
-					onClick={followFromHere}
+					onClick={follow}
 					className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-cv-border bg-cv-surface px-3 py-1.5 text-[12px] font-medium text-cv-text shadow-md transition-colors hover:bg-cv-surface-hover"
 				>
 					<ArrowDown className="h-3.5 w-3.5" />
@@ -1956,7 +1800,7 @@ export function ConversationViewer({
 			{!inline && resumeError && (
 				<div
 					role="alert"
-					className="shrink-0 border-t border-cv-border bg-red-500/15 px-3 py-2 text-[12px] text-red-400 light:text-red-700"
+					className="shrink-0 border-t border-cv-border bg-danger/15 px-3 py-2 text-[12px] text-danger"
 				>
 					{resumeError}
 				</div>
@@ -1964,7 +1808,7 @@ export function ConversationViewer({
 
 			{/* Footer - only show in modal mode */}
 			{!inline && (
-				<div className="flex shrink-0 items-center border-t border-cv-border bg-cv-bg px-3 py-2">
+				<div className="flex shrink-0 items-center border-t border-cv-border bg-cv-bg px-3 pt-2 pb-[calc(env(safe-area-inset-bottom,0px)+0.5rem)]">
 					<button
 						type="button"
 						onClick={onClose}
@@ -2014,5 +1858,6 @@ export function ConversationViewer({
 		</ConversationCwdContext.Provider>
 		</ConversationAgentContext.Provider>
 		</ConversationPeerContext.Provider>
+		</WorkspaceGroupsProvider>
 	);
 }

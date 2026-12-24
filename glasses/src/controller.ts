@@ -343,6 +343,8 @@ const MENU_CLOSE_MS = 2000
 interface DraftPhrase {
   text: string | null
   failed: boolean
+  /** The server's own account of the failure, for the lens (`SttFailure.screen`). */
+  failedScreen?: string
   /** A break the wearer inserted, not something that was said. */
   br?: boolean
 }
@@ -2176,6 +2178,7 @@ export class GlassesController {
     this.state.voicePhase = 'recording'
     this.state.voiceText = ''
     this.state.voiceFailed = false
+    this.state.voiceFailedScreen = undefined
     this.state.voiceSessionName = this.sessionLabel(target.sessionId)
     // Opened, not listening. The tap asks for the screen; the hold asks for
     // the microphone. The device is started anyway so the first hold reaches
@@ -2270,6 +2273,7 @@ export class GlassesController {
     if (this.recording) return
     this.state.voicePhase = 'recording'
     this.state.voiceFailed = false
+    this.state.voiceFailedScreen = undefined
     this.render()
     await this.beginCapture()
   }
@@ -2329,6 +2333,7 @@ export class GlassesController {
   private async transcribePhrase(phrase: DraftPhrase, audio: Uint8Array): Promise<void> {
     let text = ''
     let failed = false
+    let failedScreen: string | undefined
     try {
       text = await this.platform.transcribeAudio(audio, this.voiceTarget?.sessionId)
     } catch (err) {
@@ -2337,6 +2342,10 @@ export class GlassesController {
       // of them is answered by speaking more clearly.
       console.warn('[voice] transcription failed:', err)
       failed = true
+      // Read by shape, not by class: the simulator's platform rethrows the
+      // same error, but a test's or another platform's need not be one.
+      const screen = (err as { screen?: unknown } | null)?.screen
+      if (typeof screen === 'string') failedScreen = screen
     }
     // Taken back, or the whole draft cancelled, while this was in flight.
     // These words belong to a phrase that no longer exists, and redrawing the
@@ -2344,6 +2353,7 @@ export class GlassesController {
     if (!this.phrases.includes(phrase)) return
     phrase.text = text
     phrase.failed = failed
+    phrase.failedScreen = failedScreen
     this.renderDraft()
   }
 
@@ -2366,6 +2376,7 @@ export class GlassesController {
     // words in it; only a draft with nothing left in it is worth the screen
     // that says the recording was not the problem.
     st.voiceFailed = !st.voiceText && this.phrases.some((p) => p.failed)
+    st.voiceFailedScreen = st.voiceFailed ? this.phrases.find((p) => p.failedScreen)?.failedScreen : undefined
     if (st.voicePhase === 'transcribing' && !this.phrases.some((p) => p.text === null)) {
       st.voicePhase = 'confirm'
     }

@@ -1,6 +1,7 @@
 import { Users } from "lucide-react";
 import type { PeerClientView } from "../../../../shared/types";
 import { LOCAL_PEER_ID } from "../../../../shared/types";
+import { useMarkColor } from "../../hooks/useMarkColor";
 import { usePeerServerMetrics } from "../../hooks/usePeerServerMetrics";
 import { Card, CardTitle } from "./Card";
 import { NetworkLatencyInline } from "./NetworkLatency";
@@ -16,6 +17,7 @@ interface PeerServerCardProps {
  * bytes), so it's only shown on the local peer card.
  */
 export function PeerServerCard({ peer }: PeerServerCardProps) {
+	const markColor = useMarkColor();
 	const isLocal = peer.id === LOCAL_PEER_ID;
 	const {
 		systemMetrics,
@@ -37,7 +39,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 					<span
 						aria-hidden="true"
 						className="w-2 h-2 rounded-full shrink-0"
-						style={{ backgroundColor: peer.color }}
+						style={{ backgroundColor: markColor(peer.color) }}
 					/>
 					<CardTitle>{peer.nickname}</CardTitle>
 				</div>
@@ -45,7 +47,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 			aside={
 				<div className="flex items-center gap-2 shrink-0">
 					{error && (
-						<span className="text-[10px] text-amber-400 light:text-amber-700 truncate" title={error}>
+						<span className="text-[10px] text-th-warning truncate" title={error}>
 							offline
 						</span>
 					)}
@@ -53,7 +55,7 @@ export function PeerServerCard({ peer }: PeerServerCardProps) {
 					    it would be the wrong server's number under the right name. */}
 					{isLocal && <NetworkLatencyInline />}
 					<span
-						className="flex items-center gap-1 text-[11px] text-teal-400 light:text-teal-700 tabular-nums"
+						className="flex items-center gap-1 text-[11px] text-th-success tabular-nums"
 						title="Connected clients"
 					>
 						<Users className="w-3 h-3" />

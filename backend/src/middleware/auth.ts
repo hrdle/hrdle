@@ -69,7 +69,7 @@ export const conditionalAuthMiddleware = createMiddleware(async (c: Context, nex
   }
 
   const token = authHeader.slice(7);
-  const authService = new AuthService(getDataDir(), getJwtSecret());
+  const authService = new AuthService(getJwtSecret());
 
   try {
     const payload = await authService.verifyToken(token);
@@ -89,7 +89,7 @@ export const authMiddleware = createMiddleware(async (c: Context, next: Next) =>
   }
 
   const token = authHeader.slice(7);
-  const authService = new AuthService(getDataDir(), getJwtSecret());
+  const authService = new AuthService(getJwtSecret());
 
   try {
     const payload = await authService.verifyToken(token);

@@ -63,3 +63,10 @@ export function externalizeImages(messages: ConversationMessage[], dir: string =
     };
   });
 }
+
+/** The same, on a message the caller owns: one whose images arrive after the message itself. */
+export function externalizeImagesInPlace(message: ConversationMessage, dir: string = TMP_PATHS.imagesDir): void {
+  for (const holder of [message, ...(message.toolResult ?? [])]) {
+    if (holder.images?.some((image) => image.data)) holder.images = holder.images.map((image) => externalize(image, dir));
+  }
+}

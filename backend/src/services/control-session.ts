@@ -9,29 +9,20 @@
  */
 
 import type { CellScreen } from './terminal-mirror/cells';
-import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCursor, type PaneDemand, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
-import { type ClientPaneDemands, reconcilePaneSizes, resolveTargetSizes } from './pane-sizing';
+import { CTRL_ENTER_INPUT, PANE_ID_PATTERN, type PaneCover, type PaneCursor, type PaneModes, type PaneViewport, type TmuxLayoutNode } from '../../../shared/types';
+import { coverLayout, sameCover } from '../../../shared/pane-cover';
 import type { ControlTransport, PaneStream, TransportPane, TransportScreen } from './backend/transport-types';
 import { rexTransport } from './backend/rex-transport';
 
 const transport: ControlTransport = rexTransport;
 import { readSettled } from './layout-gate';
-import { exportedLayoutToNode, PaneLayoutTree } from './pane-layout';
+import { exportedLayoutToNode, PaneLayoutTree, ptySizes } from './pane-layout';
 import { SHELL_NAMES } from '../utils/shell';
 
 const GRACE_PERIOD_MS = 30_000;
 const RESIZE_DEBOUNCE_MS = 50;
-// Experimental per-pane smallest-wins override (opt-in via
-// HRDLE_PER_CLIENT_SIZING=1). Superseded for the common case by active-client
-// sizing (the device being used owns the session size), which fixes the
-// dual-view flicker without letterboxing the active device. Kept off by
-// default; may be removed once active-client sizing is proven in the field.
-const PER_CLIENT_SIZING = process.env.HRDLE_PER_CLIENT_SIZING === '1';
-// A client's proposeDimensions and the server's ratio split can disagree by a
-// cell or two from rounding; only a demand this many cells smaller than the
-// tree slot counts as a real cross-client conflict worth shrinking a pane for.
-// Matches the ±3 tolerance the desktop resize path already uses.
-const SIZING_TOLERANCE = 3;
+/** How long a size one row off has to last before it is taken for one. */
+const ONE_ROW_HOLD_MS = 300;
 // How far back a viewport may scroll: no single read asks for more lines.
 const READ_CAP = 1000;
 
@@ -63,6 +54,17 @@ export function assertPaneId(blockId: string): void {
   if (typeof blockId !== 'string' || !PANE_ID_RE.test(blockId)) {
     throw new Error(`Invalid pane id: ${JSON.stringify(blockId)}`);
   }
+}
+
+/**
+ * A client's window in cells, and what it draws over the window's bottom
+ * right. The cover belongs to the size, not to the panes: it comes and goes
+ * with the client that owns the size.
+ */
+interface ClientSize {
+  cols: number;
+  rows: number;
+  cover?: PaneCover;
 }
 
 type LayoutListener = (layout: TmuxLayoutNode, zoomedPaneId: string | null) => void;
@@ -201,16 +203,19 @@ export class ControlSession {
   // Until a real client reports a size (clientSizeKnown), controllers attach
   // WITHOUT resizing so REST-only access never reflows a pane someone else
   // is using at a different geometry.
-  private clientSize: { cols: number; rows: number } = { cols: 80, rows: 24 };
+  private clientSize: ClientSize = { cols: 80, rows: 24 };
+  private coverDeclined = false;
   private clientSizeKnown = false;
   private resizeTimer: Timer | null = null;
-  private lastClientSize: { cols: number; rows: number } | null = null;
+  private lastClientSize: ClientSize | null = null;
+  /** What `resizeTimer` is waiting to take, and whether for being a row off. */
+  private pendingSize: { clientId: string; cols: number; rows: number; near: boolean } | null = null;
   // Active-client sizing: the shared session size is owned by whichever client
   // is currently being interacted with (input or an explicit tap claim). Other
   // clients' resizes are recorded here but do NOT move the shared size, so two
   // devices on one session don't fight over it (which flickered). `clientSizes`
   // remembers each client's last reported size so ownership can hand off.
-  private clientSizes = new Map<string, { cols: number; rows: number }>();
+  private clientSizes = new Map<string, ClientSize>();
   private activeClientId: string | null = null;
   // Last known per-pane size: written by applyLayout when we resize, and
   // kept fresh from frame metadata (the renderer's actual geometry).
@@ -237,13 +242,6 @@ export class ControlSession {
   private clientCount = 0;
   private graceTimer: Timer | null = null;
   private destroyed = false;
-  private clientDeviceTypes = new Map<string, 'mobile' | 'tablet' | 'desktop'>();
-  // Per-client reported pane render sizes (see PaneDemand). Keyed by clientId
-  // (visitorId), each value keyed by tmux-style pane id. Reconciled into one
-  // PTY size per pane. Recorded now; consulted for sizing only once per-client
-  // sizing is enabled (kept dormant so this is a no-op change on its own).
-  private paneDemands = new Map<string, ClientPaneDemands>();
-
   // Focused pane (tmux-style id). Initialized from herdr's focused flag,
   // updated by selectPane/splitPane and reconciled against herdr state.
   private activePaneId: string | null = null;
@@ -682,60 +680,19 @@ export class ControlSession {
   private async applyLayout(): Promise<void> {
     if (this.destroyed) return;
     if (this.clientSizeKnown) {
-      const { cols, rows } = this.clientSize;
-      // Base sizes: today's tree/zoom geometry (unchanged when the flag is off).
-      const base = new Map<string, { cols: number; rows: number }>();
-      for (const [blockId, rect] of this.tree.computeRects(cols, rows)) {
-        base.set(blockId, { cols: rect.width, rows: rect.height });
-      }
-      // Per-client sizing only intervenes for a genuine multi-client conflict
-      // (see resolveTargetSizes); a single client keeps the tree/zoom path.
-      const targets = PER_CLIENT_SIZING
-        ? resolveTargetSizes(base, this.reconciledPaneSizes(), this.paneDemands.size, SIZING_TOLERANCE)
-        : base;
-      for (const [blockId, size] of targets) {
+      const { cols, rows, cover } = this.layoutSize();
+      for (const [blockId, size] of ptySizes(this.tree, cols, rows, cover)) {
         const prev = this.paneSizes.get(blockId);
         if (prev && prev.cols === size.cols && prev.rows === size.rows) continue;
         this.paneSizes.set(blockId, size);
         this.controllerFor(blockId)?.resize(size.cols, size.rows);
       }
-      if (PER_CLIENT_SIZING && this.paneDemands.size >= 2) this.logSizingParity();
     }
     this.emitLayout();
   }
 
-  /**
-   * Diagnostics for per-client sizing: report panes whose reconciled demand is
-   * a real conflict with the tree/zoom slot (beyond rounding tolerance) — i.e.
-   * a pane that per-client sizing actually shrinks. A single client trips
-   * nothing (equivalent). Logs only; changes nothing.
-   */
-  private logSizingParity(): void {
-    const reconciled = this.reconciledPaneSizes();
-    if (reconciled.size === 0) return;
-    const { cols, rows } = this.clientSize;
-    const rects = this.tree.computeRects(cols, rows);
-    const diffs: string[] = [];
-    for (const [blockId, size] of reconciled) {
-      const rect = rects.get(blockId);
-      if (!rect) {
-        diffs.push(`${blockId}: demand ${size.cols}x${size.rows}, no current rect`);
-      } else if (
-        rect.width - size.cols >= SIZING_TOLERANCE ||
-        rect.height - size.rows >= SIZING_TOLERANCE
-      ) {
-        diffs.push(`${blockId}: slot ${rect.width}x${rect.height} shrunk to ${size.cols}x${size.rows}`);
-      }
-    }
-    console.log(
-      `[per-client-sizing] ${this.sessionId}: ${this.paneDemands.size} client(s), ` +
-        `${reconciled.size} pane demand(s), ${diffs.length} conflict(s)` +
-        (diffs.length ? `: ${diffs.join('; ')}` : ' (no shrink — equivalent)'),
-    );
-  }
-
   private emitLayout(): void {
-    const layout = this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows);
+    const layout = this.getCurrentLayout();
     if (!layout) return;
     const zoomed = this.tree.zoomed;
     for (const listener of this.layoutListeners) {
@@ -744,7 +701,25 @@ export class ControlSession {
   }
 
   getCurrentLayout(): TmuxLayoutNode | null {
-    return this.tree.toTmuxLayout(this.clientSize.cols, this.clientSize.rows);
+    const { cols, rows, cover } = this.layoutSize();
+    return this.tree.toTmuxLayout(cols, rows, cover);
+  }
+
+  /**
+   * The size the panes are laid out to: the client's, with its keyboard over
+   * them, or the panes shrunk whole when it would leave one no usable part
+   * (`coverLayout`, told which of the two it was last).
+   */
+  private layoutSize(): { cols: number; rows: number; cover?: PaneCover } {
+    const { cols, rows, cover } = this.clientSize;
+    const out = coverLayout(this.tree.computeRects(cols, rows).values(), cols, rows, cover, this.coverDeclined);
+    this.coverDeclined = out.declined;
+    return out;
+  }
+
+  /** Whether the layout sent last put the keyboard beside the panes rather than over them. */
+  get keyboardBeside(): boolean {
+    return this.coverDeclined;
   }
 
   /** Which pane is zoomed (tmux-style `%N`), or null. Sent alongside layout. */
@@ -820,10 +795,9 @@ export class ControlSession {
       // pane.split was issued with focus: true — the new pane is focused.
       this.activePaneId = newTmuxId;
       if (this.controllersEnabled) {
-        const rect = this.clientSizeKnown
-          ? this.tree.computeRects(this.clientSize.cols, this.clientSize.rows).get(newTmuxId)
-          : undefined;
-        this.startController(newRef, rect ? { cols: rect.width, rows: rect.height } : null);
+        const laid = this.layoutSize();
+        const size = this.clientSizeKnown ? ptySizes(this.tree, laid.cols, laid.rows, laid.cover).get(newTmuxId) : undefined;
+        this.startController(newRef, size ?? null);
       }
       await this.applyLayout();
     } else {
@@ -858,15 +832,6 @@ export class ControlSession {
     await this.applyLayout();
   }
 
-  async resizePane(blockId: string, cols: number, rows: number): Promise<void> {
-    assertPaneId(blockId);
-    // Route the absolute size through the layout tree (ancestor split ratio)
-    // so the resize survives later applyLayout passes; writing paneSizes/PTY
-    // directly would be silently reverted by the next split/zoom/resize.
-    this.tree.setPaneSize(blockId, cols, rows, this.clientSize.cols, this.clientSize.rows);
-    await this.applyLayout();
-  }
-
   async adjustPaneSize(blockId: string, direction: 'L' | 'R' | 'U' | 'D', amount: number): Promise<void> {
     assertPaneId(blockId);
     this.tree.adjust(blockId, direction, amount, this.clientSize.cols, this.clientSize.rows);
@@ -881,12 +846,24 @@ export class ControlSession {
    */
   async setSplitRatios(
     entries: Array<{ paneA: string; paneB: string; dir: 'h' | 'v'; ratio: number }>,
+    withCover?: { clientId: string; cover: PaneCover | undefined },
   ): Promise<void> {
     let changed = false;
     for (const e of entries) {
       assertPaneId(e.paneA);
       assertPaneId(e.paneB);
       if (this.tree.setSplitRatio(e.paneA, e.paneB, e.dir, e.ratio)) {
+        changed = true;
+      }
+    }
+    const size = withCover && this.clientSizes.get(withCover.clientId);
+    if (withCover && size && !sameCover(size.cover, withCover.cover)) {
+      const next: ClientSize = { ...size, cover: withCover.cover };
+      this.clientSizes.set(withCover.clientId, next);
+      if (this.activeClientId === withCover.clientId) {
+        if (this.pendingSize?.clientId === withCover.clientId) this.dropPendingResize();
+        this.lastClientSize = next;
+        this.clientSize = next;
         changed = true;
       }
     }
@@ -996,40 +973,66 @@ export class ControlSession {
    * a passive second device's resizes are remembered but ignored, so the two
    * don't thrash the layout.
    */
-  setClientSize(clientId: string, cols: number, rows: number, claim = false): void {
-    this.clientSizes.set(clientId, { cols, rows });
+  setClientSize(
+    clientId: string,
+    cols: number,
+    rows: number,
+    claim = false,
+    cover?: PaneCover,
+  ): void {
+    const size: ClientSize = { cols, rows, cover };
+    this.clientSizes.set(clientId, size);
     if (!this.clientOwnsSize(clientId, claim)) return;
-    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    const last = this.lastClientSize;
+    const near =
+      this.activeClientId === clientId &&
+      last !== null &&
+      last.cols === cols &&
+      Math.abs(last.rows - rows) <= 1 &&
+      sameCover(last.cover, cover);
+    const pending = this.pendingSize;
+    // Said again while it is held: the wait goes on rather than starting over.
+    if (near && pending?.near && pending.clientId === clientId && pending.cols === cols && pending.rows === rows) return;
+    this.dropPendingResize();
+    if (near && last.rows === rows) return;
+    this.pendingSize = { clientId, cols, rows, near };
     this.resizeTimer = setTimeout(() => {
-      const last = this.lastClientSize;
-      if (
-        this.activeClientId === clientId &&
-        last &&
-        last.cols === cols &&
-        Math.abs(last.rows - rows) <= 1
-      ) {
-        return;
-      }
+      this.resizeTimer = null;
+      this.pendingSize = null;
+      // Its cover may have changed meanwhile, or the client have gone.
+      const now = this.clientSizes.get(clientId);
+      if (!now) return;
       this.activeClientId = clientId;
-      this.lastClientSize = { cols, rows };
-      this.clientSize = { cols, rows };
+      this.lastClientSize = now;
+      this.clientSize = now;
       this.clientSizeKnown = true;
       void this.applyLayout();
-    }, RESIZE_DEBOUNCE_MS);
+      // A phone's browser can go back and forth by a row while its bars and
+      // keyboard move, and each size taken redraws the whole screen.
+    }, near ? ONE_ROW_HOLD_MS : RESIZE_DEBOUNCE_MS);
   }
 
-  async setClientSizeImmediate(clientId: string, cols: number, rows: number): Promise<void> {
-    this.clientSizes.set(clientId, { cols, rows });
+  private dropPendingResize(): void {
+    if (this.resizeTimer) clearTimeout(this.resizeTimer);
+    this.resizeTimer = null;
+    this.pendingSize = null;
+  }
+
+  async setClientSizeImmediate(
+    clientId: string,
+    cols: number,
+    rows: number,
+    cover?: PaneCover,
+  ): Promise<void> {
+    const size: ClientSize = { cols, rows, cover };
+    this.clientSizes.set(clientId, size);
     // A newly-connected second client must not steal the size from the device
     // the user is on; only apply immediately when this client owns the size.
     if (!this.clientOwnsSize(clientId, false)) return;
-    if (this.resizeTimer) {
-      clearTimeout(this.resizeTimer);
-      this.resizeTimer = null;
-    }
+    this.dropPendingResize();
     this.activeClientId = clientId;
-    this.lastClientSize = { cols, rows };
-    this.clientSize = { cols, rows };
+    this.lastClientSize = size;
+    this.clientSize = size;
     this.clientSizeKnown = true;
     await this.applyLayout();
   }
@@ -1046,14 +1049,12 @@ export class ControlSession {
     if (
       this.activeClientId === clientId &&
       this.clientSize.cols === size.cols &&
-      this.clientSize.rows === size.rows
+      this.clientSize.rows === size.rows &&
+      sameCover(this.clientSize.cover, size.cover)
     ) {
       return;
     }
-    if (this.resizeTimer) {
-      clearTimeout(this.resizeTimer);
-      this.resizeTimer = null;
-    }
+    this.dropPendingResize();
     this.activeClientId = clientId;
     this.lastClientSize = size;
     this.clientSize = size;
@@ -1064,6 +1065,7 @@ export class ControlSession {
   /** Drop a disconnected client's size and hand ownership to a remaining one. */
   removeClientSize(clientId: string): void {
     this.clientSizes.delete(clientId);
+    if (this.pendingSize?.clientId === clientId) this.dropPendingResize();
     if (this.activeClientId !== clientId) return;
     const next = this.clientSizes.keys().next().value ?? null;
     this.activeClientId = next;
@@ -1075,26 +1077,17 @@ export class ControlSession {
     }
   }
 
-  async capturePane(blockId: string): Promise<string> {
-    assertPaneId(blockId);
-    return (await transport.read(this.toRef(blockId), 'visible')) ?? '';
-  }
-
-  async capturePaneWithScrollback(blockId: string): Promise<string> {
-    assertPaneId(blockId);
-    return (await transport.read(this.toRef(blockId), 'recent', READ_CAP)) ?? '';
-  }
-
   async listPanes(): Promise<Array<{ blockId: string; width: number; height: number; isActive: boolean }>> {
-    const rects = this.tree.computeRects(this.clientSize.cols, this.clientSize.rows);
+    const laid = this.layoutSize();
+    const sizes = ptySizes(this.tree, laid.cols, laid.rows, laid.cover);
     const ids = this.tree.blockIds();
     const active = this.activePaneId && ids.includes(this.activePaneId) ? this.activePaneId : ids[0];
     return ids.map((blockId) => {
-      const rect = rects.get(blockId);
+      const size = sizes.get(blockId);
       return {
         blockId,
-        width: rect?.width ?? this.clientSize.cols,
-        height: rect?.height ?? this.clientSize.rows,
+        width: size?.cols ?? this.clientSize.cols,
+        height: size?.rows ?? this.clientSize.rows,
         isActive: blockId === active,
       };
     });
@@ -1128,45 +1121,6 @@ export class ControlSession {
   // ==========================================================================
   // Client management (grace period) — same semantics as tmux backend
   // ==========================================================================
-
-  setClientDeviceType(clientId: string, deviceType: 'mobile' | 'tablet' | 'desktop'): void {
-    this.clientDeviceTypes.set(clientId, deviceType);
-  }
-
-  /** Record a client's current per-pane render sizes (per-client sizing). */
-  setPaneDemands(clientId: string, demands: ClientPaneDemands): void {
-    this.paneDemands.set(clientId, demands);
-  }
-
-  /** Drop a client's demands (on disconnect) so its sizes stop constraining panes. */
-  removeClientDemands(clientId: string): void {
-    this.paneDemands.delete(clientId);
-  }
-
-  /**
-   * One reconciled PTY size per pane across all clients' current demands
-   * (smallest-wins). Empty when no client has reported — callers fall back to
-   * the existing tree/zoom sizing. Not yet consulted by applyLayout.
-   */
-  reconciledPaneSizes(): Map<string, PaneDemand> {
-    return reconcilePaneSizes(this.paneDemands.values());
-  }
-
-  removeClientDeviceType(clientId: string): void {
-    this.clientDeviceTypes.delete(clientId);
-  }
-
-  getClientDeviceType(clientId: string): 'mobile' | 'tablet' | 'desktop' | undefined {
-    return this.clientDeviceTypes.get(clientId);
-  }
-
-  hasDesktopOrTabletClients(excludeClientId?: string): boolean {
-    for (const [clientId, deviceType] of this.clientDeviceTypes) {
-      if (clientId === excludeClientId) continue;
-      if (deviceType === 'desktop' || deviceType === 'tablet') return true;
-    }
-    return false;
-  }
 
   addClient(): void {
     if (this.destroyed) return;
@@ -1207,10 +1161,7 @@ export class ControlSession {
       clearTimeout(this.graceTimer);
       this.graceTimer = null;
     }
-    if (this.resizeTimer) {
-      clearTimeout(this.resizeTimer);
-      this.resizeTimer = null;
-    }
+    this.dropPendingResize();
     if (this.unsubscribeEvents) {
       this.unsubscribeEvents();
       this.unsubscribeEvents = null;
@@ -1223,8 +1174,6 @@ export class ControlSession {
     this.globalOutputListeners.clear();
     this.layoutListeners.clear();
     this.exitListeners.clear();
-    this.clientDeviceTypes.clear();
-    this.paneDemands.clear();
     this.clientSizes.clear();
     this.paneSizes.clear();
 

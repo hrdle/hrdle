@@ -6,7 +6,7 @@ import { readClaudePermission } from './pane-readers/claude-permission';
 import { paneStatusClock } from './pane-status-since';
 import { seenState } from './seen-state';
 import { agentSupportsConversationMetadata, threadAgentOf, type AgentProvider, type IndicatorState, type BlockInfo, type ExtendedSessionResponse, type SessionState } from '../../../shared/types';
-import { ClaudeCodeService } from './claude-code';
+import { ClaudeCodeService, waitingToolOf } from './claude-code';
 import { CodexService } from './codex';
 import { GrokService } from './grok';
 import { OpenCodeService } from './opencode';
@@ -22,14 +22,8 @@ import { mainWorkspaceIdIn } from './main-workspace';
 import { claudeLastReply } from './main-reply';
 import { blockMoves } from './block-moves';
 import { getIndicatorOverride } from '../routes/notify';
+import { oneAtATime } from '../utils/one-at-a-time';
 
-
-/** Drop the workspace-list cache so the next buildSessionsList() re-reads the backend.
- *  Called after a mutation (e.g. a tab op) that must reflect in the pushed list
- *  immediately rather than after the 2s cache TTL. */
-export function invalidateWorkspacesCache(): void {
-  backend.invalidate();
-}
 
 export const claudeCodeService = new ClaudeCodeService();
 // Thread-based agents (everything except Claude). Adding an agent means one
@@ -202,8 +196,14 @@ export function refreshClaudeBackground(paneRef: string): Promise<void> {
   return claudeBackground.refresh(paneRef);
 }
 
-/** The full sessions list, shared by the HTTP handler and the WS push. */
-export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
+/**
+ * The full sessions list, shared by the HTTP handler and the WS push. Built one
+ * at a time; whoever asks during a build shares the next one, because the
+ * change they ask after may be later than what the current build has read.
+ */
+export const buildSessionsList = oneAtATime(readSessionsList);
+
+async function readSessionsList(): Promise<ExtendedSessionResponse[]> {
   const running = await backend.listSessions();
   // A session whose last block was moved out is kept only for the undo.
   const listed = running.filter((s) => (s.blocks?.length ?? 0) > 0 || !blockMoves.isEmptied(s.id));
@@ -222,9 +222,8 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     threadsByAgent.set(agentId, await service.getThreadsByIds(sessionIds));
   }));
 
-  // Remote Control deep-link map: Claude Code sessionId -> bridgeSessionId.
   // Read once per build (cheap: a handful of small ~/.claude/sessions/*.json).
-  const bridgeSessionIds = await claudeCodeService.getBridgeSessionIds();
+  const claudeRecords = await claudeCodeService.getProcessRecords();
 
   const now = Date.now();
   const livePaneKeys = new Set<string>();
@@ -288,7 +287,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
     // The hook still fills in the name when the transcript has not caught up,
     // which is the case this was written for and the only one it covers now.
     const effectiveWaitingToolName = indicatorState === 'waiting_input'
-      ? (ccSession?.waitingToolName ?? hookToolName)
+      ? (waitingToolOf(ccSession?.waitingToolName, claudeRecords.get(s.agentSessionId ?? '')?.waitingFor) ?? hookToolName)
       : undefined;
 
     let durationMinutes: number | undefined;
@@ -357,13 +356,11 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       ccSessionId: includeClaudeInfo ? s.agentSessionId : undefined,
       bridgeSessionId:
         includeClaudeInfo && s.agentSessionId
-          ? bridgeSessionIds.get(s.agentSessionId)
+          ? claudeRecords.get(s.agentSessionId)?.bridgeSessionId
           : undefined,
       agentSessionId: includeThreadInfo ? s.agentSessionId : undefined,
-      messageCount: includeClaudeInfo ? ccSession?.messageCount : undefined,
       gitBranch: includeClaudeInfo ? ccSession?.gitBranch : agentThread?.gitBranch,
       durationMinutes: includeClaudeInfo ? durationMinutes : agentThread?.updatedAt ? Math.round((Date.now() - new Date(agentThread.updatedAt).getTime()) / 60000) : undefined,
-      firstMessageId: includeClaudeInfo ? ccSession?.firstMessageId : undefined,
       theme: sessionMetadata[s.id]?.theme,
       // No customTitle: the workspace label (= name) is the title. A stored
       // legacy title would only shadow the label the rename now writes to.
@@ -418,6 +415,8 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
           agent: p.agent,
           agentSessionId: p.agentSessionId,
           agentSessionMissing: p.agentSessionMissing,
+          beforeFirstPrompt:
+            (p.agent === 'claude' && p.agentSessionId && claudeRecords.get(p.agentSessionId)?.prompted === false) || undefined,
           program: p.agent ? undefined : p.programStatus?.app,
           isActive: p.isActive,
           windowId: p.windowId,
@@ -440,7 +439,7 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
               : undefined,
           bridgeSessionId:
             p.agent === 'claude' && p.agentSessionId
-              ? bridgeSessionIds.get(p.agentSessionId)
+              ? claudeRecords.get(p.agentSessionId)?.bridgeSessionId
               : undefined,
           pid: p.pid,
           metrics: paneMetrics,
@@ -491,10 +490,8 @@ export async function buildSessionsList(): Promise<ExtendedSessionResponse[]> {
       ccSessionId: lost.ccSessionId,
       bridgeSessionId: undefined,
       agentSessionId: lost.agentSessionId,
-      messageCount: undefined,
       gitBranch: undefined,
       durationMinutes: undefined,
-      firstMessageId: undefined,
       theme: lost.theme,
       // The workspace is gone but its metadata file is not, and a resumed
       // session keeps its id - so the vocabulary it was given survives with it.

@@ -70,6 +70,16 @@ describe('a transcription that did not come back', () => {
     expect(body).not.toContain('nothing was recognized')
   })
 
+  test('shows the server\'s own reason when it gives one', async () => {
+    const state = await record(async () => {
+      throw Object.assign(new Error('STT 500'), { screen: '(Haas was not found on the server)\n\nNothing was sent' })
+    })
+    expect(state.voiceFailed).toBe(true)
+    const body = screenText(state).body
+    expect(body).toContain('Haas was not found on the server')
+    expect(body).not.toContain('did not come back')
+  })
+
   test('an empty transcript still reports silence', async () => {
     const state = await record(async () => '')
     expect(state.voiceFailed).toBe(false)

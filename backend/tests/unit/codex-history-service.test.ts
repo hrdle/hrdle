@@ -27,7 +27,7 @@ describe('CodexHistoryService first prompt', () => {
       { type: 'session_meta', payload: { id: 'old', cwd: '/w' } },
       { type: 'event_msg', payload: { type: 'user_message', message: 'Hello' } },
     ]);
-    const [session] = await new CodexHistoryService(scratch).getRecentSessions();
+    const [session] = await new CodexHistoryService(scratch).getProjectSessions('-w');
     expect(session.firstPrompt).toBe('Hello');
   });
 
@@ -37,7 +37,7 @@ describe('CodexHistoryService first prompt', () => {
       { type: 'response_item', payload: { type: 'message', role: 'user', content: [{ type: 'input_text', text: '<environment_context></environment_context>' }] } },
       { type: 'event_msg', payload: { type: 'item_completed', item: { type: 'UserMessage', id: 'm1', content: [{ type: 'text', text: 'Reply with just OK.' }] } } },
     ]);
-    const [session] = await new CodexHistoryService(scratch).getRecentSessions();
+    const [session] = await new CodexHistoryService(scratch).getProjectSessions('-w');
     expect(session.firstPrompt).toBe('Reply with just OK.');
   });
 });

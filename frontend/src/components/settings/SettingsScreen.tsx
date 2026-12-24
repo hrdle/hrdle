@@ -1,311 +1,311 @@
-import { Settings as SettingsIcon, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { setTerminalRenderer, useTerminalRendererSetting } from "../../cellwire/setting";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CHAT_FONT_DEFAULT, useChatFontSize } from "../../hooks/useChatFontSize";
+import { IDENTITY } from "../../../../shared/identity";
+import { LOCAL_PEER_ID } from "../../../../shared/types";
+import { useChatFontSize } from "../../hooks/useChatFontSize";
+import { useDashboard } from "../../hooks/useDashboard";
+import { useMainSettings } from "../../hooks/useMainSettings";
+import { usePeers } from "../../hooks/usePeers";
+import { useSttSettings } from "../../hooks/useSttSettings";
 import { useTheme } from "../../hooks/useTheme";
-import { useUiScale } from "../../hooks/useUiScale";
-import { storageKey } from "../../utils/app-storage";
-import { nukeClientCache } from "../../utils/nuke-cache";
-import { resubscribeForRenderer } from "../../services/mux-connection";
-import { EvenAgentSection } from "./EvenAgentSection";
-import { MainSection } from "./MainSection";
-import { Group, Row, Segmented } from "./parts";
-import { SpeechSection } from "./SpeechSection";
+import { useVoiceAutoSend } from "../../hooks/useVoiceAutoSend";
+import { SETTINGS_PAGES, type SettingsPage } from "../../utils/settings-open";
+import { PeerManager } from "../PeerManager";
+import { IconButton } from "../ui/IconButton";
+import { useModalKeys } from "../ui/Sheet";
+import { AppearancePage } from "./AppearancePage";
+import { batteryLine, GlassesPage } from "./GlassesPage";
+import { MainPage } from "./MainPage";
+import { MaintenancePage, rexPending } from "./MaintenancePage";
+import { ScopeTag, type SettingScope } from "./parts";
+import { VoicePage } from "./VoicePage";
 
-const API_BASE = import.meta.env.VITE_API_URL || "";
+const SCOPE: Record<SettingsPage, SettingScope> = {
+	appearance: "both",
+	voice: "both",
+	main: "server",
+	glasses: "server",
+	machines: "server",
+	maintenance: "both",
+};
 
-const ONBOARDING_KEY = storageKey("onboarding-completed");
-const ONBOARDING_SESSIONLIST_KEY = storageKey("onboarding-sessionlist-completed");
+/** The phone's list, in boxes: what this device looks like, what the server runs, upkeep. */
+const PHONE_GROUPS: SettingsPage[][] = [["appearance", "voice"], ["main", "glasses", "machines"], ["maintenance"]];
 
-/**
- * The server's version, from `/health` rather than the dashboard: the dashboard
- * payload is usage, metrics and history, and this needs one string of it.
- */
-function useServerVersion(): string | null {
-	const [version, setVersion] = useState<string | null>(null);
-	useEffect(() => {
-		let cancelled = false;
-		fetch(`${API_BASE}/health`)
-			.then((r) => (r.ok ? r.json() : null))
-			.then((body) => {
-				if (!cancelled && typeof body?.version === "string") setVersion(body.version);
-			})
-			.catch(() => {});
-		return () => {
-			cancelled = true;
-		};
-	}, []);
-	return version;
+interface Summaries {
+	line: Record<SettingsPage, string | null>;
+	available: Record<SettingsPage, boolean>;
+	notice: Set<SettingsPage>;
 }
 
-function SettingsContent() {
+/** Each page's current value in a line, for the phone's list. */
+function useSummaries(): Summaries {
 	const { t, i18n } = useTranslation();
-	const { theme, toggleTheme } = useTheme();
-	const { scale, setScale, options: scaleOptions } = useUiScale();
-	const renderer = useTerminalRendererSetting();
-	const {
-		fontSize: chatFontSize,
-		changeFontSize: changeChatFontSize,
-		resetFontSize: resetChatFontSize,
-	} = useChatFontSize();
-	const serverVersion = useServerVersion();
-	const [showResetConfirm, setShowResetConfirm] = useState(false);
-	const [cacheClearing, setCacheClearing] = useState(false);
+	const { theme, noise } = useTheme();
+	const { fontSize } = useChatFontSize();
+	const voice = useVoiceAutoSend();
+	const { state: stt } = useSttSettings();
+	const { settings: main } = useMainSettings();
+	const { peers } = usePeers();
+	const { data } = useDashboard(60000);
 
-	const handleClearCache = useCallback(async () => {
-		setCacheClearing(true);
-		try {
-			await nukeClientCache();
-		} catch (e) {
-			console.error("Cache clear failed:", e);
-			setCacheClearing(false);
-		}
-	}, []);
+	const remote = peers.filter((p) => p.id !== LOCAL_PEER_ID);
+	// Both numbers count this server, as the page's own list does.
+	const online = peers.filter((p) => p.status === "online").length;
+	const route = stt?.settings.sttEndpoint?.route ?? [];
+	const rex = data?.rexVersion;
+	// A newer Hrdle on the running line installs itself overnight; only one
+	// that waits for a hand is worth a dot.
+	const hrdleManual = data?.hrdleUpdate?.updateAvailable === true && data.hrdleUpdate.manualUpdate === true;
 
-	const handleResetOnboarding = () => {
-		localStorage.removeItem(ONBOARDING_KEY);
-		localStorage.removeItem(ONBOARDING_SESSIONLIST_KEY);
-		setShowResetConfirm(false);
-		window.location.reload();
+	return {
+		line: {
+			appearance: [
+				t(`appearance.themes.${theme}`),
+				noise ? t(`appearance.noises.${noise}`) : null,
+				t("settings.chatTextSummary", { size: fontSize }),
+			]
+				.filter(Boolean)
+				.join(" · "),
+			voice: [
+				voice.enabled
+					? t("settings.voiceAutoSend", { seconds: voice.silenceMs / 1000 })
+					: t("settings.voiceManual"),
+				route.length ? route.join(" → ") : null,
+			]
+				.filter(Boolean)
+				.join(" · "),
+			main: main?.available ? (main.enabled ? `${t("settings.on")} · ${main.folder}` : t("settings.off")) : null,
+			glasses: batteryLine(data?.glassesBattery, t, i18n.language) ?? t("settings.glassesNone"),
+			machines: remote.length
+				? t("settings.machinesSummary", { count: peers.length, online })
+				: t("settings.machinesAlone"),
+			maintenance: rexPending(rex)
+				? rex?.updateAvailable
+					? t("settings.rexAvailable", { version: rex.latestVersion })
+					: t("settings.rexRestartPending")
+				: hrdleManual
+					? `${IDENTITY.productName} ${t("settings.hrdleNewer", { version: data?.hrdleUpdate?.latestVersion })}`
+					: `${IDENTITY.productName} v${__APP_VERSION__}`,
+		},
+		available: {
+			appearance: true,
+			voice: true,
+			// A server that does not offer the main has nothing to show there.
+			main: main?.available !== false,
+			glasses: true,
+			machines: true,
+			maintenance: true,
+		},
+		notice: new Set<SettingsPage>(rexPending(rex) || hrdleManual ? ["maintenance"] : []),
 	};
+}
 
-	const activeScale =
-		scaleOptions.find((opt) => Math.abs(scale - opt) < 0.001) ?? scale;
-	const language = i18n.language?.startsWith("ja") ? "ja" : "en";
-	const stepButton =
-		"min-h-8 rounded-md px-3 text-[13px] text-th-text-muted transition-colors hover:text-th-text-soft";
+function PageBody({ page, phone, canLogOut }: { page: SettingsPage; phone: boolean; canLogOut: boolean }) {
+	const { data, refetch } = useDashboard(60000);
+	switch (page) {
+		case "appearance":
+			return <AppearancePage phone={phone} />;
+		case "voice":
+			return <VoicePage />;
+		case "main":
+			return <MainPage />;
+		case "glasses":
+			return <GlassesPage battery={data?.glassesBattery} />;
+		case "machines":
+			return <PeerManager />;
+		case "maintenance":
+			return (
+				<MaintenancePage
+					hrdle={data?.hrdleUpdate}
+					rex={data?.rexVersion}
+					onRexApplied={() => void refetch()}
+					canLogOut={canLogOut}
+				/>
+			);
+	}
+}
 
+function NoticeDot() {
+	const { t } = useTranslation();
+	return <span role="img" aria-label={t("settings.notice")} className="h-2 w-2 shrink-0 rounded-full bg-key glow-key" />;
+}
+
+function PhoneHeader({
+	title,
+	onBack,
+	backLabel,
+	aside,
+}: {
+	title: string;
+	onBack: () => void;
+	backLabel: string;
+	aside?: ReactNode;
+}) {
 	return (
-		<div className="mx-auto max-w-lg space-y-6 px-4 py-5">
-			<MainSection />
-			<EvenAgentSection />
-			<SpeechSection />
-
-			<Group title={t("settings.appearance")}>
-				<Row label={t("settings.theme")}>
-					<Segmented
-						label={t("settings.theme")}
-						value={theme}
-						options={[
-							{ value: "light", label: t("appearance.light") },
-							{ value: "dark", label: t("appearance.dark") },
-						]}
-						onChange={(next) => {
-							if (next !== theme) toggleTheme();
-						}}
-					/>
-				</Row>
-				<Row label={t("settings.language")}>
-					<Segmented
-						label={t("settings.language")}
-						value={language}
-						options={[
-							{ value: "ja", label: "日本語" },
-							{ value: "en", label: "English" },
-						]}
-						onChange={(next) => i18n.changeLanguage(next)}
-					/>
-				</Row>
-				<Row label={t("appearance.uiScale")}>
-					<Segmented
-						label={t("appearance.uiScale")}
-						value={activeScale}
-						options={scaleOptions.map((opt) => ({
-							value: opt,
-							label: `${Math.round(opt * 100)}%`,
-						}))}
-						onChange={setScale}
-					/>
-				</Row>
-				<Row label={t("appearance.terminalRenderer")}>
-					<Segmented
-						label={t("appearance.terminalRenderer")}
-						value={renderer}
-						options={[
-							{ value: "xterm", label: t("appearance.terminalRendererXterm") },
-							{ value: "cells", label: t("appearance.terminalRendererCells") },
-						]}
-						onChange={(next) => {
-							setTerminalRenderer(next);
-							resubscribeForRenderer();
-						}}
-					/>
-				</Row>
-				{/* Separate from the UI scale on purpose: that is how big this device
-				    draws everything, this is how big the text being read is, and a
-				    phone at arm's length wants the second larger alone. */}
-				<Row label={t("appearance.chatFontSize")}>
-					<fieldset
-						className="inline-flex items-center rounded-lg border-0 bg-th-tint/[0.05] p-0.5"
-						aria-label={t("appearance.chatFontSize")}
-					>
-						<button
-							type="button"
-							onClick={() => changeChatFontSize(-1)}
-							aria-label={t("appearance.chatFontSmaller")}
-							className={stepButton}
-						>
-							−
-						</button>
-						<button
-							type="button"
-							onClick={resetChatFontSize}
-							aria-label={t("appearance.chatFontReset")}
-							className={`min-h-8 rounded-md px-3 text-[13px] tabular-nums transition-colors ${
-								chatFontSize === CHAT_FONT_DEFAULT
-									? "text-th-text-muted"
-									: "bg-th-surface-active font-medium text-th-text light:bg-th-bg light:shadow-sm"
-							}`}
-						>
-							{chatFontSize}px
-						</button>
-						<button
-							type="button"
-							onClick={() => changeChatFontSize(1)}
-							aria-label={t("appearance.chatFontLarger")}
-							className={stepButton}
-						>
-							＋
-						</button>
-					</fieldset>
-				</Row>
-			</Group>
-
-			<Group title={t("settings.maintenance")}>
-				<button
-					type="button"
-					onClick={() => setShowResetConfirm(true)}
-					className="flex min-h-12 w-full items-center px-4 text-left text-sm text-th-text transition-colors hover:bg-th-surface-hover"
-				>
-					{t("onboarding.resetTutorial")}
-				</button>
-				<button
-					type="button"
-					onClick={handleClearCache}
-					disabled={cacheClearing}
-					className="flex min-h-12 w-full items-center px-4 text-left text-sm text-red-400 transition-colors hover:bg-th-surface-hover disabled:opacity-50 light:text-red-700"
-				>
-					{cacheClearing ? t("common.loading") : t("dashboard.clearCache")}
-				</button>
-			</Group>
-
-			{/* Both numbers when they differ: a phone still on last release's bundle
-			    otherwise reads the server's number and looks up to date. */}
-			<Group title={t("settings.about")}>
-				<Row label={t("settings.serverVersion")}>
-					<span className="font-mono text-[13px] text-th-text-secondary">
-						{serverVersion ? `v${serverVersion}` : "…"}
-					</span>
-				</Row>
-				<Row label={t("settings.pageVersion")}>
-					<span
-						className={`font-mono text-[13px] ${
-							serverVersion && serverVersion !== __APP_VERSION__
-								? "text-amber-500 light:text-amber-700"
-								: "text-th-text-secondary"
-						}`}
-					>
-						v{__APP_VERSION__}
-					</span>
-				</Row>
-			</Group>
-
-			{showResetConfirm && (
-				<div className="fixed inset-0 z-[80] flex items-center justify-center bg-[var(--color-overlay)]">
-					<div className="mx-4 w-full max-w-xs rounded-md bg-th-surface p-4 shadow-xl">
-						<h3 className="mb-2 text-sm font-medium text-th-text">
-							{t("onboarding.resetTutorial")}
-						</h3>
-						<p className="mb-4 text-xs text-th-text-secondary">
-							{t("onboarding.resetConfirm")}
-						</p>
-						<div className="flex justify-end gap-2">
-							<button
-								type="button"
-								onClick={() => setShowResetConfirm(false)}
-								className="rounded bg-th-surface-active px-3 py-1.5 text-xs text-th-text transition-colors"
-							>
-								{t("common.cancel")}
-							</button>
-							<button
-								type="button"
-								onClick={handleResetOnboarding}
-								className="rounded bg-blue-600 px-3 py-1.5 text-xs text-white transition-colors hover:bg-blue-500"
-							>
-								{t("common.confirm")}
-							</button>
-						</div>
-					</div>
-				</div>
-			)}
+		<div className="flex shrink-0 items-center gap-1 border-b border-th-border-dim px-1.5 py-1">
+			<IconButton label={backLabel} icon={<ChevronLeft />} onClick={onBack} />
+			<h1 className="min-w-0 flex-1 truncate text-heading font-semibold text-th-text">{title}</h1>
+			{aside && <span className="pr-3">{aside}</span>}
 		</div>
 	);
 }
 
 interface SettingsScreenProps {
 	onClose: () => void;
-	/** `full` covers the screen (a phone); `panel` sits beside the list. */
-	variant: "full" | "panel";
+	/** A phone opens on its list unless a page is named; a tablet on Appearance. */
+	initialPage?: SettingsPage;
+	phone: boolean;
+	/** Logged in with a password: a server without one has nothing to log out of. */
+	canLogOut: boolean;
 }
 
 /**
- * Settings, a screen of its own. They used to sit at the foot of the
- * dashboard, which is a page for reading what the machines are doing - a
- * theme switch under the disk usage was found by scrolling past everything
- * else, and only by someone who already knew it was there.
+ * Settings, over the whole screen. A tablet lists the pages on the left and
+ * shows one on the right; a phone opens on the list, each page a screen of
+ * its own. Every group says where it takes effect (this device or this
+ * server), because a theme follows the browser and the main follows the
+ * server, and nothing else on screen tells the two apart.
  */
-export function SettingsScreen({ onClose, variant }: SettingsScreenProps) {
+export function SettingsScreen({ onClose, initialPage, phone, canLogOut }: SettingsScreenProps) {
 	const { t } = useTranslation();
+	const root = useRef<HTMLDivElement>(null);
+	const scroller = useRef<HTMLElement>(null);
+	const summaries = useSummaries();
+	const pages = SETTINGS_PAGES.filter((p) => summaries.available[p]);
+	const [page, setPage] = useState<SettingsPage | null>(initialPage ?? (phone ? null : "appearance"));
+	const title = (p: SettingsPage) => t(`settings.pages.${p}`);
 
+	// A full-screen modal like any Sheet: focus moves in, Tab stays inside,
+	// and a Dialog opened from a page takes Escape first.
+	useModalKeys(root, () => {
+		if (phone && page) setPage(null);
+		else onClose();
+	});
+
+	// A page opens at its top, whatever the last one was scrolled to.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the page is what moves it
 	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== "Escape") return;
-			e.preventDefault();
-			e.stopPropagation();
-			onClose();
-		};
-		// Capture, so Escape closes this before the session modal under it.
-		window.addEventListener("keydown", onKey, true);
-		return () => window.removeEventListener("keydown", onKey, true);
-	}, [onClose]);
+		scroller.current?.scrollTo({ top: 0 });
+	}, [page]);
 
-	const header = (
-		<div className="flex shrink-0 items-center justify-between gap-2 border-b border-th-tint/[0.06] px-4 py-3">
-			<h1 className="inline-flex items-center gap-2 text-sm font-medium text-th-text">
-				<SettingsIcon className="h-4 w-4 text-th-text-muted" />
-				{t("settings.title")}
-			</h1>
-			<button
-				type="button"
-				onClick={onClose}
-				aria-label={t("common.close")}
-				className="rounded-lg p-2 text-th-text-muted transition-colors hover:bg-th-tint/[0.06] hover:text-th-text-soft"
-			>
-				<X className="h-5 w-5" />
-			</button>
-		</div>
-	);
-
-	if (variant === "full") {
+	if (phone) {
 		return (
-			<div className="fixed inset-0 z-[70] flex flex-col bg-th-bg animate-modal-in">
-				{header}
-				<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-bottom-room">
-					<SettingsContent />
-				</div>
+			<div
+				ref={root}
+				role="dialog"
+				aria-modal="true"
+				tabIndex={-1}
+				aria-label={page ? title(page) : t("settings.title")}
+				className="fixed inset-0 z-[70] flex flex-col bg-th-bg animate-modal-in"
+			>
+				{page ? (
+					<PhoneHeader
+						title={title(page)}
+						onBack={() => setPage(null)}
+						backLabel={t("settings.backToList")}
+						aside={SCOPE[page] !== "both" ? <ScopeTag scope={SCOPE[page]} /> : undefined}
+					/>
+				) : (
+					<PhoneHeader title={t("settings.title")} onBack={onClose} backLabel={t("common.close")} />
+				)}
+				<main ref={scroller} className="min-h-0 flex-1 overflow-y-auto overscroll-contain scroll-bottom-room">
+					{page ? (
+						<div className="space-y-6 px-4 py-5">
+							<PageBody page={page} phone canLogOut={canLogOut} />
+						</div>
+					) : (
+						<div className="space-y-3.5 px-4 py-4">
+							{PHONE_GROUPS.map((group) => {
+								const shown = group.filter((p) => pages.includes(p));
+								if (!shown.length) return null;
+								return (
+									<div
+										key={group[0]}
+										className="divide-y divide-th-border-dim overflow-hidden rounded-card border border-th-border-dim bg-th-surface"
+									>
+										{shown.map((p) => (
+											<button
+												key={p}
+												type="button"
+												onClick={() => setPage(p)}
+												className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-th-surface-hover active:bg-th-surface-active"
+											>
+												<span className="min-w-0 flex-1">
+													<span className="flex items-center gap-2 text-title text-th-text">
+														{title(p)}
+														{summaries.notice.has(p) && <NoticeDot />}
+													</span>
+													{summaries.line[p] && (
+														<span className="mt-0.5 block truncate text-body text-th-text-muted">
+															{summaries.line[p]}
+														</span>
+													)}
+												</span>
+												<ScopeTag scope={SCOPE[p]} />
+												<ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-th-text-faint" />
+											</button>
+										))}
+									</div>
+								);
+							})}
+							<p className="px-1 pt-1 text-body text-th-text-muted">{t("settings.scopeNote")}</p>
+						</div>
+					)}
+				</main>
 			</div>
 		);
 	}
 
+	const current = page ?? "appearance";
 	return (
 		<div
-			className="z-[60] flex w-[360px] shrink-0 flex-col border-l border-th-border bg-th-bg xl:w-[420px]"
+			ref={root}
+			role="dialog"
+			aria-modal="true"
+			tabIndex={-1}
+			aria-label={t("settings.title")}
+			className="fixed inset-0 z-[70] grid grid-cols-[minmax(220px,268px)_minmax(0,1fr)] bg-th-bg animate-modal-in"
 		>
-			{header}
-			<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-				<SettingsContent />
-			</div>
+			<nav
+				aria-label={t("settings.pagesLabel")}
+				className="flex min-h-0 flex-col gap-0.5 overflow-y-auto border-r border-th-border-dim px-2.5 py-3"
+			>
+				<div className="flex items-center gap-1 pb-3">
+					<IconButton label={t("common.close")} icon={<ChevronLeft />} onClick={onClose} />
+					<h1 className="text-heading font-semibold text-th-text">{t("settings.title")}</h1>
+				</div>
+				{pages.map((p) => {
+					const on = p === current;
+					return (
+						<button
+							key={p}
+							type="button"
+							aria-current={on ? "page" : undefined}
+							onClick={() => setPage(p)}
+							className={`flex min-h-tap items-center gap-2.5 rounded-control px-3 text-left text-title transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-th-text ${
+								on
+									? "bg-th-surface-hover font-semibold text-th-text"
+									: "text-th-text-secondary hover:bg-th-surface hover:text-th-text"
+							}`}
+						>
+							<span className="min-w-0 truncate">{title(p)}</span>
+							{summaries.notice.has(p) && <NoticeDot />}
+							<span className="ml-auto shrink-0 text-caption font-normal text-th-text-muted">
+								{t(`settings.scope.${SCOPE[p]}`)}
+							</span>
+						</button>
+					);
+				})}
+				<div className="flex-1" />
+				<p className="px-3 pt-3 pb-1 text-caption text-th-text-muted">{t("settings.scopeNote")}</p>
+			</nav>
+			<main ref={scroller} aria-label={title(current)} className="min-h-0 overflow-y-auto overscroll-contain">
+				<div className="max-w-[820px] space-y-6 px-6 py-6 lg:px-10">
+					<PageBody page={current} phone={false} canLogOut={canLogOut} />
+				</div>
+			</main>
 		</div>
 	);
 }

@@ -57,13 +57,12 @@ export async function authFetch(
 
 // Auth API helpers
 
-// Check if authentication is required
+/** Whether the server asks for a password. Throws where it did not say: an error is not a "no". */
 export async function isAuthRequired(): Promise<boolean> {
 	const res = await fetchWithTimeout(`${API_BASE}/api/auth/required`);
-	if (!res.ok) {
-		return false;
-	}
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
 	const data = await res.json();
+	if (typeof data?.required !== "boolean") throw new Error("Unexpected answer");
 	return data.required;
 }
 
@@ -99,16 +98,15 @@ export async function logout(token: string) {
 	return res.json();
 }
 
-export async function getMe(token: string) {
+/** Whether the server takes this token. Throws where it did not say. */
+export async function isTokenAccepted(token: string): Promise<boolean> {
 	const res = await fetchWithTimeout(`${API_BASE}/api/auth/me`, {
 		headers: {
 			Authorization: `Bearer ${token}`,
 		},
 	});
 
-	if (!res.ok) {
-		throw new Error("Failed to get user info");
-	}
-
-	return res.json();
+	if (res.status === 401) return false;
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	return true;
 }

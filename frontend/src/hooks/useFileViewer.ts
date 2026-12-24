@@ -13,7 +13,6 @@ const API_BASE = import.meta.env.VITE_API_URL || "";
 interface UseFileViewerReturn {
 	currentPath: string;
 	files: FileInfo[];
-	parentPath: string | null;
 	selectedFile: FileContent | null;
 	changes: FileChange[];
 	gitChanges: GitFileChange[];
@@ -25,12 +24,6 @@ interface UseFileViewerReturn {
 	getChanges: () => Promise<void>;
 	getGitChanges: () => Promise<void>;
 	getGitDiff: (filePath: string, staged?: boolean) => Promise<string>;
-	navigateTo: (path: string) => Promise<void>;
-	navigateUp: () => Promise<void>;
-	clearSelectedFile: () => void;
-	getLanguage: (
-		path: string,
-	) => Promise<{ language: string; isImage: boolean; isText: boolean }>;
 }
 
 /**
@@ -47,7 +40,6 @@ export function useFileViewer(
 ): UseFileViewerReturn {
 	const [currentPath, setCurrentPath] = useState(sessionWorkingDir);
 	const [files, setFiles] = useState<FileInfo[]>([]);
-	const [parentPath, setParentPath] = useState<string | null>(null);
 	const [selectedFile, setSelectedFile] = useState<FileContent | null>(null);
 	const [changes, setChanges] = useState<FileChange[]>([]);
 	const [gitChanges, setGitChanges] = useState<GitFileChange[]>([]);
@@ -84,7 +76,6 @@ export function useFileViewer(
 				const data = await response.json();
 				setFiles(data.files);
 				setCurrentPath(data.path);
-				setParentPath(data.parentPath);
 			} catch (err) {
 				if (!isTransientNetworkError(err))
 					setError(err instanceof Error ? err.message : "Unknown error");
@@ -217,41 +208,9 @@ export function useFileViewer(
 		[sessionWorkingDir, filesApiBase],
 	);
 
-	const navigateTo = useCallback(
-		async (path: string) => {
-			await listDirectory(path);
-		},
-		[listDirectory],
-	);
-
-	const navigateUp = useCallback(async () => {
-		if (parentPath) {
-			await listDirectory(parentPath);
-		}
-	}, [parentPath, listDirectory]);
-
-	const clearSelectedFile = useCallback(() => {
-		setSelectedFile(null);
-	}, []);
-
-	const getLanguage = useCallback(
-		async (path: string) => {
-			const params = new URLSearchParams({ path });
-			const response = await authFetch(`${filesApiBase}/language?${params}`);
-
-			if (!response.ok) {
-				return { language: "plaintext", isImage: false, isText: true };
-			}
-
-			return response.json();
-		},
-		[filesApiBase],
-	);
-
 	return {
 		currentPath,
 		files,
-		parentPath,
 		selectedFile,
 		changes,
 		gitChanges,
@@ -263,9 +222,5 @@ export function useFileViewer(
 		getChanges,
 		getGitChanges,
 		getGitDiff,
-		navigateTo,
-		navigateUp,
-		clearSelectedFile,
-		getLanguage,
 	};
 }

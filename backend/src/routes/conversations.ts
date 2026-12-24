@@ -15,7 +15,8 @@ import { HermesHistoryService } from '../services/hermes-history';
 import { SakanaHistoryService } from '../services/sakana-history';
 import { AntigravityHistoryService } from '../services/antigravity-history';
 import type { AgentHistoryProvider } from '../services/agent-providers';
-import { PromptHistoryService } from '../services/prompt-history';
+import { conversationPart } from '../services/conversation-part';
+import { transcriptPages } from '../services/transcript-pages';
 import { forwardToPeer, parsePeerSessionId } from '../services/peer-sessions';
 import { ResumeOnce } from '../services/resume-once';
 
@@ -31,7 +32,6 @@ export const agentHistoryProviders: Partial<Record<AgentProvider, AgentHistoryPr
   sakana: new SakanaHistoryService(),
   antigravity: new AntigravityHistoryService(),
 };
-const promptHistoryService = new PromptHistoryService();
 const resumes = new ResumeOnce<{ workspaceId: string; name: string }>(60_000);
 
 export function findWorkspaceRunningConversation<
@@ -75,22 +75,7 @@ conversationRoutes.get('/projects', async (c) => {
   return c.json({ projects });
 });
 
-// GET /conversations/search - Search conversations across every project
-conversationRoutes.get('/conversations/search', async (c) => {
-  const query = c.req.query('q') || '';
-  const limit = parseInt(c.req.query('limit') || '50', 10);
-  const [claudeMatches, ...agentMatches] = await Promise.all([
-    sessionHistoryService.searchSessions(query, limit),
-    ...Object.values(agentHistoryProviders).map(p => p.searchSessions(query, limit)),
-  ]);
-  const merged = [
-    ...claudeMatches.map(s => ({ ...s, agent: s.agent ?? 'claude' as const })),
-    ...agentMatches.flat(),
-  ].sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime()).slice(0, limit);
-  return c.json({ conversations: merged });
-});
-
-// GET /conversations/search/stream - The same search, streamed (SSE)
+// GET /conversations/search/stream - Search conversations across every project, streamed (SSE)
 conversationRoutes.get('/conversations/search/stream', async (c) => {
   const query = c.req.query('q') || '';
   const limit = parseInt(c.req.query('limit') || '50', 10);
@@ -155,23 +140,11 @@ conversationRoutes.get('/projects/:dirName/conversations', async (c) => {
   return c.json({ conversations: merged });
 });
 
-// GET /conversations - The most recent conversations across every project
-conversationRoutes.get('/conversations', async (c) => {
-  const includeMetadata = c.req.query('metadata') === 'true';
-  const [claudeHistory, ...agentHistory] = await Promise.all([
-    sessionHistoryService.getRecentSessions(30, includeMetadata),
-    ...Object.values(agentHistoryProviders).map(p => p.getRecentSessions(30)),
-  ]);
-  const merged = [
-    ...claudeHistory.map(s => ({ ...s, agent: s.agent ?? 'claude' as const })),
-    ...agentHistory.flat(),
-  ].sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime()).slice(0, 30);
-  return c.json({ conversations: merged });
-});
-
 // GET /conversations/:conversationId - One conversation's messages
 // ?last=N returns only the last N messages (for lightweight clients like G2 glasses)
 // ?agent=<provider> routes to that thread agent's reader instead of Claude's jsonl
+// ?page=1, ?since=<cursor> and ?before=<older>&cursor=<cursor> read a thread
+// agent's conversation in parts (`conversationPart`)
 conversationRoutes.get('/conversations/:conversationId', async (c) => {
   const sessionId = c.req.param('conversationId');
   // A conversation exists only on the host that holds its transcript. A peer's
@@ -186,6 +159,15 @@ conversationRoutes.get('/conversations/:conversationId', async (c) => {
   const last = lastQuery ? parseInt(lastQuery, 10) : undefined;
   const agent = c.req.query('agent');
   const provider = agent && isAgentProvider(agent) ? agentHistoryProviders[agent] : undefined;
+  if (provider) {
+    const { page, since, before, cursor } = c.req.query();
+    if (page || since || before) return c.json(await conversationPart(provider, sessionId, { since, before, cursor }));
+    const source = last && last > 0 ? await provider.getTranscript?.(sessionId) : undefined;
+    if (last && source) {
+      const messages = await transcriptPages.last(source, last).catch(() => []);
+      return c.json({ messages });
+    }
+  }
   const [messages, cwd] = await Promise.all([
     provider
       ? provider.getConversation(sessionId)
@@ -193,38 +175,6 @@ conversationRoutes.get('/conversations/:conversationId', async (c) => {
     provider?.getConversationCwd?.(sessionId),
   ]);
   return c.json({ messages: last ? messages.slice(-last) : messages, ...(cwd ? { cwd } : {}) });
-});
-
-// POST /conversations/metadata - Metadata for the conversations named, loaded lazily
-const MetadataRequestSchema = z.object({
-  conversationIds: z.array(z.string()),
-});
-
-conversationRoutes.post('/conversations/metadata', async (c) => {
-  const body = await c.req.json().catch(() => ({}));
-  const parsed = MetadataRequestSchema.safeParse(body);
-
-  if (!parsed.success) {
-    return c.json({ error: 'Invalid request: conversationIds array required' }, 400);
-  }
-
-  const metadata = await sessionHistoryService.getSessionsMetadata(parsed.data.conversationIds);
-  return c.json({ metadata });
-});
-
-// GET /prompts/search - Search prompt history
-conversationRoutes.get('/prompts/search', async (c) => {
-  const query = c.req.query('q') || '';
-  const limit = parseInt(c.req.query('limit') || '20', 10);
-
-  if (!query.trim()) {
-    // Return recent prompts if no query
-    const prompts = await promptHistoryService.getRecentPrompts(limit);
-    return c.json({ prompts });
-  }
-
-  const prompts = await promptHistoryService.searchPrompts(query, limit);
-  return c.json({ prompts });
 });
 
 // POST /conversations/:conversationId/resume - Resume a conversation in a new session

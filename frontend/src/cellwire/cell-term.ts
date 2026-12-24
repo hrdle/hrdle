@@ -1,13 +1,22 @@
+import type { CursorText } from "../components/pane-term";
 import type { CellGrid } from "../../../shared/cell-grid";
 import type { CellMetrics } from "./atlas";
-import { GlView, sharedGl } from "./gl";
+import { GlView, onGlRevived, reportGlFailure, sharedGl } from "./gl";
 import type { CursorMode, Selection, ViewState } from "./instances";
 import { encodeKey } from "./keys";
 import { gridFor, watchGrid } from "./registry";
+import { currentTone } from "../utils/terminal-tone";
 import { ColorResolver, type TerminalTheme } from "./theme";
+import { wordAt } from "./words";
 
 type Disposable = { dispose(): void };
 type Listener<T> = (v: T) => void;
+/** What one step of a mouse selection takes. */
+type Unit = "cell" | "word" | "row";
+
+/** The field under the pointer while the browser's menu is open, in pixels a side. */
+const MENU_FIELD = 20;
+const ENDS_MENU = ["keydown", "mousedown", "mousemove"] as const;
 
 export interface CellTermOptions {
 	fontSize: number;
@@ -45,8 +54,6 @@ export class CellTerm {
 	element: HTMLElement | null = null;
 	textarea: HTMLTextAreaElement | null = null;
 	readonly buffer = { active: { viewportY: 0 } };
-	readonly unicode = { activeVersion: "11" };
-	readonly parser = { registerOscHandler: () => ({ dispose() {} }) };
 	readonly _core = { _renderService: { dimensions: { css: { cell: { width: 0, height: 0 } } }, clear() {} } };
 	readonly options: CellTermOptions & { scrollback: number };
 	/** Called when the cell size changes on its own (a font arriving, another screen's DPR), so the owner refits. */
@@ -60,11 +67,15 @@ export class CellTerm {
 	private colors: ColorResolver;
 	private selectionColor: [number, number, number, number];
 	private selection: Selection | null = null;
+	/** What the selection grows from: where the mouse was pressed. */
+	private anchor: Selection | null = null;
 	private focused = false;
 	private unwatch: (() => void) | null = null;
 	private keyHandler: ((e: KeyboardEvent) => boolean) | null = null;
 	private dataListeners = new Set<Listener<string>>();
+	private compositionListeners = new Set<Listener<string>>();
 	private selectionListeners = new Set<Listener<void>>();
+	private resizeListeners = new Set<Listener<{ cols: number; rows: number }>>();
 	private cleanups: Array<() => void> = [];
 	private disposed = false;
 	private composing = false;
@@ -90,11 +101,14 @@ export class CellTerm {
 		const t = this.options.theme;
 		const ansi: TerminalTheme["ansi"] = {};
 		for (const k of ANSI_KEYS) if (t[k]) ansi[k] = t[k];
+		const tone = currentTone();
 		return new ColorResolver({
 			background: t.background,
 			foreground: t.foreground,
 			ansi,
-			light: (this.options.minimumContrastRatio ?? 1) > 1,
+			// The toned looks hold contrast too, without light mode's turning.
+			light: !tone && (this.options.minimumContrastRatio ?? 1) > 1,
+			tone,
 		});
 	}
 
@@ -112,7 +126,8 @@ export class CellTerm {
 	open(container: HTMLElement): void {
 		const el = document.createElement("div");
 		el.className = "xterm cellwire";
-		el.style.cssText = "position:relative;width:100%;height:100%;overflow:hidden;";
+		// No size of its own, as xterm.js: the pane puts it at the end away from the keyboard.
+		el.style.cssText = "position:relative;overflow:hidden;";
 		const screen = document.createElement("div");
 		screen.className = "xterm-screen";
 		screen.style.cssText = `position:relative;background:${this.options.theme.background};`;
@@ -151,6 +166,7 @@ export class CellTerm {
 		document.fonts?.addEventListener?.("loadingdone", pieceLoaded);
 		this.cleanups.push(() => document.fonts?.removeEventListener?.("loadingdone", pieceLoaded));
 		this.watchDpr();
+		this.cleanups.push(onGlRevived(() => this.mountView()));
 		this.mountView();
 	}
 
@@ -160,8 +176,43 @@ export class CellTerm {
 		this.unwatch?.();
 		this.blockId = blockId;
 		this.selection = null;
+		this.anchor = null;
 		this.unwatch = watchGrid(blockId, () => this.requestRender());
 		this.invalidate();
+	}
+
+	/** The cursor's row, either side of it. Null while the pane is scrolled away from it. */
+	cursorText(): CursorText | null {
+		const g = this.grid();
+		if (!g || g.offset > 0 || g.cursor.y >= g.rows) return null;
+		const row = g.cursor.y * g.cols;
+		const text = (from: number, to: number) => {
+			let s = "";
+			for (let x = from; x < to; x++) s += g.cellText(row + x);
+			return s;
+		};
+		return { before: text(0, g.cursor.x), after: text(g.cursor.x, g.cols) };
+	}
+
+	/**
+	 * The cursor's cell in client pixels, for drawing over it (a word being
+	 * composed). Measured from the canvas, which is what the cells are drawn on.
+	 */
+	cursorBox(): { left: number; top: number; width: number; height: number; right: number } | null {
+		const g = this.grid();
+		if (!g || !this.canvas || g.cols <= 0 || g.rows <= 0) return null;
+		const r = this.canvas.getBoundingClientRect();
+		const w = r.width / g.cols;
+		const h = r.height / g.rows;
+		return { left: r.left + g.cursor.x * w, top: r.top + g.cursor.y * h, width: w, height: h, right: r.right };
+	}
+
+	/** Calls back on each frame of this block's cells. */
+	onFrame(fn: () => void): { dispose(): void } {
+		const id = this.blockId;
+		if (!id) return { dispose() {} };
+		const unwatch = watchGrid(id, fn);
+		return { dispose: unwatch };
 	}
 
 	private grid(): CellGrid | null {
@@ -231,12 +282,20 @@ export class CellTerm {
 		const gl = sharedGl();
 		if (this.disposed || !this.screen || !this.metrics || !gl) return;
 		this.view?.destroy();
-		this.canvas?.remove();
-		const canvas = document.createElement("canvas");
-		canvas.style.cssText = "position:absolute;left:0;top:0;display:block;";
-		this.screen.prepend(canvas);
-		this.canvas = canvas;
-		this.view = new GlView(gl, canvas, this.metrics, this.state);
+		// One canvas throughout: a pinch changes the font size with its fingers on
+		// it, and a touch whose element leaves the page is not heard from again.
+		if (!this.canvas) {
+			this.canvas = document.createElement("canvas");
+			this.canvas.style.cssText = "position:absolute;left:0;top:0;display:block;";
+			this.screen.prepend(this.canvas);
+		}
+		try {
+			this.view = new GlView(gl, this.canvas, this.metrics, this.state);
+		} catch (err) {
+			this.view = null;
+			reportGlFailure("a terminal could not be set up", err);
+			return;
+		}
 		this.layoutScreen();
 		this.invalidate();
 	}
@@ -248,10 +307,6 @@ export class CellTerm {
 
 	private requestRender(): void {
 		if (!this.view || !this.blockId) return;
-		if (this.view.lost) {
-			this.mountView();
-			return;
-		}
 		sharedGl()?.requestRender();
 		this.afterFrame();
 	}
@@ -272,6 +327,12 @@ export class CellTerm {
 		this.cols = cols;
 		this.rows = rows;
 		this.layoutScreen();
+		for (const fn of this.resizeListeners) fn({ cols, rows });
+	}
+
+	onResize(fn: Listener<{ cols: number; rows: number }>): Disposable {
+		this.resizeListeners.add(fn);
+		return { dispose: () => this.resizeListeners.delete(fn) };
 	}
 
 	// --- input -----------------------------------------------------------
@@ -283,6 +344,22 @@ export class CellTerm {
 	onData(fn: Listener<string>): Disposable {
 		this.dataListeners.add(fn);
 		return { dispose: () => this.dataListeners.delete(fn) };
+	}
+
+	/** The word the field's own IME is composing, and an empty one once it is done. */
+	onComposition(fn: Listener<string>): Disposable {
+		this.compositionListeners.add(fn);
+		return { dispose: () => this.compositionListeners.delete(fn) };
+	}
+
+	/** The system puts the IME's candidates beside the field. */
+	private fieldToCursor(): void {
+		const g = this.grid();
+		if (!g || !this.textarea) return;
+		const { width, height } = this._core._renderService.dimensions.css.cell;
+		this.textarea.style.left = `${g.cursor.x * width}px`;
+		this.textarea.style.top = `${g.cursor.y * height}px`;
+		this.textarea.style.height = `${height}px`;
 	}
 
 	private emit(data: string): void {
@@ -309,9 +386,14 @@ export class CellTerm {
 		});
 		on("compositionstart", () => {
 			this.composing = true;
+			this.fieldToCursor();
+		});
+		on("compositionupdate", (e) => {
+			for (const fn of this.compositionListeners) fn(e.data);
 		});
 		on("compositionend", (e) => {
 			this.composing = false;
+			for (const fn of this.compositionListeners) fn("");
 			this.emit(e.data);
 			ta.value = "";
 		});
@@ -362,41 +444,134 @@ export class CellTerm {
 		return y * g.cols + x;
 	}
 
+	/** The cells a press at `at` takes: the cell, the word around it, or its row. */
+	private unitAt(at: number, unit: Unit): Selection {
+		const g = this.grid();
+		if (!g || unit === "cell") return { start: at, end: at + 1 };
+		const row = at - (at % g.cols);
+		if (unit === "row") return { start: row, end: row + g.cols };
+		const word = wordAt(g.cols, at - row, (x) => g.cellText(row + x));
+		return { start: row + word.start, end: row + word.end };
+	}
+
 	private bindMouse(screen: HTMLElement): void {
-		let anchor: number | null = null;
+		let unit: Unit = "cell";
+		let held = false;
+		let changed = false;
+		const reach = (to: Selection) => {
+			const from = this.anchor;
+			if (from && this.moveSelection(Math.min(from.start, to.start), Math.max(from.end, to.end))) changed = true;
+		};
 		const move = (e: MouseEvent) => {
-			if (anchor === null) return;
+			if (!held) return;
+			// Let go outside the window, where nothing says so.
+			if ((e.buttons & 1) === 0) {
+				up();
+				return;
+			}
 			const at = this.cellAt(e.clientX, e.clientY);
-			if (at === null) return;
-			this.setSelection(Math.min(anchor, at), Math.max(anchor, at) + 1);
+			if (at !== null) reach(this.unitAt(at, unit));
 		};
 		const up = () => {
-			anchor = null;
+			held = false;
 			window.removeEventListener("mousemove", move);
 			window.removeEventListener("mouseup", up);
+			// Told once, on release, as xterm.js does: the listener copies.
+			if (changed) for (const fn of this.selectionListeners) fn();
+			changed = false;
 		};
 		const down = (e: MouseEvent) => {
 			if (e.button !== 0) return;
+			// The press's own default comes after this and would take the focus to
+			// the page, a canvas holding none.
+			e.preventDefault();
 			this.focus();
 			const at = this.cellAt(e.clientX, e.clientY);
 			if (at === null) return;
-			anchor = at;
-			if (this.selection) this.clearSelection();
+			held = true;
 			window.addEventListener("mousemove", move);
 			window.addEventListener("mouseup", up);
+			if (e.shiftKey && this.anchor) {
+				unit = "cell";
+				reach(this.unitAt(at, unit));
+				return;
+			}
+			if (this.selection) this.clearSelection();
+			unit = e.detail === 2 ? "word" : e.detail === 3 ? "row" : "cell";
+			this.anchor = this.unitAt(at, unit);
+			// A press alone selects nothing; a second and a third one do.
+			if (unit !== "cell") reach(this.anchor);
+		};
+		const menu = (e: MouseEvent) => {
+			if ((e as PointerEvent).pointerType === "touch") return;
+			const at = this.cellAt(e.clientX, e.clientY);
+			const s = this.selection;
+			// On a Mac a right click takes the word under it, as elsewhere there.
+			if (this.isMac && at !== null && !(s && at >= s.start && at < s.end) && this.grid()?.cellText(at) !== " ") {
+				const word = this.unitAt(at, "word");
+				this.anchor = word;
+				this.setSelection(word.start, word.end);
+			}
+			this.offerCopy(e);
 		};
 		screen.addEventListener("mousedown", down);
+		screen.addEventListener("contextmenu", menu);
 		this.cleanups.push(() => {
 			screen.removeEventListener("mousedown", down);
+			screen.removeEventListener("contextmenu", menu);
+			changed = false;
 			up();
 		});
 	}
 
-	private setSelection(start: number, end: number): void {
+	/**
+	 * Puts the field, holding the selection, under the pointer, so that the
+	 * browser's own menu offers Copy and Paste as over any text. It goes back
+	 * at the next key or press, or once the pointer has left it.
+	 */
+	private offerCopy(e: MouseEvent): void {
+		const ta = this.textarea;
+		const el = this.element;
+		if (!ta || !el) return;
+		const box = el.getBoundingClientRect();
+		const { left, top, width, height, zIndex } = ta.style;
+		const half = MENU_FIELD / 2;
+		Object.assign(ta.style, {
+			left: `${e.clientX - box.left - half}px`,
+			top: `${e.clientY - box.top - half}px`,
+			width: `${MENU_FIELD}px`,
+			height: `${MENU_FIELD}px`,
+			zIndex: "1000",
+		});
+		this.focus();
+		ta.value = this.getSelection();
+		ta.select();
+		const back = (ev: Event) => {
+			// A hand is never quite still between the press and the menu.
+			if (ev.type === "mousemove" && Math.hypot((ev as MouseEvent).clientX - e.clientX, (ev as MouseEvent).clientY - e.clientY) < half) return;
+			for (const t of ENDS_MENU) window.removeEventListener(t, back, true);
+			Object.assign(ta.style, { left, top, width, height, zIndex });
+			ta.value = "";
+			// The press that ends it was aimed at the cells the field lay over.
+			if (ev.type === "mousedown" && ev.target === ta && (ev as MouseEvent).button === 0) {
+				ev.preventDefault();
+				ev.stopPropagation();
+				this.screen?.dispatchEvent(new MouseEvent("mousedown", ev as MouseEvent));
+			}
+		};
+		for (const t of ENDS_MENU) window.addEventListener(t, back, true);
+	}
+
+	private moveSelection(start: number, end: number): boolean {
 		const s = this.selection;
-		if (s && s.start === start && s.end === end) return;
+		if (s && s.start === start && s.end === end) return false;
 		this.selection = end > start ? { start, end } : null;
 		this.requestRender();
+		return true;
+	}
+
+	private setSelection(start: number, end: number): void {
+		if (!this.moveSelection(start, end)) return;
 		for (const fn of this.selectionListeners) fn();
 	}
 
@@ -411,6 +586,7 @@ export class CellTerm {
 	clearSelection(): void {
 		if (!this.selection) return;
 		this.selection = null;
+		this.anchor = null;
 		this.requestRender();
 		for (const fn of this.selectionListeners) fn();
 	}
@@ -439,11 +615,6 @@ export class CellTerm {
 
 	// --- xterm.js calls that have nothing to do here ----------------------
 
-	/** The page draws cells, never escape sequences; viewports arrive through the registry. */
-	write(_data: string, cb?: () => void): void {
-		cb?.();
-	}
-
 	refresh(): void {
 		this.invalidate();
 	}
@@ -453,7 +624,6 @@ export class CellTerm {
 		this.invalidate();
 	}
 
-	scrollToBottom(): void {}
 	clear(): void {}
 	reset(): void {
 		this.clearSelection();
@@ -467,5 +637,6 @@ export class CellTerm {
 		this.element?.remove();
 		this.dataListeners.clear();
 		this.selectionListeners.clear();
+		this.resizeListeners.clear();
 	}
 }

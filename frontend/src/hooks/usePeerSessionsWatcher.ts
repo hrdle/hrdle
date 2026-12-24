@@ -39,6 +39,7 @@ const PING_INTERVAL_MS = 25_000;
 const watchers = new Map<string, PeerWatcher>();
 const peerInfoById = new Map<string, PeerClientView>();
 const sessionsByPeer = new Map<string, PeerSession[]>();
+const receivedAt = new Map<string, number>();
 const listeners = new Set<PeerSessionsListener>();
 
 function notifyListeners() {
@@ -202,6 +203,7 @@ function openWatcher(peer: PeerClientView) {
 			}
 
 			if (msg.type !== "sessions-updated") return;
+			receivedAt.set(peer.id, Date.now());
 
 			// The hub's own build, on a message that already arrives every five
 			// seconds. A peer's version says nothing about the page's.
@@ -400,4 +402,21 @@ export function usePeerSessionsWatcher(
 			listeners.delete(onChange);
 		};
 	}, [onChange]);
+}
+
+/**
+ * When a peer last sent its session list, changed or not. What the list shows
+ * for a peer that stopped answering is as of this moment.
+ */
+export function sessionsReceivedAt(peerId: string): number | undefined {
+	return receivedAt.get(peerId);
+}
+
+/**
+ * The words a session's speech is made of, from the list its server last sent.
+ * Read as it is needed rather than fetched: a peer that is away, or too old to
+ * keep any, has none, and nothing waits on it.
+ */
+export function sessionVocabulary(id: string, peerId: string = LOCAL_PEER_ID): string | undefined {
+	return sessionsByPeer.get(peerId)?.find((s) => s.id === id)?.sttPrompt;
 }

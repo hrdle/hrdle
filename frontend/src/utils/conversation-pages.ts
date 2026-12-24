@@ -6,6 +6,12 @@ import type { ConversationMessage } from "../../../shared/types";
  */
 export interface ConversationPages {
 	messages: ConversationMessage[];
+	/**
+	 * Another object each time the conversation is read anew; within one,
+	 * messages are only put after those held, or `above` of them before.
+	 */
+	window?: object;
+	above: number;
 	/** Where the page above the first message is read from; null when there is none. */
 	olderCursor: number | null;
 	loadingOlder: boolean;
@@ -13,6 +19,7 @@ export interface ConversationPages {
 
 export const NO_PAGES: ConversationPages = {
 	messages: [],
+	above: 0,
 	olderCursor: null,
 	loadingOlder: false,
 };
@@ -32,11 +39,13 @@ export function receiveInitial(
 	if (at > 0) {
 		return {
 			messages: [...held.messages.slice(0, at), ...messages],
+			window: {},
+			above: 0,
 			olderCursor: held.olderCursor,
 			loadingOlder: false,
 		};
 	}
-	return { messages, olderCursor: olderCursor ?? null, loadingOlder: false };
+	return { messages, window: {}, above: 0, olderCursor: olderCursor ?? null, loadingOlder: false };
 }
 
 /** A page read in above the first message; one for a cursor no longer held is ignored. */
@@ -49,6 +58,8 @@ export function receiveOlder(
 	if (cursor !== held.olderCursor) return held;
 	return {
 		messages: [...messages, ...held.messages],
+		window: held.window,
+		above: held.above + messages.length,
 		olderCursor: olderCursor ?? null,
 		loadingOlder: false,
 	};

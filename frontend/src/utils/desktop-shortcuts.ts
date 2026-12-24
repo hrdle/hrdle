@@ -46,8 +46,6 @@ function isArrow(key: string): key is ArrowKey {
 	return key in ARROW_DIRECTION;
 }
 
-export const DEFAULT_FONT_SIZE = 14;
-
 /**
  * The window-level shortcut a key chord names, or null when it is not one.
  * A chord only reaches the window listener if `isAppShortcut` lets it past

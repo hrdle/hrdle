@@ -20,8 +20,7 @@
     "test": "bun run --filter '*' test",
     "test:e2e": "bun run --filter frontend test:e2e",
     "lint": "bun run --filter '*' lint",
-    "typecheck": "bun run --filter '*' typecheck",
-    "setup": "bun run scripts/setup.ts"
+    "typecheck": "bun run --filter '*' typecheck"
   },
   "devDependencies": {
     "typescript": "^7"

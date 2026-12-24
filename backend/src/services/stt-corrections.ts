@@ -1,3 +1,5 @@
+import { SPELLINGS } from '../../../shared/stt-vocabulary';
+
 /**
  * Deterministic repairs applied to a transcript before it reaches the wearer,
  * for the two things the vocabulary prompt provably cannot fix.
@@ -47,25 +49,6 @@ const HALLUCINATIONS = [
   '最後までご視聴いただきありがとうございます',
 ];
 
-/**
- * How the terms are said, and how they should be written.
- *
- * Longest first: `クロードコード` must win over `クロード` or it would be
- * rewritten to `Claudeコード`. Entries are added from observed transcripts,
- * never speculatively - a replacement that never fires is a rule nobody can
- * tell is wrong.
- */
-const SPELLINGS: Array<[string, string]> = [
-  ['クロードコード', 'Claude Code'],
-  ['ノッシングホン', 'Nothing Phone'],
-  ['コーデックス', 'Codex'],
-  ['プルリクエスト', 'pull request'],
-  ['イッシュー', 'issue'],
-  ['ハーダー', 'herdr'],
-  ['クロード', 'Claude'],
-  ['イシュー', 'issue'],
-];
-
 /** Trailing punctuation only: what is inside the sentence is left alone. */
 const TRAILING_PUNCTUATION = /[。、．，!！?？\s]+$/u;
 
@@ -95,10 +78,4 @@ export function correctionReadings(): Array<{ written: string; readings: string[
   const readings = new Map<string, string[]>();
   for (const [spoken, written] of SPELLINGS) readings.set(written, [...(readings.get(written) ?? []), spoken]);
   return [...readings].map(([written, spoken]) => ({ written, readings: spoken }));
-}
-
-/** The terms this module already fixes, so the prompt need not spend budget
- *  on them. Exported for the glossary's own test to assert against. */
-export function correctedTerms(): string[] {
-  return SPELLINGS.map(([, written]) => written);
 }

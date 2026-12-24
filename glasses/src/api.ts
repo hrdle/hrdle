@@ -79,6 +79,21 @@ export async function getConversation(
   }
 }
 
+/**
+ * A transcription the server refused or could not make. `screen` is the
+ * server's own account of why, for the lens in place of its stock failure
+ * text, so a new reason needs no app release.
+ */
+export class SttFailure extends Error {
+  readonly status: number
+  readonly screen?: string
+  constructor(status: number, screen?: string) {
+    super(`STT ${status}`)
+    this.status = status
+    this.screen = screen
+  }
+}
+
 /** Send raw 16-bit mono PCM to the server for Groq transcription. Returns the recognized text.
  *  `sessionId` names the workspace being spoken to, so the server can lead the
  *  vocabulary bias with that session's own words. */
@@ -96,7 +111,10 @@ export async function transcribe(
     headers: { 'Content-Type': 'application/octet-stream' },
     body: body.buffer,
   })
-  if (!res.ok) throw new Error(`STT ${res.status}`)
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => ({}))) as { screen?: unknown }
+    throw new SttFailure(res.status, typeof detail.screen === 'string' ? detail.screen : undefined)
+  }
   const data = (await res.json()) as { text?: string }
   return (data.text || '').trim()
 }
@@ -210,16 +228,22 @@ export interface GlassesSettingsView {
   sttEndpoint: {
     url: string | null
     model: string | null
-    /** Which transcriber speech goes to first. */
+    /** The first transcriber in the order. */
     provider: SttProvider
+    /** Every transcriber in the order tried. Absent from a server older than the order. */
+    order?: SttProvider[]
     /** What can be chosen. Absent from a server older than the local engine. */
     providers?: SttProvider[]
     providerSource: 'setting' | 'default'
-    /** Whether the other transcriber is the escape when the chosen one fails. */
+    /** Whether an utterance goes on down the order when the first fails. */
     fallback: boolean
     source: 'setting' | 'env' | 'none'
     /** Short name of the target that would be hit right now. */
     destination: string
+    /** Who hears an utterance, in order, by label. Absent from a server older than the order. */
+    route?: string[]
+    /** Haas is where speech goes, with the fallback off, and its files have gone: nothing is sent. */
+    localGone?: boolean
   }
 }
 
@@ -275,7 +299,9 @@ export async function putGlassesSettings(patch: {
   screenOffSeconds?: number | null
   sttEndpointUrl?: string | null
   sttEndpointModel?: string | null
+  /** Only for a server older than the order, which reads it as the first. */
   sttProvider?: SttProvider | null
+  sttOrder?: SttProvider[]
   sttFallback?: 'on' | 'off' | null
   shareLocation?: boolean | null
 }): Promise<GlassesSettingsView> {

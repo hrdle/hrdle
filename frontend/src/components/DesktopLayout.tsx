@@ -1,31 +1,40 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
 import { ChevronDown } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { LOCAL_PEER_ID, samePeerId, type SessionState, type TmuxLayoutNode } from "../../../shared/types";
+import { LOCAL_PEER_ID, samePeerId, type PaneCover, type PaneFit, type SessionState, type TmuxLayoutNode } from "../../../shared/types";
 import type { LayoutVariant } from "../actions/sessionActions";
 import { useMultiplexedTerminal } from "../hooks/useMultiplexedTerminal";
+import { usePhoneLandscape } from "../hooks/usePhoneLandscape";
 import { showPanes } from "../services/mux-connection";
 import { usePeerConnection } from "../hooks/usePeerConnection";
 import { SessionActionBar } from "./SessionActionBar";
 import { nukeClientCache } from "../utils/nuke-cache";
 import { fileViewerKey, shouldFollowSessionDir } from "../utils/file-viewer-follow";
 import { makeSessionKey, parseSessionKey, sessionKeyOf } from "../utils/sessionKey";
-import { usePeers } from "../hooks/usePeers";
+import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { updateCachedSessionsByHookEvent, useWorkspaces } from "../hooks/useWorkspaces";
 import { fireHookNotification } from "../utils/hookNotification";
 import { imagePastePayload } from "../utils/terminal-paste";
+import { showToast } from "../utils/toast";
 import { uploadImage } from "../utils/upload-image";
 import { displayedPaneRoot, findPaneById } from "../utils/pane-display";
-import { visiblePanes } from "../utils/panes";
+import { soleVisiblePane, visiblePanes } from "../utils/panes";
 import { PaneViewportStore } from "../utils/pane-viewport-store";
 import { MobileDashboard } from "./dashboard/MobileDashboard";
 import { DashboardPanel } from "./DashboardPanel";
-import { FloatingKeyboard, type FloatingKeyboardRef } from "./FloatingKeyboard";
+import { TabletKeyboard, type TabletKeyboardRef } from "./TabletKeyboard";
+import { PartBoundary } from "./TerminalBoundary";
+import { coverFit, coverLayout, sameCover } from "../../../shared/pane-cover";
+import { useKeyboardSize, useKeyboardSpot } from "../keyboard/placement";
+import { countPutAway } from "../keyboard/put-away";
+import { useDashboardSide } from "../utils/dashboard-side";
+import { besideCover, boxesOver, coverFromBoxes, coverStillHolds, type PaneBoxCells } from "../utils/keyboard-cover";
 import { FileViewer } from "./files/FileViewer";
 import {
 	type ChatInsert,
 	type ControlModeContext,
+	type DividerMove,
 	PaneContainer,
 	type PaneNode,
 } from "./PaneContainer";
@@ -34,30 +43,43 @@ import type { ControlModeConfig, TerminalRef } from "./Terminal";
 import { MoveStage } from "./move/MoveStage";
 import { WindowTabs } from "./move/WindowTabs";
 import {
+	closeMoveUi,
 	commitMove,
+	getMoveUi,
 	onMoved,
 	openBlockMenu,
 	openMoveSheet,
 	setDisplayedSession,
 	showMoveNotice,
+	subscribeMoveUi,
 	undoMove,
 } from "../services/block-moves";
+import { BlockMenu } from "./move/BlockMenu";
 import { type DragEnv, MoveDrag, paneRects } from "../services/move-drag";
 import { sessionFetch } from "../services/peer-fetch";
-import { areasOf, judge, type MoveGoal, neighbour, type Side } from "../utils/block-move";
+import { areasOf, blockNameIn, blockNames, judge, type MoveGoal, type MoveSession, neighbour, type Side } from "../utils/block-move";
 import { LONG_PRESS_STYLE, useLongPress } from "../hooks/useLongPress";
 import { OPEN_WORKSPACE_EVENT, requestOpenWorkspace } from "../utils/workspace-link";
 import { storageKey } from "../utils/app-storage";
 import { authFetch } from "../services/api";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, sessionDir } from "../utils/open-session";
 import { OPEN_FILE_EVENT, type OpenFileDetail, parentDir } from "../utils/codex-sandbox-links";
-import { applyBoundaryDrag, collectPaneDemands, computeTotalSizeFromTree, extractPaneSizes, firstLeafId, getAllPaneIds, tmuxLayoutToPaneNode, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
-import {
-	DEFAULT_FONT_SIZE,
-	matchDesktopShortcut,
-} from "../utils/desktop-shortcuts";
+import { layoutCells, shareForCells, treeAt } from "../utils/pane-cells";
+import { type DividerDrag, dragDivider, paneInsetPx, paneRanges, paneSpans } from "../utils/pane-boxes";
+import { cellSize, paneGrid } from "../utils/pane-grid";
+import { clampSplitShare, MIN_PANE_CELLS } from "../../../shared/split-share";
+import { Dialog } from "./ui/Dialog";
+import { computeTotalSizeFromTree, extractPaneFits, extractPaneSizes, firstLeafId, getAllPaneIds, refitLayout, tmuxLayoutToPaneNode, totalSizeFrom, updateAllSessionKeys, updateSessionKey } from "../utils/pane-tree";
+import { matchDesktopShortcut } from "../utils/desktop-shortcuts";
+import { loadDefaultFontSize } from "./terminal-themes";
 import { isPeerMain, sessionTitle } from "../utils/main-session";
 import { MAIN_CHAT_INSERT_EVENT, type MainChatInsertDetail, OPEN_MAIN_EVENT } from "../utils/main-open";
+import { boardGroupOf, boardGroupOfPane } from "../../../shared/board-groups";
+import { Lamp } from "./Lamp";
+import { type DockedKeyboardHost, publishDockedKeyboardHost } from "../keyboard/docked-host";
+import type { Box } from "../utils/keyboard-cover";
+import { PaneControls, type PaneControlsProps } from "./pane/PaneControls";
+import { openClaudeAppSession } from "../utils/claude-app";
 
 const DESKTOP_STATE_KEY = storageKey("desktop-state");
 interface DesktopState {
@@ -115,6 +137,23 @@ function createInitialState(sessionKey: string | null): DesktopState {
 
 /** How long a session may be missing from the list before the screen leaves it. */
 const GONE_MS = 5000;
+type SentSize = { cols: number; rows: number; cover?: PaneCover };
+
+/** By value: a size can be sent twice, and the server answers the first alone. */
+function sameSize(a: SentSize | null, b: SentSize): boolean {
+	return !!a && a.cols === b.cols && a.rows === b.rows && sameCover(a.cover, b.cover);
+}
+
+/** How long rows to spare have to stay before the panes are given them. */
+const SPARE_ROWS_SETTLE_MS = 500;
+
+// The width from which `FileViewer` lays out in two columns and can sit
+// beside the panes; below it, it covers the screen.
+const FILES_DOCK_MIN_PX = 768;
+// The pane column's least width, the docked files' and the dashboard's (it is
+// wider only from 1280px, where all three fit regardless).
+const PANES_MIN_PX = 320;
+const BOTH_PANELS_MIN_PX = PANES_MIN_PX + 360 + 360;
 
 const KEYBOARD_VISIBLE_KEY = storageKey("floating-keyboard-visible");
 
@@ -136,11 +175,13 @@ function isWriting(target: EventTarget | null): boolean {
 }
 
 function MobilePaneTab({
+	selected,
 	onClick,
 	onHold,
 	className,
 	children,
 }: {
+	selected: boolean;
 	onClick: () => void;
 	onHold?: () => void;
 	className: string;
@@ -150,6 +191,8 @@ function MobilePaneTab({
 	return (
 		<button
 			type="button"
+			role="tab"
+			aria-selected={selected}
 			{...handlers}
 			onClick={(e) => {
 				if (!consumeLongPress(e)) onClick();
@@ -162,20 +205,20 @@ function MobilePaneTab({
 	);
 }
 
-// Agent colour to a Tailwind text class. The names are the server's; the class
-// strings have to be written out because Tailwind scans source text.
-const AGENT_TEXT_COLOR: Record<string, string> = {
-	red: "text-red-400 light:text-red-700",
-	orange: "text-orange-400 light:text-orange-700",
-	amber: "text-amber-400 light:text-amber-700",
-	green: "text-green-400 light:text-green-700",
-	teal: "text-teal-400 light:text-teal-700",
-	blue: "text-blue-400 light:text-blue-700",
-	cyan: "text-cyan-400 light:text-cyan-700",
-	indigo: "text-indigo-400 light:text-indigo-700",
-	purple: "text-purple-400 light:text-purple-700",
-	pink: "text-pink-400 light:text-pink-700",
-};
+
+// The grid each pane is drawn at for a layout. The tree is the whole split
+// tree even while a pane is zoomed; the zoomed pane's PTY fills the window
+// (or its fit), so it is sized to that rather than to its split rect. The zoom
+// is the one that came with the layout, as the state lags a render.
+function gridSizes(layout: TmuxLayoutNode, zoomedId: string | null | undefined): Map<string, { cols: number; rows: number }> {
+	const fits = extractPaneFits(layout);
+	const out = new Map<string, { cols: number; rows: number }>();
+	for (const [blockId, size] of extractPaneSizes(layout)) {
+		const fit = fits.get(blockId);
+		out.set(blockId, zoomedId && blockId === zoomedId ? { cols: fit?.cols ?? layout.width, rows: fit?.rows ?? layout.height } : size);
+	}
+	return out;
+}
 
 export function DesktopLayout({
 	sessions: propSessions,
@@ -193,11 +236,23 @@ export function DesktopLayout({
 }: DesktopLayoutProps) {
 	const isTablet = variant === "tablet";
 	const isMobile = variant === "mobile";
+	// The keyboard sits over the panes where this device put it, rather than
+	// under the terminal: the tablet's always, a phone's when held sideways.
+	const phoneLandscape = usePhoneLandscape() && isMobile;
+	const docksKeyboard = isTablet || phoneLandscape;
+	const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+	useEffect(() => {
+		const onResize = () => setViewportWidth(window.innerWidth);
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, []);
 	const isMobileRef = useRef(isMobile);
+	// A server that has stopped answering leaves the state last reported, held still.
+	const serverDown = useServerReachable() === false;
 	isMobileRef.current = isMobile;
 	const { t } = useTranslation();
 	const terminalRefs = useRef<Map<string, TerminalRef | null>>(new Map());
-	const floatingKeyboardRef = useRef<FloatingKeyboardRef>(null);
+	const tabletKeyboardRef = useRef<TabletKeyboardRef>(null);
 	const activePaneRef = useRef<string>("");
 	const paneContainerRef = useRef<HTMLDivElement>(null);
 
@@ -230,7 +285,10 @@ export function DesktopLayout({
 	const [fileViewerOpenDirs, setFileViewerOpenDirs] = useState<Set<string>>(
 		new Set(),
 	);
+	const paneSessionKeyRef = useRef<string | null>(null);
 	const openFileViewer = useCallback((dir: string, peerId?: string) => {
+		// Asked for, so it is what the session on screen shows, wherever that session is.
+		followedSessionKeyRef.current = paneSessionKeyRef.current;
 		const key = fileViewerKey(dir, peerId);
 		setFileViewerDirs((prev) =>
 			prev.some((d) => d.key === key) ? prev : [...prev, { key, dir, peerId }],
@@ -248,16 +306,20 @@ export function DesktopLayout({
 			const dir = sessionDir(session);
 			if (dir) return openFileViewer(dir, peerId);
 			// The home is the machine's the session runs on, so that machine is asked.
+			const askedFor = paneSessionKeyRef.current;
 			try {
 				const base = peerId && peerId !== LOCAL_PEER_ID ? `/api/peers/${encodeURIComponent(peerId)}/files` : "/api/files";
 				const res = await authFetch(`${import.meta.env.VITE_API_URL || ""}${base}/browse`);
 				const home = res.ok ? ((await res.json()) as { path?: string }).path : undefined;
-				if (home) openFileViewer(home, peerId);
+				if (paneSessionKeyRef.current !== askedFor) return;
+				if (!home) throw new Error(`browse answered ${res.status}`);
+				openFileViewer(home, peerId);
 			} catch (err) {
 				console.warn("Could not open the home directory:", err);
+				if (paneSessionKeyRef.current === askedFor) showToast({ text: t("files.homeFailed"), error: true });
 			}
 		},
-		[openFileViewer],
+		[openFileViewer, t],
 	);
 	// A file linked from the chat: the viewer opens on its directory and shows it.
 	const [fileViewerOpenFile, setFileViewerOpenFile] = useState<{
@@ -316,6 +378,8 @@ export function DesktopLayout({
 	// that state; this is the layout's copy of it, so the file browser's chat
 	// button and the phone's back gesture have something to act on.
 	const [chatOpenPanes, setChatOpenPanes] = useState<Set<string>>(new Set());
+	const chatOpenPanesRef = useRef(chatOpenPanes);
+	chatOpenPanesRef.current = chatOpenPanes;
 	const handleChatOpenChange = useCallback((blockId: string, open: boolean) => {
 		setChatOpenPanes((prev) => {
 			if (prev.has(blockId) === open) return prev;
@@ -327,18 +391,18 @@ export function DesktopLayout({
 	}, []);
 	const [chatRequest, setChatRequest] = useState<{
 		blockId: string;
-		open: boolean;
+		open: boolean | "back";
 		requestId: number;
 	} | null>(null);
 	const chatRequestIdRef = useRef(0);
 	const [chatInsert, setChatInsert] = useState<ChatInsert | null>(null);
 	const chatInsertIdRef = useRef(0);
-	const requestPaneChat = useCallback((blockId: string, open: boolean) => {
+	const requestPaneChat = useCallback((blockId: string, open: boolean | "back") => {
 		chatRequestIdRef.current += 1;
 		setChatRequest({ blockId, open, requestId: chatRequestIdRef.current });
 	}, []);
 
-	// Floating keyboard state (for tablet mode)
+	// Whether the keyboard over the panes is up
 	const [showKeyboard, setShowKeyboard] = useState(() => {
 		if (!isTablet) return false;
 		try {
@@ -346,6 +410,34 @@ export function DesktopLayout({
 		} catch {}
 		return true; // Default to visible on tablet
 	});
+	const keyboardSpot = useKeyboardSpot();
+	const dashboardSide = useDashboardSide();
+	const keyboardSize = useKeyboardSize();
+	// Where the keyboard is drawn over the panes, for a chat to keep clear of.
+	const [keyboardBox, setKeyboardBox] = useState<Box | null>(null);
+	const keyboardSpotRef = useRef(keyboardSpot);
+	keyboardSpotRef.current = keyboardSpot;
+	// A server from before covers (a peer not yet updated) would leave the cells
+	// under the keyboard in the PTY, hidden: the keyboard goes above or below
+	// the panes there instead.
+	const [layoutCoverApplied, setLayoutCoverApplied] = useState(true);
+	// The keyboard while it is drawn over the panes: what the panes it covers
+	// keep their corners out from under.
+	const keyboardCoverRef = useRef<{ getBoundingClientRect: () => DOMRect } | null>(null);
+	const keyboardElRef = useRef<HTMLDivElement | null>(null);
+	const paneColumnRef = useRef<HTMLDivElement | null>(null);
+	const panelRowRef = useRef<HTMLDivElement | null>(null);
+	// The room the keyboard may sit in, from the pane column's left (see
+	// DockedSlot), and its own height, which a change of mode or size moves.
+	const [keyboardRegion, setKeyboardRegion] = useState<{
+		width: number;
+		/** From the pane column's left edge: negative over a dashboard on the left. */
+		offset: number;
+		height: number;
+		keyboard: number;
+	} | null>(null);
+	const keyboardOffsetRef = useRef(0);
+	keyboardOffsetRef.current = keyboardRegion?.offset ?? 0;
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const [isUploading, setIsUploading] = useState(false);
 
@@ -353,11 +445,11 @@ export function DesktopLayout({
 	const [keyboardElevated, setKeyboardElevated] = useState(false);
 
 	// Register keyboard control for onboarding. Which keyboard that is depends on
-	// the screen: a tablet's floats over the panes, a phone's is the InputBar
+	// the screen: a tablet's sits under the panes or floats over them, a phone's is the InputBar
 	// inside the one pane it is showing.
 	useEffect(() => {
 		if (!keyboardControlRef) return;
-		if (isTablet) {
+		if (docksKeyboard) {
 			keyboardControlRef.current = {
 				open: () => {
 					setShowKeyboard(true);
@@ -379,7 +471,7 @@ export function DesktopLayout({
 		return () => {
 			keyboardControlRef.current = null;
 		};
-	}, [keyboardControlRef, isTablet, isMobile]);
+	}, [keyboardControlRef, docksKeyboard, isMobile]);
 
 	// Reload the page to remount every terminal pane from a fresh viewport
 	const handleGlobalReload = useCallback(() => {
@@ -497,6 +589,8 @@ export function DesktopLayout({
 	const [controlLayout, setControlLayout] = useState<TmuxLayoutNode | null>(
 		null,
 	);
+	const controlLayoutRef = useRef(controlLayout);
+	controlLayoutRef.current = controlLayout;
 	// The panes of the last layout and the session it was of. Unlike
 	// `controlLayout` it outlives picking the open session again, which clears
 	// that and brings no new layout.
@@ -535,6 +629,19 @@ export function DesktopLayout({
 
 	const desktopStateRef = useRef(desktopState);
 	desktopStateRef.current = desktopState;
+	// The pane the header's controls, the shortcuts and the keyboard act on.
+	// While a pane is zoomed it is the one on screen: zoom is the server's,
+	// another device or Alt+arrow can change the selection, and the selection
+	// can then name a pane that is not shown.
+	const headerBlockId =
+		!isMobile && zoomedPaneId && getAllPaneIds(desktopState.root).includes(zoomedPaneId)
+			? zoomedPaneId
+			: desktopState.activePane;
+	const headerBlockIdRef = useRef(headerBlockId);
+	headerBlockIdRef.current = headerBlockId;
+	// A pane asked to be closed, waiting on the confirmation. The id is the one
+	// asked about, whatever is selected by the time it is answered.
+	const [closeRequest, setCloseRequest] = useState<string | null>(null);
 	const sessionsRef = useRef(sessions);
 	sessionsRef.current = sessions;
 
@@ -555,6 +662,23 @@ export function DesktopLayout({
 	// Flag: true while a layout change is being processed (React re-render pending).
 	// While true, sendControlResize is suppressed to avoid sending stale proposed sizes.
 	const layoutPendingRef = useRef(false);
+	// Counts the layouts applied, so that a timer left from one does not end the next.
+	const layoutApplyRef = useRef(0);
+	// A size was asked for in that time and not sent.
+	const resizeSkippedRef = useRef(false);
+	// The size and cover this device last sent, kept across sessions (unlike
+	// lastSentSizeRef, which another client's size clears), and whether the
+	// session open now has yet to answer one.
+	const deviceSizeRef = useRef<{ cols: number; rows: number; cover?: PaneCover } | null>(null);
+	// The size sent that the session was last laid out for. Behind the last one
+	// sent, the server is still waiting to see whether that one lasts.
+	const laidOutSizeRef = useRef<{ cols: number; rows: number; cover?: PaneCover } | null>(null);
+	const awaitingOwnLayoutRef = useRef(false);
+	const awaitingSessionRef = useRef(controlSessionKey);
+	if (awaitingSessionRef.current !== controlSessionKey) {
+		awaitingSessionRef.current = controlSessionKey;
+		awaitingOwnLayoutRef.current = true;
+	}
 
 	const controlTerminal = useMultiplexedTerminal({
 		sessionId: controlSessionId || "",
@@ -563,8 +687,47 @@ export function DesktopLayout({
 		token: peerConn.token,
 		live: true,
 		onPaneViewport: (blockId, viewport) => viewports.receive(blockId, viewport),
-		onLayoutChange: (layout, serverZoomedPaneId) => {
+		onLayoutChange: (layout, serverZoomedPaneId, coverApplied, beside) => {
 			setControlLayout(layout);
+			// Only a layout laid out for what this device sent says where its
+			// keyboard goes: one a session sends before that is for another size,
+			// another keyboard, and following it would send a size twice.
+			const sentNow = lastSentSizeRef.current;
+			const answersUs =
+				!!sentNow &&
+				layout.width === sentNow.cols &&
+				layout.height === (beside && sentNow.cover ? sentNow.rows - sentNow.cover.rows : sentNow.rows);
+			const laid = laidOutSizeRef.current;
+			if (answersUs) laidOutSizeRef.current = sentNow;
+			else if (
+				laid &&
+				(layout.width !== laid.cols || layout.height !== (beside && laid.cover ? laid.rows - laid.cover.rows : laid.rows))
+			) {
+				laidOutSizeRef.current = null;
+			}
+			if (answersUs) {
+				setKeyboardBeside(beside);
+				// Ahead of the render too, for what this layout's own resize sends.
+				const keyboardUp = keyboardOverPanesRef.current || keyboardBesideActiveRef.current;
+				keyboardBesideActiveRef.current = keyboardUp && coverApplied && beside;
+				keyboardOverPanesRef.current = keyboardUp && coverApplied && !beside;
+			}
+			// A session just opened answers first with the size it last had, from
+			// before it heard from this device: its panes are drawn as they will be
+			// once it has, rather than from the top of their boxes, under a
+			// keyboard there, until it answers.
+			const device = deviceSizeRef.current;
+			const ownSize = !!device && layout.width === device.cols && layout.height === device.rows;
+			if (ownSize) awaitingOwnLayoutRef.current = false;
+			const shown =
+				awaitingOwnLayoutRef.current && coverApplied && device?.cover && keyboardOverPanesRef.current && !ownSize
+					? refitLayout(layout, device.cols, device.rows, device.cover, serverZoomedPaneId)
+					: layout;
+			// Ahead of the render: the frames this layout's resize sends arrive
+			// before it, and a pane without its fit would read as stuck.
+			paneFitsRef.current = extractPaneFits(shown);
+			paneSizesRef.current = gridSizes(shown, serverZoomedPaneId);
+			setLayoutCoverApplied(coverApplied);
 			setLayoutPanes({
 				sessionKey: controlSessionKey,
 				blockIds: [...extractPaneSizes(layout).keys()],
@@ -576,7 +739,10 @@ export function DesktopLayout({
 			// Clear lastSentSizeRef so the next user interaction re-sends our size.
 			// A size larger than ours by any amount is also someone else's: its
 			// last column or row would be cut off here.
-			const last = lastSentSizeRef.current;
+			const sent = lastSentSizeRef.current;
+			// Laid out with the keyboard beside the panes, the window is the one
+			// sent less the cover's rows.
+			const last = sent && beside && sent.cover ? { ...sent, rows: sent.rows - sent.cover.rows } : sent;
 			if (
 				last &&
 				(Math.abs(last.cols - layout.width) > 3 ||
@@ -601,38 +767,37 @@ export function DesktopLayout({
 			if (layoutSizeTimerRef.current) {
 				clearTimeout(layoutSizeTimerRef.current);
 			}
+			const apply = ++layoutApplyRef.current;
+			const layoutApplied = () => {
+				// A newer layout is being applied, and answers for itself.
+				if (apply !== layoutApplyRef.current) return;
+				layoutPendingRef.current = false;
+				if (!resizeSkippedRef.current) return;
+				resizeSkippedRef.current = false;
+				// The last size of a pinch can fall in that time, and nothing asks
+				// again after it. Only where the layout was the answer to this
+				// client's own size: answering another's would have the two
+				// resizing each other in turn.
+				if (answersUs) sendControlResize();
+			};
 			layoutSizeTimerRef.current = window.setTimeout(() => {
 				requestAnimationFrame(() => {
-					const sizes = extractPaneSizes(layout);
-					// The layout tree is always the full split tree now, even while a
-					// pane is zoomed. A zoomed pane's PTY fills the whole client, but
-					// its tree rect is still the normal (e.g. half-width) split rect —
-					// so size the zoomed pane to the full container to match its PTY.
-					// Use the zoom that came WITH this layout message, not the ref —
-					// the ref lags until React re-renders with the new state.
-					const zoomedId = serverZoomedPaneId;
-					for (const [blockId, size] of sizes) {
-						const ref = terminalRefs.current?.get(blockId);
-						if (!ref) continue;
-						if (zoomedId && blockId === zoomedId) {
-							ref.setExactSize(layout.width, layout.height);
-						} else {
-							ref.setExactSize(size.cols, size.rows);
-						}
+					const fits = extractPaneFits(shown);
+					for (const [blockId, size] of gridSizes(shown, serverZoomedPaneId)) {
+						terminalRefs.current?.get(blockId)?.setExactSize(size.cols, size.rows, fits.get(blockId)?.side);
 					}
-					// Re-enable sendControlResize but do NOT send one here.
-					// The layout message is the server's response to our resize — sending
-					// another resize creates a feedback loop (223→221→223→…).
-					layoutPendingRef.current = false;
+					// Nothing is sent here for the layout itself: it is the server's
+					// response to our resize, and sending another creates a feedback
+					// loop (223→221→223→…).
+					layoutApplied();
 				});
 				// Safety timeout: ensure layoutPending is cleared even if rAF doesn't fire
 				// (e.g. tab in background, browser throttling)
-				setTimeout(() => {
-					layoutPendingRef.current = false;
-				}, 500);
+				setTimeout(layoutApplied, 500);
 			}, 50);
 		},
 		onConnect: () => {
+			awaitingOwnLayoutRef.current = true;
 			// Declare the device so this client can own the glasses focus.
 			controlTerminal.sendClientInfo(variant);
 			// Send resize with retries for terminal refresh on session switch.
@@ -718,8 +883,177 @@ export function DesktopLayout({
 	// The resize message carries cols×rows for the entire session window,
 	// which is the sum of individual pane sizes + borders.
 	const controlResizeTimerRef = useRef<number | null>(null);
-	const lastSentSizeRef = useRef<{ cols: number; rows: number } | null>(null);
+	const lastSentSizeRef = useRef<{ cols: number; rows: number; cover?: PaneCover } | null>(null);
+	// Whether the keyboard is drawn over the panes now, for the cover a resize
+	// carries.
+	const keyboardOverPanesRef = useRef(false);
+	const paneBox = useCallback(
+		(id: string) =>
+			paneContainerRef.current?.querySelector(`[data-block-id="${CSS.escape(id)}"]`)?.getBoundingClientRect() ?? null,
+		[],
+	);
+	const gridOf = useCallback((id: string) => paneGrid(id, terminalRefs.current ?? new Map(), paneBox), [paneBox]);
+	// Each pane's grid on screen, with its place in a window `cols` x `rows`.
+	const measurePanes = useCallback((cols: number, rows: number, shown: PaneNode) => {
+		const panes: (PaneBoxCells & { id: string })[] = [];
+		let unmeasured = false;
+		for (const [id, rect] of layoutCells(shown, cols, rows).rects) {
+			const grid = gridOf(id);
+			if (!grid) {
+				unmeasured = true;
+				continue;
+			}
+			const { box, cell } = grid;
+			const pane = paneBox(id);
+			const head = pane ? Math.max(0, box.top - pane.top) : 0;
+			const foot = pane ? Math.max(0, pane.bottom - box.bottom) : 0;
+			const sides = pane ? { lead: Math.max(0, box.left - pane.left), tail: Math.max(0, pane.right - box.right) } : {};
+			panes.push({ id, ...rect, box, head, foot, ...sides, cellWidth: cell.width, cellHeight: cell.height });
+		}
+		return { panes, unmeasured };
+	}, [gridOf, paneBox]);
+	// The measured panes as they will be drawn once the server has laid out a
+	// window `cols` x `rows`: until its layout comes back they are drawn for
+	// the last one, and the server rounds every split again for the new size,
+	// so a pane's edge a pixel off where it is now is a cell off there.
+	const panesAt = useCallback(
+		(panes: readonly (PaneBoxCells & { id: string })[], shown: PaneNode, cols: number, rows: number, column: DOMRect) => {
+			const tree = treeAt(shown, cols, rows);
+			const spans = paneSpans(tree, column.height, paneInsetPx("vertical"));
+			const across = paneRanges(tree, column.width, paneInsetPx("horizontal"), "horizontal");
+			return boxesOver(panes, spans, column, across);
+		},
+		[],
+	);
+	// The rows the measured panes of `shown` add up to when drawn `height` tall.
+	const rowsWithin = useCallback((shown: PaneNode, panes: readonly (PaneBoxCells & { id: string })[], height: number): number | undefined => {
+		const spans = paneSpans(shown, height, paneInsetPx("vertical"));
+		return totalSizeFrom(shown, (id) => {
+			const p = panes.find((q) => q.id === id);
+			const span = spans.get(id);
+			return p && span ? { cols: p.cols, rows: (span.bottom - span.top - p.head - p.foot) / p.cellHeight } : null;
+		})?.rows;
+	}, []);
+	// The cover a resize of a window `cols` x `rows` carries, for the panes of
+	// `shown` on screen now: the cells under the keyboard, mapped through each
+	// pane's box and its place in the window by the server's rounding. Where the
+	// server will put the keyboard beside the panes for it, it is the one sent
+	// from there, or the panes would be resized again once they are measured.
+	const currentCover = useCallback((cols: number, rows: number, shown: PaneNode): PaneCover | undefined => {
+		const keyboard = keyboardOverPanesRef.current ? keyboardElRef.current?.getBoundingClientRect() : undefined;
+		if (!keyboard) return undefined;
+		const measured = measurePanes(cols, rows, shown);
+		const { unmeasured } = measured;
+		const column = paneColumnRef.current?.getBoundingClientRect();
+		const boxes = column ? panesAt(measured.panes, shown, cols, rows, column) : measured.panes;
+		// A pane showing its chat is left out: its terminal is not on screen, and
+		// the chat keeps clear of the keyboard by itself (`chatClearance`). Counted
+		// as a terminal, a short one would send every pane above or below the
+		// keyboard for want of five rows of a grid nobody sees.
+		const panes = boxes.filter((p) => !chatOpenPanesRef.current.has(p.id));
+		// A pane just mounted (another tab, another session) has no cells to
+		// measure yet. The keyboard has not moved, so the cover last sent is
+		// still where it is; without one, the pane would be given the rows
+		// under it.
+		const prev = lastSentSizeRef.current?.cover;
+		if (unmeasured && prev) return prev;
+		const { edge } = keyboardSpotRef.current;
+		let next = coverFromBoxes(panes, keyboard, edge, cols, rows);
+		const rects = panes.map((p) => ({ x: p.x, y: p.y, width: p.cols, height: p.rows }));
+		if (column && coverLayout(rects, cols, rows, next).declined) {
+			const left = rowsWithin(shown, panes, column.height - keyboard.height);
+			if (left !== undefined) next = besideCover(panes, keyboard, edge, cols, left, rows);
+		}
+		return coverStillHolds(prev, next) ? prev : next;
+	}, [measurePanes, panesAt, rowsWithin]);
+	const panesMeasured = useCallback(
+		(shown: PaneNode) => getAllPaneIds(shown).every((id) => gridOf(id) !== null),
+		[gridOf],
+	);
+	// Whether the server laid the panes out with the keyboard above or below
+	// them (`keyboardBeside` on the layout): over them it would leave a pane no
+	// usable part. The server decides, from the size and cover each resize
+	// carries, so a tab or a split that changes it is laid out once.
+	const [keyboardBeside, setKeyboardBeside] = useState(false);
+	const keyboardBesideActiveRef = useRef(false);
+	// What a resize carries while the keyboard is above or below the panes:
+	// the window it would be with the keyboard over them, and the cover it
+	// would have there, so the server can tell when it fits again. The
+	// server takes the cover's rows back off, which leaves the panes the
+	// `rows` measured here whatever those rows come to.
+	const besideSize = useCallback((cols: number, rows: number, shown: PaneNode): { cols: number; rows: number; cover?: PaneCover } => {
+		const kb = keyboardElRef.current?.getBoundingClientRect();
+		const column = paneColumnRef.current?.getBoundingClientRect();
+		const cell = cellSize(terminalRefs.current ?? new Map());
+		if (!kb || !column || !cell) return { cols, rows };
+		// The keyboard and the panes' column as they were when this device last
+		// sent a size (to this session or another): that size and cover stand,
+		// as long as the panes have the rows it leaves them. Rows measured here
+		// depend on how many strips the tree stacks, so adding the cover back
+		// to them would make a window a row off the one measured over the
+		// panes, and every pane would be resized for it. A tree that
+		// measures fewer is estimated afresh. Another tab of the session can
+		// measure a few columns more, which the resize tolerates.
+		const last = deviceSizeRef.current;
+		const spare = last && last === lastSentSizeRef.current ? 3 : 0;
+		if (
+			last?.cover &&
+			cols >= last.cols &&
+			cols - last.cols <= spare &&
+			rows >= last.rows - last.cover.rows &&
+			sentWithKeyboardRef.current === keyboardKey()
+		) {
+			return last;
+		}
+		const edge = keyboardSpotRef.current.edge;
+		// What the panes will measure once the keyboard is over them.
+		const now = measurePanes(cols, rows, shown);
+		if (!now.unmeasured) {
+			const overRows = rowsWithin(shown, now.panes, column.height);
+			if (overRows) {
+				const over = panesAt(now.panes, shown, cols, overRows, column);
+				const { rects } = layoutCells(shown, cols, overRows);
+				// Left out as `currentCover` leaves them, or the cover sent from
+				// beside the panes would not be the one measured once over them.
+				const terminals = over.filter((p) => !chatOpenPanesRef.current.has(p.id));
+				if (terminals.length === 0) return { cols, rows: overRows };
+				const cover = besideCover(terminals.map((p) => ({ ...p, ...rects.get(p.id) })), kb, edge, cols, rows, overRows);
+				if (cover) return { cols, rows: overRows, cover };
+			}
+		}
+		// A pane just mounted has no cells to measure yet: counted from the
+		// column's edge, with the cover rounded up and the window down.
+		const coverRows = Math.ceil(kb.height / cell.height);
+		const windowRows = rows + Math.floor(kb.height / cell.height);
+		const col0 = Math.max(0, Math.min(cols, Math.floor((kb.left - column.left) / cell.width) - 1));
+		const col1 = Math.max(col0, Math.min(cols, Math.ceil((kb.right - column.left) / cell.width)));
+		return { cols, rows: windowRows, cover: { edge, rows: coverRows, col0, col1 } };
+	}, [measurePanes, panesAt, rowsWithin]);
+	// Where the keyboard is and how large, for telling whether the cover last
+	// sent still describes it.
+	const sentWithKeyboardRef = useRef<string | null>(null);
+	const keyboardKey = useCallback((): string | null => {
+		const kb = keyboardElRef.current?.getBoundingClientRect();
+		const column = paneColumnRef.current?.getBoundingClientRect();
+		if (!kb || !column) return null;
+		const { edge, align } = keyboardSpotRef.current;
+		return `${edge}-${align} ${Math.round(kb.width)}x${Math.round(kb.height)} ${Math.round(column.width)}x${Math.round(column.height)} ${keyboardOffsetRef.current}`;
+	}, []);
+	// The size and cover a resize of what measures `cols` x `rows` carries.
+	const sizeToSend = useCallback(
+		(cols: number, rows: number, shown: PaneNode): { cols: number; rows: number; cover?: PaneCover } =>
+			keyboardBesideActiveRef.current ? besideSize(cols, rows, shown) : { cols, rows, cover: currentCover(cols, rows, shown) },
+		[besideSize, currentCover],
+	);
+	// Set while a divider is held: the drag moves the panes' boxes, and their
+	// proposed sizes then add up to a window a cell or two off the real one.
+	// Nothing is sent until the release, which sends ratios rather than a size.
+	const dividerDragActiveRef = useRef(false);
+	// Spare rows seen, and since when; and the screen they were last sent for.
+	const spareRowsRef = useRef<{ key: string; since: number } | null>(null);
+	const settledScreenRef = useRef<string | null>(null);
 
+	const sendControlResizeRef = useRef<() => void>(() => {});
 	const sendControlResize = useCallback(() => {
 		if (controlResizeTimerRef.current) {
 			clearTimeout(controlResizeTimerRef.current);
@@ -735,8 +1069,10 @@ export function DesktopLayout({
 			// would return stale values and cause size oscillation.
 			if (layoutPendingRef.current) {
 				console.log("[Resize] Skipped: layout pending");
+				resizeSkippedRef.current = true;
 				return;
 			}
+			if (dividerDragActiveRef.current) return;
 
 			// When zoomed, compute size from the zoomed pane only (it fills the screen).
 			// When not zoomed, compute from the full tree.
@@ -767,8 +1103,25 @@ export function DesktopLayout({
 			// Use proposed dimensions (what fits each container) instead of actual
 			// xterm size, since in control mode xterm size is set by the server's
 			// layout messages, not by FitAddon.fit().
-			const totalSize = computeTotalSizeFromTree(root, terminalRefs, true);
+			const totalSize = computeTotalSizeFromTree(root, terminalRefs, gridOf);
 			if (totalSize && totalSize.cols > 0 && totalSize.rows > 0) {
+				// Back to where the session is laid out, within the tolerance or
+				// not: unsaid, the server would take the smaller size sent since.
+				const laid = laidOutSizeRef.current;
+				const sent = lastSentSizeRef.current;
+				const laidRows = laid && keyboardBesideActiveRef.current ? laid.rows - (laid.cover?.rows ?? 0) : laid?.rows;
+				const isBack =
+					!!laid &&
+					!!sent &&
+					laidRows !== undefined &&
+					laid.cols === sent.cols &&
+					laid.rows > sent.rows &&
+					totalSize.cols >= laid.cols &&
+					totalSize.cols - laid.cols <= 3 &&
+					totalSize.rows >= laidRows &&
+					totalSize.rows - laidRows <= 3 &&
+					(!keyboardBesideActiveRef.current || sentWithKeyboardRef.current === keyboardKey());
+				if (isBack) lastSentSizeRef.current = deviceSizeRef.current = laid;
 				const last = lastSentSizeRef.current;
 				// Tolerate up to 3 spare cols/rows to prevent resize oscillation:
 				// proposeDimensions() and the server layout can disagree by 2-3
@@ -776,27 +1129,57 @@ export function DesktopLayout({
 				// layout's tmux-convention cell rects) and CSS layout differences.
 				// Never tolerate fewer than were sent: the screen would then be cut
 				// off at the pane's edge.
-				if (
+				// Beside the panes, what is sent is the window with the keyboard over
+				// them, which is what the tolerance compares.
+				const beside = keyboardBesideActiveRef.current ? besideSize(totalSize.cols, totalSize.rows, root) : null;
+				const target = beside ?? totalSize;
+				const withinTolerance =
 					last &&
-					totalSize.cols >= last.cols &&
-					totalSize.rows >= last.rows &&
-					totalSize.cols - last.cols <= 3 &&
-					totalSize.rows - last.rows <= 3
-				) {
-					return; // Within tolerance, skip
+					target.cols >= last.cols &&
+					target.rows >= last.rows &&
+					target.cols - last.cols <= 3 &&
+					target.rows - last.rows <= 3;
+				let cover = beside
+					? withinTolerance && last && last.cols !== target.cols
+						? besideSize(last.cols, totalSize.rows, root).cover
+						: beside.cover
+					: withinTolerance && last
+						? currentCover(last.cols, last.rows, root)
+						: currentCover(target.cols, target.rows, root);
+				let rows = withinTolerance && last ? last.rows : target.rows;
+				const column = paneContainerRef.current?.getBoundingClientRect();
+				const cell = gridOf(desktopStateRef.current.activePane)?.cell.height;
+				const screen = `${column?.width}x${column?.height} ${cell} ${root.id}`;
+				if (settledScreenRef.current !== screen) settledScreenRef.current = null;
+				if (withinTolerance && !isBack && sameCover(last.cover, cover)) {
+					// Rows to spare that stay are given to the panes, once for a
+					// screen: where the rounding makes them, it would make them again.
+					if (beside || target.rows === last.rows || !sameSize(laidOutSizeRef.current, last) || settledScreenRef.current) {
+						spareRowsRef.current = null;
+						return;
+					}
+					const key = `${screen} ${target.rows}`;
+					if (spareRowsRef.current?.key !== key) {
+						spareRowsRef.current = { key, since: performance.now() };
+						window.setTimeout(() => sendControlResizeRef.current(), SPARE_ROWS_SETTLE_MS);
+						return;
+					}
+					if (performance.now() - spareRowsRef.current.since < SPARE_ROWS_SETTLE_MS) return;
+					settledScreenRef.current = screen;
+					rows = target.rows;
+					cover = currentCover(last.cols, rows, root);
 				}
-				lastSentSizeRef.current = {
-					cols: totalSize.cols,
-					rows: totalSize.rows,
-				};
-				console.log(`[Resize] Sending: ${totalSize.cols}x${totalSize.rows}`);
-				controlTerminalRef.current.resize(totalSize.cols, totalSize.rows);
-				// Per-client sizing: report the size we render each visible pane at,
-				// from the same proposed dimensions the total was summed from (zoom-
-				// aware root). Sent with resize so demands never lag the layout.
-				controlTerminalRef.current.sendPaneDemands(
-					collectPaneDemands(root, terminalRefs),
+				spareRowsRef.current = null;
+				// Only the cover moved: the window keeps the size it has, or the
+				// rounding the tolerance absorbs would resize every pane with it.
+				const size = { cols: withinTolerance && last ? last.cols : target.cols, rows };
+				lastSentSizeRef.current = { cols: size.cols, rows: size.rows, cover };
+				deviceSizeRef.current = lastSentSizeRef.current;
+				sentWithKeyboardRef.current = keyboardKey();
+				console.log(
+					`[Resize] Sending: ${size.cols}x${size.rows}${cover ? ` cover ${cover.edge} ${cover.rows} ${cover.col0}-${cover.col1}` : ""}`,
 				);
+				controlTerminalRef.current.resize(size.cols, size.rows, undefined, cover);
 			} else {
 				console.log(
 					`[Resize] Failed to compute size, root type=${root.type}, totalSize=`,
@@ -804,7 +1187,8 @@ export function DesktopLayout({
 				);
 			}
 		}, 50);
-	}, []);
+	}, [currentCover, gridOf]);
+	sendControlResizeRef.current = sendControlResize;
 
 	// Compute control pane tree synchronously (not via useEffect) to avoid blockId mismatch
 	const controlPaneTree = useMemo(() => {
@@ -817,7 +1201,6 @@ export function DesktopLayout({
 	// incoming server tree. Applying it mid-drag would snap every divider to
 	// the server's freshly-rounded ratios, so dragging one divider visibly
 	// nudges the others.
-	const dividerDragActiveRef = useRef(false);
 	const pendingControlTreeRef = useRef<PaneNode | null>(null);
 
 	const applyControlTree = useCallback((tree: PaneNode) => {
@@ -872,7 +1255,50 @@ export function DesktopLayout({
 
 	// Build control mode context for PaneContainer.
 	// Always defined - Terminal components always use control mode.
+	const paneSizes = useMemo(
+		() => (controlLayout ? extractPaneSizes(controlLayout) : new Map<string, { cols: number; rows: number }>()),
+		[controlLayout],
+	);
+	const paneFits = useMemo(
+		() => (controlLayout ? extractPaneFits(controlLayout) : new Map<string, PaneFit>()),
+		[controlLayout],
+	);
+	const paneFitsRef = useRef(paneFits);
+	paneFitsRef.current = paneFits;
+	// The grid each pane is given by the last layout, for a pane mounted after
+	// it was applied (a split remounts the one split) to keep, rather than
+	// whatever its box measures.
+	const paneSizesRef = useRef(new Map<string, { cols: number; rows: number }>());
+	// While a divider is held, the sizes the panes will have once it is let go,
+	// from the ratios on screen by the server's own rounding and what the
+	// keyboard's cover leaves of them, so what the drag shows is what the
+	// release gives.
+	const [dividerDragging, setDividerDragging] = useState(false);
+	const predictedPaneSizes = useMemo(() => {
+		if (!dividerDragging || !controlLayout || zoomedPaneId) return null;
+		const { width, height } = controlLayout;
+		// The cover the release will send, not the one sent last: the keyboard
+		// maps to other cells of a pane once the divider has moved its box.
+		const cover =
+			keyboardBesideActiveRef.current || !lastSentSizeRef.current ? undefined : currentCover(width, height, desktopState.root);
+		return new Map(
+			[...layoutCells(desktopState.root, width, height).rects].map(([id, r]) => {
+				const fit = coverFit({ x: r.x, y: r.y, width: r.cols, height: r.rows }, width, height, cover);
+				return [id, fit ? { cols: fit.cols, rows: fit.rows } : { cols: r.cols, rows: r.rows }];
+			}),
+		);
+	}, [dividerDragging, controlLayout, zoomedPaneId, desktopState.root, currentCover]);
 	const controlModeContext: ControlModeContext = {
+		// A zoomed pane is the whole window; the layout still carries the split
+		// it will return to.
+		paneSize: (blockId: string) =>
+			blockId === zoomedPaneId && controlLayout
+				? {
+						cols: paneFits.get(blockId)?.cols ?? controlLayout.width,
+						rows: paneFits.get(blockId)?.rows ?? controlLayout.height,
+					}
+				: (predictedPaneSizes?.get(blockId) ?? paneSizes.get(blockId)),
+		paneFit: (blockId: string) => paneFits.get(blockId),
 		getControlConfig: (blockId: string): ControlModeConfig | undefined => {
 			return {
 				blockId,
@@ -915,8 +1341,19 @@ export function DesktopLayout({
 					// Send the requested geometry without consulting the dedup cache;
 					// this is the escape hatch when the server's pane size disagrees
 					// with what we last sent (e.g. a stale size held it stuck).
-					lastSentSizeRef.current = { cols, rows };
-					controlTerminalRef.current.resize(cols, rows);
+					// A pane too new to measure has not been drawn at a size yet, so
+					// it cannot be stuck at one; the resize its layout is followed
+					// by carries the cover it will be measured to.
+					if (keyboardOverPanesRef.current && !panesMeasured(desktopStateRef.current.root)) {
+						sendControlResize();
+						return;
+					}
+					// `cols` x `rows` is what fits the pane; the cover comes off it on the server.
+					const out = sizeToSend(cols, rows, desktopStateRef.current.root);
+					lastSentSizeRef.current = out;
+					deviceSizeRef.current = out;
+					sentWithKeyboardRef.current = keyboardKey();
+					controlTerminalRef.current.resize(out.cols, out.rows, undefined, out.cover);
 				},
 				scrollBy: (lines: number) => {
 					if (!controlTerminalRef.current.isConnected) return;
@@ -942,13 +1379,10 @@ export function DesktopLayout({
 					offset: viewports.offset(blockId),
 					historySize: viewports.historySize(blockId),
 				}),
+				coveredBy: () => keyboardCoverRef.current?.getBoundingClientRect() ?? null,
+				fit: () => paneFitsRef.current.get(blockId),
+				size: () => paneSizesRef.current.get(blockId),
 			};
-		},
-		splitPane: (blockId: string, direction: "h" | "v") => {
-			controlTerminalRef.current.splitPane(blockId, direction);
-		},
-		closePane: (blockId: string) => {
-			controlTerminalRef.current.closePane(blockId);
 		},
 		zoomPane: (blockId: string) => {
 			console.log(`[zoom] ${blockId} (current=${zoomedPaneId})`);
@@ -956,22 +1390,18 @@ export function DesktopLayout({
 			// layout push confirms it, so all clients stay in sync.
 			controlTerminalRef.current.zoomPane(blockId, zoomedPaneId !== blockId);
 		},
-		isZoomed: zoomedPaneId !== null,
-		setKeyboardVisible: isTablet
-			? (visible: boolean) => setShowKeyboard(visible)
-			: undefined,
 		onCopyPrompt: (text: string) => {
 			// A pane showing its chat has no terminal input on screen: the text
 			// goes to the chat's composer, where it will be sent from.
-			const pane = activePaneRef.current;
+			const pane = headerBlockIdRef.current;
 			if (chatOpenPanes.has(pane)) {
 				chatInsertIdRef.current += 1;
 				setChatInsert({ blockId: pane, text, id: chatInsertIdRef.current });
 				return;
 			}
-			if (isTablet) {
+			if (docksKeyboard) {
 				setShowKeyboard(true);
-				setTimeout(() => floatingKeyboardRef.current?.setInputText(text), 200);
+				tabletKeyboardRef.current?.setInputText(text);
 			} else if (isMobile) {
 				terminalRefs.current
 					.get(activePaneRef.current)
@@ -985,8 +1415,8 @@ export function DesktopLayout({
 		onShowSessions: isMobile
 			? onShowSessionList
 			: () => setShowSessionModal(true),
-		onShowDashboard: () => setShowDashboard(true),
-		onOpenFileViewer: openSessionFiles,
+		sessionListShown: isMobile ? sessionListOpen : showSessionModal,
+		keyboardBox,
 		chatRequest,
 		chatInsert,
 		onChatInsertApplied: (id: number) =>
@@ -1010,7 +1440,12 @@ export function DesktopLayout({
 	const [moveDrag] = useState(() => new MoveDrag(() => moveEnvRef.current));
 	useEffect(() => () => moveDrag.dispose(), [moveDrag]);
 	const moving = useSyncExternalStore(moveDrag.subscribe, () => moveDrag.get() !== null);
-	useEffect(() => setDisplayedSession(controlSessionKey), [controlSessionKey]);
+	useEffect(() => {
+		setDisplayedSession(controlSessionKey);
+		// A menu is for a block on screen: one left open while the session
+		// changed would come back over the next visit, about nothing in view.
+		if (getMoveUi().menu) closeMoveUi();
+	}, [controlSessionKey]);
 	// A zoomed block hides where the moved one went. The phone always zooms.
 	useEffect(
 		() =>
@@ -1039,7 +1474,12 @@ export function DesktopLayout({
 		if (!key || moveEnvRef.current.session?.main) return;
 		(isMobileRef.current ? openBlockMenu : openMoveSheet)({ sessionKey: key, blockId });
 	}, []);
-	controlModeContext.onBlockMenu = openMenuFor;
+	// A phone's menu is for the session on screen, the main's included: it holds
+	// the files, the dashboard and the reload as well as the block's own rows.
+	const openPhoneMenu = (blockId: string) => {
+		if (activeSession) openBlockMenu({ sessionKey: sessionKeyOf(activeSession), blockId });
+	};
+	controlModeContext.onBlockMenu = isMobile ? openPhoneMenu : openMenuFor;
 	controlModeContext.onGripPress = (e, blockId) => {
 		const { session } = moveEnvRef.current;
 		if (session && !session.main) moveDrag.press(e, { kind: "block", session, blockId });
@@ -1085,14 +1525,14 @@ export function DesktopLayout({
 	const handleSplit = useCallback((direction: "horizontal" | "vertical") => {
 		// The shortcut reaches here with the buttons hidden on the main.
 		if (activeIsMainRef.current) return;
-		const activeId = activePaneRef.current;
+		const activeId = headerBlockIdRef.current;
 		const dir = direction === "horizontal" ? "h" : "v";
 		controlTerminalRef.current.splitPane(activeId, dir);
 		// The server responds with a layout message
 	}, []);
 
 	const handleClosePane = useCallback((blockId?: string) => {
-		const targetId = blockId || activePaneRef.current;
+		const targetId = blockId || headerBlockIdRef.current;
 		controlTerminalRef.current.closePane(targetId);
 		// The server responds with a layout message
 	}, []);
@@ -1101,7 +1541,7 @@ export function DesktopLayout({
 	const handlePaste = useCallback(async () => {
 		const pasteText = async (text: string) => {
 			if (text) {
-				const ref = terminalRefs.current?.get(activePaneRef.current);
+				const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 				ref?.sendInput(text);
 			}
 		};
@@ -1121,10 +1561,11 @@ export function DesktopLayout({
 						"clipboard-image.png",
 					);
 					if (result.ok && result.path) {
-						const ref = terminalRefs.current?.get(activePaneRef.current);
+						const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 						ref?.sendInput(imagePastePayload(result.path));
 					} else {
 						console.error("Upload failed:", result.error);
+						showToast({ text: t("files.uploadFailed", { error: result.error ?? "" }), error: true });
 					}
 					return;
 				}
@@ -1186,7 +1627,7 @@ export function DesktopLayout({
 			if (shortcut.kind === "move-block" && isWriting(e.target)) return;
 			e.preventDefault();
 			const activeTerminal = () =>
-				terminalRefs.current?.get(activePaneRef.current);
+				terminalRefs.current?.get(headerBlockIdRef.current);
 
 			switch (shortcut.kind) {
 				case "focus-pane":
@@ -1196,7 +1637,7 @@ export function DesktopLayout({
 					moveByKey(shortcut.side);
 					return;
 				case "move-sheet":
-					openMenuFor(activePaneRef.current);
+					openMenuFor(headerBlockIdRef.current);
 					return;
 				case "undo-move":
 					void undoMove();
@@ -1205,7 +1646,10 @@ export function DesktopLayout({
 					handleSplit(shortcut.direction);
 					return;
 				case "close-block":
-					handleClosePane();
+					// The server refuses a window's last pane; there is nothing to ask.
+					if (getAllPaneIds(desktopStateRef.current.root).length > 1) {
+						setCloseRequest(headerBlockIdRef.current);
+					}
 					return;
 				case "copy": {
 					// With no selection the browser's own copy is still suppressed and
@@ -1226,7 +1670,7 @@ export function DesktopLayout({
 					return;
 				case "font-size-reset": {
 					const ref = activeTerminal();
-					if (ref) ref.changeFontSize(DEFAULT_FONT_SIZE - ref.getFontSize());
+					if (ref) ref.changeFontSize(loadDefaultFontSize() - ref.getFontSize());
 					return;
 				}
 				case "toggle-session-modal":
@@ -1281,13 +1725,37 @@ export function DesktopLayout({
 		handleSplit,
 	]);
 
-	// Floating keyboard handlers (for tablet mode)
+	// What the keyboard over the panes sends and shows
 	const handleKeyboardSend = useCallback((char: string): boolean => {
 		if (!controlTerminalRef.current.isConnected) return false;
-		const ref = terminalRefs.current?.get(activePaneRef.current);
+		const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 		if (!ref) return false;
 		ref.sendInput(char);
 		return true;
+	}, []);
+
+	// The word being composed is drawn by the focused pane's terminal, and the
+	// system keyboard types into its field. Each is taken back from the terminal
+	// it was given to, held itself: focus may have moved on, and a phone's one
+	// terminal goes on to the next pane, so its old pane's id finds nothing.
+	const preeditTerminalRef = useRef<TerminalRef | null>(null);
+	const handleKeyboardReading = useCallback((text: string) => {
+		const terminal = terminalRefs.current?.get(headerBlockIdRef.current) ?? null;
+		if (preeditTerminalRef.current !== terminal) preeditTerminalRef.current?.setPreedit("");
+		terminal?.setPreedit(text);
+		preeditTerminalRef.current = text ? terminal : null;
+	}, []);
+
+	const keyboardCursorText = useCallback(
+		() => terminalRefs.current?.get(headerBlockIdRef.current)?.cursorText() ?? null,
+		[],
+	);
+
+	const systemTerminalRef = useRef<TerminalRef | null>(null);
+	const handleSystemKeyboard = useCallback((on: boolean) => {
+		const terminal = on ? (terminalRefs.current?.get(headerBlockIdRef.current) ?? null) : systemTerminalRef.current;
+		systemTerminalRef.current = on ? terminal : null;
+		terminal?.systemKeyboard(on);
 	}, []);
 
 	const handleFilePicker = useCallback(() => {
@@ -1305,22 +1773,24 @@ export function DesktopLayout({
 			try {
 				const result = await uploadImage(file, getActivePeerId());
 				if (result.ok && result.path) {
-					const ref = terminalRefs.current?.get(activePaneRef.current);
+					const ref = terminalRefs.current?.get(headerBlockIdRef.current);
 					ref?.sendInput(imagePastePayload(result.path));
 				} else {
 					console.error("Upload failed:", result.error);
+					showToast({ text: t("files.uploadFailed", { error: result.error ?? "" }), error: true });
 				}
 			} finally {
 				setIsUploading(false);
 			}
 		},
-		[getActivePeerId],
+		[getActivePeerId, t],
 	);
 
 	const handleFocusPane = useCallback((blockId: string) => {
-		// Clear selection in all terminals to prevent stale selection on other panes
-		for (const [, ref] of terminalRefs.current) {
-			ref?.clearSelection();
+		// A stale selection on the other panes only: the press that focuses this
+		// one has already started a selection of its own.
+		for (const [id, ref] of terminalRefs.current) {
+			if (id !== blockId) ref?.clearSelection();
 		}
 		setDesktopState((prev) => ({ ...prev, activePane: blockId }));
 		controlTerminalRef.current.selectPane(blockId);
@@ -1356,12 +1826,21 @@ export function DesktopLayout({
 	// During a drag, only the local (optimistic) tree updates — nothing is
 	// sent. On release, handleSplitDragStateChange syncs the ratios once.
 	const handleSplitRatioChange = useCallback(
-		(nodeId: string, ratio: number[], dividerIndex: number) => {
+		(nodeId: string, dividerIndex: number, { pos, length, direction }: DividerMove) => {
 			dividerDragDirtyRef.current = true;
-			setDesktopState((prev) => ({
-				...prev,
-				root: applyBoundaryDrag(prev.root, nodeId, ratio, dividerIndex),
-			}));
+			setDesktopState((prev) => {
+				const cell = cellSize(terminalRefs.current ?? new Map());
+				const drag: DividerDrag = {
+					pos,
+					length,
+					inset: paneInsetPx(direction),
+					min:
+						direction === "horizontal"
+							? MIN_PANE_CELLS.cols * (cell?.width ?? 8)
+							: MIN_PANE_CELLS.rows * (cell?.height ?? 18),
+				};
+				return { ...prev, root: dragDivider(prev.root, nodeId, dividerIndex, drag) };
+			});
 		},
 		[],
 	);
@@ -1369,6 +1848,7 @@ export function DesktopLayout({
 	const handleSplitDragStateChange = useCallback(
 		(active: boolean) => {
 			dividerDragActiveRef.current = active;
+			setDividerDragging(active);
 			if (active) return;
 			// Drag ended. Any tree deferred mid-drag predates the final ratios —
 			// drop it; the layout push answering set-split-ratios supersedes it.
@@ -1376,6 +1856,25 @@ export function DesktopLayout({
 			const dirty = dividerDragDirtyRef.current;
 			dividerDragDirtyRef.current = false;
 			if (!dirty || !controlTerminalRef.current.isConnected) return;
+			// Each split lands on whole cells, as the server will count them: the
+			// share sent is one the server rounds back to the cells the drag
+			// showed, and the boxes on screen take those proportions now rather
+			// than when the layout comes back.
+			const layout = controlLayoutRef.current;
+			const cells = layout
+				? layoutCells(desktopStateRef.current.root, layout.width, layout.height).splits
+				: null;
+			const onCells = (node: PaneNode): PaneNode => {
+				if (node.type !== "split") return node;
+				const children = node.children.map(onCells);
+				const split = node.children.length === 2 ? cells?.get(node.id) : undefined;
+				if (!split) return { ...node, children };
+				const share = shareForCells(split);
+				return { ...node, children, ratio: [share * 100, 100 - share * 100], cells: split.usable + 1, share };
+			};
+			const root = onCells(desktopStateRef.current.root);
+			desktopStateRef.current = { ...desktopStateRef.current, root };
+			setDesktopState((prev) => ({ ...prev, root: onCells(prev.root) }));
 			// A boundary drag renormalizes several splits, so sync ALL split
 			// ratios in one atomic relayout — idempotent, no diffing needed. Each
 			// split is identified for the server by one leaf from each side:
@@ -1400,13 +1899,26 @@ export function DesktopLayout({
 					paneA,
 					paneB,
 					dir: node.direction === "horizontal" ? "h" : "v",
-					ratio: Math.min(0.9, Math.max(0.1, share)),
+					ratio: clampSplitShare(share),
 				});
 			};
 			collect(desktopStateRef.current.root);
-			controlTerminalRef.current.setSplitRatios(entries.slice(0, 32));
+			// The keyboard may have come to reach other panes under the drag,
+			// which nothing sent while the divider was held. Its cover over the
+			// boxes as let go goes with the ratios, or each pane it now reaches
+			// is resized twice: to the ratios, then to the cover.
+			const last = lastSentSizeRef.current;
+			// Beside the panes the keyboard has not moved, and the cover sent last
+			// is still the one it would have over them.
+			const cover = last ? (keyboardBesideActiveRef.current ? last.cover : currentCover(last.cols, last.rows, root)) : undefined;
+			const coverChanged = !!last && !sameCover(last.cover, cover);
+			if (coverChanged && last) lastSentSizeRef.current = { ...last, cover };
+			controlTerminalRef.current.setSplitRatios(entries.slice(0, 32), coverChanged ? (cover ?? null) : undefined);
+			// Once the layout answering the ratios has landed, so the size
+			// measured is the real one.
+			window.setTimeout(() => sendControlResize(), 300);
 		},
-		[],
+		[sendControlResize, currentCover],
 	);
 
 	// What is actually on screen. The rule, and the reason a phone does not wait
@@ -1549,6 +2061,13 @@ export function DesktopLayout({
 			) ?? null)
 		: null;
 	activeIsMainRef.current = !!activeSession?.main;
+	paneSessionKeyRef.current = activePaneSessionKey;
+	/** The session the file viewer was last opened for or followed to. */
+	const followedSessionKeyRef = useRef<string | null>(activePaneSessionKey);
+	// Another session is on screen and its directory is not known yet. The open
+	// viewer is still the last one's, maybe on another machine, and would save
+	// there under this one's name.
+	const filesAwaitDir = followedSessionKeyRef.current !== activePaneSessionKey && !sessionDir(activeSession);
 
 	// The phone's back gesture closes what is on top rather than leaving the app.
 	// Once something has been opened there is always a history entry to pop, and
@@ -1556,17 +2075,208 @@ export function DesktopLayout({
 	//
 	// Desktop and tablet are left alone: nothing here ever pushes on those, so
 	// back has always walked out of the app and this would silently change that.
-	const fileViewerVisible = activeFileViewerDir
-		? fileViewerOpenDirs.has(activeFileViewerDir)
-		: false;
+	// Files sit beside the panes from the width the viewer lays out in two
+	// columns (`FileViewer`'s own test); below it they cover the screen.
+	const filesDocked = !isMobile && viewportWidth >= FILES_DOCK_MIN_PX;
+	const fileViewerVisible =
+		!!activeFileViewerDir && fileViewerOpenDirs.has(activeFileViewerDir) && (filesDocked || !filesAwaitDir);
+	// Files and the dashboard side by side need their least widths and the
+	// panes' together. Short of that, the one opened last stays.
+	const lastPanelRef = useRef<"files" | "dashboard" | null>(null);
+	useLayoutEffect(() => {
+		if (fileViewerVisible) lastPanelRef.current = "files";
+	}, [fileViewerVisible]);
+	useLayoutEffect(() => {
+		if (showDashboard) lastPanelRef.current = "dashboard";
+	}, [showDashboard]);
+	useLayoutEffect(() => {
+		if (!filesDocked || !fileViewerVisible || !showDashboard) return;
+		if (viewportWidth >= BOTH_PANELS_MIN_PX) return;
+		if (lastPanelRef.current === "dashboard" && activeFileViewerDir) {
+			closeFileViewer(activeFileViewerDir);
+		} else {
+			setShowDashboard(false);
+		}
+	}, [filesDocked, fileViewerVisible, showDashboard, viewportWidth, activeFileViewerDir, closeFileViewer]);
+	// The pane that keyboard types into, once the session list has
+	// described it: the one the header acts on, which is the one on screen.
+	const keyboardBlock = docksKeyboard
+		? activeSession?.blocks?.find((p) => p.blockId === headerBlockId)
+		: undefined;
+	const keyboardPane = keyboardBlock
+		? {
+				blockId: keyboardBlock.blockId,
+				agent: keyboardBlock.agent,
+				cwd: keyboardBlock.currentPath ?? activeSession?.currentPath,
+			}
+		: undefined;
 	const chatPaneOnScreen = chatOpenPanes.has(desktopState.activePane)
 		? desktopState.activePane
 		: null;
 
+	// A phone's list, dashboard and files take the whole screen, the keyboard's too.
+	const phonePageOpen = isMobile && (!!sessionListOpen || showDashboard || fileViewerVisible);
+	// A chat's field asks for the slot while it has the focus: its keyboard is
+	// drawn there, and the terminal's is not.
+	const [chatClaims, setChatClaims] = useState<ReadonlySet<string>>(() => new Set());
+	const [chatKeyboardEl, setChatKeyboardEl] = useState<HTMLElement | null>(null);
+	const claimChatKeyboard = useCallback((id: string, on: boolean) => {
+		setChatClaims((prev) => {
+			if (prev.has(id) === on) return prev;
+			const next = new Set(prev);
+			if (on) next.add(id);
+			else next.delete(id);
+			return next;
+		});
+	}, []);
+	const chatKeyboardHost = useMemo<DockedKeyboardHost | null>(
+		() => (docksKeyboard ? { el: chatKeyboardEl, claim: claimChatKeyboard } : null),
+		[docksKeyboard, chatKeyboardEl, claimChatKeyboard],
+	);
+	useEffect(() => {
+		publishDockedKeyboardHost(chatKeyboardHost);
+		return () => publishDockedKeyboardHost(null);
+	}, [chatKeyboardHost]);
+	const chatKeyboardUp = docksKeyboard && chatClaims.size > 0;
+	const keyboardShown =
+		docksKeyboard && !phonePageOpen && (chatKeyboardUp || (showKeyboard && !chatPaneOnScreen));
+	// One keyboard in the slot, so one control for it: on a pane showing its
+	// chat the control opens and closes the chat's keyboard, which lives as
+	// long as its field has the focus.
+	const showSlotKeyboard = () => {
+		if (!chatPaneOnScreen) {
+			setShowKeyboard(true);
+			return;
+		}
+		document
+			.querySelector<HTMLTextAreaElement>(
+				`[data-block-id="${CSS.escape(chatPaneOnScreen)}"] [data-chat-field]`,
+			)
+			?.focus();
+	};
+	const hideSlotKeyboard = () => {
+		if (chatKeyboardUp) {
+			const focused = document.activeElement;
+			if (focused instanceof HTMLElement) focused.blur();
+			return;
+		}
+		if (keyboardShown) countPutAway("button");
+		setShowKeyboard(false);
+	};
+	const toggleSlotKeyboard = () => (keyboardShown ? hideSlotKeyboard() : showSlotKeyboard());
+	// The phone's bar keeps to the pane keyboard: it also puts that keyboard
+	// away when the phone is turned upright, which must not take the focus from
+	// a chat field being typed into.
+	controlModeContext.dockedKeyboard = phoneLandscape
+		? { shown: showKeyboard, show: () => setShowKeyboard(true), hide: () => setShowKeyboard(false) }
+		: undefined;
+	// The dashboard is the one thing beside the panes the keyboard may sit over.
+	// On the right, open files stand between the two; below the panes rather
+	// than over them, it has their column alone.
+	const dashboardBeside =
+		showDashboard && filesDocked && layoutCoverApplied && (dashboardSide === "left" || !fileViewerVisible);
+	useEffect(() => {
+		const column = paneColumnRef.current;
+		const row = panelRowRef.current;
+		const keyboard = keyboardElRef.current;
+		if (!keyboardShown || !column || !row || !keyboard) {
+			setKeyboardRegion(null);
+			return;
+		}
+		const measure = () => {
+			// The column's own edges, reaching to the row's on the dashboard's side.
+			const c = column.getBoundingClientRect();
+			const r = row.getBoundingClientRect();
+			const left = dashboardBeside && dashboardSide === "left" ? r.left : c.left;
+			const right = dashboardBeside && dashboardSide === "right" ? r.right : c.right;
+			const next = {
+				width: Math.round(right - left),
+				offset: Math.round(left - c.left),
+				height: Math.round(column.clientHeight),
+				keyboard: Math.round(keyboard.offsetHeight),
+			};
+			setKeyboardRegion((prev) =>
+				prev && prev.width === next.width && prev.offset === next.offset && prev.height === next.height && prev.keyboard === next.keyboard
+					? prev
+					: next,
+			);
+		};
+		measure();
+		const observer = new ResizeObserver(measure);
+		observer.observe(column);
+		observer.observe(row);
+		observer.observe(keyboard);
+		return () => observer.disconnect();
+	}, [keyboardShown, dashboardBeside, dashboardSide]);
+	// On a phone the strip that opens the keyboard goes as it comes up, and the
+	// terminal gains the strip's rows. They are few enough to be taken for the
+	// rounding a resize tolerates, so the next one is sent as measured.
+	useEffect(() => {
+		if (phoneLandscape && keyboardShown) lastSentSizeRef.current = null;
+	}, [phoneLandscape, keyboardShown]);
+	const keyboardInFlow = !layoutCoverApplied || keyboardBeside;
+	const keyboardOverPanes = keyboardShown && !keyboardInFlow;
+	// Read after the slot has settled where its region and spot put it.
+	const boxOffsetRef = useRef(0);
+	useEffect(() => {
+		const el = keyboardElRef.current;
+		if (!keyboardOverPanes || !el) {
+			setKeyboardBox(null);
+			return;
+		}
+		const frame = requestAnimationFrame(() => {
+			const r = el.getBoundingClientRect();
+			const next = { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+			// The dashboard changing sides can move the panes under a keyboard that
+			// stays where it is: a new box, for the chats to measure against again.
+			const offset = keyboardRegion?.offset ?? 0;
+			const panesMoved = boxOffsetRef.current !== offset;
+			boxOffsetRef.current = offset;
+			setKeyboardBox((prev) =>
+				prev &&
+				!panesMoved &&
+				prev.left === next.left &&
+				prev.top === next.top &&
+				prev.right === next.right &&
+				prev.bottom === next.bottom
+					? prev
+					: next,
+			);
+		});
+		return () => cancelAnimationFrame(frame);
+	}, [keyboardOverPanes, keyboardRegion, keyboardSpot, keyboardSize, viewportWidth]);
+	useLayoutEffect(() => {
+		keyboardOverPanesRef.current = keyboardOverPanes;
+		keyboardBesideActiveRef.current = keyboardShown && layoutCoverApplied && keyboardBeside;
+		keyboardCoverRef.current = keyboardOverPanes ? keyboardElRef.current : null;
+	}, [keyboardOverPanes, keyboardShown, layoutCoverApplied, keyboardBeside]);
+	// Moving the keyboard, or a change of its size, leaves the panes' boxes as
+	// they are, so nothing else would send the new cover. A drag moves it only
+	// once let go. Late enough for a layout behind the change to have been
+	// applied, or the resize is skipped as pending.
+	const keyboardSpotName = `${keyboardSpot.edge}-${keyboardSpot.align}`;
+	const chatOpenKey = [...chatOpenPanes].sort().join();
+	useEffect(() => {
+		if (!docksKeyboard) return;
+		const timer = window.setTimeout(() => sendControlResize(), 300);
+		return () => window.clearTimeout(timer);
+	}, [
+		docksKeyboard,
+		keyboardOverPanes,
+		keyboardSpotName,
+		keyboardSize,
+		chatOpenKey,
+		keyboardRegion?.keyboard,
+		keyboardRegion?.width,
+		keyboardRegion?.offset,
+		sendControlResize,
+	]);
+
 	// The tree keeps the last session's panes until this one's layout arrives,
-	// so only what the layout names is on screen.
+	// so only what the layout names is on screen. A tablet's files sit beside
+	// the panes rather than over them.
 	const panesCovered =
-		fileViewerVisible ||
+		(!filesDocked && fileViewerVisible) ||
 		(isMobile ? sessionListOpen || showDashboard : showSessionModal);
 	const panesOnScreen =
 		layoutPanes?.sessionKey === controlSessionKey &&
@@ -1587,7 +2297,7 @@ export function DesktopLayout({
 			} else if (fileViewerVisible) {
 				if (activeFileViewerDir) closeFileViewer(activeFileViewerDir);
 			} else if (chatPaneOnScreen) {
-				requestPaneChat(chatPaneOnScreen, false);
+				requestPaneChat(chatPaneOnScreen, "back");
 			}
 			window.history.pushState({ view: "terminal" }, "", window.location.href);
 		};
@@ -1640,7 +2350,6 @@ export function DesktopLayout({
 	// Keyed on the session, not on its currentPath: currentPath is the pane's
 	// foreground cwd, so keying on it would yank the panel elsewhere the moment
 	// someone typed `cd` in the terminal.
-	const followedSessionKeyRef = useRef<string | null>(activePaneSessionKey);
 	useEffect(() => {
 		if (followedSessionKeyRef.current === activePaneSessionKey) return;
 		const dir = sessionDir(activeSession);
@@ -1684,121 +2393,202 @@ export function DesktopLayout({
 	);
 
 	// The phone's substitute for a split, shown only when there is more than one
-	// pane to choose between.
-	//
-	// It is handed to the pane rather than drawn here, because the two things
-	// that want the bottom of a phone's screen have to be stacked by someone who
-	// can see both. Drawn here it sat in the layout's flow while the session bar
-	// was `fixed bottom-0` over the top of it - and a fixed element consumes no
-	// height, so the tab bar had no way to know it was covered. It was, whole:
-	// 27px of it inside the bar's 51, unreachable by any tap (#406).
+	// pane to choose between. Handed to the pane, which draws it under its header.
 	// Listed from the session rather than from the rendered tree. The tree is the
 	// layout this client has been sent, and it can carry one pane while the
 	// workspace has two - which is exactly when the tabs are needed. The session
 	// list is where their labels already came from.
 	const mobileTabPanes = isMobile ? visiblePanes(activeSession) : [];
+	const moveUi = useSyncExternalStore(subscribeMoveUi, getMoveUi);
+	const mobileTabNames = activeSession && isMobile ? blockNames(activeSession, t) : undefined;
 	const mobilePaneTabs =
 		isMobile && mobileTabPanes.length > 1 ? (
-			<div className="flex bg-th-surface border-t border-th-border shrink-0 overflow-x-auto">
+			<div
+				role="tablist"
+				aria-label={t("move.blockTabs")}
+				data-testid="pane-tabs"
+				className="flex shrink-0 gap-1 overflow-x-auto border-b border-th-border bg-th-surface px-2 py-1 [scrollbar-width:none]"
+			>
 				{mobileTabPanes.map((apiPane) => {
 					const blockId = apiPane.blockId;
 					const isActive = blockId === desktopState.activePane;
-					// Priority: agentName > command > blockId
-					const label = apiPane.agentName || apiPane.currentCommand || blockId;
-					const colorCls =
-						apiPane.agentColor && AGENT_TEXT_COLOR[apiPane.agentColor];
+					const held = moveUi.menu?.blockId === blockId;
+					const state = boardGroupOfPane(apiPane);
 					return (
 						<MobilePaneTab
 							key={blockId}
+							selected={isActive}
 							onClick={() => handleFocusPane(blockId)}
-							onHold={activeSession?.main ? undefined : () => openMenuFor(blockId)}
-							className={`px-3 min-h-10 text-xs font-mono whitespace-nowrap transition-colors ${
+							// Held, the tab is also chosen: its menu acts on the pane on screen.
+							onHold={() => {
+								if (!isActive) handleFocusPane(blockId);
+								openPhoneMenu(blockId);
+							}}
+							className={`flex h-tap max-w-[16rem] shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-3 text-body transition-colors ${
 								isActive
-									? `${colorCls || "text-th-text"} bg-th-surface-hover border-t-2 border-blue-400`
-									: `${colorCls || "text-th-text-secondary"} hover:text-th-text hover:bg-th-surface-hover/50`
-							}`}
+									? "bg-th-surface-active font-semibold text-th-text"
+									: "text-th-text-secondary hover:bg-th-surface-hover hover:text-th-text"
+							} ${held ? "outline-2 -outline-offset-2 outline-key" : ""}`}
 						>
-							{label}
+							<Lamp variant="single" state={state} label={t(`board.${state}`)} still={serverDown} />
+							<span className="min-w-0 truncate">{mobileTabNames?.get(blockId) ?? apiPane.currentCommand ?? blockId}</span>
+							{/* Where every lamp is one colour, a lone one cannot say which
+							    state it is: the name gives way before the state does. */}
+							<span
+								aria-hidden="true"
+								className="hidden shrink-0 text-caption font-normal text-th-text-muted mono:inline phosphor:inline"
+							>
+								{t(`board.${state}`)}
+							</span>
 						</MobilePaneTab>
 					);
 				})}
 			</div>
 		) : null;
 
+	// The phone's menu for one block, here because its rows act on the layout.
+	// The menu opens without the block's details too: it is the phone's only way
+	// to files, reload and the dashboard.
+	const menuFor =
+		isMobile && moveUi.menu && activeSession && sessionKeyOf(activeSession) === moveUi.menu.sessionKey
+			? moveUi.menu.blockId
+			: undefined;
+	const menuBlock = menuFor ? activeSession?.blocks?.find((b) => b.blockId === menuFor) : undefined;
+	const menuSize = menuFor && controlModeContext.paneSize?.(menuFor);
+
+	// The selected pane's controls, once in the tablet's header rather than over
+	// every pane's corner.
+	// `selectedBlockId` is the tree's id, which the pane's own chat state and
+	// the split, zoom and close handlers go by; the block is found as the pane
+	// finds the one it shows, since the tree can run ahead of the session list.
+	const selectedBlockId = headerBlockId;
+	const selectedBlock = isTablet
+		? (activeSession?.blocks?.find((b) => b.blockId === selectedBlockId) ??
+			activeSession?.blocks?.find((b) => b.isActive) ??
+			soleVisiblePane(activeSession))
+		: undefined;
+	const selectedSize = paneSizes.get(selectedBlockId);
+	const selectedChat = chatOpenPanes.has(selectedBlockId);
+	const visibleCount = visiblePanes(activeSession).length;
+	const paneControls: PaneControlsProps | null =
+		activeSession && selectedBlock
+			? {
+					name: blockNameIn({ blocks: activeSession.blocks } as MoveSession, selectedBlock.blockId, t),
+					view:
+						selectedBlock.agent || selectedChat
+							? { chat: selectedChat, onChange: (chat) => requestPaneChat(selectedBlockId, chat) }
+							: undefined,
+					split: activeSession.main
+						? undefined
+						: {
+								// Along the longer side; a cell is about twice as tall as wide.
+								direction:
+									!selectedSize || selectedSize.cols >= selectedSize.rows * 2
+										? "horizontal"
+										: "vertical",
+								onSplit: handleSplit,
+							},
+					// Hidden beside the chat, which fills the pane anyway, but not while
+					// zoomed: there would be no way back from the header.
+					zoom:
+						visibleCount > 1 && (!selectedChat || zoomedPaneId !== null)
+							? {
+									zoomed: zoomedPaneId !== null,
+									onToggle: () => controlModeContext.zoomPane?.(selectedBlockId),
+								}
+							: undefined,
+					onMove: activeSession.main ? undefined : () => openMenuFor(selectedBlock.blockId),
+					onOpenClaudeApp: selectedBlock.bridgeSessionId
+						? () => openClaudeAppSession(selectedBlock.bridgeSessionId as string)
+						: undefined,
+					onReload: () => terminalRefs.current.get(selectedBlockId)?.refreshTerminal(),
+					onClose: visibleCount > 1 ? () => setCloseRequest(selectedBlockId) : undefined,
+				}
+			: null;
+
 	// data-layout pins which of the three layout trees rendered; the responsive
 	// e2e matrix asserts on it so a viewport can't silently fall through to the
 	// wrong one.
 	return (
-		<div ref={rootRef} className="h-full flex bg-th-bg" data-layout={variant}>
-			{/* Main content */}
-			<div className="flex-1 flex flex-col min-w-0">
-				{/* Header on a tablet. The phone has none: its bar is at the bottom,
-				    under the thumb, and a strip here would cost rows on the smallest
-				    screen there is. */}
-				{isTablet && (
-					<div className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
-						{/* Top bar: session selector + core actions */}
-						<div className="flex items-center gap-2 px-3 py-1.5">
-							{/* Left: Session selector */}
-							<button
-								type="button"
-								onClick={() => setShowSessionModal((prev) => !prev)}
-								className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
-								data-onboarding="session-list"
-							>
-								<div
-									className={`w-2 h-2 rounded-full ${
-										activeSession?.state === "working"
-											? "bg-blue-500"
-											: (
-														activeSession?.state === "waiting_input" ||
-															activeSession?.state === "waiting_permission"
-													)
-												? "bg-amber-400 animate-pulse"
-												: "bg-th-text-faint"
-									}`}
-								/>
-								<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
-									{activeSession ? sessionTitle(activeSession, t) : "Hrdle"}
-								</span>
-								<ChevronDown className="w-3 h-3 text-th-text-muted" />
-							</button>
-
-							{controlApiSession ? (
-								<WindowTabs
-									session={controlApiSession}
-									sessions={apiSessions}
-									drag={moveDrag}
-									onSelect={windowRequest}
-									onCreate={() => windowRequest(null)}
-								/>
-							) : (
-								<div className="flex-1" />
-							)}
-
-							{/* Right: Action icons, from the shared definition */}
-							<SessionActionBar
-								variant="tablet"
-								className="flex items-center gap-0.5"
-								handlers={{
-									files: {
-										onSelect: () => void openSessionFiles(activeSession),
-									},
-									dashboard: {
-										active: showDashboard,
-										onSelect: () => setShowDashboard((prev) => !prev),
-									},
-									reload: { onSelect: handleGlobalReload },
-									keyboard: {
-										active: showKeyboard,
-										onSelect: () => setShowKeyboard((prev) => !prev),
-									},
-								}}
+		<div ref={rootRef} className="h-full flex flex-col bg-th-bg" data-layout={variant}>
+			{/* Header on a tablet. The phone has none: its bar is at the bottom,
+			    under the thumb, and a strip here would cost rows on the smallest
+			    screen there is. */}
+			{isTablet && (
+				<div data-keep-clear="header" className="shrink-0 select-none bg-th-bg border-b border-th-tint/[0.06]">
+					{/* Top bar: session selector + core actions */}
+					<div className="flex items-center gap-2 px-3 py-1.5">
+						{/* Left: Session selector */}
+						<button
+							type="button"
+							onClick={() => setShowSessionModal((prev) => !prev)}
+							className="flex min-h-10 items-center gap-1.5 px-2 py-1 rounded-md hover:bg-th-tint/[0.06] transition-colors"
+							data-onboarding="session-list"
+						>
+							<Lamp
+								state={activeSession ? boardGroupOf(activeSession) : "idle"}
+								label={t(`board.${activeSession ? boardGroupOf(activeSession) : "idle"}`)}
 							/>
-						</div>
-					</div>
-				)}
+							<span className="text-[13px] font-medium text-th-text truncate max-w-[200px]">
+								{activeSession ? sessionTitle(activeSession, t) : "Hrdle"}
+							</span>
+							<ChevronDown className="w-3 h-3 text-th-text-muted" />
+						</button>
 
+						{controlApiSession ? (
+							<WindowTabs
+								session={controlApiSession}
+								sessions={apiSessions}
+								drag={moveDrag}
+								onSelect={windowRequest}
+								onCreate={() => windowRequest(null)}
+							/>
+						) : (
+							<div className="flex-1" />
+						)}
+
+						{paneControls && <PaneControls {...paneControls} />}
+						<div aria-hidden="true" className="mx-1 h-6 w-px shrink-0 bg-th-border" />
+
+						{/* Right: Action icons, from the shared definition */}
+						<SessionActionBar
+							variant="tablet"
+							className="flex items-center gap-0.5"
+							handlers={{
+								files: {
+									active: fileViewerVisible,
+									onSelect: () =>
+										fileViewerVisible && activeFileViewerDir
+											? closeFileViewer(activeFileViewerDir)
+											: void openSessionFiles(activeSession),
+								},
+								dashboard: {
+									active: showDashboard,
+									onSelect: () => setShowDashboard((prev) => !prev),
+								},
+								reload: { onSelect: handleGlobalReload },
+								keyboard: {
+									active: docksKeyboard ? keyboardShown : showKeyboard,
+									onSelect: docksKeyboard ? toggleSlotKeyboard : () => setShowKeyboard((prev) => !prev),
+									keepsFocus: true,
+								},
+							}}
+						/>
+					</div>
+				</div>
+			)}
+
+			{/* Under the header: the panes, then what opens beside them (files,
+			    the dashboard), which take their room from the panes rather than
+			    covering them. */}
+			<div ref={panelRowRef} className="flex min-h-0 flex-1">
+			{/* Main content. Keeps room for a terminal however much opens beside it. */}
+			<div
+				ref={paneColumnRef}
+				className="relative flex-1 flex flex-col"
+				style={{ minWidth: `min(${PANES_MIN_PX}px, 100%)` }}
+				data-keyboard-below={(keyboardShown && keyboardInFlow && keyboardSpot.edge === "bottom") || undefined}
+			>
 				{/* Pane container */}
 				<MoveStage
 					drag={moveDrag}
@@ -1808,14 +2598,12 @@ export function DesktopLayout({
 				>
 					<PaneContainer
 						node={displayRoot}
-						activePane={desktopState.activePane}
+						activePane={headerBlockId}
 						onFocusPane={handleFocusPane}
 						onSelectSession={handleSelectSessionForPane}
 						onSessionStateChange={onSessionStateChange}
 						onSplitRatioChange={handleSplitRatioChange}
 						onSplitDragStateChange={handleSplitDragStateChange}
-						onClosePane={handleClosePane}
-						onSplit={handleSplit}
 						sessions={sessions}
 						terminalRefs={terminalRefs}
 						globalReloadKey={terminalGeneration}
@@ -1825,52 +2613,78 @@ export function DesktopLayout({
 					/>
 				</MoveStage>
 
+				{/* The keyboard that sits over the panes, or above or below them where
+				    over them would leave one no usable part. */}
+				{docksKeyboard && (
+					// Hidden rather than closed while a block is dragged over where it
+					// is: closing it would lose what is written in it.
+					<div className={`contents ${moving ? "invisible" : ""}`}>
+						<input
+							type="file"
+							accept="image/png,image/jpeg,image/gif,image/webp"
+							className="hidden"
+							ref={fileInputRef}
+							onChange={handleFileSelect}
+						/>
+						<PartBoundary message="inputBar.failed" of={keyboardPane?.blockId} hidden={!keyboardShown}>
+							<TabletKeyboard
+								ref={tabletKeyboardRef}
+								region={keyboardRegion}
+								inFlow={keyboardInFlow}
+								dockedRef={(el) => {
+									keyboardElRef.current = el;
+								}}
+								// A chat on screen types through its composer, whose keyboard takes
+								// this slot while the field has the focus.
+								visible={keyboardShown}
+								chatHost={chatKeyboardUp ? setChatKeyboardEl : undefined}
+								onClose={() => setShowKeyboard(false)}
+								putAway={isMobile ? "swipe" : "button"}
+								onSend={handleKeyboardSend}
+								onReading={handleKeyboardReading}
+								cursorText={keyboardCursorText}
+								onSystemKeyboard={handleSystemKeyboard}
+								onFilePicker={handleFilePicker}
+								isUploading={isUploading}
+								elevated={keyboardElevated}
+								sessionId={activeSession?.id}
+								peerId={activeSession?.peerId}
+								pane={keyboardPane}
+							/>
+						</PartBoundary>
+					</div>
+				)}
 			</div>
 
-			{/* Dashboard - a side panel beside the terminal, except on a phone,
-			    where it takes the screen. */}
-			{isMobile ? (
-				showDashboard && (
-					<MobileDashboard
-						onClose={() => setShowDashboard(false)}
-						defaultAgent={activeSession?.agent}
-					/>
-				)
-			) : (
-				<DashboardPanel
-					isOpen={showDashboard}
-					onClose={() => setShowDashboard(false)}
-					defaultAgent={activeSession?.agent}
-				/>
-			)}
-
-			{/* Session modal. The phone has no use for it - its list is a screen of
-			    the app's own, opened through onShowSessionList. */}
-			{!isMobile && (
-				<SessionModal
-					isOpen={showSessionModal}
-					onClose={() => setShowSessionModal(false)}
-					onSelectSession={handleModalSelectSession}
-					onSelectPane={handleModalSelectPane}
-				/>
-			)}
-
-			{/* File Viewer Modal - one instance per machine and directory kept mounted */}
+			{/* Files, one instance per machine and directory kept mounted. A tablet's
+			    sit beside the panes, which shrink for them, so nothing is hidden;
+			    a phone's take the screen. */}
 			{fileViewerDirs.map(({ key, dir, peerId }) => (
 				<FileViewer
 					key={key}
 					sessionWorkingDir={dir}
 					peerId={peerId}
+					// A link in another machine's conversation opens that machine's
+					// file under this session's name.
+					machine={
+						activeSession && !samePeerId(peerId, activeSession.peerId)
+							? (peers.find((p) => samePeerId(p.id, peerId))?.nickname ?? t("files.otherMachine"))
+							: undefined
+					}
 					openFile={fileViewerOpenFile?.viewer === key ? fileViewerOpenFile : undefined}
 					claudeSessionId={
 						key === activeFileViewerDir ? activeClaudeSessionId : undefined
 					}
 					onClose={() => closeFileViewer(key)}
+					docked={filesDocked ? (showDashboard ? "narrow" : "half") : undefined}
 					hidden={
 						!fileViewerOpenDirs.has(key) ||
 						key !== activeFileViewerDir ||
-						(isMobile ? sessionListOpen : showSessionModal)
+						(isMobile && sessionListOpen) ||
+						(!filesDocked && filesAwaitDir)
 					}
+					waiting={filesDocked && filesAwaitDir}
+					onOpenHome={activeSession ? () => openSessionFiles(activeSession) : undefined}
 					onCopyPrompt={(text) => {
 						controlModeContext.onCopyPrompt?.(text);
 						closeFileViewer(key);
@@ -1879,7 +2693,7 @@ export function DesktopLayout({
 						controlModeContext.onShowSessions?.();
 					}}
 					sessionName={activeSession ? sessionTitle(activeSession, t) : undefined}
-					sessionStatus={activeSession?.state}
+					sessionLamp={activeSession ? boardGroupOf(activeSession) : undefined}
 					onShowConversation={
 						activeChatPane
 							? () => requestPaneChat(activeChatPane, true)
@@ -1897,34 +2711,78 @@ export function DesktopLayout({
 				/>
 			))}
 
-			{/* Floating Keyboard (tablet only) */}
-			{isTablet && (
-				// Hidden rather than closed while a block is dragged over where it
-				// is: closing it would lose what is written in it.
-				<div className={`contents ${moving ? "invisible" : ""}`}>
-					{/* Hidden file input for image upload */}
-					<input
-						type="file"
-						accept="image/png,image/jpeg,image/gif,image/webp"
-						className="hidden"
-						ref={fileInputRef}
-						onChange={handleFileSelect}
+			{/* Dashboard - a side panel beside the terminal, except on a phone,
+			    where it takes the screen. */}
+			{isMobile ? (
+				showDashboard && (
+					<MobileDashboard
+						onClose={() => setShowDashboard(false)}
+						defaultAgent={activeSession?.agent}
 					/>
-
-					<FloatingKeyboard
-						ref={floatingKeyboardRef}
-						// It types into the pane, and the chat has a composer of its own:
-						// with both up, the keyboard on screen is not the one being read.
-						visible={showKeyboard && !chatPaneOnScreen}
-						onClose={() => setShowKeyboard(false)}
-						onSend={handleKeyboardSend}
-						onFilePicker={handleFilePicker}
-						isUploading={isUploading}
-						elevated={keyboardElevated}
-					/>
-				</div>
+				)
+			) : (
+				<DashboardPanel
+					isOpen={showDashboard}
+					onClose={() => setShowDashboard(false)}
+					defaultAgent={activeSession?.agent}
+					flat={filesDocked}
+				/>
 			)}
 
+			{menuFor && activeSession && (
+				<BlockMenu
+					session={activeSession}
+					blockId={menuFor}
+					onClose={closeMoveUi}
+					actions={{
+						chat: menuBlock?.agent
+							? {
+									open: chatOpenPanes.has(menuFor),
+									onChange: (open) => requestPaneChat(menuFor, open),
+								}
+							: undefined,
+						onFiles: () =>
+							menuBlock?.currentPath
+								? openFileViewer(menuBlock.currentPath, activeSession.peerId)
+								: void openSessionFiles(activeSession),
+						movable: !!menuBlock && !activeSession.main,
+						onOpenClaudeApp: menuBlock?.bridgeSessionId
+							? () => openClaudeAppSession(menuBlock.bridgeSessionId as string)
+							: undefined,
+						onReload: () => terminalRefs.current.get(menuFor)?.refreshTerminal(),
+						onDashboard: () => setShowDashboard(true),
+						onCloseBlock: menuBlock && visibleCount > 1 ? () => setCloseRequest(menuFor) : undefined,
+						size: menuSize ? `${menuSize.cols}×${menuSize.rows}` : undefined,
+					}}
+				/>
+			)}
+
+			{closeRequest && (
+				<Dialog
+					title={t("pane.closePaneConfirm")}
+					message={t("pane.closeMessage")}
+					confirmLabel={t("common.close")}
+					danger
+					onConfirm={() => {
+						setCloseRequest(null);
+						handleClosePane(closeRequest);
+					}}
+					onClose={() => setCloseRequest(null)}
+				/>
+			)}
+
+			{/* Session modal. The phone has no use for it - its list is a screen of
+			    the app's own, opened through onShowSessionList. */}
+			{!isMobile && (
+				<SessionModal
+					isOpen={showSessionModal}
+					onClose={() => setShowSessionModal(false)}
+					onSelectSession={handleModalSelectSession}
+					onSelectPane={handleModalSelectPane}
+					activeSessionKey={activeSessionKey}
+				/>
+			)}
+			</div>
 		</div>
 	);
 }

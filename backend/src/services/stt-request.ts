@@ -28,11 +28,11 @@ import {
   resolveSttLang,
   resolveSttModel,
 } from './glasses-settings';
+import { parseVocabularyEntry } from '../../../shared/stt-vocabulary';
 import { localSttKeywords } from './local-stt/keywords';
 import {
   type SttPromptComposition,
   composeSttPrompt,
-  parseVocabularyEntry,
   sessionSttVocabulary,
 } from './stt-prompt';
 

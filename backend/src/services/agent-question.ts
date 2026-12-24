@@ -125,11 +125,11 @@ export async function openClaudeQuestion(sessionId: string, projectsDir?: string
 export async function openClaudeQuestions(sessionId: string, projectsDir?: string): Promise<OpenQuestion[] | undefined> {
   const path = await locateSessionFile(sessionId, projectsDir);
   if (!path) return undefined;
-  const text = await readLastLines(path, TAIL_LINES);
-  if (!text) return undefined;
+  const lines = await readLastLines(path, TAIL_LINES);
+  if (lines.length === 0) return undefined;
 
   const entries: ClaudeEntry[] = [];
-  for (const line of text.split('\n')) {
+  for (const line of lines) {
     const trimmed = line.trim();
     if (!trimmed) continue;
     try {

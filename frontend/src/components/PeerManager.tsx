@@ -1,66 +1,86 @@
-import { Plus, Trash2, RefreshCw, Pencil, Server, Wifi, WifiOff, AlertTriangle, X, Search, CheckCircle2, ChevronUp, ChevronDown } from "lucide-react";
+import { ChevronDown, ChevronUp, Pencil, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
-	LOCAL_PEER_ID,
 	type DiscoveredPeer,
+	LOCAL_PEER_ID,
 	type PeerClientView,
 	type PeerDiscoverResponse,
 } from "../../../shared/types";
 import { IDENTITY } from "../../../shared/identity";
+import { useMarkColor } from "../hooks/useMarkColor";
 import { usePeers } from "../hooks/usePeers";
 import { authFetch } from "../services/api";
+import { Group, fieldClass } from "./settings/parts";
+import { Button } from "./ui/Button";
+import { ColorSwatch } from "./ui/ColorSwatch";
+import { Dialog } from "./ui/Dialog";
+import { ErrorBanner } from "./ui/ErrorBanner";
+import { IconButton } from "./ui/IconButton";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
+/** A server's own badge colour, chosen by the person: data, not the palette. */
 const COLOR_OPTIONS = [
 	"#10b981", "#3b82f6", "#f59e0b", "#ec4899",
 	"#8b5cf6", "#06b6d4", "#f97316", "#84cc16",
 	"#ef4444", "#a855f7", "#14b8a6", "#eab308",
 ];
 
-function StatusBadge({ peer }: { peer: PeerClientView }) {
-	if (peer.id === LOCAL_PEER_ID) {
-		return (
-			<span className="text-xs px-2 py-0.5 rounded-full bg-emerald-900/40 light:bg-emerald-500/10 text-emerald-300 light:text-emerald-700 inline-flex items-center gap-1">
-				<Server className="w-3 h-3" /> local
-			</span>
-		);
-	}
-	switch (peer.status) {
-		case "online":
-			return (
-				<span className="text-xs px-2 py-0.5 rounded-full bg-emerald-900/40 light:bg-emerald-500/10 text-emerald-300 light:text-emerald-700 inline-flex items-center gap-1">
-					<Wifi className="w-3 h-3" /> online
-				</span>
-			);
-		case "offline":
-			return (
-				<span className="text-xs px-2 py-0.5 rounded-full bg-red-900/40 light:bg-red-500/10 text-red-300 light:text-red-700 inline-flex items-center gap-1">
-					<WifiOff className="w-3 h-3" /> offline
-				</span>
-			);
-		case "unauthorized":
-			return (
-				<span className="text-xs px-2 py-0.5 rounded-full bg-amber-900/40 light:bg-amber-500/10 text-amber-300 light:text-amber-700 inline-flex items-center gap-1">
-					<AlertTriangle className="w-3 h-3" /> auth required
-				</span>
-			);
-		default:
-			return <span className="text-xs px-2 py-0.5 rounded-full bg-th-surface-hover text-th-text-muted">unknown</span>;
-	}
+function StatusTag({ peer }: { peer: PeerClientView }) {
+	const { t } = useTranslation();
+	const status = peer.id === LOCAL_PEER_ID ? "local" : peer.status;
+	const known = ["local", "online", "offline", "unauthorized"].includes(status);
+	return (
+		<span
+			className={`inline-flex shrink-0 items-center rounded-chip border px-1.5 py-px text-caption font-medium ${
+				status === "offline"
+					? "border-danger/40 text-danger"
+					: status === "unauthorized"
+						? "border-th-text-muted text-th-text"
+						: "border-th-border text-th-text-muted"
+			}`}
+		>
+			{t(`peers.status.${known ? status : "unknown"}`)}
+		</span>
+	);
 }
 
-function ColorSwatch({ color, selected, onClick }: { color: string; selected: boolean; onClick: () => void }) {
+function Field({ id, label, children }: { id?: string; label: React.ReactNode; children: React.ReactNode }) {
 	return (
-		<button
-			type="button"
-			onClick={onClick}
-			className={`w-7 h-7 rounded-full border-2 transition-transform ${
-				selected ? "border-th-text scale-110" : "border-transparent hover:scale-105"
-			}`}
-			style={{ backgroundColor: color }}
-			aria-label={`Color ${color}`}
-		/>
+		<div className="space-y-1">
+			{id ? (
+				<label htmlFor={id} className="block text-caption text-th-text-muted">
+					{label}
+				</label>
+			) : (
+				<div className="text-caption text-th-text-muted">{label}</div>
+			)}
+			{children}
+		</div>
+	);
+}
+
+function FormFrame({
+	title,
+	onCancel,
+	onSubmit,
+	children,
+}: {
+	title: string;
+	onCancel: () => void;
+	onSubmit: (e: FormEvent) => void;
+	children: React.ReactNode;
+}) {
+	const { t } = useTranslation();
+	return (
+		<form onSubmit={onSubmit} className="space-y-3 px-4 py-3">
+			<div className="flex items-center justify-between">
+				<h4 className="text-title font-semibold text-th-text">{title}</h4>
+				<IconButton label={t("common.cancel")} icon={<X />} onClick={onCancel} />
+			</div>
+			{children}
+		</form>
 	);
 }
 
@@ -72,6 +92,7 @@ interface AddFormProps {
 }
 
 function AddPeerForm({ onSubmit, onCancel, initialNickname, initialUrl }: AddFormProps) {
+	const { t } = useTranslation();
 	const [nickname, setNickname] = useState(initialNickname ?? "");
 	const [url, setUrl] = useState(initialUrl ?? "https://");
 	const [password, setPassword] = useState("");
@@ -86,22 +107,15 @@ function AddPeerForm({ onSubmit, onCancel, initialNickname, initialUrl }: AddFor
 		try {
 			await onSubmit({ nickname, url, password, color });
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to register the server");
+			setError(err instanceof Error ? err.message : t("peers.addFailed"));
 		} finally {
 			setSubmitting(false);
 		}
 	};
 
 	return (
-		<form onSubmit={handleSubmit} className="bg-th-surface-hover border border-th-border rounded-md p-4 space-y-3">
-			<div className="flex items-center justify-between mb-2">
-				<h3 className="font-semibold text-th-text">Add a server</h3>
-				<button type="button" onClick={onCancel} className="text-th-text-muted hover:text-th-text">
-					<X className="w-4 h-4" />
-				</button>
-			</div>
-			<div>
-				<label htmlFor="peer-nickname" className="block text-xs text-th-text-secondary mb-1">Nickname (emoji allowed)</label>
+		<FormFrame title={t("peers.addTitle")} onCancel={onCancel} onSubmit={handleSubmit}>
+			<Field id="peer-nickname" label={t("peers.nickname")}>
 				<input
 					id="peer-nickname"
 					type="text"
@@ -109,11 +123,10 @@ function AddPeerForm({ onSubmit, onCancel, initialNickname, initialUrl }: AddFor
 					onChange={(e) => setNickname(e.target.value)}
 					placeholder="💻 MacBook Air"
 					required
-					className="w-full px-3 py-2 bg-th-surface border border-th-border rounded-md text-th-text"
+					className={fieldClass}
 				/>
-			</div>
-			<div>
-				<label htmlFor="peer-url" className="block text-xs text-th-text-secondary mb-1">URL</label>
+			</Field>
+			<Field id="peer-url" label="URL">
 				<input
 					id="peer-url"
 					type="url"
@@ -121,48 +134,35 @@ function AddPeerForm({ onSubmit, onCancel, initialNickname, initialUrl }: AddFor
 					onChange={(e) => setUrl(e.target.value)}
 					placeholder={`https://mac.tailnet.ts.net:${IDENTITY.defaultPort}`}
 					required
-					className="w-full px-3 py-2 bg-th-surface border border-th-border rounded-md text-th-text font-mono text-sm"
+					className={`${fieldClass} font-mono`}
 				/>
-			</div>
-			<div>
-				<label htmlFor="peer-password" className="block text-xs text-th-text-secondary mb-1">
-					Password for that server
-					<span className="ml-1 text-th-text-muted">(leave empty if the peer has auth disabled)</span>
-				</label>
+			</Field>
+			<Field id="peer-password" label={t("peers.password")}>
 				<input
 					id="peer-password"
 					type="password"
 					value={password}
 					onChange={(e) => setPassword(e.target.value)}
-					className="w-full px-3 py-2 bg-th-surface border border-th-border rounded-md text-th-text"
+					className={fieldClass}
 				/>
-			</div>
-			<div>
-				<div className="block text-xs text-th-text-secondary mb-1">Badge color (optional: assigned automatically)</div>
-				<div className="flex flex-wrap gap-2">
+			</Field>
+			<Field label={t("peers.colorOptional")}>
+				<div className="flex flex-wrap">
 					{COLOR_OPTIONS.map((c) => (
-						<ColorSwatch key={c} color={c} selected={color === c} onClick={() => setColor(c === color ? undefined : c)} />
+						<ColorSwatch key={c} color={c} label={t("peers.color", { color: c })} selected={color === c} onClick={() => setColor(c === color ? undefined : c)} />
 					))}
 				</div>
+			</Field>
+			{error && <ErrorBanner title={t("peers.addFailed")}>{error}</ErrorBanner>}
+			<div className="flex justify-end gap-2">
+				<Button variant="quiet" onClick={onCancel}>
+					{t("common.cancel")}
+				</Button>
+				<Button type="submit" variant="primary" disabled={submitting}>
+					{submitting ? t("peers.checking") : t("peers.add")}
+				</Button>
 			</div>
-			{error && <div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-2 rounded">{error}</div>}
-			<div className="flex gap-2">
-				<button
-					type="submit"
-					disabled={submitting}
-					className="flex-1 py-2 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 text-white font-medium rounded-md transition-colors"
-				>
-					{submitting ? "Checking..." : "Add"}
-				</button>
-				<button
-					type="button"
-					onClick={onCancel}
-					className="py-2 px-4 bg-th-surface hover:bg-th-surface-hover border border-th-border text-th-text rounded-md"
-				>
-					Cancel
-				</button>
-			</div>
-		</form>
+		</FormFrame>
 	);
 }
 
@@ -173,6 +173,7 @@ interface EditFormProps {
 }
 
 function EditPeerForm({ peer, onSubmit, onCancel }: EditFormProps) {
+	const { t } = useTranslation();
 	const [nickname, setNickname] = useState(peer.nickname);
 	const [color, setColor] = useState(peer.color);
 	const [password, setPassword] = useState("");
@@ -190,7 +191,7 @@ function EditPeerForm({ peer, onSubmit, onCancel }: EditFormProps) {
 			if (password) input.password = password;
 			await onSubmit(input);
 		} catch (err) {
-			setError(err instanceof Error ? err.message : "Failed to update the server");
+			setError(err instanceof Error ? err.message : t("peers.editFailed"));
 		} finally {
 			setSubmitting(false);
 		}
@@ -199,76 +200,66 @@ function EditPeerForm({ peer, onSubmit, onCancel }: EditFormProps) {
 	const isLocal = peer.id === LOCAL_PEER_ID;
 
 	return (
-		<form onSubmit={handleSubmit} className="bg-th-surface-hover border border-th-border rounded-md p-4 space-y-3">
-			<div className="flex items-center justify-between mb-2">
-				<h3 className="font-semibold text-th-text">Edit server</h3>
-				<button type="button" onClick={onCancel} className="text-th-text-muted hover:text-th-text">
-					<X className="w-4 h-4" />
-				</button>
-			</div>
-			<div>
-				<label htmlFor="edit-nickname" className="block text-xs text-th-text-secondary mb-1">Nickname</label>
+		<FormFrame title={t("peers.editTitle")} onCancel={onCancel} onSubmit={handleSubmit}>
+			<Field id="edit-nickname" label={t("peers.nickname")}>
 				<input
 					id="edit-nickname"
 					type="text"
 					value={nickname}
 					onChange={(e) => setNickname(e.target.value)}
 					required
-					className="w-full px-3 py-2 bg-th-surface border border-th-border rounded-md text-th-text"
+					className={fieldClass}
 				/>
-			</div>
-			<div>
-				<div className="block text-xs text-th-text-secondary mb-1">Badge color</div>
-				<div className="flex flex-wrap gap-2">
+			</Field>
+			<Field label={t("peers.colorLabel")}>
+				<div className="flex flex-wrap">
 					{COLOR_OPTIONS.map((c) => (
-						<ColorSwatch key={c} color={c} selected={color === c} onClick={() => setColor(c)} />
+						<ColorSwatch key={c} color={c} label={t("peers.color", { color: c })} selected={color === c} onClick={() => setColor(c)} />
 					))}
 				</div>
-			</div>
+			</Field>
 			{!isLocal && (
-				<div>
-					<label htmlFor="edit-password" className="block text-xs text-th-text-secondary mb-1">
-						Password (only when re-authenticating)
-					</label>
+				<Field id="edit-password" label={t("peers.passwordAgain")}>
 					<input
 						id="edit-password"
 						type="password"
 						value={password}
 						onChange={(e) => setPassword(e.target.value)}
-						className="w-full px-3 py-2 bg-th-surface border border-th-border rounded-md text-th-text"
+						className={fieldClass}
 					/>
-				</div>
+				</Field>
 			)}
-			{error && <div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-2 rounded">{error}</div>}
-			<div className="flex gap-2">
-				<button
-					type="submit"
-					disabled={submitting}
-					className="flex-1 py-2 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 text-white font-medium rounded-md transition-colors"
-				>
-					{submitting ? "Saving..." : "Save"}
-				</button>
-				<button
-					type="button"
-					onClick={onCancel}
-					className="py-2 px-4 bg-th-surface hover:bg-th-surface-hover border border-th-border text-th-text rounded-md"
-				>
-					Cancel
-				</button>
+			{error && <ErrorBanner title={t("peers.editFailed")}>{error}</ErrorBanner>}
+			<div className="flex justify-end gap-2">
+				<Button variant="quiet" onClick={onCancel}>
+					{t("common.cancel")}
+				</Button>
+				<Button type="submit" variant="primary" disabled={submitting}>
+					{submitting ? t("peers.saving") : t("peers.save")}
+				</Button>
 			</div>
-		</form>
+		</FormFrame>
 	);
 }
 
+/**
+ * The servers this one reaches, and the ones it could. Lives in Settings: a
+ * server added here is a server the whole app talks to, which is a setting
+ * rather than something to read off the dashboard.
+ */
 export function PeerManager() {
+	const markColor = useMarkColor();
+	const { t } = useTranslation();
 	const { peers, isLoading, error, refresh, addPeer, updatePeer, deletePeer, verifyPeer, reorderPeers } = usePeers();
 	const [adding, setAdding] = useState(false);
 	const [addPrefill, setAddPrefill] = useState<{ nickname: string; url: string } | null>(null);
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [verifyingId, setVerifyingId] = useState<string | null>(null);
 	const [discovering, setDiscovering] = useState(false);
+	const [askDiscover, setAskDiscover] = useState(false);
 	const [discovered, setDiscovered] = useState<DiscoveredPeer[] | null>(null);
 	const [discoverError, setDiscoverError] = useState<string | null>(null);
+	const [removing, setRemoving] = useState<PeerClientView | null>(null);
 
 	const handleAdd = async (input: { nickname: string; url: string; password: string; color?: string }) => {
 		await addPeer(input);
@@ -276,15 +267,10 @@ export function PeerManager() {
 		setAddPrefill(null);
 	};
 
+	// Asked every time, so this never looks like an unannounced port scan on a
+	// network that is not the tailnet.
 	const handleDiscover = async () => {
-		// Ask every time, so this never looks like an unannounced port scan on a
-		// network that is not the tailnet.
-		const ok = confirm(
-			`This sends an HTTP request to :${IDENTITY.defaultPort} (hrdle's default port) on every host in the Tailscale tailnet to see which of them run hrdle.\n\n` +
-				"Nothing is sent to hosts outside Tailscale. Continue?",
-		);
-		if (!ok) return;
-
+		setAskDiscover(false);
 		setDiscovering(true);
 		setDiscoverError(null);
 		try {
@@ -293,7 +279,7 @@ export function PeerManager() {
 			const data = (await res.json()) as PeerDiscoverResponse;
 			setDiscovered(data.discovered);
 		} catch (err) {
-			setDiscoverError(err instanceof Error ? err.message : "Discovery failed");
+			setDiscoverError(err instanceof Error ? err.message : t("peers.discoverFailed"));
 		} finally {
 			setDiscovering(false);
 		}
@@ -312,8 +298,8 @@ export function PeerManager() {
 	};
 
 	const handleDelete = async (peer: PeerClientView) => {
+		setRemoving(null);
 		if (peer.id === LOCAL_PEER_ID) return;
-		if (!confirm(`Remove ${peer.nickname}?`)) return;
 		await deletePeer(peer.id);
 	};
 
@@ -340,216 +326,170 @@ export function PeerManager() {
 	};
 
 	return (
-		<div className="space-y-4 p-4">
-			<div className="flex items-center justify-between flex-wrap gap-2">
-				<h2 className="text-lg font-semibold text-th-text">Servers (peers)</h2>
-				<div className="flex gap-2">
-					<button
-						type="button"
-						onClick={() => void refresh()}
-						className="p-2 rounded-md bg-th-surface-hover hover:bg-th-surface text-th-text-secondary"
-						title="Reload"
-					>
-						<RefreshCw className="w-4 h-4" />
-					</button>
-					<button
-						type="button"
-						onClick={() => void handleDiscover()}
-						disabled={discovering}
-						className="px-3 py-2 rounded-md bg-th-surface-hover hover:bg-th-surface text-th-text text-sm font-medium inline-flex items-center gap-1 disabled:opacity-50"
-						title="Search the Tailscale network"
-					>
-						<Search className={`w-4 h-4 ${discovering ? "animate-pulse" : ""}`} />
-						{discovering ? "Searching..." : "Discover"}
-					</button>
-					<button
-						type="button"
-						onClick={() => { setAddPrefill(null); setAdding(true); }}
-						disabled={adding}
-						className="px-3 py-2 rounded-md bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800 text-white text-sm font-medium inline-flex items-center gap-1"
-					>
-						<Plus className="w-4 h-4" /> Add server
-					</button>
-				</div>
+		<>
+			<div className="flex flex-wrap items-center justify-end gap-2">
+				<IconButton label={t("peers.reload")} icon={<RefreshCw />} onClick={() => void refresh()} />
+				<Button icon={<Search className="h-4 w-4" />} onClick={() => setAskDiscover(true)} disabled={discovering}>
+					{discovering ? t("peers.discovering") : t("peers.discover")}
+				</Button>
+				<Button
+					variant="primary"
+					icon={<Plus className="h-4 w-4" />}
+					onClick={() => {
+						setAddPrefill(null);
+						setAdding(true);
+					}}
+					disabled={adding}
+				>
+					{t("peers.addTitle")}
+				</Button>
 			</div>
 
-			{error && <div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-3 rounded">{error}</div>}
+			{error && <ErrorBanner title={t("peers.loadFailed")}>{error}</ErrorBanner>}
 			{discoverError && (
-				<div className="text-red-400 light:text-red-700 text-sm bg-red-900/20 light:bg-red-500/10 p-3 rounded">
-					Discovery error: {discoverError}
-				</div>
+				<ErrorBanner title={t("peers.discoverFailed")} onDismiss={() => setDiscoverError(null)}>
+					{discoverError}
+				</ErrorBanner>
 			)}
 
 			{discovered !== null && (
-				<div className="bg-th-surface-hover border border-th-border rounded-md p-3 space-y-2">
-					<div className="flex items-center justify-between mb-2">
-						<h3 className="font-semibold text-th-text inline-flex items-center gap-1">
-							<Search className="w-4 h-4" /> hrdle on the network ({discovered.length})
-						</h3>
-						<button
-							type="button"
-							onClick={() => setDiscovered(null)}
-							className="text-th-text-muted hover:text-th-text"
-						>
-							<X className="w-4 h-4" />
-						</button>
-					</div>
+				<Group title={t("peers.found", { count: discovered.length })}>
 					{discovered.length === 0 ? (
-						<p className="text-sm text-th-text-muted py-2">
-							No unregistered hrdle instance was found.<br />
-							<span className="text-xs">Only peers Tailscale reports as online are probed, on port {IDENTITY.defaultPort}.</span>
+						<p className="px-4 py-3 text-body text-th-text-muted">
+							{t("peers.foundNone", { port: IDENTITY.defaultPort })}
 						</p>
 					) : (
-						<ul className="space-y-1">
-							{discovered.map((d) => (
-								<li
-									key={d.hostname}
-									className={`flex items-center justify-between gap-2 p-2 rounded ${
-										d.alreadyRegistered ? "opacity-50" : "hover:bg-th-surface cursor-pointer"
-									}`}
-									onClick={() => handlePickDiscovered(d)}
-									onKeyDown={(e) => {
-										if (e.key === "Enter" || e.key === " ") {
-											e.preventDefault();
-											handlePickDiscovered(d);
-										}
-									}}
-								>
-									<div className="flex-1 min-w-0">
-										<div className="flex items-center gap-2">
-											<span className="font-medium text-th-text truncate">{d.displayName}</span>
-											{d.version && (
-												<span className="text-xs px-1.5 py-0.5 rounded bg-th-surface text-th-text-muted">
-													v{d.version}
-												</span>
-											)}
-											{d.alreadyRegistered && (
-												<span className="text-xs px-1.5 py-0.5 rounded bg-emerald-900/40 light:bg-emerald-500/10 text-emerald-300 light:text-emerald-700 inline-flex items-center gap-1">
-													<CheckCircle2 className="w-3 h-3" /> Registered
-												</span>
-											)}
-										</div>
-										<div className="text-xs text-th-text-muted font-mono truncate mt-0.5">
-											{d.hostname}
-											{d.alreadyRegistered && d.registeredAs && (
-												<span className="ml-2">→ {d.registeredAs}</span>
-											)}
-										</div>
+						discovered.map((d) => (
+							<div key={d.hostname} className="flex min-h-14 items-center gap-3 px-4 py-2">
+								<div className={`min-w-0 flex-1 ${d.alreadyRegistered ? "opacity-60" : ""}`}>
+									<div className="flex items-center gap-2">
+										<span className="truncate text-title text-th-text">{d.displayName}</span>
+										{d.version && (
+											<span className="font-mono text-caption text-th-text-muted">v{d.version}</span>
+										)}
 									</div>
-									{!d.alreadyRegistered && (
-										<button
-											type="button"
-											className="shrink-0 px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium inline-flex items-center gap-1"
-										>
-											<Plus className="w-3 h-3" /> Add
-										</button>
-									)}
-								</li>
-							))}
-						</ul>
+									<div className="mt-0.5 truncate font-mono text-caption text-th-text-muted">
+										{d.hostname}
+										{d.alreadyRegistered && d.registeredAs && ` → ${d.registeredAs}`}
+									</div>
+								</div>
+								{d.alreadyRegistered ? (
+									<span className="text-caption text-th-text-muted">{t("peers.registered")}</span>
+								) : (
+									<Button onClick={() => handlePickDiscovered(d)}>{t("peers.add")}</Button>
+								)}
+							</div>
+						))
 					)}
-				</div>
+					<div className="flex justify-end px-2 py-1">
+						<Button variant="quiet" onClick={() => setDiscovered(null)}>
+							{t("common.close")}
+						</Button>
+					</div>
+				</Group>
 			)}
 
 			{adding && (
-				<AddPeerForm
-					onSubmit={handleAdd}
-					onCancel={() => { setAdding(false); setAddPrefill(null); }}
-					initialNickname={addPrefill?.nickname}
-					initialUrl={addPrefill?.url}
+				<Group>
+					<AddPeerForm
+						onSubmit={handleAdd}
+						onCancel={() => {
+							setAdding(false);
+							setAddPrefill(null);
+						}}
+						initialNickname={addPrefill?.nickname}
+						initialUrl={addPrefill?.url}
+					/>
+				</Group>
+			)}
+
+			<Group title={t("peers.list")} scope="server">
+				{isLoading ? (
+					<p className="px-4 py-3 text-body text-th-text-muted">{t("common.loading")}</p>
+				) : (
+					peers.map((peer, index) =>
+						editingId === peer.id ? (
+							<EditPeerForm
+								key={peer.id}
+								peer={peer}
+								onSubmit={(input) => handleEdit(peer.id, input)}
+								onCancel={() => setEditingId(null)}
+							/>
+						) : (
+							<div key={peer.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 pr-2 pl-4">
+								<span
+									aria-hidden="true"
+									className="h-8 w-1 shrink-0 rounded-full"
+									style={{ backgroundColor: markColor(peer.color) }}
+								/>
+								<div className="min-w-0 flex-1 basis-40">
+									<div className="flex items-center gap-2">
+										<span className="truncate text-title text-th-text">{peer.nickname}</span>
+										<StatusTag peer={peer} />
+									</div>
+									{peer.url !== "self" && (
+										<div className="mt-0.5 truncate font-mono text-caption text-th-text-muted">{peer.url}</div>
+									)}
+									{peer.errorMessage && <div className="mt-0.5 text-caption text-danger">{peer.errorMessage}</div>}
+								</div>
+								<div className="ml-auto flex shrink-0 items-center">
+									<IconButton
+										label={t("peers.moveUp")}
+										icon={<ChevronUp />}
+										onClick={() => void handleMove(index, -1)}
+										disabled={index === 0}
+									/>
+									<IconButton
+										label={t("peers.moveDown")}
+										icon={<ChevronDown />}
+										onClick={() => void handleMove(index, 1)}
+										disabled={index === peers.length - 1}
+									/>
+									{peer.id !== LOCAL_PEER_ID && (
+										<IconButton
+											label={t("peers.verify")}
+											icon={<RefreshCw className={verifyingId === peer.id ? "animate-spin motion-reduce:animate-none" : ""} />}
+											onClick={() => void handleVerify(peer)}
+											disabled={verifyingId === peer.id}
+										/>
+									)}
+									<IconButton label={t("peers.edit")} icon={<Pencil />} onClick={() => setEditingId(peer.id)} />
+									{peer.id !== LOCAL_PEER_ID && (
+										<IconButton
+											label={t("peers.remove")}
+											icon={<Trash2 />}
+											onClick={() => setRemoving(peer)}
+											className="text-danger hover:text-danger"
+										/>
+									)}
+								</div>
+							</div>
+						),
+					)
+				)}
+			</Group>
+
+			<p className="px-1 text-body text-th-text-muted">{t("peers.note")}</p>
+
+			{askDiscover && (
+				<Dialog
+					title={t("peers.discoverTitle")}
+					message={t("peers.discoverConfirm", { port: IDENTITY.defaultPort })}
+					confirmLabel={t("peers.discover")}
+					onConfirm={() => void handleDiscover()}
+					onClose={() => setAskDiscover(false)}
 				/>
 			)}
-
-			{isLoading ? (
-				<div className="text-th-text-muted text-sm">Loading...</div>
-			) : (
-				<ul className="space-y-2">
-					{peers.map((peer, index) => (
-						<li
-							key={peer.id}
-							className="bg-th-surface border-l-4 border border-th-border rounded-md overflow-hidden"
-							style={{ borderLeftColor: peer.color }}
-						>
-							{editingId === peer.id ? (
-								<EditPeerForm
-									peer={peer}
-									onSubmit={(input) => handleEdit(peer.id, input)}
-									onCancel={() => setEditingId(null)}
-								/>
-							) : (
-								<div className="p-3 flex items-center justify-between gap-3">
-									<div className="flex-1 min-w-0">
-										<div className="flex items-center gap-2">
-											<span className="font-medium text-th-text truncate">{peer.nickname}</span>
-											<StatusBadge peer={peer} />
-										</div>
-										<div className="text-xs text-th-text-muted font-mono truncate mt-0.5">
-											{peer.url === "self" ? "(this server)" : peer.url}
-										</div>
-										{peer.errorMessage && (
-											<div className="text-xs text-red-400 light:text-red-700 mt-0.5">{peer.errorMessage}</div>
-										)}
-									</div>
-									<div className="flex items-center gap-1 shrink-0">
-										<button
-											type="button"
-											onClick={() => handleMove(index, -1)}
-											disabled={index === 0}
-											className="p-2 rounded hover:bg-th-surface-hover text-th-text-muted disabled:opacity-30"
-											title="Move up"
-										>
-											<ChevronUp className="w-4 h-4" />
-										</button>
-										<button
-											type="button"
-											onClick={() => handleMove(index, 1)}
-											disabled={index === peers.length - 1}
-											className="p-2 rounded hover:bg-th-surface-hover text-th-text-muted disabled:opacity-30"
-											title="Move down"
-										>
-											<ChevronDown className="w-4 h-4" />
-										</button>
-										{peer.id !== LOCAL_PEER_ID && (
-											<button
-												type="button"
-												onClick={() => handleVerify(peer)}
-												disabled={verifyingId === peer.id}
-												className="p-2 rounded hover:bg-th-surface-hover text-th-text-muted"
-												title="Check connectivity"
-											>
-												<RefreshCw className={`w-4 h-4 ${verifyingId === peer.id ? "animate-spin" : ""}`} />
-											</button>
-										)}
-										<button
-											type="button"
-											onClick={() => setEditingId(peer.id)}
-											className="p-2 rounded hover:bg-th-surface-hover text-th-text-muted"
-											title="Edit"
-										>
-											<Pencil className="w-4 h-4" />
-										</button>
-										{peer.id !== LOCAL_PEER_ID && (
-											<button
-												type="button"
-												onClick={() => handleDelete(peer)}
-												className="p-2 rounded hover:bg-red-900/30 text-red-400 light:text-red-700"
-												title="Remove"
-											>
-												<Trash2 className="w-4 h-4" />
-											</button>
-										)}
-									</div>
-								</div>
-							)}
-						</li>
-					))}
-				</ul>
+			{removing && (
+				<Dialog
+					title={t("peers.removeTitle", { name: removing.nickname })}
+					message={t("peers.removeConfirm", { name: removing.nickname })}
+					confirmLabel={t("peers.remove")}
+					danger
+					onConfirm={() => void handleDelete(removing)}
+					onClose={() => setRemoving(null)}
+				/>
 			)}
-
-			<p className="text-xs text-th-text-muted">
-				Note: the hub logs in to each peer it adds and stores the token.<br />
-				Note: nothing has to change on the peer's own server.
-			</p>
-		</div>
+		</>
 	);
 }

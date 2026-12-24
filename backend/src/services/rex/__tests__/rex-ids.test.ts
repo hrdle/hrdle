@@ -84,7 +84,8 @@ describe('rex backend helpers', () => {
   test('a failed turn is over for the agents that end one with an error', () => {
     expect(agentStatusOf({ app: 'sakana-code', state: 'error' })).toBe('done');
     expect(agentStatusOf({ app: 'antigravity', state: 'error' })).toBe('done');
-    expect(agentStatusOf({ app: 'codex', state: 'error' })).toBe('unknown');
+    expect(agentStatusOf({ app: 'codex', state: 'error' })).toBe('done');
+    expect(agentStatusOf({ app: 'claude-code', state: 'error' })).toBe('unknown');
   });
 
   test('the session id source differs by agent', () => {

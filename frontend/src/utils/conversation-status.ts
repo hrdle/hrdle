@@ -30,6 +30,8 @@ export interface ConversationStatusInput {
 	 * `empty`.
 	 */
 	found?: boolean;
+	/** Nothing was sent yet, so a transcript that is not there is not missing. */
+	beforeFirstPrompt?: boolean;
 	/** The last read failed, so an empty list says nothing about the
 	 *  conversation. */
 	failed?: boolean;
@@ -41,6 +43,7 @@ export function conversationStatus({
 	isReady,
 	messageCount,
 	found,
+	beforeFirstPrompt,
 	failed,
 }: ConversationStatusInput): ConversationStatus {
 	if (!agent) return "missing-agent";
@@ -50,7 +53,7 @@ export function conversationStatus({
 	// the newest transcript there may belong to the other one.
 	if (!agentSessionId) return "no-session-id";
 	if (!isReady) return messageCount > 0 ? "ready" : "loading";
-	if (found === false) return "not-found";
+	if (found === false) return beforeFirstPrompt ? "empty" : "not-found";
 	if (failed && messageCount === 0) return "unreachable";
 	return messageCount > 0 ? "ready" : "empty";
 }
