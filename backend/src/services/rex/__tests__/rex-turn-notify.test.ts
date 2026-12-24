@@ -31,17 +31,17 @@ function watch(agent = 'opencode') {
 describe('startRexTurnNotify', () => {
   test("OpenCode's idle after working is a Stop", async () => {
     const posted = watch();
-    emit(status('working'));
-    emit(status('idle'));
+    emit(status('working', undefined, 'opencode'));
+    emit(status('idle', undefined, 'opencode'));
     await sleep(80);
     expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
   });
 
   test('a second idle while the first is held does not lose the Stop', async () => {
     const posted = watch();
-    emit(status('working'));
-    emit(status('idle'));
-    emit(status('idle'));
+    emit(status('working', undefined, 'opencode'));
+    emit(status('idle', undefined, 'opencode'));
+    emit(status('idle', undefined, 'opencode'));
     await sleep(80);
     expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
   });
@@ -84,6 +84,101 @@ describe('startRexTurnNotify', () => {
     await sleep(80);
     expect(posted).toHaveLength(1);
     expect(posted[0].turn_summary).toBe('Fixed the test');
+  });
+
+  test("any other agent's idle after working is a turn the person stopped", async () => {
+    for (const [agent, app] of [['claude', 'claude-code'], ['pi', 'pi'], ['hermes', 'hermes'], ['sakana', 'sakana-code']]) {
+      const posted = watch(agent);
+      emit(status('working', undefined, app));
+      emit(status('idle', undefined, app));
+      await sleep(80);
+      expect(posted).toEqual([]);
+      for (const s of stops.splice(0)) s();
+    }
+  });
+
+  test('another question with no work between is announced again, the same one is not', async () => {
+    const posted = watch('claude');
+    emit(status('blocked', 'answer: Which file?', 'claude-code'));
+    await sleep(80);
+    emit(status('blocked', 'answer: Which file?', 'claude-code'));
+    await sleep(80);
+    emit(status('blocked', 'approve Bash: rm -rf build', 'claude-code'));
+    await sleep(80);
+    expect(posted.map((b) => [b.hook_event_name, b.turn_summary])).toEqual([
+      ['PostToolUse', 'answer: Which file?'],
+      ['PostToolUse', 'approve Bash: rm -rf build'],
+    ]);
+  });
+
+  test('a question whose words come after it was announced is still one question', async () => {
+    const posted = watch('claude');
+    emit(status('blocked', undefined, 'claude-code'));
+    await sleep(80);
+    emit(status('blocked', 'answer: Which file?', 'claude-code'));
+    await sleep(80);
+    expect(posted).toHaveLength(1);
+  });
+});
+
+describe('after the connection to Rex comes back', () => {
+  const restored: RexEvent = { type: 'connection_restored', payload: {} };
+
+  function standsOn(records: Array<Record<string, unknown>>, delayMs = 0) {
+    const call = spyOn(rexClient, 'blockCall').mockImplementation((async () => {
+      if (delayMs) await sleep(delayMs);
+      return { records };
+    }) as never);
+    stops.push(() => call.mockRestore());
+  }
+
+  test('a turn that ended while it was down is announced, with its words', async () => {
+    const posted = watch('claude');
+    emit(status('working', undefined, 'claude-code'));
+    standsOn([{ app: 'claude-code', state: 'done', msg: 'Fixed the test', updated_at: '2' }]);
+    emit(restored);
+    await sleep(80);
+    expect(posted.map((b) => [b.hook_event_name, b.turn_summary])).toEqual([['Stop', 'Fixed the test']]);
+  });
+
+  test("OpenCode's idle after the working seen before it went down is a Stop", async () => {
+    const posted = watch('opencode');
+    emit(status('working', undefined, 'opencode'));
+    standsOn([
+      { id: 'ses_1', app: 'opencode', state: 'working', updated_at: '1' },
+      { app: 'opencode', state: 'idle', updated_at: '2' },
+    ]);
+    emit(restored);
+    await sleep(80);
+    expect(posted.map((b) => b.hook_event_name)).toEqual(['Stop']);
+  });
+
+  test('a pane that stands where it stood says nothing', async () => {
+    const posted = watch('claude');
+    emit(status('done', 'Fixed the test', 'claude-code'));
+    await sleep(80);
+    standsOn([{ app: 'claude-code', state: 'done', msg: 'Fixed the test', updated_at: '2' }]);
+    emit(restored);
+    await sleep(80);
+    expect(posted).toHaveLength(1);
+  });
+
+  test('a pane never seen before is not guessed at', async () => {
+    const posted = watch('claude');
+    standsOn([{ app: 'claude-code', state: 'done', msg: 'Fixed the test', updated_at: '2' }]);
+    emit(restored);
+    await sleep(80);
+    expect(posted).toEqual([]);
+  });
+
+  test('a read that a newer report overtook is dropped', async () => {
+    const posted = watch('claude');
+    emit(status('working', undefined, 'claude-code'));
+    standsOn([{ app: 'claude-code', state: 'done', msg: 'Old', updated_at: '2' }], 20);
+    emit(restored);
+    emit(status('working', undefined, 'claude-code'));
+    await sleep(100);
+    expect(posted).toEqual([]);
   });
 });
 
