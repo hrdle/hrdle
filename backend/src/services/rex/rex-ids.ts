@@ -103,11 +103,26 @@ export function sessionIdInCommand(command: string[]): string | null {
  * Claude Code's conversation id for a running process, from the file it keeps
  * for itself at `~/.claude/sessions/<pid>.json`. Its status report carries no
  * id, and this file follows `/clear` where a resume record can lag behind.
+ *
+ * A conversation moved to the background goes on in another process under an id
+ * of its own, while the pane still draws it. The pane's process keeps the old
+ * id and names the job, whose record has the new one.
  */
 export function claudeSessionIdOfPid(pid: number, home = homedir()): string | null {
+  const own = readRecord(path.join(home, '.claude', 'sessions', `${pid}.json`));
+  const job = own?.parkedJobId;
+  const moved =
+    typeof job === 'string' && /^[\w-]+$/.test(job)
+      ? readRecord(path.join(home, '.claude', 'jobs', job, 'state.json'))?.sessionId
+      : undefined;
+  if (typeof moved === 'string' && moved) return moved;
+  return typeof own?.sessionId === 'string' ? own.sessionId : null;
+}
+
+function readRecord(file: string): Record<string, unknown> | null {
   try {
-    const raw = JSON.parse(readFileSync(path.join(home, '.claude', 'sessions', `${pid}.json`), 'utf8'));
-    return typeof raw?.sessionId === 'string' ? raw.sessionId : null;
+    const raw = JSON.parse(readFileSync(file, 'utf8'));
+    return raw && typeof raw === 'object' ? raw : null;
   } catch {
     return null;
   }
