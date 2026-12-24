@@ -1,5 +1,5 @@
 import type { AgentProvider } from '../../../../shared/types';
-import { rexBackend } from '../backend/rex';
+import { currentStatus, rexBackend } from '../backend/rex';
 import type { SessionPane } from '../backend/types';
 import { programNameOf } from './program-status';
 import { agentOfApp, stateOfStatus } from './rex-ids';
@@ -112,11 +112,39 @@ export function statusChangeOf(ev: RexEvent): StatusChange | null {
 // waits this long for the second so it carries the words.
 const SETTLE_MS = 1000;
 
+interface ReportedRecord {
+  id?: string;
+  app?: string;
+  effective_app?: string;
+  state?: string;
+  msg?: string;
+  updated_at?: string;
+  owner?: { pid?: number; name?: string };
+}
+
+/**
+ * The record a block's event stream would have ended on: the latest of an
+ * agent's, and a program's own rather than a subtask's, since those are the
+ * only ones `statusChangeOf` reads for it.
+ */
+function recordToReplay(records: ReportedRecord[]): ReportedRecord | undefined {
+  const own = records.find((r) => !r.id);
+  if (own && programNameOf(own)) return own;
+  return currentStatus(records);
+}
+
 export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, settleMs = SETTLE_MS): () => void {
   const last = new Map<string, string | undefined>();
+  // The words of the question a block stands on, so that another question
+  // without work between them is told from the same one reported again.
+  const asked = new Map<string, string>();
   // `raw` is the state as reported, before OpenCode's `idle` is read as `done`:
   // a second `idle` is the same report again, not a change that cancels it.
   const pending = new Map<string, { change: StatusChange; raw?: string; timer: ReturnType<typeof setTimeout> }>();
+  // Counts every live report, so a catch-up read that a newer report overtook
+  // is dropped rather than taken for a change.
+  let reports = 0;
+  const reportedAt = new Map<string, number>();
   const deliver = async (change: StatusChange) => {
     rexBackend.invalidate();
     const sessions = await rexBackend.listSessions();
@@ -124,9 +152,7 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
     const body = change.program ? programHookBodyFor(change, pane) : hookBodyFor(change, pane);
     if (body) await post(body);
   };
-  return rexClient.onEvent((ev) => {
-    const change = statusChangeOf(ev);
-    if (!change) return;
+  const consider = (change: StatusChange) => {
     const previous = last.get(change.blockId);
     const raw = change.program ? `${change.state}@${change.pid}` : change.state;
     last.set(change.blockId, raw);
@@ -135,13 +161,17 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
       clearTimeout(held.timer);
       pending.delete(change.blockId);
     }
-    // OpenCode reports `idle`, not `done`, when a turn ends. Antigravity
-    // reports it only for one the person stopped, and so does any program that
-    // follows the specification.
-    if (!change.program && change.state === 'idle' && previous === 'working' && change.agent !== 'antigravity') change.state = 'done';
+    if (raw !== previous) asked.delete(change.blockId);
+    // OpenCode reports `idle`, not `done`, when a turn ends. Every other agent
+    // measured reports `done`, and `idle` only for a turn the person stopped.
+    if (!change.program && change.state === 'idle' && previous === 'working' && change.agent === 'opencode') change.state = 'done';
     if (change.state !== 'done' && change.state !== 'blocked') return;
+    const before = asked.get(change.blockId);
+    if (change.state === 'blocked' && change.msg) asked.set(change.blockId, change.msg);
+    // A question reported before any words is the same question once they come.
+    const anotherQuestion = change.state === 'blocked' && !!before && !!change.msg && change.msg !== before;
     // The same state again is news only while its first report is still held.
-    if (raw === previous && !pending.has(change.blockId)) return;
+    if (raw === previous && !pending.has(change.blockId) && !anotherQuestion) return;
     const merged = { ...change, msg: change.msg ?? pending.get(change.blockId)?.change.msg };
     if (pending.has(change.blockId)) clearTimeout(pending.get(change.blockId)?.timer);
     const timer = setTimeout(() => {
@@ -149,5 +179,34 @@ export function startRexTurnNotify(post: (body: HookBody) => Promise<unknown>, s
       deliver(merged).catch((err: unknown) => console.warn('[rex] turn notify failed:', err));
     }, settleMs);
     pending.set(change.blockId, { change: merged, raw, timer });
+  };
+  // Events sent while the connection was down are not sent again, so each
+  // block's record is read once it is back. A block not seen before is left
+  // alone: what it stood on then is unknown, and a guess would announce every
+  // finished pane at once.
+  const catchUp = async () => {
+    const from = reports;
+    rexBackend.invalidate();
+    const sessions = await rexBackend.listSessions();
+    for (const s of sessions) {
+      for (const p of s.blocks ?? []) {
+        if (!last.has(p.blockId)) continue;
+        const status = await rexClient.blockCall<{ records?: ReportedRecord[] }>(s.id, p.blockId, 'program_status').catch(() => null);
+        const record = recordToReplay(status?.records ?? []);
+        if (!record || (reportedAt.get(p.blockId) ?? 0) > from) continue;
+        const change = statusChangeOf({ type: 'block_event', name: 'program_status_changed', sessionId: s.id, blockId: p.blockId, payload: { record } });
+        if (change) consider(change);
+      }
+    }
+  };
+  return rexClient.onEvent((ev) => {
+    if (ev.type === 'connection_restored') {
+      catchUp().catch((err: unknown) => console.warn('[rex] turn notify catch-up failed:', err));
+      return;
+    }
+    const change = statusChangeOf(ev);
+    if (!change) return;
+    reportedAt.set(change.blockId, ++reports);
+    consider(change);
   });
 }

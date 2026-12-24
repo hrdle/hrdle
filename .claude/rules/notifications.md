@@ -15,6 +15,19 @@ to `done` into a `Stop` and one going to `blocked` into the
 `PostToolUse`/`AskUserQuestion` that marks a question, posted to `/api/notify`
 in-process with the agent's own one-line summary as the text.
 
+- Only OpenCode's `idle` after `working` is a finished turn, because it reports
+  `idle` where every other agent reports `done`. Every other agent's `idle`
+  after `working` is a turn the person stopped, and is not notified
+- A report is held a second for the summary that follows it as a second
+  record. One followed within that second by another state is not notified
+- A question replaced by one with other words, with no other state between
+  them, is notified again. The same words again are not, and a question whose
+  words come after it was announced is still one question
+- Rex does not resend events sent while the connection was down, so once it is
+  back each block already seen is read once and a change is notified as if
+  reported. A block not seen before is left alone: what it stood on is
+  unknown, and a guess would announce every finished pane at once
+
 ```
 Rex block status (done / blocked) -> RexTurnNotify -> POST /api/notify (in-process) -> WebSocket broadcast -> browser Notification API
                                                                                      \-> while the glasses are up: a relay info item -> the G2 screen

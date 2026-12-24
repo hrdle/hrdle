@@ -10,10 +10,15 @@ import { randomCases, randomSource, shrink } from './random';
  * Status reports in random orders and at random moments, checked against what
  * a notification promises rather than against expected output.
  *
- * Only promises somebody made are checked. What happens to a `done` followed by
- * something else within the second, to a question replaced by another, or to the
- * `idle` of an agent other than OpenCode is left open on purpose: deciding one
- * of those should not have to fight this test.
+ * Only promises somebody made are checked:
+ * - a `done` or a question followed by something else within the second is not
+ *   announced
+ * - a question replaced by another, with other words and no work between them,
+ *   is announced again
+ * - only OpenCode's `idle` after `working` is a finished turn; any other
+ *   agent's is one the person stopped
+ * - an agent's subtasks are reported like the agent itself; a program's are
+ *   not reported at all
  */
 
 const SETTLE_MS = 1000;
@@ -83,12 +88,16 @@ async function play(app: App, steps: Step[]): Promise<Note[]> {
   return notes;
 }
 
-/** Consecutive reports of one state: a repeat adds words, not news. */
+/**
+ * Consecutive reports of one state: a repeat adds words, not news. A question
+ * whose words change to other words is another question, and a run of its own.
+ */
 interface Run {
   key: string;
   state: State;
   reports: Array<{ at: number; msg?: string }>;
   exits: number[];
+  words?: string;
 }
 
 function runsOf(app: App, steps: Step[]): Run[] {
@@ -98,13 +107,16 @@ function runsOf(app: App, steps: Step[]): Run[] {
     const current = runs.at(-1);
     if (step.do === 'wait') now += step.ms;
     else if (step.do === 'exit') current?.exits.push(now);
-    else if (!step.subtask) {
+    else if (!step.subtask || !isProgram(app)) {
       const failedTurn = step.state === 'error' && (isProgram(app) || app === 'codex' || app === 'sakana-code' || app === 'antigravity');
       const state = failedTurn ? 'done' : step.state;
       const key = isProgram(app) ? `${state}@${step.pid}` : state;
       const report = { at: now, msg: step.msg };
-      if (current?.key === key) current.reports.push(report);
-      else runs.push({ key, state, reports: [report], exits: [] });
+      const anotherQuestion = state === 'blocked' && !!current?.words && !!step.msg && step.msg !== current.words;
+      if (current?.key === key && !anotherQuestion) {
+        current.reports.push(report);
+        if (state === 'blocked' && step.msg) current.words = step.msg;
+      } else runs.push({ key, state, reports: [report], exits: [], words: state === 'blocked' ? step.msg : undefined });
     }
   }
   return runs;
@@ -117,8 +129,8 @@ function brokenPromise(app: App, steps: Step[], notes: Note[]): string | null {
   for (const note of notes) {
     const i = runs.findLastIndex((r) => r.reports[0].at < note.at);
     const run = runs[i];
-    const stoppedTurn = run?.state === 'idle' && runs[i - 1]?.state === 'working' && app !== 'antigravity' && !isProgram(app);
-    if (!run || !(run.state === note.kind || (note.kind === 'done' && stoppedTurn))) return `said "${note.kind}" when it was not`;
+    const opencodeEnd = app === 'opencode' && run?.state === 'idle' && runs[i - 1]?.state === 'working';
+    if (!run || !(run.state === note.kind || (note.kind === 'done' && opencodeEnd))) return `said "${note.kind}" when it was not`;
     if (note.at < run.reports[0].at + SETTLE_MS) return 'did not wait for the summary';
     const asked = run.reports.findLast((r) => r.at < note.at)?.at ?? 0;
     if (isProgram(app) && note.kind === 'blocked' && run.exits.some((at) => at > asked && at < note.at)) return 'announced a question that was gone';
@@ -157,9 +169,7 @@ test('notifications keep their promises whatever order the reports come in', asy
       else if (kind < 7) steps.push({ do: 'wait', ms: pick([1, 400, 999, 1000, 5000, 60_000]) });
       else {
         const msg = below(2) ? `m${below(5)}` : undefined;
-        // An agent's subtasks are reported too, and what they should do to its
-        // notifications is undecided.
-        if (isProgram(app) && below(5) === 0) steps.push({ do: 'report', state: pick(['idle', 'working', 'done', 'error'] as const), pid: 20, msg, subtask: true });
+        if (below(5) === 0) steps.push({ do: 'report', state: pick(['idle', 'working', 'done', 'error'] as const), pid: 20, msg, subtask: true });
         else steps.push({ do: 'report', state: pick(STATES), pid: isProgram(app) ? 20 + below(2) : 20, msg });
         if (below(2)) steps.push({ do: 'wait', ms: pick([1, 30, 400, 999]) });
       }
