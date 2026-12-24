@@ -22,6 +22,13 @@ describe('getProcessRecords', () => {
     expect(read.get('begun')).toEqual({ prompted: true, waitingFor: 'input needed', bridgeSessionId: 'session_x' });
   });
 
+  test('a prompt just sent has no transcript to miss yet', async () => {
+    await write(1, { sessionId: 'a', promptedAt: 100_000 });
+    const service = new ClaudeCodeService(dir);
+    expect((await service.getProcessRecords(dir, 101_200)).get('a')?.prompted).toBe(false);
+    expect((await service.getProcessRecords(dir, 110_000)).get('a')?.prompted).toBe(true);
+  });
+
   test('the latest of two processes speaks for a conversation', async () => {
     await write(1, { sessionId: 'a', updatedAt: 9, promptedAt: 5 });
     await write(2, { sessionId: 'a', updatedAt: 2, waitingFor: 'permission prompt' });
