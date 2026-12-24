@@ -34,6 +34,15 @@ describe('parseClaudeSuggestion', () => {
     );
   });
 
+  test('keeps the spaces Rex writes as jumps', () => {
+    expect(parseClaudeSuggestion(box('❯ \x1b[2mrun\x1b[1Cthe\x1b[Ctests\x1b[0m'))).toBe('run the tests');
+  });
+
+  test('reads nothing from the example a fresh conversation shows', () => {
+    expect(parseClaudeSuggestion(box('❯ \x1b[2mTry "fix lint errors"\x1b[0m'))).toBeNull();
+    expect(parseClaudeSuggestion(box('❯ \x1b[2mTry\x1b[1C"write\x1b[1Ca\x1b[1Ctest\x1b[1Cfor\x1b[0m', '  \x1b[2m<filepath>"\x1b[0m'))).toBeNull();
+  });
+
   test('does not take a 256-colour parameter of 2 for faint', () => {
     expect(parseClaudeSuggestion(box('❯ \x1b[38;5;2mgreen words\x1b[0m'))).toBeNull();
   });

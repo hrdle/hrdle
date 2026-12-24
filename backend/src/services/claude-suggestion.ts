@@ -23,6 +23,11 @@ import { claudeFooterLines, INPUT_RULE } from './claude-footer';
 const SGR = /\x1b\[([0-9;]*)m/g;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: escape sequences are what is being removed
 const OTHER_ESCAPES = /\x1b\[[0-9;?]*[A-Za-ln-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+/** Rex writes cells nothing was ever drawn in as a jump over them. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the sequence is what is being read
+const CURSOR_FORWARD = /\x1b\[(\d*)C/g;
+/** The example a fresh conversation's box shows (`Try "fix lint errors"`), cut to the width, which Tab does not accept. */
+const EXAMPLE = /^Try "/;
 const PROMPT = /^\s*❯[\s ]?/;
 
 interface Run {
@@ -35,7 +40,7 @@ function runsOf(line: string): Run[] {
   const runs: Run[] = [];
   let faint = false;
   let at = 0;
-  const clean = line.replace(OTHER_ESCAPES, '');
+  const clean = line.replace(CURSOR_FORWARD, (_, n) => ' '.repeat(Number(n || 1))).replace(OTHER_ESCAPES, '');
   for (const m of clean.matchAll(SGR)) {
     if (m.index > at) runs.push({ text: clean.slice(at, m.index), faint });
     const params = m[1] === '' ? ['0'] : m[1].split(';');
@@ -109,5 +114,5 @@ export function parseClaudeSuggestion(ansiScreen: string): string | null {
     // A wrapped Latin word boundary needs its space back; CJK does not.
     return /[\x21-\x7e]$/.test(acc) && /^[\x21-\x7e]/.test(p) ? `${acc} ${p}` : acc + p;
   }, '');
-  return joined || null;
+  return joined && !EXAMPLE.test(joined) ? joined : null;
 }
