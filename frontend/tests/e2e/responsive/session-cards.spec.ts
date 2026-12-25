@@ -183,11 +183,44 @@ test.describe('session cards', () => {
     const many = body(page, /^とても長い名前/);
     // Padding, a title, one line of words and one of names.
     expect(await height(many)).toBeLessThan(104);
-    await expect(many).toContainText(isPhone() ? '+4' : '+3');
+    await expect(many).toContainText(isPhone() ? '+5' : '+3');
     await expect(many).toContainText('Codex');
     const card = await many.boundingBox();
     const time = await many.getByText(/分前$/).boundingBox();
     expect((time?.x ?? 0) + (time?.width ?? 0)).toBeLessThanOrEqual((card?.x ?? 0) + (card?.width ?? 0));
+  });
+
+  test('every row names its folder on one line, on the list and on the board', async ({ page }) => {
+    // The narrowest phone in common use.
+    if (isPhone()) await page.setViewportSize({ width: 360, height: 740 });
+    await openList(page);
+    const expected: Array<[string, string]> = [
+      ['年賀メガデモの仕上げ', 'repos/newyear-2027'],
+      ['マイクボタンのリリース', 'hrdle-wt/chat-mic'],
+      ['低画質の鳥居の場面を本番展開', 'repos/newyear-2027'],
+      ['とても長い名前', 'the/card'],
+      ['家計の集計', 'repos/kakei'],
+      ['写真の整理', '~/photos'],
+    ];
+    const check = async (row: Locator, folder: string) => {
+      const shown = row.locator('[data-work-folder]');
+      await expect(shown).toHaveText(folder);
+      const fit = await shown.evaluate((el) => {
+        const leaf = el.lastElementChild as HTMLElement;
+        const line = el.parentElement as HTMLElement;
+        return {
+          leafWhole: leaf.scrollWidth <= leaf.clientWidth,
+          oneLine: line.getBoundingClientRect().height < 26,
+          inside: el.getBoundingClientRect().right <= line.getBoundingClientRect().right + 0.5,
+        };
+      });
+      expect(fit, folder).toEqual({ leafWhole: true, oneLine: true, inside: true });
+    };
+    for (const [title, folder] of expected) await check(body(page, new RegExp(`^${title}`)), folder);
+    await boardSwitch(page).click();
+    for (const [title, folder] of expected) {
+      await check(page.locator('[data-board-row]').filter({ hasText: title }), folder);
+    }
   });
 
   test('the arrow opens and closes, the body opens the pane that speaks', async ({ page }) => {

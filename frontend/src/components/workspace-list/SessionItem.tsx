@@ -16,7 +16,7 @@ import { useMarkColor } from "../../hooks/useMarkColor";
 import { storageKey } from "../../utils/app-storage";
 import { formatRelativeTime } from "../../utils/format";
 import { sessionTitle } from "../../utils/main-session";
-import { toHomeShortPath } from "../../utils/path";
+import { toHomeShortPath, workFolder } from "../../utils/path";
 import {
 	cardLead,
 	isPrimaryPane,
@@ -36,6 +36,7 @@ import {
 	StateCounts,
 	StateLabel,
 	StatementText,
+	WorkFolder,
 } from "./PaneRows";
 
 export const AGENT_FAILURE_KEYS = new Set(["exited", "timeout", "kind_mismatch", "name_lost"]);
@@ -187,7 +188,6 @@ function LostCard({
 	onDelete,
 }: SessionItemProps & { accentColor?: string }) {
 	const { t } = useTranslation();
-	const path = toHomeShortPath(session.currentPath);
 	const agent =
 		session.agent && isAgentProvider(session.agent)
 			? t(AGENT_PROVIDERS[session.agent].labelKey)
@@ -206,7 +206,7 @@ function LostCard({
 			<div className="mt-0.5 flex items-center gap-x-3 text-[13px] text-th-text-muted">
 				<PeerName session={session} />
 				{agent && <span className="shrink-0">{agent}</span>}
-				<span className="font-mono truncate min-w-0">{path}</span>
+				<WorkFolder folder={workFolder(session.currentPath, sessionTitle(session, t))} />
 			</div>
 			<div className="mt-2.5 flex gap-2">
 				<Button
@@ -312,7 +312,7 @@ function SessionCard({
 							session={session}
 							lead={lead}
 							title={title}
-							path={path}
+							folder={workFolder(session.currentPath, title)}
 							selected={selected}
 							still={still}
 							onePaneAtATime={onePaneAtATime}
@@ -376,7 +376,7 @@ function ClosedSummary({
 	session,
 	lead,
 	title,
-	path,
+	folder,
 	selected,
 	still,
 	onePaneAtATime,
@@ -384,7 +384,7 @@ function ClosedSummary({
 	session: ExtendedSessionResponse;
 	lead: ReturnType<typeof cardLead>;
 	title: string;
-	path: string;
+	folder: string;
 	selected: boolean;
 	still: boolean;
 	onePaneAtATime: boolean;
@@ -395,9 +395,14 @@ function ClosedSummary({
 	const counts = paneCounts(panes, pane);
 	const remote = !!session.peerId && session.peerId !== LOCAL_PEER_ID;
 	const room = onePaneAtATime ? NAMED_PANES.one : NAMED_PANES.many;
+	// On a phone the folder takes the width of two names.
+	const folderCost = onePaneAtATime && folder ? 2 : 0;
 	const { shown, hidden } = namedPanes(
 		panes,
-		Math.max(1, room - (context === undefined ? 0 : 1) - (remote ? 1 : 0)),
+		Math.max(
+			1,
+			room - (context === undefined ? 0 : 1) - (remote ? 1 : 0) - folderCost,
+		),
 		pane,
 	);
 	// The reason leads the question, where the width is; the top line keeps it
@@ -450,13 +455,11 @@ function ClosedSummary({
 					</span>
 				)}
 				{statement?.at && (
-					<span className={`shrink-0 whitespace-nowrap ${onePaneAtATime ? "ml-auto" : ""}`}>
+					<span className="shrink-0 whitespace-nowrap">
 						{formatRelativeTime(statement.at, t, i18n.language)}
 					</span>
 				)}
-				{!onePaneAtATime && path && (
-					<span className="flex-1 basis-0 min-w-0 truncate text-right font-mono">{path}</span>
-				)}
+				<WorkFolder folder={folder} className="ml-auto" />
 			</span>
 		</>
 	);

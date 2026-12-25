@@ -207,6 +207,27 @@ export function StateCounts({
 	);
 }
 
+/**
+ * The folder a row's session works in. Short of room, the parent is cut before
+ * the folder's own name, which is the part that tells rows apart.
+ */
+export function WorkFolder({ folder, className = "" }: { folder: string; className?: string }) {
+	if (!folder) return null;
+	const at = folder.lastIndexOf("/") + 1;
+	// What else is on the line gives way next, up to a folder too long to keep.
+	const minWidth = `min(60%, ${folder.length - at}ch)`;
+	return (
+		<span
+			data-work-folder
+			className={`flex shrink-[999] font-mono text-[12px] ${className}`}
+			style={{ minWidth }}
+		>
+			{at > 0 && <span className="min-w-0 truncate">{folder.slice(0, at)}</span>}
+			<span className="max-w-full shrink-0 truncate">{folder.slice(at)}</span>
+		</span>
+	);
+}
+
 const MAP_WIDTH = 34;
 const MAP_HEIGHT = 24;
 const MAP_GAP = 1.5;
