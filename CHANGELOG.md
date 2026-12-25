@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.2] - 2026-12-25
+
+### Fixed
+- A question that an agent replaces with another one while it waits is announced
+  again. Only the first one was.
+- A turn you stop yourself is no longer announced as finished.
+- What changed while Hrdle's connection to Rex was down is announced once it is
+  back.
+
+### Changed
+- Hrdle starts in about half the time: 70 ms instead of 143 ms, measured on
+  Linux. The binary is 13 MB larger.
+
 ## [0.5.1] - 2026-12-24
 
 ### Fixed
