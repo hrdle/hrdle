@@ -10,9 +10,10 @@ import {
 } from "../../../shared/types";
 import { formatRelativeTime } from "../utils/format";
 import { sessionTitle } from "../utils/main-session";
+import { workFolder } from "../utils/path";
 import { cardLead, paneCounts, stateNameKey } from "../utils/session-card";
 import { Lamp } from "./Lamp";
-import { ReasonChip, StateCounts } from "./workspace-list/PaneRows";
+import { ReasonChip, StateCounts, WorkFolder } from "./workspace-list/PaneRows";
 
 interface WorkspaceBoardProps {
 	sessions: ExtendedSessionResponse[];
@@ -76,6 +77,7 @@ export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: W
 								session.peerId && session.peerId !== LOCAL_PEER_ID ? session.peerNickname : undefined;
 							const where = [agentLabel, remote].filter(Boolean).join(" · ");
 							const selected = !!selectedKey && keyOf(session) === selectedKey;
+							const title = sessionTitle(session, t);
 							const asking = group === "needsYou";
 							return (
 								<button
@@ -96,7 +98,7 @@ export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: W
 											label={t(stateNameKey(group))}
 										/>
 										<span className="text-[15px] font-semibold text-th-text truncate min-w-0">
-											{sessionTitle(session, t)}
+											{title}
 										</span>
 										{where && (
 											<span className="text-[12px] text-th-text-muted truncate min-w-0 max-sm:hidden">
@@ -132,11 +134,13 @@ export function WorkspaceBoard({ sessions, selectedKey, isStill, onOpenPane }: W
 											)}
 										</span>
 									)}
-									{/* The one lamp is the lead's; every pane is counted here. */}
-									<StateCounts
-										counts={paneCounts(panes, pane)}
-										className="mt-0.5 text-[12px] text-th-text-muted"
-									/>
+									<span className="mt-0.5 flex items-center gap-x-3 text-[12px] text-th-text-muted">
+										{/* The one lamp is the lead's; every pane is counted here. */}
+										<StateCounts counts={paneCounts(panes, pane)} />
+										{!session.main && (
+											<WorkFolder folder={workFolder(session.currentPath, title)} />
+										)}
+									</span>
 								</button>
 							);
 						})}
