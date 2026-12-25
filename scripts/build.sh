@@ -54,7 +54,9 @@ echo "Building backend binary (with embedded assets)..."
 cd backend
 # The conversion worker is an entry point of its own: a worker inside a
 # compiled binary is found only among the entry points it was built with.
-bun build src/index.ts src/services/keyboard/engine-worker.ts --compile --outfile "../dist/$BINARY_NAME"
+# --bytecode skips parsing at startup. It defaults to cjs, which cannot hold
+# the top-level await in index.ts, hence --format=esm.
+bun build src/index.ts src/services/keyboard/engine-worker.ts --compile --bytecode --format=esm --outfile "../dist/$BINARY_NAME"
 cd ..
 
 # Clean up generated file
