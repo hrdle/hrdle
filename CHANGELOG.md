@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.3] - 2026-12-25
+
+### Added
+- Each session in the list and on the board shows the folder it works in, such
+  as `hrdle-wt/lean-notify` or `~/main`. It is left out where the name already
+  says it. On a phone, a session with several panes names one of them and
+  counts the rest to make room.
+
+### Fixed
+- In Safari and Firefox, a server that cannot be reached is said so, with
+  Retry. It was shown as a server with no sessions.
+
 ## [0.5.2] - 2026-12-25
 
 ### Fixed
