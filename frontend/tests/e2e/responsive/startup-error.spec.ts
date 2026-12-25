@@ -35,6 +35,22 @@ test('an unreachable server shows the error and Retry, and Retry fetches again',
   await expect(retry).toHaveCount(0);
 });
 
+test('an unreachable server is said so in a browser that words the failure its own way', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('hrdle-language', 'en');
+    // As Safari does. The engine under test is Chromium.
+    const real = window.fetch;
+    window.fetch = (...args) =>
+      real(...args).catch((err) => {
+        throw err instanceof TypeError ? new TypeError('Load failed') : err;
+      });
+  });
+  await bootApp(page, { network: { down: true } });
+  await expect(page.getByText('Could not connect to server')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+  await expect(page.getByText('No sessions')).toHaveCount(0);
+});
+
 const DEMO = {
   id: 'demo',
   name: 'demo',

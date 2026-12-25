@@ -7,15 +7,20 @@ export function getAuthToken(): string | null {
 	return localStorage.getItem(TOKEN_KEY);
 }
 
-// Check if an error is a transient network error (timeout or connection failure)
+/**
+ * What `fetch` itself rejected with. Marked where it is caught, because the
+ * error does not say so: each engine words it its own way, and Safari's may be
+ * the system's text in the person's language.
+ */
+const failedFetches = new WeakSet<TypeError>();
+
+/** Whether a request got no answer: it timed out, or the server was not reached. */
 export function isTransientNetworkError(err: unknown): boolean {
 	// AbortError from fetchWithTimeout
 	if (err instanceof DOMException && err.name === "AbortError") return true;
-	// TypeError "Failed to fetch" from network/connection failure
-	if (err instanceof TypeError && err.message === "Failed to fetch")
-		return true;
-	return false;
+	return err instanceof TypeError && failedFetches.has(err);
 }
+
 // Fetch with timeout using AbortController
 export async function fetchWithTimeout(
 	url: string,
@@ -33,6 +38,9 @@ export async function fetchWithTimeout(
 			...options,
 			signal: controller.signal,
 		});
+	} catch (err) {
+		if (err instanceof TypeError) failedFetches.add(err);
+		throw err;
 	} finally {
 		clearTimeout(timeoutId);
 		options.signal?.removeEventListener("abort", abort);
