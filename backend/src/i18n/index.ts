@@ -42,6 +42,11 @@ const translations: Record<string, Translations> = {
       passwordNotSet: "Password not set: Use -P option to set",
       serverStarting: "Server starting on {{url}}"
     },
+    spaces: {
+      preparing: "Getting ready to run spaces. This happens once.",
+      preparingProgress: "Downloading Bun: {{received}} of {{total}} MB",
+      bunFailed: "Bun, which spaces run on, could not be downloaded. Check that this server can reach github.com, then open the space again."
+    },
     setup: {
       rexIntegrationConfigured: "Configured Rex integration: {{target}}",
       rexIntegrationFailed: "Could not configure Rex integration {{target}}: {{error}}",
@@ -172,6 +177,11 @@ const translations: Record<string, Translations> = {
       passwordEnabled: "パスワード認証: 有効",
       passwordNotSet: "パスワード未設定: -P オプションで設定を推奨",
       serverStarting: "サーバー起動: {{url}}"
+    },
+    spaces: {
+      preparing: "スペースを動かす準備をしています。この準備は初回だけです。",
+      preparingProgress: "Bun をダウンロード中: {{received}} / {{total}} MB",
+      bunFailed: "スペースを動かす Bun をダウンロードできませんでした。このサーバーから github.com に接続できるか確認して、スペースを開き直してください。"
     },
     setup: {
       rexIntegrationConfigured: "Rex 用の連携を設定しました: {{target}}",

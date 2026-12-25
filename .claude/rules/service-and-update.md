@@ -24,6 +24,9 @@ paths:
   registered, so a job whose binary was replaced is refused (`Unable to get
   updated LWCR`, exit 78) with nothing in its log. `/` is the sealed system
   volume; measure the Data volume
+- The binary is compiled ahead of time, which works only on the platform it is
+  for, and there it differs from `bun run`: built-in objects cannot be patched,
+  and `import()` or `new Worker()` of a file outside the build fails
 - `install.sh` cannot read `identity.json` and mirrors it, as does
   `src/identity.ts` in hrdle-setup
 

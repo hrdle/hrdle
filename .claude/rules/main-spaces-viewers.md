@@ -32,6 +32,9 @@ paths:
   reached over a Unix socket, with no keys in its environment. It exits when its
   stdin closes, because systemd's `KillMode=process` would leave it running
 - Packages come from Bun's auto-install, which a `node_modules` folder turns off
+- The released binary cannot act as Bun, so it fetches one into the data
+  directory when a space is first opened (`space-bun.ts`). Changing
+  `.bun-version` means changing the version, sizes and digests pinned there
 - Spaces are served from a port of their own, two above the app's (`+1` is
   discovery's), so a space is another origin and cannot read the app's storage
   or token. Framing it at the app's origin under an opaque sandbox was measured

@@ -12,14 +12,14 @@
  * the new one is in place.
  */
 
-import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { chmod, mkdir, open, readFile, rename, rm, statfs, unlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, readFile, rename, rm, statfs, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { LocalSttStatus } from '../../../../shared/types';
+import { DownloadFailure, downloadPinned } from '../../utils/pinned-download';
 import { getDataDir } from '../../utils/storage';
-import { type Download, type LocalSttCatalog, localSttCatalog } from './catalog';
-import { readZipEntry } from './zip';
+import { extractZipEntry } from '../../utils/zip';
+import { type LocalSttCatalog, localSttCatalog } from './catalog';
 
 const MANIFEST = 'installed.json';
 /**
@@ -31,8 +31,6 @@ const MANIFEST = 'installed.json';
 const KEPT = 'local-stt.kept.json';
 const ENGINE_FILE = 'speech';
 const MODEL_FILE = 'model.gguf';
-/** A download that has sent nothing for this long has stalled. */
-const STALL_MS = 60_000;
 
 type InstallError = NonNullable<LocalSttStatus['error']>;
 
@@ -158,7 +156,7 @@ export class LocalSttInstall {
     })
       .catch((err) => {
         if (abort.signal.aborted) return;
-        if (!upgrade) this.error = err instanceof InstallFailure ? err.reason : 'failed';
+        if (!upgrade) this.error = err instanceof InstallFailure || err instanceof DownloadFailure ? err.reason : 'failed';
         console.error(`[local-stt] ${upgrade ? 'upgrade' : 'install'} failed: ${err instanceof Error ? err.message : err}`);
       })
       .finally(() => {
@@ -200,9 +198,9 @@ export class LocalSttInstall {
         throw new InstallFailure('no-space', 'not enough free disk space');
       }
       const zip = join(staging, 'engine.zip');
-      await download(catalog.engine, zip, signal, onBytes);
+      await downloadPinned(catalog.engine, zip, { signal, onBytes });
       const engine = join(staging, ENGINE_FILE);
-      await writeFile(engine, readZipEntry(await readFile(zip), catalog.engine.program));
+      await extractZipEntry(zip, catalog.engine.program, engine);
       await chmod(engine, 0o755);
       await unlink(zip);
       // Asked before the large download: a processor or a libc too old for it
@@ -211,7 +209,7 @@ export class LocalSttInstall {
       if (probe.exitCode !== 0) {
         throw new InstallFailure('cannot-run', `the engine does not run here (${probe.exitCode ?? probe.signalCode})`);
       }
-      await download(catalog.model, join(staging, MODEL_FILE), signal, onBytes);
+      await downloadPinned(catalog.model, join(staging, MODEL_FILE), { signal, onBytes });
       const { name, label, languages } = catalog.model;
       await writeFile(
         join(staging, MANIFEST),
@@ -229,40 +227,5 @@ export class LocalSttInstall {
     } finally {
       await rm(staging, { recursive: true, force: true });
     }
-  }
-}
-
-async function download(
-  { url, bytes, sha256 }: Download,
-  path: string,
-  signal: AbortSignal,
-  onBytes: (bytes: number) => void,
-): Promise<void> {
-  const stalled = new AbortController();
-  let timer = setTimeout(() => stalled.abort(), STALL_MS);
-  const file = await open(path, 'w');
-  try {
-    const res = await fetch(url, { signal: AbortSignal.any([signal, stalled.signal]) });
-    if (!res.ok || !res.body) throw new InstallFailure('download', `${url} answered ${res.status}`);
-    const hash = createHash('sha256');
-    let received = 0;
-    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-      clearTimeout(timer);
-      timer = setTimeout(() => stalled.abort(), STALL_MS);
-      received += chunk.length;
-      if (received > bytes) break;
-      hash.update(chunk);
-      await file.writeFile(chunk);
-      onBytes(chunk.length);
-    }
-    if (received !== bytes || hash.digest('hex') !== sha256) {
-      throw new InstallFailure('corrupt', `${url} is not the file this version expects`);
-    }
-  } catch (err) {
-    if (err instanceof InstallFailure || signal.aborted) throw err;
-    throw new InstallFailure('download', `${url}: ${err instanceof Error ? err.message : err}`);
-  } finally {
-    clearTimeout(timer);
-    await file.close();
   }
 }

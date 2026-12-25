@@ -46,6 +46,11 @@ jobs:
       - name: Build binary
         run: bun run build:binary
 
+      # Nothing before a release builds this binary, and one compiled ahead of
+      # time can fail to start where `bun run` works.
+      - name: Check that the binary starts
+        run: ./dist/hrdle --version
+
       - name: Rename binary
         run: mv dist/hrdle dist/${{ matrix.artifact }}
 

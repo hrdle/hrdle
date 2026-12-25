@@ -6,11 +6,7 @@
  * someone who did not ask for it. Changing either is a change here.
  */
 
-export interface Download {
-  url: string;
-  bytes: number;
-  sha256: string;
-}
+import type { Download } from '../../utils/pinned-download';
 
 export interface LocalSttCatalog {
   engine: Download & { version: string; /** The program's name inside the zip. */ program: string };

@@ -1,6 +1,6 @@
 /**
  * The program a space runs in, written to the data directory and run as its
- * own process (`bun run`, or the hrdle binary with `BUN_BE_BUN=1`). Kept as
+ * own process, on the Bun `space-bun.ts` names. Kept as
  * text because the compiled binary carries no source files to point at.
  *
  * Runtime 1, the contract a space's files are written against:

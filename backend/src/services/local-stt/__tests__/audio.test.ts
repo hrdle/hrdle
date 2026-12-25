@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { loudest, readWav, splitAtQuiet } from '../audio';
-import { readZipEntry } from '../zip';
-import { makeWav, makeZip } from './fake-engine';
+import { makeWav } from './fake-engine';
 
 const RATE = 16_000;
 const noise = (seconds: number) =>
@@ -55,17 +54,4 @@ it('measures the loudest moment, not the average', () => {
   samples.set(noise(1), 5 * RATE);
   expect(loudest({ samples, sampleRate: RATE })).toBeCloseTo(8000 / 0x8000, 2);
   expect(loudest({ samples: new Int16Array(0), sampleRate: RATE })).toBe(0);
-});
-
-describe('readZipEntry', () => {
-  it('takes one file out, deflated or stored', () => {
-    const files = { 'a.txt': 'first', speech: 'the program '.repeat(50) };
-    expect(readZipEntry(makeZip(files), 'speech').toString()).toBe(files.speech);
-    expect(readZipEntry(makeZip(files, 0), 'speech').toString()).toBe(files.speech);
-  });
-
-  it('says what is wrong with anything else', () => {
-    expect(() => readZipEntry(makeZip({ a: 'x' }), 'speech')).toThrow('speech is not in the zip');
-    expect(() => readZipEntry(Buffer.from('<html>not found</html>'), 'speech')).toThrow('not a zip');
-  });
 });
