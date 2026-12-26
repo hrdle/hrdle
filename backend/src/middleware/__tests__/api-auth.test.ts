@@ -8,6 +8,33 @@ import { apiAuthMiddleware, ROUTES_WITHOUT_PASSWORD } from '../api-auth';
 import { initJwtSecret } from '../auth';
 import type { Probe } from './probe-api-routes';
 
+/**
+ * Written out rather than read from the list under test, where dropping the
+ * login or adding a route that hands out a token would change both sides.
+ */
+const OPEN = [
+  'GET /api/auth/required',
+  'POST /api/auth/login',
+  'POST /api/auth/logout',
+  'GET /api/auth/me',
+  'GET /api/images/:filename',
+  'GET /api/images/peer/:peerId/:filename',
+  'POST /api/notify',
+  'POST /api/glasses/relay',
+  'POST /api/glasses/relay/:id/dismiss',
+  'POST /api/push/renew',
+  'GET /api/viewer-frame/:token/:name',
+  'GET /api/viewer-frame/:token/:name/',
+  'GET /api/viewer-frame/:token/:name/v/*',
+  'POST /api/even-agent',
+  'POST /api/even-agent/v1',
+  'POST /api/even-agent/chat/completions',
+  'POST /api/even-agent/v1/chat/completions',
+  'GET /api/even-agent',
+  'GET /api/even-agent/v1',
+  'GET /api/even-agent/models',
+  'GET /api/even-agent/v1/models',
+];
 /** Exempt from the password, and refusing a request with no token all the same. */
 const CHECKED_BY_THE_ROUTE = [
   'POST /api/auth/logout',
@@ -58,9 +85,10 @@ describe('the routes index.ts registers under /api, on a server with a password'
     expect(probe.uncovered).toEqual(['ALL /*', 'ALL /*', 'GET /health', 'GET /clear-cache']);
   });
 
-  test('ask for the password, except the ones in the list', () => {
+  test('ask for the password, except the ones meant to be open', () => {
     const open = probe.routes.filter((r) => r.open).map((r) => `${r.method} ${r.path}`);
-    expect(open.sort()).toEqual([...ROUTES_WITHOUT_PASSWORD].sort());
+    expect(open.sort()).toEqual([...OPEN].sort());
+    expect([...ROUTES_WITHOUT_PASSWORD].sort()).toEqual([...OPEN].sort());
   });
 
   test('an exempt route with a check of its own makes it', () => {

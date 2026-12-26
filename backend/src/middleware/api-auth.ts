@@ -7,7 +7,12 @@ import { createMiddleware } from 'hono/factory';
 import { matchedRoutes } from 'hono/route';
 import { fileAuthMiddleware } from '../services/media-ticket';
 
-/** `METHOD /path`, the path spelled as the route is registered, prefix included. */
+/**
+ * `METHOD /path`, the path spelled as the route is registered, prefix included.
+ *
+ * A handler listed here must not call `next()` into another route: that one
+ * would run without the check.
+ */
 export const ROUTES_WITHOUT_PASSWORD: ReadonlySet<string> = new Set([
   // What a browser needs before it has a token. The last two check it themselves.
   'GET /api/auth/required',
