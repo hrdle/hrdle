@@ -18,7 +18,6 @@ import { LoginForm } from "./components/LoginForm";
 import { Onboarding, useOnboarding } from "./components/Onboarding";
 import { WorkspaceList } from "./components/WorkspaceList";
 import {
-	makeSessionKey,
 	parseSessionKey,
 	sessionKeyOf,
 } from "./utils/sessionKey";
@@ -38,7 +37,7 @@ import {
 	type NotificationTarget,
 } from "./utils/notificationNavigation";
 import { storageKey } from "./utils/app-storage";
-import { apiToOpenSession, type OpenSession, refreshOpenSession } from "./utils/open-session";
+import { apiToOpenSession, type OpenSession, refreshOpenSession, withSession } from "./utils/open-session";
 import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
 import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
 import { fetchMainSettings, useSpacesAvailable } from "./hooks/useMainSettings";
@@ -229,7 +228,7 @@ export function App() {
 		showOnboarding && firstScreenSettled && !mainChatOnScreen && !mainInFront;
 	const [pendingNotificationTarget, setPendingNotificationTarget] =
 		useState<NotificationTarget | null>(null);
-	const notificationRequestIdRef = useRef(0);
+	const sessionSwitchRequestIdRef = useRef(0);
 	const notificationNavigationHandledRef = useRef(false);
 	const [desktopSessionSwitchRequest, setDesktopSessionSwitchRequest] = useState<{
 		sessionKey: string;
@@ -458,7 +457,7 @@ export function App() {
 					setActiveSessionKey(key);
 					setDesktopSessionSwitchRequest({
 						sessionKey: key,
-						requestId: ++notificationRequestIdRef.current,
+						requestId: ++sessionSwitchRequestIdRef.current,
 					});
 				} else if (sessionsToOpen.length > 0) {
 					if (!notificationNavigationHandledRef.current) {
@@ -533,6 +532,33 @@ export function App() {
 		}
 	}, [activeSessionKey, isLoading]);
 
+	/** Opens a session if it is not open, and puts it in front. */
+	const bringToFront = useCallback((session: OpenSession) => {
+		// Added to `prev`, not the render's list: selections made in one tick
+		// all see the same render and would each add the session.
+		setOpenSessions((prev) => withSession(prev, session));
+		setActiveSessionKey(sessionKeyOf(session));
+		setShowSessionList(false);
+	}, []);
+
+	const focusBlock = useCallback((blockId: string) => {
+		setPaneFocusRequest({ blockId, requestId: ++paneFocusRequestIdRef.current });
+	}, []);
+
+	/** For anything but the session list. The tablet's layout keeps the session it
+	 *  shows and does not follow `activeSessionKey`, so it is asked to switch. */
+	const openAndShow = useCallback(
+		(session: OpenSession, { blockId }: { blockId?: string } = {}) => {
+			bringToFront(session);
+			setDesktopSessionSwitchRequest({
+				sessionKey: sessionKeyOf(session),
+				requestId: ++sessionSwitchRequestIdRef.current,
+			});
+			if (blockId) focusBlock(blockId);
+		},
+		[bringToFront, focusBlock],
+	);
+
 	const handleSelectSession = useCallback(
 		async (session: ExtendedSessionResponse) => {
 			// Lost session: resume with the original agent's resume command when we have
@@ -576,66 +602,35 @@ export function App() {
 					}
 					// The server hands the same workspace to every resume of one
 					// conversation, so this can be one that is already open.
-					setOpenSessions((prev) =>
-						prev.some((s) => sessionKeyOf(s) === makeSessionKey(newSessionId))
-							? prev
-							: [
-									...prev,
-									{
-										id: newSessionId,
-										name: newSessionName,
-										state: "working" as const,
-										currentPath: session.currentPath,
-										ccSessionId: session.ccSessionId,
-										agent: session.agent,
-										agentSessionId: session.agentSessionId,
-										theme: session.theme,
-									},
-								],
-					);
-					// Resume always lands on the local Hub.
-					setActiveSessionKey(makeSessionKey(newSessionId));
-						setShowSessionList(false);
+					// Without a peerId: resume always lands on the local Hub.
+					bringToFront({
+						id: newSessionId,
+						name: newSessionName,
+						state: "working",
+						currentPath: session.currentPath,
+						ccSessionId: session.ccSessionId,
+						agent: session.agent,
+						agentSessionId: session.agentSessionId,
+						theme: session.theme,
+					});
 				} catch (err) {
 					console.error("Failed to resume lost session:", err);
 				}
 				return;
 			}
 
-			// Check if already open. Everything is keyed by (peerId, id), so a
-			// same-name session on another peer is a distinct entry and both can
-			// stay open at once.
-			const key = sessionKeyOf(session);
-			// Checked against `prev`, not the render's list: selections made in
-			// one tick all see the same render and would each add the session.
-			setOpenSessions((prev) =>
-				prev.some((s) => sessionKeyOf(s) === key)
-					? prev
-					: [...prev, apiToOpenSession(session)],
-			);
-			setActiveSessionKey(key);
-			setShowSessionList(false);
+			bringToFront(apiToOpenSession(session));
 		},
-		[createSession],
+		[bringToFront, createSession],
 	);
 
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
 		(session: ExtendedSessionResponse, blockId: string) => {
-			const key = sessionKeyOf(session);
-			setOpenSessions((prev) =>
-				prev.some((s) => sessionKeyOf(s) === key)
-					? prev
-					: [...prev, apiToOpenSession(session)],
-			);
-			setActiveSessionKey(key);
-			setShowSessionList(false);
-			setPaneFocusRequest({
-				blockId,
-				requestId: ++paneFocusRequestIdRef.current,
-			});
+			bringToFront(apiToOpenSession(session));
+			focusBlock(blockId);
 		},
-		[],
+		[bringToFront, focusBlock],
 	);
 
 	const handleShowSessionList = useCallback(() => {
@@ -722,21 +717,9 @@ export function App() {
 				session.id === match.id &&
 				isSameNotificationPeer(session.peerId, match.peerId),
 		);
-		const openMatch = apiMatch ? apiToOpenSession(apiMatch) : (match as OpenSession);
-		const openMatchKey = sessionKeyOf(openMatch);
 		notificationNavigationHandledRef.current = true;
-		setOpenSessions((previous) =>
-			previous.some((session) => sessionKeyOf(session) === openMatchKey)
-				? previous
-				: [...previous, openMatch],
-		);
+		openAndShow(apiMatch ? apiToOpenSession(apiMatch) : (match as OpenSession));
 		setPendingNotificationTarget(null);
-		setActiveSessionKey(openMatchKey);
-		setDesktopSessionSwitchRequest({
-			sessionKey: openMatchKey,
-			requestId: ++notificationRequestIdRef.current,
-		});
-		setShowSessionList(false);
 	}, [apiSessions, openSessions, pendingNotificationTarget]);
 
 	// Switching the main on from the settings screen opens it on this device
@@ -748,22 +731,12 @@ export function App() {
 			const listed = apiSessions.find(
 				(s) => s.main && s.id === workspaceId && isSameNotificationPeer(s.peerId, peerId),
 			);
-			const opened: OpenSession = listed
-				? apiToOpenSession(listed)
-				: { id: workspaceId, name: "main", state: "idle", main: true, peerId };
-			const key = sessionKeyOf(opened);
-			setOpenSessions((previous) =>
-				previous.some((session) => sessionKeyOf(session) === key)
-					? previous
-					: [...previous, opened],
+			openAndShow(
+				listed
+					? apiToOpenSession(listed)
+					: { id: workspaceId, name: "main", state: "idle", main: true, peerId },
 			);
-			setActiveSessionKey(key);
-			setDesktopSessionSwitchRequest({
-				sessionKey: key,
-				requestId: ++notificationRequestIdRef.current,
-			});
 			setSettingsRequest(null);
-			setShowSessionList(false);
 		};
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);
@@ -800,23 +773,7 @@ export function App() {
 				s.id === pendingWorkspace.workspaceId && isSameNotificationPeer(s.peerId, pendingWorkspace.peerId),
 		);
 		if (!listed) return;
-		const opened = apiToOpenSession(listed);
-		const key = sessionKeyOf(opened);
-		setOpenSessions((previous) =>
-			previous.some((session) => sessionKeyOf(session) === key) ? previous : [...previous, opened],
-		);
-		setActiveSessionKey(key);
-		setDesktopSessionSwitchRequest({
-			sessionKey: key,
-			requestId: ++notificationRequestIdRef.current,
-		});
-		if (pendingWorkspace.blockId) {
-			setPaneFocusRequest({
-				blockId: pendingWorkspace.blockId,
-				requestId: ++paneFocusRequestIdRef.current,
-			});
-		}
-		setShowSessionList(false);
+		openAndShow(apiToOpenSession(listed), { blockId: pendingWorkspace.blockId });
 		setPendingWorkspace(null);
 	}, [apiSessions, pendingWorkspace]);
 
