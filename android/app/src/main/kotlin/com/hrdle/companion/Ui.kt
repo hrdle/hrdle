@@ -2,6 +2,7 @@ package com.hrdle.companion
 
 import android.app.Activity
 import android.graphics.Typeface
+import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -28,10 +29,19 @@ fun Activity.showScreen(content: View, footer: View? = null) {
     setContentView(root)
 }
 
+private val Activity.primary: Int
+    get() {
+        val value = TypedValue()
+        theme.resolveAttribute(android.R.attr.textColorPrimary, value, true)
+        return getColor(value.resourceId)
+    }
+
 fun Activity.text(value: CharSequence, size: Float = 16f, bold: Boolean = false, mono: Boolean = false): TextView =
     TextView(this).apply {
         text = value
         textSize = size
+        // A bare TextView takes the secondary color.
+        setTextColor(primary)
         typeface = when {
             mono -> Typeface.MONOSPACE
             bold -> Typeface.DEFAULT_BOLD

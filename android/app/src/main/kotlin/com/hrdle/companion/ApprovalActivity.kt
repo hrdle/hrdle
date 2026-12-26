@@ -56,7 +56,8 @@ class ApprovalActivity : Activity() {
         }
         addView(text(title, 22f, bold = true))
         addView(text(visible(a.target), 18f, mono = true).apply { setTextIsSelectable(true) })
-        field(R.string.field_to, "${a.ip}:${a.port}")
+        val to = "${a.ip}:${a.port}"
+        if (to != a.target) field(R.string.field_to, to)
         field(R.string.field_wifi, a.wifi?.let { visible(it) } ?: getString(R.string.unknown))
         if (a.headers.isNotEmpty()) field(R.string.field_headers, a.headers.joinToString("\n") { visible("${it.first}: ${it.second}") })
         if (a.body.isNotEmpty()) field(R.string.field_body, a.body)
