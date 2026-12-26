@@ -10,8 +10,8 @@
  * running binary and restarts the service.
  */
 
-import { VERSION } from '../cli';
-import { fetchLatestReleaseTag, isAutoUpdatable, isNewerVersion } from '../commands/update';
+import { VERSION } from '../version';
+import { fetchLatestReleaseTag, isAutoUpdatable, isNewerVersion } from './releases';
 import type { HrdleUpdateStatus } from '../../../shared/types';
 
 /** Releases are a human act; asking GitHub more often than this buys nothing. */

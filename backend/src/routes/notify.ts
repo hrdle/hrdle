@@ -7,6 +7,7 @@ import {
   postHookRelay,
   resolveHookTarget,
 } from '../services/glasses-relay';
+import { setIndicatorOverride } from '../services/indicator-override';
 import { sendPush, type PushResult } from '../services/push';
 import { IDENTITY } from '../../../shared/identity';
 import { readCodexTurnEnd } from '../services/codex';
@@ -265,30 +266,6 @@ async function generateSmartMessage(transcriptPath: string): Promise<string | un
 
 const notify = new Hono();
 
-// Temporary indicatorState override driven by hook events
-// ccSessionId -> { state, expiresAt }
-const stateOverrides = new Map<string, { state: IndicatorState; expiresAt: number; toolName?: string }>();
-// The TTL is a safety valve; Stop and PostToolUse/PreToolUse overwrite it explicitly.
-const OVERRIDE_TTL = 24 * 60 * 60_000; // 24 hours
-// `/api/notify` is intentionally unauthenticated (local hooks call into it),
-// so a network attacker can flood the endpoint with arbitrary session_ids to
-// blow up `stateOverrides`. Validate the id format and bound the Map size so a
-// flood costs O(MAX) memory rather than O(requests).
-const SESSION_ID_RE = /^[A-Za-z0-9._-]{1,128}$/;
-const MAX_OVERRIDE_ENTRIES = 500;
-
-function evictStateOverrides(): void {
-  const now = Date.now();
-  for (const [key, entry] of stateOverrides) {
-    if (entry.expiresAt <= now) stateOverrides.delete(key);
-  }
-  while (stateOverrides.size > MAX_OVERRIDE_ENTRIES) {
-    const oldest = stateOverrides.keys().next().value;
-    if (oldest === undefined) break;
-    stateOverrides.delete(oldest);
-  }
-}
-
 /**
  * What the glasses say about an event, when the transcript gave us nothing
  * better. Mirrors the browser notification's own fallback bodies so the two
@@ -321,17 +298,6 @@ function hookEventToState(event: string, toolName?: string): IndicatorState | nu
   }
 }
 
-/** Applies the override when the session list is built */
-export function getIndicatorOverride(ccSessionId: string): { state: IndicatorState; toolName?: string } | null {
-  const override = stateOverrides.get(ccSessionId);
-  if (!override) return null;
-  if (Date.now() > override.expiresAt) {
-    stateOverrides.delete(ccSessionId);
-    return null;
-  }
-  return { state: override.state, toolName: override.toolName };
-}
-
 /**
  * Receives Claude Code / Codex hook events and broadcasts them to every client
  * over the WebSocket. Meant to be called from Stop, Notification and similar hooks.
@@ -356,21 +322,15 @@ notify.post('/', async (c) => {
     const blockId = typeof body.block_id === 'string' ? body.block_id : undefined;
     const { hook_event_name, cwd: _cwd, session_id: _sid, transcript_path: _tp, turn_summary: _ts, last_assistant_message: _lam, workspace_id: _wid, block_id: _bid, ...rest } = body;
 
-    // Store the indicatorState override
-    // session_id must look like a real agent session id (Claude/Codex UUIDs,
-    // herdr workspace labels). Reject anything that doesn't and bound the Map so
-    // an unauth flood costs O(MAX) memory, not O(requests).
-    if (sessionId && SESSION_ID_RE.test(sessionId)) {
+    if (sessionId) {
       const toolName = body.tool_name as string | undefined;
       const newState = hookEventToState(event, toolName);
       if (newState) {
-        const ttl = OVERRIDE_TTL;
-        evictStateOverrides();
         // Keep the tool name from either side of the tool call: PreToolUse is
         // optional now that herdr reports `blocked` on its own, so
         // PostToolUse/AskUserQuestion has to be able to name the question.
         const carriesToolName = event === 'PreToolUse' || event === 'PostToolUse';
-        stateOverrides.set(sessionId, { state: newState, expiresAt: Date.now() + ttl, toolName: carriesToolName ? toolName : undefined });
+        setIndicatorOverride(sessionId, newState, carriesToolName ? toolName : undefined);
       }
     }
 

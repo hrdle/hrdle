@@ -763,6 +763,14 @@ export const journalStore: Pick<BlockMoveDeps, 'readJournal' | 'writeJournal'> =
   },
 };
 
+let afterMove: () => void = () => {};
+
+/** The sessions push registers itself here: it is built on the session list,
+ *  which imports this module. */
+export function setAfterMove(listener: () => void): void {
+  afterMove = listener;
+}
+
 // Imported when called: the session list asks this module which sessions to
 // leave out, and everything below sits on top of the session list.
 export const blockMoves = new BlockMoves({
@@ -783,7 +791,9 @@ export const blockMoves = new BlockMoves({
   },
   onSessionClosed: removeLastKnownSession,
   onChanged() {
-    void import('./backend').then(({ backend }) => backend.invalidate());
-    void import('../routes/mux/sessions-push').then(({ pushSessionsNow }) => pushSessionsNow());
+    void import('./backend').then(({ backend }) => {
+      backend.invalidate();
+      afterMove();
+    });
   },
 });

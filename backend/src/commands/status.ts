@@ -1,7 +1,7 @@
 // `status` command - show service status (systemd on Linux, launchd on macOS)
 
 import { platform } from 'node:os';
-import { VERSION } from '../cli';
+import { VERSION } from '../version';
 import { t } from '../i18n';
 import { IDENTITY, SERVICE } from '../../../shared/identity';
 
