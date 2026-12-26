@@ -78,7 +78,7 @@ test.describe('the keys at the end of the band in the chat', () => {
         el.dispatchEvent(new MouseEvent('click', init));
       };
       const ka = keys().find((b) => b.textContent === 'か') as HTMLElement;
-      for (let i = 0; i < 9; i++) press(ka);
+      for (let i = 0; i < 14; i++) press(ka);
       await new Promise((done) => requestAnimationFrame(done));
       const over = keys().find((b) => b.hasAttribute('data-candidate') && b.getBoundingClientRect().right > left);
       if (!over) throw new Error('no candidate where the keys were');

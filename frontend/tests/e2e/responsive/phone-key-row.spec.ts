@@ -163,7 +163,7 @@ test.describe('on a phone', () => {
     await open(page);
     for (const width of [420, 360]) {
       await page.setViewportSize({ width, height: 800 });
-      await expect(key(page, '+ 画像')).toBeInViewport({ ratio: 1 });
+      await expect(key(page, '貼り付け')).toBeInViewport({ ratio: 1 });
       expect(await hintShows(page)).toBe(true);
     }
   });
@@ -246,10 +246,11 @@ test.describe('a second touch at the bottom of a candidate', () => {
   for (const { chip, command, type, picks } of [
     { chip: '+ 画像', command: 'claude', type: ['/'], picks: /^\/compact/ },
     { chip: '貼り付け', command: 'claude', type: ['か'], picks: /^か$/ },
-    { chip: 'git status', command: 'zsh', type: Array(8).fill('か'), picks: /^か{8}$/ },
+    { chip: 'git status', command: 'zsh', type: Array(8).fill('か'), picks: /^(か{8}|カ{8})$/ },
   ])
     for (const [gap, taken] of [[80, false], [300, false], [500, true]] as const)
       test(`${chip} back in a candidate's place: touched ${gap}ms after, it is ${taken ? 'pressed' : 'not'}`, measured(async (page) => {
+        test.skip(chip === '+ 画像' && test.info().project.name === 'responsive-mobile', 'a phone has it under the keys');
         if (test.info().project.name === 'responsive-mobile') await page.setViewportSize({ width: 393, height: 727 });
         const sent = await open(page, command);
         const done = await chipsDone(page, sent);

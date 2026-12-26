@@ -1,7 +1,10 @@
 import { type SetStateAction, useEffect, useRef, useState } from "react";
-import { atScreenBottom, downThreshold, FLICK_THRESHOLD, flickDirection } from "./layouts";
+import { awaitBack, backFlick } from "./back-gesture";
+import { layerFlickOn, vibrationOn } from "./eight-way";
+import { atScreenBottom, downThreshold, FLICK_THRESHOLD, type FlickSlot, flickSlot, goesDown, textSlot } from "./layouts";
 
 export function vibrate(ms = 6) {
+	if (!vibrationOn()) return;
 	try {
 		navigator.vibrate?.(ms);
 	} catch {
@@ -44,7 +47,7 @@ const POP_GAP = 4;
  * whole on the screen. A keyboard at the top of the screen leaves no room above
  * its first row, and the guide stands beside the key there.
  */
-export function popCenter({ key }: Pop, width: number): { x: number; y: number } {
+export function popCenter({ key }: Pick<Pop, "key">, width: number): { x: number; y: number } {
 	const inset = POP_RADIUS + POP_GAP;
 	const within = (x: number) => Math.max(inset, Math.min(x, width - inset));
 	if (key.top >= 2 * inset) return { x: within((key.left + key.right) / 2), y: key.top - inset };
@@ -64,9 +67,10 @@ const REPEAT_EVERY_MS = 70;
 
 export function usePressable(
 	/** `again`: this press has already sent it, and is held. */
-	onRelease: (dir: 0 | 1 | 2 | 3 | 4, again: boolean) => void,
+	onRelease: (dir: FlickSlot, again: boolean) => void,
 	/** `flickPx`: how far a flick is, on a key that has to be slid further than the others. */
-	pop?: { chars: readonly string[]; show: ShowPop; flickPx?: number; look?: GuideLook },
+	/** `text`: a key of kana or letters, where a short flick counts (see `textSlot`). */
+	pop?: { chars: readonly string[]; show: ShowPop; flickPx?: number; look?: GuideLook; text?: boolean },
 	/** Held down, it goes on firing: from the press on, or, for `"flick"`, once flicked and in that direction. */
 	repeat: boolean | "flick" = false,
 	/** Called as the finger goes down, for a key whose effect starts there (a modifier). */
@@ -78,12 +82,16 @@ export function usePressable(
 		x: number;
 		y: number;
 		id: number;
+		/** How far it has gone. A cancel says no place of its own. */
+		dx: number;
+		dy: number;
+		/** Where it has been, from there. */
 		/** How far down is a flick, from where this press began. */
 		downAt: number;
 		/** A key with a flick down that can run off the screen. */
 		runsOff: boolean;
 	} | null>(null);
-	const dir = useRef<0 | 1 | 2 | 3 | 4>(0);
+	const dir = useRef<FlickSlot>(0);
 	const [down, setDown] = useState(false);
 	const timer = useRef<number | null>(null);
 	const repeated = useRef(false);
@@ -110,7 +118,7 @@ export function usePressable(
 		if (mine) show.current?.((up) => (up === mine ? null : up));
 	};
 
-	const startRepeat = (to: 0 | 1 | 2 | 3 | 4) => {
+	const startRepeat = (to: FlickSlot) => {
 		const tick = (delay: number) => {
 			timer.current = window.setTimeout(() => {
 				const again = repeated.current;
@@ -154,6 +162,8 @@ export function usePressable(
 			x: e.clientX,
 			y: e.clientY,
 			id: e.pointerId,
+			dx: 0,
+			dy: 0,
 			downAt: pop?.chars[4] ? downThreshold(e.clientY, window.innerHeight) : FLICK_THRESHOLD,
 			runsOff: !!pop?.chars[4] && atScreenBottom(r.bottom, window.innerHeight),
 		};
@@ -176,7 +186,8 @@ export function usePressable(
 		const s = start.current;
 		if (!s || s.id !== e.pointerId) return;
 		const [dx, dy] = [e.clientX - s.x, e.clientY - s.y];
-		let d = flickDirection(dx, dy, s.downAt);
+		[s.dx, s.dy] = [dx, dy];
+		let d = pop?.text ? textSlot(dx, dy, s.downAt, pop.chars, dir.current) : flickSlot(dx, dy, s.downAt, pop?.chars);
 		if (pop?.chars[d] && Math.hypot(dx, dy) < (pop.flickPx ?? 0)) d = 0;
 		if (d === dir.current) return;
 		dir.current = d;
@@ -210,12 +221,23 @@ export function usePressable(
 			},
 			onPointerDown,
 			onPointerMove,
-			onPointerUp: (e: React.PointerEvent<HTMLElement>) => finish(e, true),
+			onPointerUp: (e: React.PointerEvent<HTMLElement>) => {
+				// Chrome reports no movement under about 15px until the finger lifts.
+				if (pop?.text) onPointerMove(e);
+				finish(e, true);
+			},
 			// The system takes a finger that runs down off the screen, and by then
 			// the flick was made and shown. Any other press it takes was going
 			// home or was no press, and types nothing.
-			onPointerCancel: (e: React.PointerEvent<HTMLElement>) =>
-				finish(e, dir.current === 4 && !!start.current?.runsOff),
+			onPointerCancel: (e: React.PointerEvent<HTMLElement>) => {
+				const s = start.current;
+				const back = s?.id === e.pointerId && layerFlickOn() ? backFlick(s.x, window.innerWidth, s.dx, s.dy) : null;
+				finish(e, goesDown(dir.current) && !!s?.runsOff);
+				if (back)
+					awaitBack(() => {
+						if (pop?.chars[back]) release.current(back, false);
+					});
+			},
 		},
 	};
 }

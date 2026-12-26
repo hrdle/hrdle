@@ -32,8 +32,11 @@ import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment, type
 import { takesPrompt } from "./takes-prompt";
 import { VoiceBar } from "./VoiceBar";
 import { VoiceWave } from "./VoiceWave";
+import { MicButton, PlusFace } from "./ComposerButtons";
+import { VoiceNoticeRow } from "./VoiceNoticeRow";
 import { useVoiceInput } from "./useVoiceInput";
 import { arrowsKey } from "../../keyboard/arrows-key";
+import { composedHeight } from "../../keyboard/ComposingText";
 import { moveCaret } from "../../keyboard/field";
 import { useDockedKeyboard } from "../../keyboard/docked-host";
 import { useSwipeAway } from "../../keyboard/put-away";
@@ -103,37 +106,6 @@ interface ChatComposerProps {
 
 /** How long the lamp takes to reach the send button once a dictated prompt has gone. */
 const SENT_LAMP_MS = 900;
-
-const VOICE_NOTICE_KEYS: Record<VoiceNotice, string> = {
-	insecure: "conversation.voiceInsecure",
-	unsupported: "conversation.voiceUnsupported",
-	denied: "conversation.voiceDenied",
-	"no-device": "conversation.voiceNoDevice",
-	busy: "conversation.voiceBusy",
-	failed: "conversation.voiceFailed",
-	silent: "conversation.voiceSilent",
-	"not-voice": "conversation.voiceNotVoice",
-	"not-sent": "conversation.voiceNotSent",
-	"ended-touch": "conversation.endedTouch",
-	"ended-hidden": "conversation.endedHidden",
-	"ended-pane": "conversation.endedPane",
-	"ended-mic": "conversation.endedMic",
-	"ended-limit": "conversation.endedLimit",
-	"not-configured": "conversation.voiceNotConfigured",
-	"transcribe-failed": "conversation.voiceTranscribeFailed",
-};
-
-/** Nothing went wrong: these say what did not happen, and why. */
-const QUIET_NOTICES: ReadonlySet<VoiceNotice> = new Set([
-	"silent",
-	"not-voice",
-	"not-sent",
-	"ended-touch",
-	"ended-hidden",
-	"ended-pane",
-	"ended-mic",
-	"ended-limit",
-]);
 
 /** How long a stop stays pending when the status does not come back to say it worked. */
 const STOP_PENDING_MS = 4000;
@@ -210,7 +182,11 @@ export function ChatComposer({
 	const keyTarget = useMemo(() => fieldTarget(textareaRef), []);
 	const keyboardKeys = useRef<KeyboardKeys | null>(null);
 	/** Words typed on Hrdle's keyboard are waiting on their conversion, not in the box yet. */
-	const [wordsComing, setWordsComing] = useState(false);
+	const [keysWaiting, setWordsComing] = useState(false);
+	/** The kana being composed, which is drawn in the field but not in `text`. */
+	const [composing, setComposing] = useState("");
+	/** Words the send button commits first, and sends with the rest. */
+	const wordsComing = keysWaiting || composing !== "";
 	// `/` is the palette's here; the band offers only files.
 	const words = usePaneWordSource({ sessionId, blockId, peerId, cwd, slash: false, quick: false });
 	// Hrdle's keyboard stands where the system's would, so it is up only while
@@ -435,7 +411,7 @@ export function ChatComposer({
 	// Sized from what the text measures as wrapped: Japanese is mostly written
 	// without newlines, so a row count taken from them leaves a long prompt one
 	// line tall with its start scrolled out of sight.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: text, tall and room are cues to re-measure; none is read here.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: text, composing, tall and room are cues to re-measure; none is read here.
 	useLayoutEffect(() => {
 		const ta = textareaRef.current;
 		if (!ta) return;
@@ -448,7 +424,7 @@ export function ChatComposer({
 		const holder = ta.parentElement;
 		if (holder) holder.style.minHeight = `${holder.offsetHeight}px`;
 		ta.style.height = "auto";
-		const full = ta.scrollHeight;
+		const full = Math.max(ta.scrollHeight, composedHeight(ta));
 		const style = getComputedStyle(ta);
 		const line = Number.parseFloat(style.lineHeight) || 26;
 		const height = composerTextHeight({
@@ -464,7 +440,7 @@ export function ChatComposer({
 		if (height < full && document.activeElement === ta) revealInField(ta);
 		// `tall` is a dependency because the expand control it brings in narrows
 		// the text, which wraps it onto more lines than were just measured.
-	}, [text, expanded, viewHeight, tall, room, roomForText]);
+	}, [composing, text, expanded, viewHeight, tall, room, roomForText]);
 
 	// A low screen may leave little of the conversation above the composer, or none.
 	useEffect(() => {
@@ -910,6 +886,153 @@ export function ChatComposer({
 		}
 	};
 
+	/**
+	 * With Hrdle's keyboard under it the box is one row, the send button at its
+	 * end, and what else stands there goes under the keyboard. Not where the
+	 * keyboard has a place of its own: the box is wide there, and the panes'
+	 * keyboard has to be of the same height.
+	 */
+	const compact = ownKeyboardUp && !dockedKeyboard.docked && !autoSending && voiceStatus === "idle";
+	const sentLamp = sentRun > 0 && (
+					<VoiceWave
+						key={sentRun}
+						stage="sent"
+						durationMs={SENT_LAMP_MS}
+						onDone={() => setSentRun(0)}
+						className="pointer-events-none absolute inset-0 z-10 flex"
+					/>
+				);
+	const moreButton = (
+					<div ref={menuRef} className="relative">
+					<button
+						type="button"
+						onClick={() => setMenuOpen((prev) => !prev)}
+						aria-label={t("conversation.composerMore")}
+						aria-expanded={menuOpen}
+						className="group -m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center"
+					>
+						<PlusFace open={menuOpen} />
+					</button>
+					{menuOpen && (
+						<div
+							role="menu"
+							className="absolute bottom-11 left-0 z-10 w-56 overflow-hidden rounded-xl border border-cv-border bg-cv-surface shadow-lg shadow-black/30"
+						>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									setMenuOpen(false);
+									fileInputRef.current?.click();
+								}}
+								className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-cv-text text-sm hover:bg-cv-surface-hover"
+							>
+								<svg
+									className="h-4 w-4 text-cv-text-muted"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth={2}
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									aria-hidden="true"
+								>
+									<rect x="3" y="5" width="18" height="14" rx="2" />
+									<circle cx="9" cy="10" r="1.5" />
+									<path d="M21 16l-5-5-8 8" />
+								</svg>
+								{t("conversation.composerAttachImage")}
+							</button>
+							<button
+								type="button"
+								role="menuitem"
+								onClick={() => {
+									setMenuOpen(false);
+									setHistory(loadInputHistory());
+									setShowHistory((prev) => !prev);
+								}}
+								className="flex w-full items-center gap-3 border-cv-border border-t px-3.5 py-2.5 text-left text-cv-text text-sm hover:bg-cv-surface-hover"
+							>
+								<svg
+									className="h-4 w-4 text-cv-text-muted"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									strokeWidth={2}
+									strokeLinecap="round"
+									strokeLinejoin="round"
+									aria-hidden="true"
+								>
+									<path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+									<path d="M3 3v5h5M12 7v5l3 2" />
+								</svg>
+								{t("conversation.composerHistory")}
+							</button>
+						</div>
+					)}
+					</div>
+	);
+	const micButton = (
+		<MicButton
+			onClick={() => {
+				setError(null);
+				setMenuOpen(false);
+				// Android raises the keyboard again for a box that is still
+				// focused when the words are written into it, even one whose
+				// keyboard the person had closed. `caretRef` remembers the place.
+				if (isTouchDevice()) textareaRef.current?.blur();
+				setAutoSendRefused(false);
+				void voice.start(
+					autoSetting.enabled ? autoSetting.silenceMs : null,
+					autoSetting.continuous,
+				);
+			}}
+			disabled={sending}
+		/>
+	);
+	const sendButton = showStop ? (
+						<button
+							type="button"
+							onClick={() => void stop()}
+							disabled={stopping}
+							aria-label={t("conversation.composerStop")}
+							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-50"
+						>
+							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key">
+								<span className="h-3 w-3 rounded-[3px] bg-key-text" />
+							</span>
+						</button>
+					) : (
+						<button
+							type="button"
+							{...WAITS_FOR_KEYBOARD}
+							// The box losing the focus would end the wait for the word being typed.
+							onMouseDown={(e) => keyboardKeys.current && e.preventDefault()}
+							onClick={() => {
+								if (keyboardKeys.current) keyboardKeys.current.send(() => sendBox.current());
+								else void send(text);
+							}}
+							disabled={!canSend && !(freeToSend && wordsComing)}
+							aria-label={t("conversation.composerSend")}
+							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-40"
+						>
+							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key text-key-text">
+							<svg
+								className="h-4 w-4"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth={2.2}
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M12 19V5M5 12l7-7 7 7" />
+							</svg>
+							</span>
+						</button>
+					);
+
 	return (
 		<div
 			ref={rootRef}
@@ -1106,7 +1229,7 @@ export function ChatComposer({
 			>
 				<div
 					ref={fieldRowRef}
-					className={`flex gap-1 ${expanded ? "min-h-0 flex-1 items-stretch" : "items-start"}`}
+					className={`relative flex gap-1 ${expanded ? "min-h-0 flex-1 items-stretch" : "items-start"}`}
 				>
 					<textarea
 						ref={textareaRef}
@@ -1155,11 +1278,11 @@ export function ChatComposer({
 										? "softKeyboard.placeholder"
 										: "conversation.composerPlaceholder",
 						)}
-						className="min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-cv-text leading-relaxed placeholder:text-cv-text-muted focus:outline-none"
+						className={`min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-0.5 text-cv-text leading-relaxed placeholder:text-cv-text-muted focus:outline-none ${compact && !expanded ? "self-center" : ""}`}
 						style={{ fontSize: "16px" }}
 					/>
 					{(text || cleared || tall || expanded) && (
-						<div className="-my-[9px] -mr-1.5 flex shrink-0 flex-col items-center">
+						<div className={`-mr-1.5 flex shrink-0 flex-col items-center ${compact ? "-my-[calc((44px_-_2.25rem)/2)] self-end" : "-my-[9px]"}`}>
 							{(text || cleared) && (
 								<button
 									type="button"
@@ -1224,6 +1347,8 @@ export function ChatComposer({
 							)}
 						</div>
 					)}
+					{compact && <div className="ml-1 flex self-end">{sendButton}</div>}
+					{compact && sentLamp}
 				</div>
 				{continuous && voiceStatus !== "starting" && (
 					<ConversationStrip
@@ -1233,16 +1358,9 @@ export function ChatComposer({
 						onCovered={() => void voice.finish("ended-hidden")}
 					/>
 				)}
+				{!compact && (
 				<div className="relative">
-				{sentRun > 0 && (
-					<VoiceWave
-						key={sentRun}
-						stage="sent"
-						durationMs={SENT_LAMP_MS}
-						onDone={() => setSentRun(0)}
-						className="pointer-events-none absolute inset-0 z-10 flex"
-					/>
-				)}
+				{sentLamp}
 				{autoSending ? (
 					<AutoSendBar status={autoSendStatus} onStop={autoSend.stop} />
 				) : voiceStatus !== "idle" ? (
@@ -1255,92 +1373,7 @@ export function ChatComposer({
 					/>
 				) : (
 				<div className="flex items-center gap-2">
-					<div ref={menuRef} className="relative">
-					<button
-						type="button"
-						onClick={() => setMenuOpen((prev) => !prev)}
-						aria-label={t("conversation.composerMore")}
-						aria-expanded={menuOpen}
-						className="group -m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center"
-					>
-						<span
-							className={`flex h-9 w-9 items-center justify-center rounded-full border border-cv-border ${
-								menuOpen
-									? "bg-cv-surface-hover text-cv-text"
-									: "text-cv-text-secondary group-hover:bg-cv-surface-hover"
-							}`}
-						>
-						<svg
-							className="h-[18px] w-[18px]"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth={2}
-							strokeLinecap="round"
-							aria-hidden="true"
-						>
-							<path d="M12 5v14M5 12h14" />
-						</svg>
-						</span>
-					</button>
-					{menuOpen && (
-						<div
-							role="menu"
-							className="absolute bottom-11 left-0 z-10 w-56 overflow-hidden rounded-xl border border-cv-border bg-cv-surface shadow-lg shadow-black/30"
-						>
-							<button
-								type="button"
-								role="menuitem"
-								onClick={() => {
-									setMenuOpen(false);
-									fileInputRef.current?.click();
-								}}
-								className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left text-cv-text text-sm hover:bg-cv-surface-hover"
-							>
-								<svg
-									className="h-4 w-4 text-cv-text-muted"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth={2}
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									aria-hidden="true"
-								>
-									<rect x="3" y="5" width="18" height="14" rx="2" />
-									<circle cx="9" cy="10" r="1.5" />
-									<path d="M21 16l-5-5-8 8" />
-								</svg>
-								{t("conversation.composerAttachImage")}
-							</button>
-							<button
-								type="button"
-								role="menuitem"
-								onClick={() => {
-									setMenuOpen(false);
-									setHistory(loadInputHistory());
-									setShowHistory((prev) => !prev);
-								}}
-								className="flex w-full items-center gap-3 border-cv-border border-t px-3.5 py-2.5 text-left text-cv-text text-sm hover:bg-cv-surface-hover"
-							>
-								<svg
-									className="h-4 w-4 text-cv-text-muted"
-									viewBox="0 0 24 24"
-									fill="none"
-									stroke="currentColor"
-									strokeWidth={2}
-									strokeLinecap="round"
-									strokeLinejoin="round"
-									aria-hidden="true"
-								>
-									<path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-									<path d="M3 3v5h5M12 7v5l3 2" />
-								</svg>
-								{t("conversation.composerHistory")}
-							</button>
-						</div>
-					)}
-					</div>
+					{moreButton}
 					{modeAgent && (
 						<ModeChip
 							agent={modeAgent}
@@ -1352,132 +1385,14 @@ export function ChatComposer({
 						/>
 					)}
 					<span className="flex-1" />
-					<button
-						type="button"
-						// Keeps the caret where it was.
-						onMouseDown={(e) => e.preventDefault()}
-						onClick={() => {
-							setError(null);
-							setMenuOpen(false);
-							// Android raises the keyboard again for a box that is still
-							// focused when the words are written into it, even one whose
-							// keyboard the person had closed. `caretRef` remembers the place.
-							if (isTouchDevice()) textareaRef.current?.blur();
-							setAutoSendRefused(false);
-							void voice.start(
-								autoSetting.enabled ? autoSetting.silenceMs : null,
-								autoSetting.continuous,
-							);
-						}}
-						disabled={sending}
-						aria-label={t("conversation.voiceStart")}
-						className="-my-[6px] -mr-1 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full text-cv-text-secondary hover:bg-cv-surface-hover disabled:opacity-40"
-						data-testid="chat-mic"
-					>
-						<svg
-							className="h-5 w-5"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth={2}
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-						>
-							<rect x="9" y="3" width="6" height="11" rx="3" />
-							<path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-						</svg>
-					</button>
-					{showStop ? (
-						<button
-							type="button"
-							onClick={() => void stop()}
-							disabled={stopping}
-							aria-label={t("conversation.composerStop")}
-							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-50"
-						>
-							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key">
-								<span className="h-3 w-3 rounded-[3px] bg-key-text" />
-							</span>
-						</button>
-					) : (
-						<button
-							type="button"
-							{...WAITS_FOR_KEYBOARD}
-							// The box losing the focus would end the wait for the word being typed.
-							onMouseDown={(e) => keyboardKeys.current && e.preventDefault()}
-							onClick={() => {
-								if (keyboardKeys.current) keyboardKeys.current.send(() => sendBox.current());
-								else void send(text);
-							}}
-							disabled={!canSend && !(freeToSend && wordsComing)}
-							aria-label={t("conversation.composerSend")}
-							className="-m-[calc((44px_-_2.25rem)/2)] flex h-[44px] w-[44px] shrink-0 items-center justify-center disabled:opacity-40"
-						>
-							<span className="flex h-9 w-9 items-center justify-center rounded-full bg-key text-key-text">
-							<svg
-								className="h-4 w-4"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth={2.2}
-								strokeLinecap="round"
-								strokeLinejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M12 19V5M5 12l7-7 7 7" />
-							</svg>
-							</span>
-						</button>
-					)}
+					{micButton}
+					{sendButton}
 				</div>
 				)}
 				</div>
+				)}
 			</div>
-			{voiceNotice && (
-				<div
-					className={`mx-auto mt-1.5 flex max-w-3xl items-center gap-2 text-xs ${
-						QUIET_NOTICES.has(voiceNotice)
-							? "text-cv-text-secondary"
-							: "text-danger"
-					}`}
-					role="alert"
-					data-testid="voice-notice"
-				>
-					<span className="min-w-0 flex-1">{t(VOICE_NOTICE_KEYS[voiceNotice])}</span>
-					{voiceCanRetry && (
-						<button
-							type="button"
-							onClick={() => void voice.retry()}
-							className="min-h-[44px] shrink-0 rounded-full border border-cv-border px-4 text-cv-text hover:bg-cv-surface-hover"
-						>
-							{t(
-								voiceNotice === "silent"
-									? "conversation.voiceWriteAnyway"
-									: "conversation.voiceRetry",
-							)}
-						</button>
-					)}
-					<button
-						type="button"
-						onClick={voice.dismiss}
-						aria-label={t("conversation.voiceDismiss")}
-						className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full text-cv-text-muted hover:bg-cv-surface-hover"
-					>
-						<svg
-							className="h-4 w-4"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth={2}
-							strokeLinecap="round"
-							aria-hidden="true"
-						>
-							<path d="M6 6l12 12M18 6L6 18" />
-						</svg>
-					</button>
-				</div>
-			)}
+			{voiceNotice && <VoiceNoticeRow voice={voice} notice={voiceNotice} canRetry={voiceCanRetry} />}
 			{autoSendRefused && text && (
 				<div
 					className="mx-auto mt-1.5 max-w-3xl text-cv-text-secondary text-xs"
@@ -1500,6 +1415,7 @@ export function ChatComposer({
 				(() => {
 					const keyboard = (
 						<SoftKeyboard
+							onReading={setComposing}
 							className={dockedKeyboard.docked ? "" : "-mx-3 -mb-3 mt-2"}
 							target={keyTarget}
 							keysRef={keyboardKeys}
@@ -1507,6 +1423,14 @@ export function ChatComposer({
 							onSubmit={submitFromKeyboard}
 							onSystemKeyboard={softKeyboard.toSystem}
 							sideKeys={sideKeys}
+							below={
+								compact && (
+									<div className="flex h-[44px] items-center justify-between px-2">
+										{moreButton}
+										{micButton}
+									</div>
+								)
+							}
 							// The arrows go through the palette, and Esc closes it.
 							sideKeysStay={query !== null}
 							words={words}

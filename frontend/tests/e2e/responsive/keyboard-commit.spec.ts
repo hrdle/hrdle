@@ -31,7 +31,7 @@ const named = (page: Page, name: string) => kb(page).getByRole('button', { name,
 const kana = (page: Page, face: string) => kb(page).locator('button').filter({ hasText: new RegExp(`^${face}$`) }).first();
 const enter = (page: Page) => named(page, '確定・送信');
 const draft = (page: Page) => page.getByTestId('chat-composer').locator('textarea');
-const composing = (page: Page, reading: string) => kb(page).locator('span.border-b-2').filter({ hasText: new RegExp(`^${reading}$`) });
+const composing = (page: Page, reading: string) => page.locator('[data-testid=preedit], [data-composing-text]').filter({ hasText: new RegExp(`^${reading}$`) });
 
 async function flick(page: Page, key: Locator, to: keyof typeof TRAVEL, held?: () => Promise<unknown>) {
   const box = await key.boundingBox();
@@ -317,7 +317,8 @@ test.describe('in a pane', () => {
     await expect.poll(typed).toBe('仮名');
     await flick(page, enter(page), 'left');
     await expect.poll(typed).toBe('仮名\x7f\x7f');
-    await expect(composing(page, 'かな')).toBeVisible();
+    // No frame is drawn in this pane, so there is no caret to show it at.
+    await expect(composing(page, 'かな')).toHaveCount(1);
     await enter(page).click();
     await named(page, 'Tab').click();
     await expect.poll(typed).toBe('仮名\x7f\x7f仮名\t');

@@ -322,6 +322,12 @@ export function newline(state: ComposerState): Step {
 	};
 }
 
+/** A whole phrase typed by one key, after what is being composed. */
+export function insertPhrase(state: ComposerState, text: string): Step {
+	const base = state.reading ? commit(state) : { state, effects: [] as Effect[] };
+	return { state: endDetour(base.state), effects: [...base.effects, { type: "insert", text }] };
+}
+
 /** The dakuten key: tapped, the last kana steps through its forms; flicked, it takes that mark. */
 export function dakuten(state: ComposerState, mark?: KanaMark): Step {
 	const chars = [...state.reading];
@@ -389,6 +395,18 @@ export function receiveMore(state: ComposerState, reading: string, found: string
 	let end = base.candidates.length;
 	while (end - 1 > base.conversionAt && kana.includes(base.candidates[end - 1])) end--;
 	return { ...base, candidates: [...base.candidates.slice(0, end), ...added, ...base.candidates.slice(end)] };
+}
+
+/** The conversion with a clause of it written another way: the one Enter commits, as one picked by hand. */
+export function rewrite(state: ComposerState, text: string): ComposerState {
+	const candidates = unique([text, ...state.candidates]);
+	return {
+		...state,
+		candidates,
+		conversionAt: candidates.indexOf(state.candidates[state.conversionAt]),
+		selected: 0,
+		spaces: Math.max(1, state.spaces),
+	};
 }
 
 /** The word the caret is at the end of: what a `/` candidate is matched against. */

@@ -86,7 +86,7 @@ test.describe('words before their reading is typed out', () => {
         return route.fulfill({ json: { candidates: more.found } });
       }
       if (reading === 'おね') await convert();
-      const known: Record<string, string> = { きょうはいいてんきですね: '今日はいい天気ですね', おね: converted, はーどる: 'ハードル', かっこ: '()' };
+      const known: Record<string, string> = { きょうはいいてんきですね: '今日はいい天気ですね', あかのあお: '赤の青', おね: converted, はーどる: 'ハードル', かっこ: '()' };
       await route.fulfill({ json: { candidates: known[reading] ? [known[reading]] : [] } });
     });
     const loaded = page.waitForEvent('console', (m) => m.text().includes('words to suggest'));
@@ -271,5 +271,85 @@ test.describe('words before their reading is typed out', () => {
     await page.getByRole('button', { name: '全部消す…' }).click();
     await page.getByRole('button', { name: '全部消す', exact: true }).click();
     await expect(page.getByText('0 語', { exact: true })).toBeVisible();
+  });
+
+  test('more candidates than fit are all shown above the keys, and one is picked there', async ({ page }, info) => {
+    await open(page);
+    more = { found: ['小根', '緒根', '御根', '大根', '尾音', '男音'], ms: 0 };
+    await typeOne(page);
+    const all = key(page, '候補をすべて表示');
+    await expect(all).toBeVisible();
+    await page.screenshot({ path: info.outputPath('band.png') });
+    await all.click();
+    const panel = page.locator('[data-candidate-panel]');
+    await expect(panel.getByRole('button', { name: '男音' })).toBeVisible();
+    await page.screenshot({ path: info.outputPath('panel.png') });
+    const [keys, shown] = [await kb(page).boundingBox(), await panel.boundingBox()];
+    if (!keys || !shown) throw new Error('not on screen');
+    expect(shown.x).toBeGreaterThanOrEqual(0);
+    expect(shown.y).toBeGreaterThanOrEqual(0);
+    expect(shown.x + shown.width).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect(shown.y + shown.height <= keys.y || shown.y >= keys.y + keys.height).toBe(true);
+    const rights = await panel.locator('button').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().right));
+    expect(Math.max(...rights)).toBeLessThanOrEqual(shown.x + shown.width);
+    const picked = panel.getByRole('button', { name: '御根' });
+    const at = await picked.boundingBox();
+    await picked.click();
+    // A second touch there is not for what was behind it.
+    await page.mouse.click((at?.x ?? 0) + 5, (at?.y ?? 0) + 5);
+    await expect(draft(page)).toHaveValue('御根');
+    await expect(panel).toHaveCount(0);
+    await expect(kb(page)).toBeVisible();
+    await expect(all).toHaveCount(0);
+  });
+
+  test('the panel folds back, and stays while the word goes on', async ({ page }) => {
+    await open(page);
+    await typeOne(page);
+    await key(page, '候補をすべて表示').click();
+    const panel = page.locator('[data-candidate-panel]');
+    await type(page, 'か', 0);
+    await expect(panel.getByRole('button', { name: 'おねか' })).toBeVisible();
+    await key(page, '候補をたたむ').click();
+    await expect(page.locator('[data-candidate-panel]')).toHaveCount(0);
+    await expect(draft(page)).toHaveValue('');
+  });
+
+  test('the candidate space has come to is in sight', async ({ page }) => {
+    await open(page);
+    more = { found: ['小根小根', '緒根緒根', '御根御根', '大根大根', '尾音尾音', '男音男音'], ms: 0 };
+    await typeOne(page);
+    for (let i = 0; i < 9; i++) {
+      await key(page, '空白').click();
+      const seen = await kb(page).locator('[data-chosen]').evaluate((el) => {
+        const [c, b] = [el.getBoundingClientRect(), (el.parentElement as HTMLElement).getBoundingClientRect()];
+        return c.left >= b.left - 1 && c.right <= b.right + 1;
+      });
+      expect(seen).toBe(true);
+    }
+  });
+
+  test('one clause of a sentence is put right by itself', async ({ page }, info) => {
+    await open(page);
+    await type(page, 'あ', 0);
+    await type(page, 'か', 0);
+    await type(page, 'な', 4);
+    await type(page, 'あ', 0);
+    await type(page, 'あ', 4);
+    await expect.poll(async () => (await band(page))[0]).toBe('赤の青');
+    more = { found: ['垢の'], ms: 0 };
+    await key(page, '空白').click();
+    const panel = page.locator('[data-candidate-panel]');
+    const clauses = panel.locator('[data-clauses] button');
+    await expect(clauses).toHaveText(['赤の', '青']);
+    await clauses.nth(0).click();
+    await page.screenshot({ path: info.outputPath('clauses.png') });
+    await panel.locator('[data-writing]').filter({ hasText: /^垢の$/ }).click();
+    await expect(clauses).toHaveText(['垢の', '青']);
+    await expect(draft(page)).toHaveValue('');
+    await page.waitForTimeout(450);
+    await kb(page).getByRole('button', { name: /確定/ }).first().click();
+    await expect(draft(page)).toHaveValue('垢の青');
+    await expect(panel).toHaveCount(0);
   });
 });

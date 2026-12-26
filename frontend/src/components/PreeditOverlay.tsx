@@ -107,7 +107,8 @@ export const PreeditOverlay = memo(function PreeditOverlay({
 			ref={spanRef}
 			data-testid="preedit"
 			aria-hidden="true"
-			className="pointer-events-none absolute z-20 whitespace-pre bg-th-bg text-th-text overflow-hidden shadow-[inset_0_-2px_0_currentColor]"
+			// One longer than the row shows its end, where it is being typed.
+			className="pointer-events-none absolute z-20 flex justify-end whitespace-pre bg-th-bg text-th-text overflow-hidden shadow-[inset_0_-2px_0_currentColor]"
 			style={
 				place
 					? {
@@ -122,7 +123,7 @@ export const PreeditOverlay = memo(function PreeditOverlay({
 					: { visibility: "hidden" }
 			}
 		>
-			{text}
+			<span className="shrink-0">{text}</span>
 		</span>
 	);
 });

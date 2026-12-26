@@ -51,6 +51,8 @@ test.describe('typing into the pane', () => {
     await key(page, 'か').click();
     await key(page, 'な').click();
     await expect(page.getByTestId('preedit')).toHaveText('かな');
+    // There alone: the band is the candidates'.
+    await expect(kb(page).locator('span').filter({ hasText: /^かな$/ })).toHaveCount(0);
     await kb(page).getByRole('button', { name: /確定|改行|Enter/ }).first().click();
     await expect(page.getByTestId('preedit')).toHaveCount(0);
   });
@@ -91,7 +93,7 @@ test.describe('typing into the pane', () => {
   test('an image that fails to upload says so', async ({ page }) => {
     await page.route('**/api/images', (route) => route.fulfill({ status: 500, json: { error: 'disk full' } }));
     const chooser = page.waitForEvent('filechooser');
-    await kb(page).getByRole('button', { name: '+ 画像' }).click();
+    await kb(page).getByRole('button', { name: /^(\+ 画像|画像を添付)$/ }).click();
     await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from('x') });
     await expect(page.getByText(/disk full|アップロード/).first()).toBeVisible();
   });
