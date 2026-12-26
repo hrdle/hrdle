@@ -326,3 +326,51 @@ export async function pressInListHeader(page: Page, name: string): Promise<void>
 
 /** The list's view switch: two segments on a wide header, one button that names the other view on a phone. */
 export const boardSwitch = (page: Page) => page.getByRole('button', { name: /^ボード(に切り替える)?$/ });
+
+/** A microphone a spec can speak into: a hiss that is always there, and with `speak` the buzz of a vowel. */
+export async function fakeMic(page: Page) {
+  await page.addInitScript(() => {
+    const mic = { tracks: [] as MediaStreamTrack[], speak: (_: boolean) => {}, ring: () => {} };
+    Object.assign(window, { __mic: mic });
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext();
+      const out = context.createMediaStreamDestination();
+      const hiss = context.createBufferSource();
+      hiss.buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
+      hiss.buffer.getChannelData(0).forEach((_, i, data) => {
+        data[i] = Math.random() * 2 - 1;
+      });
+      hiss.loop = true;
+      const gain = context.createGain();
+      gain.gain.value = 0.002;
+      hiss.connect(gain).connect(out);
+      hiss.start();
+      const tone = (type: OscillatorType, hz: number) => {
+        const source = context.createOscillator();
+        const level = context.createGain();
+        source.type = type;
+        source.frequency.value = hz;
+        level.gain.value = 0;
+        source.connect(level).connect(out);
+        source.start();
+        return level.gain;
+      };
+      const vowel = tone('sawtooth', 150);
+      const chime = tone('sine', 1000);
+      mic.speak = (on) => {
+        vowel.value = on ? 0.3 : 0;
+      };
+      mic.ring = () => {
+        chime.value = 0.3;
+        setTimeout(() => {
+          chime.value = 0;
+        }, 600);
+      };
+      mic.tracks.push(...out.stream.getTracks());
+      return out.stream;
+    };
+  });
+}
+
+export const speak = (page: Page, on: boolean) =>
+  page.evaluate((v) => (window as unknown as { __mic: { speak(on: boolean): void } }).__mic.speak(v), on);

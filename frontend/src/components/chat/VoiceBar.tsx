@@ -107,7 +107,9 @@ export function VoiceBar({
 									: t(
 											continuous
 												? "conversation.voiceSpeakAnytime"
-												: "conversation.voiceHandsFree",
+												: sendsItself
+													? "conversation.voiceHandsFree"
+													: "conversation.voiceEndsItself",
 										)}
 							</span>
 						)}
