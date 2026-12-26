@@ -26,3 +26,12 @@ export function checkDeviceType(): DeviceType {
 export function isPhone(): boolean {
 	return checkDeviceType() === "mobile";
 }
+
+/**
+ * Whether the page selects text itself where a finger is held on it, instead
+ * of the system. Left to the system on Apple's, where this is untried, and to
+ * a mouse, which selects without a handle.
+ */
+export function selectsTextItself(): boolean {
+	return isTouchDevice() && !/iPhone|iPad|Macintosh/.test(navigator.userAgent) && "caretPositionFromPoint" in document && "highlights" in CSS;
+}

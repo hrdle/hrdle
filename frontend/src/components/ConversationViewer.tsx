@@ -8,6 +8,9 @@ import { remotePeerId, spaceLinksIn } from "../utils/spaces";
 import { usePeers } from "../hooks/usePeers";
 import { useTheme } from "../hooks/useTheme";
 import { defaultRangeExtractor, elementScroll, type Range, useVirtualizer } from "@tanstack/react-virtual";
+import { useTextSelection } from "../hooks/useTextSelection";
+import { selectsTextItself } from "../utils/device-type";
+import { TextSelectionOverlay } from "./TextSelectionOverlay";
 import {
 	ArrowDown,
 	Bell,
@@ -1582,10 +1585,20 @@ export function ConversationViewer({
 		if (keptCalls.size === 0) return [];
 		return rows.flatMap((row, i) => (row.msg.toolUse?.some((c) => keptCalls.has(c.id)) ? [i] : []));
 	}, [rows, keptCalls]);
+	const ownSelection = selectsTextItself();
+	const textSelection = useTextSelection(parentRef, ownSelection);
+	const [firstSelected, lastSelected] = textSelection.selection?.rows ?? [0, -1];
+	const selectedRows = useMemo(
+		() => Array.from({ length: Math.max(0, lastSelected - firstSelected + 1) }, (_, i) => firstSelected + i).filter((i) => i >= 0),
+		[firstSelected, lastSelected],
+	);
 	const rangeExtractor = useCallback(
 		(range: Range) =>
-			withKept(defaultRangeExtractor(range), [...keptRows, ...heldRow().filter((i) => i < range.count)]),
-		[keptRows, heldRow],
+			withKept(
+				defaultRangeExtractor(range),
+				[...keptRows, ...heldRow(), ...selectedRows].filter((i) => i < range.count),
+			),
+		[keptRows, heldRow, selectedRows],
 	);
 
 	// Read in what precedes the first row: as the reader nears the top, and at
@@ -1714,13 +1727,14 @@ export function ConversationViewer({
 			)}
 
 			{/* Messages */}
+			{ownSelection && <TextSelectionOverlay listRef={parentRef} of={textSelection} />}
 			<div
 				ref={parentRef}
-				className="relative flex-1 select-text overflow-y-auto overscroll-contain [overflow-anchor:none]"
+				className="relative flex-1 overflow-y-auto overscroll-contain [overflow-anchor:none]"
 				data-testid="conversation-scroll"
 				style={{
-					WebkitUserSelect: "text",
-					userSelect: "text",
+					WebkitUserSelect: ownSelection ? "none" : "text",
+					userSelect: ownSelection ? "none" : "text",
 					WebkitTouchCallout: "default",
 					...chatFontStyle(fontSize),
 				}}

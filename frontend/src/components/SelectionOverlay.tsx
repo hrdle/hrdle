@@ -1,8 +1,7 @@
-/** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: legacy click-on-div UI; keyboard navigation provided via main shortcuts */
 import { memo } from "react";
 import type { SelectionRange } from "../hooks/useSelectionMode";
 import type { PaneTerm } from "./pane-term";
-import { Button } from "./ui/Button";
+import { SelectionFeedback, SelectionHandle, SelectionPanel } from "./SelectionParts";
 
 interface SelectionOverlayProps {
 	terminalRef: React.RefObject<PaneTerm | null>;
@@ -105,150 +104,33 @@ export const SelectionOverlay = memo(function SelectionOverlay({
 									}}
 								/>
 							))}
-							{/* Start handle */}
-							<div
-								data-selection-control
-								className="absolute z-50 touch-none flex items-center justify-center select-none"
-								style={{
-									left: startX - 16,
-									top: startY - 32,
-									width: 32,
-									height: 32,
-									borderRadius: "50%",
-									backgroundColor: "var(--key)",
-									border: "2px solid white",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
-									WebkitTouchCallout: "none",
-									WebkitUserSelect: "none",
-								}}
-								onTouchStart={(e) => {
-									e.stopPropagation();
-									// No preventDefault: React registers `touchstart` passively,
-									// so it is ignored. `touch-none` above is what stops the drag
-									// from scrolling the page.
-									onHandleTouchDragStart(e, "start");
-								}}
-								onMouseDown={(e) => {
-									e.stopPropagation();
-									onHandleMouseDragStart(e, "start");
-								}}
-								onContextMenu={(e) => e.preventDefault()}
-							>
-								<span className="text-th-text text-xs font-bold">S</span>
-							</div>
-							{/* End handle */}
-							<div
-								data-selection-control
-								className="absolute z-50 touch-none flex items-center justify-center select-none"
-								style={{
-									left: endX - 16,
-									top: endY + 4,
-									width: 32,
-									height: 32,
-									borderRadius: "50%",
-									backgroundColor: "var(--key)",
-									border: "2px solid white",
-									boxShadow: "0 2px 8px rgba(0,0,0,0.5)",
-									WebkitTouchCallout: "none",
-									WebkitUserSelect: "none",
-								}}
-								onTouchStart={(e) => {
-									e.stopPropagation();
-									// See the start handle above: passive, so this would be ignored.
-									onHandleTouchDragStart(e, "end");
-								}}
-								onMouseDown={(e) => {
-									e.stopPropagation();
-									onHandleMouseDragStart(e, "end");
-								}}
-								onContextMenu={(e) => e.preventDefault()}
-							>
-								<span className="text-th-text text-xs font-bold">E</span>
-							</div>
+							<SelectionHandle
+								edge="start"
+								x={startX}
+								y={startY}
+								onTouchDragStart={onHandleTouchDragStart}
+								onMouseDragStart={onHandleMouseDragStart}
+							/>
+							<SelectionHandle
+								edge="end"
+								x={endX}
+								y={endY}
+								onTouchDragStart={onHandleTouchDragStart}
+								onMouseDragStart={onHandleMouseDragStart}
+							/>
 						</>
 					);
 				})()}
 
-			{/* Selection Mode badge + preview */}
-			{(() => {
-				const selCellH = cellH || 18;
-				let selOffsetY = 0;
-				if (screenEl && containerEl) {
-					const sr = screenEl.getBoundingClientRect();
-					const cr = containerEl.getBoundingClientRect();
-					selOffsetY = sr.top - cr.top;
-				}
-				const selTopPx = selectionRange
-					? selectionRange.startRow * selCellH + selOffsetY
-					: 0;
-				const selBottomPx = selectionRange
-					? (selectionRange.endRow + 1) * selCellH + selOffsetY
-					: 0;
-				const uiHeight = 120;
-				const overlapsTop = selTopPx < uiHeight;
-				const panelTop = overlapsTop
-					? Math.max(selBottomPx + 40, uiHeight)
-					: 36;
-				const badgeTop = overlapsTop ? panelTop - 28 : 8;
-
-				const sel = term?.getSelection();
-				return (
-					<>
-						<div
-							className="absolute left-2 z-40 rounded-chip border border-th-border bg-th-surface/90 px-2 py-1 text-caption font-medium text-th-text pointer-events-none shadow-float"
-							style={{ top: badgeTop }}
-						>
-							Selection Mode
-						</div>
-						{sel && (
-							<div
-								data-selection-control
-								className="absolute left-2 right-2 z-40 bg-th-bg/90 border border-th-border rounded-card px-3 py-2 shadow-sheet max-h-[40vh] overflow-auto select-none"
-								style={{ top: panelTop, WebkitTouchCallout: "none" }}
-								onMouseDown={(e) => e.stopPropagation()}
-								onContextMenu={(e) => e.preventDefault()}
-							>
-								<pre className="text-th-text-soft font-mono text-caption whitespace-pre-wrap break-all mb-2">
-									{sel}
-								</pre>
-								<div className="flex gap-2">
-									<Button
-										variant="primary"
-										data-selection-control
-										onTouchEnd={(e) => {
-											e.preventDefault();
-											e.stopPropagation();
-											onCopy();
-										}}
-										onClick={onCopy}
-									>
-										Copy
-									</Button>
-									<Button
-										variant="secondary"
-										data-selection-control
-										onTouchEnd={(e) => {
-											e.preventDefault();
-											e.stopPropagation();
-											onCancel();
-										}}
-										onClick={onCancel}
-									>
-										Cancel
-									</Button>
-								</div>
-							</div>
-						)}
-					</>
-				);
-			})()}
-
-			{/* Copy feedback toast */}
-			{copyFeedback && (
-				<div className="absolute top-12 left-1/2 -translate-x-1/2 z-50 rounded-control border border-th-border bg-th-surface-active px-3 py-2 text-body font-medium text-th-text shadow-float pointer-events-none">
-					{copyFeedback}
-				</div>
-			)}
+			<SelectionPanel
+				text={term?.getSelection() ?? ""}
+				top={selectionRange ? selectionRange.startRow * (cellH || 18) + offsetY : 0}
+				bottom={selectionRange ? (selectionRange.endRow + 1) * (cellH || 18) + offsetY : 0}
+				height={containerEl?.clientHeight ?? 0}
+				onCopy={onCopy}
+				onCancel={onCancel}
+			/>
+			<SelectionFeedback text={copyFeedback} />
 		</>
 	);
 });

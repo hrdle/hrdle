@@ -784,6 +784,11 @@ body {
 	background: transparent;
 }
 
+/* Text a held finger selected in the chat, in the terminal's color for it. */
+::highlight(hrdle-text) {
+	background-color: color-mix(in srgb, var(--key) 35%, transparent);
+}
+
 /* The browser's own selection is blue. Turned over rather than tinted: the
    dimmest tokens sink into a tint. */
 :root:is([data-palette="mono"], [data-palette="phosphor"]) ::selection {
