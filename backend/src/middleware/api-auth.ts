@@ -25,11 +25,12 @@ export const ROUTES_WITHOUT_PASSWORD: ReadonlySet<string> = new Set([
   'GET /api/images/:filename',
   'GET /api/images/peer/:peerId/:filename',
 
-  // Posted by programs inside panes, where no token exists, and the dismissal
-  // by the glasses app, which sends none. Only the posts: `GET
-  // /api/glasses/relay` would hand out every question and notice pending, which
-  // is the wearer's own text.
+  // For an agent's hook posting from outside, which has no token to send.
   'POST /api/notify',
+
+  // Neither `hrdle glasses` nor the glasses app, which dismisses, sends a
+  // token. Only the posts: `GET /api/glasses/relay` would hand out every
+  // question and notice pending, which is the wearer's own text.
   'POST /api/glasses/relay',
   'POST /api/glasses/relay/:id/dismiss',
 

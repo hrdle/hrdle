@@ -2,8 +2,8 @@
  * `POST /api/glasses/relay` + `POST /api/glasses/relay/:id/dismiss`.
  *
  * Intentionally UNAUTHENTICATED (local trust, same pattern as /api/notify):
- * local agents post self-notes via `hrdle glasses` from inside panes where no
- * token exists. Defenses mirror notify: strict sessionId/id formats, bounded
+ * local agents post self-notes via `hrdle glasses`, which sends no token.
+ * Defenses mirror notify: strict sessionId/id formats, bounded
  * store, per-session rate limit (the latter two enforced in the service).
  * `middleware/api-auth.ts` lists these paths as needing no password.
  */
