@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.5] - 2026-12-26
+
+### Added
+- Dictation in a pane ends at a silence, sends itself and listens again, by the
+  same settings as in the chat. A shell never gets Enter by itself.
+- On Android, a finger held on a chat's text selects it with the handles and
+  the buttons the terminal has.
+- Every candidate can be opened above the keyboard, and one clause of a
+  conversion can be put right by itself.
+- Settings has a switch for the vibration of the keys.
+- Off until switched on in Settings: conversion by Mozc, the open-source
+  edition of Google Japanese Input; diagonal flicks for marked kana; and layers
+  behind a flick of the mode key, with a PC layout.
+
+### Changed
+- While Hrdle's keyboard is up, the chat's box is one row and the plus and the
+  microphone stand below the keys. A pane has them there too.
+- The word being composed is shown in the box, where it will go.
+- The binary is 14 MB larger, for Mozc. A page fetches it only once it is
+  switched on.
+
+### Fixed
+- A short flick up types its kana. It often typed the key's own, such as さ
+  for す.
+
 ## [0.5.4] - 2026-12-26
 
 ### Added
