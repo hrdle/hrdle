@@ -1,0 +1,180 @@
+package com.hrdle.companion
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.app.NotificationManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.text.InputType
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.Switch
+import com.hrdle.companion.core.Pairing
+import com.hrdle.companion.core.PairingException
+import com.hrdle.companion.core.Relay
+import java.text.DateFormat
+import java.util.Date
+import kotlin.concurrent.thread
+
+class MainActivity : Activity() {
+    private val store by lazy { Store(this) }
+    private val refresh: () -> Unit = { showMain() }
+
+    override fun onStart() {
+        super.onStart()
+        if (store.load() == null) showPairing() else showMain()
+        RelayService.listeners += refresh
+    }
+
+    override fun onStop() {
+        RelayService.listeners -= refresh
+        super.onStop()
+    }
+
+    private fun showPairing() {
+        val address = EditText(this).apply {
+            hint = getString(R.string.address_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine()
+        }
+        val password = EditText(this).apply {
+            hint = getString(R.string.password_hint, getString(R.string.product))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val message = text("")
+        lateinit var go: android.widget.Button
+        go = button(getString(R.string.pair)) {
+            go.isEnabled = false
+            message.text = getString(R.string.pairing)
+            val (a, p) = address.text.toString() to password.text.toString()
+            thread {
+                val result = runCatching { Pairing(BuildConfig.SERVER_PORT).pair(a, p) }
+                runOnUiThread {
+                    go.isEnabled = true
+                    result.onSuccess {
+                        store.save(Store.Server(it.serverUrl, it.token))
+                        password.text.clear()
+                        showMain()
+                    }.onFailure { message.text = explain(it) }
+                }
+            }
+        }
+        showScreen(
+            column().apply {
+                addView(text(getString(R.string.app_name), 24f, bold = true))
+                addView(text(getString(R.string.intro, getString(R.string.product))))
+                listOf(address, password, go, message).forEach(::addView)
+            },
+        )
+    }
+
+    private fun explain(e: Throwable) = getString(
+        when ((e as? PairingException)?.key) {
+            "address" -> R.string.error_address
+            "password" -> R.string.error_password
+            "old-server" -> R.string.error_old_server
+            else -> R.string.error_unreachable
+        },
+    )
+
+    @SuppressLint("UseSwitchCompatOrMaterialCode") // No AppCompat here.
+    private fun showMain() {
+        val server = store.load() ?: return showPairing()
+        val relay = RelayService.relay
+        val time = DateFormat.getTimeInstance(DateFormat.SHORT)
+        showScreen(
+            column().apply {
+                addView(text(getString(R.string.app_name), 24f, bold = true))
+                addView(text(server.url, 14f))
+                addView(
+                    Switch(this@MainActivity).apply {
+                        text = getString(R.string.relay_switch)
+                        textSize = 18f
+                        minHeight = dp(56)
+                        isChecked = relay != null
+                        setOnCheckedChangeListener { _, on -> if (on) turnOn() else RelayService.turnOff(this@MainActivity) }
+                    },
+                )
+                addView(text(getString(describe(relay?.state)), bold = true))
+                relay?.let { addView(text(RelayService.describe(this@MainActivity, it.wifi()))) }
+                options()
+                val forwards = relay?.openForwards().orEmpty()
+                if (forwards.isNotEmpty()) addView(text(getString(R.string.forwards), 18f, bold = true))
+                for (f in forwards) addView(button(getString(R.string.close_forward, f.target)) { relay?.closeForward(f.id) })
+                addView(text(getString(R.string.recent), 18f, bold = true))
+                val recent = relay?.recent().orEmpty()
+                if (recent.isEmpty()) addView(text(getString(R.string.recent_none), 14f))
+                for (r in recent) addView(text("${time.format(Date(r.at))}  ${r.what}  ${r.outcome}", 13f, mono = true))
+                addView(button(getString(R.string.unpair), ::confirmUnpair))
+            },
+        )
+    }
+
+    private fun describe(state: Relay.State?) = when (state) {
+        null, Relay.State.STOPPED -> R.string.state_off
+        Relay.State.CONNECTING -> R.string.state_connecting
+        Relay.State.CONNECTED -> R.string.state_connected
+        Relay.State.UNPAIRED -> R.string.state_unpaired
+        Relay.State.OUTDATED -> R.string.state_outdated
+    }
+
+    @SuppressLint("BatteryLife") // Holding a connection for the person is what the app is for.
+    private fun LinearLayout.options() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            addView(
+                button(getString(R.string.allow_ssid)) {
+                    requestPermissions(
+                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), LOCATION,
+                    )
+                },
+            )
+        }
+        if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) {
+            addView(
+                button(getString(R.string.allow_battery)) {
+                    startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                },
+            )
+        }
+    }
+
+    private fun turnOn() {
+        if (getSystemService(NotificationManager::class.java).areNotificationsEnabled()) return RelayService.turnOn(this)
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATIONS)
+    }
+
+    override fun onRequestPermissionsResult(request: Int, permissions: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(request, permissions, results)
+        val granted = results.firstOrNull() == PackageManager.PERMISSION_GRANTED
+        if (request == NOTIFICATIONS && granted) return RelayService.turnOn(this)
+        showMain()
+        if (request == NOTIFICATIONS) {
+            AlertDialog.Builder(this).setMessage(R.string.need_notifications)
+                .setPositiveButton(R.string.open_settings) { _, _ ->
+                    startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                }
+                .setNegativeButton(R.string.cancel, null).show()
+        }
+    }
+
+    private fun confirmUnpair() {
+        AlertDialog.Builder(this).setMessage(R.string.unpair_confirm)
+            .setPositiveButton(R.string.unpair) { _, _ ->
+                RelayService.turnOff(this)
+                store.clear()
+                showPairing()
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    private companion object {
+        const val LOCATION = 1
+        const val NOTIFICATIONS = 2
+    }
+}

@@ -1,0 +1,40 @@
+{
+  "allowedHosts": ["10.0.0.1", "172.16.0.5", "172.31.255.1", "192.168.1.20", "169.254.3.4", "printer.local", "Living-Room.local", "a.b.local"],
+  "refusedHosts": [
+    "8.8.8.8", "100.91.210.90", "127.0.0.1", "0.0.0.0", "172.15.0.1", "172.32.0.1", "192.169.0.1", "192.168.1.255",
+    "255.255.255.255", "224.0.0.251", "192.168.1", "192.168.1.256", "192.168.01.2", "3232235777", "0xc0a80101",
+    "example.com", "localhost", "local", ".local", "printer.local.example.com", "-x.local", "[fe80::1]", "::1", ""
+  ],
+  "refusedUrls": [
+    "ftp://192.168.1.10/", "http://user:pw@192.168.1.10/", "http://example.com/", "http://192.168.1.10.example.com/",
+    "http://100.100.100.100/", "file:///etc/passwd", "not a url"
+  ],
+  "serverMessages": [
+    { "type": "welcome", "protocol": 1, "server": "beelink" },
+    { "type": "request", "id": "r1", "op": "info", "params": {} },
+    { "type": "request", "id": "r2", "op": "scan", "params": { "durationMs": 5000 } },
+    {
+      "type": "request", "id": "r3", "op": "http",
+      "params": {
+        "method": "POST", "url": "http://192.168.1.10/api", "headers": [["Content-Type", "application/json"]],
+        "body": "eyJvbiI6dHJ1ZX0=", "timeoutMs": 10000, "insecure": false
+      }
+    },
+    { "type": "request", "id": "r4", "op": "forward", "params": { "forwardId": "f1", "host": "192.168.1.20", "port": 5555, "idleMinutes": 10 } },
+    { "type": "cancel", "id": "r3" },
+    { "type": "forward-close", "forwardId": "f1" }
+  ],
+  "appMessages": [
+    { "type": "hello", "protocol": 1, "appVersion": "0.1.0", "forwards": ["f1"] },
+    { "type": "awaiting-approval", "id": "r3" },
+    { "type": "result", "id": "r3", "error": { "code": "denied", "message": "refused on the phone" } },
+    { "type": "forward-close", "forwardId": "f1", "reason": "idle" }
+  ],
+  "infoResult": { "wifi": { "ssid": null, "ssidReason": "location permission not granted", "address": "192.168.1.5", "prefixLength": 24, "gateway": "192.168.1.1" } },
+  "httpResult": { "status": 200, "statusText": "OK", "ip": "192.168.1.10", "headers": [["Content-Type", "text/plain"]], "body": "b2s=", "truncated": false },
+  "frames": [
+    { "kind": 1, "stream": 1, "payloadHex": "6631", "hex": "01000000016631" },
+    { "kind": 2, "stream": 258, "payloadHex": "00ff", "hex": "020000010200ff" },
+    { "kind": 5, "stream": 1, "payloadHex": "00040000", "hex": "050000000100040000" }
+  ]
+}
