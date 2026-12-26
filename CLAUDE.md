@@ -122,6 +122,7 @@ backend/     # Hono API server (Bun runtime)
 frontend/    # React SPA (Vite + Tailwind v4)
 shared/      # Shared types and Zod schemas (types.ts)
 glasses/     # EVEN G2 smart glasses app (EvenHub SDK, built to out.ehpk)
+android/     # Companion app for the phone (Kotlin, Gradle; not a bun workspace)
 ```
 
 ```
@@ -158,6 +159,7 @@ itself, before changing anything there.**
 | `files.md` | File viewer and editor |
 | `main-spaces-viewers.md` | The main, spaces, viewers |
 | `glasses.md` | Glasses app, simulator, Even AI, widget, setup wizard |
+| `lan.md` | The companion app and the LAN it reaches |
 | `speech-to-text.md` | Transcription and vocabulary |
 | `notifications.md` | How a finished turn reaches a device |
 | `service-and-update.md` | CLI, service, updates, herdr migration |

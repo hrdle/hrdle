@@ -30,6 +30,8 @@ import { SPACE_PORT_OFFSET, setSpaceOrigin } from './services/spaces/space-auth'
 import { loadTemplate, setMainServerUrl, startTemplateUpdates } from './services/main-folder';
 import { glasses } from './routes/glasses';
 import { location } from './routes/location';
+import { lan, lanClose, lanMessage, lanOpen, type LanSocketData } from './routes/lan';
+import { lanTokenValid } from './services/lan-token';
 import { evenAgent } from './routes/even-agent';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -218,6 +220,8 @@ app.use('/api/keyboard/*', conditionalAuthMiddleware);
 app.use('/api/rex/*', conditionalAuthMiddleware);
 app.use('/api/main', conditionalAuthMiddleware);
 app.use('/api/location', conditionalAuthMiddleware);
+app.use('/api/lan', conditionalAuthMiddleware);
+app.use('/api/lan/*', conditionalAuthMiddleware);
 app.use('/api/main/*', conditionalAuthMiddleware);
 // Posts to `/api/glasses/relay*` stay OUTSIDE the auth glob: local agents post
 // self-notes via `hrdle glasses` from inside panes where no token exists —
@@ -261,6 +265,7 @@ app.route('/api/push', push);
 app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
 app.route('/api/location', location);
+app.route('/api/lan', lan);
 // Its own bearer token, checked in the route: the password middleware does
 // not cover it.
 app.route('/api/even-agent', evenAgent);
@@ -500,6 +505,12 @@ ensureMain({ startIfIdle: true, prepareFolder: true }).catch((err) => {
   console.warn('[main] could not prepare the main workspace:', err);
 });
 
+type SocketData = MuxData | LanSocketData;
+const isLan = (ws: import('bun').ServerWebSocket<SocketData>): ws is import('bun').ServerWebSocket<LanSocketData> =>
+  'lan' in ws.data;
+const isMux = (ws: import('bun').ServerWebSocket<SocketData>): ws is import('bun').ServerWebSocket<MuxData> =>
+  'mux' in ws.data;
+
 const serverOptions = {
   port,
   hostname: host,
@@ -532,7 +543,7 @@ const serverOptions = {
     cert: Bun.file(certPath),
     key: Bun.file(keyPath),
   },
-  async fetch(req: Request, server: import('bun').Server<MuxData>) {
+  async fetch(req: Request, server: import('bun').Server<SocketData>) {
     const url = new URL(req.url);
 
     // Handle WebSocket upgrades for mux endpoint
@@ -567,6 +578,17 @@ const serverOptions = {
       return new Response('WebSocket upgrade failed', { status: 500 });
     }
 
+    // Its own socket rather than /ws/mux: an open mux connection keeps the
+    // session list being built and pushed, and this one stays open all day in
+    // a pocket. The token is wanted even on a server with no password.
+    if (url.pathname === '/ws/lan') {
+      if (!(await lanTokenValid(req.headers.get('authorization')))) {
+        return new Response('Not paired', { status: 401 });
+      }
+      if (server.upgrade(req, { data: { lan: true } })) return undefined as unknown as Response;
+      return new Response('WebSocket upgrade failed', { status: 500 });
+    }
+
     if (url.pathname === '/spaces' || url.pathname.startsWith('/spaces/')) {
       return spacesOnAppPort(req, server.requestIP(req)?.address);
     }
@@ -575,14 +597,17 @@ const serverOptions = {
     return app.fetch(req);
   },
   websocket: {
-    open(ws: import('bun').ServerWebSocket<MuxData>) {
-      if (ws.data?.mux) return muxOpen(ws);
+    open(ws: import('bun').ServerWebSocket<SocketData>) {
+      if (isLan(ws)) return lanOpen(ws);
+      if (isMux(ws)) return muxOpen(ws);
     },
-    message(ws: import('bun').ServerWebSocket<MuxData>, message: string | Buffer) {
-      if (ws.data?.mux) return muxMessage(ws, message);
+    message(ws: import('bun').ServerWebSocket<SocketData>, message: string | Buffer) {
+      if (isLan(ws)) return lanMessage(ws, message);
+      if (isMux(ws)) return muxMessage(ws, message);
     },
-    close(ws: import('bun').ServerWebSocket<MuxData>, code: number, reason: string) {
-      if (ws.data?.mux) return muxClose(ws, code, reason);
+    close(ws: import('bun').ServerWebSocket<SocketData>, code: number, reason: string) {
+      if (isLan(ws)) return lanClose(ws, code);
+      if (isMux(ws)) return muxClose(ws, code, reason);
     },
     idleTimeout: 60,
     sendPings: true,
