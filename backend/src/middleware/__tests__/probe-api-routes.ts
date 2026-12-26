@@ -45,12 +45,11 @@ Bun.spawnSync = (() => {
   throw new Error('stop here');
 }) as unknown as typeof Bun.spawnSync;
 console.log = () => {};
-await import('../../index').catch((err: unknown) => {
-  if ((err as Error)?.message !== 'stop here') throw err;
-});
+const stopped = await import('../../index').catch((err: unknown) => err);
 // index.ts logs an uncaught error and stays up; here one has to end the process.
 process.removeAllListeners('uncaughtException');
 process.removeAllListeners('unhandledRejection');
+if ((stopped as Error)?.message !== 'stop here') throw stopped;
 if (!app) throw new Error('index.ts mounted nothing at /api/auth');
 const real: Hono = app;
 

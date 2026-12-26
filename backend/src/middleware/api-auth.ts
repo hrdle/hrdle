@@ -20,14 +20,15 @@ export const ROUTES_WITHOUT_PASSWORD: ReadonlySet<string> = new Set([
   'POST /api/auth/logout',
   'GET /api/auth/me',
 
-  // An <img> carries no token, and the name is a content hash. The upload is
-  // not here.
+  // An <img> carries no token. The name stands in for it: a content hash, or
+  // random for an upload. Uploading one is not here.
   'GET /api/images/:filename',
   'GET /api/images/peer/:peerId/:filename',
 
-  // Posted by programs inside panes, where no token exists. Only the posts:
-  // `GET /api/glasses/relay` would hand out every question and notice pending,
-  // which is the wearer's own text.
+  // Posted by programs inside panes, where no token exists, and the dismissal
+  // by the glasses app, which sends none. Only the posts: `GET
+  // /api/glasses/relay` would hand out every question and notice pending, which
+  // is the wearer's own text.
   'POST /api/notify',
   'POST /api/glasses/relay',
   'POST /api/glasses/relay/:id/dismiss',
@@ -38,12 +39,14 @@ export const ROUTES_WITHOUT_PASSWORD: ReadonlySet<string> = new Set([
   // already stored, so it only refreshes a device that was authenticated once.
   'POST /api/push/renew',
 
-  // A frame cannot send the token; the signed token in the path stands in.
+  // A frame cannot send the token; the signed token in the path stands in. The
+  // first only redirects to the second.
   'GET /api/viewer-frame/:token/:name',
   'GET /api/viewer-frame/:token/:name/',
   'GET /api/viewer-frame/:token/:name/v/*',
 
-  // The Even app has a bearer token of its own, checked in the route.
+  // The Even app has a bearer token of its own, checked in the route. The GETs
+  // are its connection check, and answer without one too.
   'POST /api/even-agent',
   'POST /api/even-agent/v1',
   'POST /api/even-agent/chat/completions',

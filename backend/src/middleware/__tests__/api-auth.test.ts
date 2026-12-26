@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 import { IDENTITY, PASSWORD_ENV } from '../../../../shared/identity';
 import { apiAuthMiddleware, ROUTES_WITHOUT_PASSWORD } from '../api-auth';
 import { initJwtSecret } from '../auth';
+import { issueMediaTicket } from '../../services/media-ticket';
 import type { Probe } from './probe-api-routes';
 
 /**
@@ -101,7 +102,7 @@ describe('the routes index.ts registers under /api, on a server with a password'
   });
 });
 
-describe('a request matching an exempt route and another one', () => {
+describe('the password check', () => {
   const previous = { [PASSWORD_ENV]: process.env[PASSWORD_ENV], [IDENTITY.dataDirEnv]: process.env[IDENTITY.dataDirEnv] };
   let dir: string;
   beforeAll(async () => {
@@ -127,7 +128,7 @@ describe('a request matching an exempt route and another one', () => {
     return res.status === 200 ? res.text() : res.status;
   };
 
-  test('is refused when the other one would answer', async () => {
+  test('refuses a protected route whose path an exempt one matches too', async () => {
     const image = (app: Hono) => app.get(EXEMPT, (c) => c.text('image'));
     expect(await ask((app) => image(app.get('/api/images/stats', (c) => c.text('stats'))))).toBe(401);
     expect(await ask((app) => image(app.all('/api/images/stats', (c) => c.text('stats'))))).toBe(401);
@@ -135,12 +136,21 @@ describe('a request matching an exempt route and another one', () => {
     expect(await ask((app) => image(app.get('/api/images/stats', (c) => c.text('stats'))), '/api/images/a.png')).toBe('image');
   });
 
-  test('is answered by the exempt one when that comes first', async () => {
+  test('lets the exempt one answer when it comes first', async () => {
     expect(
       await ask((app) => {
         app.get(EXEMPT, (c) => c.text('image'));
         app.get('/api/images/stats', (c) => c.text('stats'));
       }),
     ).toBe('image');
+  });
+
+  test('takes a media ticket for the raw file it names, and for nothing else', async () => {
+    const files = (app: Hono) => app.get('/api/files/raw', (c) => c.text('raw')).get('/api/files/read', (c) => c.text('read'));
+    const query = '?path=%2Ftmp%2Fa.mp4';
+    const ticket = `&ticket=${issueMediaTicket(`/api/files/raw${query}`)}`;
+    expect(await ask(files, `/api/files/raw${query}${ticket}`)).toBe('raw');
+    expect(await ask(files, `/api/files/raw${query}`)).toBe(401);
+    expect(await ask(files, `/api/files/read${query}${ticket}`)).toBe(401);
   });
 });
