@@ -28,8 +28,7 @@
  * the choices for that reason.
  */
 
-import type { PaneQuestion } from './index';
-import { isFreeText, type PickerOption, truncateDetail } from './shared';
+import { isFreeText, type PaneQuestion, type PickerOption, truncateDetail } from './shared';
 
 /** The rule grok frames its prompt with, down the left of every line. */
 const LEFT_RULE = /^\s*┃\s?/;

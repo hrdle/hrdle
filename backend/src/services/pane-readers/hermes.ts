@@ -1,5 +1,4 @@
-import { type PickerOption, joinWrapped, lastIndex } from './shared';
-import type { PaneQuestion } from './index';
+import { type PaneQuestion, type PickerOption, joinWrapped, lastIndex } from './shared';
 
 /**
  * Reading Hermes's clarify panel off the pane it is drawn on.

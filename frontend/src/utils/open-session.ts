@@ -7,6 +7,7 @@ import type {
 	SessionTheme,
 	WindowInfo,
 } from "../../../shared/types";
+import { sessionKeyOf } from "./sessionKey";
 
 /** What the app keeps of a session it has open. */
 export interface OpenSession {
@@ -76,6 +77,15 @@ export function refreshOpenSession(
 	};
 	const keys = Object.keys(next) as (keyof OpenSession)[];
 	return keys.every((k) => next[k] === open[k]) ? open : next;
+}
+
+/**
+ * The open sessions with `session` among them. One already open is left as it
+ * is, and the list itself is returned, so React has nothing to draw again.
+ */
+export function withSession(open: OpenSession[], session: OpenSession): OpenSession[] {
+	const key = sessionKeyOf(session);
+	return open.some((s) => sessionKeyOf(s) === key) ? open : [...open, session];
 }
 
 /**

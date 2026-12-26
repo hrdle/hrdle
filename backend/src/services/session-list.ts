@@ -21,7 +21,7 @@ import { claudeActivity } from './agent-activity';
 import { mainWorkspaceIdIn } from './main-workspace';
 import { claudeLastReply } from './main-reply';
 import { blockMoves } from './block-moves';
-import { getIndicatorOverride } from '../routes/notify';
+import { getIndicatorOverride } from './indicator-override';
 import { oneAtATime } from '../utils/one-at-a-time';
 
 
