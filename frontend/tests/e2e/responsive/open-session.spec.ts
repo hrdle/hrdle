@@ -3,10 +3,10 @@ import { NOTIFICATION_NAVIGATION_EVENT, type NotificationTarget } from '../../..
 import { answerSubscribe, bootApp, pressInListHeader } from './fixtures';
 
 /**
- * What opens a session from outside the session list: a notification, the main
- * being switched on, and a workspace link. Each has to add the session, bring
- * it to the front, move the layout to it and put the list away; what else each
- * one does is checked beside it.
+ * What opens a session: from outside the session list a notification, the main
+ * being switched on and a workspace link, and on a phone the list itself. Each
+ * has to add the session, bring it to the front, move the layout to it and put
+ * the list away; what else each one does is checked beside it.
  */
 
 const at = '2026-01-01T00:00:00.000Z';
@@ -20,19 +20,30 @@ const SESSIONS = [
   session('notes', [block(2, true), block(3, false)], { agent: 'claude', ccSessionId: 'conversation-notes' }),
 ];
 const MAIN = session('home', [block(4, true)], { main: true });
-const PANES: Record<string, number[]> = { demo: [1], notes: [2, 3], home: [4] };
+const PANES: Record<string, number[]> = { demo: [1], notes: [2, 3], home: [4], solo: [5] };
 
 interface Heard {
   subscribed: string[];
   focused: string[];
+  /** Sends the sessions list again, as the server does whenever anything in it changes. */
+  pushList: (sessions?: object[]) => void;
 }
 
-async function boot(page: Page, sessions: object[] = SESSIONS): Promise<Heard> {
-  const heard: Heard = { subscribed: [], focused: [] };
+async function boot(page: Page, sessions: object[] = SESSIONS, peerSessions?: object[]): Promise<Heard> {
+  const heard: Heard = { subscribed: [], focused: [], pushList: () => {} };
+  // The list is heard on a connection of its own, apart from the terminals'.
+  const lists: ((sessions: object[]) => void)[] = [];
+  let pushes = 0;
+  heard.pushList = (next = sessions) => {
+    pushes += 1;
+    for (const push of lists) push(next.map((s) => ({ ...s, lastAccessedAt: `2026-01-01T00:00:0${pushes}.000Z` })));
+  };
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   await page.routeWebSocket('**/ws/**', (ws) => {
     const send = (message: object) => ws.send(JSON.stringify(message));
-    send({ type: 'sessions-updated', sessions });
+    const ofPeer = ws.url().includes('mac-mini');
+    if (!ofPeer) lists.push((sessions) => send({ type: 'sessions-updated', sessions }));
+    send({ type: 'sessions-updated', sessions: ofPeer ? peerSessions : sessions });
     send({ type: 'ready' });
     ws.onMessage((data) => {
       const msg = JSON.parse(String(data));
@@ -52,7 +63,7 @@ async function boot(page: Page, sessions: object[] = SESSIONS): Promise<Heard> {
       });
     });
   });
-  await bootApp(page, { sessions, ownsWebSocket: true });
+  await bootApp(page, { sessions, peerSessions, ownsWebSocket: true });
   await expect.poll(() => heard.subscribed.at(-1)).toBe('demo');
   return heard;
 }
@@ -60,9 +71,9 @@ async function boot(page: Page, sessions: object[] = SESSIONS): Promise<Heard> {
 const dispatch = (page: Page, type: string, detail: object) =>
   page.evaluate(({ type, detail }) => void window.dispatchEvent(new CustomEvent(type, { detail })), { type, detail });
 const notify = (page: Page, target: NotificationTarget) => dispatch(page, NOTIFICATION_NAVIGATION_EVENT, target);
-const openMain = (page: Page, workspaceId: string) => dispatch(page, 'hrdle-open-main', { workspaceId });
-const openWorkspace = (page: Page, workspaceId: string, blockId?: string) =>
-  dispatch(page, 'hrdle-open-workspace', { workspaceId, blockId });
+const openMain = (page: Page, workspaceId: string, peerId?: string) => dispatch(page, 'hrdle-open-main', { workspaceId, peerId });
+const openWorkspace = (page: Page, workspaceId: string, blockId?: string, peerId?: string) =>
+  dispatch(page, 'hrdle-open-workspace', { workspaceId, blockId, peerId });
 
 const saved = (page: Page) =>
   page.evaluate(() => ({
@@ -92,10 +103,26 @@ test('a pressed notification opens its session, found by the conversation it nam
 
 test('a notification opened as a new window goes to its session and leaves the address clean', async ({ page }) => {
   const heard = await boot(page);
-  await page.goto('/?notify-session=notes');
+  await page.goto('/?notify-session=notes&notify-peer=local');
   await expect.poll(() => heard.subscribed.at(-1)).toBe('notes');
   await expect.poll(async () => (await saved(page)).active).toBe('local:notes');
   expect(new URL(page.url()).search).toBe('');
+});
+
+test('a notification that opens the app is not undone by the sessions still loading', async ({ page }) => {
+  const heard = await boot(page);
+  // The last thing the first load waits for, after it has read what was open.
+  let answered = false;
+  await page.route(/\/api\/main$/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1000));
+    await route.fulfill({ json: {} });
+    answered = true;
+  });
+  await page.goto('/?notify-session=notes');
+  await expect.poll(() => answered).toBe(true);
+  await expect.poll(() => heard.subscribed.at(-1)).toBe('notes');
+  await page.waitForTimeout(300);
+  expect((await saved(page)).active).toBe('local:notes');
 });
 
 test('the main opens, and Settings closes behind it', async ({ page }) => {
@@ -121,6 +148,47 @@ test('a workspace link opens its session and focuses the block it names', async 
   await expect.poll(() => heard.focused.at(-1)).toBe('%3');
 });
 
+test('a second link focuses its own block', async ({ page }) => {
+  const heard = await boot(page);
+  await openWorkspace(page, 'notes', '%3');
+  await expect.poll(() => heard.focused.at(-1)).toBe('%3');
+  await openWorkspace(page, 'notes', '%2');
+  await expect.poll(() => heard.focused.at(-1)).toBe('%2');
+});
+
+test('a workspace link in the address opens its session and leaves the address clean', async ({ page }) => {
+  const heard = await boot(page);
+  await page.goto('/?workspace=notes');
+  await expect.poll(() => heard.subscribed.at(-1)).toBe('notes');
+  expect(new URL(page.url()).search).toBe('');
+});
+
+test('a workspace link waits for the list to have its session', async ({ page }) => {
+  const heard = await boot(page);
+  await openWorkspace(page, 'home');
+  await page.waitForTimeout(300);
+  expect(heard.subscribed.at(-1)).toBe('demo');
+  heard.pushList([...SESSIONS, MAIN]);
+  await expectInFront(page, heard, 'home');
+});
+
+test('of two servers with the same session, the one that was named is opened', async ({ page }) => {
+  const both = [...SESSIONS, MAIN];
+  await boot(page, both, both);
+  const active = async () => (await saved(page)).active;
+  await openWorkspace(page, 'notes', undefined, 'mac');
+  await expect.poll(active).toBe('mac:notes');
+  await openWorkspace(page, 'notes');
+  await expect.poll(active).toBe('local:notes');
+  await openMain(page, 'home', 'mac');
+  await expect.poll(active).toBe('mac:home');
+  await openMain(page, 'home');
+  await expect.poll(active).toBe('local:home');
+  // One the list does not have is still the named server's.
+  await openMain(page, 'unlisted', 'mac');
+  await expect.poll(active).toBe('mac:unlisted');
+});
+
 test('a workspace link that names no block asks for no focus', async ({ page }) => {
   const heard = await boot(page);
   await openWorkspace(page, 'notes');
@@ -139,15 +207,77 @@ test('a session already open is brought forward, not opened twice', async ({ pag
 });
 
 for (const [name, open] of [
-  ['a notification', (page: Page) => notify(page, { sessionId: 'home' })],
-  ['the main', (page: Page) => openMain(page, 'home')],
-  ['a workspace link', (page: Page) => openWorkspace(page, 'home')],
+  ['a notification', (page: Page) => notify(page, { sessionId: 'notes' })],
+  ['a workspace link', (page: Page) => openWorkspace(page, 'notes')],
 ] as const)
-  test(`${name} puts the phone's session list away`, async ({ page }) => {
-    test.skip(!isPhone(), 'only the phone lists its sessions on a screen of the app');
-    const heard = await boot(page, [...SESSIONS, MAIN]);
-    await openList(page);
+  test(`${name} already followed does not pull the screen back when the list changes`, async ({ page }) => {
+    const heard = await boot(page);
     await open(page);
-    await expectInFront(page, heard, 'home');
+    await expectInFront(page, heard, 'notes');
+    // The main's event is the one route that waits for nothing.
+    await openMain(page, 'demo');
+    await expectInFront(page, heard, 'demo', ['local:demo', 'local:notes']);
+    heard.pushList();
+    await page.waitForTimeout(300);
+    await expectInFront(page, heard, 'demo', ['local:demo', 'local:notes']);
+  });
+
+test.describe("the phone's session list", () => {
+  test.beforeEach(() => test.skip(!isPhone(), 'only the phone lists its sessions on a screen of the app'));
+
+  for (const [held, size] of [['upright', null], ['sideways', { width: 851, height: 393 }]] as const)
+    for (const [name, open] of [
+      ['a notification', (page: Page) => notify(page, { sessionId: 'home' })],
+      ['the main', (page: Page) => openMain(page, 'home')],
+      ['a workspace link', (page: Page) => openWorkspace(page, 'home')],
+    ] as const)
+      test(`${name} puts it away, held ${held}`, async ({ page }) => {
+        if (size) await page.setViewportSize(size);
+        const heard = await boot(page, [...SESSIONS, MAIN]);
+        await openList(page);
+        await open(page);
+        await expectInFront(page, heard, 'home');
+        await expect(list(page)).toHaveCount(0);
+      });
+
+  const card = (page: Page, name: RegExp) => page.getByRole('button', { name }).and(page.locator(':not([aria-expanded])'));
+
+  test('a card opens its session', async ({ page }) => {
+    const heard = await boot(page, [...SESSIONS, session('solo', [block(5, true)])]);
+    await openList(page);
+    await card(page, /^solo/).click();
+    await expectInFront(page, heard, 'solo');
     await expect(list(page)).toHaveCount(0);
   });
+
+  test("a block's row opens its session at that block", async ({ page }) => {
+    const heard = await boot(page);
+    await openList(page);
+    await page.getByRole('button', { name: 'notes の詳細を開く' }).click();
+    await card(page, /^シェル/).nth(1).click();
+    await expectInFront(page, heard, 'notes');
+    await expect.poll(() => heard.focused.at(-1)).toBe('%3');
+    await expect(list(page)).toHaveCount(0);
+  });
+
+  test('a closed session, opened from the history, is resumed and what it came back as is opened', async ({ page }) => {
+    const closed = session('closed', [], { state: 'lost', agent: 'claude', ccSessionId: 'conversation-closed' });
+    const heard = await boot(page, [...SESSIONS, closed]);
+    const project = { dirName: 'project', projectPath: '/home/dev/project', projectName: 'project', sessionCount: 1, latestModified: at, peerId: 'local' };
+    await page.route('**/api/peers/projects', (route) => route.fulfill({ json: { projects: [project] } }));
+    await page.route('**/api/peers/local/projects/project/conversations', (route) =>
+      route.fulfill({ json: { conversations: [{ sessionId: 'conversation-closed', projectPath: '/home/dev/project', projectName: 'project', lastPrompt: 'tidy up', modified: at, agent: 'claude', peerId: 'local' }] } }),
+    );
+    let asked: unknown;
+    await page.route('**/api/conversations/conversation-closed/resume', (route) => {
+      asked = route.request().postDataJSON();
+      return route.fulfill({ json: { sessionId: 'home', name: 'home' } });
+    });
+    await openList(page);
+    await page.getByRole('button', { name: '履歴', exact: true }).click();
+    await page.getByRole('button', { name: '移動', exact: true }).click();
+    await expectInFront(page, heard, 'home');
+    expect(asked).toEqual({ projectPath: '/home/dev/project', agent: 'claude' });
+    await expect(list(page)).toHaveCount(0);
+  });
+});

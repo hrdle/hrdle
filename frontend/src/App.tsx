@@ -532,8 +532,8 @@ export function App() {
 		}
 	}, [activeSessionKey, isLoading]);
 
-	/** Opens a session if it is not open, and puts it in front. */
-	const bringToFront = useCallback((session: OpenSession) => {
+	/** All a phone needs to show a session: its layout follows `activeSessionKey`. */
+	const openAndSelect = useCallback((session: OpenSession) => {
 		// Added to `prev`, not the render's list: selections made in one tick
 		// all see the same render and would each add the session.
 		setOpenSessions((prev) => withSession(prev, session));
@@ -545,18 +545,19 @@ export function App() {
 		setPaneFocusRequest({ blockId, requestId: ++paneFocusRequestIdRef.current });
 	}, []);
 
-	/** For anything but the session list. The tablet's layout keeps the session it
-	 *  shows and does not follow `activeSessionKey`, so it is asked to switch. */
+	/** For what arrives from outside the session list on any screen: a tablet's
+	 *  layout keeps the panes it has when `activeSessionKey` changes, and has to
+	 *  be asked to switch them. */
 	const openAndShow = useCallback(
 		(session: OpenSession, { blockId }: { blockId?: string } = {}) => {
-			bringToFront(session);
+			openAndSelect(session);
 			setDesktopSessionSwitchRequest({
 				sessionKey: sessionKeyOf(session),
 				requestId: ++sessionSwitchRequestIdRef.current,
 			});
 			if (blockId) focusBlock(blockId);
 		},
-		[bringToFront, focusBlock],
+		[openAndSelect, focusBlock],
 	);
 
 	const handleSelectSession = useCallback(
@@ -603,7 +604,7 @@ export function App() {
 					// The server hands the same workspace to every resume of one
 					// conversation, so this can be one that is already open.
 					// Without a peerId: resume always lands on the local Hub.
-					bringToFront({
+					openAndSelect({
 						id: newSessionId,
 						name: newSessionName,
 						state: "working",
@@ -619,18 +620,18 @@ export function App() {
 				return;
 			}
 
-			bringToFront(apiToOpenSession(session));
+			openAndSelect(apiToOpenSession(session));
 		},
-		[bringToFront, createSession],
+		[openAndSelect, createSession],
 	);
 
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
 		(session: ExtendedSessionResponse, blockId: string) => {
-			bringToFront(apiToOpenSession(session));
+			openAndSelect(apiToOpenSession(session));
 			focusBlock(blockId);
 		},
-		[bringToFront, focusBlock],
+		[openAndSelect, focusBlock],
 	);
 
 	const handleShowSessionList = useCallback(() => {
@@ -720,7 +721,7 @@ export function App() {
 		notificationNavigationHandledRef.current = true;
 		openAndShow(apiMatch ? apiToOpenSession(apiMatch) : (match as OpenSession));
 		setPendingNotificationTarget(null);
-	}, [apiSessions, openSessions, pendingNotificationTarget]);
+	}, [apiSessions, openSessions, pendingNotificationTarget, openAndShow]);
 
 	// Switching the main on from the settings screen opens it on this device
 	// right away. The list push that carries it may not have arrived yet, so
@@ -740,7 +741,7 @@ export function App() {
 		};
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);
-	}, [apiSessions]);
+	}, [apiSessions, openAndShow]);
 
 	// A workspace link from the main's report, or the same URL opened from
 	// outside the app. The list may not have arrived yet on a fresh load, so
@@ -775,7 +776,7 @@ export function App() {
 		if (!listed) return;
 		openAndShow(apiToOpenSession(listed), { blockId: pendingWorkspace.blockId });
 		setPendingWorkspace(null);
-	}, [apiSessions, pendingWorkspace]);
+	}, [apiSessions, pendingWorkspace, openAndShow]);
 
 	// Diagnostic: log render state for debugging black screen issues
 	useEffect(() => {
