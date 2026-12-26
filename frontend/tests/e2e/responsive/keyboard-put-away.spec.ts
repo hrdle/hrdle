@@ -189,7 +189,7 @@ test.describe('in the chat', () => {
       };
       send('touchstart', y);
       send('touchmove', y + 40);
-      return String(getSelection());
+      return String(getSelection()?.getRangeAt(0));
     }, at);
     expect(selected).toContain('words');
     await page.waitForTimeout(500);

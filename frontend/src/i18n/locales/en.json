@@ -793,6 +793,9 @@
     "backToSessions": "Back to sessions",
     "terminalShort": "Term"
   },
+  "textSelection": {
+    "mode": "Selection Mode"
+  },
   "url": {
     "copy": "Copy",
     "open": "Open",

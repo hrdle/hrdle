@@ -786,6 +786,9 @@
     "backToSessions": "セッション一覧へ戻る",
     "terminalShort": "Term"
   },
+  "textSelection": {
+    "mode": "テキストを選択中"
+  },
   "url": {
     "copy": "コピー",
     "open": "開く",
