@@ -204,15 +204,47 @@ for (const [name, open] of [
   });
 }
 
-test('Settings left with nothing being typed opens at its first page again', async ({ page }) => {
+test('Settings put away is come back to on the page it was on', async ({ page }) => {
   const heard = await boot(page);
   await openSettings(page);
   await page.getByRole('button', { name: /^サーバー/ }).click();
-  await expect(page.getByRole('button', { name: 'サーバーを追加', exact: true })).toBeVisible();
+  const add = page.getByRole('button', { name: 'サーバーを追加', exact: true });
+  await expect(add).toBeVisible();
   await notify(page, { sessionId: 'notes' });
   await expectInFront(page, heard, 'notes');
+  await expect(add).toBeHidden();
+  await openList(page);
+  await pressInListHeader(page, '設定');
+  await expect(add).toBeVisible();
+  // Closed by hand, it starts over.
+  if (isPhone()) await page.getByRole('button', { name: '設定の一覧に戻る' }).click();
+  await page.getByRole('button', { name: '閉じる', exact: true }).filter({ visible: true }).last().click();
+  await expect(settings(page)).toHaveCount(0);
+  await pressInListHeader(page, '設定');
+  await expect(settings(page)).toBeVisible();
+  await expect(add).toHaveCount(0);
+});
+
+test('a sheet open in Settings has the focus when it is come back to, and gives it back to Settings', async ({ page }) => {
+  const heard = await boot(page);
+  await page.route(/\/api\/main$/, (route) => route.fulfill({ json: { available: true, enabled: false, folder: '', defaultFolder: '~/main' } }));
+  await page.goto('/');
   await openSettings(page);
-  await expect(page.getByRole('button', { name: 'サーバーを追加', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Main/ }).click();
+  const mainSwitch = page.getByRole('switch');
+  await mainSwitch.click();
+  const folder = page.locator('#main-folder');
+  await folder.fill('~/typed');
+  await notify(page, { sessionId: 'notes' });
+  await expectInFront(page, heard, 'notes');
+  await expect(folder).toBeHidden();
+  await openList(page);
+  await pressInListHeader(page, '設定');
+  await expect(folder).toHaveValue('~/typed');
+  await expect.poll(() => folder.evaluate((el) => !!el.closest('[role=dialog]')?.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(folder).toHaveCount(0);
+  await expect(mainSwitch).toBeFocused();
 });
 
 test('a block followed to the session it was moved to leaves Settings open', async ({ page }) => {

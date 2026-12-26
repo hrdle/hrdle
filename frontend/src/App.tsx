@@ -262,9 +262,8 @@ export function App() {
 	useEffect(() => {
 		const open = (e: Event) => {
 			const detail = (e as CustomEvent<OpenSettingsDetail>).detail ?? {};
-			const formLeftOpen = !!settingsRef.current?.querySelector("form");
 			setSettingsRequest((previous) =>
-				previous?.putAway && formLeftOpen && !detail.page
+				previous?.putAway && !detail.page
 					? { ...previous, putAway: false }
 					: // A new seq remounts the screen, so asking for a page while it is
 						// already open goes to that page.
@@ -275,7 +274,7 @@ export function App() {
 		return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
 	}, []);
 	/** Out of the way of a session, which may be opened while something is being
-	 *  typed: hidden rather than closed, so that the form is there to go back to. */
+	 *  typed or a Rex update runs: hidden rather than closed, to go back to as it was. */
 	const putSettingsAway = useCallback(() => {
 		const focused = document.activeElement;
 		// A field that is hidden may leave no blur, and its keyboard would stay.
@@ -752,6 +751,7 @@ export function App() {
 					? apiToOpenSession(listed)
 					: { id: workspaceId, name: "main", state: "idle", main: true, peerId },
 			);
+			setSettingsRequest(null);
 		};
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);

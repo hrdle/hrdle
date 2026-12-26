@@ -17,8 +17,8 @@ export interface OpenWorkspaceDetail {
 	peerId?: string;
 	/** The block to bring to the front in it. */
 	blockId?: string;
-	/** Nobody pressed anything: the screen follows a block that was moved, so
-	 *  what the person has open over it stays. */
+	/** Nobody pressed anything: the screen follows a block that was moved, and
+	 *  Settings, if open, stays over it. */
 	unasked?: boolean;
 }
 

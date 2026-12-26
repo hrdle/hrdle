@@ -71,6 +71,7 @@ export function opensSoftKeyboard(
 export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose: () => void) {
 	const close = useRef(onClose);
 	close.current = onClose;
+	const openedFrom = useRef<HTMLElement | null>(null);
 
 	useEffect(() => {
 		const root = panel.current;
@@ -79,12 +80,24 @@ export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose
 			contains: (other) => !!root && root !== (other as typeof token).el && root.contains((other as typeof token).el),
 		};
 		const pop = pushModal(token);
-		const opener = document.activeElement as HTMLElement | null;
-		const first = root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>(FOCUSABLE);
-		(first ?? root)?.focus({ preventScroll: true });
+		// This runs again when Settings is shown after being hidden, with the
+		// sheet over it running first: what each was opened from still holds, and
+		// the focus the sheet has taken is not the page's to take.
+		if (!openedFrom.current?.isConnected) {
+			const focused = document.activeElement as HTMLElement | null;
+			openedFrom.current = root?.contains(focused) ? null : focused;
+		}
+		const opener = openedFrom.current;
+		if (isTopModal(token)) {
+			const first =
+				root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>(FOCUSABLE);
+			(first ?? root)?.focus({ preventScroll: true });
+		}
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (!isTopModal(token)) return;
 			if (e.key === "Escape") {
+				// Taken by one over this that has closed already, which left this on top.
+				if (e.defaultPrevented) return;
 				e.preventDefault();
 				e.stopPropagation();
 				close.current();
