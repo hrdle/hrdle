@@ -2,8 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Hono } from 'hono';
 import { IDENTITY, PASSWORD_ENV } from '../../../../shared/identity';
-import { ROUTES_WITHOUT_PASSWORD } from '../api-auth';
+import { apiAuthMiddleware, ROUTES_WITHOUT_PASSWORD } from '../api-auth';
+import { initJwtSecret } from '../auth';
 import type { Probe } from './probe-api-routes';
 
 /** Exempt from the password, and refusing a request with no token all the same. */
@@ -36,6 +38,7 @@ describe('the routes index.ts registers under /api, on a server with a password'
         },
         stdout: 'pipe',
         stderr: 'pipe',
+        timeout: 20_000,
       },
     );
     const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()]);
@@ -50,6 +53,11 @@ describe('the routes index.ts registers under /api, on a server with a password'
     expect(probe.routes.length).toBeGreaterThan(100);
   });
 
+  test('all come after the password check', () => {
+    // The logger and CORS, and two pages outside /api.
+    expect(probe.uncovered).toEqual(['ALL /*', 'ALL /*', 'GET /health', 'GET /clear-cache']);
+  });
+
   test('ask for the password, except the ones in the list', () => {
     const open = probe.routes.filter((r) => r.open).map((r) => `${r.method} ${r.path}`);
     expect(open.sort()).toEqual([...ROUTES_WITHOUT_PASSWORD].sort());
@@ -62,5 +70,49 @@ describe('the routes index.ts registers under /api, on a server with a password'
 
   test('a path nothing is registered at asks for the password too', () => {
     expect(probe.unknown.withoutToken).toBe(401);
+  });
+});
+
+describe('a request matching an exempt route and another one', () => {
+  const previous = { [PASSWORD_ENV]: process.env[PASSWORD_ENV], [IDENTITY.dataDirEnv]: process.env[IDENTITY.dataDirEnv] };
+  let dir: string;
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'api-auth-'));
+    process.env[PASSWORD_ENV] = 'a password';
+    process.env[IDENTITY.dataDirEnv] = dir;
+    await initJwtSecret();
+  });
+  afterAll(() => {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  const EXEMPT = '/api/images/:filename';
+  const ask = async (add: (app: Hono) => void, path = '/api/images/stats') => {
+    const app = new Hono();
+    app.use('/api/*', apiAuthMiddleware);
+    add(app);
+    const res = await app.request(path);
+    return res.status === 200 ? res.text() : res.status;
+  };
+
+  test('is refused when the other one would answer', async () => {
+    const image = (app: Hono) => app.get(EXEMPT, (c) => c.text('image'));
+    expect(await ask((app) => image(app.get('/api/images/stats', (c) => c.text('stats'))))).toBe(401);
+    expect(await ask((app) => image(app.all('/api/images/stats', (c) => c.text('stats'))))).toBe(401);
+    expect(await ask((app) => image(app.use('/api/images/*', async (c) => c.text('stats'))))).toBe(401);
+    expect(await ask((app) => image(app.get('/api/images/stats', (c) => c.text('stats'))), '/api/images/a.png')).toBe('image');
+  });
+
+  test('is answered by the exempt one when that comes first', async () => {
+    expect(
+      await ask((app) => {
+        app.get(EXEMPT, (c) => c.text('image'));
+        app.get('/api/images/stats', (c) => c.text('stats'));
+      }),
+    ).toBe('image');
   });
 });

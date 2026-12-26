@@ -51,7 +51,10 @@ export const ROUTES_WITHOUT_PASSWORD: ReadonlySet<string> = new Set([
 
 /** Must be registered before every `/api` route: one registered earlier is not covered. */
 export const apiAuthMiddleware = createMiddleware(async (c, next) => {
-  if (matchedRoutes(c).some((route) => ROUTES_WITHOUT_PASSWORD.has(`${route.method} ${route.path}`))) return next();
+  // Only the route about to run counts. A request can match several, and an
+  // exempt one further on must not open the one that answers.
+  const route = matchedRoutes(c)[c.req.routeIndex + 1];
+  if (route && ROUTES_WITHOUT_PASSWORD.has(`${route.method} ${route.path}`)) return next();
   // A media ticket is good for the raw file URLs and nothing else, so taking
   // one here opens no other route.
   return fileAuthMiddleware(c, next);
