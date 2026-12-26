@@ -5,8 +5,8 @@ import { answerSubscribe, bootApp, pressInListHeader } from './fixtures';
 /**
  * What opens a session: from outside the session list a notification, the main
  * being switched on and a workspace link, and on a phone the list itself. Each
- * has to add the session, bring it to the front, move the layout to it and put
- * the list away; what else each one does is checked beside it.
+ * has to add the session, bring it to the front and move the layout to it, and
+ * on a phone put the list away; what else each one does is checked beside it.
  */
 
 const at = '2026-01-01T00:00:00.000Z';
@@ -114,7 +114,7 @@ test('a notification that opens the app is not undone by the sessions still load
   // The last thing the first load waits for, after it has read what was open.
   let answered = false;
   await page.route(/\/api\/main$/, async (route) => {
-    await new Promise((done) => setTimeout(done, 1000));
+    await expect.poll(async () => (await saved(page)).open).toContain('local:notes');
     await route.fulfill({ json: {} });
     answered = true;
   });
@@ -179,6 +179,10 @@ test('of two servers with the same session, the one that was named is opened', a
   await openWorkspace(page, 'notes', undefined, 'mac');
   await expect.poll(active).toBe('mac:notes');
   await openWorkspace(page, 'notes');
+  await expect.poll(active).toBe('local:notes');
+  await notify(page, { sessionId: 'notes', peerId: 'mac' });
+  await expect.poll(active).toBe('mac:notes');
+  await notify(page, { sessionId: 'notes', peerId: 'local' });
   await expect.poll(active).toBe('local:notes');
   await openMain(page, 'home', 'mac');
   await expect.poll(active).toBe('mac:home');
