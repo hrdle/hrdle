@@ -22,6 +22,7 @@ import {
 	sessionKeyOf,
 } from "./utils/sessionKey";
 import { useAuth } from "./hooks/useAuth";
+import { usePeers } from "./hooks/usePeers";
 import { useWorkspaces } from "./hooks/useWorkspaces";
 import { ModelPreload } from "./keyboard/ModelDownload";
 import { LinkMenu } from "./components/LinkMenu";
@@ -29,6 +30,7 @@ import { ServerUnreachableHint } from "./components/ServerUnreachable";
 import { FieldKeyboard } from "./keyboard/FieldKeyboard";
 import { authFetch, isTransientNetworkError } from "./services/api";
 import { fetchWhileAnswering } from "./services/patient-fetch";
+import { sessionFetch } from "./services/peer-fetch";
 import {
 	findNotificationSession,
 	isSameNotificationPeer,
@@ -278,6 +280,7 @@ export function App() {
 
 	// Session API state (for theme updates in mobile view)
 	const { sessions: apiSessions, createSession } = useWorkspaces();
+	const { peers } = usePeers();
 
 	const [deviceType, setDeviceType] = useState<DeviceType>(checkDeviceType);
 
@@ -573,8 +576,10 @@ export function App() {
 						? session.agentSessionId
 						: session.ccSessionId;
 					if (conversationId && session.currentPath) {
-						const response = await authFetch(
-							`${API_BASE}/api/conversations/${encodeURIComponent(conversationId)}/resume`,
+						const response = await sessionFetch(
+							session,
+							peers,
+							`/api/conversations/${encodeURIComponent(conversationId)}/resume`,
 							{
 								method: "POST",
 								headers: { "Content-Type": "application/json" },
@@ -596,6 +601,7 @@ export function App() {
 							session.name,
 							session.currentPath,
 							session.agent ?? PLAIN_SHELL,
+							session.peerId,
 						);
 						if (!newSession) return;
 						newSessionId = newSession.id;
@@ -603,7 +609,6 @@ export function App() {
 					}
 					// The server hands the same workspace to every resume of one
 					// conversation, so this can be one that is already open.
-					// Without a peerId: resume always lands on the local Hub.
 					openAndSelect({
 						id: newSessionId,
 						name: newSessionName,
@@ -613,6 +618,7 @@ export function App() {
 						agent: session.agent,
 						agentSessionId: session.agentSessionId,
 						theme: session.theme,
+						peerId: session.peerId,
 					});
 				} catch (err) {
 					console.error("Failed to resume lost session:", err);
@@ -622,7 +628,7 @@ export function App() {
 
 			openAndSelect(apiToOpenSession(session));
 		},
-		[openAndSelect, createSession],
+		[openAndSelect, createSession, peers],
 	);
 
 	// Select a specific pane within a session
