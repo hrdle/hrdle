@@ -5,7 +5,7 @@
  * local agents post self-notes via `hrdle glasses` from inside panes where no
  * token exists. Defenses mirror notify: strict sessionId/id formats, bounded
  * store, per-session rate limit (the latter two enforced in the service).
- * index.ts keeps these paths outside the `/api/glasses/*` auth glob.
+ * `middleware/api-auth.ts` lists these paths as needing no password.
  */
 
 import { Hono } from 'hono';

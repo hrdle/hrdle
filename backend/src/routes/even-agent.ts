@@ -237,7 +237,7 @@ evenAgent.get('/models', check);
 evenAgent.get('/v1/models', check);
 
 // The settings screen's copy of what to type into the Even app. Behind the
-// password like the rest of the API (index.ts), unlike the chat route.
+// password like the rest of the API, unlike the chat route.
 evenAgent.get('/config', async (c) => {
   c.header('Cache-Control', 'no-store');
   // Without the main nothing answers, so a screen offering the token would
