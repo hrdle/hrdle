@@ -1,5 +1,4 @@
-import type { PaneQuestion } from './index';
-import { joinWrapped, MAX_CHOICES } from './shared';
+import { joinWrapped, MAX_CHOICES, type PaneQuestion } from './shared';
 
 /**
  * What Antigravity CLI asks, read off the block it draws in place of its input

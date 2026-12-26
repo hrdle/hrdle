@@ -1,5 +1,4 @@
-import type { PaneQuestion } from './index';
-import { blankCursor, isFreeText, lastIndex, RULE, type PickerOption } from './shared';
+import { blankCursor, isFreeText, lastIndex, RULE, type PaneQuestion, type PickerOption } from './shared';
 
 /**
  * pi's own select prompt, `ctx.ui.select` - what any pi extension or tool that

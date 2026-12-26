@@ -32,8 +32,7 @@
  * `choiceSelected` travels and the app tracks it from there.
  */
 
-import type { PaneQuestion, PaneRead } from './index';
-import { isFreeText, joinWrapped, type PickerOption, truncateDetail } from './shared';
+import { isFreeText, joinWrapped, type PaneQuestion, type PaneRead, type PickerOption, truncateDetail } from './shared';
 
 /** The frame OpenCode draws down the left of a prompt. */
 const LEFT_RULE = /^\s*┃\s?/;

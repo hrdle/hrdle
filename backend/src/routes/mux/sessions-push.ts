@@ -1,6 +1,7 @@
 import type { ServerWebSocket } from 'bun';
-import { VERSION } from '../../cli';
+import { VERSION } from '../../version';
 import { backend } from '../../services/backend';
+import { setAfterMove } from '../../services/block-moves';
 import { withPaneNames } from '../../services/glasses-pane-names';
 import { resetGlassesRelayTracker, trackGlassesRelay } from '../../services/glasses-relay';
 import { recordGlassesFocus } from '../../services/glasses-screen-recorder';
@@ -243,3 +244,5 @@ export function pushSessionsNow() {
     broadcastSessions(sessions, await glassesSessions(sessions), { browsers: false, glasses: true }, focus);
   }).catch(() => {});
 }
+
+setAfterMove(pushSessionsNow);

@@ -15,7 +15,7 @@ import { localStt } from '../services/local-stt';
 import { termsWithoutReading } from '../services/local-stt/keywords';
 import { sessionPromptTerms } from '../../../shared/stt-vocabulary';
 import { STT_PROMPT_MAX_CHARS, seedWorkspaceVocabulary } from '../services/stt-prompt';
-import { getIndicatorOverride } from './notify';
+import { getIndicatorOverride } from '../services/indicator-override';
 import { pushSessionsNow } from './mux/sessions-push';
 import { forwardToPeer, parsePeerSessionId, peerSessionPath, sessionsWithPeers } from '../services/peer-sessions';
 

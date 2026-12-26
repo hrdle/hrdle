@@ -1,7 +1,7 @@
 ---
 paths:
   - "backend/src/commands/**"
-  - "backend/src/services/{hrdle-update,launchd-update-job,rex-readiness,system-metrics}.ts"
+  - "backend/src/services/{hrdle-update,launchd-update-job,releases,rex-readiness,system-metrics}.ts"
   - "backend/src/services/rex/{rex-update,rex-version,notify-hook-cleanup,unit-herdr-cleanup}.ts"
   - "install.sh"
 ---

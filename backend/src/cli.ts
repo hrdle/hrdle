@@ -1,9 +1,7 @@
 // CLI argument parser and commands
-import pkg from '../../package.json';
 import { t } from './i18n';
 import { IDENTITY } from '../../shared/identity';
-
-const VERSION = pkg.version;
+import { VERSION } from './version';
 
 /**
  * The port, from identity. Spelled out, it survives a rename in the
@@ -485,5 +483,3 @@ async function runDebug(options: CliOptions): Promise<void> {
     seconds: options.debugSeconds,
   });
 }
-
-export { VERSION };

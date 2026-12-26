@@ -1,4 +1,4 @@
-import type { PaneQuestion } from './index';
+import type { PaneQuestion } from './shared';
 
 /** A row that carries a box of its own, which on a multi-select is the pane's
  *  to tick - and, where it also takes text, is the field itself. */

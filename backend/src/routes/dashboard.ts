@@ -17,7 +17,7 @@ import { rexVersionService } from '../services/rex/rex-version';
 import { getIntegrationIssues } from '../services/agent-integrations';
 import { getConnectedClientCount } from './mux/connections';
 import { staleWhileRevalidate } from '../utils/stale-while-revalidate';
-import { VERSION } from '../cli';
+import { VERSION } from '../version';
 import type { DashboardResponse } from '../../../shared/types';
 
 const statsService = new StatsService();

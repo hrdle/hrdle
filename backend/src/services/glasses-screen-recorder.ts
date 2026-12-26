@@ -20,7 +20,7 @@
 
 import { appendFile, mkdir, readdir, readFile, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { VERSION } from '../cli';
+import { VERSION } from '../version';
 import { envVar } from '../../../shared/identity';
 import type {
   ClientFocus,

@@ -1,4 +1,4 @@
-import type { PaneQuestion } from './index';
+import type { PaneQuestion } from './shared';
 
 /**
  * What Sakana Code asks before it draws anything, in a directory whose

@@ -15,7 +15,7 @@
 // read. So this prints two lines of text and says which is for which.
 
 import { IDENTITY } from '../../../shared/identity';
-import { VERSION } from '../cli';
+import { VERSION } from '../version';
 import { shortTailscaleIp } from '../services/discovery';
 
 interface TailscaleStatus {

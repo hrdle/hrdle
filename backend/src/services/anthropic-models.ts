@@ -1,4 +1,4 @@
-import { VERSION } from '../cli';
+import { VERSION } from '../version';
 import { userAgent } from '../../../shared/identity';
 import { getClaudeAccessToken } from '../utils/claude-credentials';
 

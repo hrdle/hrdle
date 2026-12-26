@@ -1,6 +1,5 @@
 import { codexPanelTop } from '../codex-panel';
-import type { PaneQuestion } from './index';
-import { joinWrapped } from './shared';
+import { joinWrapped, type PaneQuestion } from './shared';
 
 /**
  * Codex's approval prompt: a command it wants to run outside its sandbox, an

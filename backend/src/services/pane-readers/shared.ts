@@ -24,6 +24,60 @@ export interface PickerOption {
 }
 
 /**
+ * A pane as its reader gets it: stripped, and painted where that is asked for.
+ *
+ * Two shapes of the same screen rather than one, because what a reader needs
+ * differs by agent - claude marks its cursor with a glyph the text carries,
+ * OpenCode with a background the text does not.
+ */
+export interface PaneRead {
+  /** The pane with its escape sequences removed. */
+  lines: string[];
+  /** The same pane with them left on, for the agents in `NEEDS_PAINT`. */
+  painted?: string[];
+}
+
+export interface PaneQuestion {
+  /** The question as the pane wrapped it, rejoined; absent when only the
+   *  options could be read. */
+  question?: string;
+  options: PickerOption[];
+  multiSelect: boolean;
+  /**
+   * How the pane takes an answer, when it is not by the option's own number.
+   *
+   * `arrow` is a list with no keys of its own - OpenCode's permission row -
+   * answered by walking the pane's own cursor to the row and
+   * pressing Enter. The walk needs a starting point, which is `choiceSelected`,
+   * and an item carrying one without the other cannot be answered at all.
+   */
+  choiceInput?: 'number' | 'arrow';
+  choiceSelected?: number;
+  /** The key each option answers to, when it is not the option's position. */
+  choiceKeys?: string[];
+  /** What finishes a multi-select, for the send row the app draws itself.
+   *  Absent leaves the app's own default, which is a Tab. */
+  choiceSend?: string;
+  /**
+   * Which way the pane's own cursor walks between the options.
+   *
+   * Absent is `row`, which is what the first `arrow` pane was - OpenCode's
+   * permission prompt, three buttons side by side, walked with left and right.
+   * A list walks with up and down, and sending the one for the other moves
+   * nothing at all.
+   */
+  choiceAxis?: 'row' | 'column';
+  /**
+   * Where the pane's own cursor is, on a list that is answered by number anyway.
+   *
+   * Distinct from `choiceSelected`, which says the digits do nothing and the
+   * cursor is the only way in. This says the digits work - and that one row
+   * still needs the cursor, because it is a text field rather than a choice.
+   */
+  choiceCursor?: number;
+}
+
+/**
  * The glyph an agent marks the current row with.
  *
  * Missing one is not a missing row, it is a WRONG row: the row that fails to

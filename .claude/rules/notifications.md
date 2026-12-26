@@ -1,7 +1,7 @@
 ---
 paths:
   - "backend/src/routes/{notify,push}.ts"
-  - "backend/src/services/{push,glasses-relay}.ts"
+  - "backend/src/services/{push,glasses-relay,indicator-override}.ts"
   - "backend/src/services/rex/rex-turn-notify.ts"
   - "frontend/src/utils/{hookNotification,webPush,notificationNavigation}.ts"
 ---
