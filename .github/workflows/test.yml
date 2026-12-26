@@ -98,7 +98,18 @@ jobs:
         working-directory: frontend
 
       - name: Run responsive e2e (desktop / tablet / mobile)
-        run: bun run test:e2e:responsive --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+        # Sharded one project at a time. Playwright cuts the whole list, project
+        # after project, and a PC skips most of its tests: one shard would get
+        # nearly nothing to run and the others the rest.
+        run: |
+          failed=0
+          for project in pc tablet mobile; do
+            PLAYWRIGHT_HTML_OUTPUT_DIR="playwright-report/$project" \
+              bunx playwright test --project="responsive-$project" --shard="$SHARD" --output="test-results/$project" || failed=1
+          done
+          exit "$failed"
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         working-directory: frontend
 
       - name: Upload report on failure
