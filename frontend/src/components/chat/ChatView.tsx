@@ -9,6 +9,7 @@ import { draftKey, getDraft, type SentPrompt, subscribeDrafts, updateDraft } fro
 import type { ConversationStatus } from "../../utils/conversation-status";
 import { endOf, withoutRecorded } from "../../utils/sent-prompts";
 import { ConversationViewer } from "../ConversationViewer";
+import { hasPanels } from "./takes-prompt";
 import { ChatComposer } from "./ChatComposer";
 
 interface ChatViewProps {
@@ -294,7 +295,7 @@ export function ChatView({
 					mayAsk={mayAsk}
 					background={agent === "claude" ? background : undefined}
 					modeAgent={agent === "claude" || agent === "sakana" || agent === "antigravity" ? agent : undefined}
-					panelAgent={agent === "claude" || agent === "codex" || agent === "sakana" || agent === "antigravity" ? agent : undefined}
+					panelAgent={hasPanels(agent) ? agent : undefined}
 					showProgress={agent === "claude" || agent === "codex" || agent === "sakana" || agent === "antigravity"}
 					stopCommand={agent === "hermes" ? "/stop" : undefined}
 					insert={insert}

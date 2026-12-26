@@ -1,5 +1,11 @@
+import type { AgentProvider } from "../../../../shared/types";
 import { authFetch } from "../../services/api";
 import { paneUrl } from "./pane-url";
+
+/** Whether the agent draws panels and pickers the server can read. */
+export function hasPanels(agent: AgentProvider | undefined): agent is "claude" | "codex" | "sakana" | "antigravity" {
+	return agent === "claude" || agent === "codex" || agent === "sakana" || agent === "antigravity";
+}
 
 /**
  * Whether words sent to the pane now would be read as a prompt. Asked of the
@@ -12,7 +18,7 @@ export async function takesPrompt(
 	blockId: string,
 	peerId: string | undefined,
 	/** The agent draws panels and pickers the server can read. */
-	hasPanels: boolean,
+	drawsPanels: boolean,
 	get: (url: string) => Promise<Response> = authFetch,
 ): Promise<boolean> {
 	const read = async (what: "question" | "panel") => {
@@ -22,7 +28,7 @@ export async function takesPrompt(
 	try {
 		const [question, panel] = await Promise.all([
 			read("question"),
-			hasPanels ? read("panel") : { panel: null },
+			drawsPanels ? read("panel") : { panel: null },
 		]);
 		// `none` and `ambiguous` are an agent that waits on something unreadable.
 		// `unsupported` is one whose screen nobody reads here; the server refuses

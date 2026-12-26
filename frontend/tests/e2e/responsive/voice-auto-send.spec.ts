@@ -1,5 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
-import { bootApp, openChatView } from './fixtures';
+import { bootApp, fakeMic, openChatView, speak } from './fixtures';
 
 /**
  * A dictation that ends and sends itself. The microphone is one the spec can
@@ -29,46 +29,8 @@ async function openChat(page: Page, setting: object | null = { enabled: true, si
   await page.addInitScript((saved) => {
     localStorage.setItem('hrdle-language', 'ja');
     if (saved) localStorage.setItem('hrdle-voice-auto-send', JSON.stringify(saved));
-    const mic = { tracks: [] as MediaStreamTrack[], speak: (_: boolean) => {}, ring: () => {} };
-    Object.assign(window, { __mic: mic });
-    navigator.mediaDevices.getUserMedia = async () => {
-      const context = new AudioContext();
-      const out = context.createMediaStreamDestination();
-      const hiss = context.createBufferSource();
-      hiss.buffer = context.createBuffer(1, context.sampleRate, context.sampleRate);
-      hiss.buffer.getChannelData(0).forEach((_, i, data) => {
-        data[i] = Math.random() * 2 - 1;
-      });
-      hiss.loop = true;
-      const gain = context.createGain();
-      gain.gain.value = 0.002;
-      hiss.connect(gain).connect(out);
-      hiss.start();
-      const tone = (type: OscillatorType, hz: number) => {
-        const source = context.createOscillator();
-        const level = context.createGain();
-        source.type = type;
-        source.frequency.value = hz;
-        level.gain.value = 0;
-        source.connect(level).connect(out);
-        source.start();
-        return level.gain;
-      };
-      const vowel = tone('sawtooth', 150);
-      const chime = tone('sine', 1000);
-      mic.speak = (on) => {
-        vowel.value = on ? 0.3 : 0;
-      };
-      mic.ring = () => {
-        chime.value = 0.3;
-        setTimeout(() => {
-          chime.value = 0;
-        }, 600);
-      };
-      mic.tracks.push(...out.stream.getTracks());
-      return out.stream;
-    };
   }, setting);
+  await fakeMic(page);
   await bootApp(page, { withAgentPane: true });
   await page.route('**/api/glasses/stt?**', async (route) => {
     await server.hold;
@@ -94,8 +56,6 @@ const draft = (page: Page) => page.getByTestId('chat-composer').locator('textare
 const bar = (page: Page) => page.getByTestId('auto-send-bar');
 const ending = (page: Page) => page.getByTestId('voice-ending');
 const mic = (page: Page) => page.getByTestId('chat-mic');
-const speak = (page: Page, on: boolean) =>
-  page.evaluate((v) => (window as unknown as { __mic: { speak(on: boolean): void } }).__mic.speak(v), on);
 const micStates = (page: Page) =>
   page.evaluate(() =>
     (window as unknown as { __mic: { tracks: MediaStreamTrack[] } }).__mic.tracks.map((t) => t.readyState),

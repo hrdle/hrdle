@@ -1,10 +1,12 @@
 import { forwardRef, memo, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PaneKeyboard, usePaneLine } from "../keyboard/PaneKeyboard";
+import { usePaneDictation } from "../keyboard/usePaneDictation";
 import type { KeyboardPane } from "../keyboard/word-candidates";
 import type { CursorText } from "./pane-term";
 import { MicButton, PlusFace } from "./chat/ComposerButtons";
-import { useVoiceInput } from "./chat/useVoiceInput";
+import { AutoSendBar } from "./chat/AutoSendBar";
+import { ConversationStrip } from "./chat/ConversationStrip";
 import { VoiceBar } from "./chat/VoiceBar";
 import { VoiceNoticeRow } from "./chat/VoiceNoticeRow";
 import { imagePastePayload } from "../utils/terminal-paste";
@@ -44,17 +46,19 @@ export const InputBar = memo(
 		const fileInputRef = useRef<HTMLInputElement>(null);
 		const line = usePaneLine((data) => sendRef.current(data), () => cursorTextRef.current(), sessionId, pane?.blockId);
 		const [isUploading, setIsUploading] = useState(false);
-		// Pasted and left there: Enter is the person's to press, in a shell above all.
-		const { status, notice, canRetry, voice } = useVoiceInput(sessionId ?? "", pane?.blockId ?? "", peerId, (text) => line.paste(text));
+		const reading = useRef("");
+		const dictation = usePaneDictation({ line, sessionId, peerId, pane, composing: () => reading.current !== "" });
+		const { voice, status, notice, canRetry, continuous, sending, stopSending } = dictation;
 
 		// The bar that shows the microphone is open goes with the keyboard. What was
 		// said still goes to the pane, unless the chat now stands in front of it.
 		const putAway = inputMode === "hidden";
 		useEffect(() => {
+			if (hideKeyboard || putAway) stopSending();
 			// Not open yet, it would open after the bar has gone.
 			if (hideKeyboard || (putAway && voice.getState().status === "starting")) voice.cancel();
 			else if (putAway) void voice.finish();
-		}, [hideKeyboard, putAway, voice]);
+		}, [hideKeyboard, putAway, voice, stopSending]);
 
 		useImperativeHandle(
 			ref,
@@ -101,17 +105,29 @@ export const InputBar = memo(
 						<VoiceNoticeRow voice={voice} notice={notice} canRetry={canRetry} />
 					</div>
 				)}
+				{continuous && status !== "starting" && (
+					<div className="px-3">
+						<ConversationStrip voice={voice} status={status} sending={sending !== "idle"} onCovered={() => void voice.finish("ended-hidden")} />
+					</div>
+				)}
 				<PaneKeyboard
 					line={line}
 					sessionId={sessionId}
 					peerId={peerId}
 					pane={pane}
-					onReading={onReading}
+					onReading={(word) => {
+						reading.current = word;
+						onReading?.(word);
+					}}
 					onSystemKeyboard={onSystemKeyboard}
 					below={
-						status !== "idle" ? (
+						sending !== "idle" ? (
 							<div className="px-3">
-								<VoiceBar voice={voice} status={status} continuous={false} sendsItself={false} notice={notice} low />
+								<AutoSendBar status={sending} onStop={stopSending} low />
+							</div>
+						) : status !== "idle" ? (
+							<div className="px-3">
+								<VoiceBar voice={voice} status={status} continuous={continuous} sendsItself={dictation.sendsItself} notice={notice} low />
 							</div>
 						) : (
 							<div className="flex h-[44px] items-center justify-between px-2">
@@ -128,7 +144,7 @@ export const InputBar = memo(
 								>
 									<PlusFace />
 								</button>
-								<MicButton onClick={() => void voice.start()} />
+								<MicButton onClick={dictation.start} />
 							</div>
 						)
 					}

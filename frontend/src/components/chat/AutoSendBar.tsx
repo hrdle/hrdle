@@ -7,7 +7,16 @@ import { VoiceWave } from "./VoiceWave";
  * anything on the page stops it; the button is what a screen reader presses,
  * whose press is a click with no touch before it.
  */
-export function AutoSendBar({ status, onStop }: { status: AutoSendStatus; onStop: () => void }) {
+export function AutoSendBar({
+	status,
+	onStop,
+	low,
+}: {
+	status: AutoSendStatus;
+	onStop: () => void;
+	/** As high as the buttons it stands in for (see VoiceBar). */
+	low?: boolean;
+}) {
 	const { t } = useTranslation();
 	const stopped = status === "stopped";
 	return (
@@ -16,7 +25,7 @@ export function AutoSendBar({ status, onStop }: { status: AutoSendStatus; onStop
 			// Keeps the caret, and a phone's keyboard, where they were.
 			onMouseDown={(e) => e.preventDefault()}
 			onClick={onStop}
-			className="relative flex min-h-16 w-full flex-col justify-center gap-2 pr-1 text-left"
+			className={`relative flex w-full flex-col justify-center pr-1 text-left ${low ? "h-[44px]" : "min-h-16 gap-2"}`}
 			data-testid="auto-send-bar"
 		>
 			<span className="flex items-baseline justify-between gap-3" role="status">

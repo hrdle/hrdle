@@ -30,6 +30,7 @@ import { AutoSendBar } from "./AutoSendBar";
 import { ConversationStrip } from "./ConversationStrip";
 import { draftKey, getDraft, subscribeDrafts, updateDraft, type Attachment, type ChatDraft, type SentPrompt } from "../../services/chat-drafts";
 import { takesPrompt } from "./takes-prompt";
+import { useStopsAutoSend } from "./useStopsAutoSend";
 import { VoiceBar } from "./VoiceBar";
 import { VoiceWave } from "./VoiceWave";
 import { MicButton, PlusFace } from "./ComposerButtons";
@@ -322,26 +323,7 @@ export function ChatComposer({
 		voiceStatus === "transcribing" ||
 		autoSendStatus === "counting" ||
 		autoSendStatus === "checking";
-	useEffect(() => {
-		if (!untouched) return;
-		const stop = () => {
-			voice.takeOver();
-			autoSend.stop();
-		};
-		const onVisibility = () => {
-			if (document.visibilityState === "hidden") stop();
-		};
-		// Capture, so nothing under the finger can keep it from being heard.
-		const touches = ["pointerdown", "keydown", "beforeinput", "wheel"] as const;
-		for (const type of touches) window.addEventListener(type, stop, { capture: true, passive: true });
-		window.addEventListener("pagehide", stop);
-		document.addEventListener("visibilitychange", onVisibility);
-		return () => {
-			for (const type of touches) window.removeEventListener(type, stop, { capture: true });
-			window.removeEventListener("pagehide", stop);
-			document.removeEventListener("visibilitychange", onVisibility);
-		};
-	}, [voice, autoSend, untouched]);
+	useStopsAutoSend(voice, autoSend, untouched);
 
 	// While speaking only the draft counts: the chat above is there to be read.
 	const takeOver = (e: React.SyntheticEvent) => {
