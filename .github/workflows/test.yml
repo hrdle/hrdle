@@ -97,19 +97,29 @@ jobs:
           exit 1
         working-directory: frontend
 
-      - name: Run responsive e2e (desktop / tablet / mobile)
-        # Sharded one project at a time. Playwright cuts the whole list, project
-        # after project, and a PC skips most of its tests: one shard would get
-        # nearly nothing to run and the others the rest.
+      # Not --shard: it cuts the list into consecutive runs, and the slow specs
+      # sit next to each other, so one shard gets most of them. Every nth test
+      # spreads them out.
+      - name: Pick this shard's tests
         run: |
-          failed=0
-          for project in pc tablet mobile; do
-            PLAYWRIGHT_HTML_OUTPUT_DIR="playwright-report/$project" \
-              bunx playwright test --project="responsive-$project" --shard="$SHARD" --output="test-results/$project" || failed=1
-          done
-          exit "$failed"
+          total() { sed -nE 's/^Total: ([0-9]+) tests? .*/\1/p' "$1"; }
+          cd "$RUNNER_TEMP"
+          (cd "$GITHUB_WORKSPACE/frontend" && bunx playwright test --list) > all.txt
+          grep ' › ' all.txt > tests.txt
+          awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard % shards' tests.txt > shard.txt
+          (cd "$GITHUB_WORKSPACE/frontend" && bunx playwright test --list --test-list="$RUNNER_TEMP/shard.txt") > picked.txt
+          echo "shard $SHARD/$SHARDS: $(total picked.txt) of $(total all.txt) tests"
+          # Playwright ignores a line it cannot match, so a change in how it
+          # prints or reads the list would drop tests without failing.
+          test "$(total all.txt)" = "$(wc -l < tests.txt)"
+          test "$(total picked.txt)" = "$(wc -l < shard.txt)"
+        shell: bash
         env:
-          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          SHARD: ${{ matrix.shard }}
+          SHARDS: ${{ strategy.job-total }}
+
+      - name: Run responsive e2e (desktop / tablet / mobile)
+        run: bunx playwright test --test-list="$RUNNER_TEMP/shard.txt"
         working-directory: frontend
 
       - name: Upload report on failure
