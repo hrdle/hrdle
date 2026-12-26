@@ -27,12 +27,18 @@ interface Heard {
   focused: string[];
   /** Sends the sessions list again, as the server does whenever anything in it changes. */
   pushList: (sessions?: object[]) => void;
+  /** Tells the terminals that the last block of `from` went to `to`. */
+  moveAway: (from: string, to: string) => void;
 }
 
 async function boot(page: Page, sessions: object[] = SESSIONS, peerSessions?: object[]): Promise<Heard> {
-  const heard: Heard = { subscribed: [], focused: [], pushList: () => {} };
+  const heard: Heard = { subscribed: [], focused: [], pushList: () => {}, moveAway: () => {} };
   // The list is heard on a connection of its own, apart from the terminals'.
   const lists: ((sessions: object[]) => void)[] = [];
+  const sockets: ((message: object) => void)[] = [];
+  heard.moveAway = (sessionId, movedTo) => {
+    for (const send of sockets) send({ type: 'session-exited', reason: 'moved', sessionId, movedTo });
+  };
   let pushes = 0;
   heard.pushList = (next = sessions) => {
     pushes += 1;
@@ -41,6 +47,7 @@ async function boot(page: Page, sessions: object[] = SESSIONS, peerSessions?: ob
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   await page.routeWebSocket('**/ws/**', (ws) => {
     const send = (message: object) => ws.send(JSON.stringify(message));
+    sockets.push(send);
     const ofPeer = ws.url().includes('mac-mini');
     if (!ofPeer) lists.push((sessions) => send({ type: 'sessions-updated', sessions }));
     send({ type: 'sessions-updated', sessions: ofPeer ? peerSessions : sessions });
@@ -95,6 +102,12 @@ async function openList(page: Page) {
   await expect(list(page)).toBeVisible();
 }
 
+async function openSettings(page: Page) {
+  await openList(page);
+  await pressInListHeader(page, '設定');
+  await expect(settings(page)).toBeVisible();
+}
+
 test('a pressed notification opens its session, found by the conversation it names', async ({ page }) => {
   const heard = await boot(page);
   await notify(page, { sessionId: 'conversation-notes' });
@@ -109,20 +122,105 @@ test('a notification opened as a new window goes to its session and leaves the a
   expect(new URL(page.url()).search).toBe('');
 });
 
-test('a notification that opens the app is not undone by the sessions still loading', async ({ page }) => {
-  const heard = await boot(page);
-  // The last thing the first load waits for, after it has read what was open.
+/**
+ * Loads the app at `path` with the first load held at the last thing it waits
+ * for until the session the address names has been opened.
+ */
+async function loadWithTheAddressFirst(page: Page, path: string, main: object = {}) {
+  let opened = false;
   let answered = false;
+  page.on('console', (message) => {
+    if (/ loading=true .* active=local:notes /.test(message.text())) opened = true;
+  });
   await page.route(/\/api\/main$/, async (route) => {
-    await expect.poll(async () => (await saved(page)).open).toContain('local:notes');
-    await route.fulfill({ json: {} });
+    await expect.poll(() => opened).toBe(true);
+    await route.fulfill({ json: main });
     answered = true;
   });
-  await page.goto('/?notify-session=notes');
+  await page.goto(path);
   await expect.poll(() => answered).toBe(true);
-  await expect.poll(() => heard.subscribed.at(-1)).toBe('notes');
-  await page.waitForTimeout(300);
-  expect((await saved(page)).active).toBe('local:notes');
+}
+
+for (const [name, path] of [['a notification', '/?notify-session=notes'], ['a workspace link', '/?workspace=notes']] as const) {
+  test(`${name} that opens the app stays in front, beside what was open before`, async ({ page }) => {
+    const heard = await boot(page, [...SESSIONS, MAIN]);
+    await openMain(page, 'home');
+    await expectInFront(page, heard, 'home');
+    await loadWithTheAddressFirst(page, path);
+    await expectInFront(page, heard, 'notes', ['local:demo', 'local:home', 'local:notes']);
+    await page.waitForTimeout(300);
+    await expectInFront(page, heard, 'notes', ['local:demo', 'local:home', 'local:notes']);
+  });
+
+  test(`${name} that opens the app goes before a main just switched on, which opens the next time`, async ({ page }) => {
+    const main = { available: true, enabled: true, enabledAt: at, workspaceId: 'home', folder: '~/main' };
+    const heard = await boot(page, [...SESSIONS, MAIN]);
+    await loadWithTheAddressFirst(page, path, main);
+    await expectInFront(page, heard, 'notes');
+    await page.unroute(/\/api\/main$/);
+    await page.route(/\/api\/main$/, (route) => route.fulfill({ json: main }));
+    await page.goto('/');
+    await expect.poll(() => heard.subscribed.at(-1)).toBe('home');
+  });
+}
+
+for (const [name, open] of [
+  ['a notification', (page: Page) => notify(page, { sessionId: 'notes' })],
+  ['a workspace link', (page: Page) => openWorkspace(page, 'notes')],
+] as const) {
+  test(`${name} puts away the session list`, async ({ page }) => {
+    const heard = await boot(page);
+    await openList(page);
+    await open(page);
+    await expectInFront(page, heard, 'notes');
+    await expect(list(page)).toHaveCount(0);
+  });
+
+  test(`${name} puts away Settings, and the list it was opened from`, async ({ page }) => {
+    const heard = await boot(page);
+    await openList(page);
+    await pressInListHeader(page, '設定');
+    await expect(settings(page)).toBeVisible();
+    await open(page);
+    await expectInFront(page, heard, 'notes');
+    await expect(settings(page)).toHaveCount(0);
+    await expect(list(page)).toHaveCount(0);
+  });
+
+  test(`what was being typed in Settings is still there after ${name}`, async ({ page }) => {
+    const heard = await boot(page);
+    await openSettings(page);
+    await page.getByRole('button', { name: /^サーバー/ }).click();
+    await page.getByRole('button', { name: 'サーバーを追加', exact: true }).click();
+    await page.locator('#peer-nickname').fill('my mac');
+    await open(page);
+    await expectInFront(page, heard, 'notes');
+    await expect(page.locator('#peer-nickname')).toBeHidden();
+    await expect(page.locator('[data-field-keyboard]')).toHaveCount(0);
+    await openList(page);
+    await pressInListHeader(page, '設定');
+    await expect(page.locator('#peer-nickname')).toBeVisible();
+    await expect(page.locator('#peer-nickname')).toHaveValue('my mac');
+  });
+}
+
+test('Settings left with nothing being typed opens at its first page again', async ({ page }) => {
+  const heard = await boot(page);
+  await openSettings(page);
+  await page.getByRole('button', { name: /^サーバー/ }).click();
+  await expect(page.getByRole('button', { name: 'サーバーを追加', exact: true })).toBeVisible();
+  await notify(page, { sessionId: 'notes' });
+  await expectInFront(page, heard, 'notes');
+  await openSettings(page);
+  await expect(page.getByRole('button', { name: 'サーバーを追加', exact: true })).toHaveCount(0);
+});
+
+test('a block followed to the session it was moved to leaves Settings open', async ({ page }) => {
+  const heard = await boot(page);
+  await openSettings(page);
+  heard.moveAway('demo', 'notes');
+  await expectInFront(page, heard, 'notes');
+  await expect(settings(page)).toBeVisible();
 });
 
 test('the main opens, and Settings closes behind it', async ({ page }) => {

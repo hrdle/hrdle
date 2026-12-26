@@ -1,5 +1,5 @@
 /** biome-ignore-all lint/correctness/useExhaustiveDependencies: depends on refs and setters that React guarantees stable; adding them would cause unintended re-runs */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Activity, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
 	type AgentLaunchReport,
@@ -229,7 +229,9 @@ export function App() {
 	const [pendingNotificationTarget, setPendingNotificationTarget] =
 		useState<NotificationTarget | null>(null);
 	const sessionSwitchRequestIdRef = useRef(0);
-	const notificationNavigationHandledRef = useRef(false);
+	/** A session has been opened by name, which what the first load restores
+	 *  joins instead of replacing. */
+	const openedByNameRef = useRef(false);
 	const [desktopSessionSwitchRequest, setDesktopSessionSwitchRequest] = useState<{
 		sessionKey: string;
 		requestId: number;
@@ -254,18 +256,31 @@ export function App() {
 	// Settings, over everything, opened from wherever requestOpenSettings() is
 	// called: the list's gear, the tablet header's menu, a pane's menu.
 	const [settingsRequest, setSettingsRequest] = useState<
-		(OpenSettingsDetail & { seq: number }) | null
+		(OpenSettingsDetail & { seq: number; putAway?: boolean }) | null
 	>(null);
+	const settingsRef = useRef<HTMLDivElement>(null);
 	useEffect(() => {
-		// A new seq remounts the screen, so asking for a page while it is
-		// already open goes to that page.
-		const open = (e: Event) =>
-			setSettingsRequest((previous) => ({
-				...((e as CustomEvent<OpenSettingsDetail>).detail ?? {}),
-				seq: (previous?.seq ?? 0) + 1,
-			}));
+		const open = (e: Event) => {
+			const detail = (e as CustomEvent<OpenSettingsDetail>).detail ?? {};
+			const formLeftOpen = !!settingsRef.current?.querySelector("form");
+			setSettingsRequest((previous) =>
+				previous?.putAway && formLeftOpen && !detail.page
+					? { ...previous, putAway: false }
+					: // A new seq remounts the screen, so asking for a page while it is
+						// already open goes to that page.
+						{ ...detail, seq: (previous?.seq ?? 0) + 1 },
+			);
+		};
 		window.addEventListener(OPEN_SETTINGS_EVENT, open);
 		return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+	}, []);
+	/** Out of the way of a session, which may be opened while something is being
+	 *  typed: hidden rather than closed, so that the form is there to go back to. */
+	const putSettingsAway = useCallback(() => {
+		const focused = document.activeElement;
+		// A field that is hidden may leave no blur, and its keyboard would stay.
+		if (focused instanceof HTMLElement && settingsRef.current?.contains(focused)) focused.blur();
+		setSettingsRequest((previous) => previous && { ...previous, putAway: true });
 	}, []);
 
 	// The session list can name a pane, not just a workspace. The layout owns
@@ -446,7 +461,7 @@ export function App() {
 					main?.available && main.enabled && mainOpenPending(main.enabledAt)
 						? allSessions.find((s) => s.main)
 						: undefined;
-				if (mainSession && !notificationNavigationHandledRef.current) {
+				if (mainSession && !openedByNameRef.current) {
 					markMainOpened(main?.available ? main.enabledAt : undefined);
 					const opened = apiToOpenSession(mainSession);
 					const key = sessionKeyOf(opened);
@@ -460,29 +475,27 @@ export function App() {
 						requestId: ++sessionSwitchRequestIdRef.current,
 					});
 				} else if (sessionsToOpen.length > 0) {
-					if (!notificationNavigationHandledRef.current) {
-						setOpenSessions(sessionsToOpen);
-					}
+					setOpenSessions((prev) => prev.reduce(withSession, sessionsToOpen));
 					const validKeys = sessionsToOpen.map((s) => sessionKeyOf(s));
 					const activeKey =
 						lastSessionKey && validKeys.includes(lastSessionKey)
 							? lastSessionKey
 							: validKeys[0];
-					if (!notificationNavigationHandledRef.current) {
+					if (!openedByNameRef.current) {
 						setActiveSessionKey(activeKey);
 					}
 				} else if (allSessions.length > 0) {
 					const mostRecent = apiToOpenSession(allSessions[0]);
-					if (!notificationNavigationHandledRef.current) {
+					if (!openedByNameRef.current) {
 						setOpenSessions([mostRecent]);
 						setActiveSessionKey(sessionKeyOf(mostRecent));
 					}
 				} else {
-					if (notificationNavigationHandledRef.current) return;
+					if (openedByNameRef.current) return;
 					const initialSession = await createInitialSession();
 					if (superseded) return;
 					if (initialSession) {
-						if (!notificationNavigationHandledRef.current) {
+						if (!openedByNameRef.current) {
 							setOpenSessions([initialSession]);
 							setActiveSessionKey(sessionKeyOf(initialSession));
 						}
@@ -517,20 +530,21 @@ export function App() {
 		// ref and kept out of these deps.
 	}, [createInitialSession, retryCount]);
 
-	// Save to localStorage when sessions change
+	// Save to localStorage when sessions change. A session opened by name can
+	// come before the first load, which still has to read what was open.
 	useEffect(() => {
-		if (openSessions.length > 0) {
+		if (!isLoading && !loadError && openSessions.length > 0) {
 			saveOpenSessions(openSessions);
 		}
-	}, [openSessions]);
+	}, [openSessions, isLoading, loadError]);
 
 	// Save active session to localStorage (only when not loading)
 	useEffect(() => {
 		// Don't save null during initial load - it would overwrite the saved session
-		if (!isLoading && activeSessionKey !== null) {
+		if (!isLoading && !loadError && activeSessionKey !== null) {
 			saveLastSessionKey(activeSessionKey);
 		}
-	}, [activeSessionKey, isLoading]);
+	}, [activeSessionKey, isLoading, loadError]);
 
 	/** All a phone needs to show a session: its layout follows `activeSessionKey`. */
 	const openAndSelect = useCallback((session: OpenSession) => {
@@ -549,15 +563,17 @@ export function App() {
 	 *  layout keeps the panes it has when `activeSessionKey` changes, and has to
 	 *  be asked to switch them. */
 	const openAndShow = useCallback(
-		(session: OpenSession, { blockId }: { blockId?: string } = {}) => {
+		(session: OpenSession, { blockId, unasked }: { blockId?: string; unasked?: boolean } = {}) => {
+			openedByNameRef.current = true;
 			openAndSelect(session);
+			if (!unasked) putSettingsAway();
 			setDesktopSessionSwitchRequest({
 				sessionKey: sessionKeyOf(session),
 				requestId: ++sessionSwitchRequestIdRef.current,
 			});
 			if (blockId) focusBlock(blockId);
 		},
-		[openAndSelect, focusBlock],
+		[openAndSelect, focusBlock, putSettingsAway],
 	);
 
 	const handleSelectSession = useCallback(
@@ -718,7 +734,6 @@ export function App() {
 				session.id === match.id &&
 				isSameNotificationPeer(session.peerId, match.peerId),
 		);
-		notificationNavigationHandledRef.current = true;
 		openAndShow(apiMatch ? apiToOpenSession(apiMatch) : (match as OpenSession));
 		setPendingNotificationTarget(null);
 	}, [apiSessions, openSessions, pendingNotificationTarget, openAndShow]);
@@ -737,7 +752,6 @@ export function App() {
 					? apiToOpenSession(listed)
 					: { id: workspaceId, name: "main", state: "idle", main: true, peerId },
 			);
-			setSettingsRequest(null);
 		};
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);
@@ -774,7 +788,7 @@ export function App() {
 				s.id === pendingWorkspace.workspaceId && isSameNotificationPeer(s.peerId, pendingWorkspace.peerId),
 		);
 		if (!listed) return;
-		openAndShow(apiToOpenSession(listed), { blockId: pendingWorkspace.blockId });
+		openAndShow(apiToOpenSession(listed), { blockId: pendingWorkspace.blockId, unasked: pendingWorkspace.unasked });
 		setPendingWorkspace(null);
 	}, [apiSessions, pendingWorkspace, openAndShow]);
 
@@ -882,13 +896,17 @@ export function App() {
 			<FieldKeyboard phone={deviceType === "mobile"} />
 
 			{settingsRequest && (
-				<SettingsScreen
-					key={settingsRequest.seq}
-					phone={deviceType === "mobile"}
-					initialPage={settingsRequest.page}
-					onClose={() => setSettingsRequest(null)}
-					canLogOut={!!auth.token}
-				/>
+				// Outside the Activity, which takes the refs in it while it hides.
+				<div key={settingsRequest.seq} ref={settingsRef}>
+					<Activity mode={settingsRequest.putAway ? "hidden" : "visible"}>
+						<SettingsScreen
+							phone={deviceType === "mobile"}
+							initialPage={settingsRequest.page}
+							onClose={() => setSettingsRequest(null)}
+							canLogOut={!!auth.token}
+						/>
+					</Activity>
+				</div>
 			)}
 
 			{terminalTour && !sessionModalOpen && (
