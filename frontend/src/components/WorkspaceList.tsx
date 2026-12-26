@@ -831,6 +831,8 @@ export function WorkspaceList({
 											onSelect={onSelectSession}
 											onOpenPane={(s, pane) => void openPane(s, pane)}
 											onShowMenu={handleShowMenu}
+											onResume={handleResume}
+											onDelete={(s) => setLostToDeleteKey(sessionCompositeKey(s))}
 										/>
 									</div>
 								)}
