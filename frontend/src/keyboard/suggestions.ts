@@ -103,6 +103,9 @@ export function suggestFrom(
 	};
 }
 
+/** The dictionary's words of a reading, likeliest first. */
+export const dictionaryWords = (reading: string): readonly string[] => dictionary?.exact(reading) ?? [];
+
 /** `vocabulary` is that of the session typed into, as `hrdle stt-prompt` keeps it. */
 export function suggest(reading: string, vocabulary?: string): Suggestions {
 	return suggestFrom(dictionary, learned.list, reading, termsFor(vocabulary));

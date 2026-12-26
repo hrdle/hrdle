@@ -10,6 +10,9 @@ import { englishWordHistory } from '../services/keyboard/english-words';
 import { keyCombos } from '../services/keyboard/key-combos';
 import { learnedWords } from '../services/keyboard/learned-words';
 import dictionaryPath from '../services/keyboard/mozc-words.txt.gz' with { type: 'file' };
+import mozcDataPath from '../services/keyboard/mozc/mozc.data.gz' with { type: 'file' };
+import mozcScriptPath from '../services/keyboard/mozc/mozc_web.js.gz' with { type: 'file' };
+import mozcWasmPath from '../services/keyboard/mozc/mozc_web.wasm.gz' with { type: 'file' };
 import { ModelUnavailable, kanaKanjiModel } from '../services/keyboard/model';
 
 export const keyboard = new Hono();
@@ -59,6 +62,28 @@ keyboard.get('/dictionary', () => {
       'Cache-Control': 'private, max-age=31536000, immutable',
     },
   });
+});
+
+const MOZC_FILES: Record<string, string> = {
+  'mozc_web.js': mozcScriptPath,
+  'mozc_web.wasm': mozcWasmPath,
+  'mozc.data': mozcDataPath,
+};
+let mozcRev: Promise<string> | null = null;
+
+/** Which build of Mozc's converter this server has, by its bytes. */
+keyboard.get('/mozc', async (c) => {
+  mozcRev ??= Promise.all(Object.values(MOZC_FILES).map((path) => Bun.file(path).arrayBuffer())).then((files) =>
+    Bun.hash(files.map((bytes) => Bun.hash(bytes).toString(16)).join()).toString(16),
+  );
+  return c.json({ rev: await mozcRev }, 200, { 'Cache-Control': 'no-store' });
+});
+
+/** Gzipped as they are kept, and said to be nothing else: the page keeps them so and unpacks them itself. */
+keyboard.get('/mozc/:name', (c) => {
+  const path = Object.hasOwn(MOZC_FILES, c.req.param('name')) ? MOZC_FILES[c.req.param('name')] : undefined;
+  if (!path) return c.json({ error: 'no such file' }, 404);
+  return new Response(Bun.file(path), { headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' } });
 });
 
 keyboard.get('/words', async (c) => {

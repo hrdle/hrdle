@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PLAIN_SHELL } from "../../../shared/types";
 import type { CursorText } from "../components/pane-term";
@@ -70,6 +70,8 @@ interface PaneKeyboardProps {
 	/** Attaches an image, from the chip in the band. */
 	onImage?: () => void;
 	uploading?: boolean;
+	/** Buttons under the keys, as under the chat's (see SoftKeyboard). */
+	below?: ReactNode;
 	/** What puts it away, for the hint in its band. */
 	putAway: PutAway;
 }
@@ -88,6 +90,7 @@ export function PaneKeyboard({
 	onSystemKeyboard,
 	onImage,
 	uploading,
+	below,
 	putAway,
 }: PaneKeyboardProps) {
 	const { target, send } = line;
@@ -190,6 +193,7 @@ export function PaneKeyboard({
 			}}
 			rowKeys={rowKeys}
 			bandKeys={bandKeys}
+			below={below}
 			// A shell takes commands and paths, an agent sentences.
 			defaultMode={pane && !pane.agent ? "alpha" : "kana"}
 			words={words}

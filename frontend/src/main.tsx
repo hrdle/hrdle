@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { listenForBack } from "./keyboard/back-gesture";
 import { App } from "./App";
 import { NoticePrompt } from "./components/NoticePrompt";
 import { dropOldDrafts } from "./components/files/kept-drafts";
@@ -18,6 +19,7 @@ applyUiScale(getStoredUiScale());
 
 // Initialize remote logging first
 initRemoteLogger();
+listenForBack();
 followLogout();
 dropOldDrafts();
 

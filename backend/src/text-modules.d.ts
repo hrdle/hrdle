@@ -14,7 +14,7 @@ declare module '*.wasm' {
   export default path;
 }
 
-declare module '*.txt.gz' {
+declare module '*.gz' {
   const path: string;
   export default path;
 }

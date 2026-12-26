@@ -11,6 +11,7 @@ import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
 import { learned, useLearnedWords, useLearnedWordsFailed } from "../../keyboard/learned-words";
+import { setEightWay, setLayerFlick, setMozc, setVibration, useEightWay, useLayerFlick, useMozc, useVibration } from "../../keyboard/eight-way";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { setFirstView, useFirstView } from "../../utils/first-view";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
@@ -27,6 +28,7 @@ import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { IconButton } from "../ui/IconButton";
 import { Segmented } from "../ui/Segmented";
+import { Switch } from "../ui/Switch";
 import { Group, Row } from "./parts";
 
 /**
@@ -216,6 +218,10 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const { noise, setNoise } = useTheme();
 	const { scale, setScale, options: scaleOptions } = useUiScale();
 	const keyboardSize = useKeyboardSize();
+	const eightWay = useEightWay();
+	const layerFlick = useLayerFlick();
+	const withMozc = useMozc();
+	const vibration = useVibration();
 	const firstView = useFirstView();
 	const engine = useEngineState();
 	const engineProgress = useEngineProgress();
@@ -340,6 +346,18 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 						]}
 						onChange={setKeyboardSize}
 					/>
+				</Row>
+				<Row label={t("softKeyboard.eightWay")} hint={t("softKeyboard.eightWayHint")}>
+					<Switch label={t("softKeyboard.eightWay")} checked={eightWay} onChange={setEightWay} />
+				</Row>
+				<Row label={t("softKeyboard.vibration")}>
+					<Switch label={t("softKeyboard.vibration")} checked={vibration} onChange={setVibration} />
+				</Row>
+				<Row label={t("softKeyboard.mozc")} hint={t("softKeyboard.mozcHint")}>
+					<Switch label={t("softKeyboard.mozc")} checked={withMozc} onChange={setMozc} />
+				</Row>
+				<Row label={t("softKeyboard.layerFlick")} hint={t("softKeyboard.layerFlickHint")}>
+					<Switch label={t("softKeyboard.layerFlick")} checked={layerFlick} onChange={setLayerFlick} />
 				</Row>
 			</Group>
 

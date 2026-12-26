@@ -31,6 +31,7 @@ export function VoiceBar({
 	continuous,
 	sendsItself,
 	notice,
+	low,
 }: {
 	voice: VoiceInput;
 	status: VoiceStatus;
@@ -39,11 +40,14 @@ export function VoiceBar({
 	continuous: boolean;
 	/** Left alone, what is being written down will go out. */
 	sendsItself: boolean;
+	/** As high as the buttons it stands in for, so that the keys over it stay where they are. */
+	low?: boolean;
 }) {
 	const { t } = useTranslation();
 	const recording = status === "recording";
 	const { elapsed, ending } = useVoiceClock(voice, recording);
 
+	const wave = low ? "flex h-[44px] min-w-0 flex-1" : undefined;
 	const left = VOICE_MAX_MS - elapsed;
 	const quiet = ending?.phase === "quiet" && ending.quietMs >= SHOW_QUIET_MS;
 	const waiting = ending?.phase === "waiting";
@@ -51,7 +55,7 @@ export function VoiceBar({
 	// words, or a sound just judged not to be a voice, is a line that does not move.
 	const still = waiting && (continuous || notice === "not-voice");
 	return (
-		<div className="flex min-h-16 items-center gap-2" data-testid="voice-bar">
+		<div className={`flex items-center gap-2 ${low ? "h-[44px]" : "min-h-16"}`} data-testid="voice-bar">
 			<button
 				type="button"
 				onMouseDown={keepFocus}
@@ -86,7 +90,7 @@ export function VoiceBar({
 				<>
 					<span className="relative flex min-w-0 flex-1">
 						{/* Hours can be spent waiting: a still line is drawn once, the wave sixty times a second. */}
-						<VoiceWave stage={still ? "still" : "voice"} level={voice.level} />
+						<VoiceWave stage={still ? "still" : "voice"} level={voice.level} className={wave} />
 						{ending && ending.phase !== "speaking" && (quiet || waiting) && (
 							// Over the wave rather than beside it, which would move the
 							// controls each time the person draws breath.
@@ -157,7 +161,7 @@ export function VoiceBar({
 				<>
 					<span className="relative flex min-w-0 flex-1" aria-hidden="true">
 						{/* Writing down is the machine's: its lamp, over where the voice was. */}
-						<VoiceWave stage={status === "transcribing" ? "scan" : "still"} />
+						<VoiceWave stage={status === "transcribing" ? "scan" : "still"} className={wave} />
 						<span
 							className="pointer-events-none absolute inset-x-0 bottom-0 truncate text-center text-cv-text-secondary text-xs"
 							data-testid="voice-step"

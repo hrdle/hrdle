@@ -1148,3 +1148,9 @@ body {
 :root:has([data-no-swipe-room]:focus-within) [data-put-away-hint] {
 	display: none;
 }
+
+/* The word being composed is drawn over the field with all its text (`ComposingText.tsx`). */
+[data-composing] {
+  -webkit-text-fill-color: transparent !important;
+  caret-color: transparent !important;
+}

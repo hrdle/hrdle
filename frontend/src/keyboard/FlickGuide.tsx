@@ -1,14 +1,26 @@
 import { type Ref, useImperativeHandle, useState } from "react";
 import { createPortal } from "react-dom";
-import { POP_RADIUS, type Pop, popCenter, type ShowPop } from "./pressable";
+import { type Pop, POP_RADIUS, popCenter, type ShowPop } from "./pressable";
 
-/** Where each character sits from the guide's middle, in px, for [center, left, up, right, down]. */
+/** Where each character sits from the guide's middle, in px, for each `FlickSlot`. */
 const SLOTS: ReadonlyArray<readonly [number, number]> = [
 	[0, 0],
 	[-30, 0],
 	[0, -30],
 	[30, 0],
 	[0, 30],
+	[-28, -28],
+	[28, -28],
+	[28, 28],
+	[-28, 28],
+	[-50, -20],
+	[20, -50],
+	[50, 20],
+	[-20, 50],
+	[-50, 20],
+	[-20, -50],
+	[50, -20],
+	[20, 50],
 ];
 
 /**
@@ -19,20 +31,22 @@ export function FlickGuide({ ref }: { ref: Ref<ShowPop> }) {
 	const [pop, setPop] = useState<Pop | null>(null);
 	useImperativeHandle(ref, () => setPop, []);
 	if (!pop) return null;
+	const square = pop.chars.slice(5).some(Boolean);
+	const radius = POP_RADIUS;
 	const { x, y } = popCenter(pop, window.innerWidth);
 	// Above every layer a keyboard is drawn in, a field's over a dialog (10050) included.
 	return createPortal(
 		<div
 			data-testid="flick-pop"
 			aria-hidden
-			className={`pointer-events-none fixed z-[10060] rounded-full border border-th-text/30 font-semibold text-th-text ${
+			className={`pointer-events-none fixed z-[10060] border border-th-text/30 font-semibold text-th-text ${square ? "rounded-2xl" : "rounded-full"} ${
 				pop.clear ? "bg-th-surface-active/45" : "bg-th-surface-active shadow-xl"
 			}`}
 			style={{
-				left: x - POP_RADIUS,
-				top: y - POP_RADIUS,
-				width: POP_RADIUS * 2,
-				height: POP_RADIUS * 2,
+				left: x - radius,
+				top: y - radius,
+				width: radius * 2,
+				height: radius * 2,
 			}}
 		>
 			{pop.chars.map((c, i) => {
