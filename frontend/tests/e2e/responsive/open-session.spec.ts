@@ -164,6 +164,23 @@ for (const [name, path] of [['a notification', '/?notify-session=notes'], ['a wo
   });
 }
 
+test('a link followed while the server cannot be reached keeps what was open before', async ({ page }) => {
+  const heard = await boot(page, [...SESSIONS, MAIN]);
+  await openMain(page, 'home');
+  await expectInFront(page, heard, 'home');
+  let down = true;
+  let openedOverError = false;
+  page.on('console', (message) => {
+    if (/ loading=false .* active=local:notes /.test(message.text())) openedOverError ||= down;
+  });
+  await page.route(/\/api\/sessions/, (route) => (down ? route.abort('failed') : route.fallback()));
+  await page.goto('/?workspace=notes');
+  await expect.poll(() => openedOverError).toBe(true);
+  down = false;
+  await page.evaluate(() => void window.dispatchEvent(new Event('online')));
+  await expectInFront(page, heard, 'notes', ['local:demo', 'local:home', 'local:notes']);
+});
+
 for (const [name, open] of [
   ['a notification', (page: Page) => notify(page, { sessionId: 'notes' })],
   ['a workspace link', (page: Page) => openWorkspace(page, 'notes')],
@@ -203,6 +220,35 @@ for (const [name, open] of [
     await expect(page.locator('#peer-nickname')).toHaveValue('my mac');
   });
 }
+
+test('what was being typed in Settings outlasts a page of it asked for by name, on a phone held sideways too', async ({ page }) => {
+  if (isPhone()) await page.setViewportSize({ width: 851, height: 393 });
+  const heard = await boot(page);
+  await openSettings(page);
+  await page.getByRole('button', { name: /^サーバー/ }).click();
+  await page.getByRole('button', { name: 'サーバーを追加', exact: true }).click();
+  await page.locator('#peer-nickname').fill('my mac');
+  await notify(page, { sessionId: 'notes' });
+  await expectInFront(page, heard, 'notes');
+  await expect(page.locator('#peer-nickname')).toBeHidden();
+  await dispatch(page, 'hrdle-open-settings', { page: 'voice' });
+  await expect(page.locator('#peer-nickname')).toBeVisible();
+  await expect(page.locator('#peer-nickname')).toHaveValue('my mac');
+});
+
+test('Settings opened again gives the focus back to what opened it this time', async ({ page }) => {
+  test.skip(isPhone(), "a phone's list keeps Settings behind a menu, which is gone by then");
+  const heard = await boot(page);
+  await page.getByRole('button', { name: 'このペインの操作' }).first().click();
+  await page.getByRole('button', { name: '設定', exact: true }).filter({ visible: true }).first().click();
+  await expect(settings(page)).toBeVisible();
+  await notify(page, { sessionId: 'notes' });
+  await expectInFront(page, heard, 'notes');
+  await openSettings(page);
+  await page.keyboard.press('Escape');
+  await expect(settings(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '設定', exact: true }).filter({ visible: true }).first()).toBeFocused();
+});
 
 test('Settings put away is come back to on the page it was on', async ({ page }) => {
   const heard = await boot(page);

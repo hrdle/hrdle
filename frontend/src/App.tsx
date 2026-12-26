@@ -262,8 +262,11 @@ export function App() {
 	useEffect(() => {
 		const open = (e: Event) => {
 			const detail = (e as CustomEvent<OpenSettingsDetail>).detail ?? {};
+			// Not even a page asked for by name takes the place of a form nobody
+			// can see is still open.
+			const formLeftOpen = !!settingsRef.current?.querySelector("form");
 			setSettingsRequest((previous) =>
-				previous?.putAway && !detail.page
+				previous?.putAway && (formLeftOpen || !detail.page)
 					? { ...previous, putAway: false }
 					: // A new seq remounts the screen, so asking for a page while it is
 						// already open goes to that page.

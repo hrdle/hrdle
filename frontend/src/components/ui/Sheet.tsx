@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the backdrop's click repeats the close button, and Escape is handled on the window */
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isPhone } from "../../utils/device-type";
 import { ignorePress } from "../../utils/ignored-press";
@@ -73,6 +73,15 @@ export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose
 	close.current = onClose;
 	const openedFrom = useRef<HTMLElement | null>(null);
 
+	// The effects run again when Settings is shown after being hidden, a sheet's
+	// in it before its own. So this is read before either moves the focus, and a
+	// sheet still goes back to what it was opened from in there.
+	useLayoutEffect(() => {
+		const under = panel.current?.parentElement?.closest('[aria-modal="true"]');
+		if (openedFrom.current && under?.contains(openedFrom.current)) return;
+		openedFrom.current = document.activeElement as HTMLElement | null;
+	}, [panel]);
+
 	useEffect(() => {
 		const root = panel.current;
 		const token: OpenModal & { el: HTMLElement | null } = {
@@ -80,14 +89,8 @@ export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose
 			contains: (other) => !!root && root !== (other as typeof token).el && root.contains((other as typeof token).el),
 		};
 		const pop = pushModal(token);
-		// This runs again when Settings is shown after being hidden, with the
-		// sheet over it running first: what each was opened from still holds, and
-		// the focus the sheet has taken is not the page's to take.
-		if (!openedFrom.current?.isConnected) {
-			const focused = document.activeElement as HTMLElement | null;
-			openedFrom.current = root?.contains(focused) ? null : focused;
-		}
 		const opener = openedFrom.current;
+		// With a sheet over it already, the focus is the sheet's.
 		if (isTopModal(token)) {
 			const first =
 				root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>(FOCUSABLE);
