@@ -174,10 +174,13 @@ test('a workspace link waits for the list to have its session', async ({ page })
 
 test('of two servers with the same session, the one that was named is opened', async ({ page }) => {
   const both = [...SESSIONS, MAIN];
-  await boot(page, both, both);
+  const heard = await boot(page, both, both);
   const active = async () => (await saved(page)).active;
   await openWorkspace(page, 'notes', undefined, 'mac');
   await expect.poll(active).toBe('mac:notes');
+  // The layout is asked for that server's too. The stub's peer id is not the
+  // shape of a real one, so the key goes out whole instead of being split.
+  await expect.poll(() => heard.subscribed.at(-1)).toBe('mac:notes');
   await openWorkspace(page, 'notes');
   await expect.poll(active).toBe('local:notes');
   await notify(page, { sessionId: 'notes', peerId: 'mac' });
@@ -208,6 +211,15 @@ test('a session already open is brought forward, not opened twice', async ({ pag
   await expectInFront(page, heard, 'demo', ['local:demo', 'local:notes']);
   await openWorkspace(page, 'notes');
   await expectInFront(page, heard, 'notes');
+});
+
+test('two opened at once are both kept, and the later one is in front', async ({ page }) => {
+  const heard = await boot(page, [...SESSIONS, MAIN]);
+  await page.evaluate(() => {
+    for (const workspaceId of ['notes', 'home'])
+      window.dispatchEvent(new CustomEvent('hrdle-open-main', { detail: { workspaceId } }));
+  });
+  await expectInFront(page, heard, 'home', ['local:demo', 'local:notes', 'local:home']);
 });
 
 for (const [name, open] of [
