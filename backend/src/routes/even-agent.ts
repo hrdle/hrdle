@@ -2,7 +2,7 @@
  * `POST /api/even-agent[/v1]/chat/completions` - Even AI's custom agent.
  *
  * Authenticated by its own bearer token (`services/even-agent.ts`), not by the
- * server password, so it is mounted outside the password middleware.
+ * server password, so `middleware/api-auth.ts` lists it as needing none.
  */
 
 import { Hono } from 'hono';

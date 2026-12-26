@@ -53,7 +53,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 /** A viewer's folder name: what its URL carries, so it is kept to a safe set. */
 export const VIEWER_NAME = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 
-/** Where viewer pages are served on the app's port, outside the password middleware. */
+/** Where viewer pages are served on the app's port, exempt from the password. */
 export const VIEWER_FRAME_PREFIX = '/api/viewer-frame';
 
 const TOKEN_MS = 12 * 60 * 60 * 1000;

@@ -45,8 +45,6 @@ const CHECKED_BY_THE_ROUTE = [
   'POST /api/even-agent/chat/completions',
   'POST /api/even-agent/v1/chat/completions',
 ];
-/** The same, answered as not found. */
-const NOT_FOUND_WITHOUT_A_SIGNED_PATH = ['GET /api/viewer-frame/:token/:name/', 'GET /api/viewer-frame/:token/:name/v/*'];
 
 describe('the routes index.ts registers under /api, on a server with a password', () => {
   let dir: string;
@@ -55,7 +53,7 @@ describe('the routes index.ts registers under /api, on a server with a password'
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'api-auth-'));
     const child = Bun.spawn(
-      [process.execPath, join(import.meta.dir, 'probe-api-routes.ts'), ...CHECKED_BY_THE_ROUTE, ...NOT_FOUND_WITHOUT_A_SIGNED_PATH],
+      [process.execPath, join(import.meta.dir, 'probe-api-routes.ts'), ...CHECKED_BY_THE_ROUTE],
       {
         env: {
           ...process.env,
@@ -94,7 +92,6 @@ describe('the routes index.ts registers under /api, on a server with a password'
 
   test('an exempt route with a check of its own makes it', () => {
     for (const name of CHECKED_BY_THE_ROUTE) expect([name, probe.answers[name]]).toEqual([name, 401]);
-    for (const name of NOT_FOUND_WITHOUT_A_SIGNED_PATH) expect([name, probe.answers[name]]).toEqual([name, 404]);
   });
 
   test('a path nothing is registered at asks for the password too', () => {

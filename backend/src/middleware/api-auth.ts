@@ -20,8 +20,8 @@ export const ROUTES_WITHOUT_PASSWORD: ReadonlySet<string> = new Set([
   'POST /api/auth/logout',
   'GET /api/auth/me',
 
-  // An <img> carries no token. The name stands in for it: a content hash, or
-  // random for an upload. Uploading one is not here.
+  // An <img> carries no token. The name stands in for it: a hash, or random for
+  // an upload. Uploading one is not here.
   'GET /api/images/:filename',
   'GET /api/images/peer/:peerId/:filename',
 

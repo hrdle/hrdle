@@ -14,9 +14,9 @@ import { listViewers, viewerDir, viewerFile } from '../services/viewers/viewer-l
 
 /**
  * A viewer's pages, framed by the app (`services/viewers/viewer-frame.ts`
- * says what the frame stops, and what it does not). Outside the
- * password middleware: a frame cannot send the app's token, so the signed
- * token in the path is the credential.
+ * says what the frame stops, and what it does not). Exempt from the password
+ * (`middleware/api-auth.ts`): a frame cannot send the app's token, so the
+ * signed token in the path is the credential.
  */
 export function createViewerFrame(
   mainFolder: () => Promise<string | null> = enabledMainFolder,
