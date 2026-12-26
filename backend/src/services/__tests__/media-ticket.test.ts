@@ -57,6 +57,23 @@ describe('a media ticket', () => {
     expect(validMediaTicket(at(url, issue(url)), SECRET, NOW)).toBe(true);
   });
 
+  test('stands for the path the route reads', () => {
+    const undecodable = issue(raw('/tmp/\uFFFD.mp4'));
+    expect(validMediaTicket(at('/api/files/raw?path=%2Ftmp%2F%FF.mp4', undecodable), SECRET, NOW)).toBe(false);
+  });
+
+  test('takes any file name, here and on a peer', () => {
+    const names = ['動画 1.mp4', 'a+b&c=d.mp4', '100%.mp4', 'a#b?c.mp4', "it's (1) [x].mp4", '%41.mp4', '😀.png', 'a\\b\tc.png'];
+    for (const prefix of ['/api/files/raw', '/api/peers/p1/files/raw']) {
+      for (const name of names) {
+        const url = raw(`/tmp/${name}`, prefix);
+        for (const method of ['GET', 'HEAD']) {
+          expect(validMediaTicket(at(url, issue(url), method), SECRET, NOW)).toBe(true);
+        }
+      }
+    }
+  });
+
   test('is issued for a raw file URL only', () => {
     for (const url of ['/api/files/read?path=/a', '/api/files/raw', '/api/sessions', '/api/peers/p/sessions/raw?path=/a']) {
       expect(issueMediaTicket(url, SECRET, NOW)).toBeNull();
@@ -76,6 +93,7 @@ describe('the file routes on a server with a password', () => {
     process.env[PASSWORD_ENV] = 'pw';
     dir = mkdtempSync('/tmp/media-ticket-files-');
     writeFileSync(join(dir, 'a.mp4'), 'media bytes');
+    writeFileSync(join(dir, 'b.mp4'), 'other bytes');
     listSessions = spyOn(backend, 'listSessions').mockResolvedValue([] as never);
   });
 
@@ -96,6 +114,14 @@ describe('the file routes on a server with a password', () => {
     expect(part.status).toBe(206);
     expect(await part.text()).toBe('media');
     expect((await app.request(url.replace('/raw', '/download') + query)).status).toBe(401);
+  });
+
+  test('a ticket reads the file it was checked for', async () => {
+    const [a, b] = ['a.mp4', 'b.mp4'].map((name) => encodeURIComponent(join(dir, name)));
+    const ticket = encodeURIComponent(issueMediaTicket(`/api/files/raw?path=${a}`) as string);
+    const url = `http://localhost/api/files/raw?%70ath=${a}&ticket=${ticket}`;
+    expect(await (await app.fetch(new Request(url))).text()).toBe('media bytes');
+    expect((await app.fetch(new Request(`${url}#&path=${b}`))).status).toBe(401);
   });
 
   test('a ticket does not widen what may be read', async () => {
