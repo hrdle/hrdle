@@ -84,13 +84,29 @@ test('an app that appears late and then goes away brings the stand-in back', asy
 });
 
 test('an app in time never shows the stand-in', async ({ page }) => {
-  const release = await holdEntry(page);
-  const booted = bootApp(page);
-  await page.waitForTimeout(500);
-  await release();
-  await booted;
+  // One that came and went would look the same at the end.
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { standInDisplays: seen });
+    new MutationObserver((records) => {
+      for (const { target } of records) {
+        if ((target as HTMLElement).id === 'fallback') seen.push((target as HTMLElement).style.display);
+      }
+    }).observe(document, { subtree: true, attributeFilter: ['style'] });
+  });
+  // Not the app itself, which on a slow machine may take the four seconds.
+  await page.route(ENTRY, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.fulfill({
+      contentType: 'text/javascript',
+      body: 'document.getElementById("root").append(document.createElement("div"))',
+    });
+  });
+  await page.goto('/');
+  await expect(app(page)).toBeAttached();
   await page.waitForTimeout(4500);
   await expect(standIn(page)).toBeHidden();
+  expect(await page.evaluate(() => (window as unknown as { standInDisplays: string[] }).standInDisplays)).toEqual([]);
 });
 
 test('an app that appears while the cache is being cleared waits behind the stand-in for the reload', async ({ page }) => {
