@@ -40,8 +40,8 @@ import type { MuxData } from './routes/mux/connections';
 import { CELL_DEFLATE } from './routes/mux/cell-push';
 import { parseArgs, runCli } from './cli';
 import { VERSION } from './version';
-import { conditionalAuthMiddleware, isAuthRequired, getJwtSecret, initJwtSecret } from './middleware/auth';
-import { fileAuthMiddleware } from './services/media-ticket';
+import { isAuthRequired, getJwtSecret, initJwtSecret } from './middleware/auth';
+import { apiAuthMiddleware } from './middleware/api-auth';
 import { AuthService } from './services/auth';
 import { backend } from './services/backend';
 import { t } from './i18n';
@@ -136,10 +136,10 @@ addLog('Version: ${VERSION}',true);
 </script></body></html>`);
 });
 
-// Auth routes (no auth required for login/required check)
+app.use('/api/*', apiAuthMiddleware);
+
 app.route('/api/auth', auth);
 
-// Public images route (no auth required - images are user-uploaded screenshots)
 const IMAGES_DIR = TMP_PATHS.imagesDir;
 app.get('/api/images/:filename', async (c) => {
   const { readFile } = await import('node:fs/promises');
@@ -177,8 +177,7 @@ app.get('/api/images/:filename', async (c) => {
 });
 
 // A peer's conversation image, relayed so the browser asks only this server,
-// as it does for the rest of a peer's chat. Unauthenticated like the route
-// above: an <img> carries no token, and the name is a content hash.
+// as it does for the rest of a peer's chat.
 app.get('/api/images/peer/:peerId/:filename', async (c) => {
   const { listPeers } = await import('./services/peer-registry');
   const { peerFetch } = await import('./services/peer-auth');
@@ -198,53 +197,6 @@ app.get('/api/images/peer/:peerId/:filename', async (c) => {
   } catch {
     return c.json({ error: 'Peer unreachable' }, 502);
   }
-});
-
-// Protected API routes (require auth if password is set)
-app.use('/api/logs/*', conditionalAuthMiddleware);
-app.use('/api/sessions/*', conditionalAuthMiddleware);
-app.use('/api/sessions', conditionalAuthMiddleware);
-app.use('/api/conversations', conditionalAuthMiddleware);
-app.use('/api/conversations/*', conditionalAuthMiddleware);
-app.use('/api/projects', conditionalAuthMiddleware);
-app.use('/api/projects/*', conditionalAuthMiddleware);
-// The upload only: a stored image is read without a token (`/api/images/:filename` above).
-app.use('/api/images', conditionalAuthMiddleware);
-app.use('/api/files/*', fileAuthMiddleware);
-app.use('/api/dashboard', conditionalAuthMiddleware);
-app.use('/api/even-agent/config', conditionalAuthMiddleware);
-app.use('/api/even-agent/token/*', conditionalAuthMiddleware);
-app.use('/api/peers', conditionalAuthMiddleware);
-app.use('/api/peers/*', fileAuthMiddleware);
-app.use('/api/integrations/*', conditionalAuthMiddleware);
-app.use('/api/agents/*', conditionalAuthMiddleware);
-app.use('/api/keyboard/*', conditionalAuthMiddleware);
-app.use('/api/rex/*', conditionalAuthMiddleware);
-app.use('/api/main', conditionalAuthMiddleware);
-app.use('/api/location', conditionalAuthMiddleware);
-app.use('/api/lan', conditionalAuthMiddleware);
-app.use('/api/lan/*', conditionalAuthMiddleware);
-app.use('/api/main/*', conditionalAuthMiddleware);
-// Posts to `/api/glasses/relay*` stay OUTSIDE the auth glob: local agents post
-// self-notes via `hrdle glasses` from inside panes where no token exists —
-// unauthenticated local trust, same pattern as /api/notify. Only the posts:
-// `GET /api/glasses/relay` hands out every question and notice pending here,
-// which is the wearer's own text. The STT and any other glasses endpoints
-// remain protected.
-// Adding a device to the push list is a browser asking for a copy of every
-// notification, so it needs the same password the UI does. The exception is the
-// service worker's re-subscribe after a push service rotates an endpoint: a
-// worker cannot read the token out of localStorage, and a subscription that
-// cannot be renewed goes silently dead. That path is a no-op unless a matching
-// endpoint is already stored, so it can only refresh a device that was
-// authenticated once already.
-app.use('/api/push/*', (c, next) => {
-  if (c.req.path === '/api/push/renew') return next();
-  return conditionalAuthMiddleware(c, next);
-});
-app.use('/api/glasses/*', (c, next) => {
-  if (c.req.method === 'POST' && c.req.path.startsWith('/api/glasses/relay')) return next();
-  return conditionalAuthMiddleware(c, next);
 });
 
 app.route('/api/logs', logs);
@@ -268,8 +220,6 @@ app.route('/api/glasses/relay', glassesRelay);
 app.route('/api/glasses', glasses);
 app.route('/api/location', location);
 app.route('/api/lan', lan);
-// Its own bearer token, checked in the route: the password middleware does
-// not cover it.
 app.route('/api/even-agent', evenAgent);
 
 // Static files handling

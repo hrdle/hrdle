@@ -1,21 +1,22 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { Hono } from 'hono';
-import { conditionalAuthMiddleware } from '../../middleware/auth';
+import { apiAuthMiddleware } from '../../middleware/api-auth';
+import { initJwtSecret } from '../../middleware/auth';
 import { resetGlassesRelayForTest } from '../../services/glasses-relay';
 import { glassesRelay } from '../glasses-relay';
-import { PASSWORD_ENV } from '../../../../shared/identity';
+import { IDENTITY, PASSWORD_ENV } from '../../../../shared/identity';
 
 /**
- * Mirrors index.ts: `/api/glasses/relay*` is reachable WITHOUT a token even
- * when password auth is on (local-trust POSTs from `<bin> glasses`), while
- * everything else under `/api/glasses/*` stays behind conditionalAuth.
+ * As in index.ts: the relay's posts are reachable WITHOUT a token even when
+ * password auth is on (local trust, from `<bin> glasses`), while everything
+ * else under `/api/glasses/*` stays behind the password.
  */
 function makeApp(): Hono {
   const app = new Hono();
-  app.use('/api/glasses/*', (c, next) => {
-    if (c.req.path.startsWith('/api/glasses/relay')) return next();
-    return conditionalAuthMiddleware(c, next);
-  });
+  app.use('/api/*', apiAuthMiddleware);
   app.route('/api/glasses/relay', glassesRelay);
   app.post('/api/glasses/stt', (c) => c.json({ text: '' })); // stand-in for the protected route
   return app;
@@ -133,6 +134,19 @@ describe('POST /api/glasses/relay/:id/dismiss', () => {
 });
 
 describe('auth placement (relay is local-trust like /api/notify)', () => {
+  const prevDataDir = process.env[IDENTITY.dataDirEnv];
+  let dir: string;
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'glasses-relay-'));
+    process.env[IDENTITY.dataDirEnv] = dir;
+    await initJwtSecret();
+  });
+  afterAll(() => {
+    if (prevDataDir === undefined) delete process.env[IDENTITY.dataDirEnv];
+    else process.env[IDENTITY.dataDirEnv] = prevDataDir;
+    rmSync(dir, { recursive: true, force: true });
+  });
+
   const prevPassword = process.env[PASSWORD_ENV];
   beforeEach(() => {
     process.env[PASSWORD_ENV] = 'test-password';

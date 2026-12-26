@@ -74,7 +74,7 @@ export function validMediaTicket(
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
 
-/** The password check for the file routes, met by a ticket as well as by the token. */
+/** The password check, met by a ticket as well as by the token. */
 export const fileAuthMiddleware = createMiddleware(async (c, next) => {
   if (isAuthRequired() && validMediaTicket(c.req.raw)) return next();
   return conditionalAuthMiddleware(c, next);

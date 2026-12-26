@@ -63,12 +63,12 @@ push.post('/subscribe', async (c) => {
 /**
  * Replace a subscription whose endpoint the push service rotated.
  *
- * Outside the auth glob, because the caller is a service worker and a worker
- * cannot read the token the page keeps in localStorage. What stands in for the
- * password is having to name the endpoint being replaced: endpoints carry a
- * long unguessable token, they are never handed out by this API (`/subscriptions`
- * returns only the host), and an unknown one is refused. So this can refresh a
- * device that was authenticated once, and cannot add a new one.
+ * Needs no password (`middleware/api-auth.ts`), because the caller is a service
+ * worker, which cannot read the token the page keeps in localStorage. What
+ * stands in for the password is having to name the endpoint being replaced:
+ * endpoints carry a long unguessable token, they are never handed out by this API
+ * (`/subscriptions` returns only the host), and an unknown one is refused. So this
+ * can refresh a device that was authenticated once, and cannot add a new one.
  */
 push.post('/renew', async (c) => {
   let body: unknown;
