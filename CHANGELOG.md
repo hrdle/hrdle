@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.4] - 2026-12-26
+
+### Added
+- `hrdle lan` lets an agent reach devices on the Wi-Fi the phone is on, such as
+  a TV at a relative's house, where there is no Tailscale. It shows the Wi-Fi,
+  finds devices, sends an HTTP request, and opens a local port to a device for
+  `adb connect`. An Android app, Hrdle Companion, does the work on the phone.
+  It has to be built from `android/` and installed by hand for now.
+- The phone asks before the first read from each device, before anything that
+  can change one, and before each port is opened. Only private addresses and
+  `.local` names can be reached.
+
 ## [0.5.3] - 2026-12-25
 
 ### Added
