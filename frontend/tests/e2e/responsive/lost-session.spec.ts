@@ -14,7 +14,11 @@ const lost = (id: string, more: object = {}) =>
 const isPhone = () => test.info().project.name === 'responsive-mobile';
 const SIDEWAYS = { width: 851, height: 393 };
 
+/** Shaped as a real peer's id is: under any other, the app reads the session as its own server's. */
+const PEER = 'p_1a';
+
 interface Seen {
+  /** The sessions a terminal connected to, as `server id`. */
   subscribed: string[];
   /** What was asked of a server to change something, as `METHOD host path`, and its body. */
   asked: { what: string; body: unknown }[];
@@ -25,20 +29,31 @@ async function boot(page: Page, sessions: object[], peerSessions?: object[]): Pr
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   await page.routeWebSocket('**/ws/**', (ws) => {
     const send = (message: object) => ws.send(JSON.stringify(message));
-    send({ type: 'sessions-updated', sessions: ws.url().includes('mac-mini') ? peerSessions : sessions });
+    const ofPeer = ws.url().includes('mac-mini');
+    send({ type: 'sessions-updated', sessions: ofPeer ? peerSessions : sessions });
     send({ type: 'ready' });
     ws.onMessage((data) => {
       const msg = JSON.parse(String(data));
       if (msg.type === 'ping') send({ type: 'pong', timestamp: msg.timestamp });
       if (msg.type !== 'subscribe') return;
-      seen.subscribed.push(msg.sessionId);
+      seen.subscribed.push(`${ofPeer ? 'mac' : 'own'} ${msg.sessionId}`);
       answerSubscribe(ws, msg, ['%1']);
       const layout = { type: 'leaf', x: 0, y: 0, width: 80, height: 24, blockId: '%1' };
       send({ type: 'layout', sessionId: msg.sessionId, layout, zoomedPaneId: null });
     });
   });
   await bootApp(page, { sessions, peerSessions, ownsWebSocket: true });
-  await expect.poll(() => seen.subscribed.at(-1)).toBe('demo');
+  await expect.poll(() => seen.subscribed.at(-1)).toBe('own demo');
+  if (peerSessions) {
+    const peers = [
+      { id: 'local', nickname: 'here', url: '', status: 'online' },
+      { id: PEER, nickname: 'mac-mini', url: 'https://mac-mini.example.ts.net:5924', color: '#a855f7', status: 'online' },
+    ];
+    await page.route(/\/api\/peers$/, (route) => route.fulfill({ json: { peers } }));
+    seen.subscribed.length = 0;
+    await page.reload();
+    await expect.poll(() => seen.subscribed.at(-1)).toBe('own demo');
+  }
 
   await page.route(/\/api\/(sessions(\/closed)?|conversations\/conversation-closed\/resume)$/, (route) => {
     const request = route.request();
@@ -80,7 +95,7 @@ for (const held of ['upright', 'sideways'] as const)
       await openList(page);
       await card(page).getByRole('button', { name: '再開', exact: true }).click();
       await expect.poll(() => seen.asked).toEqual([RESUMED]);
-      await expect.poll(() => seen.subscribed.at(-1)).toBe('back');
+      await expect.poll(() => seen.subscribed.at(-1)).toBe('own back');
       await expect(card(page)).toHaveCount(0);
     });
 
@@ -105,10 +120,10 @@ for (const held of ['upright', 'sideways'] as const)
     });
 
     async function openFromHistory(page: Page) {
-      const project = { dirName: 'project', projectPath: '/home/dev/project', projectName: 'project', sessionCount: 1, latestModified: at, peerId: 'mac' };
+      const project = { dirName: 'project', projectPath: '/home/dev/project', projectName: 'project', sessionCount: 1, latestModified: at, peerId: PEER };
       await page.route('**/api/peers/projects', (route) => route.fulfill({ json: { projects: [project] } }));
-      await page.route('**/api/peers/mac/projects/project/conversations', (route) =>
-        route.fulfill({ json: { conversations: [{ sessionId: 'conversation-closed', projectPath: '/home/dev/project', projectName: 'project', lastPrompt: 'tidy up', modified: at, agent: 'claude', peerId: 'mac' }] } }),
+      await page.route(`**/api/peers/${PEER}/projects/project/conversations`, (route) =>
+        route.fulfill({ json: { conversations: [{ sessionId: 'conversation-closed', projectPath: '/home/dev/project', projectName: 'project', lastPrompt: 'tidy up', modified: at, agent: 'claude', peerId: PEER }] } }),
       );
       await openList(page);
       await page.getByRole('button', { name: '履歴', exact: true }).click();
@@ -119,13 +134,15 @@ for (const held of ['upright', 'sideways'] as const)
       const seen = await boot(page, [session('demo')], [lost('closed')]);
       await openFromHistory(page);
       await expect.poll(() => seen.asked).toEqual([{ ...RESUMED, what: RESUMED.what.replace('own', 'mac') }]);
-      await expect.poll(() => active(page)).toBe('mac:back');
+      await expect.poll(() => active(page)).toBe(`${PEER}:back`);
+      await expect.poll(() => seen.subscribed.at(-1)).toBe('mac back');
     });
 
     test('is made again on that server when its folder is not known', async ({ page }) => {
       const seen = await boot(page, [session('demo')], [lost('closed', { currentPath: undefined })]);
       await openFromHistory(page);
       await expect.poll(() => seen.asked).toEqual([{ what: 'POST mac /api/sessions', body: { name: 'closed', agent: 'claude' } }]);
-      await expect.poll(() => active(page)).toBe('mac:back');
+      await expect.poll(() => active(page)).toBe(`${PEER}:back`);
+      await expect.poll(() => seen.subscribed.at(-1)).toBe('mac back');
     });
   });
