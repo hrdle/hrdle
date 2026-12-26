@@ -99,7 +99,7 @@ jobs:
 
       # Not --shard: it cuts the list into consecutive runs, and the slow specs
       # sit next to each other, so one shard gets most of them. Every nth test
-      # spreads them out.
+      # spreads them out. It also splits a describe.serial group between shards.
       - name: Pick this shard's tests
         run: |
           total() { sed -nE 's/^Total: ([0-9]+) tests? .*/\1/p' "$1"; }
@@ -109,10 +109,10 @@ jobs:
           awk -v shard="$SHARD" -v shards="$SHARDS" 'NR % shards == shard % shards' tests.txt > shard.txt
           (cd "$GITHUB_WORKSPACE/frontend" && bunx playwright test --list --test-list="$RUNNER_TEMP/shard.txt") > picked.txt
           echo "shard $SHARD/$SHARDS: $(total picked.txt) of $(total all.txt) tests"
-          # Playwright ignores a line it cannot match, so a change in how it
-          # prints or reads the list would drop tests without failing.
+          # Playwright ignores a line it cannot match and matches titles by
+          # prefix, so a test could be dropped or run twice without failing.
           test "$(total all.txt)" = "$(wc -l < tests.txt)"
-          test "$(total picked.txt)" = "$(wc -l < shard.txt)"
+          diff <(sort shard.txt) <(grep ' › ' picked.txt | sort)
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
