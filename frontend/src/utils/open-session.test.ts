@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { ExtendedSessionResponse } from "../../../shared/types";
-import { apiToOpenSession, refreshOpenSession, sessionDir } from "./open-session";
+import { apiToOpenSession, refreshOpenSession, sessionDir, withSession } from "./open-session";
 
 const listed = (over: Partial<ExtendedSessionResponse> = {}) =>
 	({
@@ -33,6 +33,26 @@ describe("refreshOpenSession", () => {
 	it("is the same object when nothing changed", () => {
 		const open = apiToOpenSession(listed());
 		expect(refreshOpenSession(open, listed())).toBe(open);
+	});
+});
+
+describe("withSession", () => {
+	const app = apiToOpenSession(listed());
+
+	it("adds a session after the ones already open", () => {
+		const other = apiToOpenSession(listed({ id: "session:2" }));
+		expect(withSession([app], other)).toEqual([app, other]);
+	});
+
+	it("is the same list when the session is open, which keeps what it has", () => {
+		const open = [app];
+		expect(withSession(open, apiToOpenSession(listed({ name: "renamed" })))).toBe(open);
+		expect(withSession(open, { ...app, peerId: "local" })).toBe(open);
+	});
+
+	it("takes the same id on another peer as another session", () => {
+		const remote = { ...app, peerId: "p_1" };
+		expect(withSession([app], remote)).toEqual([app, remote]);
 	});
 });
 
