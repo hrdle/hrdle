@@ -44,6 +44,7 @@ import { fileAuthMiddleware } from './services/media-ticket';
 import { AuthService } from './services/auth';
 import { backend } from './services/backend';
 import { t } from './i18n';
+import { ensureCertificate } from './utils/tailscale-cert';
 import { IDENTITY, PASSWORD_ENV, TMP_PATHS, envVar } from '../../shared/identity';
 
 // Global error handlers to prevent silent crashes
@@ -329,7 +330,6 @@ if (EMBEDDED_MODE && getStaticAsset) {
 }
 
 // Tailscale certificate setup (required)
-const fs = await import('node:fs');
 const path = await import('node:path');
 
 // Check if tailscale command exists
@@ -412,44 +412,20 @@ const certDir = path.join(process.env.HOME || '/tmp', '.tailscale-certs');
 const certPath = path.join(certDir, `${tailscaleHostname}.crt`);
 const keyPath = path.join(certDir, `${tailscaleHostname}.key`);
 
-// Check if cert needs to be generated or renewed
-let needsCert = !fs.existsSync(certPath) || !fs.existsSync(keyPath);
-
-if (!needsCert) {
-  // Check if cert is expiring soon (within 7 days)
-  try {
-    const checkResult = Bun.spawnSync([
-      'openssl', 'x509', '-in', certPath, '-checkend', String(7 * 24 * 60 * 60)
-    ]);
-    needsCert = checkResult.exitCode !== 0;
-  } catch {
-    needsCert = true;
-  }
-}
-
-if (needsCert) {
-  console.log('Generating the Tailscale certificate...');
-  fs.mkdirSync(certDir, { recursive: true, mode: 0o700 });
-
-  const certResult = Bun.spawnSync([
-    'tailscale', 'cert',
-    '--cert-file', certPath,
-    '--key-file', keyPath,
-    tailscaleHostname
-  ]);
-
-  if (certResult.exitCode !== 0) {
-    const stderr = certResult.stderr.toString();
-    console.error(`${t('server.tailscaleCertError')}`);
-    console.error(stderr);
-    if (stderr.includes('Access denied') || stderr.includes('cert access denied')) {
-      console.error('');
-      console.error('Hint: Run this command once:');
-      console.error('   sudo tailscale set --operator=$USER');
-    }
-    process.exit(1);
-  }
+const certificate = ensureCertificate(tailscaleHostname, { certPath, keyPath });
+if (certificate.status === 'renewed') {
   console.log(`Certificate generated: ${certDir}`);
+} else if (certificate.status === 'kept') {
+  console.warn(`warning: could not renew the Tailscale certificate, using the one that ends on ${certificate.expires.toISOString()}: ${certificate.error}`);
+} else if (certificate.status === 'failed') {
+  console.error(`${t('server.tailscaleCertError')}`);
+  console.error(certificate.error);
+  if (certificate.error.toLowerCase().includes('access denied')) {
+    console.error('');
+    console.error('Hint: Run this command once:');
+    console.error('   sudo tailscale set --operator=$USER');
+  }
+  process.exit(1);
 }
 
 // Store password in environment for auth middleware. Priority:

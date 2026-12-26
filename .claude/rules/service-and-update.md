@@ -17,6 +17,8 @@ paths:
 - Tailscale must be running, for HTTPS certificates, with
   `sudo tailscale set --operator=$USER` run once. On macOS the App Store version
   lacks the CLI; use `brew install tailscale`
+- `tailscale cert` is read from stdout: the macOS app's CLI is sandboxed and
+  cannot write to a path it is given (`operation not permitted`)
 - hrdle starts no Rex server and exits when there is none. `hrdle setup` installs
   the agent integrations, and prints Rex's installer rather than running a script
   from the internet
