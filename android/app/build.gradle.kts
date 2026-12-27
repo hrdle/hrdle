@@ -21,8 +21,8 @@ android {
         minSdk = 34
         // From 37 the LAN is closed until ACCESS_LOCAL_NETWORK is granted at run time.
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
         resValue("string", "app_name", "${identity["productName"]} Companion")
         resValue("string", "product", "${identity["productName"]}")
         buildConfigField("int", "SERVER_PORT", "${identity["defaultPort"]}")
@@ -46,4 +46,10 @@ android {
 }
 kotlin { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
 
-dependencies { implementation(project(":core")) }
+dependencies {
+    implementation(project(":core"))
+    // Android's own MediaPlayer neither waits out a lost connection nor keeps
+    // to one server.
+    implementation("androidx.media3:media3-exoplayer:1.8.0")
+    implementation("androidx.media3:media3-datasource-okhttp:1.8.0")
+}

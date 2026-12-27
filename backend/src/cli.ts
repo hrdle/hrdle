@@ -19,7 +19,7 @@ import { VERSION } from './version';
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'location' | 'lan' | 'migrate-rex' | 'cleanup-herdr';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'location' | 'lan' | 'speaker' | 'migrate-rex' | 'cleanup-herdr';
   port: number;
   host: string;
   password?: string;
@@ -47,7 +47,7 @@ interface CliOptions {
   migrateForce?: boolean;
   /** `--json`, for `location`. */
   json?: boolean;
-  /** Everything after `lan`, which has flags of its own. */
+  /** Everything after `lan` or `speaker`, which have flags of their own. */
   lanArgs?: string[];
 }
 
@@ -92,6 +92,10 @@ ${t('cli.usage')}
   ${IDENTITY.binaryName} lan <sub>           The LAN the phone is on, through the companion app:
                             info | scan | http | forward | unpair
                             ("${IDENTITY.binaryName} lan" alone explains each)
+  ${IDENTITY.binaryName} speaker <sub>       Sound from the phone, its screen locked or not, through
+                            the companion app:
+                            play | say | pause | resume | stop | volume | status
+                            ("${IDENTITY.binaryName} speaker" alone explains each)
   ${IDENTITY.binaryName} debug <sub>         Toggle Bun inspector mode on the running service
                             sub: enable | disable | profile | status
 
@@ -155,7 +159,8 @@ export function parseArgs(args: string[]): CliOptions {
         options.command = 'location';
         break;
       case 'lan':
-        options.command = 'lan';
+      case 'speaker':
+        options.command = arg;
         options.lanArgs = args.slice(i + 1);
         i = args.length;
         break;
@@ -400,6 +405,12 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
     case 'lan': {
       const { runLan } = await import('./commands/lan');
       await runLan(options.lanArgs ?? [], options.port);
+      return 'exit';
+    }
+
+    case 'speaker': {
+      const { runSpeaker } = await import('./commands/speaker');
+      await runSpeaker(options.lanArgs ?? [], options.port);
       return 'exit';
     }
 

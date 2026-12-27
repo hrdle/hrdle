@@ -3,7 +3,7 @@
  *
  * Its own token rather than a login's: a login's expires after seven days,
  * which an app left running outlives, and it opens every session. This one
- * opens `/ws/lan` and nothing else. Only its hash is kept, so reading this file
+ * opens `/ws/lan`, with the audio under it, and nothing else. Only its hash is kept, so reading this file
  * does not give the token away, and deleting the file revokes it.
  */
 

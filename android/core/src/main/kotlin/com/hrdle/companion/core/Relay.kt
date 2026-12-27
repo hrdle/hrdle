@@ -35,6 +35,7 @@ class Relay(
     private val lan: LanProvider,
     val approvals: Approvals,
     private val positions: PositionProvider,
+    private val speaker: SpeakerProvider,
     private val onChange: () -> Unit = {},
     /** Keep the processor on for this long. Each call replaces the last. */
     private val stayAwake: (ms: Long) -> Unit = {},
@@ -221,6 +222,8 @@ class Relay(
         val what = when (op) {
             "http" -> "${p.optString("method")} ${p.optString("url")}"
             "forward" -> "forward ${p.optString("host")}:${p.optInt("port")}"
+            // Not the text itself, which would stay on the screen.
+            "speaker" -> "speaker ${p.optString("action")} ${p.optString("title")}".trim()
             else -> op
         }
         val reply = JSONObject().put("type", "result").put("id", id)
@@ -229,6 +232,7 @@ class Relay(
                 "info" -> info()
                 "scan" -> scan(p)
                 "location" -> location(p)
+                "speaker" -> speaker.handle(SpeakerAsk.of(p), p.optLong("timeoutMs", 15_000).coerceIn(1000, 60_000)).toJson()
                 "http" -> http(id, p)
                 "forward" -> forward(id, p)
                 else -> throw LanException("invalid", "this app does not know $op")
