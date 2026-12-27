@@ -6,6 +6,7 @@
     "slowList": "Waiting for the list of sessions ({{seconds}}s)",
     "long": "This is taking a while",
     "connectionFailed": "Could not connect to server",
+    "listFailed": "Could not get the list of sessions",
     "retry": "Retry"
   },
   "common": {

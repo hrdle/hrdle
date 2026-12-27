@@ -28,7 +28,7 @@ import { ModelPreload } from "./keyboard/ModelDownload";
 import { LinkMenu } from "./components/LinkMenu";
 import { ServerUnreachableHint } from "./components/ServerUnreachable";
 import { FieldKeyboard } from "./keyboard/FieldKeyboard";
-import { authFetch, isTransientNetworkError } from "./services/api";
+import { authFetch, getAuthToken, isTransientNetworkError } from "./services/api";
 import { fetchWhileAnswering } from "./services/patient-fetch";
 import { sessionFetch } from "./services/peer-fetch";
 import {
@@ -59,7 +59,7 @@ function LoadingScreen({
 	phase: "auth" | "sessions";
 	/** The server answers other requests, so only the list is slow. */
 	answering: boolean;
-	error: string | null;
+	error: LoadError | null;
 	onRetry: () => void;
 }) {
 	const { t } = useTranslation();
@@ -84,10 +84,13 @@ function LoadingScreen({
 		<div className="flex flex-col items-center justify-center h-full bg-th-bg gap-3 px-4">
 			{error ? (
 				<>
-					<ErrorBanner title={error} className="w-full max-w-sm" />
+					<ErrorBanner
+						title={t(error === "unreachable" ? "loading.connectionFailed" : "loading.listFailed")}
+						className="w-full max-w-sm"
+					/>
 					{/* The error alone says the connection failed; this says what to do
 					    about it, which from a phone is almost always the VPN. */}
-					<ServerUnreachableHint />
+					{error === "unreachable" && <ServerUnreachableHint />}
 					<Button variant="primary" onClick={onRetry}>
 						{t("loading.retry")}
 					</Button>
@@ -113,6 +116,15 @@ function LoadingScreen({
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 const AUTO_RETRY_MS = 5000;
+
+/** Why the sessions could not be read: no answer, or one without a list in it. */
+type LoadError = "unreachable" | "no-list";
+
+class ListRefused extends Error {
+	constructor(readonly token: string | null) {
+		super("The sessions list was refused");
+	}
+}
 
 // localStorage keys for session persistence. Values are composite
 // `peerId:id` keys (utils/sessionKey.ts).
@@ -240,7 +252,10 @@ export function App() {
 	} | null>(null);
 
 	const [isLoading, setIsLoading] = useState(true);
-	const [loadError, setLoadError] = useState<string | null>(null);
+	const [loadError, setLoadError] = useState<LoadError | null>(null);
+	/** The token the list was refused to, until it can be asked for with another. */
+	const [refused, setRefused] = useState<{ token: string | null } | null>(null);
+	const loginNeeded = auth.authRequired === true && !auth.isAuthenticated;
 	useEffect(() => {
 		if (isLoading || loadError || firstScreenSettled) return;
 		const timer = setTimeout(() => setFirstScreenSettled(true), 1500);
@@ -378,6 +393,24 @@ export function App() {
 		setRetryCount((c) => c + 1);
 	}, []);
 
+	// Decided from the token rather than the login alone: where even a login the
+	// server takes is refused the list, asking at once would go round for ever.
+	useEffect(() => {
+		if (!refused) return;
+		if (!auth.isAuthenticated) {
+			setLoadError(null);
+			setIsLoading(true);
+			return;
+		}
+		setRefused(null);
+		if (getAuthToken() !== refused.token) {
+			handleRetry();
+		} else {
+			setLoadError("no-list");
+			setIsLoading(false);
+		}
+	}, [refused, auth.isAuthenticated, handleRetry]);
+
 	// While the server cannot be reached, keep trying without a Retry, as the
 	// socket and the peer list do: on a phone the usual cause is a VPN that is
 	// still connecting. The error stays on screen until a fetch gets through.
@@ -409,22 +442,26 @@ export function App() {
 		// A list that takes long is still loading while the server answers other
 		// requests; only one that answers none is said to be unreachable.
 		const fetchSessions = async (query: string): Promise<ExtendedSessionResponse[]> => {
+			const token = getAuthToken();
 			const res = await fetchWhileAnswering(`${API_BASE}/api/sessions${query}`, given.signal, {
 				// A retry made with the error up takes it down as soon as anything answers.
 				firstProbeMs: loadErrorRef.current ? 0 : undefined,
 				onAnswering: () => {
 					if (superseded) return;
 					setServerAnswering(true);
-					if (!loadErrorRef.current) return;
+					if (loadErrorRef.current !== "unreachable") return;
 					setLoadError(null);
 					setIsLoading(true);
 				},
 			});
-			return res.ok ? (await res.json()).sessions : [];
+			if (res.status === 401) throw new ListRefused(token);
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			return (await res.json()).sessions;
 		};
 		const fetchAndOpenSession = async () => {
 			fetchingSessionsRef.current = true;
 			setServerAnswering(false);
+			let waitsForLogin = false;
 			try {
 				// This server's own first: with the peers' merged in, the answer waits
 				// for a peer that is down.
@@ -510,16 +547,20 @@ export function App() {
 				}
 			} catch (err) {
 				if (superseded) return;
-				if (isTransientNetworkError(err)) {
-					setLoadError(tRef.current("loading.connectionFailed"));
+				if (err instanceof ListRefused) {
+					waitsForLogin = true;
+					setRefused({ token: err.token });
 				} else {
-					setLoadError(null);
-					setShowSessionList(true);
+					// Not a server without sessions: taken as one, it would be given
+					// a first session, and what was open here would be forgotten.
+					setLoadError(isTransientNetworkError(err) ? "unreachable" : "no-list");
 				}
 			} finally {
 				if (!superseded) {
 					fetchingSessionsRef.current = false;
-					setIsLoading(false);
+					// Still loading while the login is on screen, which is what
+					// keeps the saved list from being written over.
+					if (!waitsForLogin) setIsLoading(false);
 				}
 			}
 		};
@@ -716,7 +757,8 @@ export function App() {
 	// Give session watchers time to deliver a newly-created target, but do not
 	// retain an unresolved click indefinitely.
 	useEffect(() => {
-		if (!pendingNotificationTarget) return;
+		// No list comes before the login, however long the password takes.
+		if (!pendingNotificationTarget || loginNeeded) return;
 		const target = pendingNotificationTarget;
 		const timer = window.setTimeout(() => {
 			setPendingNotificationTarget((current) =>
@@ -724,7 +766,7 @@ export function App() {
 			);
 		}, 15_000);
 		return () => window.clearTimeout(timer);
-	}, [pendingNotificationTarget]);
+	}, [pendingNotificationTarget, loginNeeded]);
 
 	// Resolve against the full live API list first so notifications can open a
 	// session that this device has never opened before. openSessions remains a
@@ -785,13 +827,13 @@ export function App() {
 		window.addEventListener(OPEN_WORKSPACE_EVENT, onOpen);
 		return () => window.removeEventListener(OPEN_WORKSPACE_EVENT, onOpen);
 	}, []);
-	// Not counted while the startup screen shows its error: the list cannot
-	// arrive until the server is reached.
+	// Not counted while the startup screen shows its error or the login: the list
+	// cannot arrive until the server is reached and gives it.
 	useEffect(() => {
-		if (!pendingWorkspace || loadError) return;
+		if (!pendingWorkspace || loadError || loginNeeded) return;
 		const timer = window.setTimeout(() => setPendingWorkspace(null), 15_000);
 		return () => window.clearTimeout(timer);
-	}, [pendingWorkspace, loadError]);
+	}, [pendingWorkspace, loadError, loginNeeded]);
 	useEffect(() => {
 		if (!pendingWorkspace) return;
 		const listed = apiSessions.find(
@@ -821,7 +863,7 @@ export function App() {
 
 	// Show loading (including auth check). A failed fetch ends the loading
 	// but keeps this screen, which is where its error and Retry are drawn.
-	if (auth.isLoading || isLoading || loadError) {
+	if (auth.isLoading || loadError || (isLoading && !(refused && loginNeeded))) {
 		return (
 			<LoadingScreen
 				phase={auth.isLoading ? "auth" : "sessions"}
@@ -833,7 +875,7 @@ export function App() {
 	}
 
 	// Show login form if auth required but not authenticated
-	if (auth.authRequired && !auth.isAuthenticated) {
+	if (loginNeeded) {
 		return (
 			<LoginForm
 				onLogin={auth.login}

@@ -6,6 +6,7 @@
     "slowList": "セッションの一覧を待っています（{{seconds}}秒）",
     "long": "時間がかかっています",
     "connectionFailed": "サーバーに接続できませんでした",
+    "listFailed": "セッションの一覧を取得できませんでした",
     "retry": "再試行"
   },
   "common": {
