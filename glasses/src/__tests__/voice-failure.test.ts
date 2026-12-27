@@ -26,7 +26,6 @@ function platform(transcribe: () => Promise<string>): GlassesPlatform {
   const p = {
     onDevice: false,
     render() {},
-    renderHeader() {},
     requestExit() {},
     async startMicCapture() {
       return true

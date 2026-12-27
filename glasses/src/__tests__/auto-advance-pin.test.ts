@@ -23,7 +23,6 @@ function platform(): GlassesPlatform {
   return {
     onDevice: false,
     render() {},
-    renderHeader() {},
     requestExit() {},
     async startMicCapture() { return true },
     async stopMicCapture() {},

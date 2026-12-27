@@ -75,7 +75,6 @@ describe('what a tap records', () => {
     return {
       onDevice: false,
       render() {},
-      renderHeader() {},
       requestExit() {},
       async startMicCapture() { return true },
       async stopMicCapture() {},

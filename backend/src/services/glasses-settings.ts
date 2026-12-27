@@ -59,6 +59,12 @@ export interface GlassesSettings {
    */
   screenOffSeconds?: number;
   /**
+   * Seconds without a gesture before the glasses app closes itself. `0` means
+   * never. The glasses drain while the app is open, dark panel or not, so only
+   * closing it saves the battery.
+   */
+  exitIdleSeconds?: number;
+  /**
    * A transcription endpoint that is not Groq, in the OpenAI transcription
    * shape - a local Whisper, an mlx sidecar, a commercial compatible service.
    * Absent means Groq.
@@ -127,6 +133,17 @@ function asEndpointUrl(value: unknown): string | undefined {
 function asScreenOffSeconds(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 3600
     ? value
+    : undefined;
+}
+
+/** The shortest idle time the glasses app may close itself after: less, and it
+ *  could be gone before the wearer has read the first screen. */
+export const MIN_EXIT_IDLE_SECONDS = 60;
+
+function asExitIdleSeconds(value: unknown): number | undefined {
+  const seconds = asScreenOffSeconds(value);
+  return seconds === 0 || (seconds !== undefined && seconds >= MIN_EXIT_IDLE_SECONDS)
+    ? seconds
     : undefined;
 }
 
@@ -221,6 +238,8 @@ export interface GlassesSettingsView {
   /** Seconds before the glasses blank their panel; `0` = never. */
   screenOffSeconds: number;
   screenOffSecondsSource: 'setting' | 'default';
+  /** Seconds without a gesture before the glasses app closes; `0` = never. */
+  exitIdleSeconds: number;
   /** Whether the glasses app sends the phone's position. */
   shareLocation: boolean;
   /** When the last position arrived (Unix ms), and how close it was, so the
@@ -276,6 +295,7 @@ export async function loadGlassesSettings(): Promise<GlassesSettings> {
       // one place nobody looks when speech stops working.
       sttModel: asSttModel(parsed.sttModel),
       screenOffSeconds: asScreenOffSeconds(parsed.screenOffSeconds),
+      exitIdleSeconds: asExitIdleSeconds(parsed.exitIdleSeconds),
       sttEndpointUrl: asEndpointUrl(parsed.sttEndpointUrl),
       sttEndpointModel:
         typeof parsed.sttEndpointModel === 'string' ? parsed.sttEndpointModel : undefined,
@@ -329,6 +349,7 @@ export async function updateGlassesSettings(patch: {
   sttBias?: 'on' | 'off' | null;
   sttModel?: string | null;
   screenOffSeconds?: number | null;
+  exitIdleSeconds?: number | null;
   sttEndpointUrl?: string | null;
   sttEndpointModel?: string | null;
   sttOrder?: SttProvider[] | null;
@@ -358,6 +379,12 @@ export async function updateGlassesSettings(patch: {
       const seconds = patch.screenOffSeconds === null ? undefined : asScreenOffSeconds(patch.screenOffSeconds);
       if (seconds === undefined) delete next.screenOffSeconds;
       else next.screenOffSeconds = seconds;
+    }
+
+    if (patch.exitIdleSeconds !== undefined) {
+      const seconds = asExitIdleSeconds(patch.exitIdleSeconds);
+      if (seconds === undefined) delete next.exitIdleSeconds;
+      else next.exitIdleSeconds = seconds;
     }
 
     if (patch.sttOrder !== undefined) {
@@ -506,6 +533,7 @@ export async function glassesSettingsView(): Promise<GlassesSettingsView> {
     sttModels: STT_MODELS,
     screenOffSeconds: storedScreenOff ?? DEFAULT_SCREEN_OFF_SECONDS,
     screenOffSecondsSource: storedScreenOff === undefined ? 'default' : 'setting',
+    exitIdleSeconds: stored.exitIdleSeconds ?? 0,
     shareLocation: stored.shareLocation === true,
     lastLocation: lastLocationSummary(),
   };

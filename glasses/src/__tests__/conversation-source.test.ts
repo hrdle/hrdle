@@ -28,7 +28,6 @@ function stubPlatform() {
   return {
     onDevice: false,
     render: () => {},
-    renderHeader: () => {},
     startMicCapture: async () => false,
     stopMicCapture: async () => {},
     transcribeAudio: async () => '',

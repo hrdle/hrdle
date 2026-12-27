@@ -122,7 +122,6 @@ describe('the controller', () => {
     ({
       onDevice: false,
       render() {},
-      renderHeader() {},
       requestExit() {},
       async startMicCapture() { return true },
       async stopMicCapture() {},

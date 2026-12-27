@@ -19,7 +19,6 @@ function stubPlatform(log: string[]) {
   return {
     onDevice: true,
     render: () => log.push('render'),
-    renderHeader: () => log.push('renderHeader'),
     startMicCapture: async () => {
       log.push('mic on')
       return true
@@ -46,19 +45,15 @@ function connected() {
   return {
     c,
     log,
-    timers: c as unknown as { spinnerTimer: unknown; autoTimer: unknown },
+    timers: c as unknown as { autoTimer: unknown },
   }
 }
 
 describe('a host exit releases what the app took', () => {
-  test('the two interval clocks are stopped', () => {
-    // They were started with their ids discarded — "one timer for the life of
-    // the app", taken literally enough that nothing could stop them.
+  test('the interval clock is stopped', () => {
     const { c, timers } = connected()
-    expect(timers.spinnerTimer).not.toBeNull()
     expect(timers.autoTimer).not.toBeNull()
     c.onHostExit('system')
-    expect(timers.spinnerTimer).toBeNull()
     expect(timers.autoTimer).toBeNull()
   })
 
@@ -135,7 +130,6 @@ describe('being superseded by a newer run releases everything', () => {
     const { c, log, timers } = connected()
     supersede(c)
     expect(c.isStopped()).toBe(true)
-    expect(timers.spinnerTimer).toBeNull()
     expect(timers.autoTimer).toBeNull()
     expect(c.ws.getState()).toBe('null')
     expect(log).toContain('mic off')
@@ -282,7 +276,6 @@ describe('a panel that refuses every write is given up on', () => {
       relayWaiting: [],
       relayInfo: [],
       overlayItemId: null,
-      spinnerTick: 0,
     }) as never
 
   test('drawing stops after a run of refusals', async () => {

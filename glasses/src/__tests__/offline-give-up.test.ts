@@ -135,7 +135,6 @@ function stubPlatform(log: string[]) {
   return {
     onDevice: true,
     render: () => log.push('render'),
-    renderHeader: () => {},
     startMicCapture: async () => false,
     stopMicCapture: async () => {
       log.push('mic off')

@@ -24,7 +24,7 @@ import { setBaseUrl, transcribe } from './api.ts'
 import { settingsPanelHtml, wireSettingsPanel } from './settings-ui.ts'
 import { GlassesController, MIC_SAMPLE_RATE } from './controller.ts'
 import type { GlassesPlatform } from './controller.ts'
-import { MENU_SLEEP_ID, screenText, updateDisplay, updateHeader, wrapForPanel } from './display.ts'
+import { MENU_SLEEP_ID, screenText, updateDisplay, wrapForPanel } from './display.ts'
 import { CARD_BORDER_COLOR, LINE_H, PANEL_H, PANEL_W, splitLines, textWidth } from './metrics.ts'
 import { BASELINE, createPanelPainter, inkColor, withExportInk } from './panel-paint.ts'
 import { clearStoredSync, readStoredSync, writeStoredSync } from './storage.ts'
@@ -663,19 +663,6 @@ export function startDebugUI(): void {
       // panel is drawn before anything else can render over it.
       void updateDisplay(panelBridge as never, state).then(paintPanel)
     },
-    // Drawing costs nothing here, so the header tick is just a render. It still
-    // goes through `updateHeader` rather than a full render: which single
-    // container the device settles for is exactly the sort of decision that
-    // wants exercising on a desk.
-    renderHeader(state) {
-      const raw = screenText(state)
-      localScreen = { ...raw, body: wrapForPanel(raw.body) }
-      localMode = state.mode
-      renderDiag(state)
-      if (mirroring) return
-      lastScreen = localScreen
-      void updateHeader(panelBridge as never, state).then(paintPanel)
-    },
     // There is no host here to show an exit dialogue and no app to be exited
     // from, so this reports rather than acts — the simulator's job is to make
     // the gesture's new meaning visible while it is being designed.
@@ -699,8 +686,8 @@ export function startDebugUI(): void {
     // Reported rather than acted on, like `requestExit` above: closing the tab
     // would take the screen the closing message is being checked on with it,
     // and the message is the part worth looking at here.
-    exitNow() {
-      setVoiceStatus('Closed itself (on the device the WebView goes away here)')
+    exitNow(reason) {
+      setVoiceStatus(`Closed itself: ${reason} (on the device the WebView goes away here)`)
     },
     // No host store in a browser; localStorage plays the same part, and it
     // lets the simulator exercise the resume path without the device.
