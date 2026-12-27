@@ -33,6 +33,15 @@
     <string name="share_denied">Android does not let this app use the location, so none is given.</string>
     <string name="share_allow">Allow location</string>
     <string name="need_location">The location is not allowed for this app. Choose \"While using the app\" and the precise location in the settings.</string>
+    <string name="speaker_switch">Let %1$s play sound on this phone</string>
+    <string name="speaker_off">Off. %1$s cannot make a sound here.</string>
+    <string name="speaker_on">On. Music, radio and texts read aloud play when %1$s is asked to, even while the phone is locked, and can change the media volume. The lock screen and the notification stop them.</string>
+    <string name="speaker_relay_off">On, but %1$s cannot play anything while LAN access is off.</string>
+    <string name="channel_speaker">Playing sound</string>
+    <string name="speaker_reading">Reading aloud</string>
+    <string name="speaker_pause">Pause</string>
+    <string name="speaker_resume">Play</string>
+    <string name="speaker_stop">Stop</string>
     <string name="allow_battery">Keep working with the screen off</string>
     <string name="need_notifications">Notifications have to be allowed: approvals arrive there.</string>
     <string name="open_settings">Open settings</string>

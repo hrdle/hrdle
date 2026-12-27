@@ -191,7 +191,12 @@ class RelayTest {
     private val lan = FixedLan(HOME)
     private val approvals = Approvals(timeoutMs = 5000)
     private var positions = PositionProvider { Position(12.5, -45.25, 8.5, 1_700_000_000_000) }
-    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, approvals, { positions.find(it) }) }
+    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, approvals, { positions.find(it) }, { ask, _ -> speaker.handle(ask, 0) }) }
+    private val asked = LinkedBlockingQueue<SpeakerAsk>()
+    private var speaker = SpeakerProvider { ask, _ ->
+        asked.add(ask)
+        SpeakerState(SpeakerState.Phase.PLAYING, "morning.mp3", false, 1500, 60_000, 40, false)
+    }
 
     private fun accept() = server.enqueue(
         MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
@@ -253,6 +258,41 @@ class RelayTest {
         positions = PositionProvider { throw LanException("location-off", "off") }
         socket.send(sample("r5"))
         assertEquals("location-off", next("result").getJSONObject("error").getString("code"))
+    }
+
+    @Test
+    fun `plays what the server holds, and says why it does not`() {
+        accept()
+        relay.start()
+        next("hello")
+        val socket = sockets.take()
+        socket.send(sample("r6"))
+        assertTrue(fixtures.getJSONObject("speakerResult").similar(next("result").getJSONObject("value")))
+        listOf("r7", "r8", "r9").forEach {
+            socket.send(sample(it))
+            next("result")
+        }
+        assertEquals(
+            listOf(
+                SpeakerAsk.Play("6f0f7f0e-3b0a-4c53-9d0f-0b8f4f1f2a11", "morning.mp3", false),
+                SpeakerAsk.Say("Build finished", "en-US"), SpeakerAsk.Volume(40), SpeakerAsk.Pause,
+            ),
+            asked.toList(),
+        )
+        assertEquals(listOf("speaker pause", "speaker volume", "speaker say", "speaker play morning.mp3"), relay.recent().map { it.what })
+        speaker = SpeakerProvider { _, _ -> throw LanException("speaker-off", "off") }
+        socket.send(sample("r9"))
+        assertEquals("speaker-off", next("result").getJSONObject("error").getString("code"))
+    }
+
+    @Test
+    fun `takes an id for audio, never an address`() {
+        for (audio in listOf("http://192.168.1.10/on", "../../api/sessions", "")) {
+            assertEquals("invalid", codeOf { SpeakerAsk.of(JSONObject().put("action", "play").put("audio", audio)) })
+        }
+        assertEquals("invalid", codeOf { SpeakerAsk.of(JSONObject().put("action", "say").put("text", "x".repeat(4001))) })
+        assertEquals("invalid", codeOf { SpeakerAsk.of(JSONObject().put("action", "record")) })
+        assertEquals("https://a.ts.net:5924/ws/lan/audio/x", SpeakerAsk.audioUrl("https://a.ts.net:5924/", "x"))
     }
 
     @Test

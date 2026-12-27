@@ -133,13 +133,13 @@ export function parseLanArgs(argv: string[]): LanCommand {
 
 export function lanExitCode(code: string | undefined): number {
   if (code === 'invalid' || code === 'address-not-allowed') return 2;
-  if (code === 'denied' || code === 'approval-timeout') return 3;
+  if (code === 'denied' || code === 'approval-timeout' || code === 'speaker-off') return 3;
   if (code === 'not-connected') return 4;
   return 1;
 }
 
 /** One line, whatever a device put in its name. */
-const line = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, ' ');
+export const line = (s: string) => s.replace(/[\p{Cc}\p{Cf}]/gu, ' ');
 
 export function formatInfo({ wifi }: LanInfo): string[] {
   if (!wifi) return ['The phone is not on Wi-Fi.'];
@@ -162,6 +162,31 @@ export function formatScan({ devices }: LanScan): string[] {
 const formatForward = (f: LanForward) =>
   `127.0.0.1:${f.localPort} -> ${f.ip}:${f.port} (id ${f.id}, closes after ${f.idleMinutes} min idle)`;
 
+/** Asks `/api/lan` of the server on this machine. A failure is printed and ends the command. */
+export function lanCaller(port: number) {
+  // hrdle serves HTTPS on localhost with the certificate for its tailnet name.
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+    let res: Response;
+    try {
+      res = await fetch(`https://localhost:${port}/api/lan${path}`, {
+        method,
+        headers: { ...(await localAuthHeaders()), ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (err) {
+      console.error(`error: cannot reach ${IDENTITY.productName} on port ${port}: ${err instanceof Error ? err.message : err}`);
+      process.exit(1);
+    }
+    if (res.ok) return (await res.json()) as T;
+    const failure = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+    if (res.status === 401) console.error(`error: ${localUnauthorizedMessage()}`);
+    else if (res.status === 404 && !failure.code) console.error(`error: the server on port ${port} is older than this command`);
+    else console.error(`error: ${line(failure.error ?? `server returned ${res.status}`)}${failure.code ? ` (${line(failure.code)})` : ''}`);
+    process.exit(lanExitCode(failure.code));
+  };
+}
+
 export async function runLan(argv: string[], port: number): Promise<void> {
   let command: LanCommand;
   try {
@@ -181,27 +206,7 @@ export async function runLan(argv: string[], port: number): Promise<void> {
     return;
   }
 
-  // hrdle serves HTTPS on localhost with the certificate for its tailnet name.
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
-  const call = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    let res: Response;
-    try {
-      res = await fetch(`https://localhost:${port}/api/lan${path}`, {
-        method,
-        headers: { ...(await localAuthHeaders()), ...(body ? { 'Content-Type': 'application/json' } : {}) },
-        body: body ? JSON.stringify(body) : undefined,
-      });
-    } catch (err) {
-      console.error(`error: cannot reach ${IDENTITY.productName} on port ${port}: ${err instanceof Error ? err.message : err}`);
-      process.exit(1);
-    }
-    if (res.ok) return (await res.json()) as T;
-    const failure = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
-    if (res.status === 401) console.error(`error: ${localUnauthorizedMessage()}`);
-    else if (res.status === 404 && !failure.code) console.error(`error: the server on port ${port} is older than this command`);
-    else console.error(`error: ${line(failure.error ?? `server returned ${res.status}`)}${failure.code ? ` (${line(failure.code)})` : ''}`);
-    process.exit(lanExitCode(failure.code));
-  };
+  const call = lanCaller(port);
   const { json } = command;
   const print = <T>(value: T, format: (value: T) => string[]) => {
     for (const l of json ? [JSON.stringify(value, null, 2)] : format(value)) console.log(l);

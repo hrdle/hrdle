@@ -31,6 +31,7 @@ class RelayService : Service() {
             .apply { setReferenceCounted(false) }
     }
     private var lan: AndroidLan? = null
+    private var speaker: AndroidSpeaker? = null
     private val announced = HashSet<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -46,6 +47,11 @@ class RelayService : Service() {
             refresh()
             return START_STICKY
         }
+        intent?.action?.takeIf { it in SPEAKER_ACTIONS }?.let {
+            // From a notification that outlived its process: there is nothing to act on.
+            if (relay == null) stopSelf() else speaker?.press(it)
+            return if (relay == null) START_NOT_STICKY else START_STICKY
+        }
         val server = Store(this).load()
         val couldLocate = locating
         // A null intent is the system bringing the service back by itself, where
@@ -58,16 +64,21 @@ class RelayService : Service() {
             val network = AndroidLan(this) { relay?.networkChanged() }
             val approvals = Approvals()
             approvals.onChange = ::refresh
+            val sound = AndroidSpeaker(this, server, ::command)
+            speaker = sound
             val started = Relay(
                 server.url, server.token, BuildConfig.VERSION_NAME, network, approvals,
-                AndroidPosition(this) { locating },
+                AndroidPosition(this) { locating }, sound,
                 onChange = ::refresh, stayAwake = { wakeLock.acquire(it) },
             )
             lan = network
             relay = started
             network.start()
             started.start()
-        } else if (locating && !couldLocate) lan?.askNameAgain()
+        } else {
+            if (locating && !couldLocate) lan?.askNameAgain()
+            if (!Store(this).playsSound) speaker?.stop()
+        }
         refresh()
         return START_STICKY
     }
@@ -77,7 +88,11 @@ class RelayService : Service() {
     private fun enterForeground(mayLocate: Boolean): Boolean {
         createChannels()
         val located = mayLocate && mayLocate()
-        val plain = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        // Taken from the start, not when something plays: by then the app is in
+        // the background, where entering the foreground again could lose the
+        // location type.
+        val sound = if (Store(this).playsSound) ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
+        val plain = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE or sound
         val types = if (located) listOf(plain or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION, plain) else listOf(plain)
         return types.any { type -> runCatching { startForeground(ONGOING, ongoing(), type) }.isSuccess }
     }
@@ -149,6 +164,8 @@ class RelayService : Service() {
     override fun onDestroy() {
         val stopping = relay
         relay = null
+        speaker?.release()
+        speaker = null
         lan?.stop()
         lan = null
         announce(emptyList())
@@ -163,6 +180,7 @@ class RelayService : Service() {
         private const val OFF = "off"
         private const val SHOW = "show"
         private const val ON = "on"
+        private val SPEAKER_ACTIONS = setOf(AndroidSpeaker.PAUSE, AndroidSpeaker.RESUME, AndroidSpeaker.STOP)
         private const val ONGOING = 1
         private const val APPROVAL = 2
         private const val ONGOING_CHANNEL = "relay"
