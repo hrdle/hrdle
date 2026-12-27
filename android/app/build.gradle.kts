@@ -21,8 +21,8 @@ android {
         minSdk = 34
         // From 37 the LAN is closed until ACCESS_LOCAL_NETWORK is granted at run time.
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         resValue("string", "app_name", "${identity["productName"]} Companion")
         resValue("string", "product", "${identity["productName"]}")
         buildConfigField("int", "SERVER_PORT", "${identity["defaultPort"]}")
