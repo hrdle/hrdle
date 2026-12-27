@@ -255,6 +255,7 @@ export function App() {
 	const [loadError, setLoadError] = useState<LoadError | null>(null);
 	/** The token the list was refused to, until it can be asked for with another. */
 	const [refused, setRefused] = useState<{ token: string | null } | null>(null);
+	const recheckAuth = auth.recheck;
 	const loginNeeded = auth.authRequired === true && !auth.isAuthenticated;
 	useEffect(() => {
 		if (isLoading || loadError || firstScreenSettled) return;
@@ -402,14 +403,16 @@ export function App() {
 			setIsLoading(true);
 			return;
 		}
-		setRefused(null);
 		if (getAuthToken() !== refused.token) {
+			setRefused(null);
 			handleRetry();
 		} else {
+			// Left refused, to go to the login if the token turns out to have run out.
 			setLoadError("no-list");
 			setIsLoading(false);
+			recheckAuth();
 		}
-	}, [refused, auth.isAuthenticated, handleRetry]);
+	}, [refused, auth.isAuthenticated, recheckAuth, handleRetry]);
 
 	// While the server cannot be reached, keep trying without a Retry, as the
 	// socket and the peer list do: on a phone the usual cause is a VPN that is
@@ -470,6 +473,7 @@ export function App() {
 				// The server answered. An automatic retry got here with the error
 				// still up; the spinner covers the restore below, which would
 				// otherwise show as an empty list until it is done.
+				setRefused(null);
 				setLoadError(null);
 				setIsLoading(true);
 				if (allSessions.length === 0) {
@@ -757,8 +761,9 @@ export function App() {
 	// Give session watchers time to deliver a newly-created target, but do not
 	// retain an unresolved click indefinitely.
 	useEffect(() => {
-		// No list comes before the login, however long the password takes.
-		if (!pendingNotificationTarget || loginNeeded) return;
+		// No list comes before the login, however long the password takes, nor
+		// from a server that answers with an error.
+		if (!pendingNotificationTarget || loginNeeded || loadError === "no-list") return;
 		const target = pendingNotificationTarget;
 		const timer = window.setTimeout(() => {
 			setPendingNotificationTarget((current) =>
@@ -766,7 +771,7 @@ export function App() {
 			);
 		}, 15_000);
 		return () => window.clearTimeout(timer);
-	}, [pendingNotificationTarget, loginNeeded]);
+	}, [pendingNotificationTarget, loginNeeded, loadError]);
 
 	// Resolve against the full live API list first so notifications can open a
 	// session that this device has never opened before. openSessions remains a

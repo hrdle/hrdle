@@ -167,6 +167,62 @@ for (const [what, answer] of [
       expect(server.created).toBe(0);
     });
 
+for (const [name, path] of LINKS)
+  test(`${name} waits for a server that answers with errors for long`, async ({ page }) => {
+    await page.clock.install();
+    await wasOpen(page);
+    let broken = true;
+    for (const api of [LIST, /\/api\/peers$/])
+      await page.route(api, (route) => (broken ? route.fulfill({ status: 500, body: 'Internal Server Error' }) : route.fallback()));
+    await page.goto(path);
+    await expect(failed(page)).toBeVisible();
+    for (let i = 0; i < 6; i++) await page.clock.runFor(5000);
+    broken = false;
+    await page.clock.runFor(11_000);
+    await expect.poll(() => saved(page), { timeout: 15_000 }).toEqual(WITH_NOTES);
+    await expectInFront(page, 'notes');
+  });
+
+test('the error stays while the list is asked for again', async ({ page }) => {
+  await wasOpen(page);
+  let asked = 0;
+  await page.route(LIST, (route) => (++asked === 1 ? route.fulfill({ status: 500, body: 'Internal Server Error' }) : undefined));
+  await page.goto('/');
+  await expect(failed(page)).toBeVisible();
+  await expect.poll(() => asked, { timeout: 8000 }).toBe(2);
+  await page.waitForTimeout(500);
+  await expect(failed(page)).toBeVisible();
+});
+
+test('a server that cannot be reached and then wants a login asks for it, and restores after it', async ({ page }) => {
+  await wasOpen(page);
+  await lockOut(page);
+  let down = true;
+  await page.route('**/api/**', (route) => (down ? route.abort('failed') : route.fallback()));
+  await page.goto('/?workspace=notes');
+  await expect(page.getByText('Could not connect to server')).toBeVisible();
+  down = false;
+  await expect(password(page)).toBeVisible({ timeout: 15_000 });
+  await logIn(page);
+  await expect.poll(() => saved(page), { timeout: 15_000 }).toEqual(WITH_NOTES);
+});
+
+test('a login that runs out while the error is on screen is asked for', async ({ page }) => {
+  await wasOpen(page);
+  await lockOut(page);
+  await page.evaluate(() => localStorage.setItem('hrdle-token', 'stale'));
+  let expired = false;
+  await page.route('**/api/auth/me', (route) => (expired ? route.fallback() : route.fulfill({ json: { authenticated: true } })));
+  await page.route(LIST, (route) => (expired ? route.fallback() : route.fulfill({ status: 500, body: 'Internal Server Error' })));
+  await page.goto('/');
+  await expect(failed(page)).toBeVisible();
+  expired = true;
+  await expect(password(page)).toBeVisible({ timeout: 15_000 });
+  await logIn(page);
+  await expectInFront(page, 'home');
+  expect(await saved(page)).toEqual(BEFORE);
+});
+
 test('a list refused to a login the server takes is an error, not asked for in a loop', async ({ page }) => {
   const server = await wasOpen(page);
   await lockOut(page);

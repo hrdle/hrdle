@@ -22,7 +22,10 @@ export function useAuth() {
 		authRequired: null,
 	});
 
+	const [checks, setChecks] = useState(0);
+
 	// Check if auth is required and validate existing token
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `checks` asks for another check
 	useEffect(() => {
 		let timer: number | undefined;
 		let gone = false;
@@ -77,7 +80,10 @@ export function useAuth() {
 			gone = true;
 			window.clearTimeout(timer);
 		};
-	}, []);
+	}, [checks]);
+
+	/** Asks again, for a request refused with the token held here: it may have run out since. */
+	const recheck = useCallback(() => setChecks((n) => n + 1), []);
 
 	const login = useCallback(async (password: string) => {
 		setState((s) => ({ ...s, isLoading: true, error: null }));
@@ -112,5 +118,6 @@ export function useAuth() {
 		authRequired: state.authRequired,
 		isAuthenticated,
 		login,
+		recheck,
 	};
 }
