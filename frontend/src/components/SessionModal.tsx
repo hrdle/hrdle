@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import type { SessionResponse } from "../../../shared/types";
+import type { ExtendedSessionResponse, SessionResponse } from "../../../shared/types";
 import { DashboardPanel } from "./DashboardPanel";
 import { requestOpenSettings } from "../utils/settings-open";
 import { WorkspaceList } from "./WorkspaceList";
@@ -7,7 +7,8 @@ import { WorkspaceList } from "./WorkspaceList";
 interface SessionModalProps {
 	isOpen: boolean;
 	onClose: () => void;
-	onSelectSession: (session: SessionResponse) => void;
+	/** The caller closes the modal, once the session is there to show. */
+	onSelectSession: (session: ExtendedSessionResponse) => void;
 	onSelectPane?: (session: SessionResponse, blockId: string) => void;
 	/** The session open behind the picker (`peerId:id`). */
 	activeSessionKey?: string | null;
@@ -36,14 +37,6 @@ export function SessionModal({
 		return () => window.removeEventListener("keydown", handleKeyDown);
 	}, [isOpen, onClose]);
 
-	const handleSelectSession = useCallback(
-		(session: SessionResponse) => {
-			onSelectSession(session);
-			onClose();
-		},
-		[onSelectSession, onClose],
-	);
-
 	const handleSelectPane = useCallback(
 		(session: SessionResponse, blockId: string) => {
 			onSelectPane?.(session, blockId);
@@ -63,7 +56,7 @@ export function SessionModal({
 				className="flex-1 min-w-0 min-h-0 overflow-hidden h-full"
 			>
 				<WorkspaceList
-					onSelectSession={handleSelectSession}
+					onSelectSession={onSelectSession}
 					onSelectPane={onSelectPane ? handleSelectPane : undefined}
 					onClose={onClose}
 					activeSessionKey={activeSessionKey}

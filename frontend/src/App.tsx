@@ -581,63 +581,72 @@ export function App() {
 		[openAndSelect, focusBlock, putSettingsAway],
 	);
 
+	/** Starts a lost session again on its own server. Rejects when that fails. */
+	const resumeLostSession = useCallback(
+		async (session: ExtendedSessionResponse): Promise<OpenSession | null> => {
+			// Resume with the original agent's resume command when we have a
+			// conversation id (Claude → ccSessionId, thread agents → agentSessionId),
+			// otherwise recreate a fresh session preserving the original agent.
+			let newSessionId: string;
+			let newSessionName: string;
+			const conversationId = threadAgentOf(session.agent)
+				? session.agentSessionId
+				: session.ccSessionId;
+			if (conversationId && session.currentPath) {
+				const response = await sessionFetch(
+					session,
+					peers,
+					`/api/conversations/${encodeURIComponent(conversationId)}/resume`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							projectPath: session.currentPath,
+							agent: session.agent,
+						}),
+					},
+				);
+				if (!response.ok) {
+					throw new Error("Failed to resume session");
+				}
+				const data = await response.json();
+				newSessionId = data.sessionId;
+				newSessionName = data.name ?? data.sessionId;
+			} else {
+				// No conversation id: fall back to a fresh session in the same agent.
+				const newSession = await createSession(
+					session.name,
+					session.currentPath,
+					session.agent ?? PLAIN_SHELL,
+					session.peerId,
+				);
+				if (!newSession) return null;
+				newSessionId = newSession.id;
+				newSessionName = newSession.name;
+			}
+			return {
+				id: newSessionId,
+				name: newSessionName,
+				state: "working",
+				currentPath: session.currentPath,
+				ccSessionId: session.ccSessionId,
+				agent: session.agent,
+				agentSessionId: session.agentSessionId,
+				theme: session.theme,
+				peerId: session.peerId,
+			};
+		},
+		[createSession, peers],
+	);
+
 	const handleSelectSession = useCallback(
 		async (session: ExtendedSessionResponse) => {
-			// Lost session: resume with the original agent's resume command when we have
-			// a conversation id (Claude → ccSessionId, thread agents → agentSessionId),
-			// otherwise recreate a fresh session preserving the original agent.
 			if (session.state === "lost") {
 				try {
-					let newSessionId: string;
-					let newSessionName: string;
-					const conversationId = threadAgentOf(session.agent)
-						? session.agentSessionId
-						: session.ccSessionId;
-					if (conversationId && session.currentPath) {
-						const response = await sessionFetch(
-							session,
-							peers,
-							`/api/conversations/${encodeURIComponent(conversationId)}/resume`,
-							{
-								method: "POST",
-								headers: { "Content-Type": "application/json" },
-								body: JSON.stringify({
-									projectPath: session.currentPath,
-									agent: session.agent,
-								}),
-							},
-						);
-						if (!response.ok) {
-							throw new Error("Failed to resume session");
-						}
-						const data = await response.json();
-						newSessionId = data.sessionId;
-						newSessionName = data.name ?? data.sessionId;
-					} else {
-						// No conversation id: fall back to a fresh session in the same agent.
-						const newSession = await createSession(
-							session.name,
-							session.currentPath,
-							session.agent ?? PLAIN_SHELL,
-							session.peerId,
-						);
-						if (!newSession) return;
-						newSessionId = newSession.id;
-						newSessionName = newSession.name;
-					}
 					// The server hands the same workspace to every resume of one
 					// conversation, so this can be one that is already open.
-					openAndSelect({
-						id: newSessionId,
-						name: newSessionName,
-						state: "working",
-						currentPath: session.currentPath,
-						ccSessionId: session.ccSessionId,
-						agent: session.agent,
-						agentSessionId: session.agentSessionId,
-						theme: session.theme,
-						peerId: session.peerId,
-					});
+					const resumed = await resumeLostSession(session);
+					if (resumed) openAndSelect(resumed);
 				} catch (err) {
 					console.error("Failed to resume lost session:", err);
 				}
@@ -646,7 +655,7 @@ export function App() {
 
 			openAndSelect(apiToOpenSession(session));
 		},
-		[openAndSelect, createSession, peers],
+		[openAndSelect, resumeLostSession],
 	);
 
 	// Select a specific pane within a session
@@ -883,6 +892,7 @@ export function App() {
 				sessions={openSessions}
 				activeSessionKey={activeSessionKey}
 				sessionSwitchRequest={desktopSessionSwitchRequest}
+				onResumeLostSession={resumeLostSession}
 				onSessionStateChange={updateSessionState}
 				variant={deviceType}
 				keyboardControlRef={keyboardControlRef}
