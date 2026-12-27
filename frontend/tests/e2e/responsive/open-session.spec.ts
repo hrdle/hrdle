@@ -152,6 +152,18 @@ for (const [name, path] of [['a notification', '/?notify-session=notes'], ['a wo
     await expectInFront(page, heard, 'notes', ['local:demo', 'local:home', 'local:notes']);
   });
 
+  test(`${name} that opens the app where nothing was open before stays in front`, async ({ page }) => {
+    const heard = await boot(page);
+    await page.evaluate(() => {
+      localStorage.removeItem('hrdle-open-sessions');
+      localStorage.removeItem('hrdle-last-session-id');
+    });
+    await loadWithTheAddressFirst(page, path);
+    await expectInFront(page, heard, 'notes', ['local:notes']);
+    await page.waitForTimeout(300);
+    await expectInFront(page, heard, 'notes', ['local:notes']);
+  });
+
   test(`${name} that opens the app goes before a main just switched on, which opens the next time`, async ({ page }) => {
     const main = { available: true, enabled: true, enabledAt: at, workspaceId: 'home', folder: '~/main' };
     const heard = await boot(page, [...SESSIONS, MAIN]);
