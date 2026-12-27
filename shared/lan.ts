@@ -21,6 +21,14 @@ export const LAN_LIMITS = {
   /** What the phone gets for a fresh guess at the activity. */
   activityMs: 12_000,
   accelMs: { min: 1_000, max: 30_000 },
+  speaker: {
+    /** Until sound comes out. Longer than this and it is still loading. */
+    startMs: 15_000,
+    /** Until the phone has made speech of the text. */
+    sayMs: 60_000,
+    /** Android's own limit on one text to speak. */
+    text: 4000,
+  },
   /** With the longest HTTP request, still under the server's 120 s idle limit. */
   approvalMs: 90_000,
   concurrent: 4,
@@ -63,6 +71,13 @@ export type LanErrorCode =
   | 'no-activity'
   /** The phone looked and found no position. */
   | 'no-location'
+  /** Playing sound is switched off in the app. */
+  | 'speaker-off'
+  | 'cannot-play'
+  | 'nothing-playing'
+  /** The phone has no voice for the language. */
+  | 'no-voice'
+  | 'app-too-old'
   | 'failed';
 
 // ── Destinations ──
@@ -165,11 +180,36 @@ export const LanForwardParamsSchema = z.object({
 });
 export type LanForwardParams = z.infer<typeof LanForwardParamsSchema>;
 
+/** What `hrdle speaker` asks for. `source` is an absolute path or an http(s) URL. */
+export const SpeakerCommandSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('play'), source: z.string().min(1).max(8192), title: z.string().min(1).max(200).optional() }),
+  z.object({
+    action: z.literal('say'),
+    text: z.string().trim().min(1).max(LAN_LIMITS.speaker.text),
+    lang: z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, 'the language is a tag such as ja or en-US').optional(),
+  }),
+  z.object({ action: z.literal('volume'), percent: z.number().int().min(0).max(100) }),
+  z.object({ action: z.enum(['pause', 'resume', 'stop', 'status']) }),
+]);
+export type SpeakerCommand = z.infer<typeof SpeakerCommandSchema>;
+
+/**
+ * The same as the phone receives it. It is given the id of what this server
+ * will hand it and never a URL: one it opened by itself would reach the LAN
+ * without the approval `http` asks for.
+ */
+export type SpeakerAsk =
+  | { action: 'play'; audio: string; title: string; live: boolean }
+  | Exclude<SpeakerCommand, { action: 'play' }>;
+
+export const SPEAKER_AUDIO_PATH = '/ws/lan/audio/';
+
 export type LanRequest =
   | { op: 'info'; params: Record<string, never> }
   | { op: 'scan'; params: LanScanParams }
   | { op: 'activity'; params: { timeoutMs: number; accelMs: number } }
   | { op: 'location'; params: { timeoutMs: number } }
+  | { op: 'speaker'; params: SpeakerAsk & { timeoutMs: number } }
   | { op: 'http'; params: LanHttpParams }
   | { op: 'forward'; params: { forwardId: string; host: string; port: number; idleMinutes: number } };
 
@@ -238,6 +278,23 @@ export const PhoneFixSchema = z.object({
   capturedAt: z.number().int().positive().optional(),
 });
 export type PhoneFix = z.infer<typeof PhoneFixSchema>;
+
+export const SpeakerStateSchema = z.object({
+  /** `waiting`: a call, another app or speech has the sound for now. */
+  state: z.enum(['idle', 'loading', 'playing', 'waiting', 'paused']),
+  title: z.string().nullable(),
+  /** Without an end, as a radio is. */
+  live: z.boolean(),
+  positionMs: z.number().optional(),
+  durationMs: z.number().optional(),
+  /** The phone's media volume in percent, which has fewer steps than that. */
+  volume: z.number(),
+  /** Reading a text aloud. */
+  speaking: z.boolean(),
+  /** Why the last thing played ended early. */
+  error: z.string().optional(),
+});
+export type SpeakerState = z.infer<typeof SpeakerStateSchema>;
 
 export const LanHttpResultSchema = z.object({
   status: z.number(),

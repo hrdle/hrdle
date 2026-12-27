@@ -28,6 +28,9 @@ export class LanError extends Error {
   }
 }
 
+export const NOT_CONNECTED =
+  'the companion app is not connected (is LAN access switched on in it, and the phone online?)';
+
 export interface LanConnection {
   send(data: string | Uint8Array): void;
   close(code: number, reason: string): void;
@@ -57,11 +60,14 @@ function waitFor(request: LanRequest): number {
   if (request.op === 'activity') return Math.max(request.params.timeoutMs, request.params.accelMs) + MARGIN_MS;
   if (request.op === 'http') return request.params.timeoutMs + MARGIN_MS;
   if (request.op === 'scan') return request.params.durationMs + MARGIN_MS;
+  if (request.op === 'speaker') return request.params.timeoutMs + MARGIN_MS;
   if (request.op === 'location') return request.params.timeoutMs + MARGIN_MS;
   return 15_000;
 }
 
-const changesSomething = (r: LanRequest) => r.op === 'http' && r.params.method !== 'GET' && r.params.method !== 'HEAD';
+const changesSomething = (r: LanRequest) =>
+  (r.op === 'http' && r.params.method !== 'GET' && r.params.method !== 'HEAD') ||
+  (r.op === 'speaker' && r.params.action !== 'status');
 
 export class LanRelay {
   private connection: LanConnection | null = null;
@@ -155,7 +161,7 @@ export class LanRelay {
 
   request(request: LanRequest, signal?: AbortSignal): Promise<unknown> {
     if (!this.status().connected) {
-      return Promise.reject(new LanError('not-connected', 'the companion app is not connected (is the relay switched on?)'));
+      return Promise.reject(new LanError('not-connected', NOT_CONNECTED));
     }
     if (this.pending.size >= LAN_LIMITS.concurrent) {
       return Promise.reject(new LanError('busy', `${LAN_LIMITS.concurrent} requests are already waiting on the phone`));
@@ -208,7 +214,7 @@ export class LanRelay {
       this.post({ type: 'cancel', id });
       p.reject(
         changesSomething(p.request)
-          ? new LanError('unknown-outcome', 'the phone did not answer in time; the device may have carried the request out')
+          ? new LanError('unknown-outcome', 'the phone did not answer in time; the request may have been carried out')
           : new LanError('timeout', 'the phone did not answer in time'),
       );
     }, ms);
@@ -216,7 +222,7 @@ export class LanRelay {
 
   private lost(request: LanRequest): LanError {
     return changesSomething(request)
-      ? new LanError('unknown-outcome', 'the connection to the phone was lost; the device may have carried the request out')
+      ? new LanError('unknown-outcome', 'the connection to the phone was lost; the request may have been carried out')
       : new LanError('disconnected', 'the connection to the phone was lost');
   }
 }

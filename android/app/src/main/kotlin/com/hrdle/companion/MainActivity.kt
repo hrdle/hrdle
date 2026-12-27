@@ -110,6 +110,7 @@ class MainActivity : Activity() {
                 relay?.let { addView(text(RelayService.describe(this@MainActivity, it.wifi()))) }
                 sharing(relay != null)
                 activity.addTo(this, relay != null)
+                speaker(relay != null)
                 options()
                 val forwards = relay?.openForwards().orEmpty()
                 if (forwards.isNotEmpty()) addView(text(getString(R.string.forwards), 18f, bold = true))
@@ -152,6 +153,31 @@ class MainActivity : Activity() {
         }
         addView(text(getString(state, product), 14f))
         if (state == R.string.share_denied) addView(button(getString(R.string.share_allow)) { askLocation(SHARING) })
+    }
+
+    @SuppressLint("UseSwitchCompatOrMaterialCode") // No AppCompat here.
+    private fun LinearLayout.speaker(relayOn: Boolean) {
+        val product = getString(R.string.product)
+        addView(
+            Switch(this@MainActivity).apply {
+                text = getString(R.string.speaker_switch, product)
+                textSize = 18f
+                minHeight = dp(56)
+                isChecked = store.playsSound
+                setOnCheckedChangeListener { _, on ->
+                    store.playsSound = on
+                    // Takes or gives back what Android wants of a service that plays.
+                    if (RelayService.relay != null) RelayService.turnOn(this@MainActivity)
+                    showMain()
+                }
+            },
+        )
+        val state = when {
+            !store.playsSound -> R.string.speaker_off
+            !relayOn -> R.string.speaker_relay_off
+            else -> R.string.speaker_on
+        }
+        addView(text(getString(state, product), 14f))
     }
 
     /** Before Android's own question, which says nothing of what it is for. */

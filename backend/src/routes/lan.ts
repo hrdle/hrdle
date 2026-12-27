@@ -20,9 +20,13 @@ import {
   LanInfoSchema,
   LanScanParamsSchema,
   LanScanSchema,
+  type SpeakerAsk,
+  SpeakerCommandSchema,
+  SpeakerStateSchema,
 } from '../../../shared/lan';
 import { lanForwards, lanRelay } from '../services/lan';
-import { type LanConnection, LanError } from '../services/lan-relay';
+import { type LanConnection, LanError, NOT_CONNECTED } from '../services/lan-relay';
+import { speakerAudio } from '../services/speaker-audio';
 import { issueLanToken, lanPaired, revokeLanToken } from '../services/lan-token';
 
 const lan = new Hono();
@@ -33,6 +37,8 @@ const STATUS: Partial<Record<LanErrorCode, ContentfulStatusCode>> = {
   denied: 403,
   'activity-off': 403,
   'activity-denied': 403,
+  'speaker-off': 403,
+  'nothing-playing': 409,
   'port-in-use': 409,
   busy: 429,
   'not-connected': 503,
@@ -100,6 +106,23 @@ lan.post('/http', (c) =>
   answer(c, async () => {
     const p = await params(c, LanHttpParamsSchema);
     return LanHttpResultSchema.parse(await lanRelay.request({ op: 'http', params: p }, c.req.raw.signal));
+  }),
+);
+
+lan.post('/speaker', (c) =>
+  answer(c, async () => {
+    const command = await params(c, SpeakerCommandSchema);
+    if (!lanRelay.status().connected) throw new LanError('not-connected', NOT_CONNECTED);
+    const ask: SpeakerAsk =
+      command.action === 'play' ? { action: 'play', ...(await speakerAudio.offer(command.source, command.title)) } : command;
+    const timeoutMs = command.action === 'say' ? LAN_LIMITS.speaker.sayMs : LAN_LIMITS.speaker.startMs;
+    try {
+      return SpeakerStateSchema.parse(await lanRelay.request({ op: 'speaker', params: { ...ask, timeoutMs } }, c.req.raw.signal));
+    } catch (err) {
+      // The command was checked above, so this is an app that knows no speaker.
+      if (!(err instanceof LanError) || err.code !== 'invalid') throw err;
+      throw new LanError('app-too-old', 'the companion app is too old to play sound; it needs an update');
+    }
   }),
 );
 

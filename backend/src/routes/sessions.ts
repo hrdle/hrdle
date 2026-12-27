@@ -3,7 +3,7 @@ import { blocks, promptBlock } from './blocks';
 import { backend } from '../services/backend';
 import { rexBackend } from '../services/backend/rex';
 import { buildSessionsList, isSessionUnseen, programIndicatorOf, sessionIndicatorOf, sessionStateOf } from '../services/session-list';
-import { mainWorkspaceIdIn } from '../services/main-workspace';
+import { mainWorkspaceIdIn, resumeBesideMain } from '../services/main-workspace';
 import { sendTextToSession } from '../services/session-input';
 import { expandHome } from '../utils/shell';
 import { stat } from 'node:fs/promises';
@@ -225,7 +225,21 @@ sessions.post('/:id/resume', async (c) => {
     const agent: AgentProvider = requestedAgent ?? session.agent ?? DEFAULT_AGENT_PROVIDER;
     const command = backend.agentCommand(agent, sessionId);
 
-    await sendTextToSession(id, command);
+    const send = async (claim: (sessionId: string, blockId?: string) => boolean) => {
+      if (!claim(session.id, session.blocks?.find((b) => b.isActive)?.blockId)) throw new Error('another start took over');
+      await sendTextToSession(id, command);
+    };
+    if (agent === 'claude' && sessionId) {
+      const paths = [session.currentPath, ...(session.blocks ?? []).map((b) => b.path)];
+      const list = () => {
+        backend.invalidate();
+        return backend.listSessions();
+      };
+      const result = await resumeBesideMain(sessionId, paths, list, send);
+      if ('open' in result) return c.json({ success: true, command, sessionId: result.open.id, alreadyOpen: true });
+    } else {
+      await send(() => true);
+    }
 
     return c.json({ success: true, command });
   } catch (_error) {

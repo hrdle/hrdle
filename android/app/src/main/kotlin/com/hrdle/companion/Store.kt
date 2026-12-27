@@ -11,7 +11,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /** Which server, the token for it under a key that cannot leave the phone, and
- *  whether that server may ask where the phone is. */
+ *  whether that server may ask where the phone is and play sound on it. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("server", Context.MODE_PRIVATE)
 
@@ -39,6 +39,12 @@ class Store(context: Context) {
     var sharesLocation: Boolean
         get() = prefs.getBoolean("shares-location", false)
         set(on) = prefs.edit().putBoolean("shares-location", on).apply()
+
+    /** Off until the person says so: an update must not let agents be heard
+     *  in a meeting. */
+    var playsSound: Boolean
+        get() = prefs.getBoolean("plays-sound", false)
+        set(on) = prefs.edit().putBoolean("plays-sound", on).apply()
 
     fun clear() = prefs.edit().clear().apply()
 

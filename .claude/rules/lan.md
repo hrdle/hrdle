@@ -8,6 +8,8 @@ paths:
   - "backend/src/commands/lan.ts"
   - "backend/src/{commands,routes}/location.ts"
   - "backend/src/commands/activity.ts"
+  - "backend/src/commands/speaker.ts"
+  - "backend/src/services/speaker-audio.ts"
 ---
 
 # The companion app and the LAN it reaches
@@ -28,13 +30,19 @@ both test suites read `lan-fixtures.json`. Change all three together.
 - GET is approved once per device, not never: some devices switch on a GET
 - A forward carries anything, so its approval covers whatever passes. Loopback
   only, and a taken port is an error rather than another port
-- No URL, body, SSID or position in the server's log
+- No URL, body, SSID, position or text read aloud in the server's log
 - The phone's position is looked up only when `hrdle location` asks, and the app's
   switch decides, apart from the glasses app's own. The server keeps no copy of
   the companion's answer, since switching it off could not reach one
 - The activity is Android's to notice: the app registers for its changes and is
   woken by them, and never polls or takes a position for it. The changes stay on
   the phone, the server keeps none, and switching it off forgets them
+- **The phone opens audio from its own server only** (`hrdle speaker`), by an id
+  under `/ws/lan/audio/`, and the server passes web streams through. Given a URL,
+  or a playlist format such as HLS that names more of them, it would send GETs
+  into the LAN nobody approved
+- No taking the sound out of a video site: it breaks their terms. The server
+  refuses anything that is not audio already
 
 ## Outside programs
 
@@ -57,6 +65,14 @@ both test suites read `lan-fixtures.json`. Change all three together.
   it reports the current activity on registering. `hrdle activity` therefore takes one
   reading from the sampling API while it is asked, and removes it again. A phone
   that has long been still may not answer that one
+- Playing with the screen locked needs a foreground service. `mediaPlayback` is
+  taken when the relay starts and not when something plays, for the reason above.
+  From targetSdk 37, on Android 17, the service must also have been started from
+  a screen, so one Android restarted by itself will be silent
+- ExoPlayer asks for the audio focus only for good. A text read aloud asks for it
+  for a while by itself, or it is heard on top of the music
+- A radio that breaks off must reach the app as a broken answer: a complete one
+  is the end, and it does not connect again
 - `/ws/mux` is not used because any open connection to it keeps the session list
   being built and pushed
 

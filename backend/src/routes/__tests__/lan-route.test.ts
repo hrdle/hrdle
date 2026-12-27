@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'bun:test';
@@ -77,5 +77,36 @@ describe('/api/lan', () => {
     const res = await call('POST', '/http', { method: 'GET', url: 'http://192.168.1.10/' });
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ code: 'not-connected' });
+  });
+
+  test('sends the phone an id of the audio, never an address, and tells an old app apart', async () => {
+    expect(await (await call('POST', '/speaker', { action: 'status' })).json()).toMatchObject({ code: 'not-connected' });
+    const state = { state: 'playing', title: 'x', live: false, volume: 40, speaking: false };
+    let asked: { id: string; op: string; params: Record<string, unknown> } | undefined;
+    let reply: object = { value: state };
+    const connection = {
+      send: (data: string | Uint8Array) => {
+        const m = JSON.parse(String(data));
+        if (m.type !== 'request') return;
+        asked = m;
+        lanRelay.receive(connection, JSON.stringify({ type: 'result', id: m.id, ...reply }));
+      },
+      close: () => {},
+    };
+    lanRelay.attach(connection);
+    lanRelay.receive(connection, JSON.stringify({ type: 'hello', protocol: 1, appVersion: '0.3.0', forwards: [] }));
+    try {
+      const file = join(dir, 'x.mp3');
+      writeFileSync(file, 'x');
+      expect(await (await call('POST', '/speaker', { action: 'play', source: file })).json()).toEqual(state);
+      expect(asked?.params).toEqual({ action: 'play', audio: expect.stringMatching(/^[0-9a-f-]{36}$/), title: 'x.mp3', live: false, timeoutMs: 15000 });
+      expect((await call('POST', '/speaker', { action: 'volume', percent: 101 })).status).toBe(400);
+      reply = { error: { code: 'speaker-off', message: 'off' } };
+      expect((await call('POST', '/speaker', { action: 'say', text: 'hi' })).status).toBe(403);
+      reply = { error: { code: 'invalid', message: 'this app does not know speaker' } };
+      expect(await (await call('POST', '/speaker', { action: 'stop' })).json()).toMatchObject({ code: 'app-too-old' });
+    } finally {
+      lanRelay.detach(connection);
+    }
   });
 });

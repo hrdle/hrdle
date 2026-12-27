@@ -2,6 +2,34 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.10] - 2026-12-27
+
+### Fixed
+- Opening Hrdle by a notification or a link after the login has run out no
+  longer forgets the other sessions that were open. They come back after the
+  login.
+- When the server answers with an error at startup, Hrdle says that it could not
+  get the list of sessions and keeps trying. It used to open, forget the
+  sessions that were open and could ask for a new one.
+- On a PC and a tablet, going to a closed session from the history resumes it.
+  It opened an empty screen.
+- Resuming the main while Hrdle is making it again no longer opens the same
+  conversation in two `claude` processes. The resume can take some seconds then.
+
+## [0.5.9] - 2026-12-27
+
+### Added
+- `hrdle speaker` plays sound on the phone through Hrdle Companion, with the
+  screen locked too: an audio file on the server, an audio file on the web or
+  an internet radio stream. `play`, `pause`, `resume`, `stop`, `volume` and
+  `status` control it, and the lock screen and the notification show what plays.
+  HLS streams (`.m3u8`) and video sites are not supported.
+- `hrdle speaker say "<text>"` reads a text aloud with the phone's own voice.
+  What was playing pauses for it and goes on afterwards.
+
+Both need version 0.4.0 of the companion app, and its sound switch, which is off
+at first. Restarting hrdle, an update included, ends what is playing.
+
 ## [0.5.8] - 2026-12-27
 
 ### Added

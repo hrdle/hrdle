@@ -42,6 +42,15 @@
     <string name="activity_denied">Android で「身体活動」が許可されていないため、状態は伝えません。</string>
     <string name="activity_allow">身体活動を許可する</string>
     <string name="need_activity">このアプリに「身体活動」が許可されていません。設定の「権限」で許可してください。</string>
+    <string name="speaker_switch">%1$s がこのスマホで音を鳴らすのを許可する</string>
+    <string name="speaker_off">オフ（%1$s は音を鳴らせません）</string>
+    <string name="speaker_on">オン（%1$s に頼むと、ロック中でも音楽・ラジオ・文章の読み上げが流れます。メディアの音量も変わることがあります。ロック画面か通知から止められます）</string>
+    <string name="speaker_relay_off">オンですが、LAN への接続がオフの間は %1$s から音を鳴らせません。</string>
+    <string name="channel_speaker">音の再生</string>
+    <string name="speaker_reading">読み上げ中</string>
+    <string name="speaker_pause">一時停止</string>
+    <string name="speaker_resume">再生</string>
+    <string name="speaker_stop">停止</string>
     <string name="allow_battery">画面を消していても使えるようにする</string>
     <string name="need_notifications">承認の依頼は通知で届くため、通知の許可が必要です。</string>
     <string name="open_settings">設定を開く</string>

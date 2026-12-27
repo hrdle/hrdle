@@ -23,6 +23,13 @@
     },
     { "type": "request", "id": "r4", "op": "forward", "params": { "forwardId": "f1", "host": "192.168.1.20", "port": 5555, "idleMinutes": 10 } },
     { "type": "request", "id": "r5", "op": "location", "params": { "timeoutMs": 15000 } },
+    {
+      "type": "request", "id": "r6", "op": "speaker",
+      "params": { "action": "play", "audio": "6f0f7f0e-3b0a-4c53-9d0f-0b8f4f1f2a11", "title": "morning.mp3", "live": false, "timeoutMs": 15000 }
+    },
+    { "type": "request", "id": "r7", "op": "speaker", "params": { "action": "say", "text": "Build finished", "lang": "en-US", "timeoutMs": 60000 } },
+    { "type": "request", "id": "r8", "op": "speaker", "params": { "action": "volume", "percent": 40, "timeoutMs": 15000 } },
+    { "type": "request", "id": "r9", "op": "speaker", "params": { "action": "pause", "timeoutMs": 15000 } },
     { "type": "cancel", "id": "r3" },
     { "type": "forward-close", "forwardId": "f1" }
   ],
@@ -40,6 +47,7 @@
   },
   "infoResult": { "wifi": { "ssid": null, "ssidReason": "location permission not granted", "address": "192.168.1.5", "prefixLength": 24, "gateway": "192.168.1.1" } },
   "locationResult": { "latitude": 12.5, "longitude": -45.25, "accuracy": 8.5, "speed": 1.5, "capturedAt": 1700000000000 },
+  "speakerResult": { "state": "playing", "title": "morning.mp3", "live": false, "positionMs": 1500, "durationMs": 60000, "volume": 40, "speaking": false },
   "httpResult": { "status": 200, "statusText": "OK", "ip": "192.168.1.10", "headers": [["Content-Type", "text/plain"]], "body": "b2s=", "truncated": false },
   "frames": [
     { "kind": 1, "stream": 1, "payloadHex": "6631", "hex": "01000000016631" },

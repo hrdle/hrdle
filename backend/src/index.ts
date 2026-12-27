@@ -32,6 +32,8 @@ import { glasses } from './routes/glasses';
 import { location } from './routes/location';
 import { lan, lanClose, lanMessage, lanOpen, type LanSocketData } from './routes/lan';
 import { lanTokenValid } from './services/lan-token';
+import { speakerAudio } from './services/speaker-audio';
+import { SPEAKER_AUDIO_PATH } from '../../shared/lan';
 import { evenAgent } from './routes/even-agent';
 import { glassesRelay } from './routes/glasses-relay';
 import { push } from './routes/push';
@@ -514,6 +516,15 @@ const serverOptions = {
       }
       if (server.upgrade(req, { data: { lan: true } })) return undefined as unknown as Response;
       return new Response('WebSocket upgrade failed', { status: 500 });
+    }
+
+    // Beside the socket and not under /api, since the app holds its own token
+    // and no login.
+    if (url.pathname.startsWith(SPEAKER_AUDIO_PATH)) {
+      if (!(await lanTokenValid(req.headers.get('authorization')))) {
+        return new Response('Not paired', { status: 401 });
+      }
+      return speakerAudio.serve(url.pathname.slice(SPEAKER_AUDIO_PATH.length), req);
     }
 
     if (url.pathname === '/spaces' || url.pathname.startsWith('/spaces/')) {

@@ -1,6 +1,7 @@
 package com.hrdle.companion.core
 
 import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.security.SecureRandom
@@ -48,7 +49,27 @@ fun main(args: Array<String>) {
             if (accelMs > 0) Shaking.of(listOf(9.0, 10.0, 11.0), accelMs) else null,
         )
     }
-    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, activities, approvals, positions, client = client)
+    var state = SpeakerState(SpeakerState.Phase.IDLE, null, false, null, null, 50, false)
+    val speaker = SpeakerProvider { ask, _ ->
+        println("speaker $ask")
+        when (ask) {
+            is SpeakerAsk.Play -> {
+                val url = SpeakerAsk.audioUrl(paired.serverUrl, ask.audio)
+                val request = Request.Builder().url(url).header("Authorization", "Bearer ${paired.token}").build()
+                client.newCall(request).execute().use {
+                    println("audio ${it.code} ${it.header("Content-Type")} ${it.header("Content-Length")}, first ${it.body!!.source().readByteArray(4).size} bytes read")
+                }
+                state = state.copy(state = SpeakerState.Phase.PLAYING, title = ask.title, live = ask.live)
+            }
+            is SpeakerAsk.Volume -> state = state.copy(volume = ask.percent)
+            SpeakerAsk.Pause -> state = state.copy(state = SpeakerState.Phase.PAUSED)
+            SpeakerAsk.Resume -> state = state.copy(state = SpeakerState.Phase.PLAYING)
+            SpeakerAsk.Stop -> state = state.copy(state = SpeakerState.Phase.IDLE, title = null, live = false)
+            is SpeakerAsk.Say, SpeakerAsk.Status -> Unit
+        }
+        state
+    }
+    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, activities, approvals, positions, speaker, client = client)
     relay.start()
     Thread.currentThread().join()
 }

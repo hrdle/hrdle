@@ -15,6 +15,7 @@ import {
   lanHostVerdict,
   lanUrl,
   PhoneFixSchema,
+  SpeakerStateSchema,
   windowPayload,
 } from '../../../../shared/lan';
 import fixtures from '../../../../shared/lan-fixtures.json';
@@ -119,6 +120,7 @@ describe('lan destinations', () => {
   test('the shared samples are what the schemas read', () => {
     for (const m of fixtures.appMessages) expect(LanAppMessageSchema.safeParse(m).success).toBe(true);
     expect(LanInfoSchema.safeParse(fixtures.infoResult).success).toBe(true);
+    expect(SpeakerStateSchema.parse(fixtures.speakerResult)).toEqual(fixtures.speakerResult as never);
     expect(PhoneFixSchema.parse(fixtures.locationResult)).toEqual(fixtures.locationResult);
     expect<unknown>(LanActivitySchema.parse(fixtures.activityResult)).toEqual(fixtures.activityResult);
     expect(LanHttpResultSchema.safeParse(fixtures.httpResult).success).toBe(true);
