@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'bun:test';
+import { Hono } from 'hono';
 import { IDENTITY } from '../../../../shared/identity';
 
 /**
@@ -11,6 +12,7 @@ import { IDENTITY } from '../../../../shared/identity';
 process.env[IDENTITY.dataDirEnv] = mkdtempSync(join(tmpdir(), 'peer-api-'));
 
 const { peers, setLocalApi } = await import('../peers');
+const { issueMediaTicket, validMediaTicket } = await import('../../services/media-ticket');
 const { createPeer, deletePeer } = await import('../../services/peer-registry');
 
 const realFetch = globalThis.fetch;
@@ -58,6 +60,18 @@ describe('the peer proxy', () => {
     const res = await peers.request(`/${peer.id}/files/raw?path=%2Fv.mp4`, { headers: { Range: 'bytes=0-1' } });
     expect(res.status).toBe(206);
     expect(seen[0].headers.get('Range')).toBe('bytes=0-1');
+  });
+
+  test('a ticket for a file on a peer reaches the peer as the same path', async () => {
+    const peer = await addPeer();
+    const seen = stubFetch();
+    const path = '/tmp/動画 a+b&c=d#e?100%.mp4';
+    const url = `/api/peers/${peer.id}/files/raw?path=${encodeURIComponent(path)}`;
+    const request = new Request(`http://localhost${url}&ticket=${issueMediaTicket(url, 'secret')}`);
+    expect(validMediaTicket(request, 'secret')).toBe(true);
+    await new Hono().route('/api/peers', peers).fetch(request);
+    const peerApp = new Hono().get('/api/files/raw', (c) => c.text(c.req.query('path') ?? ''));
+    expect(await (await peerApp.request(seen[0].url)).text()).toBe(path);
   });
 
   test('the peer\'s own status comes back, failures included', async () => {

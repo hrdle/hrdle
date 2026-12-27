@@ -11,6 +11,7 @@
 
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { createMiddleware } from 'hono/factory';
+import { getQueryParam } from 'hono/utils/url';
 import { conditionalAuthMiddleware, getJwtSecret, isAuthRequired } from '../middleware/auth';
 
 export const MEDIA_TICKET_PARAM = 'ticket';
@@ -27,6 +28,19 @@ function sign(expires: string, pathname: string, path: string, secret: string): 
     .digest('base64url');
 }
 
+/**
+ * The file a raw URL names, or null when it does not name exactly one.
+ *
+ * The route reads `path` from the URL's text through Hono, and the proxy hands
+ * a peer the parsed URL's search. The two do not read every URL alike, so a
+ * ticket stands only for a `path` both of them read.
+ */
+function namedPath(url: URL, text: string): string | null {
+  const paths = url.searchParams.getAll('path');
+  if (paths.length !== 1 || !paths[0]) return null;
+  return getQueryParam(text, 'path') === paths[0] ? paths[0] : null;
+}
+
 /** A ticket for the file a raw URL names, or null when it is not a raw URL. */
 export function issueMediaTicket(url: string, secret = getJwtSecret(), now = Date.now()): string | null {
   let parsed: URL;
@@ -35,7 +49,7 @@ export function issueMediaTicket(url: string, secret = getJwtSecret(), now = Dat
   } catch {
     return null;
   }
-  const path = parsed.searchParams.get('path');
+  const path = namedPath(parsed, parsed.href);
   if (!path || !RAW_PATHNAME.test(parsed.pathname)) return null;
   const expires = String(now + TICKET_MS);
   return `${expires}.${sign(expires, parsed.pathname, path, secret)}`;
@@ -47,15 +61,15 @@ export function validMediaTicket(
   now = Date.now(),
 ): boolean {
   if (request.method !== 'GET' && request.method !== 'HEAD') return false;
-  const { pathname, searchParams } = new URL(request.url);
-  const ticket = searchParams.get(MEDIA_TICKET_PARAM);
+  const url = new URL(request.url);
+  const { pathname } = url;
+  const ticket = url.searchParams.get(MEDIA_TICKET_PARAM);
   if (!ticket || !RAW_PATHNAME.test(pathname)) return false;
-  // The route reads one `path`; a second one is a request nobody here makes.
-  const paths = searchParams.getAll('path');
-  if (paths.length !== 1) return false;
+  const path = namedPath(url, request.url);
+  if (!path) return false;
   const [expires, signature, ...rest] = ticket.split('.');
   if (!expires || !signature || rest.length > 0 || !(Number(expires) > now)) return false;
-  const expected = Buffer.from(sign(expires, pathname, paths[0], secret));
+  const expected = Buffer.from(sign(expires, pathname, path, secret));
   const given = Buffer.from(signature);
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
