@@ -15,7 +15,7 @@ import { conversationRoutes } from '../conversations';
 import { sessions as sessionRoutes } from '../sessions';
 
 // Never created: nothing here writes the main's folder.
-const FOLDER = join(homedir(), `main-resume-race-${process.pid}`);
+const FOLDER = join(homedir(), `main-resume-race-${process.pid}`, 'main');
 const ELSEWHERE = '/srv/other';
 
 interface FakeSession {
@@ -36,6 +36,12 @@ class World {
   latest = '';
   failNextWrite = false;
   hangNextCreate = false;
+  /** Ends what `hangNextCreate` holds, as a failure. */
+  endHang = () => {};
+  /** How long the shell takes to run the `cd`. */
+  cdMs = 0;
+  created = 0;
+  failNextSend = false;
   neverReport = false;
   private count = 0;
 
@@ -64,9 +70,12 @@ class World {
   async create(name: string, cwd?: string) {
     if (this.hangNextCreate) {
       this.hangNextCreate = false;
-      await new Promise(() => {});
+      await new Promise((_, reject) => {
+        this.endHang = () => reject(new Error('gone'));
+      });
     }
     await Bun.sleep(this.createMs);
+    this.created++;
     const id = `session:${++this.count}`;
     this.sessions.push({ id, name, path: cwd ?? homedir() });
     return { sessionId: id, rootPaneId: `block:${id}` };
@@ -76,7 +85,9 @@ class World {
     const s = this.sessions.find((x) => x.id === sessionId);
     if (!s) throw new Error('no such session');
     const cd = /^cd '?([^' ]+)'? && /.exec(command);
-    if (cd) s.path = cd[1];
+    if (cd) setTimeout(() => {
+      s.path = cd[1];
+    }, this.cdMs);
     const conversation = / (?:-r|--resume) '?([\w-]+)/.exec(command)?.[1] ?? (command.includes('--continue') ? this.latest : 'new');
     this.opened.push({ conversation, session: sessionId });
     if (this.neverReport) return;
@@ -142,6 +153,10 @@ beforeAll(async () => {
     }) as typeof rexClient.blockCall),
     spyOn(sessionInput, 'sendTextToSession').mockImplementation(async (sessionId, text) => {
       await Bun.sleep(10);
+      if (world.failNextSend) {
+        world.failNextSend = false;
+        throw new Error('send refused');
+      }
       world.type(sessionId, text);
       return `block:${sessionId}`;
     }),
@@ -169,6 +184,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  world.endHang();
   now.mockRestore();
   resumeWait.ms = shippedWait;
   await rm(join(transcripts, `${world.latest}.jsonl`));
@@ -289,8 +305,45 @@ describe('resuming the main while it is being made again', () => {
     world.createMs = 0;
     const { body } = await resume(world.latest);
     expect(await repaired).toBeNull();
+    expect(world.created).toBe(2);
     expect(world.sessionsOn(world.latest)).toEqual([body.sessionId as string]);
     expect(world.sessions.map((s) => s.id)).toEqual([body.sessionId as string]);
+  });
+
+  test('a main answered with is not answered with again once it has quit', async () => {
+    const repaired = repair();
+    await Bun.sleep(10);
+    const first = await resume(world.latest);
+    await repaired;
+    for (const s of world.sessions) s.reported = undefined;
+    const second = await resume(world.latest);
+    expect(second.body.sessionId).not.toBe(first.body.sessionId as string);
+    expect(world.sessionsOn(world.latest).length).toBe(2);
+  });
+
+  test('a resume whose text did not go through can be tried again', async () => {
+    world.sessions = [{ id: 'session:idle', name: 'main', path: FOLDER }];
+    world.failNextSend = true;
+    const body = { sessionId: world.latest, agent: 'claude' };
+    expect((await post('/session:idle/resume', body)).status).toBe(500);
+    expect((await post('/session:idle/resume', body)).status).toBe(200);
+    expect(world.sessionsOn(world.latest)).toEqual(['session:idle']);
+  });
+
+  test('a resumed session whose shell has not reached the folder yet is taken as the main', async () => {
+    world.cdMs = 400;
+    world.bootMs = 600;
+    const { body } = await resume(world.latest);
+    expect((await repair())?.workspaceId).toBe(body.sessionId as string);
+    expect(world.sessionsOn(world.latest)).toEqual([body.sessionId as string]);
+  });
+
+  test('a conversation resumed beside the main it waited for gets a name of its own', async () => {
+    const repaired = repair();
+    await Bun.sleep(10);
+    await resume(crypto.randomUUID());
+    await repaired;
+    expect(world.sessions.map((s) => s.name)).toEqual(['main', 'main-1']);
   });
 
   test('two conversations resumed during the repair both open', async () => {
@@ -314,10 +367,12 @@ describe('resuming the main while it is being made again', () => {
 
   test('a repair that never ends does not hold the resume', async () => {
     world.hangNextCreate = true;
-    void repair();
+    void repair().catch(() => {});
     await Bun.sleep(10);
+    const began = performance.now();
     const { status, body } = await resume(world.latest);
     expect(status).toBe(200);
+    expect(performance.now() - began).toBeLessThan(resumeWait.ms + 400);
     expect(world.sessionsOn(world.latest)).toEqual([body.sessionId as string]);
   });
 });

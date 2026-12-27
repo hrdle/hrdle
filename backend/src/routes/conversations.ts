@@ -227,9 +227,11 @@ conversationRoutes.post('/conversations/:conversationId/resume', async (c) => {
     }
 
     const startNew = async (claim: (workspaceId: string) => boolean) => {
+      // Read again: the wait for the main may have ended with a new session.
+      const taken = await backend.listSessions();
       let sessionName = projectName;
       let counter = 1;
-      while (listed.some(s => s.name === sessionName)) {
+      while (taken.some(s => s.name === sessionName)) {
         sessionName = `${projectName}-${counter++}`;
       }
 
@@ -255,7 +257,9 @@ conversationRoutes.post('/conversations/:conversationId/resume', async (c) => {
         if ('started' in result) return result.started;
         return { workspaceId: result.open.id, name: result.open.name, alreadyOpen: true };
       },
-      async ({ workspaceId }) => (await backend.listSessions()).some(s => s.id === workspaceId),
+      // A session that had the conversation open is looked for again every time:
+      // Claude Code may have quit in it since.
+      async ({ workspaceId, alreadyOpen }) => !alreadyOpen && (await backend.listSessions()).some(s => s.id === workspaceId),
     );
     if (!started) {
       return c.json({ error: 'Failed to start agent session' }, 500);

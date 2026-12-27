@@ -16,7 +16,7 @@ const FOLDER = '/home/u/main';
 
 async function ensureMainWorkspaceWith(folder: string, hint: string | undefined, deps: MainWorkspaceDeps, opts: { startIfIdle: boolean }) {
   const registry = new MainStarts();
-  return ensureWith(folder, hint, deps, opts, await registry.take(0), registry);
+  return ensureWith(folder, hint, deps, opts, await registry.take(() => 0), registry);
 }
 
 function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean; herdr?: boolean } = {}) {

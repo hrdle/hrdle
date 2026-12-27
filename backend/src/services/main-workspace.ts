@@ -267,7 +267,7 @@ export function ensureMain(opts: { startIfIdle: boolean; prepareFolder: boolean 
     if (!folder) throw new Error(`main folder is not usable: ${settings.folder}`);
     if (opts.prepareFolder) await prepareMainFolder(folder);
     const deps = await defaultDeps();
-    const turn = await starts.take(RESUME_STUCK_MS);
+    const turn = await starts.take(() => RESUME_STUCK_MS);
     let result: EnsureResult | null;
     try {
       result = await ensureMainWorkspaceWith(folder, settings.workspaceId, deps, opts, turn);

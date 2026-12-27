@@ -58,10 +58,13 @@ export class MainStarts {
   private holder: { since: number; done: Promise<void> } | null = null;
   private starts: Start[] = [];
 
-  /** The next turn, at the latest when its holder has had it for `stuckAfterMs`. */
-  async take(stuckAfterMs: number): Promise<StartTurn> {
+  /**
+   * The next turn, at the latest when its holder has had it for `stuckAfterMs`.
+   * Asked again for each holder, since one may follow another.
+   */
+  async take(stuckAfterMs: () => number): Promise<StartTurn> {
     while (this.holder) {
-      const left = this.holder.since + stuckAfterMs - Date.now();
+      const left = this.holder.since + stuckAfterMs() - Date.now();
       if (left <= 0) break;
       let timer: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([
@@ -123,7 +126,8 @@ export class MainStarts {
   /**
    * Resume `conversationId` unless a session has it open or is opening it, in
    * which case the answer is that session. `waitMs` is how long to wait for a
-   * report, and how long another may hold the turn.
+   * report, and how long another may hold the turn. Past it, another still gets
+   * a third of it: that one may be starting a conversation in good order.
    */
   async resume<S extends ListedForStarts, T>(
     conversationId: string,
@@ -133,20 +137,25 @@ export class MainStarts {
   ): Promise<{ open: S } | { started: T }> {
     const deadline = Date.now() + waitMs;
     for (;;) {
-      const turn = await this.take(waitMs);
+      const turn = await this.take(() => Math.max(waitMs / 3, deadline - Date.now()));
       try {
         const sessions = await list();
+        const starting = this.unreported(sessions);
         const open = sessions.find(
           (s) => s.agentSessionId === conversationId || s.blocks?.some((b) => b.agentSessionId === conversationId),
         );
         if (open) return { open };
-        const starting = this.unreported(sessions);
         const waiting = starting.some((s) => s.guessed) && Date.now() < deadline;
         if (!waiting) {
           const same = starting.find((s) => s.conversationId === conversationId && !s.failed);
           const session = same && sessions.find((s) => s.id === same.sessionId);
           if (session) return { open: session };
-          return { started: await start(turn) };
+          try {
+            return { started: await start(turn) };
+          } catch (err) {
+            turn.failed();
+            throw err;
+          }
         }
       } finally {
         turn.release();
