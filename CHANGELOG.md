@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.6] - 2026-12-27
+
+### Fixed
+- Security: with a password set, the check on a file link and the file it opens
+  now always agree on the path. Update a server that has a password.
+- A session opened by a notification or a link stays selected at startup, and
+  the sessions that were open before come back beside it.
+- On a tablet and a PC, a notification puts the session list away. A new
+  session being set up in it goes with it, as on a phone.
+- A notification or a link puts Settings away too. What was being typed is
+  there when Settings is opened again.
+- On a phone, going to another server's closed session from the history resumes
+  it on that server.
+- When the app takes more than four seconds to start, the "Clear cache" screen
+  goes away once it appears.
+- On a Mac, a Tailscale certificate that is due can be renewed, and Hrdle starts
+  with the one it has when renewing fails.
+
+### Changed
+- With a password set, a request without it to an `/api` path that does not
+  exist gets 401 instead of 404.
+
 ## [0.5.5] - 2026-12-26
 
 ### Added
