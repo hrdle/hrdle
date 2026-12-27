@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.10] - 2026-12-27
+
+### Fixed
+- Opening Hrdle by a notification or a link after the login has run out no
+  longer forgets the other sessions that were open. They come back after the
+  login.
+- When the server answers with an error at startup, Hrdle says that it could not
+  get the list of sessions and keeps trying. It used to open, forget the
+  sessions that were open and could ask for a new one.
+- On a PC and a tablet, going to a closed session from the history resumes it.
+  It opened an empty screen.
+- Resuming the main while Hrdle is making it again no longer opens the same
+  conversation in two `claude` processes. The resume can take some seconds then.
+
 ## [0.5.9] - 2026-12-27
 
 ### Added
