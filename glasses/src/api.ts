@@ -219,6 +219,9 @@ export interface GlassesSettingsView {
   /** Seconds before this app blanks its panel; `0` = never. */
   screenOffSeconds: number
   screenOffSecondsSource: 'setting' | 'default'
+  /** Seconds without a gesture before this app closes; `0` = never. Absent
+   *  from a server that cannot store it. */
+  exitIdleSeconds?: number
   /** Whether this app sends the phone's position. Absent from a server that
    *  cannot take one, which the screen reads as "not offered". */
   shareLocation?: boolean
@@ -297,6 +300,7 @@ export async function putGlassesSettings(patch: {
   sttModel?: string | null
   sttEndpointKey?: string | null
   screenOffSeconds?: number | null
+  exitIdleSeconds?: number | null
   sttEndpointUrl?: string | null
   sttEndpointModel?: string | null
   /** Only for a server older than the order, which reads it as the first. */

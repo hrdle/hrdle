@@ -153,7 +153,6 @@ function recapState(): AppState {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
   } as unknown as AppState
 }
 

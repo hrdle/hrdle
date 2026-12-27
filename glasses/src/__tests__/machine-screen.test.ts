@@ -41,7 +41,6 @@ function state(over: Partial<AppState> = {}): AppState {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
     ...over,
   } as AppState
 }
@@ -50,7 +49,6 @@ function stubPlatform(exits: number[] = []) {
   return {
     onDevice: false,
     render: () => {},
-    renderHeader: () => {},
     startMicCapture: async () => false,
     stopMicCapture: async () => {},
     transcribeAudio: async () => '',

@@ -141,6 +141,23 @@ describe('glasses settings store', () => {
   });
 });
 
+describe('the idle exit', () => {
+  test('is off until set, stores seconds, and clears back to off', async () => {
+    expect((await glassesSettingsView()).exitIdleSeconds).toBe(0);
+    await updateGlassesSettings({ exitIdleSeconds: 300 });
+    resetGlassesSettingsCache();
+    expect((await glassesSettingsView()).exitIdleSeconds).toBe(300);
+    await updateGlassesSettings({ exitIdleSeconds: null });
+    expect((await glassesSettingsView()).exitIdleSeconds).toBe(0);
+  });
+
+  test('a time too short to read the first screen in reads back as off', async () => {
+    await writeFile(join(tempDir, 'glasses-settings.json'), JSON.stringify({ exitIdleSeconds: 5 }));
+    resetGlassesSettingsCache();
+    expect((await glassesSettingsView()).exitIdleSeconds).toBe(0);
+  });
+});
+
 /**
  * The bias switch, and the one thing carried over from the shared-words field
  * it replaced (#255).

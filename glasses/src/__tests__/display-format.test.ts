@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { OsEventTypeList } from '@evenrealities/even_hub_sdk'
 import { sanitizeForG2, formatMessage } from '../types.ts'
 import type { GlassesRelayItem } from '../types.ts'
-import { invalidatePanel, panelDrops, screenText, updateDisplay, updateHeader, wrapForPanel, wrapHeader } from '../display.ts'
+import { invalidatePanel, panelDrops, screenText, updateDisplay, wrapForPanel, wrapHeader } from '../display.ts'
 import {
   BAR_H,
   BODY_WIDTH,
@@ -412,7 +412,7 @@ describe('session list', () => {
   }
 
   test('every name starts in the same column whether or not it has a badge', () => {
-    // The blank badge is a full-width space — the same 320 units as a spinner
+    // The blank badge is a full-width space — the same 320 units as a padded mark
     // frame — so a row with nothing to say lines up with one that has.
     //
     // Measured in pixels, not characters: the panel is proportional, and the
@@ -584,7 +584,7 @@ describe('turn prefixes', () => {
 })
 
 describe('working indicator', () => {
-  const st = (tick: number, indicatorState: 'processing' | 'waiting_input' | 'completed') => ({
+  const st = (indicatorState: 'processing' | 'waiting_input' | 'completed') => ({
     mode: 'conversation' as const,
     sessions: [{ id: 'a', name: 'グラス開発', state: 'working' as const, indicatorState }],
     sessionIndex: 0,
@@ -599,43 +599,24 @@ describe('working indicator', () => {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: tick,
   })
-  const mark = (tick: number) => screenText(st(tick, 'processing')).header.replace(/^グラス開発\s+|\s+\d\d:\d\d$/g, '')
+  const mark = () => screenText(st('processing')).header.replace(/^グラス開発\s+|\s+\d.*$/g, '')
 
-  test('moves while the session is working', () => {
-    // Two frames, not four: at one frame per three seconds a rotation is never
-    // seen turning, only sampled — and four sampled triangles read as four
-    // states. Filled against hollow reads as one thing, beating.
-    const frames = [0, 1].map(mark)
-    expect(new Set(frames).size).toBe(2)
+  test('marks a working session, and draws the same thing every time', () => {
+    // A mark that moves costs a BLE write a frame, for as long as an agent works.
+    expect(mark()).toBe('•')
+    expect(mark()).toBe(mark())
   })
 
-  test('comes back round', () => {
-    expect(mark(2)).toBe(mark(0))
+  test('the header still fits', () => {
+    expect(width(screenText(st('processing')).header)).toBeLessThanOrEqual(HEADER_WIDTH)
   })
 
-  test('a frame change does not move the name beside it', () => {
-    // The two dots differ in width by design — that is what makes them small.
-    // The pad after them is what holds the column, so this tests the pad.
-    const nameStart = (tick: number) => {
-      const line = screenText({ ...st(tick, 'processing'), mode: 'session_list' as const }).body.split('\n')[0]
-      return width(line.slice(0, line.indexOf('[')))
-    }
-    expect(Math.abs(nameStart(0) - nameStart(1))).toBeLessThan(SPACE_W)
-  })
-
-  test('the header still fits at every frame', () => {
-    for (const t of [0, 1, 2, 3]) {
-      expect(width(screenText(st(t, 'processing')).header)).toBeLessThanOrEqual(HEADER_WIDTH)
-    }
-  })
-
-  test('other states do not animate', () => {
-    const waiting = [0, 1, 2].map((t) => screenText(st(t, 'waiting_input')).header)
-    expect(new Set(waiting.map((h) => h.replace(/\d\d:\d\d/, ''))).size).toBe(1)
-    expect(waiting[0]).toContain('[!] WAITING')
-    expect(screenText(st(1, 'completed')).header).not.toContain('[!]')
+  test('other states do not carry it', () => {
+    expect(screenText(st('waiting_input')).header).toContain('[!] WAITING')
+    expect(screenText(st('waiting_input')).header).not.toContain('•')
+    expect(screenText(st('completed')).header).not.toContain('[!]')
+    expect(screenText(st('completed')).header).not.toContain('•')
   })
 })
 
@@ -1112,12 +1093,11 @@ describe('list badge', () => {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
   })
 
-  test('a working row turns', () => {
-    expect(screenText({ ...mk('processing'), spinnerTick: 0 }).body).toContain('·')
-    expect(screenText({ ...mk('processing'), spinnerTick: 1 }).body).toContain('•')
+  test('a working row is marked', () => {
+    expect(screenText(mk('processing')).body).toContain('•')
+    expect(screenText(mk()).body).not.toContain('•')
   })
 
   test('waiting is no longer marked', () => {
@@ -1201,7 +1181,6 @@ describe('notification banner on the list', () => {
     relayWaiting: [],
     relayInfo,
     overlayItemId: null,
-    spinnerTick: 0,
   })
 
   test('nothing to report costs the list no line', () => {
@@ -1302,7 +1281,6 @@ describe('notice dialog (overlay)', () => {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
     ...over,
   })
 
@@ -1402,7 +1380,6 @@ describe('no notification about what is already on screen', () => {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
     ...over,
   })
 
@@ -1491,7 +1468,7 @@ describe('the header bar never overflows, whatever the clock reads', () => {
       id: `i${i}`, sessionId: 'b', kind: 'info' as const, text: 'x',
       source: 'auto' as const, createdAt: i,
     })),
-    overlayItemId: null, spinnerTick: 0,
+    overlayItemId: null,
   })
 
   const NAMES = [
@@ -1556,7 +1533,7 @@ describe('a pane is called what the user called it', () => {
     conversationOffset: 0, conversationPage: 0, conversationLastLoaded: 0,
     conversationHasMore: false, conversationLoading: false,
     choiceIndex: 0, choiceOptions: [], relayWaiting: [], relayInfo: [],
-    overlayItemId: null, spinnerTick: 0,
+    overlayItemId: null,
     ...over,
   })
 
@@ -1601,7 +1578,7 @@ describe('waiting shows what did not fit', () => {
     conversationOffset: 0, conversationPage: 0, conversationLastLoaded: 0,
     conversationHasMore: false, conversationLoading: false,
     choiceIndex: 0, choiceOptions: [], relayWaiting: [], relayInfo: [],
-    overlayItemId: null, spinnerTick: 0,
+    overlayItemId: null,
     ...over,
   })
 
@@ -1832,7 +1809,7 @@ describe('a screen that has not changed is not sent again', () => {
       conversation: [], conversationOffset: 0, conversationPage: 0,
       conversationHasMore: false, conversationLoading: false,
       choiceIndex: 0, choiceOptions: [], relayWaiting: [], relayInfo: [],
-      overlayItemId: null, spinnerTick: 0,
+      overlayItemId: null,
     }) as never
 
   test('an identical frame sends no container at all', async () => {
@@ -1855,17 +1832,6 @@ describe('a screen that has not changed is not sent again', () => {
     const rows = calls.filter((c) => c.id === 1)
     expect(rows.length).toBe(1)
     expect(rows[0].content).toContain('beta')
-  })
-
-  test('the spinner tick is skipped too when the rows read the same', async () => {
-    // It fires every three seconds for as long as any agent is working, and
-    // the rows it redraws only move when the spinner glyph does.
-    const { bridge, calls } = stubBridge()
-    const s = listState('alpha')
-    await updateDisplay(bridge, s)
-    calls.length = 0
-    await updateHeader(bridge, s)
-    expect(calls).toEqual([])
   })
 
   // A host that refuses a write says so in the boolean it returns. Skipping
@@ -1934,7 +1900,6 @@ describe('the root page hands the exit gesture back to the host', () => {
     const platform = {
       onDevice: false,
       render: () => { calls.push('render') },
-      renderHeader: () => { calls.push('renderHeader') },
       startMicCapture: async () => false,
       stopMicCapture: async () => {},
       transcribeAudio: async () => '',
@@ -2036,7 +2001,6 @@ describe('the session list holds still while it is being read', () => {
     return {
       onDevice: false,
       render: () => {},
-      renderHeader: () => {},
       startMicCapture: async () => false,
       stopMicCapture: async () => {},
       transcribeAudio: async () => '',
@@ -2179,7 +2143,6 @@ describe('a notification is drawn as a card, not as another screen', () => {
         { id: 'i', sessionId: 'a', kind: 'info' as const, text: long, source: 'auto' as const, createdAt: 1 },
       ],
       overlayItemId: null,
-      spinnerTick: 0,
     })
     expect(screen.card).toBe(true)
     for (const line of screen.body.split('\n')) {
@@ -2211,7 +2174,6 @@ describe('the list marks the sessions that want you', () => {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
   }
   type Ind = 'waiting_input' | 'processing' | 'completed' | 'idle'
   const rows = (sessions: unknown[]) =>
@@ -2294,7 +2256,6 @@ describe('following the phone yields to the ring', () => {
     return {
       onDevice: false,
       render: () => {},
-      renderHeader: () => {},
       startMicCapture: async () => false,
       stopMicCapture: async () => {},
       transcribeAudio: async () => '',

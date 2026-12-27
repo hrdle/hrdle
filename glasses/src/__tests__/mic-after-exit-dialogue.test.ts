@@ -11,7 +11,6 @@ function refusingMic(): GlassesPlatform {
   const p = {
     onDevice: false,
     render() {},
-    renderHeader() {},
     requestExit() {},
     async startMicCapture() {
       return false

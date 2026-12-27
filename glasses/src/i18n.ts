@@ -102,6 +102,13 @@ const EN: Table = {
   'settings.screenOffNever': 'Set to stay on.',
   'settings.screenOffDefault': 'Off by default - the screen stays on. Type seconds and save to enable.',
   'settings.screenOffInvalid': 'Whole seconds between 0 and 3600.',
+  'settings.exitIdle': 'Auto close (seconds)',
+  'settings.exitIdleHint':
+    '0 = never. The glasses use far more battery while this app is open, even with the panel dark. After this long with no ring input the app closes. It stays open while you are speaking or choosing an answer. While it is closed, notifications arrive through the phone, and Main cannot ask where you are.',
+  'settings.exitIdleSaved': 'Saved. Running glasses pick it up within a few minutes.',
+  'settings.exitIdleOn': 'The app closes after {seconds}s with no ring input.',
+  'settings.exitIdleOff': 'Off. The app stays open until you close it.',
+  'settings.exitIdleInvalid': '0, or whole seconds between 60 and 3600.',
   'settings.location': 'Location',
   'settings.locationToggle': 'Send my phone\'s location to Hrdle',
   'settings.locationHint':
@@ -243,6 +250,13 @@ const JA: Table = {
   'settings.screenOffNever': '消灯しない設定です。',
   'settings.screenOffDefault': '既定では消灯しません。秒数を入れて保存すると有効になります。',
   'settings.screenOffInvalid': '0〜3600 の整数で入力してください。',
+  'settings.exitIdle': '自動終了 (秒)',
+  'settings.exitIdleHint':
+    '0 で終了しない。アプリが開いている間は、消灯していてもグラスの電池が大きく減ります。リング無操作がこの秒数続くと、アプリを閉じます。音声入力中と、選択肢に答えている間は閉じません。閉じている間、通知はスマホ経由で届き、Main は居場所を問い合わせられません。',
+  'settings.exitIdleSaved': '保存しました。稼働中のグラスにも数分以内に反映されます。',
+  'settings.exitIdleOn': 'リング無操作 {seconds} 秒でアプリを閉じます。',
+  'settings.exitIdleOff': 'オフです。自分で閉じるまで開いたままです。',
+  'settings.exitIdleInvalid': '0、または 60〜3600 の整数で入力してください。',
   'settings.location': '現在地',
   'settings.locationToggle': 'スマホの現在地を Hrdle に送る',
   'settings.locationHint':

@@ -22,7 +22,6 @@ function platform(): GlassesPlatform & { exits: number; micStarts: number } {
     exits: 0,
     micStarts: 0,
     render() {},
-    renderHeader() {},
     requestExit() { p.exits++ },
     async startMicCapture() { p.micStarts++; return true },
     async stopMicCapture() {},

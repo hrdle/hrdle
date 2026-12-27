@@ -8,7 +8,7 @@
 
 import { describe, expect, test } from 'bun:test'
 import { GlassesController, MIC_SAMPLE_RATE, type GlassesPlatform, trimSilence } from '../controller.ts'
-import { invalidatePanel, screenText, updateDisplay, updateHeader } from '../display.ts'
+import { invalidatePanel, screenText, updateDisplay } from '../display.ts'
 import { BODY_WIDTH, MAX_LINES, splitLines, textWidth } from '../metrics.ts'
 
 /** `samples` of 16-bit PCM at a given amplitude. */
@@ -57,7 +57,6 @@ function platform(): { platform: GlassesPlatform; rec: Recorder } {
   const p = {
     onDevice: false,
     render() {},
-    renderHeader() {},
     requestExit() {},
     async startMicCapture() {
       return true
@@ -627,8 +626,7 @@ const quiet = screenText(c.state).body
   })
 
   test('does not redraw the meter on every chunk of audio', async () => {
-    // Four times a second over BLE is what the deliberately slow spinner
-    // exists to avoid.
+    // Every redraw is a BLE write.
     let draws = 0
     const { platform: p } = platform()
     ;(p as unknown as { render(): void }).render = () => {
@@ -665,9 +663,6 @@ draws = 0
     const c = new GlassesController(p)
     ;(p as unknown as { render(s: unknown): void }).render = (s) => {
       void updateDisplay(bridge, s as never)
-    }
-    ;(p as unknown as { renderHeader(s: unknown): void }).renderHeader = (s) => {
-      void updateHeader(bridge, s as never)
     }
     const d = driver(c)
     invalidatePanel()
@@ -943,7 +938,6 @@ describe('a gesture that lands while the host is still opening or closing the mi
     const p = {
       onDevice: false,
       render() {},
-      renderHeader() {},
       requestExit() {},
       startMicCapture() {
         rec.started++
@@ -1058,7 +1052,6 @@ speak(d, 4)
     const p = {
       onDevice: false,
       render() {},
-      renderHeader() {},
       requestExit() {},
       startMicCapture: () => Promise.reject(new Error('no permission')),
       stopMicCapture: () => Promise.resolve(),
@@ -1121,7 +1114,6 @@ speak(d, 4)
     const p = {
       onDevice: false,
       render() {},
-      renderHeader() {},
       requestExit() {},
       startMicCapture: () => new Promise<boolean>((resolve) => held.push(resolve)),
       stopMicCapture: () => Promise.resolve(),

@@ -49,7 +49,6 @@ function conversationState(): AppState {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
     demo: true,
   } as unknown as AppState
 }

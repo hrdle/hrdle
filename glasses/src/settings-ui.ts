@@ -76,6 +76,16 @@ export function settingsPanelHtml(): string {
       </div>
       <div id="screen-off-status" style="${S.status}"></div>
 
+      <div id="exit-idle-settings" hidden>
+        <label style="${S.label}" for="exit-idle-seconds">${t('settings.exitIdle')}</label>
+        <p style="${S.sub}">${t('settings.exitIdleHint')}</p>
+        <input id="exit-idle-seconds" type="number" inputmode="numeric" min="0" max="3600" step="1" style="${S.input}" />
+        <div style="${S.row}">
+          <button type="button" id="exit-idle-save" style="${S.btn}">${t('settings.screenOffSave')}</button>
+        </div>
+        <div id="exit-idle-status" style="${S.status}"></div>
+      </div>
+
       <div id="location-settings" hidden>
         <span style="${S.label}">${t('settings.location')}</span>
         <label style="${S.toggle}">
@@ -225,6 +235,9 @@ export async function wireSettingsPanel(): Promise<void> {
   const langStatus = el('stt-lang-status')
   const modelStatus = el('stt-model-status')
   const screenOffStatus = el('screen-off-status')
+  const exitIdle = el<HTMLInputElement>('exit-idle-seconds')
+  const exitIdleSection = el('exit-idle-settings')
+  const exitIdleStatus = el('exit-idle-status')
   const endpointStatus = el('stt-endpoint-status')
   const destination = el('stt-destination')
   const biasStatus = el('stt-bias-status')
@@ -285,6 +298,15 @@ export async function wireSettingsPanel(): Promise<void> {
           : v.screenOffSeconds > 0
             ? t('settings.screenOffOn', { seconds: String(v.screenOffSeconds) })
             : t('settings.screenOffNever')
+    }
+
+    // Offered only by a server that can store it.
+    if (exitIdleSection) exitIdleSection.hidden = v.exitIdleSeconds === undefined
+    if (exitIdle) exitIdle.value = String(v.exitIdleSeconds ?? 0)
+    if (exitIdleStatus) {
+      exitIdleStatus.textContent = v.exitIdleSeconds
+        ? t('settings.exitIdleOn', { seconds: String(v.exitIdleSeconds) })
+        : t('settings.exitIdleOff')
     }
 
     // Offered only by a server that can take a position.
@@ -435,6 +457,21 @@ export async function wireSettingsPanel(): Promise<void> {
       if (screenOffStatus) screenOffStatus.textContent = t('settings.screenOffSaved')
     } catch (err) {
       fail(screenOffStatus, err)
+    }
+  })
+
+  el('exit-idle-save')?.addEventListener('click', async () => {
+    const raw = exitIdle?.value.trim() ?? ''
+    const seconds = Number(raw)
+    if (raw === '' || !Number.isInteger(seconds) || seconds > 3600 || (seconds !== 0 && seconds < 60)) {
+      if (exitIdleStatus) exitIdleStatus.textContent = t('settings.exitIdleInvalid')
+      return
+    }
+    try {
+      render(await putGlassesSettings({ exitIdleSeconds: seconds }))
+      if (exitIdleStatus) exitIdleStatus.textContent = t('settings.exitIdleSaved')
+    } catch (err) {
+      fail(exitIdleStatus, err)
     }
   })
 

@@ -28,7 +28,7 @@
 import { getConversation, getGlassesSettings, putLocation, sendPrompt, sendPaneInput, dismissRelayItem, reportLog } from './api.ts'
 import { LocationReporter } from './location-reporter.ts'
 import { moveTo, type InlineChoices } from '../../shared/inline-choices'
-import { ANSWER_ECHO_MS, CHECK_MARK, MENU_SLEEP_ID, SPEECH_RMS, confirmDraftPages, micLevel, SPINNER_INTERVAL_MS, choiceRows, conversationPageBudget, hasMachineScreen, isChecked, getTotalPagesAt, getMultiCountAt, hasCheckbox, hasNotificationRow, listRowsFor, looksMultiSelect, machineGroups, machineOf, noticeScrollSteps, onChoiceSend, rowCursor, showingMachines } from './display.ts'
+import { ANSWER_ECHO_MS, CHECK_MARK, MENU_SLEEP_ID, SPEECH_RMS, confirmDraftPages, micLevel, choiceRows, conversationPageBudget, hasMachineScreen, isChecked, getTotalPagesAt, getMultiCountAt, hasCheckbox, hasNotificationRow, listRowsFor, looksMultiSelect, machineGroups, machineOf, noticeScrollSteps, onChoiceSend, rowCursor, showingMachines } from './display.ts'
 import type { AppState } from './display.ts'
 import {
   DEMO_REPLY_MS,
@@ -215,7 +215,19 @@ export const SCREEN_OFF_IDLE_MS = 0
  * connect with an unusable screen.
  */
 export function screenOffMsFrom(view: { screenOffSeconds?: number }): number | null {
-  const seconds = view.screenOffSeconds
+  return msFrom(view.screenOffSeconds)
+}
+
+/** The same reading for the idle exit, where a `NaN` would never close. */
+export function exitIdleMsFrom(view: { exitIdleSeconds?: number }): number | null {
+  return msFrom(view.exitIdleSeconds)
+}
+
+/** How long something that took the screen by itself holds the idle exit off:
+ *  closing over a question nobody has had time to read would lose it. */
+const EXIT_ARRIVAL_GRACE_MS = 30_000
+
+function msFrom(seconds: number | undefined): number | null {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return null
   return seconds * 1000
 }
@@ -240,9 +252,6 @@ export interface GlassesPlatform {
   onDevice: boolean
   /** Re-render the whole UI from the (mutated) state. */
   render(state: AppState): void
-  /** Redraw only the header. The spinner changes nothing else, and on the
-   *  device a full update sends three containers where one will do. */
-  renderHeader(state: AppState): void
   /** Start mic capture. Returns false when audio is unavailable. */
   startMicCapture(): Promise<boolean>
   stopMicCapture(): Promise<void>
@@ -284,7 +293,7 @@ export interface GlassesPlatform {
    *  which raises the host's cancellable dialogue: nothing here is a question
    *  to the wearer, and a cancelled exit would leave the run it was called for
    *  exactly as stuck as it already was. */
-  exitNow?: () => void
+  exitNow?: (reason: string) => void
   /**
    * One position from the phone, as the host answers it (`null` for none).
    *
@@ -557,7 +566,6 @@ export class GlassesController {
   /** Pending auto-dismissal of a notification overlay; null when none is due. */
   private noticeTimer: ReturnType<typeof setTimeout> | null = null
   /** The two clocks started by `connect()`, held so the way out can stop them. */
-  private spinnerTimer: ReturnType<typeof setInterval> | null = null
   private autoTimer: ReturnType<typeof setInterval> | null = null
   /** The gap between saying the run is closing and closing it. */
   private exitTimer: ReturnType<typeof setTimeout> | null = null
@@ -589,6 +597,11 @@ export class GlassesController {
   private lastActivityAt = Date.now()
   /** Idle time before the panel goes dark; `0` disables. Server-tunable. */
   private screenOffIdleMs = SCREEN_OFF_IDLE_MS
+  /** Time without a gesture before this app closes itself; `0` disables. */
+  private exitIdleMs = 0
+  /** When the app was opened or last brought back. Both are the wearer's
+   *  doing, so the idle exit counts from here as well as from a gesture. */
+  private openedAt = Date.now()
   /** Ticks of the auto-advance clock since the settings were last fetched. */
   private settingsPollTicks = 0
   /** What that gesture was. Reported on the way out: `SYSTEM_EXIT_EVENT` is
@@ -761,7 +774,7 @@ export class GlassesController {
       this.exitTimer = null
       if (this.stopped) return
       this.shutdown()
-      this.platform.exitNow?.()
+      this.platform.exitNow?.('server unreachable')
     }, FATAL_LINGER_MS)
   }
 
@@ -850,9 +863,9 @@ export class GlassesController {
     // "The life of the app" was taken literally and the ids thrown away, which
     // left nothing able to stop them once the host took the app down — two
     // clocks drawing to a revoked panel for as long as the WebView lasted.
-    this.spinnerTimer = setInterval(() => this.tickSpinner(), SPINNER_INTERVAL_MS)
     this.autoTimer = setInterval(() => {
       this.tickScreenOff()
+      this.tickIdleExit()
       this.tickAutoAdvance()
       // The slow settings poll rides the same clock: one GET every couple of
       // minutes, so a timeout edited on the phone reaches running glasses
@@ -897,7 +910,30 @@ export class GlassesController {
   }
 
   /**
-   * Take the timeout the settings screen holds. Fire-and-forget: an app that
+   * Close the app once nobody has used it for `exitIdleMs`.
+   *
+   * The glasses drain several times faster while an app is open, with the panel
+   * dark and nothing written to it, so putting the panel out does not save the
+   * battery and closing does. It counts in the background too, where the drain
+   * is the same.
+   *
+   * Voice and choice are the wearer mid-input: a draft would be lost.
+   */
+  private tickIdleExit(): void {
+    if (this.exitIdleMs <= 0 || this.stopped || this.demo || this.exitTimer) return
+    const { mode } = this.state
+    if (mode !== 'session_list' && mode !== 'conversation' && mode !== 'overlay') return
+    const now = Date.now()
+    if (now - Math.max(this.lastGestureAt, this.openedAt) < this.exitIdleMs) return
+    if (now - this.lastActivityAt < EXIT_ARRIVAL_GRACE_MS) return
+    this.log('info', `idle exit: no gesture for ${Math.round(this.exitIdleMs / 1000)}s`)
+    this.saveResumePoint()
+    this.shutdown()
+    this.platform.exitNow?.('idle')
+  }
+
+  /**
+   * Take the timeouts the settings screen holds. Fire-and-forget: an app that
    * cannot reach its server keeps the built-in default, which the server's own
    * default matches.
    *
@@ -911,6 +947,8 @@ export class GlassesController {
       .then((view) => {
         const ms = screenOffMsFrom(view)
         if (ms !== null) this.screenOffIdleMs = ms
+        const exitMs = exitIdleMsFrom(view)
+        if (exitMs !== null) this.exitIdleMs = exitMs
         this.location?.setEnabled(view.shareLocation === true)
       })
       .catch(() => {})
@@ -1065,36 +1103,6 @@ export class GlassesController {
     // staying there is what "read it all" looks like.
   }
 
-  /** Advance the working indicator, but only where it is being looked at and
-   *  only while there is something to indicate. */
-  private tickSpinner(): void {
-    const st = this.state
-    // Nothing drawn from the background arrives, so an animation run there is
-    // spent entirely on the way to being dropped. A dark panel is the same
-    // audience.
-    if (this.stopped || !this.foreground || this.state.screenOff) return
-    if (!this.somethingIsWorking()) return
-    st.spinnerTick = (st.spinnerTick ?? 0) + 1
-    this.platform.renderHeader(st)
-  }
-
-  /** Whether a spinner is on screen at all. Nothing working means nothing to
-   *  redraw, and an idle app sends nothing. */
-  private somethingIsWorking(): boolean {
-    const st = this.state
-    if (st.mode === 'conversation') {
-      const pane = (this.currentSession()?.blocks ?? []).find((p) => p.blockId === st.selectedPaneId)
-      return (pane ?? this.currentSession())?.indicatorState === 'processing'
-    }
-    if (st.mode !== 'session_list') return false
-    // The list shows every row's badge, so any working agent keeps it moving.
-    return st.sessions.some(
-      (s) =>
-        s.indicatorState === 'processing' ||
-        (s.blocks ?? []).some((p) => p.indicatorState === 'processing'),
-    )
-  }
-
   // ── Suspend and resume ──
   //
   // The phone suspends the WebView whenever the Even app goes to the
@@ -1171,7 +1179,7 @@ export class GlassesController {
   onForegroundEnter(): void {
     if (this.stopped) return
     this.foreground = true
-    this.state.spinnerTick = 0
+    this.openedAt = Date.now()
     // Being brought back is the wearer's doing, so the panel relights: a
     // resume onto a dark screen reads as the crash it took a day to rule out.
     //
@@ -1325,10 +1333,6 @@ export class GlassesController {
     if (this.stopped) return
     this.stopped = true
     this.location?.stop()
-    if (this.spinnerTimer) {
-      clearInterval(this.spinnerTimer)
-      this.spinnerTimer = null
-    }
     if (this.autoTimer) {
       clearInterval(this.autoTimer)
       this.autoTimer = null
@@ -2281,11 +2285,11 @@ export class GlassesController {
   /**
    * Put the loudness on the panel, but not on every chunk of audio.
    *
-   * Four redraws a second is what the deliberately slow spinner exists to
-   * avoid, so this draws only when the step has actually changed and never
-   * faster than `LEVEL_REDRAW_MS`. What goes out is one container either way:
-   * the meter is the only thing that moved, and a container whose content has
-   * not changed is skipped before it reaches the panel.
+   * Every redraw is a BLE write, which the glasses' battery pays for, so this
+   * draws only when the step has actually changed and never faster than
+   * `LEVEL_REDRAW_MS`. What goes out is one container either way: the meter is
+   * the only thing that moved, and a container whose content has not changed is
+   * skipped before it reaches the panel.
    */
   private showMicLevel(rms: number): void {
     if (this.stopped || !this.foreground || this.state.screenOff) return

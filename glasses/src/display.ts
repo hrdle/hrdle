@@ -355,9 +355,6 @@ export interface AppState {
    * this file with the rest of what the panel says.
    */
   fatal?: 'offline'
-  /** Advances one frame per spinner tick while the shown session is working.
-   *  Absent in states built before the spinner existed; treated as 0. */
-  spinnerTick?: number
   /**
    * How far an over-long notice has scrolled, in lines.
    *
@@ -580,10 +577,10 @@ function isWaiting(s: Session): boolean {
  * Waiting used to get `[!]`, and on a real machine seven of eight rows carried
  * it — a mark almost everything has stopped distinguishing anything. Waiting
  * is the resting state of an agent; running is the news. So the badge is the
- * spinner and nothing else, and the rest of the answer is one tap away.
+ * working mark and nothing else, and the rest of the answer is one tap away.
  *
  * The blank is a full-width space, not an ordinary one: at 320 units it is
- * exactly a spinner frame wide, and 5-unit spaces would leave every unmarked
+ * exactly as wide as a padded mark, and 5-unit spaces would leave every unmarked
  * name starting three-quarters of a column to the left of the marked ones.
  */
 const BADGE_BLANK = '\u3000'
@@ -591,7 +588,7 @@ const BADGE_BLANK = '\u3000'
 /**
  * The mark on a session that wants the wearer.
  *
- * Full width, like the spinner and the blank, so the names beside it stay in
+ * Full width, like the blank, so the names beside it stay in
  * one column. The same glyph a relay item already used: to the reader the two
  * mean one thing - this one is asking - and which mechanism noticed is not
  * something to spend a second symbol on.
@@ -646,12 +643,12 @@ function padBadge(badge: string): string {
  * the panes can be below the fold when the heading is the last visible row -
  * which is exactly when the summary is the only thing there is to go on.
  */
-function workspaceLabel(s: Session, frame: string): string {
+function workspaceLabel(s: Session): string {
   const panes = s.blocks ?? []
   if (s.indicatorState === 'waiting_input') return WAITING_BADGE
   if (panes.some((p) => p.indicatorState === 'waiting_input')) return WAITING_BADGE
-  if (s.indicatorState === 'processing') return padBadge(frame)
-  if (panes.some((p) => p.indicatorState === 'processing')) return padBadge(frame)
+  if (s.indicatorState === 'processing') return padBadge(WORKING_MARK)
+  if (panes.some((p) => p.indicatorState === 'processing')) return padBadge(WORKING_MARK)
   return BADGE_BLANK
 }
 
@@ -690,38 +687,15 @@ const FOLD_MARK = '×'
 const CARD_SEPARATOR = '-'.repeat(Math.floor(CARD_WIDTH / textWidth('-')))
 
 /**
- * The working indicator, one frame per tick.
+ * The working mark. It does not move: every frame of a moving one is a BLE
+ * write, and writes are what drains the glasses fastest while the app is open.
  *
- * A static mark says the session was working when the screen was last drawn; a
- * moving one says it is working now, which is the question being asked. The
- * frames are all 320 units wide — an uneven set shifts everything after it on
- * each turn and reads as a shiver rather than a beat, which is what ruled out
- * the ASCII `|/-\` and the Braille spinner the CLI world uses (the firmware has
- * no glyphs for the latter at all).
- *
- * Two frames, not a rotation. At one frame per three seconds nobody sees a
- * turning triangle — they see whichever of `▲▶▼◀` happened to be up when they
- * looked, which is a different symbol each time and reads as four states rather
- * than one. A dot that grows and shrinks reads as one thing, beating, however
- * rarely it is sampled.
- *
- * These two are the only small glyphs the firmware carries that pair: `·` at 80
- * units and `•` at 144, against the 320 of every full-width mark. Everything
- * else this size is a punctuation mark on the baseline (`′ ″ ‘ ’`) or sits
- * raised off it (`° º ⁰`), which beats vertically as well as in size. Being
- * narrow is the point — a status mark should be the quietest thing on a row it
- * shares with a name, and `●` was a bullet hole in the middle of one.
+ * `•` is 144 units wide against the 320 of a full-width mark. Being narrow is
+ * the point: a status mark should be the quietest thing on a row it shares with
+ * a name. The firmware's other marks this small sit on the baseline or are
+ * raised off it.
  */
-const SPINNER = ['·', '•']
-
-
-/** Slow on purpose: each frame costs a BLE round trip, and the question is
- *  only whether something is alive. */
-export const SPINNER_INTERVAL_MS = 3000
-
-function spinnerFrame(state: AppState): string {
-  return SPINNER[(state.spinnerTick ?? 0) % SPINNER.length]
-}
+const WORKING_MARK = '•'
 
 /**
  * The recap block, capped in *display* lines.
@@ -962,7 +936,6 @@ function machineListBody(state: AppState): string {
   const groups = machineGroups(state)
   if (!groups.length) return '(no sessions)'
   const cursor = machineCursor(state)
-  const frame = spinnerFrame(state)
   // Windowed around the cursor, the notices strip taking one line when it is
   // there - the session list's shape, so a ninth machine is reachable.
   const lines = LIST_LINES - (hasNotificationRow(state) ? 1 : 0)
@@ -970,7 +943,7 @@ function machineListBody(state: AppState): string {
   return groups.slice(start, start + lines).map((g, j) => {
     const i = start + j
     const here = i === cursor ? CURSOR_HERE : CURSOR_NONE
-    const label = g.waiting > 0 ? WAITING_BADGE : g.working ? padBadge(frame) : BADGE_BLANK
+    const label = g.waiting > 0 ? WAITING_BADGE : g.working ? padBadge(WORKING_MARK) : BADGE_BLANK
     const waiting = g.waiting > 0 ? `  !${g.waiting}` : ''
     return `${here}${label} ${g.label}  ${g.count}${waiting}`
   }).join('\n')
@@ -1012,9 +985,9 @@ export function rowCursor(state: AppState): number {
 }
 
 /** The same for one pane. Waiting outranks working, for the same reason. */
-function paneStatusLabel(p: Pane, frame: string): string {
+function paneStatusLabel(p: Pane): string {
   if (p.indicatorState === 'waiting_input') return WAITING_BADGE
-  if (p.indicatorState === 'processing') return padBadge(frame)
+  if (p.indicatorState === 'processing') return padBadge(WORKING_MARK)
   return BADGE_BLANK
 }
 
@@ -1229,7 +1202,6 @@ function sessionListBody(state: AppState): string {
   // Relay waiting covers agent-declared items whose session indicator is not
   // waiting_input; those sessions still get the [!] marker.
   const relayWaitingIds = new Set(state.relayWaiting.map((i) => i.sessionId))
-  const frame = spinnerFrame(state)
   const cursor = rowCursor(state)
   // Pinned rather than scrolled with the rest. It replaces a banner that was
   // always on screen, and a notice that slid out of view as the reader walked
@@ -1261,7 +1233,7 @@ function sessionListBody(state: AppState): string {
       // The relay knows about questions herdr has not called `blocked` - an
       // agent's own declared wait. It cannot see the other direction, so the
       // indicator is consulted too rather than instead.
-      const label = relayWaitingIds.has(s.id) ? WAITING_BADGE : workspaceLabel(s, frame)
+      const label = relayWaitingIds.has(s.id) ? WAITING_BADGE : workspaceLabel(s)
       // Shut, a heading says how many panes it hides: every workspace is
       // bracketed, so without this a two-pane workspace shut looks exactly
       // like a one-pane workspace, and a tap on each does a different thing.
@@ -1274,7 +1246,7 @@ function sessionListBody(state: AppState): string {
     const panes = s.blocks ?? []
     const p = panes.find((x) => x.blockId === row.blockId)
     const dir = p ? paneDetail(p, panes) : ''
-    const name = `${here}${p ? paneStatusLabel(p, frame) : BADGE_BLANK}${PANE_INDENT}${paneName(p, row.blockId, s)}`
+    const name = `${here}${p ? paneStatusLabel(p) : BADGE_BLANK}${PANE_INDENT}${paneName(p, row.blockId, s)}`
     return withCtx(`${name}${dir ? ` ${dir}` : ''}`, ctxMark(p?.metrics))
   })
 
@@ -1524,7 +1496,7 @@ function conversationContent(state: AppState): {
     ? pane.indicatorState === 'waiting_input' || (!!pane.waitingToolName && pane.waitingToolName !== 'UserInput')
     : session ? isWaiting(session) : false
   const ind = pane ? pane.indicatorState : session?.indicatorState
-  const statusBadge = waiting ? '  [!] WAITING' : ind === 'processing' ? `  ${spinnerFrame(state)}` : ''
+  const statusBadge = waiting ? '  [!] WAITING' : ind === 'processing' ? `  ${WORKING_MARK}` : ''
   const demoTail = state.demo ? DEMO_TAIL : ''
 
   const msgs = state.conversation
@@ -2700,13 +2672,6 @@ export async function initDisplay(
 }
 
 /**
- * Redraw the header alone.
- *
- * The spinner changes nothing else, and a full update sends three containers
- * where one will do — three times the traffic, every tick, for the whole time
- * a session is working.
- */
-/**
  * What each container was last told to show, so an upgrade that would change
  * nothing is not sent at all.
  *
@@ -2881,19 +2846,6 @@ export function invalidatePanel(): void {
   // which is precisely the case the limit exists for.
   consecutiveDrops = 0
   gaveUp = false
-}
-
-export async function updateHeader(bridge: Bridge | null, state: AppState): Promise<void> {
-  if (!bridge || gaveUp || state.mode !== currentMode) return
-  // Whichever container the spinner lives in — the conversation's header, or
-  // the list's rows. One container either way; a full update sends three.
-  if (state.mode === 'session_list') {
-    // Container 1 is the notice when there is one; the rows are behind it.
-    await upgrade(bridge, sessionListNotice(state) ? 2 : 1, 'list', sessionListBody(state))
-    return
-  }
-  const { headerText } = conversationContent(state)
-  await upgrade(bridge, 1, 'header', headerText)
 }
 
 export async function updateDisplay(bridge: Bridge | null, state: AppState): Promise<void> {

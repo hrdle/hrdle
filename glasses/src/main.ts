@@ -6,7 +6,7 @@
 // Groq STT) and the LocalStorage URL setup flow.
 
 import { setBaseUrl, transcribe, reportLog } from './api.ts'
-import { initDisplay, updateDisplay, updateHeader, setupEvents, buildSetupGuide, screenText, panelWrites, panelDrops, setPanelTrace, invalidatePanel, startMic, stopMic } from './display.ts'
+import { initDisplay, updateDisplay, setupEvents, buildSetupGuide, screenText, panelWrites, panelDrops, setPanelTrace, invalidatePanel, startMic, stopMic } from './display.ts'
 import type { AppState, Bridge } from './display.ts'
 import { AppLocationAccuracy } from '@evenrealities/even_hub_sdk'
 import { GlassesController, MIC_SAMPLE_RATE } from './controller.ts'
@@ -111,17 +111,17 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
   // while one is in flight collapse into the latest state, which is the only
   // one worth drawing anyway.
   let renders = 0
-  let pending: { state: AppState; headerOnly: boolean } | null = null
+  let pending: AppState | null = null
   let draining = false
   /** Set once the host has taken the app down; see `releaseHostResources`. */
   let stopped = false
 
   async function drainRenders(): Promise<void> {
     while (pending && !stopped) {
-      const { state, headerOnly } = pending
+      const state: AppState = pending
       pending = null
       try {
-        await (headerOnly ? updateHeader(bridge, state) : updateDisplay(bridge, state))
+        await updateDisplay(bridge, state)
       } catch (err) {
         trace(`updateDisplay failed (mode=${state.mode}): ${err}`, 'error', (err as Error)?.stack)
       }
@@ -129,12 +129,9 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
     draining = false
   }
 
-  function enqueue(state: AppState, headerOnly: boolean): void {
+  function enqueue(state: AppState): void {
     if (stopped) return
-    // A full render supersedes a spinner tick waiting behind it — it draws the
-    // header too, and drawing it twice would be the overlap this queue exists
-    // to prevent.
-    pending = { state, headerOnly: headerOnly && (pending?.headerOnly ?? true) }
+    pending = state
     if (draining) return
     draining = true
     void drainRenders()
@@ -180,11 +177,7 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
       // Just the startup burst — that is where frames used to pile up.
       if (++renders <= 10) trace(`render #${renders} mode=${state.mode} sessions=${state.sessions.length}`)
       publishScreen(state)
-      enqueue(state, false)
-    },
-    renderHeader(state) {
-      publishScreen(state)
-      enqueue(state, true)
+      enqueue(state)
     },
     // The host app's own store, which outlives the WebView the phone suspends.
     saveState(json) {
@@ -216,7 +209,7 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
         trace(`shutDownPageContainer failed: ${err}`, 'error', (err as Error)?.stack)
       }
     },
-    exitNow() {
+    exitNow(reason) {
       // Mode 0 — no dialogue. `requestExit` uses mode 1 because a double-tap is
       // the wearer asking and they are allowed to change their mind; this is
       // the run reporting that it has nothing left to do, and a cancelled exit
@@ -225,7 +218,7 @@ async function startGlassesMode(bridge: NonNullable<Awaited<ReturnType<typeof in
       // Released here rather than waiting for `SYSTEM_EXIT_EVENT`: the event
       // may not arrive at all for an exit we asked for, and everything this
       // holds is already useless.
-      trace('closing: server unreachable')
+      trace(`closing: ${reason}`)
       releaseHostResources()
       try {
         void Promise.resolve(bridge.shutDownPageContainer(0)).then((ok) => {

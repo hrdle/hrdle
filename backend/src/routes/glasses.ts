@@ -15,6 +15,7 @@ import {
   sttTargets,
 } from '../services/stt-provider';
 import {
+  MIN_EXIT_IDLE_SECONDS,
   STT_MODELS,
   glassesSettingsView,
   loadGlassesSettings,
@@ -451,6 +452,11 @@ const GlassesSettingsPatchSchema = z.object({
   sttModel: z.enum(STT_MODELS).nullable().optional(),
   // Seconds before the glasses blank their panel. 0 = never, an hour at most.
   screenOffSeconds: z.number().int().min(0).max(3600).nullable().optional(),
+  // Seconds without a gesture before the glasses app closes. 0 = never.
+  exitIdleSeconds: z
+    .union([z.literal(0), z.number().int().min(MIN_EXIT_IDLE_SECONDS).max(3600)])
+    .nullable()
+    .optional(),
   // A custom OpenAI-shaped transcription endpoint. http(s) only - audio goes
   // wherever this points, so a URL that is not one is refused here rather
   // than failing every utterance later.

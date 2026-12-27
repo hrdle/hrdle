@@ -36,7 +36,6 @@ function platform(): GlassesPlatform {
   return {
     onDevice: false,
     render() {},
-    renderHeader() {},
     requestExit() {},
     async startMicCapture() { return true },
     async stopMicCapture() {},
@@ -455,7 +454,6 @@ describe('a release with no phrase open', () => {
     const c = new GlassesController({
       onDevice: false,
       render() { draws++ },
-      renderHeader() {},
       requestExit() {},
       async startMicCapture() { return true },
       async stopMicCapture() {},

@@ -35,7 +35,6 @@ function state(over: Partial<Record<string, unknown>>): AppState {
     relayWaiting: [],
     relayInfo: [],
     overlayItemId: null,
-    spinnerTick: 0,
   } as unknown as AppState
 }
 

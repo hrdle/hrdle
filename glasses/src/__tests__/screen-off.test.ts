@@ -20,7 +20,6 @@ function platform(counts: { exits: number }): GlassesPlatform {
   return {
     onDevice: false,
     render() {},
-    renderHeader() {},
     requestExit() {
       counts.exits++
     },

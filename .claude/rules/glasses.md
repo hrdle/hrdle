@@ -208,6 +208,17 @@ on `GlassesRelayItem` and a reader on this side. Reach for an ehpk rebuild only
 for what is genuinely about the screen or the gesture - and when one is
 unavoidable, spend it on making the *next* one unnecessary.
 
+## The glasses' battery
+
+Measured on one G2: about 1% an hour with the app closed, 8% with it open, dark
+and writing nothing, 12% in everyday use. So **a dark panel saves little and
+closing the app saves most**, and each BLE write costs on top. Nothing animates
+on the panel for that reason.
+
+Closing without the host's dialogue (`shutDownPageContainer(0)`) from the root
+page is grounds for rejection in the Even Hub review, so the idle exit is off by
+default.
+
 ## Text on the G2
 
 What the G2 itself draws stays English: Japanese is full-width, so the line
