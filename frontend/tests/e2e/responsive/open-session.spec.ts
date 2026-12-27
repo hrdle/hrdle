@@ -221,7 +221,7 @@ for (const [name, open] of [
   });
 }
 
-test('what was being typed in Settings outlasts a page of it asked for by name, on a phone held sideways too', async ({ page }) => {
+test('what was being typed in Settings outlasts the main opened and a page asked for by name, on a phone held sideways too', async ({ page }) => {
   if (isPhone()) await page.setViewportSize({ width: 851, height: 393 });
   const heard = await boot(page);
   await openSettings(page);
@@ -231,10 +231,24 @@ test('what was being typed in Settings outlasts a page of it asked for by name, 
   await notify(page, { sessionId: 'notes' });
   await expectInFront(page, heard, 'notes');
   await expect(page.locator('#peer-nickname')).toBeHidden();
+  await openMain(page, 'demo');
   await dispatch(page, 'hrdle-open-settings', { page: 'voice' });
   await expect(page.locator('#peer-nickname')).toBeVisible();
   await expect(page.locator('#peer-nickname')).toHaveValue('my mac');
 });
+
+for (const [name, item] of [['Settings', '設定'], ['the move sheet', '移動…']] as const)
+  test(`${name}, opened from a pane's menu, gives the focus back to the menu's button`, async ({ page }) => {
+    test.skip(isPhone(), 'a phone has the menu in its header');
+    await boot(page);
+    const menu = page.getByRole('button', { name: 'このペインの操作' }).first();
+    await menu.click();
+    await page.getByRole('button', { name: item, exact: true }).filter({ visible: true }).first().click();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(menu).toBeFocused();
+  });
 
 test('Settings opened again gives the focus back to what opened it this time', async ({ page }) => {
   test.skip(isPhone(), "a phone's list keeps Settings behind a menu, which is gone by then");

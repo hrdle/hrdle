@@ -749,12 +749,14 @@ export function App() {
 			const listed = apiSessions.find(
 				(s) => s.main && s.id === workspaceId && isSameNotificationPeer(s.peerId, peerId),
 			);
+			// Done with once it has switched the main on, but one already out of
+			// the way may hold something typed.
+			setSettingsRequest((previous) => (previous?.putAway ? previous : null));
 			openAndShow(
 				listed
 					? apiToOpenSession(listed)
 					: { id: workspaceId, name: "main", state: "idle", main: true, peerId },
 			);
-			setSettingsRequest(null);
 		};
 		window.addEventListener(OPEN_MAIN_EVENT, onOpenMain);
 		return () => window.removeEventListener(OPEN_MAIN_EVENT, onOpenMain);

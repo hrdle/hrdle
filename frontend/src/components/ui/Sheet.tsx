@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the backdrop's click repeats the close button, and Escape is handled on the window */
 import { X } from "lucide-react";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isPhone } from "../../utils/device-type";
 import { ignorePress } from "../../utils/ignored-press";
@@ -20,6 +20,8 @@ export function nextFocusStop(count: number, at: number, back: boolean): number 
 }
 
 interface OpenModal {
+	/** What had the focus before this, or a modal in it, took it. */
+	from?: HTMLElement | null;
 	contains: (other: OpenModal) => boolean;
 }
 
@@ -73,15 +75,6 @@ export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose
 	close.current = onClose;
 	const openedFrom = useRef<HTMLElement | null>(null);
 
-	// The effects run again when Settings is shown after being hidden, a sheet's
-	// in it before its own. So this is read before either moves the focus, and a
-	// sheet still goes back to what it was opened from in there.
-	useLayoutEffect(() => {
-		const under = panel.current?.parentElement?.closest('[aria-modal="true"]');
-		if (openedFrom.current && under?.contains(openedFrom.current)) return;
-		openedFrom.current = document.activeElement as HTMLElement | null;
-	}, [panel]);
-
 	useEffect(() => {
 		const root = panel.current;
 		const token: OpenModal & { el: HTMLElement | null } = {
@@ -89,6 +82,13 @@ export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose
 			contains: (other) => !!root && root !== (other as typeof token).el && root.contains((other as typeof token).el),
 		};
 		const pop = pushModal(token);
+		// This runs again when Settings is shown after being hidden, a sheet's in
+		// it before its own: the sheet has the focus by then, and still goes back
+		// to what it was opened from in there.
+		const inner = openModals.find((m) => token.contains(m));
+		token.from = inner ? inner.from : (document.activeElement as HTMLElement | null);
+		const under = root?.parentElement?.closest('[aria-modal="true"]');
+		if (!openedFrom.current || !under?.contains(openedFrom.current)) openedFrom.current = token.from ?? null;
 		const opener = openedFrom.current;
 		// With a sheet over it already, the focus is the sheet's.
 		if (isTopModal(token)) {
