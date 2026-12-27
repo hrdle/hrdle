@@ -1,7 +1,7 @@
 import { expect, type Page, test } from '@playwright/test';
 import { answerSubscribe, bootApp } from './fixtures';
 
-/** Bringing back a session whose workspace is gone: the main's card, and another server's from the history. */
+/** Bringing back a session whose workspace is gone: the main's card, and one opened from the history. */
 
 const at = '2026-01-01T00:00:00.000Z';
 const session = (id: string, more: object = {}) => ({
@@ -22,10 +22,14 @@ interface Seen {
   subscribed: string[];
   /** What was asked of a server to change something, as `METHOD host path`, and its body. */
   asked: { what: string; body: unknown }[];
+  /** Awaited before a resume or a create is answered. */
+  held: Promise<void>;
+  /** Answer them with an error. */
+  refuse: boolean;
 }
 
 async function boot(page: Page, sessions: object[], peerSessions?: object[]): Promise<Seen> {
-  const seen: Seen = { subscribed: [], asked: [] };
+  const seen: Seen = { subscribed: [], asked: [], held: Promise.resolve(), refuse: false };
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   await page.routeWebSocket('**/ws/**', (ws) => {
     const send = (message: object) => ws.send(JSON.stringify(message));
@@ -55,13 +59,15 @@ async function boot(page: Page, sessions: object[], peerSessions?: object[]): Pr
     await expect.poll(() => seen.subscribed.at(-1)).toBe('own demo');
   }
 
-  await page.route(/\/api\/(sessions(\/closed)?|conversations\/conversation-closed\/resume)$/, (route) => {
+  await page.route(/\/api\/(sessions(\/closed)?|conversations\/conversation-closed\/resume)$/, async (route) => {
     const request = route.request();
     const { host, pathname } = new URL(request.url());
     if (request.method() === 'GET') return route.fallback();
     const server = host.startsWith('mac-mini') ? 'mac' : 'own';
     seen.asked.push({ what: `${request.method()} ${server} ${pathname}`, body: request.postDataJSON() });
     if (request.method() === 'DELETE') return route.fulfill({ json: { success: true } });
+    await seen.held;
+    if (seen.refuse) return route.fulfill({ status: 500, json: { error: 'refused' } });
     return route.fulfill({
       json: pathname.endsWith('/resume') ? { sessionId: 'back', name: 'back' } : session('back', { blocks: undefined }),
     });
@@ -112,37 +118,165 @@ for (const held of ['upright', 'sideways'] as const)
     });
   });
 
+/** Goes to the lost session from the history, which lists it on `peerId`'s machine. */
+async function goFromHistory(page: Page, peerId = 'local') {
+  const project = { dirName: 'project', projectPath: '/home/dev/project', projectName: 'project', sessionCount: 1, latestModified: at, peerId };
+  await page.route('**/api/peers/projects', (route) => route.fulfill({ json: { projects: [project] } }));
+  await page.route(`**/api/peers/${peerId}/projects/project/conversations`, (route) =>
+    route.fulfill({ json: { conversations: [{ sessionId: 'conversation-closed', projectPath: '/home/dev/project', projectName: 'project', lastPrompt: 'tidy up', modified: at, agent: 'claude', peerId }] } }),
+  );
+  await openList(page);
+  await pressGo(page);
+}
+
+async function pressGo(page: Page) {
+  await page.getByRole('button', { name: '履歴', exact: true }).click();
+  await page.getByRole('button', { name: '移動', exact: true }).click();
+}
+
+const list = (page: Page) => page.getByRole('button', { name: '履歴', exact: true });
+
+/** The session on screen, as `peer:id`: a phone's is the app's, a tablet's is the one its panes hold. */
+const inFront = (page: Page) =>
+  isPhone()
+    ? active(page)
+    : page.evaluate(() => {
+        const first = (node: { sessionKey?: string; children?: never[] }): string | undefined =>
+          node.children ? first(node.children[0]) : node.sessionKey;
+        const kept = Object.keys(localStorage).find((key) => key.endsWith('desktop-state'));
+        return first(JSON.parse(localStorage.getItem(kept ?? '') ?? '{}').root);
+      });
+
 for (const held of ['upright', 'sideways'] as const)
-  test.describe(`another server's lost session, opened from a phone's history, held ${held}`, () => {
+  test.describe(`a lost session opened from the history, held ${held}`, () => {
     test.beforeEach(async ({ page }) => {
-      test.skip(!isPhone(), 'only the phone resumes what the history opens');
+      test.skip(held === 'sideways' && !isPhone(), 'only a phone is turned');
       if (held === 'sideways') await page.setViewportSize(SIDEWAYS);
     });
 
-    async function openFromHistory(page: Page) {
-      const project = { dirName: 'project', projectPath: '/home/dev/project', projectName: 'project', sessionCount: 1, latestModified: at, peerId: PEER };
-      await page.route('**/api/peers/projects', (route) => route.fulfill({ json: { projects: [project] } }));
-      await page.route(`**/api/peers/${PEER}/projects/project/conversations`, (route) =>
-        route.fulfill({ json: { conversations: [{ sessionId: 'conversation-closed', projectPath: '/home/dev/project', projectName: 'project', lastPrompt: 'tidy up', modified: at, agent: 'claude', peerId: PEER }] } }),
-      );
-      await openList(page);
-      await page.getByRole('button', { name: '履歴', exact: true }).click();
-      await page.getByRole('button', { name: '移動', exact: true }).click();
-    }
+    test("this server's is resumed and opened", async ({ page }) => {
+      const seen = await boot(page, [session('demo'), lost('closed')]);
+      await goFromHistory(page);
+      await expect.poll(() => seen.asked).toEqual([RESUMED]);
+      await expect.poll(() => inFront(page)).toBe('local:back');
+      await expect.poll(() => seen.subscribed.at(-1)).toBe('own back');
+      expect(seen.subscribed).not.toContain('own closed');
+      await expect(list(page)).toHaveCount(0);
+    });
 
-    test('is resumed on that server, and opened there', async ({ page }) => {
+    test("another server's is resumed on that server, and opened there", async ({ page }) => {
       const seen = await boot(page, [session('demo')], [lost('closed')]);
-      await openFromHistory(page);
+      await goFromHistory(page, PEER);
       await expect.poll(() => seen.asked).toEqual([{ ...RESUMED, what: RESUMED.what.replace('own', 'mac') }]);
-      await expect.poll(() => active(page)).toBe(`${PEER}:back`);
+      await expect.poll(() => inFront(page)).toBe(`${PEER}:back`);
       await expect.poll(() => seen.subscribed.at(-1)).toBe('mac back');
     });
 
-    test('is made again on that server when its folder is not known', async ({ page }) => {
+    test('is made again on its server when its folder is not known', async ({ page }) => {
       const seen = await boot(page, [session('demo')], [lost('closed', { currentPath: undefined })]);
-      await openFromHistory(page);
+      await goFromHistory(page, PEER);
       await expect.poll(() => seen.asked).toEqual([{ what: 'POST mac /api/sessions', body: { name: 'closed', agent: 'claude' } }]);
-      await expect.poll(() => active(page)).toBe(`${PEER}:back`);
+      await expect.poll(() => inFront(page)).toBe(`${PEER}:back`);
       await expect.poll(() => seen.subscribed.at(-1)).toBe('mac back');
+    });
+
+    test('is made again when the id of its conversation is not known', async ({ page }) => {
+      // Found by the id its pane had, which its own fields do not carry.
+      const closed = lost('closed', { ccSessionId: undefined, blocks: [{ blockId: '%1', isActive: true, agentSessionId: 'conversation-closed' }] });
+      const seen = await boot(page, [session('demo'), closed]);
+      await goFromHistory(page);
+      await expect.poll(() => seen.asked).toEqual([
+        { what: 'POST own /api/sessions', body: { name: 'closed', workingDir: '/home/dev/project', agent: 'claude' } },
+      ]);
+      await expect.poll(() => inFront(page)).toBe('local:back');
+      await expect.poll(() => seen.subscribed.at(-1)).toBe('own back');
+    });
+
+    test('leaves the list and the session behind it in place until it is back', async ({ page }) => {
+      const seen = await boot(page, [session('demo'), lost('closed')]);
+      let answer = () => {};
+      seen.held = new Promise((resolve) => { answer = resolve; });
+      await goFromHistory(page);
+      await expect.poll(() => seen.asked).toEqual([RESUMED]);
+      await page.waitForTimeout(300);
+      await expect(list(page)).toBeVisible();
+      expect(await inFront(page)).toBe('local:demo');
+      answer();
+      await expect.poll(() => inFront(page)).toBe('local:back');
+      await expect(list(page)).toHaveCount(0);
     });
   });
+
+test.describe('a lost session opened from the history of a PC or a tablet', () => {
+  test.beforeEach(() => test.skip(isPhone(), 'a phone does not say it failed, and opens what comes back last'));
+
+  function hold(seen: Seen): () => void {
+    let answer = () => {};
+    seen.held = new Promise((resolve) => { answer = resolve; });
+    return () => answer();
+  }
+
+  test('that cannot be resumed says so, and what was open stays', async ({ page }) => {
+    const seen = await boot(page, [session('demo'), lost('closed')]);
+    seen.refuse = true;
+    await goFromHistory(page);
+    await expect(page.getByText('会話の再開に失敗しました')).toBeVisible();
+    expect(await inFront(page)).toBe('local:demo');
+    expect(seen.subscribed.at(-1)).toBe('own demo');
+    await expect(list(page)).toBeVisible();
+  });
+
+  test('does not take the place of a session picked while it was coming back', async ({ page }) => {
+    const seen = await boot(page, [session('demo'), session('notes'), lost('closed')]);
+    const answer = hold(seen);
+    await goFromHistory(page);
+    await expect.poll(() => seen.asked).toEqual([RESUMED]);
+    await page.getByRole('button', { name: /^notes/ }).and(page.locator(':not([aria-expanded])')).click();
+    await expect.poll(() => inFront(page)).toBe('local:notes');
+    await openList(page);
+    const answered = page.waitForResponse('**/resume');
+    answer();
+    await answered;
+    await page.waitForTimeout(300);
+    expect(await inFront(page)).toBe('local:notes');
+    await expect(list(page)).toBeVisible();
+  });
+
+  test('does not take the place of a session picked by its number', async ({ page }) => {
+    const seen = await boot(page, [session('demo'), session('notes'), lost('closed')]);
+    const answer = hold(seen);
+    await goFromHistory(page);
+    await expect.poll(() => seen.asked).toEqual([RESUMED]);
+    await page.keyboard.press('Escape');
+    // The number of the one already open: picked again, it is still a choice.
+    await page.keyboard.press('Control+1');
+    const answered = page.waitForResponse('**/resume');
+    answer();
+    await answered;
+    await page.waitForTimeout(300);
+    expect(await inFront(page)).toBe('local:demo');
+  });
+
+  test('opens after the list was closed', async ({ page }) => {
+    const seen = await boot(page, [session('demo'), lost('closed')]);
+    const answer = hold(seen);
+    await goFromHistory(page);
+    await expect.poll(() => seen.asked).toEqual([RESUMED]);
+    await page.keyboard.press('Escape');
+    await expect(list(page)).toHaveCount(0);
+    answer();
+    await expect.poll(() => inFront(page)).toBe('local:back');
+  });
+
+  test('pressed again while it is being made is made once', async ({ page }) => {
+    const seen = await boot(page, [session('demo'), lost('closed', { currentPath: undefined })]);
+    const answer = hold(seen);
+    await goFromHistory(page);
+    await expect.poll(() => seen.asked).toHaveLength(1);
+    await pressGo(page);
+    await page.waitForTimeout(300);
+    answer();
+    await expect.poll(() => inFront(page)).toBe('local:back');
+    expect(seen.asked).toHaveLength(1);
+  });
+});
