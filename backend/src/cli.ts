@@ -19,7 +19,7 @@ import { VERSION } from './version';
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'location' | 'lan' | 'speaker' | 'migrate-rex' | 'cleanup-herdr';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'location' | 'activity' | 'lan' | 'speaker' | 'migrate-rex' | 'cleanup-herdr';
   port: number;
   host: string;
   password?: string;
@@ -45,8 +45,10 @@ interface CliOptions {
   migrateApply?: boolean;
   migrateFrom?: string;
   migrateForce?: boolean;
-  /** `--json`, for `location`. */
+  /** `--json`, for `location` and `activity`. */
   json?: boolean;
+  /** `--accel`, for `activity`. */
+  accelSeconds?: number;
   /** Everything after `lan` or `speaker`, which have flags of their own. */
   lanArgs?: string[];
 }
@@ -89,6 +91,12 @@ ${t('cli.usage')}
                             glasses app, whichever has location sharing on, and
                             prints the position, accuracy, age and which app
                             answered [--json]
+  ${IDENTITY.binaryName} activity            How the person is moving (still, on foot, cycling, in a
+                            vehicle), since when, and how sure the phone is,
+                            through the companion app. --accel <1-30> also
+                            reads the accelerometer for that many seconds.
+                            Exits 4 when the phone is not connected
+                            [--accel <seconds>] [--json]
   ${IDENTITY.binaryName} lan <sub>           The LAN the phone is on, through the companion app:
                             info | scan | http | forward | unpair
                             ("${IDENTITY.binaryName} lan" alone explains each)
@@ -158,6 +166,19 @@ export function parseArgs(args: string[]): CliOptions {
       case 'location':
         options.command = 'location';
         break;
+      case 'activity':
+        options.command = 'activity';
+        break;
+      case '--accel': {
+        i++;
+        const seconds = Number(args[i]);
+        if (!(seconds >= 1 && seconds <= 30)) {
+          console.error('--accel takes a number of seconds from 1 to 30');
+          process.exit(2);
+        }
+        options.accelSeconds = seconds;
+        break;
+      }
       case 'lan':
       case 'speaker':
         options.command = arg;
@@ -399,6 +420,12 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
     case 'location': {
       const { runLocation } = await import('./commands/location');
       await runLocation({ port: options.port, json: options.json });
+      return 'exit';
+    }
+
+    case 'activity': {
+      const { runActivity } = await import('./commands/activity');
+      await runActivity({ port: options.port, json: options.json, accelSeconds: options.accelSeconds });
       return 'exit';
     }
 

@@ -6,6 +6,7 @@ import {
   encodeLanFrame,
   LAN_FRAME,
   LAN_LIMITS,
+  LanActivitySchema,
   LanAppMessageSchema,
   LanForwardParamsSchema,
   LanHttpParamsSchema,
@@ -121,6 +122,7 @@ describe('lan destinations', () => {
     expect(LanInfoSchema.safeParse(fixtures.infoResult).success).toBe(true);
     expect(SpeakerStateSchema.parse(fixtures.speakerResult)).toEqual(fixtures.speakerResult as never);
     expect(PhoneFixSchema.parse(fixtures.locationResult)).toEqual(fixtures.locationResult);
+    expect<unknown>(LanActivitySchema.parse(fixtures.activityResult)).toEqual(fixtures.activityResult);
     expect(LanHttpResultSchema.safeParse(fixtures.httpResult).success).toBe(true);
     for (const f of fixtures.frames) {
       const hex = Buffer.from(encodeLanFrame(f.kind, f.stream, Buffer.from(f.payloadHex, 'hex'))).toString('hex');

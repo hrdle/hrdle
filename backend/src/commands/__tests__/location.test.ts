@@ -34,6 +34,13 @@ describe('formatLocation', () => {
     expect(out.lines).toHaveLength(2);
   });
 
+  test('says how fast the phone moved, when it told', () => {
+    const at = (speed: number) =>
+      formatLocation({ current: true, location: fix({ speed }), companion: 'answered', glasses: 'not-asked' }).lines[0];
+    expect(at(12.5)).toEndWith('(within 12 m), moving at 45 km/h');
+    expect(at(0)).toEndWith('moving at 0 km/h');
+  });
+
   test('says when the position is the last one rather than a reply, and flags a stale one', () => {
     const out = formatLocation({
       current: false,

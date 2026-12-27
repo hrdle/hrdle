@@ -27,6 +27,7 @@ export interface StoredFix {
   latitude: number;
   longitude: number;
   accuracy?: number;
+  speed?: number;
   capturedAt: number;
   receivedAt: number;
 }
@@ -44,6 +45,7 @@ export function dateFix(fix: PhoneFix, receivedAt: number): StoredFix {
     latitude: fix.latitude,
     longitude: fix.longitude,
     ...(fix.accuracy !== undefined ? { accuracy: fix.accuracy } : {}),
+    ...(fix.speed !== undefined ? { speed: fix.speed } : {}),
     capturedAt:
       captured !== undefined && captured <= receivedAt + FUTURE_TOLERANCE_MS ? Math.min(captured, receivedAt) : receivedAt,
     receivedAt,

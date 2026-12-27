@@ -7,6 +7,7 @@ paths:
   - "backend/src/routes/lan.ts"
   - "backend/src/commands/lan.ts"
   - "backend/src/{commands,routes}/location.ts"
+  - "backend/src/commands/activity.ts"
   - "backend/src/commands/speaker.ts"
   - "backend/src/services/speaker-audio.ts"
 ---
@@ -33,6 +34,9 @@ both test suites read `lan-fixtures.json`. Change all three together.
 - The phone's position is looked up only when `hrdle location` asks, and the app's
   switch decides, apart from the glasses app's own. The server keeps no copy of
   the companion's answer, since switching it off could not reach one
+- The activity is Android's to notice: the app registers for its changes and is
+  woken by them, and never polls or takes a position for it. The changes stay on
+  the phone, the server keeps none, and switching it off forgets them
 - **The phone opens audio from its own server only** (`hrdle speaker`), by an id
   under `/ws/lan/audio/`, and the server passes web streams through. Given a URL,
   or a playlist format such as HLS that names more of them, it would send GETs
@@ -57,6 +61,10 @@ both test suites read `lan-fixtures.json`. Change all three together.
   same goes for the position. The type is granted only when the service is started
   from a screen, so one Android restarted by itself has neither until the app is
   opened
+- The Activity Transition API gives no confidence, and Google does not say that
+  it reports the current activity on registering. `hrdle activity` therefore takes one
+  reading from the sampling API while it is asked, and removes it again. A phone
+  that has long been still may not answer that one
 - Playing with the screen locked needs a foreground service. `mediaPlayback` is
   taken when the relay starts and not when something plays, for the reason above.
   From targetSdk 37, on Android 17, the service must also have been started from

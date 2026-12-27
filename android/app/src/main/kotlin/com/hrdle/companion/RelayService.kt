@@ -31,6 +31,7 @@ class RelayService : Service() {
             .apply { setReferenceCounted(false) }
     }
     private var lan: AndroidLan? = null
+    private val activity by lazy { AndroidActivity(this) }
     private var speaker: AndroidSpeaker? = null
     private val announced = HashSet<String>()
 
@@ -67,7 +68,7 @@ class RelayService : Service() {
             val sound = AndroidSpeaker(this, server, ::command)
             speaker = sound
             val started = Relay(
-                server.url, server.token, BuildConfig.VERSION_NAME, network, approvals,
+                server.url, server.token, BuildConfig.VERSION_NAME, network, activity, approvals,
                 AndroidPosition(this) { locating }, sound,
                 onChange = ::refresh, stayAwake = { wakeLock.acquire(it) },
             )
@@ -75,6 +76,7 @@ class RelayService : Service() {
             relay = started
             network.start()
             started.start()
+            activity.listen()
         } else {
             if (locating && !couldLocate) lan?.askNameAgain()
             if (!Store(this).playsSound) speaker?.stop()
@@ -164,6 +166,7 @@ class RelayService : Service() {
     override fun onDestroy() {
         val stopping = relay
         relay = null
+        activity.stop()
         speaker?.release()
         speaker = null
         lan?.stop()

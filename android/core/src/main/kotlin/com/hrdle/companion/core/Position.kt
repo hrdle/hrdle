@@ -1,7 +1,7 @@
 package com.hrdle.companion.core
 
-/** Where the phone is. [accuracy] is in meters, [at] when it was found (Unix ms). */
-data class Position(val latitude: Double, val longitude: Double, val accuracy: Double?, val at: Long)
+/** Where the phone is. [accuracy] is in meters, [at] when it was found (Unix ms), [speed] in m/s. */
+data class Position(val latitude: Double, val longitude: Double, val accuracy: Double?, val at: Long, val speed: Double? = null)
 
 fun interface PositionProvider {
     /**

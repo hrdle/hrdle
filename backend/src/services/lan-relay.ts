@@ -57,6 +57,7 @@ interface Pending {
 const MARGIN_MS = 5_000;
 
 function waitFor(request: LanRequest): number {
+  if (request.op === 'activity') return Math.max(request.params.timeoutMs, request.params.accelMs) + MARGIN_MS;
   if (request.op === 'http') return request.params.timeoutMs + MARGIN_MS;
   if (request.op === 'scan') return request.params.durationMs + MARGIN_MS;
   if (request.op === 'speaker') return request.params.timeoutMs + MARGIN_MS;
