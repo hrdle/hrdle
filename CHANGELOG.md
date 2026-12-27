@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.7] - 2026-12-27
+
+### Added
+- The glasses app can close itself after a time without a ring gesture. The
+  glasses drain about eight times faster while it is open, even with the panel
+  dark. Off until a time is set in the glasses' settings. While it is closed,
+  notifications still reach the glasses through the phone.
+
+### Changed
+- On the glasses, the mark on a working session stands still. Moving it cost
+  battery.
+
+Both need the next version of the glasses app.
+
 ## [0.5.6] - 2026-12-27
 
 ### Fixed
