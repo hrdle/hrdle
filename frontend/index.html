@@ -71,34 +71,50 @@
       window.addEventListener('unhandledrejection', function(e) {
         _fbErrors.push('Promise: ' + (e.reason && e.reason.message || e.reason || 'unknown'));
       });
-      // Show fallback if React doesn't mount within 4 seconds
+      var _fbRoot = document.getElementById('root');
+      var _fbClearing = false;
+      function _fbShow() {
+        document.getElementById('fallback').style.display = 'block';
+        if (_fbErrors.length > 0 && !_fbClearing) {
+          document.getElementById('fallback-log').textContent = 'Errors: ' + _fbErrors.join(' | ');
+        }
+      }
+      var _fbShown = false;
       var _fbTimer = setTimeout(function() {
-        var root = document.getElementById('root');
-        if (!root || !root.hasChildNodes()) {
-          document.getElementById('fallback').style.display = 'block';
-          if (_fbErrors.length > 0) {
-            document.getElementById('fallback-log').textContent = 'Errors: ' + _fbErrors.join(' | ');
-          }
+        if (!_fbRoot.hasChildNodes()) {
+          _fbShown = true;
+          _fbShow();
         }
       }, 4000);
-      // Cancel fallback timer once React mounts
       var _fbObs = new MutationObserver(function() {
-        clearTimeout(_fbTimer);
-        _fbObs.disconnect();
+        if (!_fbShown) {
+          clearTimeout(_fbTimer);
+          _fbObs.disconnect();
+          return;
+        }
+        // Still watching: React empties the root when an error reaches the
+        // top, and the buttons are then the only way out. A clear under way
+        // ends in a reload, which would take an app that someone had begun to use.
+        if (!_fbRoot.hasChildNodes()) _fbShow();
+        else if (!_fbClearing) document.getElementById('fallback').style.display = 'none';
       });
-      _fbObs.observe(document.getElementById('root'), { childList: true });
+      _fbObs.observe(_fbRoot, { childList: true });
 
       function clearCacheAndReload() {
         var log = document.getElementById('fallback-log');
         log.textContent = 'Clearing...';
-        Promise.all([
+        var clearing = Promise.all([
           navigator.serviceWorker ? navigator.serviceWorker.getRegistrations().then(function(regs) {
             return Promise.all(regs.map(function(r) { return r.unregister(); }));
           }) : Promise.resolve(),
           caches ? caches.keys().then(function(keys) {
             return Promise.all(keys.map(function(k) { return caches.delete(k); }));
           }) : Promise.resolve()
-        ]).then(function() {
+        ]);
+        // Not before: over plain HTTP `caches` is not defined, the line above
+        // throws, and no reload follows.
+        _fbClearing = true;
+        clearing.then(function() {
           log.textContent = 'Cleared, reloading...';
           setTimeout(function() { location.reload(); }, 500);
         }).catch(function(e) {
