@@ -22,6 +22,17 @@
     <string name="wifi_named">Wi-Fi: %1$s (%2$s)</string>
     <string name="wifi_unnamed">Wi-Fi: %1$s</string>
     <string name="allow_ssid">Show the Wi-Fi name (needs location)</string>
+    <string name="share_switch">Let %1$s ask where this phone is</string>
+    <string name="share_title">Share this phone\'s location?</string>
+    <string name="share_why">When you ask %1$s something that depends on where you are, such as what is nearby, it can ask this phone for its position.\n\nThe position is looked up only when %1$s asks, never on a clock, and goes only to your own server. Each time it is asked shows under Recent requests.\n\nLAN access has to be on. You can switch this off here at any time. Android asks for the permission next.</string>
+    <string name="share_agree">Continue</string>
+    <string name="share_off">Off. The location is not given.</string>
+    <string name="share_on">On. The location is looked up only when %1$s asks.</string>
+    <string name="share_approximate">On, but Android gives only an approximate location. Allow the precise one in the settings if you want it.</string>
+    <string name="share_relay_off">On, but %1$s cannot ask while LAN access is off.</string>
+    <string name="share_denied">Android does not let this app use the location, so none is given.</string>
+    <string name="share_allow">Allow location</string>
+    <string name="need_location">The location is not allowed for this app. Choose \"While using the app\" and the precise location in the settings.</string>
     <string name="allow_battery">Keep working with the screen off</string>
     <string name="need_notifications">Notifications have to be allowed: approvals arrive there.</string>
     <string name="open_settings">Open settings</string>

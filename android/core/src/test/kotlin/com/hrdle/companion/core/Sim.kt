@@ -12,7 +12,7 @@ import javax.net.ssl.X509TrustManager
 /**
  * The relay without a phone: `sim <https url> <password|-> <interface> <approve|deny|ignore>`.
  * The interface stands in for the Wi-Fi. For a development server only: it
- * checks no certificate and answers its own approvals.
+ * checks no certificate, answers its own approvals and is at a made-up place.
  */
 fun main(args: Array<String>) {
     val (server, password, name, answer) = args.toList()
@@ -39,7 +39,8 @@ fun main(args: Array<String>) {
             if (answer != "ignore") approvals.answer(it.id, answer == "approve")
         }
     }
-    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, approvals, client = client)
+    val positions = PositionProvider { Position(12.5, -45.25, 8.5, System.currentTimeMillis()) }
+    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, approvals, positions, client = client)
     relay.start()
     Thread.currentThread().join()
 }

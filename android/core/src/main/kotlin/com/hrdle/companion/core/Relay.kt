@@ -34,6 +34,7 @@ class Relay(
     private val appVersion: String,
     private val lan: LanProvider,
     val approvals: Approvals,
+    private val positions: PositionProvider,
     private val onChange: () -> Unit = {},
     /** Keep the processor on for this long. Each call replaces the last. */
     private val stayAwake: (ms: Long) -> Unit = {},
@@ -227,6 +228,7 @@ class Relay(
             val value = when (op) {
                 "info" -> info()
                 "scan" -> scan(p)
+                "location" -> location(p)
                 "http" -> http(id, p)
                 "forward" -> forward(id, p)
                 else -> throw LanException("invalid", "this app does not know $op")
@@ -269,6 +271,13 @@ class Relay(
             devices.put(JSONObject().put("ip", d.ip).put("names", JSONArray(d.names)).put("services", services).put("ssdp", ssdp))
         }
         return JSONObject().put("devices", devices)
+    }
+
+    private fun location(p: JSONObject): JSONObject {
+        val found = positions.find(p.getLong("timeoutMs").coerceIn(1000, 15_000))
+        val value = JSONObject().put("latitude", found.latitude).put("longitude", found.longitude).put("capturedAt", found.at)
+        found.accuracy?.let { value.put("accuracy", it) }
+        return value
     }
 
     private fun http(id: String, p: JSONObject): JSONObject {

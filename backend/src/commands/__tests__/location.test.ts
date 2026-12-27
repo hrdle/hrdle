@@ -9,45 +9,43 @@ const fix = (over: Record<string, unknown> = {}) => ({
   receivedAt: Date.now() - 170_000,
   ageSeconds: 180,
   stale: false,
+  source: 'companion' as const,
   ...over,
 });
 
 describe('formatLocation', () => {
-  test('says sharing is off rather than that nothing arrived', () => {
-    const out = formatLocation({ sharing: false, request: 'not-asked', location: null });
+  test('says of each app why there is no position', () => {
+    const out = formatLocation({ current: false, location: null, companion: 'location-off', glasses: 'no-app' });
     expect(out.found).toBe(false);
-    expect(out.lines.join('\n')).toContain('sharing is off');
+    expect(out.lines[1]).toStartWith('companion app: location sharing is off');
+    expect(out.lines[2]).toBe('glasses app: not open on the phone');
   });
 
-  test('says why there is no position', () => {
-    const noApp = formatLocation({ sharing: true, request: 'no-app', location: null });
-    expect(noApp.found).toBe(false);
-    expect(noApp.lines[0]).toContain('not open on the phone');
-    const timeout = formatLocation({ sharing: true, request: 'timeout', location: null });
-    expect(timeout.lines[0]).toContain('within 20 s');
+  test('names a reason it has no words for', () => {
+    const out = formatLocation({ current: false, location: null, companion: 'failed', glasses: 'sharing-off' });
+    expect(out.lines[1]).toBe('companion app: failed');
   });
 
-  test('prints the position, its accuracy and its age', () => {
-    const out = formatLocation({ sharing: true, request: 'answered', location: fix() });
+  test('prints the position, its accuracy, its age and which app gave it', () => {
+    const out = formatLocation({ current: true, location: fix(), companion: 'answered', glasses: 'not-asked' });
     expect(out.found).toBe(true);
     expect(out.lines[0]).toBe('35.681236, 139.767125 (within 12 m)');
-    expect(out.lines[1]).toContain('3 min ago');
+    expect(out.lines[1]).toContain('3 min ago, from the companion app');
     expect(out.lines).toHaveLength(2);
   });
 
-  test('says when the position is the last one rather than a reply', () => {
-    const out = formatLocation({ sharing: true, request: 'no-app', location: fix() });
-    expect(out.found).toBe(true);
-    expect(out.lines[2]).toStartWith('not current:');
-  });
-
-  test('flags a stale position', () => {
+  test('says when the position is the last one rather than a reply, and flags a stale one', () => {
     const out = formatLocation({
-      sharing: true,
-      request: 'timeout',
-      location: fix({ accuracy: undefined, capturedAt: 0, receivedAt: 0, ageSeconds: 3 * 3600, stale: true }),
+      current: false,
+      companion: 'not-connected',
+      glasses: 'timeout',
+      location: fix({ accuracy: undefined, capturedAt: 0, receivedAt: 0, ageSeconds: 3 * 3600, stale: true, source: 'glasses' }),
     });
-    expect(out.lines[1]).toContain('3 h ago');
-    expect(out.lines[3]).toStartWith('stale:');
+    expect(out.found).toBe(true);
+    expect(out.lines[1]).toContain('3 h ago, from the glasses app');
+    expect(out.lines[2]).toStartWith('not current:');
+    expect(out.lines[3]).toContain('not connected');
+    expect(out.lines[4]).toContain('within 20 s');
+    expect(out.lines[5]).toStartWith('stale:');
   });
 });

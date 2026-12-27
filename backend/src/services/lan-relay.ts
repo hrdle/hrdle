@@ -56,6 +56,7 @@ const MARGIN_MS = 5_000;
 function waitFor(request: LanRequest): number {
   if (request.op === 'http') return request.params.timeoutMs + MARGIN_MS;
   if (request.op === 'scan') return request.params.durationMs + MARGIN_MS;
+  if (request.op === 'location') return request.params.timeoutMs + MARGIN_MS;
   return 15_000;
 }
 

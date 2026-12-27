@@ -22,6 +22,17 @@
     <string name="wifi_named">Wi‑Fi: %1$s（%2$s）</string>
     <string name="wifi_unnamed">Wi‑Fi: %1$s</string>
     <string name="allow_ssid">Wi‑Fi の名前を表示する（位置情報の許可が必要）</string>
+    <string name="share_switch">%1$s からの現在地の問い合わせに答える</string>
+    <string name="share_title">このスマホの現在地を共有しますか？</string>
+    <string name="share_why">近くの店など、今いる場所によって答えが変わることを %1$s に頼んだとき、%1$s がこのスマホに現在地を問い合わせます。\n\n位置を調べるのは問い合わせがあったときだけで、定期的には調べません。送り先は自分のサーバだけです。問い合わせは「最近の依頼」に毎回表示されます。\n\n使うには「LAN への接続を許可する」もオンにしてください。共有は、この画面でいつでもオフにできます。続けると、Android の許可画面が表示されます。</string>
+    <string name="share_agree">続ける</string>
+    <string name="share_off">オフ（現在地は送りません）</string>
+    <string name="share_on">オン（%1$s から問い合わせがあったときだけ調べます）</string>
+    <string name="share_approximate">オンですが、Android がおおよその位置しか許可していません。正確な位置を送るには、設定で許可してください。</string>
+    <string name="share_relay_off">オンですが、LAN への接続がオフの間は問い合わせを受けられません。</string>
+    <string name="share_denied">Android で位置情報が許可されていないため、現在地は送りません。</string>
+    <string name="share_allow">位置情報を許可する</string>
+    <string name="need_location">このアプリに位置情報が許可されていません。設定で「アプリの使用中のみ許可」と「正確な位置情報」を選んでください。</string>
     <string name="allow_battery">画面を消していても使えるようにする</string>
     <string name="need_notifications">承認の依頼は通知で届くため、通知の許可が必要です。</string>
     <string name="open_settings">設定を開く</string>

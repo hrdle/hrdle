@@ -1,6 +1,5 @@
 package com.hrdle.companion
 
-import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,7 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Handler
 import android.os.IBinder
@@ -42,7 +40,14 @@ class RelayService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // From the notification, where entering the foreground again could lose
+        // the location type.
+        if (intent?.action == SHOW && relay != null) {
+            refresh()
+            return START_STICKY
+        }
         val server = Store(this).load()
+        val couldLocate = locating
         // A null intent is the system bringing the service back by itself, where
         // the location type is not allowed.
         if (server == null || !enterForeground(mayLocate = intent != null)) {
@@ -55,21 +60,23 @@ class RelayService : Service() {
             approvals.onChange = ::refresh
             val started = Relay(
                 server.url, server.token, BuildConfig.VERSION_NAME, network, approvals,
+                AndroidPosition(this) { locating },
                 onChange = ::refresh, stayAwake = { wakeLock.acquire(it) },
             )
             lan = network
             relay = started
             network.start()
             started.start()
-        }
+        } else if (locating && !couldLocate) lan?.askNameAgain()
         refresh()
         return START_STICKY
     }
 
+    private val locating get() = foregroundServiceType and ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION != 0
+
     private fun enterForeground(mayLocate: Boolean): Boolean {
         createChannels()
-        val located = mayLocate &&
-            checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val located = mayLocate && mayLocate()
         val plain = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
         val types = if (located) listOf(plain or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION, plain) else listOf(plain)
         return types.any { type -> runCatching { startForeground(ONGOING, ongoing(), type) }.isSuccess }
@@ -155,6 +162,7 @@ class RelayService : Service() {
     companion object {
         private const val OFF = "off"
         private const val SHOW = "show"
+        private const val ON = "on"
         private const val ONGOING = 1
         private const val APPROVAL = 2
         private const val ONGOING_CHANNEL = "relay"
@@ -168,8 +176,9 @@ class RelayService : Service() {
         /** Called on the main thread. */
         val listeners = CopyOnWriteArraySet<() -> Unit>()
 
+        /** From a screen. Also what gives a running relay the location, once allowed. */
         fun turnOn(context: Context) {
-            context.startForegroundService(Intent(context, RelayService::class.java).setAction(SHOW))
+            context.startForegroundService(Intent(context, RelayService::class.java).setAction(ON))
         }
 
         fun turnOff(context: Context) {

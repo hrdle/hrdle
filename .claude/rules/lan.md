@@ -6,6 +6,7 @@ paths:
   - "backend/src/services/lan*.ts"
   - "backend/src/routes/lan.ts"
   - "backend/src/commands/lan.ts"
+  - "backend/src/{commands,routes}/location.ts"
 ---
 
 # The companion app and the LAN it reaches
@@ -26,7 +27,10 @@ both test suites read `lan-fixtures.json`. Change all three together.
 - GET is approved once per device, not never: some devices switch on a GET
 - A forward carries anything, so its approval covers whatever passes. Loopback
   only, and a taken port is an error rather than another port
-- No URL, body or SSID in the server's log
+- No URL, body, SSID or position in the server's log
+- The phone's position is looked up only when `hrdle location` asks, and the app's
+  switch decides, apart from the glasses app's own. The server keeps no copy of
+  the companion's answer, since switching it off could not reach one
 
 ## Outside programs
 
@@ -41,7 +45,10 @@ both test suites read `lan-fixtures.json`. Change all three together.
 - targetSdk 37 closes the LAN until `ACCESS_LOCAL_NETWORK` is granted
 - `connectedDevice` is the service type with no daily limit; `dataSync` stops
   after six hours. The Wi-Fi's name needs fine location, and in the background
-  the `location` type as well, which cannot be taken without the permission
+  the `location` type as well, which cannot be taken without the permission. The
+  same goes for the position. The type is granted only when the service is started
+  from a screen, so one Android restarted by itself has neither until the app is
+  opened
 - `/ws/mux` is not used because any open connection to it keeps the session list
   being built and pushed
 
