@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.8] - 2026-12-27
+
+### Added
+- `hrdle location` can ask Hrdle Companion on the phone, so the glasses app no
+  longer has to be open. The app looks the position up only when asked. Sharing
+  has a switch of its own in the app, off at first, and needs LAN access on. The
+  glasses app is still asked when the companion does not answer.
+- `hrdle location` says which app answered. When neither does, it says why for
+  each.
+- Allowing the location in the companion app gives `hrdle lan info` the Wi-Fi's
+  name without switching LAN access off and on.
+
+### Changed
+- `hrdle location --json` has new fields: `current`, `companion`, `glasses` and
+  `location.source` replace `sharing` and `request`.
+
+The location and the Wi-Fi change need version 0.2.0 of the companion app.
+
 ## [0.5.7] - 2026-12-27
 
 ### Added
