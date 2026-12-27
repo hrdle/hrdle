@@ -28,7 +28,7 @@ interface Seen {
   refuse: boolean;
 }
 
-async function boot(page: Page, sessions: object[], peerSessions?: object[]): Promise<Seen> {
+async function boot(page: Page, sessions: object[], peerSessions?: object[], panes = ['%1']): Promise<Seen> {
   const seen: Seen = { subscribed: [], asked: [], held: Promise.resolve(), refuse: false };
   await page.addInitScript(() => localStorage.setItem('hrdle-language', 'ja'));
   await page.routeWebSocket('**/ws/**', (ws) => {
@@ -41,8 +41,10 @@ async function boot(page: Page, sessions: object[], peerSessions?: object[]): Pr
       if (msg.type === 'ping') send({ type: 'pong', timestamp: msg.timestamp });
       if (msg.type !== 'subscribe') return;
       seen.subscribed.push(`${ofPeer ? 'mac' : 'own'} ${msg.sessionId}`);
-      answerSubscribe(ws, msg, ['%1']);
-      const layout = { type: 'leaf', x: 0, y: 0, width: 80, height: 24, blockId: '%1' };
+      answerSubscribe(ws, msg, panes);
+      const width = Math.floor(81 / panes.length) - 1;
+      const leaves = panes.map((blockId, i) => ({ type: 'leaf', x: i * (width + 1), y: 0, width, height: 24, blockId }));
+      const layout = leaves.length === 1 ? leaves[0] : { type: 'horizontal', x: 0, y: 0, width: 80, height: 24, children: leaves };
       send({ type: 'layout', sessionId: msg.sessionId, layout, zoomedPaneId: null });
     });
   });
@@ -137,15 +139,15 @@ async function pressGo(page: Page) {
 const list = (page: Page) => page.getByRole('button', { name: '履歴', exact: true });
 
 /** The session on screen, as `peer:id`: a phone's is the app's, a tablet's is the one its panes hold. */
-const inFront = (page: Page) =>
-  isPhone()
-    ? active(page)
-    : page.evaluate(() => {
-        const first = (node: { sessionKey?: string; children?: never[] }): string | undefined =>
-          node.children ? first(node.children[0]) : node.sessionKey;
-        const kept = Object.keys(localStorage).find((key) => key.endsWith('desktop-state'));
-        return first(JSON.parse(localStorage.getItem(kept ?? '') ?? '{}').root);
-      });
+const inFront = async (page: Page) => (isPhone() ? active(page) : (await panesOf(page)).session);
+
+const panesOf = (page: Page) =>
+  page.evaluate(() => {
+    const first = (node: { sessionKey?: string; children?: never[] }): string | undefined =>
+      node.children ? first(node.children[0]) : node.sessionKey;
+    const { root, activePane } = JSON.parse(localStorage.getItem('hrdle-desktop-state') ?? '{}');
+    return { session: first(root), split: !!root.children, activePane };
+  });
 
 for (const held of ['upright', 'sideways'] as const)
   test.describe(`a lost session opened from the history, held ${held}`, () => {
@@ -181,8 +183,8 @@ for (const held of ['upright', 'sideways'] as const)
     });
 
     test('is made again when the id of its conversation is not known', async ({ page }) => {
-      // Found by the id its pane had, which its own fields do not carry.
-      const closed = lost('closed', { ccSessionId: undefined, blocks: [{ blockId: '%1', isActive: true, agentSessionId: 'conversation-closed' }] });
+      // Found by an id another agent left on it, which its own cannot be resumed by.
+      const closed = lost('closed', { ccSessionId: undefined, agentSessionId: 'conversation-closed' });
       const seen = await boot(page, [session('demo'), closed]);
       await goFromHistory(page);
       await expect.poll(() => seen.asked).toEqual([
@@ -266,6 +268,21 @@ test.describe('a lost session opened from the history of a PC or a tablet', () =
     await expect(list(page)).toHaveCount(0);
     answer();
     await expect.poll(() => inFront(page)).toBe('local:back');
+  });
+
+  test('opens in the pane it was asked for in, whichever is picked meanwhile', async ({ page }) => {
+    const seen = await boot(page, [session('demo'), lost('closed')], undefined, ['%1', '%2']);
+    const answer = hold(seen);
+    const pane = (id: string) => page.locator(`[data-block-id="${id}"]`).first();
+    await pane('%2').click();
+    await expect.poll(() => panesOf(page)).toEqual({ session: 'local:demo', split: true, activePane: '%2' });
+    await goFromHistory(page);
+    await expect.poll(() => seen.asked).toEqual([RESUMED]);
+    await page.keyboard.press('Escape');
+    await pane('%1').click();
+    await expect.poll(async () => (await panesOf(page)).activePane).toBe('%1');
+    answer();
+    await expect.poll(() => panesOf(page)).toEqual({ session: 'local:back', split: true, activePane: '%2' });
   });
 
   test('pressed again while it is being made is made once', async ({ page }) => {
