@@ -29,6 +29,8 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         if (store.load() == null) showPairing() else showMain()
+        // A relay the system brought back by itself has no location until a screen asks.
+        if (RelayService.relay != null && mayLocate()) RelayService.turnOn(this)
         RelayService.listeners += refresh
     }
 
@@ -103,6 +105,7 @@ class MainActivity : Activity() {
                 )
                 addView(text(getString(describe(relay?.state)), bold = true))
                 relay?.let { addView(text(RelayService.describe(this@MainActivity, it.wifi()))) }
+                sharing(relay != null)
                 options()
                 val forwards = relay?.openForwards().orEmpty()
                 if (forwards.isNotEmpty()) addView(text(getString(R.string.forwards), 18f, bold = true))
@@ -124,17 +127,61 @@ class MainActivity : Activity() {
         Relay.State.OUTDATED -> R.string.state_outdated
     }
 
+    @SuppressLint("UseSwitchCompatOrMaterialCode") // No AppCompat here.
+    private fun LinearLayout.sharing(relayOn: Boolean) {
+        val product = getString(R.string.product)
+        addView(
+            Switch(this@MainActivity).apply {
+                text = getString(R.string.share_switch, product)
+                textSize = 18f
+                minHeight = dp(56)
+                isChecked = store.sharesLocation
+                setOnCheckedChangeListener { _, on -> if (on) explainSharing() else share(false) }
+            },
+        )
+        val state = when {
+            !store.sharesLocation -> R.string.share_off
+            !mayLocate() -> R.string.share_denied
+            !relayOn -> R.string.share_relay_off
+            !mayLocate(precisely = true) -> R.string.share_approximate
+            else -> R.string.share_on
+        }
+        addView(text(getString(state, product), 14f))
+        if (state == R.string.share_denied) addView(button(getString(R.string.share_allow)) { askLocation(SHARING) })
+    }
+
+    /** Before Android's own question, which says nothing of what it is for. */
+    private fun explainSharing() {
+        AlertDialog.Builder(this).setTitle(R.string.share_title)
+            .setMessage(getString(R.string.share_why, getString(R.string.product)))
+            .setPositiveButton(R.string.share_agree) { _, _ -> if (mayLocate()) share(true) else askLocation(SHARING) }
+            .setNegativeButton(R.string.cancel) { _, _ -> showMain() }
+            .setOnCancelListener { showMain() }
+            .show()
+    }
+
+    private fun share(on: Boolean) {
+        store.sharesLocation = on
+        if (on && RelayService.relay != null) RelayService.turnOn(this)
+        showMain()
+    }
+
+    private fun askLocation(purpose: Int) = requestPermissions(
+        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), purpose,
+    )
+
+    /** Once refused twice, Android refuses by itself without showing anything. */
+    private fun explainDenied() {
+        AlertDialog.Builder(this).setMessage(R.string.need_location)
+            .setPositiveButton(R.string.open_settings) { _, _ ->
+                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
     @SuppressLint("BatteryLife") // Holding a connection for the person is what the app is for.
     private fun LinearLayout.options() {
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            addView(
-                button(getString(R.string.allow_ssid)) {
-                    requestPermissions(
-                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), LOCATION,
-                    )
-                },
-            )
-        }
+        if (!mayLocate(precisely = true)) addView(button(getString(R.string.allow_ssid)) { askLocation(WIFI_NAME) })
         if (!getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) {
             addView(
                 button(getString(R.string.allow_battery)) {
@@ -153,7 +200,10 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(request, permissions, results)
         val granted = results.firstOrNull() == PackageManager.PERMISSION_GRANTED
         if (request == NOTIFICATIONS && granted) return RelayService.turnOn(this)
+        if (request == SHARING && mayLocate()) return share(true)
+        if (request == WIFI_NAME && mayLocate() && RelayService.relay != null) RelayService.turnOn(this)
         showMain()
+        if (request == SHARING || (request == WIFI_NAME && !mayLocate(precisely = true))) explainDenied()
         if (request == NOTIFICATIONS) {
             AlertDialog.Builder(this).setMessage(R.string.need_notifications)
                 .setPositiveButton(R.string.open_settings) { _, _ ->
@@ -174,7 +224,8 @@ class MainActivity : Activity() {
     }
 
     private companion object {
-        const val LOCATION = 1
+        const val WIFI_NAME = 1
         const val NOTIFICATIONS = 2
+        const val SHARING = 3
     }
 }

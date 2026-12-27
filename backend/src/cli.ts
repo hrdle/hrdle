@@ -85,9 +85,10 @@ ${t('cli.usage')}
                             carry how it is said, "Hrdle=ハードル", which the
                             engine installed on this machine needs
                             [--session <id>] [--replace] [--glossary|--no-glossary]
-  ${IDENTITY.binaryName} location            Where the phone is: asks the glasses app (open on the
-                            phone, location sharing on) for a fix and prints its
-                            position, accuracy and age [--json]
+  ${IDENTITY.binaryName} location            Where the phone is: asks the companion app, then the
+                            glasses app, whichever has location sharing on, and
+                            prints the position, accuracy, age and which app
+                            answered [--json]
   ${IDENTITY.binaryName} lan <sub>           The LAN the phone is on, through the companion app:
                             info | scan | http | forward | unpair
                             ("${IDENTITY.binaryName} lan" alone explains each)

@@ -1,8 +1,6 @@
 package com.hrdle.companion
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -23,7 +21,7 @@ class AndroidLan(private val context: Context, private val onChange: () -> Unit)
 
     // The Wi-Fi's name comes only to a callback that asks for it, and only
     // while the app may use location.
-    private val wifi = object : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
+    private inner class WifiCallback : ConnectivityManager.NetworkCallback(FLAG_INCLUDE_LOCATION_INFO) {
         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
             val name = (capabilities.transportInfo as? WifiInfo)?.ssid
                 ?.takeIf { it.startsWith('"') }?.trim('"')
@@ -38,16 +36,32 @@ class AndroidLan(private val context: Context, private val onChange: () -> Unit)
         }
     }
 
+    private var wifi = WifiCallback()
+
     // The way to the server can change while the Wi-Fi stays as it is.
     private val default = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = onChange()
     }
 
     fun start() {
-        connectivity.registerNetworkCallback(
-            NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), wifi,
-        )
+        register(wifi)
         connectivity.registerDefaultNetworkCallback(default)
+    }
+
+    private fun register(callback: WifiCallback) = connectivity.registerNetworkCallback(
+        NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), callback,
+    )
+
+    /**
+     * After the location was allowed: a callback already registered hears the
+     * name only at the next change of the Wi-Fi. The two overlap, so no loss of
+     * the Wi-Fi goes unheard in between.
+     */
+    fun askNameAgain() {
+        val old = wifi
+        wifi = WifiCallback()
+        register(wifi)
+        connectivity.unregisterNetworkCallback(old)
     }
 
     fun stop() {
@@ -77,7 +91,7 @@ class AndroidLan(private val context: Context, private val onChange: () -> Unit)
     }
 
     private fun ssidReason() =
-        if (context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+        if (!context.mayLocate(precisely = true)) {
             "location permission not granted"
         } else "location is off, or the app may not use it now"
 

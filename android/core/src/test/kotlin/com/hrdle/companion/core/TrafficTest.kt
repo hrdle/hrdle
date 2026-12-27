@@ -190,7 +190,8 @@ class RelayTest {
     private val sockets = LinkedBlockingQueue<WebSocket>()
     private val lan = FixedLan(HOME)
     private val approvals = Approvals(timeoutMs = 5000)
-    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, approvals) }
+    private var positions = PositionProvider { Position(12.5, -45.25, 8.5, 1_700_000_000_000) }
+    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, approvals, { positions.find(it) }) }
 
     private fun accept() = server.enqueue(
         MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
@@ -237,6 +238,21 @@ class RelayTest {
         lan.wifi = HOME.copy(id = "w2")
         relay.networkChanged()
         assertEquals("failed", next("result").getJSONObject("error").getString("code"))
+    }
+
+    @Test
+    fun `gives the location when asked, or the reason it does not`() {
+        accept()
+        relay.start()
+        next("hello")
+        val socket = sockets.take()
+        socket.send(sample("r5"))
+        assertTrue(fixtures.getJSONObject("locationResult").similar(next("result").getJSONObject("value")))
+        assertEquals("location ok", relay.recent().first().let { "${it.what} ${it.outcome}" })
+        lan.wifi = null
+        positions = PositionProvider { throw LanException("location-off", "off") }
+        socket.send(sample("r5"))
+        assertEquals("location-off", next("result").getJSONObject("error").getString("code"))
     }
 
     @Test

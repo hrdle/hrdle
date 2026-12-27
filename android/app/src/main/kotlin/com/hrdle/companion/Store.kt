@@ -10,7 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Which server, and the token for it under a key that cannot leave the phone. */
+/** Which server, the token for it under a key that cannot leave the phone, and
+ *  whether that server may ask where the phone is. */
 class Store(context: Context) {
     private val prefs = context.getSharedPreferences("server", Context.MODE_PRIVATE)
 
@@ -33,6 +34,11 @@ class Store(context: Context) {
         val sealed = cipher.iv + cipher.doFinal(server.token.toByteArray())
         prefs.edit().putString("url", server.url).putString("token", Base64.encodeToString(sealed, Base64.NO_WRAP)).apply()
     }
+
+    /** Forgotten with the server: another one is not given it unasked. */
+    var sharesLocation: Boolean
+        get() = prefs.getBoolean("shares-location", false)
+        set(on) = prefs.edit().putBoolean("shares-location", on).apply()
 
     fun clear() = prefs.edit().clear().apply()
 

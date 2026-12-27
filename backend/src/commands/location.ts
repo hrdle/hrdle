@@ -1,31 +1,17 @@
 /**
- * hrdle location - where the person's phone last was, for the main to read.
+ * hrdle location - where the person's phone is, for the main to read.
  *
  *   hrdle location          # ask the phone now: the position, how close, how old
  *   hrdle location --json   # the server's answer as it is
  *
- * The server asks the glasses app for a fix and waits up to 20 s. The app has
- * to be open on the phone with sharing switched on, so the answer may be the
- * last one it sent, or none, and says which.
+ * The server asks the companion app, then the glasses app. When neither
+ * answers, what is printed is the last position the glasses app sent, or none,
+ * with what stood in the way of each.
  */
 
 import { IDENTITY } from '../../../shared/identity';
+import type { CompanionOutcome, GlassesOutcome, LocationAnswer } from '../routes/location';
 import { localAuthHeaders, localUnauthorizedMessage } from './local-auth';
-
-export interface LocationAnswer {
-  sharing: boolean;
-  /** Absent on a server that does not ask the phone. */
-  request?: 'answered' | 'no-app' | 'timeout' | 'not-asked';
-  location: {
-    latitude: number;
-    longitude: number;
-    accuracy?: number;
-    capturedAt: number;
-    receivedAt: number;
-    ageSeconds: number;
-    stale: boolean;
-  } | null;
-}
 
 function ago(seconds: number): string {
   if (seconds < 60) return `${seconds}s ago`;
@@ -42,29 +28,42 @@ function localTime(ms: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Why the answer is not a fix taken just now, when it is not. */
-function unanswered(request: LocationAnswer['request']): string | null {
-  if (request === 'no-app') return 'the glasses app is not open on the phone, so it could not be asked';
-  if (request === 'timeout') return 'the phone gave no position within 20 s (no signal, or location access not allowed)';
-  return null;
-}
+const COMPANION: Partial<Record<CompanionOutcome, string>> = {
+  'not-asked': 'not asked',
+  'not-paired': 'not paired with this server',
+  'not-connected': 'not connected (is LAN access switched on in it, and the phone online?)',
+  disconnected: 'the connection to the phone was lost',
+  busy: 'busy with other requests',
+  timeout: 'the phone did not answer in time',
+  invalid: 'too old to give the location; it needs an update',
+  'location-off': 'location sharing is off; it is switched on in the app',
+  'location-denied': 'Android does not let it use the location; it is allowed in the app',
+  'location-background': 'Android withholds the location until the app is opened once on the phone',
+  'no-location': "the phone found no position (no signal, or the phone's location is off)",
+};
+
+const GLASSES: Record<GlassesOutcome, string> = {
+  answered: 'answered',
+  'not-asked': 'not asked',
+  'sharing-off': "location sharing is off; it is switched on in the app's settings",
+  'no-app': 'not open on the phone',
+  timeout: 'no position within 20 s (no signal, or location access not allowed)',
+};
 
 /** The lines `hrdle location` prints, and whether they answer the question. */
 export function formatLocation(answer: LocationAnswer): { lines: string[]; found: boolean } {
   const fix = answer.location;
-  const why = unanswered(answer.request);
-  if (!answer.sharing) {
-    return { found: false, lines: ["Location sharing is off. It is switched on in the glasses app's settings."] };
-  }
-  if (!fix) {
-    return { found: false, lines: [`No location: ${why ?? 'the phone has not sent one'}.`] };
-  }
+  const why = [
+    `companion app: ${COMPANION[answer.companion] ?? answer.companion}`,
+    `glasses app: ${GLASSES[answer.glasses]}`,
+  ];
+  if (!fix) return { found: false, lines: ['No location: neither app on the phone gave one.', ...why] };
   const accuracy = fix.accuracy !== undefined ? ` (within ${Math.round(fix.accuracy)} m)` : '';
   const lines = [
     `${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)}${accuracy}`,
-    `taken ${localTime(fix.capturedAt)}, ${ago(fix.ageSeconds)}`,
+    `taken ${localTime(fix.capturedAt)}, ${ago(fix.ageSeconds)}, from the ${fix.source} app`,
   ];
-  if (why) lines.push(`not current: ${why}; this is the last position it sent`);
+  if (!answer.current) lines.push('not current: neither app answered now; this is the last position sent', ...why);
   if (fix.stale) lines.push('stale: taken over 30 minutes ago, so the person may be elsewhere');
   return { found: true, lines };
 }

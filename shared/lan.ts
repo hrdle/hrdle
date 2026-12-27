@@ -16,6 +16,8 @@ export const LAN_LIMITS = {
   responseBody: 4 * 1024 * 1024,
   httpTimeoutMs: { default: 10_000, max: 20_000 },
   scanMs: { default: 5_000, max: 15_000 },
+  /** What the phone gets to find itself in. */
+  locationMs: 15_000,
   /** With the longest HTTP request, still under the server's 120 s idle limit. */
   approvalMs: 90_000,
   concurrent: 4,
@@ -44,6 +46,14 @@ export type LanErrorCode =
   | 'timeout'
   | 'unknown-outcome'
   | 'port-in-use'
+  /** Sharing the location is switched off in the app. */
+  | 'location-off'
+  /** Android has not been told to let the app know the location. */
+  | 'location-denied'
+  /** Android keeps the location from a service it started by itself. */
+  | 'location-background'
+  /** The phone looked and found no position. */
+  | 'no-location'
   | 'failed';
 
 // ── Destinations ──
@@ -149,6 +159,7 @@ export type LanForwardParams = z.infer<typeof LanForwardParamsSchema>;
 export type LanRequest =
   | { op: 'info'; params: Record<string, never> }
   | { op: 'scan'; params: LanScanParams }
+  | { op: 'location'; params: { timeoutMs: number } }
   | { op: 'http'; params: LanHttpParams }
   | { op: 'forward'; params: { forwardId: string; host: string; port: number; idleMinutes: number } };
 
@@ -180,6 +191,17 @@ export const LanScanSchema = z.object({
   ),
 });
 export type LanScan = z.infer<typeof LanScanSchema>;
+
+/** A position on the phone, from whichever of its apps. */
+export const PhoneFixSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  /** Horizontal accuracy in meters, when the phone gave one. */
+  accuracy: z.number().min(0).max(1_000_000).optional(),
+  /** When the phone took the fix (Unix ms), when it said. */
+  capturedAt: z.number().int().positive().optional(),
+});
+export type PhoneFix = z.infer<typeof PhoneFixSchema>;
 
 export const LanHttpResultSchema = z.object({
   status: z.number(),

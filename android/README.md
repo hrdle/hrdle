@@ -1,7 +1,9 @@
 # Companion app
 
 Lets the agents on a Hrdle server reach devices on the Wi-Fi the phone is on:
-`hrdle lan` on the server, approvals on the phone. Android 14 or later.
+`hrdle lan` on the server, approvals on the phone. It can also tell the server
+where the phone is (`hrdle location`), when that is switched on in the app.
+Android 14 or later.
 
 ```bash
 export ANDROID_HOME=/opt/android-sdk
