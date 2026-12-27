@@ -20,6 +20,8 @@ export function nextFocusStop(count: number, at: number, back: boolean): number 
 }
 
 interface OpenModal {
+	/** What had the focus before this, or a modal in it, took it. */
+	from?: HTMLElement | null;
 	contains: (other: OpenModal) => boolean;
 }
 
@@ -71,6 +73,7 @@ export function opensSoftKeyboard(
 export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose: () => void) {
 	const close = useRef(onClose);
 	close.current = onClose;
+	const openedFrom = useRef<HTMLElement | null>(null);
 
 	useEffect(() => {
 		const root = panel.current;
@@ -79,12 +82,25 @@ export function useModalKeys(panel: React.RefObject<HTMLElement | null>, onClose
 			contains: (other) => !!root && root !== (other as typeof token).el && root.contains((other as typeof token).el),
 		};
 		const pop = pushModal(token);
-		const opener = document.activeElement as HTMLElement | null;
-		const first = root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>(FOCUSABLE);
-		(first ?? root)?.focus({ preventScroll: true });
+		// This runs again when Settings is shown after being hidden, a sheet's in
+		// it before its own: the sheet has the focus by then, and still goes back
+		// to what it was opened from in there.
+		const inner = openModals.find((m) => token.contains(m));
+		token.from = inner ? inner.from : (document.activeElement as HTMLElement | null);
+		const under = root?.parentElement?.closest('[aria-modal="true"]');
+		if (!openedFrom.current || !under?.contains(openedFrom.current)) openedFrom.current = token.from ?? null;
+		const opener = openedFrom.current;
+		// With a sheet over it already, the focus is the sheet's.
+		if (isTopModal(token)) {
+			const first =
+				root?.querySelector<HTMLElement>("[data-autofocus]") ?? root?.querySelector<HTMLElement>(FOCUSABLE);
+			(first ?? root)?.focus({ preventScroll: true });
+		}
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (!isTopModal(token)) return;
 			if (e.key === "Escape") {
+				// Taken by one over this that has closed already, which left this on top.
+				if (e.defaultPrevented) return;
 				e.preventDefault();
 				e.stopPropagation();
 				close.current();

@@ -17,11 +17,14 @@ export interface OpenWorkspaceDetail {
 	peerId?: string;
 	/** The block to bring to the front in it. */
 	blockId?: string;
+	/** Nobody pressed anything: the screen follows a block that was moved, and
+	 *  Settings, if open, stays over it. */
+	unasked?: boolean;
 }
 
-export function requestOpenWorkspace(workspaceId: string, peerId?: string, blockId?: string): void {
+export function requestOpenWorkspace(workspaceId: string, peerId?: string, blockId?: string, unasked?: boolean): void {
 	window.dispatchEvent(
-		new CustomEvent<OpenWorkspaceDetail>(OPEN_WORKSPACE_EVENT, { detail: { workspaceId, peerId, blockId } }),
+		new CustomEvent<OpenWorkspaceDetail>(OPEN_WORKSPACE_EVENT, { detail: { workspaceId, peerId, blockId, unasked } }),
 	);
 }
 

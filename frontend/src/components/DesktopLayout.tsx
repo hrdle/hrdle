@@ -560,6 +560,7 @@ export function DesktopLayout({
 			return;
 		}
 		appliedSessionSwitchRequestRef.current = sessionSwitchRequest.requestId;
+		setShowSessionModal(false);
 		setDesktopState((previous) => ({
 			...previous,
 			root: updateAllSessionKeys(previous.root, sessionSwitchRequest.sessionKey),
@@ -842,7 +843,7 @@ export function DesktopLayout({
 			// Dispose every xterm surface immediately so a deleted terminal cannot
 			// remain visible while the sessions list catches up.
 			setTerminalGeneration((generation) => generation + 1);
-			if (movedTo) requestOpenWorkspace(movedTo, controlPeerId, activePaneRef.current);
+			if (movedTo) requestOpenWorkspace(movedTo, controlPeerId, activePaneRef.current, true);
 		},
 		onError: (err) => {
 			console.error("[control-mode] Error:", err);
