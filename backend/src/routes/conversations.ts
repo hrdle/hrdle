@@ -18,6 +18,7 @@ import type { AgentHistoryProvider } from '../services/agent-providers';
 import { conversationPart } from '../services/conversation-part';
 import { transcriptPages } from '../services/transcript-pages';
 import { forwardToPeer, parsePeerSessionId } from '../services/peer-sessions';
+import { resumeBesideMain } from '../services/main-workspace';
 import { ResumeOnce } from '../services/resume-once';
 
 const codexConversationService = new CodexConversationService();
@@ -32,7 +33,7 @@ export const agentHistoryProviders: Partial<Record<AgentProvider, AgentHistoryPr
   sakana: new SakanaHistoryService(),
   antigravity: new AntigravityHistoryService(),
 };
-const resumes = new ResumeOnce<{ workspaceId: string; name: string }>(60_000);
+const resumes = new ResumeOnce<{ workspaceId: string; name: string; alreadyOpen?: true }>(60_000);
 
 export function findWorkspaceRunningConversation<
   T extends { agentSessionId?: string; blocks?: Array<{ agentSessionId?: string }> },
@@ -40,6 +41,11 @@ export function findWorkspaceRunningConversation<
   return sessions.find(
     (s) => s.agentSessionId === agentSessionId || s.blocks?.some((p) => p.agentSessionId === agentSessionId),
   );
+}
+
+function freshSessions() {
+  backend.invalidate();
+  return backend.listSessions();
 }
 
 /**
@@ -220,26 +226,34 @@ conversationRoutes.post('/conversations/:conversationId/resume', async (c) => {
       });
     }
 
+    const startNew = async (claim: (workspaceId: string) => boolean) => {
+      let sessionName = projectName;
+      let counter = 1;
+      while (listed.some(s => s.name === sessionName)) {
+        sessionName = `${projectName}-${counter++}`;
+      }
+
+      const workspaceId = (await backend.createSession(sessionName)).sessionId;
+
+      // Change to project directory and run the agent's resume command
+      const command = `cd ${shellQuote(expandHome(projectPath))} && ${backend.agentCommand(agent, sessionId)}`;
+      try {
+        if (!claim(workspaceId)) throw new Error('another start took over');
+        await sendTextToSession(workspaceId, command);
+      } catch {
+        await backend.closeSession(workspaceId);
+        return null;
+      }
+      return { workspaceId, name: sessionName };
+    };
+
     const { value: started, reused } = await resumes.run(
       `${agent}:${sessionId}`,
       async () => {
-        let sessionName = projectName;
-        let counter = 1;
-        while (listed.some(s => s.name === sessionName)) {
-          sessionName = `${projectName}-${counter++}`;
-        }
-
-        const workspaceId = (await backend.createSession(sessionName)).sessionId;
-
-        // Change to project directory and run the agent's resume command
-        const command = `cd ${shellQuote(expandHome(projectPath))} && ${backend.agentCommand(agent, sessionId)}`;
-        try {
-          await sendTextToSession(workspaceId, command);
-        } catch {
-          await backend.closeSession(workspaceId);
-          return null;
-        }
-        return { workspaceId, name: sessionName };
+        if (agent !== 'claude') return startNew(() => true);
+        const result = await resumeBesideMain(sessionId, [expandHome(projectPath)], freshSessions, startNew);
+        if ('started' in result) return result.started;
+        return { workspaceId: result.open.id, name: result.open.name, alreadyOpen: true };
       },
       async ({ workspaceId }) => (await backend.listSessions()).some(s => s.id === workspaceId),
     );
@@ -255,7 +269,7 @@ conversationRoutes.post('/conversations/:conversationId/resume', async (c) => {
       name: started.name,
       conversationId: sessionId,
       agent,
-      ...(reused ? { alreadyOpen: true } : {}),
+      ...(reused || started.alreadyOpen ? { alreadyOpen: true } : {}),
     });
   } catch (_error) {
     return c.json({ error: 'Failed to resume the conversation' }, 500);

@@ -4,14 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { managedFiles, prepareMainFolder, SAMPLES_FILE } from '../main-folder';
 import { resolveMainFolder } from '../main-settings';
+import { MainStarts } from '../main-starts';
 import {
-  ensureMainWorkspaceWith,
+  ensureMainWorkspaceWith as ensureWith,
   findMainWorkspace,
   type MainCandidate,
   type MainWorkspaceDeps,
 } from '../main-workspace';
 
 const FOLDER = '/home/u/main';
+
+async function ensureMainWorkspaceWith(folder: string, hint: string | undefined, deps: MainWorkspaceDeps, opts: { startIfIdle: boolean }) {
+  const registry = new MainStarts();
+  return ensureWith(folder, hint, deps, opts, await registry.take(0), registry);
+}
 
 function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean; herdr?: boolean } = {}) {
   const calls: string[] = [];
@@ -27,7 +33,10 @@ function fakeDeps(workspaces: MainCandidate[], opts: { conversation?: boolean; h
     moveToTop: async (id) => {
       calls.push(`top ${id}`);
     },
-    hasConversation: async () => opts.conversation ?? false,
+    latestConversation: async () => (opts.conversation ? 'c1' : undefined),
+    closeWorkspace: async (id) => {
+      calls.push(`close ${id}`);
+    },
     herdrStillRuns: async () => opts.herdr ?? false,
     invalidate: () => {},
   };
