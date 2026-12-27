@@ -8,6 +8,7 @@ import { IDENTITY } from '../../../../shared/identity';
 const dir = mkdtempSync(join(tmpdir(), 'lan-route-'));
 
 const { lan } = await import('../lan');
+const { lanRelay } = await import('../../services/lan');
 const { lanTokenValid } = await import('../../services/lan-token');
 
 const app = new Hono();
@@ -42,6 +43,34 @@ describe('/api/lan', () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({ code: 'invalid' });
     expect((await call('POST', '/forwards', { host: '100.91.210.90', port: 5924 })).status).toBe(400);
+  });
+
+  test('reads the activity, and the accelerometer only within its limits', async () => {
+    for (const bad of ['500', '31000', 'x']) expect((await call('GET', `/activity?accelMs=${bad}`)).status).toBe(400);
+    expect((await call('GET', '/activity')).status).toBe(503);
+    const connection = {
+      send: (data: string | Uint8Array) => {
+        const m = JSON.parse(String(data));
+        if (m.type !== 'request') return;
+        const reply =
+          m.params.accelMs === 2000
+            ? { value: { changes: [], guess: { activity: 'hovering', confidence: 60 } } }
+            : { error: { code: 'activity-off', message: 'off' } };
+        queueMicrotask(() => lanRelay.receive(connection, JSON.stringify({ type: 'result', id: m.id, ...reply })));
+      },
+      close: () => {},
+    };
+    lanRelay.attach(connection);
+    lanRelay.receive(connection, JSON.stringify({ type: 'hello', protocol: 1, appVersion: 't', forwards: [] }));
+    try {
+      const read = await call('GET', '/activity?accelMs=2000');
+      expect(await read.json()).toEqual({ changes: [], guess: { activity: 'unknown', confidence: 60 } });
+      const off = await call('GET', '/activity');
+      expect(off.status).toBe(403);
+      expect(await off.json()).toMatchObject({ code: 'activity-off' });
+    } finally {
+      lanRelay.detach(connection);
+    }
   });
 
   test('says the phone is not connected', async () => {

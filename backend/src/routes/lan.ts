@@ -11,6 +11,8 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { ServerWebSocket } from 'bun';
 import type { z } from 'zod';
 import {
+  LAN_LIMITS,
+  LanActivitySchema,
   type LanErrorCode,
   LanForwardParamsSchema,
   LanHttpParamsSchema,
@@ -29,6 +31,8 @@ const STATUS: Partial<Record<LanErrorCode, ContentfulStatusCode>> = {
   invalid: 400,
   'address-not-allowed': 400,
   denied: 403,
+  'activity-off': 403,
+  'activity-denied': 403,
   'port-in-use': 409,
   busy: 429,
   'not-connected': 503,
@@ -70,6 +74,19 @@ lan.delete('/pair', async (c) => {
 
 lan.get('/info', (c) =>
   answer(c, async () => LanInfoSchema.parse(await lanRelay.request({ op: 'info', params: {} }, c.req.raw.signal))),
+);
+
+/** `?accelMs=`: also read the accelerometer for that long. */
+lan.get('/activity', (c) =>
+  answer(c, async () => {
+    const accelMs = Number(c.req.query('accelMs') ?? 0);
+    const { min, max } = LAN_LIMITS.accelMs;
+    if (accelMs !== 0 && !(Number.isInteger(accelMs) && accelMs >= min && accelMs <= max)) {
+      throw new LanError('invalid', `the accelerometer is read for ${min / 1000} to ${max / 1000} seconds`);
+    }
+    const request = { op: 'activity' as const, params: { timeoutMs: LAN_LIMITS.activityMs, accelMs } };
+    return LanActivitySchema.parse(await lanRelay.request(request, c.req.raw.signal));
+  }),
 );
 
 lan.post('/scan', (c) =>

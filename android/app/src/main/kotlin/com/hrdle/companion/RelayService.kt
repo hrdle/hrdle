@@ -31,6 +31,7 @@ class RelayService : Service() {
             .apply { setReferenceCounted(false) }
     }
     private var lan: AndroidLan? = null
+    private val activity by lazy { AndroidActivity(this) }
     private val announced = HashSet<String>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -59,7 +60,7 @@ class RelayService : Service() {
             val approvals = Approvals()
             approvals.onChange = ::refresh
             val started = Relay(
-                server.url, server.token, BuildConfig.VERSION_NAME, network, approvals,
+                server.url, server.token, BuildConfig.VERSION_NAME, network, activity, approvals,
                 AndroidPosition(this) { locating },
                 onChange = ::refresh, stayAwake = { wakeLock.acquire(it) },
             )
@@ -67,6 +68,7 @@ class RelayService : Service() {
             relay = started
             network.start()
             started.start()
+            activity.listen()
         } else if (locating && !couldLocate) lan?.askNameAgain()
         refresh()
         return START_STICKY
@@ -149,6 +151,7 @@ class RelayService : Service() {
     override fun onDestroy() {
         val stopping = relay
         relay = null
+        activity.stop()
         lan?.stop()
         lan = null
         announce(emptyList())

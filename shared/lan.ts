@@ -18,6 +18,9 @@ export const LAN_LIMITS = {
   scanMs: { default: 5_000, max: 15_000 },
   /** What the phone gets to find itself in. */
   locationMs: 15_000,
+  /** What the phone gets for a fresh guess at the activity. */
+  activityMs: 12_000,
+  accelMs: { min: 1_000, max: 30_000 },
   /** With the longest HTTP request, still under the server's 120 s idle limit. */
   approvalMs: 90_000,
   concurrent: 4,
@@ -52,6 +55,12 @@ export type LanErrorCode =
   | 'location-denied'
   /** Android keeps the location from a service it started by itself. */
   | 'location-background'
+  /** Sharing the activity is switched off in the app. */
+  | 'activity-off'
+  /** Android has not been told to let the app know the activity. */
+  | 'activity-denied'
+  /** Nothing reported yet, or no Google Play services to report it. */
+  | 'no-activity'
   /** The phone looked and found no position. */
   | 'no-location'
   | 'failed';
@@ -159,6 +168,7 @@ export type LanForwardParams = z.infer<typeof LanForwardParamsSchema>;
 export type LanRequest =
   | { op: 'info'; params: Record<string, never> }
   | { op: 'scan'; params: LanScanParams }
+  | { op: 'activity'; params: { timeoutMs: number; accelMs: number } }
   | { op: 'location'; params: { timeoutMs: number } }
   | { op: 'http'; params: LanHttpParams }
   | { op: 'forward'; params: { forwardId: string; host: string; port: number; idleMinutes: number } };
@@ -192,12 +202,38 @@ export const LanScanSchema = z.object({
 });
 export type LanScan = z.infer<typeof LanScanSchema>;
 
+const PHONE_ACTIVITIES = ['still', 'walking', 'running', 'cycling', 'vehicle', 'on-foot', 'unknown'] as const;
+export type PhoneActivity = (typeof PHONE_ACTIVITIES)[number];
+const activity = z.enum(PHONE_ACTIVITIES).catch('unknown');
+
+/** How the phone is moving. A position is never part of it. */
+export const LanActivitySchema = z.object({
+  /** What Android last reported a change to. Absent when it has not since the
+   *  app began listening. It comes without a confidence. */
+  current: z.object({ activity, since: z.number() }).optional(),
+  /** What the phone made of its sensors when asked. Absent when it gave no
+   *  answer in time, as one that has been lying still for long does. */
+  guess: z.object({ activity, confidence: z.number().min(0).max(100) }).optional(),
+  /** Oldest first. */
+  changes: z.array(z.object({ activity, at: z.number() })).max(100),
+  /** The length of the acceleration in m/s2; `rms` and `peak` are around `mean`,
+   *  which is gravity. */
+  accel: z
+    .object({ samples: z.number(), durationMs: z.number(), mean: z.number(), rms: z.number(), peak: z.number() })
+    .optional(),
+  /** Why only `accel` was given. */
+  missing: z.string().max(64).optional(),
+});
+export type LanActivity = z.infer<typeof LanActivitySchema>;
+
 /** A position on the phone, from whichever of its apps. */
 export const PhoneFixSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   /** Horizontal accuracy in meters, when the phone gave one. */
   accuracy: z.number().min(0).max(1_000_000).optional(),
+  /** Meters per second, when the phone could tell. */
+  speed: z.number().min(0).max(1_000).optional(),
   /** When the phone took the fix (Unix ms), when it said. */
   capturedAt: z.number().int().positive().optional(),
 });

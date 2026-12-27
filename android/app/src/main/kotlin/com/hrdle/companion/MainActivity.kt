@@ -24,11 +24,14 @@ import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     private val store by lazy { Store(this) }
+    private val activity by lazy { ActivitySwitch(this) { showMain() } }
     private val refresh: () -> Unit = { showMain() }
 
     override fun onStart() {
         super.onStart()
         if (store.load() == null) showPairing() else showMain()
+        // The permission may have been given in Android's settings meanwhile.
+        if (RelayService.relay != null) AndroidActivity(this).listen()
         // A relay the system brought back by itself has no location until a screen asks.
         if (RelayService.relay != null && mayLocate()) RelayService.turnOn(this)
         RelayService.listeners += refresh
@@ -106,6 +109,7 @@ class MainActivity : Activity() {
                 addView(text(getString(describe(relay?.state)), bold = true))
                 relay?.let { addView(text(RelayService.describe(this@MainActivity, it.wifi()))) }
                 sharing(relay != null)
+                activity.addTo(this, relay != null)
                 options()
                 val forwards = relay?.openForwards().orEmpty()
                 if (forwards.isNotEmpty()) addView(text(getString(R.string.forwards), 18f, bold = true))
@@ -200,6 +204,7 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(request, permissions, results)
         val granted = results.firstOrNull() == PackageManager.PERMISSION_GRANTED
         if (request == NOTIFICATIONS && granted) return RelayService.turnOn(this)
+        if (request == ActivitySwitch.REQUEST) return activity.answered()
         if (request == SHARING && mayLocate()) return share(true)
         if (request == WIFI_NAME && mayLocate() && RelayService.relay != null) RelayService.turnOn(this)
         showMain()
@@ -217,6 +222,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this).setMessage(R.string.unpair_confirm)
             .setPositiveButton(R.string.unpair) { _, _ ->
                 RelayService.turnOff(this)
+                activity.forget()
                 store.clear()
                 showPairing()
             }

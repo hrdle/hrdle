@@ -40,7 +40,15 @@ fun main(args: Array<String>) {
         }
     }
     val positions = PositionProvider { Position(12.5, -45.25, 8.5, System.currentTimeMillis()) }
-    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, approvals, positions, client = client)
+    val began = System.currentTimeMillis() - 600_000
+    val activities = ActivityProvider { _, accelMs ->
+        ActivityReading(
+            MovementHistory().plus(MovementChange(Movement.WALKING, began - 300_000)).plus(MovementChange(Movement.VEHICLE, began)),
+            MovementGuess(Movement.VEHICLE, 90),
+            if (accelMs > 0) Shaking.of(listOf(9.0, 10.0, 11.0), accelMs) else null,
+        )
+    }
+    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, activities, approvals, positions, client = client)
     relay.start()
     Thread.currentThread().join()
 }

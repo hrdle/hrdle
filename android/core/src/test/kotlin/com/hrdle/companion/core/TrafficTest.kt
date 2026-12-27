@@ -190,8 +190,15 @@ class RelayTest {
     private val sockets = LinkedBlockingQueue<WebSocket>()
     private val lan = FixedLan(HOME)
     private val approvals = Approvals(timeoutMs = 5000)
-    private var positions = PositionProvider { Position(12.5, -45.25, 8.5, 1_700_000_000_000) }
-    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, approvals, { positions.find(it) }) }
+    private var positions = PositionProvider { Position(12.5, -45.25, 8.5, 1_700_000_000_000, 1.5) }
+    private var activities = ActivityProvider { _, accelMs ->
+        ActivityReading(
+            MovementHistory().plus(MovementChange(Movement.WALKING, 1_700_000_000_000)).plus(MovementChange(Movement.VEHICLE, 1_700_000_600_000)),
+            MovementGuess(Movement.VEHICLE, 87),
+            if (accelMs == 5000L) Shaking(250, 5000, 9.75, 0.5, 1.5) else null,
+        )
+    }
+    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, { t, a -> activities.read(t, a) }, approvals, { positions.find(it) }) }
 
     private fun accept() = server.enqueue(
         MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
@@ -253,6 +260,20 @@ class RelayTest {
         positions = PositionProvider { throw LanException("location-off", "off") }
         socket.send(sample("r5"))
         assertEquals("location-off", next("result").getJSONObject("error").getString("code"))
+    }
+
+    @Test
+    fun `gives the activity when asked, or the reason it does not`() {
+        accept()
+        relay.start()
+        next("hello")
+        val socket = sockets.take()
+        socket.send(sample("r10"))
+        assertTrue(fixtures.getJSONObject("activityResult").similar(next("result").getJSONObject("value")))
+        assertEquals("activity ok", relay.recent().first().let { "${it.what} ${it.outcome}" })
+        activities = ActivityProvider { _, _ -> throw LanException("activity-off", "off") }
+        socket.send(sample("r10"))
+        assertEquals("activity-off", next("result").getJSONObject("error").getString("code"))
     }
 
     @Test

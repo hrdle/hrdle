@@ -33,6 +33,15 @@
     <string name="share_denied">Android で位置情報が許可されていないため、現在地は送りません。</string>
     <string name="share_allow">位置情報を許可する</string>
     <string name="need_location">このアプリに位置情報が許可されていません。設定で「アプリの使用中のみ許可」と「正確な位置情報」を選んでください。</string>
+    <string name="activity_switch">歩行中・乗車中などの状態を %1$s に伝える</string>
+    <string name="activity_title">歩行中・乗車中などの状態を共有しますか？</string>
+    <string name="activity_why">歩く・走る・自転車・乗り物・静止の状態が変わると、Android からこのアプリに通知されます。%1$s はこの状態を問い合わせて、車に乗っている間は返事を短くする、といった使い方ができます。\n\nGPS は使わず、居場所は伝えません。直近50件までの変化をこのスマホの中だけに保存し、%1$s から問い合わせがあったときだけ自分のサーバに送ります。問い合わせは「最近の依頼」に毎回表示されます。\n\n使うには「LAN への接続を許可する」もオンにしてください。共有は、この画面でいつでもオフにでき、オフにすると保存した変化も消えます。続けると、Android の「身体活動」の許可画面が表示されます。</string>
+    <string name="activity_off">オフ（状態は記録しません）</string>
+    <string name="activity_on">オン（変化をこのスマホに記録し、%1$s から問い合わせがあったときだけ伝えます）</string>
+    <string name="activity_relay_off">オンですが、LAN への接続がオフの間は記録しません。</string>
+    <string name="activity_denied">Android で「身体活動」が許可されていないため、状態は伝えません。</string>
+    <string name="activity_allow">身体活動を許可する</string>
+    <string name="need_activity">このアプリに「身体活動」が許可されていません。設定の「権限」で許可してください。</string>
     <string name="allow_battery">画面を消していても使えるようにする</string>
     <string name="need_notifications">承認の依頼は通知で届くため、通知の許可が必要です。</string>
     <string name="open_settings">設定を開く</string>

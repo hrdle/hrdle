@@ -13,7 +13,7 @@ import { IDENTITY } from '../../../shared/identity';
 import type { CompanionOutcome, GlassesOutcome, LocationAnswer } from '../routes/location';
 import { localAuthHeaders, localUnauthorizedMessage } from './local-auth';
 
-function ago(seconds: number): string {
+export function ago(seconds: number): string {
   if (seconds < 60) return `${seconds}s ago`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 120) return `${minutes} min ago`;
@@ -22,7 +22,7 @@ function ago(seconds: number): string {
   return `${Math.floor(hours / 24)} days ago`;
 }
 
-function localTime(ms: number): string {
+export function localTime(ms: number): string {
   const d = new Date(ms);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -59,8 +59,10 @@ export function formatLocation(answer: LocationAnswer): { lines: string[]; found
   ];
   if (!fix) return { found: false, lines: ['No location: neither app on the phone gave one.', ...why] };
   const accuracy = fix.accuracy !== undefined ? ` (within ${Math.round(fix.accuracy)} m)` : '';
+  // An app that says nothing of the speed is not one standing still.
+  const speed = fix.speed !== undefined ? `, moving at ${Math.round(fix.speed * 3.6)} km/h` : '';
   const lines = [
-    `${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)}${accuracy}`,
+    `${fix.latitude.toFixed(6)}, ${fix.longitude.toFixed(6)}${accuracy}${speed}`,
     `taken ${localTime(fix.capturedAt)}, ${ago(fix.ageSeconds)}, from the ${fix.source} app`,
   ];
   if (!answer.current) lines.push('not current: neither app answered now; this is the last position sent', ...why);

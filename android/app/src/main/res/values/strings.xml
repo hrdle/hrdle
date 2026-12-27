@@ -33,6 +33,15 @@
     <string name="share_denied">Android does not let this app use the location, so none is given.</string>
     <string name="share_allow">Allow location</string>
     <string name="need_location">The location is not allowed for this app. Choose \"While using the app\" and the precise location in the settings.</string>
+    <string name="activity_switch">Let %1$s know how you are moving</string>
+    <string name="activity_title">Share whether you are walking or riding?</string>
+    <string name="activity_why">Android tells this app when you start walking, running, cycling, riding in a vehicle or staying still. %1$s can ask for it, for example to keep things short while you are in a car.\n\nIt does not use GPS and does not say where you are. The last 50 changes stay on this phone, and go to your own server only when %1$s asks. Each time it is asked shows under Recent requests.\n\nLAN access has to be on. You can switch this off here at any time, which also deletes the changes. Android asks for the physical activity permission next.</string>
+    <string name="activity_off">Off. Your activity is not noted.</string>
+    <string name="activity_on">On. Changes are noted on this phone and given only when %1$s asks.</string>
+    <string name="activity_relay_off">On, but nothing is noted while LAN access is off.</string>
+    <string name="activity_denied">Android does not let this app know your physical activity, so none is given.</string>
+    <string name="activity_allow">Allow physical activity</string>
+    <string name="need_activity">Physical activity is not allowed for this app. Allow it under Permissions in the settings.</string>
     <string name="allow_battery">Keep working with the screen off</string>
     <string name="need_notifications">Notifications have to be allowed: approvals arrive there.</string>
     <string name="open_settings">Open settings</string>

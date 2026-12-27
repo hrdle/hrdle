@@ -33,6 +33,7 @@ class Relay(
     private val token: String,
     private val appVersion: String,
     private val lan: LanProvider,
+    private val activities: ActivityProvider,
     val approvals: Approvals,
     private val positions: PositionProvider,
     private val onChange: () -> Unit = {},
@@ -228,6 +229,7 @@ class Relay(
             val value = when (op) {
                 "info" -> info()
                 "scan" -> scan(p)
+                "activity" -> activity(p)
                 "location" -> location(p)
                 "http" -> http(id, p)
                 "forward" -> forward(id, p)
@@ -273,10 +275,14 @@ class Relay(
         return JSONObject().put("devices", devices)
     }
 
+    private fun activity(p: JSONObject): JSONObject =
+        activities.read(p.getLong("timeoutMs").coerceIn(1000, 15_000), p.optLong("accelMs").coerceIn(0, 30_000)).toJson()
+
     private fun location(p: JSONObject): JSONObject {
         val found = positions.find(p.getLong("timeoutMs").coerceIn(1000, 15_000))
         val value = JSONObject().put("latitude", found.latitude).put("longitude", found.longitude).put("capturedAt", found.at)
         found.accuracy?.let { value.put("accuracy", it) }
+        found.speed?.let { value.put("speed", it) }
         return value
     }
 

@@ -47,6 +47,7 @@ class AndroidPosition(private val context: Context, private val inForeground: ()
         } ?: throw LanException("no-location", "no position was found in time")
         // Switched off while it was looking.
         if (!store.sharesLocation) throw LanException("location-off", "sharing the location is off in the app")
-        return Position(found.latitude, found.longitude, if (found.hasAccuracy()) found.accuracy.toDouble() else null, found.time)
+        return Position(found.latitude, found.longitude, if (found.hasAccuracy()) found.accuracy.toDouble() else null, found.time,
+            if (found.hasSpeed()) found.speed.toDouble() else null)
     }
 }

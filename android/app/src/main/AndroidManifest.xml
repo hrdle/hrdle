@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Optional: to say whether the person is walking, in a vehicle or still. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
     <!-- Cleartext is what most devices on a LAN speak, and the platform cannot
          allow it by address range. The server is only ever reached by https. -->
@@ -43,6 +45,10 @@
             android:exported="false"
             android:launchMode="singleTask"
             android:taskAffinity="" />
+
+        <receiver
+            android:name=".ActivityReceiver"
+            android:exported="false" />
 
         <service
             android:name=".RelayService"

@@ -13,6 +13,7 @@
     { "type": "welcome", "protocol": 1, "server": "beelink" },
     { "type": "request", "id": "r1", "op": "info", "params": {} },
     { "type": "request", "id": "r2", "op": "scan", "params": { "durationMs": 5000 } },
+    { "type": "request", "id": "r10", "op": "activity", "params": { "timeoutMs": 12000, "accelMs": 5000 } },
     {
       "type": "request", "id": "r3", "op": "http",
       "params": {
@@ -31,8 +32,14 @@
     { "type": "result", "id": "r3", "error": { "code": "denied", "message": "refused on the phone" } },
     { "type": "forward-close", "forwardId": "f1", "reason": "idle" }
   ],
+  "activityResult": {
+    "current": { "activity": "vehicle", "since": 1700000600000 },
+    "guess": { "activity": "vehicle", "confidence": 87 },
+    "changes": [{ "activity": "walking", "at": 1700000000000 }, { "activity": "vehicle", "at": 1700000600000 }],
+    "accel": { "samples": 250, "durationMs": 5000, "mean": 9.75, "rms": 0.5, "peak": 1.5 }
+  },
   "infoResult": { "wifi": { "ssid": null, "ssidReason": "location permission not granted", "address": "192.168.1.5", "prefixLength": 24, "gateway": "192.168.1.1" } },
-  "locationResult": { "latitude": 12.5, "longitude": -45.25, "accuracy": 8.5, "capturedAt": 1700000000000 },
+  "locationResult": { "latitude": 12.5, "longitude": -45.25, "accuracy": 8.5, "speed": 1.5, "capturedAt": 1700000000000 },
   "httpResult": { "status": 200, "statusText": "OK", "ip": "192.168.1.10", "headers": [["Content-Type", "text/plain"]], "body": "b2s=", "truncated": false },
   "frames": [
     { "kind": 1, "stream": 1, "payloadHex": "6631", "hex": "01000000016631" },

@@ -2,7 +2,8 @@
 
 Lets the agents on a Hrdle server reach devices on the Wi-Fi the phone is on:
 `hrdle lan` on the server, approvals on the phone. It can also tell the server
-where the phone is (`hrdle location`), when that is switched on in the app.
+where the phone is (`hrdle location`), and how the person is moving
+(`hrdle activity`), each when it is switched on in the app.
 Android 14 or later.
 
 ```bash
