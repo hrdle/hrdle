@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.12] - 2026-12-28
+
+### Added
+- Hrdle's own keyboard can guess the next key. With "Guess the next key" on in
+  the display settings, a press near the edge between two keys goes to the one
+  more likely to come next. The keys look the same, and the middle of a key is
+  always that key. It works for kana, letters and the PC layout, and is off at
+  first.
+
 ## [0.5.11] - 2026-12-28
 
 ### Added
