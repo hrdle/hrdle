@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.11] - 2026-12-28
+
+### Added
+- `hrdle activity` tells whether the person is still, walking, running, cycling
+  or in a vehicle, since when and how sure the phone is. `--accel <1-30>` adds
+  how much the phone was shaken over that many seconds. Hrdle Companion answers,
+  without GPS. The last 50 changes stay on the phone.
+- `hrdle location` shows the speed when the companion app's position carries one.
+
+Both need version 0.5.0 of the companion app. The activity has a switch of its
+own there, off at first, and needs LAN access on.
+
 ## [0.5.10] - 2026-12-27
 
 ### Fixed
