@@ -38,6 +38,7 @@ export const KEPT_SETTINGS = [
 	"keyboard-layer-flick",
 	"keyboard-mozc-on",
 	"keyboard-vibration",
+	"keyboard-predict-keys",
 	"keyboard-pc-layout",
 	"keyboard-engine-not-kept",
 	"keyboard-engine-broken",

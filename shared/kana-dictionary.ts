@@ -87,6 +87,15 @@ export class KanaDictionary {
 		return this.readings.length;
 	}
 
+	/** Visits the readings from the `from`th word on, each once with the cost of its likeliest word; false once past the end. */
+	visitReadings(from: number, count: number, visit: (reading: string, cost: number) => void): boolean {
+		const end = Math.min(from + count, this.size);
+		for (let i = from; i < end; i++) {
+			if (this.readings[i] !== this.readings[i - 1]) visit(this.readings[i], this.costs[i]);
+		}
+		return end < this.size;
+	}
+
 	/** Where readings from `start` on begin. */
 	private seek(start: string): number {
 		let low = 0;

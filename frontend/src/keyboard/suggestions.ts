@@ -17,16 +17,22 @@ const RETRY_AFTER_MS = 60_000;
 const DOWNLOAD_MS = 60_000;
 
 let dictionary: KanaDictionary | null = null;
-let loading = false;
+let loading: Promise<void> | null = null;
 let failedAt = Number.NEGATIVE_INFINITY;
 
 /** Lets a key pressed meanwhile, and the frame it asks for, go first. */
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve));
 
 /** Fetches the word list and unpacks it a piece at a time. Until then the band has the conversion and the learned words. */
-export async function loadDictionary(): Promise<void> {
-	if (dictionary || loading || performance.now() - failedAt < RETRY_AFTER_MS) return;
-	loading = true;
+export function loadDictionary(): Promise<void> {
+	if (dictionary || (!loading && performance.now() - failedAt < RETRY_AFTER_MS)) return Promise.resolve();
+	loading ??= fetchDictionary().finally(() => {
+		loading = null;
+	});
+	return loading;
+}
+
+async function fetchDictionary(): Promise<void> {
 	try {
 		const res = await authFetch(
 			`${API_BASE}/api/keyboard/dictionary?rev=${KANA_DICTIONARY.revision}`,
@@ -41,8 +47,6 @@ export async function loadDictionary(): Promise<void> {
 	} catch (err) {
 		failedAt = performance.now();
 		console.warn("keyboard: the word list did not load:", err);
-	} finally {
-		loading = false;
 	}
 }
 
@@ -102,6 +106,8 @@ export function suggestFrom(
 		same: words && long ? words.exact(reading) : [],
 	};
 }
+
+export const loadedDictionary = (): KanaDictionary | null => dictionary;
 
 /** The dictionary's words of a reading, likeliest first. */
 export const dictionaryWords = (reading: string): readonly string[] => dictionary?.exact(reading) ?? [];
