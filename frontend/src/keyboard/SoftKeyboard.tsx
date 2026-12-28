@@ -66,9 +66,9 @@ import { isKeyboardHandle, keepKeyboardLook, slideKeyboardIn, useKeyboardOnScree
 import { dictionaryWords, loadDictionary, suggest } from "./suggestions";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
-import { setPcLayout, useEightWay, useMozc, useLayerFlick, usePcLayout, usePredictKeys } from "./eight-way";
+import { setPcLayout, useEightWay, useMozc, useLayerFlick, usePcLayout, usePredictKeys, usePredictStrongly } from "./eight-way";
 import { HitAreas, SHOW_HIT_AREAS } from "./HitAreas";
-import { type HitKey, keyFor } from "./hit-areas";
+import { type HitKey, keyFor, spreadOf } from "./hit-areas";
 import { chances, loadNextKeys, readyEnglish } from "./predicted-keys";
 import { DAKUTEN_PRESS } from "./next-key";
 import { FlickGuide } from "./FlickGuide";
@@ -898,6 +898,7 @@ export function SoftKeyboard({
 	const popTarget: { show: ShowPop } = { show: (next) => guide.current?.(next) };
 
 	const predictKeys = usePredictKeys();
+	const predictStrongly = usePredictStrongly();
 	useEffect(() => {
 		const load = () => {
 			if (document.visibilityState !== "visible") return;
@@ -1209,6 +1210,7 @@ export function SoftKeyboard({
 	const retyping = useRef(false);
 	const letters = useRef<HTMLDivElement>(null);
 	/** The keys whose edges move and how likely each is next, or none while nothing is to be guessed. */
+	const spread = spreadOf(predictStrongly, !alpha);
 	const hitKeys = (): HitKey<HTMLElement>[] => {
 		const { ctrl } = heldRef.current;
 		const next = upcoming();
@@ -1226,7 +1228,7 @@ export function SoftKeyboard({
 		const drawn = (e.target as Element).closest<HTMLElement>("button");
 		if (drawn && drawn.dataset.presses === undefined) return;
 		// With another finger still down, what it types is not known yet.
-		const meant = e.isPrimary ? keyFor(e.clientX, e.clientY, hitKeys()) : null;
+		const meant = e.isPrimary ? keyFor(e.clientX, e.clientY, hitKeys(), spread) : null;
 		if (drawn) retyping.current = false;
 		if (!meant || meant === drawn) return;
 		e.preventDefault();
@@ -1635,7 +1637,7 @@ export function SoftKeyboard({
 						</div>
 					)}
 					{below}
-					{SHOW_HIT_AREAS && <HitAreas keys={hitKeys} />}
+					{SHOW_HIT_AREAS && <HitAreas keys={hitKeys} spread={spread} />}
 				</div>
 				<CandidatePanel beside={line} keyboard={root} strayMs={STRAY_PRESS_MS}>
 					{expanded && !aside && offered ? (

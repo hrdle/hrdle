@@ -15,10 +15,13 @@ export interface HitKey<T = unknown> {
 }
 
 /**
- * How far a finger lands from where it aims, in px, as the standard deviation
- * each way: about 1.6mm at a phone's 160 px to the inch.
+ * How far a finger is taken to land from where it aims, in px, as the standard
+ * deviation each way: about 1.6mm at a phone's 160 px to the inch. The larger,
+ * the further a likely key reaches. The strong ones are as far as
+ * `scripts/simulate-key-hits.ts` still finds fewer wrong keys for a finger 15px
+ * off; the English guesses are the poorer, and go wrong sooner.
  */
-const SPREAD_PX = 10;
+export const spreadOf = (strong: boolean, kana: boolean) => (strong ? (kana ? 16 : 13) : 10);
 /** An edge moves at most this share of the key it moves into, so the middle half of a key is always its own. */
 const MAX_SHARE = 0.25;
 /** Nor further than this, on a key large enough to be hit without help. */
@@ -40,7 +43,7 @@ const outside = (at: number, from: number, to: number) => Math.max(from - at, at
  * keys equally likely leave every edge where it is drawn, in rows that are
  * staggered too.
  */
-export function keyFor<T>(x: number, y: number, keys: readonly HitKey<T>[]): T | null {
+export function keyFor<T>(x: number, y: number, keys: readonly HitKey<T>[], spread = spreadOf(false, false)): T | null {
 	const near = keys.map((k) => ({ k, dx: outside(x, k.left, k.right), dy: outside(y, k.top, k.bottom) }));
 	const own = near.find((n) => n.dx === 0 && n.dy === 0);
 	const beside = own ? [own] : near.filter((n) => n.dx < GAP_PX && n.dy < GAP_PX);
@@ -57,11 +60,11 @@ export function keyFor<T>(x: number, y: number, keys: readonly HitKey<T>[]): T |
 		// Into the key it is drawn on, whose size is what is not to be used up.
 		const [maxX, maxY] = own ? [reach(own.k.right - own.k.left), reach(own.k.bottom - own.k.top)] : [0, 0];
 		const [gapX, gapY] = own ? [gapBetween(own.k.left, own.k.right, k.left, k.right), gapBetween(own.k.top, own.k.bottom, k.top, k.bottom)] : [0, 0];
-		if (own ? dx > maxX + gapX || dy > maxY + gapY : dx >= GAP_PX || dy >= GAP_PX) continue;
+		if (own ? dx >= maxX + gapX || dy >= maxY + gapY : dx >= GAP_PX || dy >= GAP_PX) continue;
 		// An edge is in the middle of the gap. In the gap itself both keys are measured, so each counts half.
 		const away = own ? Math.max(0, dx - gapX / 2) * width + Math.max(0, dy - gapY / 2) * height : (dx * width + dy * height) / 2;
 		const chance = ((1 - UNEXPECTED) * k.chance) / total + UNEXPECTED / keys.length;
-		const score = Math.log(chance) - away / SPREAD_PX ** 2;
+		const score = Math.log(chance) - away / spread ** 2;
 		if (score > bestScore) [best, bestScore] = [k, score];
 	}
 	return best?.key ?? null;

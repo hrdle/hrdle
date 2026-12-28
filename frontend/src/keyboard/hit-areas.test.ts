@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type HitKey, keyFor } from "./hit-areas";
+import { type HitKey, keyFor, spreadOf } from "./hit-areas";
 
 /** Three keys in a row and one under the first, 80 by 52 with 5 between, as on a phone. */
 const keys = (chances: Record<string, number>): HitKey<string>[] =>
@@ -24,6 +24,15 @@ describe("which key a press is for", () => {
 	test("the one under the finger in its middle half, however unlikely", () => {
 		for (const [x, y] of [[20, 13], [60, 13], [20, 39], [60, 39], [40, 26]]) {
 			for (const likely of ["b", "c", "d"]) expect(keyFor(x, y, keys({ [likely]: 1 }))).toBe("a");
+		}
+	});
+
+	test("further past the edge when strong, and still never in the middle half", () => {
+		const strong = spreadOf(true, true);
+		expect(keyFor(74, 26, sureOfB)).toBe("a");
+		expect(keyFor(74, 26, sureOfB, strong)).toBe("b");
+		for (const [x, y] of [[20, 13], [60, 13], [20, 39], [60, 39]]) {
+			for (const likely of ["b", "c", "d"]) expect(keyFor(x, y, keys({ [likely]: 1 }), strong)).toBe("a");
 		}
 	});
 

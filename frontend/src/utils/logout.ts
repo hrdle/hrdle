@@ -39,6 +39,7 @@ export const KEPT_SETTINGS = [
 	"keyboard-mozc-on",
 	"keyboard-vibration",
 	"keyboard-predict-keys",
+	"keyboard-predict-strongly",
 	"keyboard-pc-layout",
 	"keyboard-engine-not-kept",
 	"keyboard-engine-broken",

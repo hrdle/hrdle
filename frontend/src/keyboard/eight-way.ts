@@ -51,5 +51,8 @@ export const { set: setLayerFlick, get: layerFlickOn, use: useLayerFlick } = dev
 /** Whether the edges between the keys move towards the likelier next one. */
 export const { set: setPredictKeys, use: usePredictKeys } = deviceSwitch(storageKey("keyboard-predict-keys"));
 
+/** Whether they move further than usual, while they do. */
+export const { set: setPredictStrongly, use: usePredictStrongly } = deviceSwitch(storageKey("keyboard-predict-strongly"));
+
 /** Whether a key shakes the device as it is pressed. */
 export const { set: setVibration, get: vibrationOn, use: useVibration } = deviceSwitch(storageKey("keyboard-vibration"), true);
