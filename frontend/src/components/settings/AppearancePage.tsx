@@ -11,7 +11,7 @@ import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
 import { learned, useLearnedWords, useLearnedWordsFailed } from "../../keyboard/learned-words";
-import { setEightWay, setLayerFlick, setMozc, setPredictKeys, setVibration, useEightWay, useLayerFlick, useMozc, usePredictKeys, useVibration } from "../../keyboard/eight-way";
+import { setEightWay, setLayerFlick, setMozc, setPredictKeys, setPredictStrongly, setVibration, useEightWay, useLayerFlick, useMozc, usePredictKeys, usePredictStrongly, useVibration } from "../../keyboard/eight-way";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { setFirstView, useFirstView } from "../../utils/first-view";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
@@ -223,6 +223,7 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 	const withMozc = useMozc();
 	const vibration = useVibration();
 	const predictKeys = usePredictKeys();
+	const predictStrongly = usePredictStrongly();
 	const firstView = useFirstView();
 	const engine = useEngineState();
 	const engineProgress = useEngineProgress();
@@ -352,7 +353,19 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 					<Switch label={t("softKeyboard.eightWay")} checked={eightWay} onChange={setEightWay} />
 				</Row>
 				<Row label={t("softKeyboard.predictKeys")} hint={t("softKeyboard.predictKeysHint")}>
-					<Switch label={t("softKeyboard.predictKeys")} checked={predictKeys} onChange={setPredictKeys} />
+					<Segmented
+						label={t("softKeyboard.predictKeys")}
+						value={!predictKeys ? "off" : predictStrongly ? "strong" : "usual"}
+						options={[
+							{ value: "off", label: t("softKeyboard.predictKeysOff") },
+							{ value: "usual", label: t("softKeyboard.predictKeysUsual") },
+							{ value: "strong", label: t("softKeyboard.predictKeysStrong") },
+						]}
+						onChange={(value) => {
+							setPredictKeys(value !== "off");
+							setPredictStrongly(value === "strong");
+						}}
+					/>
 				</Row>
 				<Row label={t("softKeyboard.vibration")}>
 					<Switch label={t("softKeyboard.vibration")} checked={vibration} onChange={setVibration} />

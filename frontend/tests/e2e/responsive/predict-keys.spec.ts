@@ -105,6 +105,25 @@ test.describe('the next key guessed', () => {
     await expect(composing(page)).toHaveText('まは');
   });
 
+  test('strong, one further from the edge is for the likelier key too, and one in the middle still is not', async ({ page }) => {
+    const further = 6;
+    for (const strong of [false, true]) {
+      await open(page, true, { 'hrdle-keyboard-predict-strongly': String(strong) });
+      await guessing(page);
+      const { w, h } = await middle(page, 'は');
+      await key(page, 'ま').tap();
+      await touch(page, 'は', w, further);
+      await expect(composing(page)).toHaveText(strong ? 'まさ' : 'まは');
+      for (let i = 0; i < 2; i++) await key(page, '削除').tap();
+      await key(page, 'ま').tap();
+      await key(page, '削除').tap();
+      await key(page, 'ま').tap();
+      await touch(page, 'は', w, h / 2 + 1);
+      await expect(composing(page)).toHaveText('まは');
+      for (let i = 0; i < 2; i++) await key(page, '削除').tap();
+    }
+  });
+
   test('on, a key that types nothing keeps all of its area', async ({ page }) => {
     await open(page, true);
     await guessing(page);

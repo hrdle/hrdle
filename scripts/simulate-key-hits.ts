@@ -12,7 +12,7 @@
  */
 
 import { join } from 'node:path';
-import { type HitKey, keyFor } from '../frontend/src/keyboard/hit-areas';
+import { type HitKey, keyFor, spreadOf } from '../frontend/src/keyboard/hit-areas';
 import { ALPHA_LAYOUT, CASE_KEY, DAKUTEN_KEY, KANA_LAYOUT } from '../frontend/src/keyboard/layouts';
 import { PC_ROWS } from '../frontend/src/keyboard/layers';
 import { DAKUTEN_PRESS, type NextKey, pressesOf } from '../frontend/src/keyboard/next-key';
@@ -71,10 +71,11 @@ function drawnAt(keys: readonly Drawn[], x: number, y: number): Drawn {
   return keys.reduce((best, k) => (away(k) < away(best) ? k : best));
 }
 
-function simulate(name: string, keys: Drawn[], next: NextKey, texts: readonly string[]) {
+function simulate(name: string, keys: Drawn[], next: NextKey, texts: readonly string[], strong: boolean) {
   const typed = texts.flatMap((text) => pressesOf(text));
   const guessed = keys.filter((k) => k.presses !== null);
-  console.log(`\n${name}: ${typed.length} presses of text, ${PRESSES} simulated for each spread`);
+  const reach = spreadOf(strong, name === 'kana');
+  console.log(`\n${name}${strong ? ', strong' : ''}: ${typed.length} presses of text, ${PRESSES} simulated for each spread`);
   console.log('spread   off      on       fewer   made right  made wrong');
   for (const spread of SPREADS) {
     const normal = normals(1);
@@ -88,7 +89,7 @@ function simulate(name: string, keys: Drawn[], next: NextKey, texts: readonly st
       const y = (meant.top + meant.bottom) / 2 + normal() * spread;
       const drawn = drawnAt(keys, x, y);
       for (const k of guessed) k.chance = next.chance(before, k.presses ?? '');
-      const aimed = drawn.presses === null ? drawn.key : (keyFor(x, y, guessed) ?? drawn.key);
+      const aimed = drawn.presses === null ? drawn.key : (keyFor(x, y, guessed, reach) ?? drawn.key);
       const [offWrong, onWrong] = [drawn.key !== meant.key, aimed !== meant.key];
       off += +offWrong;
       on += +onWrong;
@@ -113,8 +114,8 @@ const corpus: { kana?: string[]; en: string[] } = given
 if (corpus.kana) {
   const packed = await Bun.file(join(root, 'backend/src/services/keyboard/mozc-words.txt.gz')).bytes();
   const kana = await kanaNextKey(await KanaDictionary.unpack(new TextDecoder().decode(Bun.gunzipSync(packed))));
-  simulate('kana', twelve(KANA_LAYOUT.map((k) => (k[0] === DAKUTEN_KEY ? DAKUTEN_PRESS : k.join('')))), kana, corpus.kana);
+  for (const strong of [false, true]) simulate('kana', twelve(KANA_LAYOUT.map((k) => (k[0] === DAKUTEN_KEY ? DAKUTEN_PRESS : k.join('')))), kana, corpus.kana, strong);
 }
 const english = englishNextKey([]);
-simulate('letters', twelve(ALPHA_LAYOUT.map((k) => (k[0] === CASE_KEY ? '' : k.join('')))), english, corpus.en);
-simulate("a PC's keys", pc(), english, corpus.en);
+for (const strong of [false, true]) simulate('letters', twelve(ALPHA_LAYOUT.map((k) => (k[0] === CASE_KEY ? '' : k.join('')))), english, corpus.en, strong);
+for (const strong of [false, true]) simulate("a PC's keys", pc(), english, corpus.en, strong);
