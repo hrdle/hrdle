@@ -54,5 +54,8 @@ export const { set: setPredictKeys, use: usePredictKeys } = deviceSwitch(storage
 /** Whether they move further than usual, while they do. */
 export const { set: setPredictStrongly, use: usePredictStrongly } = deviceSwitch(storageKey("keyboard-predict-strongly"));
 
+/** Whether where presses land and which are put right is measured, on this device alone. */
+export const { set: setMeasureTaps, use: useMeasureTaps } = deviceSwitch(storageKey("keyboard-measure-taps"));
+
 /** Whether a key shakes the device as it is pressed. */
 export const { set: setVibration, get: vibrationOn, use: useVibration } = deviceSwitch(storageKey("keyboard-vibration"), true);

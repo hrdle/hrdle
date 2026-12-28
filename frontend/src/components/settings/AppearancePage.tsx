@@ -11,10 +11,12 @@ import { useUiScale } from "../../hooks/useUiScale";
 import { useWorkspaces } from "../../hooks/useWorkspaces";
 import { type EngineState, type LoadProgress, percentOf, useDownloadFailed, useEngineProgress, useEngineState } from "../../keyboard/kana-kanji";
 import { learned, useLearnedWords, useLearnedWordsFailed } from "../../keyboard/learned-words";
-import { setEightWay, setLayerFlick, setMozc, setPredictKeys, setPredictStrongly, setVibration, useEightWay, useLayerFlick, useMozc, usePredictKeys, usePredictStrongly, useVibration } from "../../keyboard/eight-way";
+import { setEightWay, setLayerFlick, setMeasureTaps, setMozc, setPredictKeys, setPredictStrongly, setVibration, useEightWay, useLayerFlick, useMeasureTaps, useMozc, usePredictKeys, usePredictStrongly, useVibration } from "../../keyboard/eight-way";
+import { CAUSES, clearTapStats, MISTAKES, summarize, useTapStats } from "../../keyboard/tap-stats";
 import { setKeyboardSize, useKeyboardSize } from "../../keyboard/placement";
 import { setFirstView, useFirstView } from "../../utils/first-view";
 import { NOISES, THEME_INFO, THEMES, type Theme } from "../../utils/theme";
+import { copyText } from "../../utils/clipboard";
 import { showToast } from "../../utils/toast";
 import { Lamp } from "../Lamp";
 import {
@@ -169,6 +171,62 @@ function engineLabel(t: TFunction, engine: EngineState, progress: LoadProgress |
 	}
 	if (failed && engine === "server") return t("softKeyboard.engineServerWillRetry");
 	return t(`softKeyboard.engine${engine[0].toUpperCase()}${engine.slice(1)}`);
+}
+
+const TAP_LAYOUTS = ["kana", "alpha", "pc"] as const;
+const TAP_GUESSING = ["off", "standard", "strong"] as const;
+
+/** How often presses are put right and why, a row for each layout under each way of guessing. */
+function TapStatsGroup() {
+	const { t } = useTranslation();
+	const on = useMeasureTaps();
+	const stats = useTapStats();
+	const rows = TAP_LAYOUTS.flatMap((layout) =>
+		TAP_GUESSING.flatMap((guessing) => {
+			const group = stats[`${layout}/${guessing}`];
+			return group ? [{ layout, guessing, ...summarize([group]) }] : [];
+		}),
+	);
+	const guessName = { off: "predictKeysOff", standard: "predictKeysUsual", strong: "predictKeysStrong" } as const;
+	const px = (v: number) => Math.abs(v).toFixed(1);
+	const to = (v: number, back: "left" | "up", on: "right" | "down") => t(`softKeyboard.tapsTo.${v < 0 ? back : on}`, { px: px(v) });
+	const copy = async () => {
+		const copied = await copyText(JSON.stringify(stats));
+		showToast(copied ? { text: t("softKeyboard.tapsCopied") } : { text: t("softKeyboard.tapsCopyFailed"), error: true });
+	};
+	const clear = () => {
+		const undo = clearTapStats();
+		showToast({ text: t("softKeyboard.tapsCleared"), actions: [{ label: t("softKeyboard.forgottenUndo"), run: undo }] });
+	};
+	return (
+		<Group title={t("softKeyboard.taps")} scope="device">
+			<Row label={t("softKeyboard.measureTaps")} hint={t("softKeyboard.measureTapsHint")}>
+				<Switch label={t("softKeyboard.measureTaps")} checked={on} onChange={setMeasureTaps} />
+			</Row>
+			{rows.map(({ layout, guessing, taps, redirected, causes, mean, spread }) => {
+				const mistakes = MISTAKES.reduce((n, c) => n + causes[c], 0);
+				return (
+					<div key={`${layout}/${guessing}`} data-tap-stats={`${layout}/${guessing}`} className="space-y-1 px-4 py-3 text-body text-th-text-secondary">
+						<p className="text-th-text">
+							{t("softKeyboard.tapsOf", { layout: t(`softKeyboard.tapsLayout.${layout}`), guessing: t(`softKeyboard.${guessName[guessing]}`) })}
+						</p>
+						<p>{t("softKeyboard.tapsMistakes", { taps, mistakes, percent: ((100 * mistakes) / (taps || 1)).toFixed(1) })}</p>
+						<p>{CAUSES.map((c) => t(`softKeyboard.tapsCause.${c}`, { count: causes[c] })).join(" / ")}</p>
+						{guessing !== "off" && <p>{t("softKeyboard.tapsRedirected", { count: redirected })}</p>}
+						<p>{t("softKeyboard.tapsOffset", { across: to(mean[0], "left", "right"), along: to(mean[1], "up", "down"), sx: px(spread[0]), sy: px(spread[1]) })}</p>
+					</div>
+				);
+			})}
+			{rows.length > 0 && (
+				<div className="flex flex-wrap justify-end gap-2 px-4 py-3">
+					<Button onClick={() => void copy()}>{t("softKeyboard.tapsCopy")}</Button>
+					<Button variant="danger" onClick={clear}>
+						{t("softKeyboard.tapsClear")}
+					</Button>
+				</div>
+			)}
+		</Group>
+	);
 }
 
 /** Apart from the keyboard's other settings, which are this device's: the words are kept on the server. */
@@ -377,6 +435,8 @@ export function AppearancePage({ phone }: { phone: boolean }) {
 					<Switch label={t("softKeyboard.layerFlick")} checked={layerFlick} onChange={setLayerFlick} />
 				</Row>
 			</Group>
+
+			<TapStatsGroup />
 
 			<LearnedWordsGroup />
 		</>
