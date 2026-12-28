@@ -88,6 +88,12 @@ export function nextDakuten(c: string): string | null {
 	return null;
 }
 
+/** The kana the dakuten key goes through to reach `c`, from the one on a key to `c` itself. */
+export function dakutenPresses(c: string): readonly string[] {
+	const cycle = [...(DAKUTEN_CYCLES.find((forms) => forms.includes(c)) ?? c)];
+	return cycle.slice(0, cycle.indexOf(c) + 1);
+}
+
 export type KanaMark = "dakuten" | "handakuten" | "small";
 
 const MARKED: Record<KanaMark, string> = {

@@ -36,3 +36,7 @@ paths:
   stops the agent
 - Headless Chrome cannot measure what a soft keyboard does to the layout; check
   that on a phone
+- Guessing the next key moves the edges between character keys only: a key that
+  acts (Enter, backspace, the modes) neither gives nor takes area, and the middle
+  half of every key is its own. The press after a deletion is taken as it lands,
+  or a wrong guess could not be put right. `?hitAreas` in the URL draws the areas

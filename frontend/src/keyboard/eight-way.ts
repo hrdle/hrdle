@@ -48,5 +48,8 @@ export const { set: setPcLayout, use: usePcLayout } = deviceSwitch(storageKey("k
 /** Whether the mode key opens the other layers by flick. */
 export const { set: setLayerFlick, get: layerFlickOn, use: useLayerFlick } = deviceSwitch(storageKey("keyboard-layer-flick"));
 
+/** Whether the edges between the keys move towards the likelier next one. */
+export const { set: setPredictKeys, use: usePredictKeys } = deviceSwitch(storageKey("keyboard-predict-keys"));
+
 /** Whether a key shakes the device as it is pressed. */
 export const { set: setVibration, get: vibrationOn, use: useVibration } = deviceSwitch(storageKey("keyboard-vibration"), true);

@@ -66,7 +66,11 @@ import { isKeyboardHandle, keepKeyboardLook, slideKeyboardIn, useKeyboardOnScree
 import { dictionaryWords, loadDictionary, suggest } from "./suggestions";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
-import { setPcLayout, useEightWay, useMozc, useLayerFlick, usePcLayout } from "./eight-way";
+import { setPcLayout, useEightWay, useMozc, useLayerFlick, usePcLayout, usePredictKeys } from "./eight-way";
+import { HitAreas, SHOW_HIT_AREAS } from "./HitAreas";
+import { type HitKey, keyFor } from "./hit-areas";
+import { chances, loadNextKeys, readyEnglish } from "./predicted-keys";
+import { DAKUTEN_PRESS } from "./next-key";
 import { FlickGuide } from "./FlickGuide";
 import { type GuideLook, type ShowPop, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
@@ -372,6 +376,7 @@ function Key({
 	label,
 	repeat,
 	waiting = false,
+	presses,
 }: {
 	children: ReactNode;
 	sub?: string;
@@ -385,6 +390,8 @@ function Key({
 	repeat?: boolean;
 	/** Pressed, and yet to be carried out: it stays down. */
 	waiting?: boolean;
+	/** What it can type, for a key whose edges move with what is expected next. */
+	presses?: string;
 }) {
 	const { down, handlers } = usePressable(onRelease, pop, repeat);
 	return (
@@ -392,6 +399,7 @@ function Key({
 			type="button"
 			aria-label={label}
 			aria-busy={waiting || undefined}
+			data-presses={presses}
 			tabIndex={-1}
 			className={`${KEY_BASE} ${className} ${down || waiting ? KEY_DOWN : ""} ${tall ? "row-span-2" : ""}`}
 			{...handlers}
@@ -889,17 +897,19 @@ export function SoftKeyboard({
 	const eightWay = useEightWay();
 	const popTarget: { show: ShowPop } = { show: (next) => guide.current?.(next) };
 
+	const predictKeys = usePredictKeys();
 	useEffect(() => {
 		const load = () => {
 			if (document.visibilityState !== "visible") return;
 			void loadDictionary();
+			if (predictKeys) void loadNextKeys();
 			void learned.load();
 		};
 		load();
 		// Picked on another device meanwhile.
 		document.addEventListener("visibilitychange", load);
 		return () => document.removeEventListener("visibilitychange", load);
-	}, []);
+	}, [predictKeys]);
 	// Which candidates can be forgotten follows the list.
 	useLearnedWords();
 	const readingOf = (candidate: string) => state.ahead.find((a) => a.word === candidate)?.reading ?? state.reading;
@@ -983,6 +993,7 @@ export function SoftKeyboard({
 			return (
 				<Key
 					key={i}
+					presses={DAKUTEN_PRESS}
 					className={KEY_FN}
 					// ゛ and ゜ stand on the sides they are flicked to already.
 					hints={["", t("softKeyboard.small"), "", ""]}
@@ -998,6 +1009,7 @@ export function SoftKeyboard({
 			return (
 				<Key
 					key={i}
+					presses=""
 					className={`${KEY_FN} ${face.upper ? "ring-2 ring-inset ring-th-text" : ""}`}
 					label={t("softKeyboard.case")}
 					hints={f.slice(1)}
@@ -1020,6 +1032,7 @@ export function SoftKeyboard({
 		return (
 			<Key
 				key={i}
+				presses={f.join("")}
 				className={`${KEY_CHAR} ${alpha ? "!text-[17px]" : ""}`}
 				// Left, up and a fourth letter are on the key's face already.
 				hints={alpha ? ["", "", letters.length === 3 ? f[3] : "", f[4]] : undefined}
@@ -1189,6 +1202,41 @@ export function SoftKeyboard({
 		strayPress.current = false;
 	};
 
+	useEffect(() => {
+		if (predictKeys && alpha) readyEnglish(known);
+	}, [predictKeys, alpha, known]);
+	/** The next key puts right the last one: guessed again, it would come out wrong again. */
+	const retyping = useRef(false);
+	const letters = useRef<HTMLDivElement>(null);
+	/** The keys whose edges move and how likely each is next, or none while nothing is to be guessed. */
+	const hitKeys = (): HitKey<HTMLElement>[] => {
+		const { ctrl } = heldRef.current;
+		const next = upcoming();
+		if (!predictKeys || ctrl || next.auto || retyping.current) return [];
+		const chance = chances(alpha ? "alpha" : "kana", next.reading, target.beforeCaret());
+		if (!chance) return [];
+		return [...(letters.current?.querySelectorAll<HTMLElement>("[data-presses]") ?? [])].map((key) => {
+			const { left, top, right, bottom } = key.getBoundingClientRect();
+			return { key, left, top, right, bottom, chance: chance(key.dataset.presses ?? "") };
+		});
+	};
+	/** Hands a press near an edge to the key it was likelier meant for, which has it from there on. */
+	const aimPress = (e: React.PointerEvent) => {
+		if (!e.isTrusted || !predictKeys) return;
+		const drawn = (e.target as Element).closest<HTMLElement>("button");
+		if (drawn && drawn.dataset.presses === undefined) return;
+		// With another finger still down, what it types is not known yet.
+		const meant = e.isPrimary ? keyFor(e.clientX, e.clientY, hitKeys()) : null;
+		if (drawn) retyping.current = false;
+		if (!meant || meant === drawn) return;
+		e.preventDefault();
+		e.stopPropagation();
+		const { pointerId, pointerType, isPrimary, clientX, clientY, button, buttons } = e;
+		meant.dispatchEvent(
+			new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId, pointerType, isPrimary, clientX, clientY, button, buttons }),
+		);
+	};
+
 	/** What the backspace deletes flicked left. */
 	const wordLabel = t(face.reading ? "softKeyboard.wholeReading" : "softKeyboard.oneWord");
 	// In a layer it goes back to the letters that were there.
@@ -1216,6 +1264,7 @@ export function SoftKeyboard({
 			repeat
 			onRelease={(d) => {
 				letGo();
+				retyping.current = true;
 				if (d === 1) deleteWord();
 				else press(backspace);
 			}}
@@ -1308,6 +1357,7 @@ export function SoftKeyboard({
 		return (
 			<Key
 				key={pair}
+				presses={bare}
 				className={`${KEY_CHAR} col-span-2 !rounded-[7px] !text-[17px]`}
 				label={bare}
 				pop={{ chars: [shown, "", shifted, "", ""], ...popTarget }}
@@ -1547,7 +1597,9 @@ export function SoftKeyboard({
 				    a slot the slot's edge is not the screen's. The host's buttons, where
 				    there are any, keep them off it instead. */}
 				<div
-					className={`${below ? "pb-[calc(4px+env(safe-area-inset-bottom,0px))]" : "pb-[max(20px,calc(8px+env(safe-area-inset-bottom,0px)))]"} in-data-docked-keyboard:pb-[calc(8px+env(safe-area-inset-bottom,0px))] touch-none`}
+					ref={letters}
+					onPointerDownCapture={aimPress}
+					className={`relative ${below ? "pb-[calc(4px+env(safe-area-inset-bottom,0px))]" : "pb-[max(20px,calc(8px+env(safe-area-inset-bottom,0px)))]"} in-data-docked-keyboard:pb-[calc(8px+env(safe-area-inset-bottom,0px))] touch-none`}
 					style={{ paddingInline: `${pc ? ROW_PAD : sidePad}rem` }}
 				>
 					{pc ? (
@@ -1583,6 +1635,7 @@ export function SoftKeyboard({
 						</div>
 					)}
 					{below}
+					{SHOW_HIT_AREAS && <HitAreas keys={hitKeys} />}
 				</div>
 				<CandidatePanel beside={line} keyboard={root} strayMs={STRAY_PRESS_MS}>
 					{expanded && !aside && offered ? (
