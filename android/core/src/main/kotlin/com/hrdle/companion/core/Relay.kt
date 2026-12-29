@@ -354,8 +354,11 @@ class Relay(
 
     private fun approve(wifi: WifiLan, approval: Approval) {
         if (approval.id in cancelled) throw LanException("failed", "cancelled")
-        post(JSONObject().put("type", "awaiting-approval").put("id", approval.id))
-        approvals.require(approval)
+        approvals.require(approval) {
+            // Either may have happened just before there was anything to cancel.
+            if (approval.id in cancelled || lan.current()?.id != wifi.id) approvals.cancel(approval.id)
+            post(JSONObject().put("type", "awaiting-approval").put("id", approval.id))
+        }
         // The yes was about a device on that Wi-Fi.
         if (lan.current()?.id != wifi.id) throw LanException("no-wifi", "the Wi-Fi changed while waiting for approval")
         if (approval.id in cancelled) throw LanException("failed", "cancelled")
