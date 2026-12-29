@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.13] - 2026-12-29
+
+### Changed
+- "Guess the next key" is now Off, Standard or Strong. Standard is what it did
+  before, and a device that has it on stays there. Strong moves the edges
+  between the keys further, which helps when presses often land far off and
+  more often gives another key for a press that was right.
+
 ## [0.5.12] - 2026-12-28
 
 ### Added
