@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.14] - 2026-12-29
+
+### Fixed
+- A video or a sound opened in the file viewer starts playing as it arrives,
+  instead of after the whole file has been downloaded. A large video on another
+  machine could fail to play at all.
+- When a video or a sound cannot be played, the file viewer says so and offers
+  to try again or download it.
+- Opening another file stops the download of the picture opened before it.
+
 ## [0.5.13] - 2026-12-29
 
 ### Changed
