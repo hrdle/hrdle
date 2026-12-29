@@ -203,10 +203,11 @@ export function FileViewer({
 	} | null>(null);
 	const uploadInputRef = useRef<HTMLInputElement>(null);
 
-	// `<img src>` / `<video src>` / `<audio src>` cannot send the Bearer auth
-	// header, so /files/raw 401s when HRDLE_PASSWORD is set. Fetch the bytes via
-	// authFetch and present them as a same-origin blob: URL instead. The STL
-	// viewer reads the same blob rather than the URL, for the same reason.
+	// `<img src>` cannot send the Bearer auth header, so /files/raw 401s when
+	// HRDLE_PASSWORD is set. Fetch the bytes via authFetch and present them as a
+	// same-origin blob: URL instead. The STL viewer reads the same blob rather
+	// than the URL, for the same reason. Video and audio play from the URL with a
+	// ticket: a blob would download the whole file before the first frame.
 	const rawUrl =
 		selectedFile &&
 		(isImageFile(selectedFile.path) ||
@@ -214,7 +215,7 @@ export function FileViewer({
 			isModelFile(selectedFile.path))
 			? `${filesApiBase}/raw?path=${encodeURIComponent(selectedFile.path)}&sessionWorkingDir=${encodeURIComponent(sessionWorkingDir)}`
 			: null;
-	const rawBlobUrl = useAuthBlobUrl(rawUrl);
+	const rawBlobUrl = useAuthBlobUrl(selectedFile && isMediaFile(selectedFile.path) ? null : rawUrl);
 
 	// Scroll ratio to preserve scroll position across preview/source toggle
 	const scrollRatioRef = useRef(0);
@@ -990,6 +991,7 @@ export function FileViewer({
 			selectedGitDiff={asDiff && viewMode === "file" ? null : selectedGitDiff}
 			previewMode={previewMode}
 			rawBlobUrl={rawBlobUrl}
+			rawUrl={rawUrl}
 			scrollRatio={scrollRatioRef.current}
 			onScrollRatioChange={handleScrollRatioChange}
 			onCopyPrompt={onCopyPrompt}
