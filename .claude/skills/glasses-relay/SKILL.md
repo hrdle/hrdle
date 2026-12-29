@@ -58,8 +58,11 @@ hrdle glasses "..." --kind waiting --session my-session
 
 ## Notes
 
-- It posts to both the production (5924) and dev (3457) ports and **fails
-  silently**, exactly like `hrdle notify`, so it never blocks a Bash turn.
+- It posts to both the production (5924) and dev (3457) ports. **Exit code 4
+  means nobody saw it**: the glasses app is not open on this server. An `info` is
+  then dropped after 5 minutes; a `waiting` is kept for a day.
+- When the person has to know now, use `hrdle alert "<text>"`: a notification on
+  the phone, through the companion app, whether or not the glasses app is open.
 - An unmodified worker waiting for input (AskUserQuestion, a permission prompt)
   is detected by hrdle and reaches the glasses on its own. What you write here is
   only the **contextual request for a decision, or a completion**, that automatic

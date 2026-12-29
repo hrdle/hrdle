@@ -37,6 +37,7 @@ class Relay(
     val approvals: Approvals,
     private val positions: PositionProvider,
     private val speaker: SpeakerProvider,
+    private val alerts: AlertProvider,
     private val onChange: () -> Unit = {},
     /** Keep the processor on for this long. Each call replaces the last. */
     private val stayAwake: (ms: Long) -> Unit = {},
@@ -235,6 +236,7 @@ class Relay(
                 "activity" -> activity(p)
                 "location" -> location(p)
                 "speaker" -> speaker.handle(SpeakerAsk.of(p), p.optLong("timeoutMs", 15_000).coerceIn(1000, 60_000)).toJson()
+                "alert" -> alerts.show(AlertAsk.of(p), p.optLong("timeoutMs", 5_000).coerceIn(1000, 15_000)).toJson()
                 "http" -> http(id, p)
                 "forward" -> forward(id, p)
                 else -> throw LanException("invalid", "this app does not know $op")
@@ -352,8 +354,11 @@ class Relay(
 
     private fun approve(wifi: WifiLan, approval: Approval) {
         if (approval.id in cancelled) throw LanException("failed", "cancelled")
-        post(JSONObject().put("type", "awaiting-approval").put("id", approval.id))
-        approvals.require(approval)
+        approvals.require(approval) {
+            // Either may have happened just before there was anything to cancel.
+            if (approval.id in cancelled || lan.current()?.id != wifi.id) approvals.cancel(approval.id)
+            post(JSONObject().put("type", "awaiting-approval").put("id", approval.id))
+        }
         // The yes was about a device on that Wi-Fi.
         if (lan.current()?.id != wifi.id) throw LanException("no-wifi", "the Wi-Fi changed while waiting for approval")
         if (approval.id in cancelled) throw LanException("failed", "cancelled")

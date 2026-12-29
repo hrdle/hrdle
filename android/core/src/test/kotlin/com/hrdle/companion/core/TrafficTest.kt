@@ -198,11 +198,17 @@ class RelayTest {
             if (accelMs == 5000L) Shaking(250, 5000, 9.75, 0.5, 1.5) else null,
         )
     }
-    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, { t, a -> activities.read(t, a) }, approvals, { positions.find(it) }, { ask, _ -> speaker.handle(ask, 0) }) }
+    private val relay by lazy { Relay(server.url("/").toString(), "secret", "0.1.0", lan, { t, a -> activities.read(t, a) }, approvals, { positions.find(it) }, { ask, _ -> speaker.handle(ask, 0) }, { ask, _ -> alerts.show(ask, 0) }) }
     private val asked = LinkedBlockingQueue<SpeakerAsk>()
     private var speaker = SpeakerProvider { ask, _ ->
         asked.add(ask)
         SpeakerState(SpeakerState.Phase.PLAYING, "morning.mp3", false, 1500, 60_000, 40, false)
+    }
+
+    private val alerted = LinkedBlockingQueue<AlertAsk>()
+    private var alerts = AlertProvider { ask, _ ->
+        alerted.add(ask)
+        AlertShown(listOf(AlertShown.Muted.DND))
     }
 
     private fun accept() = server.enqueue(
@@ -304,6 +310,23 @@ class RelayTest {
         speaker = SpeakerProvider { _, _ -> throw LanException("speaker-off", "off") }
         socket.send(sample("r9"))
         assertEquals("speaker-off", next("result").getJSONObject("error").getString("code"))
+    }
+
+    @Test
+    fun `shows an alert without keeping its words, or says why it does not`() {
+        accept()
+        relay.start()
+        next("hello")
+        val socket = sockets.take()
+        socket.send(sample("r11"))
+        assertTrue(fixtures.getJSONObject("alertResult").similar(next("result").getJSONObject("value")))
+        assertEquals(AlertAsk("Train", "5 minutes to go"), alerted.poll())
+        assertEquals("alert ok", relay.recent().first().let { "${it.what} ${it.outcome}" })
+        alerts = AlertProvider { _, _ -> throw LanException("alert-denied", "no") }
+        socket.send(sample("r11"))
+        assertEquals("alert-denied", next("result").getJSONObject("error").getString("code"))
+        assertEquals("invalid", codeOf { AlertAsk.of(JSONObject().put("text", " ")) })
+        assertEquals(null, AlertAsk.of(JSONObject().put("text", "x")).title)
     }
 
     @Test

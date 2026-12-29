@@ -9,6 +9,7 @@ paths:
   - "backend/src/{commands,routes}/location.ts"
   - "backend/src/commands/activity.ts"
   - "backend/src/commands/speaker.ts"
+  - "backend/src/commands/alert.ts"
   - "backend/src/services/speaker-audio.ts"
 ---
 
@@ -30,7 +31,7 @@ both test suites read `lan-fixtures.json`. Change all three together.
 - GET is approved once per device, not never: some devices switch on a GET
 - A forward carries anything, so its approval covers whatever passes. Loopback
   only, and a taken port is an error rather than another port
-- No URL, body, SSID, position or text read aloud in the server's log
+- No URL, body, SSID, position, or text read aloud or shown in the server's log
 - The phone's position is looked up only when `hrdle location` asks, and the app's
   switch decides, apart from the glasses app's own. The server keeps no copy of
   the companion's answer, since switching it off could not reach one
@@ -41,6 +42,9 @@ both test suites read `lan-fixtures.json`. Change all three together.
   under `/ws/lan/audio/`, and the server passes web streams through. Given a URL,
   or a playlist format such as HLS that names more of them, it would send GETs
   into the LAN nobody approved
+- `hrdle alert` succeeds only when the notification is among those Android lists
+  as active, since `notify()` reports nothing. Do Not Disturb is reported and not
+  got around
 - No taking the sound out of a video site: it breaks their terms. The server
   refuses anything that is not audio already
 
@@ -73,6 +77,8 @@ both test suites read `lan-fixtures.json`. Change all three together.
   for a while by itself, or it is heard on top of the music
 - A radio that breaks off must reach the app as a broken answer: a complete one
   is the end, and it does not connect again
+- The Even app passes on to the glasses the notifications of apps allowed in it,
+  and lists only apps that have notified before. It reports nothing back
 - `/ws/mux` is not used because any open connection to it keeps the session list
   being built and pushed
 

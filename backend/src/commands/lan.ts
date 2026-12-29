@@ -134,6 +134,7 @@ export function parseLanArgs(argv: string[]): LanCommand {
 export function lanExitCode(code: string | undefined): number {
   if (code === 'invalid' || code === 'address-not-allowed') return 2;
   if (code === 'denied' || code === 'approval-timeout' || code === 'speaker-off') return 3;
+  if (code === 'alert-off' || code === 'alert-denied') return 3;
   if (code === 'not-connected') return 4;
   return 1;
 }
