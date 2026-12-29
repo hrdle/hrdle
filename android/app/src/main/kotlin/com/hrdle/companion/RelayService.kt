@@ -69,7 +69,7 @@ class RelayService : Service() {
             speaker = sound
             val started = Relay(
                 server.url, server.token, BuildConfig.VERSION_NAME, network, activity, approvals,
-                AndroidPosition(this) { locating }, sound,
+                AndroidPosition(this) { locating }, sound, AndroidAlerts(this),
                 onChange = ::refresh, stayAwake = { wakeLock.acquire(it) },
             )
             lan = network

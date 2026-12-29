@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Hono } from 'hono';
 import { apiAuthMiddleware } from '../../middleware/api-auth';
 import { initJwtSecret } from '../../middleware/auth';
-import { resetGlassesRelayForTest } from '../../services/glasses-relay';
+import { resetGlassesRelayForTest, subscribeGlassesRelay } from '../../services/glasses-relay';
 import { glassesRelay } from '../glasses-relay';
 import { IDENTITY, PASSWORD_ENV } from '../../../../shared/identity';
 
@@ -55,6 +55,15 @@ describe('POST /api/glasses/relay — validation defense', () => {
     expect(json.item.source).toBe('agent');
     expect(json.item.blockId).toBe('%2');
     expect(json.item.choices).toEqual(['a', 'b']);
+  });
+
+  test('says how many glasses are there to show it, and a simulator is none', async () => {
+    const glasses = async () => ((await (await post('/api/glasses/relay', VALID)).json()) as { glasses: number }).glasses;
+    expect(await glasses()).toBe(0);
+    await subscribeGlassesRelay({ send: () => {} }, false);
+    expect(await glasses()).toBe(0);
+    await subscribeGlassesRelay({ send: () => {} }, true);
+    expect(await glasses()).toBe(1);
   });
 
   test('rejects a sessionId outside the safe alphabet', async () => {

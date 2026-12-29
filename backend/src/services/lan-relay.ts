@@ -61,11 +61,13 @@ function waitFor(request: LanRequest): number {
   if (request.op === 'http') return request.params.timeoutMs + MARGIN_MS;
   if (request.op === 'scan') return request.params.durationMs + MARGIN_MS;
   if (request.op === 'speaker') return request.params.timeoutMs + MARGIN_MS;
+  if (request.op === 'alert') return request.params.timeoutMs + MARGIN_MS;
   if (request.op === 'location') return request.params.timeoutMs + MARGIN_MS;
   return 15_000;
 }
 
 const changesSomething = (r: LanRequest) =>
+  r.op === 'alert' ||
   (r.op === 'http' && r.params.method !== 'GET' && r.params.method !== 'HEAD') ||
   (r.op === 'speaker' && r.params.action !== 'status');
 

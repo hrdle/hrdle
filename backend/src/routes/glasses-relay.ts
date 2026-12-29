@@ -9,7 +9,7 @@
  */
 
 import { Hono } from 'hono';
-import { dismissRelayItem, postAgentRelay } from '../services/glasses-relay';
+import { dismissRelayItem, glassesDeviceCount, postAgentRelay } from '../services/glasses-relay';
 import { MAX_CHOICES } from '../services/pane-readers/shared';
 import { PANE_ID_PATTERN } from '../../../shared/types';
 
@@ -85,7 +85,8 @@ glassesRelay.post('/', async (c) => {
   if (result.error) {
     return c.json({ error: result.error, item: result.item }, result.status as 409 | 429);
   }
-  return c.json({ ok: true, item: result.item });
+  // Stored is not shown: with no glasses here an info item expires unseen.
+  return c.json({ ok: true, item: result.item, glasses: glassesDeviceCount() });
 });
 
 glassesRelay.post('/:id/dismiss', (c) => {

@@ -6,8 +6,12 @@
  *   hrdle glasses "Build finished" --kind info
  *
  * Session resolution is `session-target.ts` (cwd, then /proc ancestry, then
- * --session). Delivery follows notify: both the production and dev ports,
- * failures stay silent (-p targets a single one).
+ * --session). It posts to both the production and dev ports, as notify does
+ * (-p targets a single one), but says when no glasses showed the note: the
+ * server takes one with the glasses app closed, and an agent that reads that as
+ * delivered tells the person nothing.
+ *
+ * Exit codes: 0 sent to the glasses, 1 failed, 4 no glasses connected.
  */
 
 import { IDENTITY } from '../../../shared/identity';
@@ -27,13 +31,47 @@ export interface GlassesCliOptions {
   port: number;
 }
 
-async function postRelay(port: number, body: Record<string, unknown>): Promise<void> {
+/** What one server said of the note. */
+export interface RelayAnswer {
+  ok: boolean;
+  status: number;
+  /** Glasses connected to it. Absent from a server older than the field. */
+  glasses?: number;
+}
+
+async function postRelay(port: number, body: Record<string, unknown>): Promise<RelayAnswer> {
   const res = await fetch(`https://localhost:${port}/api/glasses/relay`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw new Error(`${res.status}`);
+  const answer = (await res.json().catch(() => ({}))) as { glasses?: unknown };
+  return { ok: res.ok, status: res.status, glasses: typeof answer.glasses === 'number' ? answer.glasses : undefined };
+}
+
+/** What to tell the agent, given the servers that answered. */
+export function relayOutcome(answers: RelayAnswer[], kind: GlassesCliOptions['kind']): { code: number; message?: string } {
+  const taken = answers.filter((a) => a.ok);
+  if (taken.some((a) => a.glasses)) return { code: 0 };
+  const refused = answers.find((a) => !a.ok);
+  if (refused) {
+    const why =
+      refused.status === 409
+        ? 'an earlier question from here is still unanswered, and it stays'
+        : refused.status === 429
+          ? 'too many notes in the last minute'
+          : `the server returned ${refused.status}`;
+    return { code: 1, message: `error: the note was not taken: ${why}` };
+  }
+  if (taken.length === 0) return { code: 1, message: `error: cannot reach ${IDENTITY.productName}` };
+  if (taken.some((a) => a.glasses === undefined)) {
+    return { code: 0, message: 'warning: the server is older than this command, so whether the glasses showed it is not known' };
+  }
+  const later = kind === 'waiting' ? 'It is kept for a day, for when the app is opened.' : 'It is dropped in 5 minutes.';
+  return {
+    code: 4,
+    message: `error: not shown: the glasses app is not open on this server. ${later} To reach the person now: ${IDENTITY.binaryName} alert "<text>"`,
+  };
 }
 
 export async function runGlasses(options: GlassesCliOptions): Promise<void> {
@@ -70,9 +108,12 @@ export async function runGlasses(options: GlassesCliOptions): Promise<void> {
   if (target.blockId) body.blockId = target.blockId;
   if (options.choices && options.choices.length > 0) body.choices = options.choices;
 
-  // Silent failure, same as hrdle notify: the CLI is called from agent Bash
-  // turns and must never block them. A 409 (active waiting already exists) is
-  // also silent — the unanswered decision stays on the glasses, which is the
-  // correct outcome.
-  await Promise.allSettled(ports.map((p) => postRelay(p, body)));
+  // One of the two ports usually has nothing behind it.
+  const settled = await Promise.allSettled(ports.map((p) => postRelay(p, body)));
+  const { code, message } = relayOutcome(
+    settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : [])),
+    options.kind,
+  );
+  if (message) console.error(message);
+  if (code !== 0) process.exit(code);
 }

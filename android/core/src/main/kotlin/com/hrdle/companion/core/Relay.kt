@@ -37,6 +37,7 @@ class Relay(
     val approvals: Approvals,
     private val positions: PositionProvider,
     private val speaker: SpeakerProvider,
+    private val alerts: AlertProvider,
     private val onChange: () -> Unit = {},
     /** Keep the processor on for this long. Each call replaces the last. */
     private val stayAwake: (ms: Long) -> Unit = {},
@@ -235,6 +236,7 @@ class Relay(
                 "activity" -> activity(p)
                 "location" -> location(p)
                 "speaker" -> speaker.handle(SpeakerAsk.of(p), p.optLong("timeoutMs", 15_000).coerceIn(1000, 60_000)).toJson()
+                "alert" -> alerts.show(AlertAsk.of(p), p.optLong("timeoutMs", 5_000).coerceIn(1000, 15_000)).toJson()
                 "http" -> http(id, p)
                 "forward" -> forward(id, p)
                 else -> throw LanException("invalid", "this app does not know $op")

@@ -19,7 +19,7 @@ import { VERSION } from './version';
 const DEFAULT_PORT = IDENTITY.defaultPort;
 
 interface CliOptions {
-  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'location' | 'activity' | 'lan' | 'speaker' | 'migrate-rex' | 'cleanup-herdr';
+  command: 'serve' | 'setup' | 'uninstall' | 'restart' | 'update' | 'status' | 'notify' | 'help' | 'version' | 'debug' | 'glasses' | 'address' | 'stt-prompt' | 'location' | 'activity' | 'lan' | 'speaker' | 'alert' | 'migrate-rex' | 'cleanup-herdr';
   port: number;
   host: string;
   password?: string;
@@ -49,7 +49,7 @@ interface CliOptions {
   json?: boolean;
   /** `--accel`, for `activity`. */
   accelSeconds?: number;
-  /** Everything after `lan` or `speaker`, which have flags of their own. */
+  /** Everything after `lan`, `speaker` or `alert`, which have flags of their own. */
   lanArgs?: string[];
 }
 
@@ -104,6 +104,10 @@ ${t('cli.usage')}
                             the companion app:
                             play | say | pause | resume | stop | volume | status
                             ("${IDENTITY.binaryName} speaker" alone explains each)
+  ${IDENTITY.binaryName} alert <text>        A notification on the phone that sounds and vibrates,
+                            through the companion app. Exits 0 only when the
+                            phone showed it, 4 when it is not connected
+                            [--title <text>] [--json]
   ${IDENTITY.binaryName} debug <sub>         Toggle Bun inspector mode on the running service
                             sub: enable | disable | profile | status
 
@@ -181,6 +185,7 @@ export function parseArgs(args: string[]): CliOptions {
       }
       case 'lan':
       case 'speaker':
+      case 'alert':
         options.command = arg;
         options.lanArgs = args.slice(i + 1);
         i = args.length;
@@ -438,6 +443,12 @@ export async function runCli(options: CliOptions): Promise<'serve' | 'exit'> {
     case 'speaker': {
       const { runSpeaker } = await import('./commands/speaker');
       await runSpeaker(options.lanArgs ?? [], options.port);
+      return 'exit';
+    }
+
+    case 'alert': {
+      const { runAlert } = await import('./commands/alert');
+      await runAlert(options.lanArgs ?? [], options.port);
       return 'exit';
     }
 

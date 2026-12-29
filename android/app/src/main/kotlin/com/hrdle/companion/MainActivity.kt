@@ -25,6 +25,7 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private val store by lazy { Store(this) }
     private val activity by lazy { ActivitySwitch(this) { showMain() } }
+    private val alerts by lazy { AlertSwitch(this) { showMain() } }
     private val refresh: () -> Unit = { showMain() }
 
     override fun onStart() {
@@ -111,6 +112,7 @@ class MainActivity : Activity() {
                 sharing(relay != null)
                 activity.addTo(this, relay != null)
                 speaker(relay != null)
+                alerts.addTo(this, relay != null)
                 options()
                 val forwards = relay?.openForwards().orEmpty()
                 if (forwards.isNotEmpty()) addView(text(getString(R.string.forwards), 18f, bold = true))
