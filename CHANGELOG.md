@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.15] - 2026-12-30
+
+### Added
+- `hrdle alert "<text>" [--title "<title>"]` puts a notification on the phone
+  with a sound and a vibration, over the screen and while it is locked. It exits
+  0 only once the phone shows it, 3 when the app's switch or Android does not
+  allow it, and 4 when the phone is not connected. It warns when Do Not Disturb
+  or a silent phone may keep it from being noticed.
+
+  This needs version 0.6.0 of Hrdle Companion. It has a switch of its own there,
+  off at first, and needs LAN access on.
+
+### Fixed
+- `hrdle glasses` exits 4 and says so when no glasses are connected, and 1 when
+  the server refuses the note. It used to exit 0 in both cases.
+- Hrdle Companion cancels an approval when the Wi-Fi changes just as it is
+  being asked for.
+
 ## [0.5.14] - 2026-12-29
 
 ### Fixed
