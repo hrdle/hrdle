@@ -11,12 +11,12 @@ import {
 	isMarkdownFile,
 	isMediaFile,
 	isModelFile,
-	isVideoFile,
 } from "./file-types";
 import { HtmlViewer } from "./HtmlViewer";
 import { ImageViewer } from "./ImageViewer";
 import { getLanguageFromPath } from "./language-detect";
 import { MarkdownViewer } from "./MarkdownViewer";
+import { MediaViewer } from "./MediaViewer";
 import { StlViewer } from "./StlViewer";
 
 interface FileContentViewProps {
@@ -25,8 +25,10 @@ interface FileContentViewProps {
 	selectedChange: FileChange | null;
 	selectedGitDiff: SelectedGitDiff | null;
 	previewMode: boolean;
-	/** Same-origin blob: URL for image/media, fetched with auth. */
+	/** Same-origin blob: URL for an image or a model, fetched with auth. */
 	rawBlobUrl: string | null;
+	/** The open file's raw URL, for what is played as it arrives. */
+	rawUrl: string | null;
 	scrollRatio: number;
 	onScrollRatioChange: (ratio: number) => void;
 	onCopyPrompt?: (text: string) => void;
@@ -37,43 +39,6 @@ interface FileContentViewProps {
 	filesApiBase: string;
 	/** Download the current file (used by the binary placeholder). */
 	onDownload?: () => void;
-}
-
-function MediaContent({
-	file,
-	rawBlobUrl,
-}: {
-	file: FileContent;
-	rawBlobUrl: string | null;
-}) {
-	return (
-		<div className="flex flex-col h-full bg-th-bg">
-			<div className="flex-1 flex items-center justify-center overflow-hidden p-2">
-				{isVideoFile(file.path) ? (
-					// biome-ignore lint/a11y/useMediaCaption: arbitrary user files; no caption track available
-					<video
-						controls
-						playsInline
-						preload="metadata"
-						className="w-full h-full object-contain rounded"
-						src={rawBlobUrl ?? undefined}
-					/>
-				) : (
-					// biome-ignore lint/a11y/useMediaCaption: arbitrary user files; no caption track available
-					<audio
-						controls
-						preload="metadata"
-						className="w-full max-w-md"
-						src={rawBlobUrl ?? undefined}
-					/>
-				)}
-			</div>
-			<div className="px-3 py-1.5 text-xs text-th-text-muted text-center border-t border-th-border">
-				{getFileName(file.path)} •{" "}
-				{file.size ? `${(file.size / 1024 / 1024).toFixed(1)} MB` : ""}
-			</div>
-		</div>
-	);
 }
 
 function BinaryPlaceholder({
@@ -120,6 +85,7 @@ export function FileContentView({
 	selectedGitDiff,
 	previewMode,
 	rawBlobUrl,
+	rawUrl,
 	scrollRatio,
 	onScrollRatioChange,
 	onCopyPrompt,
@@ -143,8 +109,10 @@ export function FileContentView({
 			);
 		}
 
-		if (isMediaFile(path)) {
-			return <MediaContent file={selectedFile} rawBlobUrl={rawBlobUrl} />;
+		if (isMediaFile(path) && rawUrl) {
+			return (
+				<MediaViewer key={rawUrl} path={path} size={selectedFile.size} url={rawUrl} onDownload={onDownload} />
+			);
 		}
 
 		if (isModelFile(path)) {

@@ -16,6 +16,8 @@ const ON_DISK = '# Title\n\nold line\n';
 const SVG_PATH = `${DIR}/logo.svg`;
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>';
 
+const CLIP_PATH = `${DIR}/clip.mp4`;
+
 async function stubFiles(page: Page): Promise<void> {
   // Registered after bootApp's catch-all, so these are matched first.
   await page.route('**/api/files/**', async (route) => {
@@ -45,6 +47,15 @@ async function stubFiles(page: Page): Promise<void> {
             isHidden: false,
             extension: 'svg',
           },
+          {
+            name: 'clip.mp4',
+            path: CLIP_PATH,
+            type: 'file',
+            size: 4096,
+            modifiedAt: '2026-01-01T00:00:00.000Z',
+            isHidden: false,
+            extension: 'mp4',
+          },
         ],
       };
     } else if (endpoint === 'raw') {
@@ -60,6 +71,10 @@ async function stubFiles(page: Page): Promise<void> {
           size: SVG.length,
           truncated: false,
         },
+      };
+    } else if (endpoint === 'read' && url.searchParams.get('path') === CLIP_PATH) {
+      body = {
+        file: { path: CLIP_PATH, content: '', encoding: 'utf-8', mimeType: 'video/mp4', size: 4096, truncated: false },
       };
     } else if (endpoint === 'read') {
       body = {
@@ -137,6 +152,13 @@ async function openReadme(page: Page, withMain = false, name = 'README.md') {
   const modes = page.getByRole('group', { name: 'Show as', exact: true });
   await expect(modes).toBeVisible();
   return modes;
+}
+
+/** Beside the list on a wide screen; on a phone the list is behind the open file. */
+async function openAnother(page: Page, name: string): Promise<void> {
+  const row = page.getByText(name, { exact: true }).first();
+  if (!(await row.isVisible())) await page.keyboard.press('Escape');
+  await press(row);
 }
 
 test('a file offers the ways it can be shown, the agent change among them', async ({ page }) => {
@@ -318,4 +340,28 @@ test('the file screen is pressed with a finger', async ({ page }) => {
     expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
     expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
   }
+});
+
+test('a video opened after a picture plays from its own URL', async ({ page }) => {
+  await openReadme(page, false, 'logo.svg');
+  // Never answered: the element is looked at while its first bytes are on the way.
+  await page.route('**/api/files/raw?*clip.mp4*', () => {});
+  await openAnother(page, 'clip.mp4');
+  await expect(page.locator('video')).toHaveAttribute('src', /^\/api\/files\/raw\?path=.*clip\.mp4/);
+});
+
+test('a video that cannot be played says so and can be tried again', async ({ page }) => {
+  await openReadme(page);
+  let down = false;
+  await page.route('**/api/files/raw?*clip.mp4*', (route) =>
+    down ? route.abort() : route.fulfill({ contentType: 'video/mp4', body: 'not a video' }),
+  );
+  await openAnother(page, 'clip.mp4');
+  const notice = page.getByRole('alert').filter({ hasText: 'file' });
+  await expect(notice).toContainText('could not be played here');
+  await expect(notice.getByRole('button', { name: 'Download' })).toBeVisible();
+
+  down = true;
+  await press(notice.getByRole('button', { name: 'Try again', exact: true }));
+  await expect(notice).toContainText('Could not load the file');
 });
