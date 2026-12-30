@@ -270,6 +270,26 @@ test.describe("a tablet's panes, remembered apart from what the app had open", (
     expect(await paneKeys(page)).toEqual(['"sessionKey":"local:b"']);
   });
 
+  for (const [name, sessions, open] of [
+    ['none runs', [lost('a')], ['local:gone']],
+    ['what the app had open is lost', [session('other'), lost('a')], ['local:a']],
+  ] as const)
+    test(`on a session that is in no list, where ${name}, give way to the list`, async ({ page }) => {
+      const seen = await start(page, { sessions: [...sessions], open: [...open], panes: 'local:gone' });
+      await expect(list(page)).toBeVisible({ timeout: 10_000 });
+      expect(seen.asked).toEqual([]);
+    });
+
+  test('left empty resume a lost session picked in them', async ({ page }) => {
+    const seen = await start(page, { sessions: [lost('a'), session('b')], open: ['local:a'] });
+    await expectList(page, seen);
+    await page.keyboard.press('Escape');
+    await expect(list(page)).toHaveCount(0);
+    await page.getByRole('button', { name: /^a ~/ }).click();
+    await expect.poll(() => seen.subscribed).toEqual(['own back']);
+    expect(seen.asked).toEqual(['own /api/conversations/conversation-a/resume']);
+  });
+
   test("stay on another server's session that runs", async ({ page }) => {
     const seen = await start(page, { sessions: [lost('a'), session('b')], peerSessions: [session('c')], open: ['local:b', 'local:a'], panes: `${PEER}:c` });
     await expect.poll(() => seen.subscribed.at(-1)).toBe('mac c');
@@ -315,4 +335,18 @@ test('a notification pressed while the list is up opens its session', async ({ p
   await expectList(page, seen);
   await page.evaluate((type) => void window.dispatchEvent(new CustomEvent(type, { detail: { sessionId: 'b' } })), NOTIFICATION_NAVIGATION_EVENT);
   await expectShown(page, seen, 'own b');
+});
+
+test('a first visit where none runs is shown the list with one tour over it', async ({ page }) => {
+  const seen = await start(page, { sessions: [lost('a')] }, () => {
+    // Comes after the fixture's, which marks every tour as done.
+    void page.addInitScript(() => {
+      for (const key of Object.keys(localStorage)) if (key.startsWith('hrdle-onboarding')) localStorage.removeItem(key);
+    });
+  });
+  await expect(list(page)).toBeVisible();
+  // The terminal's tour waits for the first screen to settle.
+  await page.waitForTimeout(2500);
+  await expect(page.getByTestId('onboarding-tooltip')).toHaveCount(1);
+  expect(seen.asked).toEqual([]);
 });

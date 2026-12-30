@@ -1050,7 +1050,7 @@ export function App() {
 				</div>
 			)}
 
-			{terminalTour && !sessionModalOpen && (
+			{terminalTour && !(deviceType === "mobile" ? showSessionList : sessionModalOpen) && (
 				<Onboarding
 					onComplete={completeOnboarding}
 					onStepAction={handleKeyboardStepAction}

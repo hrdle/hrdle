@@ -1525,14 +1525,17 @@ export function DesktopLayout({
 	}, []);
 	// The first load knows this server's sessions alone, so whether remembered
 	// panes are on another's lost one is told by the first list that has it.
+	// One in no list is left below, and that also counts as nothing to show.
 	const restoredKeyRef = useRef(isMobile ? null : controlSessionKey);
 	useEffect(() => {
 		const restored = restoredKeyRef.current;
 		if (!restored) return;
 		if (controlSessionKey === restored && !controlApiSession) return;
 		restoredKeyRef.current = null;
-		if (controlSessionKey !== restored || controlApiSession?.state !== "lost") return;
-		setDesktopState((prev) => leaveLostSession(prev, restored, activeSessionKey));
+		if (controlSessionKey === restored) {
+			if (controlApiSession?.state !== "lost") return;
+			setDesktopState((prev) => leaveLostSession(prev, restored, activeSessionKey));
+		} else if (controlSessionKey) return;
 		if (!activeSessionKey) setShowSessionModal(true);
 	}, [controlSessionKey, controlApiSession, activeSessionKey]);
 
@@ -2456,6 +2459,16 @@ export function DesktopLayout({
 		[openInActivePane],
 	);
 
+	/** From the choices in an empty pane. */
+	const handlePaneSelectSession = useCallback(
+		(blockId: string, sessionKey?: string) => {
+			const lost = apiSessions.find((s) => s.state === "lost" && sessionKeyOf(s) === sessionKey);
+			if (lost) void openInActivePane(lost);
+			else handleSelectSessionForPane(blockId, sessionKey);
+		},
+		[apiSessions, openInActivePane, handleSelectSessionForPane],
+	);
+
 	const handleModalSelectPane = useCallback(
 		(session: { id: string; peerId?: string }, blockId: string) => {
 			handleSelectSessionForPane(
@@ -2675,7 +2688,7 @@ export function DesktopLayout({
 						node={displayRoot}
 						activePane={headerBlockId}
 						onFocusPane={handleFocusPane}
-						onSelectSession={handleSelectSessionForPane}
+						onSelectSession={handlePaneSelectSession}
 						onSessionStateChange={onSessionStateChange}
 						onSplitRatioChange={handleSplitRatioChange}
 						onSplitDragStateChange={handleSplitDragStateChange}
