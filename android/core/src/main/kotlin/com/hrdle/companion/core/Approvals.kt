@@ -42,13 +42,17 @@ class Approvals(private val timeoutMs: Long = 90_000, private val clock: () -> L
 
     fun pending(): List<Approval> = synchronized(this) { waiting.values.map { it.approval } }
 
-    /** Blocks until answered. Returns, or throws with the reason it may not go ahead. */
-    fun require(approval: Approval) {
+    /**
+     * Blocks until answered. Returns, or throws with the reason it may not go ahead.
+     * [onWaiting] runs once it can be answered and cancelled, if it has to wait.
+     */
+    fun require(approval: Approval, onWaiting: () -> Unit = {}) {
         val entry = synchronized(this) {
             if (approval.kind == Approval.Kind.FIRST_GET && key(approval) in readable) return
             if (waiting.size >= MAX) throw LanException("busy", "too many approvals are waiting")
             Waiting(approval.copy(expiresAt = clock() + timeoutMs)).also { waiting[approval.id] = it }
         }
+        onWaiting()
         onChange()
         entry.done.await(timeoutMs, TimeUnit.MILLISECONDS)
         val outcome = synchronized(this) {

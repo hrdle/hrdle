@@ -69,7 +69,11 @@ fun main(args: Array<String>) {
         }
         state
     }
-    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, activities, approvals, positions, speaker, client = client)
+    val alerts = AlertProvider { ask, _ ->
+        println("alert $ask")
+        AlertShown()
+    }
+    val relay = Relay(paired.serverUrl, paired.token, "sim", lan, activities, approvals, positions, speaker, alerts, client = client)
     relay.start()
     Thread.currentThread().join()
 }

@@ -29,6 +29,12 @@ export const LAN_LIMITS = {
     /** Android's own limit on one text to speak. */
     text: 4000,
   },
+  alert: {
+    /** Until Android lists the notification as shown. */
+    showMs: 5_000,
+    title: 100,
+    text: 1000,
+  },
   /** With the longest HTTP request, still under the server's 120 s idle limit. */
   approvalMs: 90_000,
   concurrent: 4,
@@ -73,6 +79,10 @@ export type LanErrorCode =
   | 'no-location'
   /** Playing sound is switched off in the app. */
   | 'speaker-off'
+  /** Alerts are switched off in the app. */
+  | 'alert-off'
+  /** Android does not let the app show them. */
+  | 'alert-denied'
   | 'cannot-play'
   | 'nothing-playing'
   /** The phone has no voice for the language. */
@@ -202,6 +212,13 @@ export type SpeakerAsk =
   | { action: 'play'; audio: string; title: string; live: boolean }
   | Exclude<SpeakerCommand, { action: 'play' }>;
 
+/** What `hrdle alert` asks for: a notification that interrupts. */
+export const AlertCommandSchema = z.object({
+  title: z.string().trim().min(1).max(LAN_LIMITS.alert.title).optional(),
+  text: z.string().trim().min(1).max(LAN_LIMITS.alert.text),
+});
+export type AlertCommand = z.infer<typeof AlertCommandSchema>;
+
 export const SPEAKER_AUDIO_PATH = '/ws/lan/audio/';
 
 export type LanRequest =
@@ -210,6 +227,7 @@ export type LanRequest =
   | { op: 'activity'; params: { timeoutMs: number; accelMs: number } }
   | { op: 'location'; params: { timeoutMs: number } }
   | { op: 'speaker'; params: SpeakerAsk & { timeoutMs: number } }
+  | { op: 'alert'; params: AlertCommand & { timeoutMs: number } }
   | { op: 'http'; params: LanHttpParams }
   | { op: 'forward'; params: { forwardId: string; host: string; port: number; idleMinutes: number } };
 
@@ -295,6 +313,14 @@ export const SpeakerStateSchema = z.object({
   error: z.string().optional(),
 });
 export type SpeakerState = z.infer<typeof SpeakerStateSchema>;
+
+/** The notification is on the phone. Whether anyone looked is not known. */
+export const AlertResultSchema = z.object({
+  /** What keeps it from being noticed: `dnd`, `silent`, `channel`, or one a
+   *  newer app knows. */
+  muted: z.array(z.string().max(64)).max(8),
+});
+export type AlertResult = z.infer<typeof AlertResultSchema>;
 
 export const LanHttpResultSchema = z.object({
   status: z.number(),

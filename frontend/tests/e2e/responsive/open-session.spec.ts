@@ -176,6 +176,34 @@ for (const [name, path] of [['a notification', '/?notify-session=notes'], ['a wo
   });
 }
 
+/** Loads `path` while the server cannot be reached, and leaves it so for longer than a target is kept. */
+async function loadCutOff(page: Page, path: string) {
+  let down = true;
+  await page.route('**/api/**', (route) => (down ? route.abort('failed') : route.fallback()));
+  await page.goto(path);
+  await expect(page.getByText('サーバーに接続できませんでした')).toBeVisible();
+  for (let i = 0; i < 6; i++) await page.clock.runFor(5000);
+  return () => {
+    down = false;
+  };
+}
+
+for (const [name, path] of [['a notification', '/?notify-session=notes'], ['a workspace link', '/?workspace=notes']] as const)
+  test(`${name} to a session that is not there once the server is reached is given up`, async ({ page }) => {
+    await page.clock.install();
+    const heard = await boot(page, [SESSIONS[0], MAIN]);
+    const reconnect = await loadCutOff(page, path);
+    const before = heard.subscribed.length;
+    reconnect();
+    await page.clock.runFor(11_000);
+    await expect.poll(() => heard.subscribed.length, { timeout: 15_000 }).toBeGreaterThan(before);
+    await page.clock.runFor(16_000);
+    heard.pushList([...SESSIONS, MAIN]);
+    await page.waitForTimeout(500);
+    expect(await saved(page)).toEqual({ active: 'local:demo', open: ['local:demo'] });
+    expect(heard.subscribed.at(-1)).toBe('demo');
+  });
+
 test('a link followed while the server cannot be reached keeps what was open before', async ({ page }) => {
   const heard = await boot(page, [...SESSIONS, MAIN]);
   await openMain(page, 'home');

@@ -11,6 +11,8 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { ServerWebSocket } from 'bun';
 import type { z } from 'zod';
 import {
+  AlertCommandSchema,
+  AlertResultSchema,
   LAN_LIMITS,
   LanActivitySchema,
   type LanErrorCode,
@@ -38,6 +40,8 @@ const STATUS: Partial<Record<LanErrorCode, ContentfulStatusCode>> = {
   'activity-off': 403,
   'activity-denied': 403,
   'speaker-off': 403,
+  'alert-off': 403,
+  'alert-denied': 403,
   'nothing-playing': 409,
   'port-in-use': 409,
   busy: 429,
@@ -122,6 +126,20 @@ lan.post('/speaker', (c) =>
       // The command was checked above, so this is an app that knows no speaker.
       if (!(err instanceof LanError) || err.code !== 'invalid') throw err;
       throw new LanError('app-too-old', 'the companion app is too old to play sound; it needs an update');
+    }
+  }),
+);
+
+lan.post('/alert', (c) =>
+  answer(c, async () => {
+    const command = await params(c, AlertCommandSchema);
+    try {
+      const request = { op: 'alert' as const, params: { ...command, timeoutMs: LAN_LIMITS.alert.showMs } };
+      return AlertResultSchema.parse(await lanRelay.request(request, c.req.raw.signal));
+    } catch (err) {
+      // The command was checked above, so this is an app that knows no alert.
+      if (!(err instanceof LanError) || err.code !== 'invalid') throw err;
+      throw new LanError('app-too-old', 'the companion app is too old to show an alert; it needs an update');
     }
   }),
 );

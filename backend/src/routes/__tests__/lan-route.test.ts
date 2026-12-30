@@ -79,6 +79,33 @@ describe('/api/lan', () => {
     expect(await res.json()).toMatchObject({ code: 'not-connected' });
   });
 
+  test('passes an alert on, and tells an old app apart', async () => {
+    let asked: { op: string; params: object } | undefined;
+    let reply: object = { value: { muted: ['dnd'] } };
+    const connection = {
+      send: (data: string | Uint8Array) => {
+        const m = JSON.parse(String(data));
+        if (m.type !== 'request') return;
+        asked = m;
+        lanRelay.receive(connection, JSON.stringify({ type: 'result', id: m.id, ...reply }));
+      },
+      close: () => {},
+    };
+    lanRelay.attach(connection);
+    lanRelay.receive(connection, JSON.stringify({ type: 'hello', protocol: 1, appVersion: '0.6.0', forwards: [] }));
+    try {
+      expect(await (await call('POST', '/alert', { text: ' hi ' })).json()).toEqual({ muted: ['dnd'] });
+      expect(asked).toMatchObject({ op: 'alert', params: { text: 'hi', timeoutMs: 5000 } });
+      expect((await call('POST', '/alert', { text: ' ' })).status).toBe(400);
+      reply = { error: { code: 'alert-off', message: 'off' } };
+      expect((await call('POST', '/alert', { text: 'hi' })).status).toBe(403);
+      reply = { error: { code: 'invalid', message: 'this app does not know alert' } };
+      expect(await (await call('POST', '/alert', { text: 'hi' })).json()).toMatchObject({ code: 'app-too-old' });
+    } finally {
+      lanRelay.detach(connection);
+    }
+  });
+
   test('sends the phone an id of the audio, never an address, and tells an old app apart', async () => {
     expect(await (await call('POST', '/speaker', { action: 'status' })).json()).toMatchObject({ code: 'not-connected' });
     const state = { state: 'playing', title: 'x', live: false, volume: 40, speaking: false };

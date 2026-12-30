@@ -2,6 +2,53 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.16] - 2026-12-30
+
+### Changed
+- The panel that shows an agent's screen in the chat (a background task's
+  details, `/usage`, `/model`) is easier to use by finger. Its buttons are at
+  least 44px on both sides, and Close is at the top right, away from the arrows.
+- Tapping that panel's heading folds it to one row. Nothing is sent to the
+  agent, and its panel stays open.
+- That panel takes less of the screen, and shrinks further while Hrdle's
+  keyboard is up, so the conversation stays in view.
+
+## [0.5.15] - 2026-12-30
+
+### Added
+- `hrdle alert "<text>" [--title "<title>"]` puts a notification on the phone
+  with a sound and a vibration, over the screen and while it is locked. It exits
+  0 only once the phone shows it, 3 when the app's switch or Android does not
+  allow it, and 4 when the phone is not connected. It warns when Do Not Disturb
+  or a silent phone may keep it from being noticed.
+
+  This needs version 0.6.0 of Hrdle Companion. It has a switch of its own there,
+  off at first, and needs LAN access on.
+
+### Fixed
+- `hrdle glasses` exits 4 and says so when no glasses are connected, and 1 when
+  the server refuses the note. It used to exit 0 in both cases.
+- Hrdle Companion cancels an approval when the Wi-Fi changes just as it is
+  being asked for.
+
+## [0.5.14] - 2026-12-29
+
+### Fixed
+- A video or a sound opened in the file viewer starts playing as it arrives,
+  instead of after the whole file has been downloaded. A large video on another
+  machine could fail to play at all.
+- When a video or a sound cannot be played, the file viewer says so and offers
+  to try again or download it.
+- Opening another file stops the download of the picture opened before it.
+
+## [0.5.13] - 2026-12-29
+
+### Changed
+- "Guess the next key" is now Off, Standard or Strong. Standard is what it did
+  before, and a device that has it on stays there. Strong moves the edges
+  between the keys further, which helps when presses often land far off and
+  more often gives another key for a press that was right.
+
 ## [0.5.12] - 2026-12-28
 
 ### Added
