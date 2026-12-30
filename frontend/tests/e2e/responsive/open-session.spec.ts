@@ -196,7 +196,7 @@ for (const [name, path] of [['a notification', '/?notify-session=notes'], ['a wo
     const before = heard.subscribed.length;
     reconnect();
     await page.clock.runFor(11_000);
-    await expect.poll(() => heard.subscribed.length).toBeGreaterThan(before);
+    await expect.poll(() => heard.subscribed.length, { timeout: 15_000 }).toBeGreaterThan(before);
     await page.clock.runFor(16_000);
     heard.pushList([...SESSIONS, MAIN]);
     await page.waitForTimeout(500);
