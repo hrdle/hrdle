@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.16] - 2026-12-30
+
+### Changed
+- The panel that shows an agent's screen in the chat (a background task's
+  details, `/usage`, `/model`) is easier to use by finger. Its buttons are at
+  least 44px on both sides, and Close is at the top right, away from the arrows.
+- Tapping that panel's heading folds it to one row. Nothing is sent to the
+  agent, and its panel stays open.
+- That panel takes less of the screen, and shrinks further while Hrdle's
+  keyboard is up, so the conversation stays in view.
+
 ## [0.5.15] - 2026-12-30
 
 ### Added
