@@ -39,6 +39,7 @@ import {
 	type NotificationTarget,
 } from "./utils/notificationNavigation";
 import { storageKey } from "./utils/app-storage";
+import { chooseSession, isLatestChoice } from "./utils/session-choice";
 import { showToast } from "./utils/toast";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, withSession } from "./utils/open-session";
 import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
@@ -597,13 +598,9 @@ export function App() {
 		}
 	}, [activeSessionKey, isLoading, loadError]);
 
-	// Counts the sessions asked for, so that one that takes time to come back
-	// can tell that another was picked meanwhile.
-	const sessionChoiceRef = useRef(0);
-
 	/** All a phone needs to show a session: its layout follows `activeSessionKey`. */
 	const openAndSelect = useCallback((session: OpenSession) => {
-		sessionChoiceRef.current++;
+		chooseSession();
 		// Added to `prev`, not the render's list: selections made in one tick
 		// all see the same render and would each add the session.
 		setOpenSessions((prev) => withSession(prev, session));
@@ -639,7 +636,6 @@ export function App() {
 			// otherwise recreate a fresh session preserving the original agent.
 			let newSessionId: string;
 			let newSessionName: string;
-			let agent = session.agent;
 			const conversationId = threadAgentOf(session.agent)
 				? session.agentSessionId
 				: session.ccSessionId;
@@ -663,7 +659,6 @@ export function App() {
 				const data = await response.json();
 				newSessionId = data.sessionId;
 				newSessionName = data.name ?? data.sessionId;
-				agent = data.agent ?? agent;
 			} else {
 				// No conversation id: fall back to a fresh session in the same agent.
 				const newSession = await createSession(
@@ -682,10 +677,9 @@ export function App() {
 				state: "working",
 				currentPath: session.currentPath,
 				ccSessionId: session.ccSessionId,
-				agent,
+				agent: session.agent,
 				agentSessionId: session.agentSessionId,
 				theme: session.theme,
-				customTitle: session.customTitle,
 				peerId: session.peerId,
 			};
 		},
@@ -718,11 +712,11 @@ export function App() {
 	const handleSelectSession = useCallback(
 		async (session: ExtendedSessionResponse) => {
 			if (session.state === "lost") {
-				const choice = ++sessionChoiceRef.current;
+				const choice = chooseSession();
 				// The server hands the same workspace to every resume of one
 				// conversation, so this can be one that is already open.
 				const resumed = await resumeLostSession(session);
-				if (resumed && choice === sessionChoiceRef.current) openAndSelect(resumed);
+				if (resumed && isLatestChoice(choice)) openAndSelect(resumed);
 				return;
 			}
 
@@ -968,7 +962,6 @@ export function App() {
 				activeSessionKey={activeSessionKey}
 				sessionSwitchRequest={desktopSessionSwitchRequest}
 				onResumeLostSession={resumeLostSession}
-				sessionChoiceRef={sessionChoiceRef}
 				onSessionStateChange={updateSessionState}
 				variant={deviceType}
 				keyboardControlRef={keyboardControlRef}

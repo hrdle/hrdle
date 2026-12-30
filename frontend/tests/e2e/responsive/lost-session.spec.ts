@@ -120,12 +120,12 @@ for (const held of ['upright', 'sideways'] as const)
     });
   });
 
-/** Lists the lost session's conversation in the history, on `peerId`'s machine. */
-async function fillHistory(page: Page, peerId = 'local') {
+/** Lists a conversation in the history, the lost session's unless told another, on `peerId`'s machine. */
+async function fillHistory(page: Page, peerId = 'local', sessionId = 'conversation-closed') {
   const project = { dirName: 'project', projectPath: '/home/dev/project', projectName: 'project', sessionCount: 1, latestModified: at, peerId };
   await page.route('**/api/peers/projects', (route) => route.fulfill({ json: { projects: [project] } }));
   await page.route(`**/api/peers/${peerId}/projects/project/conversations`, (route) =>
-    route.fulfill({ json: { conversations: [{ sessionId: 'conversation-closed', projectPath: '/home/dev/project', projectName: 'project', lastPrompt: 'tidy up', modified: at, agent: 'claude', peerId }] } }),
+    route.fulfill({ json: { conversations: [{ sessionId, projectPath: '/home/dev/project', projectName: 'project', lastPrompt: 'tidy up', modified: at, agent: 'claude', peerId }] } }),
   );
 }
 
@@ -396,6 +396,51 @@ for (const held of ['upright', 'sideways'] as const)
       await expect(page.getByText(FAILED)).toBeVisible();
       expect(await inFront(page)).toBe('local:demo');
     });
+
+    test('of one id on two servers brings back both', async ({ page }) => {
+      const seen = await boot(page, [session('demo'), lost('closed')], [lost('closed')]);
+      const answer = hold(seen);
+      await openList(page);
+      const resume = page.getByRole('button', { name: '再開', exact: true });
+      await resume.nth(0).click();
+      await expect.poll(() => seen.asked).toEqual([RESUMED]);
+      await resume.nth(1).click();
+      await expect.poll(() => seen.asked).toEqual([RESUMED, { ...RESUMED, what: RESUMED.what.replace('own', 'mac') }]);
+      answer();
+      await expect.poll(() => inFront(page)).toBe(`${PEER}:back`);
+    });
+
+    for (const first of ['a session that is still there', 'a conversation of the history'] as const)
+      test(`pressed after ${first} was, opens last`, async ({ page }) => {
+        const quiet = session('quiet', first === 'a session that is still there' ? { ccSessionId: 'conversation-quiet' } : {});
+        const seen = await boot(page, [session('demo'), quiet, lost('closed')]);
+        const answer = hold(seen);
+        let answerFirst = () => {};
+        const firstHeld = new Promise<void>((resolve) => { answerFirst = resolve; });
+        let askedFirst = false;
+        await page.route(/\/(sessions\/quiet|conversations\/conversation-old)\/resume$/, async (route) => {
+          askedFirst = true;
+          await firstHeld;
+          return route.fulfill({ json: { sessionId: 'quiet', name: 'quiet' } });
+        });
+        if (first === 'a conversation of the history') {
+          await fillHistory(page, 'local', 'conversation-old');
+          await openList(page);
+          await page.getByRole('button', { name: '履歴', exact: true }).click();
+          await page.getByRole('button', { name: '再開', exact: true }).click();
+        } else {
+          await openList(page);
+          await page.getByRole('button', { name: '再開', exact: true }).first().click();
+        }
+        await expect.poll(() => askedFirst).toBe(true);
+        await page.getByRole('button', { name: 'セッション', exact: true }).click();
+        await page.getByRole('button', { name: '再開', exact: true }).last().click();
+        await expect.poll(() => seen.asked).toEqual([RESUMED]);
+        answerFirst();
+        await expect.poll(() => inFront(page)).toBe('local:quiet');
+        answer();
+        await expect.poll(() => inFront(page)).toBe('local:back');
+      });
 
     test('starts only the agent in a session that is still there', async ({ page }) => {
       const seen = await boot(page, [session('demo'), session('quiet', { ccSessionId: 'conversation-quiet' })]);

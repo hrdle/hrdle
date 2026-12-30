@@ -16,6 +16,7 @@ import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { updateCachedSessionsByHookEvent, useWorkspaces } from "../hooks/useWorkspaces";
 import { fireHookNotification } from "../utils/hookNotification";
 import { imagePastePayload } from "../utils/terminal-paste";
+import { chooseSession, isLatestChoice } from "../utils/session-choice";
 import { showToast } from "../utils/toast";
 import { uploadImage } from "../utils/upload-image";
 import { displayedPaneRoot, findPaneById } from "../utils/pane-display";
@@ -97,8 +98,6 @@ interface DesktopLayoutProps {
 	} | null;
 	/** Start a lost session again; null when that fails, which it has said on screen. */
 	onResumeLostSession: (session: ExtendedSessionResponse) => Promise<OpenSession | null>;
-	/** Bumped by every choice of a session, the app's and this layout's. */
-	sessionChoiceRef: React.RefObject<number>;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
 	/** Which screen this is drawing for. Every layout difference below hangs off
 	 *  this one value rather than off a boolean per difference. */
@@ -229,7 +228,6 @@ export function DesktopLayout({
 	activeSessionKey,
 	sessionSwitchRequest,
 	onResumeLostSession,
-	sessionChoiceRef,
 	onSessionStateChange,
 	variant = "tablet",
 	keyboardControlRef,
@@ -566,7 +564,7 @@ export function DesktopLayout({
 			return;
 		}
 		appliedSessionSwitchRequestRef.current = sessionSwitchRequest.requestId;
-		sessionChoiceRef.current++;
+		chooseSession();
 		setShowSessionModal(false);
 		setDesktopState((previous) => ({
 			...previous,
@@ -1710,7 +1708,7 @@ export function DesktopLayout({
 					// Numbered as the list shows them, which leaves out a peer's main.
 					const session = sessions.filter((s) => !isPeerMain(s))[shortcut.index];
 					if (!session) return;
-					sessionChoiceRef.current++;
+					chooseSession();
 					setDesktopState((prev) => ({
 						...prev,
 						root: updateSessionKey(
@@ -1811,7 +1809,7 @@ export function DesktopLayout({
 	const handleSelectSessionForPane = useCallback(
 		(blockId: string, sessionKey?: string) => {
 			if (!sessionKey) return;
-			sessionChoiceRef.current++;
+			chooseSession();
 
 			// All panes belong to one workspace (session).
 			// Update ALL panes' sessionKey so controlSessionKeyOf() returns the new
@@ -2387,9 +2385,9 @@ export function DesktopLayout({
 			const blockId = activePaneRef.current;
 			let opened: { id: string; peerId?: string } | null = session;
 			if (session.state === "lost") {
-				const choice = ++sessionChoiceRef.current;
+				const choice = chooseSession();
 				opened = await onResumeLostSession(session);
-				if (choice !== sessionChoiceRef.current) return;
+				if (!isLatestChoice(choice)) return;
 			}
 			if (!opened) return;
 			handleSelectSessionForPane(blockId, sessionKeyOf(opened));

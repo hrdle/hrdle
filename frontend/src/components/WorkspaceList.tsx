@@ -36,6 +36,7 @@ import { ErrorBanner } from "./ui/ErrorBanner";
 import { sessionsReceivedAt } from "../hooks/usePeerSessionsWatcher";
 import { paneName } from "./workspace-list/PaneRows";
 import { openMoveSheet } from "../services/block-moves";
+import { openLater } from "../utils/session-choice";
 import { sessionKeyOf } from "../utils/sessionKey";
 import { PaneMenuDialog } from "./workspace-list/PaneMenuDialog";
 import { DeleteSessionDialog, SessionMenuDialog } from "./workspace-list/SessionMenuDialog";
@@ -151,6 +152,7 @@ export function WorkspaceList({
 				onSelectSession(session);
 				return;
 			}
+			const open = openLater();
 			try {
 				// Per-agent conversation id: Claude → ccSessionId, thread agents
 				// (codex / grok / ...) → agentSessionId. Pick the one matching the
@@ -173,7 +175,7 @@ export function WorkspaceList({
 					},
 				);
 				if (response.ok) {
-					onSelectSession(session);
+					open(() => onSelectSession(session));
 				}
 			} catch (err) {
 				console.error("Failed to resume session:", err);
