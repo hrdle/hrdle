@@ -1074,11 +1074,11 @@ export function ChatComposer({
 					<button
 						type="button"
 						onClick={() => void openTasks()}
-						className="flex items-center gap-2 rounded-full border border-cv-border px-3 py-1 text-cv-text-secondary text-xs hover:bg-cv-surface-hover"
+						className="flex min-h-tap min-w-0 max-w-full items-center gap-2 rounded-full border border-cv-border bg-cv-surface px-4 text-left text-cv-text-secondary text-sm hover:bg-cv-surface-hover"
 						data-testid="chat-background"
 					>
 						<Lamp variant="single" size="sm" state="working" scan="idle" />
-						{t("conversation.backgroundRunning", { what: background.join(", ") })}
+						<span className="truncate">{t("conversation.backgroundRunning", { what: background.join(", ") })}</span>
 						<span aria-hidden="true">›</span>
 					</button>
 				</div>
