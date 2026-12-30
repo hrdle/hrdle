@@ -513,7 +513,7 @@ export function App() {
 				if (superseded) return;
 				const mainSession =
 					main?.available && main.enabled && mainOpenPending(main.enabledAt)
-						? allSessions.find((s) => s.main && isRunning(s))
+						? allSessions.find((s) => s.main)
 						: undefined;
 				// A lost session opened by name is not open until it is back. Neither
 				// the main nor a first session is opened in its place, but what was
@@ -774,10 +774,8 @@ export function App() {
 	}, []);
 
 	const handleBackFromList = useCallback(() => {
-		if (openSessions.length > 0) {
-			setShowSessionList(false);
-		}
-	}, [openSessions.length]);
+		setShowSessionList(false);
+	}, []);
 
 	// Update session state (called from terminal, keyed by composite key)
 	const updateSessionState = useCallback(

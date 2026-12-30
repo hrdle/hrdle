@@ -2356,7 +2356,7 @@ export function DesktopLayout({
 		if (!isMobile) return;
 		const handlePopState = () => {
 			if (sessionListOpen) {
-				onCloseSessionList?.();
+				if (activeSessionKey) onCloseSessionList?.();
 			} else if (fileViewerVisible) {
 				if (activeFileViewerDir) closeFileViewer(activeFileViewerDir);
 			} else if (chatPaneOnScreen) {
@@ -2368,6 +2368,7 @@ export function DesktopLayout({
 		return () => window.removeEventListener("popstate", handlePopState);
 	}, [
 		isMobile,
+		activeSessionKey,
 		sessionListOpen,
 		onCloseSessionList,
 		fileViewerVisible,
@@ -2383,6 +2384,12 @@ export function DesktopLayout({
 			window.history.pushState({ view: "overlay" }, "", window.location.href);
 		}
 	}, [isMobile, sessionListOpen, fileViewerVisible, chatPaneOnScreen]);
+
+	// A file can be opened from the list before any session is. Put away, it
+	// goes back to the list, as there is no session under it.
+	useEffect(() => {
+		if (isMobile && !activeSessionKey && !sessionListOpen && !fileViewerVisible && !showDashboard) onShowSessionList?.();
+	}, [isMobile, activeSessionKey, sessionListOpen, fileViewerVisible, showDashboard, onShowSessionList]);
 
 	// The pane the file browser's chat button would switch, when an agent is
 	// running in it. Mobile only: chat is one of the phone's actions,

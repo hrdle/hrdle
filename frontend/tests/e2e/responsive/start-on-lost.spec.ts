@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { OPEN_FILE_EVENT } from '../../../src/utils/codex-sandbox-links';
 import { NOTIFICATION_NAVIGATION_EVENT } from '../../../src/utils/notificationNavigation';
 import { answerSubscribe, bootApp } from './fixtures';
 
@@ -231,14 +232,6 @@ test('a main just switched on opens over a lost session that was open', async ({
   await expectShown(page, seen, 'own home');
 });
 
-test('a main just switched on that is lost waits for a start it runs at', async ({ page }) => {
-  const seen = await start(page, { sessions: [session('b'), lost('home', { main: true })], open: ['local:b'], main: switchedOn });
-  await expectShown(page, seen, 'own b');
-  await page.route(/\/api\/sessions\?/, (route) => route.fulfill({ json: { sessions: [session('b'), session('home', { main: true })] } }));
-  await page.reload();
-  await expect.poll(() => seen.subscribed.at(-1)).toBe('own home');
-});
-
 test('a session that is lost while it is on screen stays there', async ({ page }) => {
   const seen = await start(page, { sessions: [session('a'), session('b')], open: ['local:b', 'local:a'] });
   await expectShown(page, seen, 'own a');
@@ -350,3 +343,33 @@ test('a first visit where none runs is shown the list with one tour over it', as
   await expect(page.getByTestId('onboarding-tooltip')).toHaveCount(1);
   expect(seen.asked).toEqual([]);
 });
+
+for (const held of ['upright', 'sideways'] as const)
+  test(`a file opened from the list the app started on is shown, and put away for the list, held ${held}`, async ({ page }) => {
+    test.skip(held === 'sideways' && !isPhone(), 'only a phone is turned');
+    if (held === 'sideways') await page.setViewportSize({ width: 851, height: 393 });
+    const seen = await start(page, { sessions: [lost('a')], open: ['local:a'] });
+    await page.route('**/api/files/**', (route) => {
+      const file = { name: 'notes.md', path: '/home/dev/project/notes.md', type: 'file', size: 5, modifiedAt: at, isHidden: false, extension: 'md' };
+      return route.fulfill({
+        json: new URL(route.request().url()).pathname.endsWith('/list')
+          ? { path: '/home/dev/project', parentPath: '/home/dev', files: [file] }
+          : { file: { path: file.path, content: 'what the file says', encoding: 'utf-8', mimeType: 'text/markdown', size: 5, truncated: false } },
+      });
+    });
+    await expectList(page, seen);
+    if (isPhone()) {
+      // Nothing is under the list to go back to.
+      await page.goBack();
+      await page.waitForTimeout(300);
+      await expect(list(page)).toBeVisible();
+    }
+    await page.evaluate((type) => void window.dispatchEvent(new CustomEvent(type, { detail: { path: '/home/dev/project/notes.md' } })), OPEN_FILE_EVENT);
+    await expect(list(page)).toHaveCount(0);
+    const files = page.getByText('what the file says').filter({ visible: true }).first();
+    await expect(files).toBeVisible();
+    if (!isPhone()) return;
+    await page.goBack();
+    await expect(files).toBeHidden();
+    await expect(list(page)).toBeVisible();
+  });
