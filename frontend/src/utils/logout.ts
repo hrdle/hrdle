@@ -40,6 +40,7 @@ export const KEPT_SETTINGS = [
 	"keyboard-vibration",
 	"keyboard-predict-keys",
 	"keyboard-predict-strongly",
+	"keyboard-measure-taps",
 	"keyboard-pc-layout",
 	"keyboard-engine-not-kept",
 	"keyboard-engine-broken",

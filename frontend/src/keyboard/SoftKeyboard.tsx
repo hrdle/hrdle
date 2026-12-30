@@ -66,11 +66,12 @@ import { isKeyboardHandle, keepKeyboardLook, slideKeyboardIn, useKeyboardOnScree
 import { dictionaryWords, loadDictionary, suggest } from "./suggestions";
 import { useStepAside } from "./system-keyboard";
 import { letterRowHeight } from "./placement";
-import { setPcLayout, useEightWay, useMozc, useLayerFlick, usePcLayout, usePredictKeys, usePredictStrongly } from "./eight-way";
+import { setPcLayout, useEightWay, useMozc, useLayerFlick, useMeasureTaps, usePcLayout, usePredictKeys, usePredictStrongly } from "./eight-way";
 import { HitAreas, SHOW_HIT_AREAS } from "./HitAreas";
 import { type HitKey, keyFor, spreadOf } from "./hit-areas";
 import { chances, loadNextKeys, readyEnglish } from "./predicted-keys";
 import { DAKUTEN_PRESS } from "./next-key";
+import { type Box, tapRecorder } from "./tap-stats";
 import { FlickGuide } from "./FlickGuide";
 import { type GuideLook, type ShowPop, usePressable } from "./pressable";
 import type { WordCandidate, WordSource } from "./word-candidates";
@@ -377,6 +378,7 @@ function Key({
 	repeat,
 	waiting = false,
 	presses,
+	backspaces = false,
 }: {
 	children: ReactNode;
 	sub?: string;
@@ -392,6 +394,7 @@ function Key({
 	waiting?: boolean;
 	/** What it can type, for a key whose edges move with what is expected next. */
 	presses?: string;
+	backspaces?: boolean;
 }) {
 	const { down, handlers } = usePressable(onRelease, pop, repeat);
 	return (
@@ -400,6 +403,7 @@ function Key({
 			aria-label={label}
 			aria-busy={waiting || undefined}
 			data-presses={presses}
+			data-backspace={backspaces || undefined}
 			tabIndex={-1}
 			className={`${KEY_BASE} ${className} ${down || waiting ? KEY_DOWN : ""} ${tall ? "row-span-2" : ""}`}
 			{...handlers}
@@ -899,6 +903,7 @@ export function SoftKeyboard({
 
 	const predictKeys = usePredictKeys();
 	const predictStrongly = usePredictStrongly();
+	const measureTaps = useMeasureTaps();
 	useEffect(() => {
 		const load = () => {
 			if (document.visibilityState !== "visible") return;
@@ -1000,7 +1005,10 @@ export function SoftKeyboard({
 					hints={["", t("softKeyboard.small"), "", ""]}
 					label={t("softKeyboard.dakuten")}
 					pop={{ chars: ["゛゜", "゛", t("softKeyboard.small"), "゜", ""], ...popTarget }}
-					onRelease={(d) => press((s) => dakuten(s, d < 4 ? DAKUTEN_FLICKS[d as 0 | 1 | 2 | 3] : undefined))}
+					onRelease={(d) => {
+						tapRecorder.released(d);
+						press((s) => dakuten(s, d < 4 ? DAKUTEN_FLICKS[d as 0 | 1 | 2 | 3] : undefined));
+					}}
 				>
 					゛゜
 				</Key>
@@ -1038,7 +1046,10 @@ export function SoftKeyboard({
 				// Left, up and a fourth letter are on the key's face already.
 				hints={alpha ? ["", "", letters.length === 3 ? f[3] : "", f[4]] : undefined}
 				pop={{ chars, ...popTarget, text: true }}
-				onRelease={(d) => typeKey(slots[d] || f[0])}
+				onRelease={(d) => {
+					tapRecorder.released(slots[d] ? d : 0);
+					typeKey(slots[d] || f[0]);
+				}}
 			>
 				{upper ? shown.toUpperCase() : shown}
 			</Key>
@@ -1187,6 +1198,7 @@ export function SoftKeyboard({
 		!!line.current?.contains(document.elementFromPoint(e.clientX, e.clientY));
 	const dropStrayPress = (e: React.PointerEvent) => {
 		const pressed = (e.target as Element).closest("button");
+		if (pressed && pressed.dataset.presses === undefined && !pressed.dataset.backspace) tapRecorder.other();
 		strayPress.current =
 			!!pressed &&
 			(line.current?.contains(pressed)
@@ -1222,13 +1234,34 @@ export function SoftKeyboard({
 			return { key, left, top, right, bottom, chance: chance(key.dataset.presses ?? "") };
 		});
 	};
+	/** Null where it is not to be measured: a pane does not say when it asks for a password, which has no kana. */
+	const measured = (e: React.PointerEvent, drawn: HTMLElement | null, given: HTMLElement | null) => {
+		const { ctrl, shift } = heldRef.current;
+		if (!given?.dataset.presses || !e.isPrimary || ctrl || shift || (alpha && target.kind === "pane")) return null;
+		const from = letters.current?.getBoundingClientRect();
+		if (!from) return null;
+		const box = (key: HTMLElement): Box => {
+			const { left, top, right, bottom } = key.getBoundingClientRect();
+			return { id: key.dataset.presses ?? "", left: left - from.left, top: top - from.top, right: right - from.left, bottom: bottom - from.top };
+		};
+		return {
+			group: `${pc ? "pc" : alpha ? "alpha" : "kana"}/${!predictKeys ? "off" : predictStrongly ? "strong" : "standard"}`,
+			x: e.clientX - from.left,
+			y: e.clientY - from.top,
+			drawn: drawn && box(drawn),
+			given: box(given),
+		};
+	};
 	/** Hands a press near an edge to the key it was likelier meant for, which has it from there on. */
 	const aimPress = (e: React.PointerEvent) => {
-		if (!e.isTrusted || !predictKeys) return;
+		if (!e.isTrusted) return;
 		const drawn = (e.target as Element).closest<HTMLElement>("button");
 		if (drawn && drawn.dataset.presses === undefined) return;
 		// With another finger still down, what it types is not known yet.
-		const meant = e.isPrimary ? keyFor(e.clientX, e.clientY, hitKeys(), spread) : null;
+		const meant = predictKeys && e.isPrimary ? keyFor(e.clientX, e.clientY, hitKeys(), spread) : null;
+		const tap = measureTaps && measured(e, drawn, meant ?? drawn);
+		if (tap) tapRecorder.pressed(tap);
+		else tapRecorder.other();
 		if (drawn) retyping.current = false;
 		if (!meant || meant === drawn) return;
 		e.preventDefault();
@@ -1260,6 +1293,7 @@ export function SoftKeyboard({
 	const backspaceKey = (
 		<Key
 			className={KEY_FN}
+			backspaces
 			label={t("softKeyboard.backspace")}
 			sub={pc ? undefined : `←${wordLabel}`}
 			pop={{ chars: ["⌫", wordLabel, "", "", ""], ...popTarget }}
@@ -1267,8 +1301,13 @@ export function SoftKeyboard({
 			onRelease={(d) => {
 				letGo();
 				retyping.current = true;
-				if (d === 1) deleteWord();
-				else press(backspace);
+				if (d === 1) {
+					tapRecorder.other();
+					deleteWord();
+				} else {
+					tapRecorder.deleted();
+					press(backspace);
+				}
 			}}
 		>
 			<Delete className="w-5 h-5" />
@@ -1364,6 +1403,7 @@ export function SoftKeyboard({
 				label={bare}
 				pop={{ chars: [shown, "", shifted, "", ""], ...popTarget }}
 				onRelease={(d) => {
+					tapRecorder.released(d === 2 ? d : 0);
 					const held = letGo();
 					if (sendControl(held, bare)) return;
 					press((s, field) => typeChar(s, held.shift || d === 2 ? shifted : bare, field));
