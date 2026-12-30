@@ -410,15 +410,27 @@ for (const held of ['upright', 'sideways'] as const)
       await expect.poll(() => inFront(page)).toBe(`${PEER}:back`);
     });
 
-    for (const first of ['a session that is still there', 'a conversation of the history'] as const)
+    for (const first of ['a session that is still there', 'a conversation of the history', 'a pane in another window'] as const)
       test(`pressed after ${first} was, opens last`, async ({ page }) => {
-        const quiet = session('quiet', first === 'a session that is still there' ? { ccSessionId: 'conversation-quiet' } : {});
+        const quiet = session('quiet', {
+          'a session that is still there': { ccSessionId: 'conversation-quiet' },
+          'a conversation of the history': {},
+          'a pane in another window': {
+            // The card opens the pane that needs the person, which is not in the window shown.
+            blocks: [
+              { blockId: '%1', windowId: '@1', isActive: true, currentCommand: 'zsh' },
+              { blockId: '%2', windowId: '@2', isActive: false, agent: 'codex', indicatorState: 'waiting_input' },
+            ],
+            windows: [{ id: '@1', label: 'one', blockCount: 1, active: true }, { id: '@2', label: 'two', blockCount: 1, active: false }],
+            activeWindowId: '@1',
+          },
+        }[first]);
         const seen = await boot(page, [session('demo'), quiet, lost('closed')]);
         const answer = hold(seen);
         let answerFirst = () => {};
         const firstHeld = new Promise<void>((resolve) => { answerFirst = resolve; });
         let askedFirst = false;
-        await page.route(/\/(sessions\/quiet|conversations\/conversation-old)\/resume$/, async (route) => {
+        await page.route(/\/((sessions\/quiet|conversations\/conversation-old)\/resume|sessions\/quiet\/windows\/.*)$/, async (route) => {
           askedFirst = true;
           await firstHeld;
           return route.fulfill({ json: { sessionId: 'quiet', name: 'quiet' } });
@@ -428,6 +440,9 @@ for (const held of ['upright', 'sideways'] as const)
           await openList(page);
           await page.getByRole('button', { name: '履歴', exact: true }).click();
           await page.getByRole('button', { name: '再開', exact: true }).click();
+        } else if (first === 'a pane in another window') {
+          await openList(page);
+          await page.getByRole('button', { name: /^quiet/ }).and(page.locator(':not([aria-expanded])')).click();
         } else {
           await openList(page);
           await page.getByRole('button', { name: '再開', exact: true }).first().click();

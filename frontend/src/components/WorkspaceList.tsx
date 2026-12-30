@@ -224,6 +224,7 @@ export function WorkspaceList({
 				onSelectSession(session);
 				return;
 			}
+			const open = openLater();
 			const activeWindowId =
 				session.activeWindowId ?? session.windows?.find((w) => w.active)?.id;
 			if (pane.windowId && activeWindowId && pane.windowId !== activeWindowId) {
@@ -231,7 +232,7 @@ export function WorkspaceList({
 				setOpenPaneFailed(!switched);
 				if (!switched) return;
 			}
-			onSelectPane(session, pane.blockId);
+			open(() => onSelectPane(session, pane.blockId));
 		},
 		[onSelectSession, onSelectPane, handleTabAction],
 	);
