@@ -95,8 +95,10 @@ interface DesktopLayoutProps {
 		sessionKey: string;
 		requestId: number;
 	} | null;
-	/** Start a lost session again; rejects when that fails. */
+	/** Start a lost session again; null when that fails, which it has said on screen. */
 	onResumeLostSession: (session: ExtendedSessionResponse) => Promise<OpenSession | null>;
+	/** Bumped by every choice of a session, the app's and this layout's. */
+	sessionChoiceRef: React.RefObject<number>;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
 	/** Which screen this is drawing for. Every layout difference below hangs off
 	 *  this one value rather than off a boolean per difference. */
@@ -227,6 +229,7 @@ export function DesktopLayout({
 	activeSessionKey,
 	sessionSwitchRequest,
 	onResumeLostSession,
+	sessionChoiceRef,
 	onSessionStateChange,
 	variant = "tablet",
 	keyboardControlRef,
@@ -555,9 +558,6 @@ export function DesktopLayout({
 	// activeSessionKey prop from overwriting the user's persisted desktop state,
 	// while still allowing a notification to move every pane to its target.
 	const appliedSessionSwitchRequestRef = useRef(0);
-	// Counts the sessions asked for, so that one that takes time to come back
-	// can tell that another was picked meanwhile.
-	const sessionChoiceRef = useRef(0);
 	useEffect(() => {
 		if (
 			!sessionSwitchRequest ||
@@ -2381,27 +2381,6 @@ export function DesktopLayout({
 		openFileViewer,
 	]);
 
-	// A lost session with no conversation to go by is made anew by every
-	// request, so pressing it again waits for the one under way.
-	const resumingRef = useRef(new Map<string, Promise<OpenSession | null>>());
-	const resumeLost = useCallback(
-		(session: ExtendedSessionResponse) => {
-			const key = sessionKeyOf(session);
-			const underWay = resumingRef.current.get(key);
-			if (underWay) return underWay;
-			const resuming = onResumeLostSession(session)
-				.catch((err) => {
-					console.error("Failed to resume lost session:", err);
-					showToast({ text: t("session.resumeFailed"), error: true });
-					return null;
-				})
-				.finally(() => resumingRef.current.delete(key));
-			resumingRef.current.set(key, resuming);
-			return resuming;
-		},
-		[onResumeLostSession, t],
-	);
-
 	// The list stays up while a lost session comes back, as a phone's does.
 	const handleModalSelectSession = useCallback(
 		async (session: ExtendedSessionResponse) => {
@@ -2409,14 +2388,14 @@ export function DesktopLayout({
 			let opened: { id: string; peerId?: string } | null = session;
 			if (session.state === "lost") {
 				const choice = ++sessionChoiceRef.current;
-				opened = await resumeLost(session);
+				opened = await onResumeLostSession(session);
 				if (choice !== sessionChoiceRef.current) return;
 			}
 			if (!opened) return;
 			handleSelectSessionForPane(blockId, sessionKeyOf(opened));
 			setShowSessionModal(false);
 		},
-		[handleSelectSessionForPane, resumeLost],
+		[handleSelectSessionForPane, onResumeLostSession],
 	);
 
 	const handleModalSelectPane = useCallback(

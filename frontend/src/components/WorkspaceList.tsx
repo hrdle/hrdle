@@ -64,6 +64,7 @@ function windowOf(session: ExtendedSessionResponse, pane: BlockInfo, t: TFunctio
 }
 
 interface SessionListProps {
+	/** Also given a lost session, which the caller resumes before showing it. */
 	onSelectSession: (session: ExtendedSessionResponse) => void;
 	onSelectPane?: (session: ExtendedSessionResponse, blockId: string) => void;
 	onBack?: () => void;
@@ -144,11 +145,13 @@ export function WorkspaceList({
 	const [showSearch, setShowSearch] = useState(false);
 	const [searchQuery, setSearchQuery] = useState("");
 
-	// Resume an agent session, preserving the original agent (claude / codex / ...)
 	const handleResume = useCallback(
 		async (session: ExtendedSessionResponse) => {
+			if (session.state === "lost") {
+				onSelectSession(session);
+				return;
+			}
 			try {
-				const isLost = session.state === "lost";
 				// Per-agent conversation id: Claude → ccSessionId, thread agents
 				// (codex / grok / ...) → agentSessionId. Pick the one matching the
 				// session's agent so we don't accidentally hand a Codex thread id to
@@ -156,81 +159,27 @@ export function WorkspaceList({
 				const conversationId = threadAgentOf(session.agent)
 					? session.agentSessionId
 					: session.ccSessionId;
-
-				if (isLost && session.currentPath) {
-					if (conversationId) {
-						// Lost session with a known conversation id: resume via history API.
-						// Route to the owning peer so a remote peer's lost session is resumed
-						// on that peer's Hub, not the local one.
-						const response = await sessionFetch(
-							session,
-							peers,
-							`/api/conversations/${encodeURIComponent(conversationId)}/resume`,
-							{
-								method: "POST",
-								headers: { "Content-Type": "application/json" },
-								body: JSON.stringify({
-									projectPath: session.currentPath,
-									agent: session.agent,
-								}),
-							},
-						);
-						if (response.ok) {
-							const data = await response.json();
-							// Build a session object from the API response + the lost session's metadata
-							// so we can navigate immediately, instead of waiting for the WS push and
-							// searching `sessions` (which is stale inside this closure).
-							onSelectSession({
-								id: data.sessionId,
-								name: data.name ?? data.sessionId,
-								createdAt: "",
-								lastAccessedAt: "",
-								state: "working",
-								currentPath: session.currentPath,
-								agent: data.agent ?? session.agent,
-								theme: session.theme,
-								customTitle: session.customTitle,
-								peerId: session.peerId,
-							});
-						}
-					} else {
-						// Lost session without a conversation id: create a fresh session in the same
-						// directory using the original agent so a Codex session doesn't come back as Claude,
-						// and one no agent was ever seen in comes back as the shell it was.
-						// Pass through the peerId so a remote lost session re-creates on the same peer.
-						const newSession = await createSession(
-							session.name,
-							session.currentPath,
-							session.agent ?? PLAIN_SHELL,
-							session.peerId,
-						);
-						if (newSession) onSelectSession(newSession);
-					}
-				} else {
-					// Active session: resume the agent in the existing tmux session.
-					// Route via the owning peer for the same reason as above.
-					const response = await sessionFetch(
-						session,
-						peers,
-						`/api/sessions/${encodeURIComponent(session.id)}/resume`,
-						{
-							method: "POST",
-							headers: { "Content-Type": "application/json" },
-							body: JSON.stringify({
-								ccSessionId: conversationId,
-								agent: session.agent,
-							}),
-						},
-					);
-					if (response.ok) {
-						onSelectSession(session);
-					}
+				const response = await sessionFetch(
+					session,
+					peers,
+					`/api/sessions/${encodeURIComponent(session.id)}/resume`,
+					{
+						method: "POST",
+						headers: { "Content-Type": "application/json" },
+						body: JSON.stringify({
+							ccSessionId: conversationId,
+							agent: session.agent,
+						}),
+					},
+				);
+				if (response.ok) {
+					onSelectSession(session);
 				}
 			} catch (err) {
 				console.error("Failed to resume session:", err);
 			}
 		},
-		[onSelectSession, createSession, peers],
+		[onSelectSession, peers],
 	);
 
 	// Routed over sessionFetch so they reach the owning Hub/peer; they rely on the resulting sessions push (via the
