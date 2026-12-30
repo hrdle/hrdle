@@ -564,7 +564,6 @@ export function DesktopLayout({
 			return;
 		}
 		appliedSessionSwitchRequestRef.current = sessionSwitchRequest.requestId;
-		chooseSession();
 		setShowSessionModal(false);
 		setDesktopState((previous) => ({
 			...previous,
@@ -1623,6 +1622,12 @@ export function DesktopLayout({
 		[],
 	);
 
+	// What the last number to name a lost session is bringing back. Coming back
+	// moves the sessions after it, and the number pressed again would name another.
+	const numberedRef = useRef<{ index: number; session: ExtendedSessionResponse } | null>(null);
+	// Declared below, after what it is made of.
+	const openInActivePaneRef = useRef<(session: ExtendedSessionResponse) => Promise<boolean>>(async () => false);
+
 	// Keyboard shortcuts. Which chord means what is `matchDesktopShortcut`'s;
 	// what each one does to this layout is here.
 	useEffect(() => {
@@ -1705,8 +1710,22 @@ export function DesktopLayout({
 					void nukeClientCache();
 					return;
 				case "switch-session": {
+					// Held down, it would go on to whatever takes the number next.
+					if (e.repeat) return;
 					// Numbered as the list shows them, which leaves out a peer's main.
 					const session = sessions.filter((s) => !isPeerMain(s))[shortcut.index];
+					const pressedAgain = numberedRef.current?.index === shortcut.index ? numberedRef.current.session : null;
+					if (pressedAgain || session?.state === "lost") {
+						// Until the list comes, one that was open can have been resumed since.
+						const lost = pressedAgain ?? apiSessions.find((s) => sessionKeyOf(s) === sessionKeyOf(session));
+						if (!lost) return;
+						const numbered = { index: shortcut.index, session: lost };
+						numberedRef.current = numbered;
+						void openInActivePaneRef.current(lost).finally(() => {
+							if (numberedRef.current === numbered) numberedRef.current = null;
+						});
+						return;
+					}
 					if (!session) return;
 					chooseSession();
 					setDesktopState((prev) => ({
@@ -1726,6 +1745,7 @@ export function DesktopLayout({
 		return () => window.removeEventListener("keydown", handleKeyDown);
 	}, [
 		sessions,
+		apiSessions,
 		handleClosePane,
 		handleFocusNavigation,
 		handlePaste,
@@ -2379,21 +2399,31 @@ export function DesktopLayout({
 		openFileViewer,
 	]);
 
-	// The list stays up while a lost session comes back, as a phone's does.
-	const handleModalSelectSession = useCallback(
-		async (session: ExtendedSessionResponse) => {
+	/** Resolves to whether it was opened: a lost one may not come back, or
+	 *  another may be picked meanwhile. */
+	const openInActivePane = useCallback(
+		async (session: ExtendedSessionResponse): Promise<boolean> => {
 			const blockId = activePaneRef.current;
 			let opened: { id: string; peerId?: string } | null = session;
 			if (session.state === "lost") {
 				const choice = chooseSession();
 				opened = await onResumeLostSession(session);
-				if (!isLatestChoice(choice)) return;
+				if (!isLatestChoice(choice)) return false;
 			}
-			if (!opened) return;
+			if (!opened) return false;
 			handleSelectSessionForPane(blockId, sessionKeyOf(opened));
-			setShowSessionModal(false);
+			return true;
 		},
 		[handleSelectSessionForPane, onResumeLostSession],
+	);
+	openInActivePaneRef.current = openInActivePane;
+
+	// The list stays up while a lost session comes back, as a phone's does.
+	const handleModalSelectSession = useCallback(
+		async (session: ExtendedSessionResponse) => {
+			if (await openInActivePane(session)) setShowSessionModal(false);
+		},
+		[openInActivePane],
 	);
 
 	const handleModalSelectPane = useCallback(
