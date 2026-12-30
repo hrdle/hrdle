@@ -771,8 +771,8 @@ export function App() {
 	// retain an unresolved click indefinitely.
 	useEffect(() => {
 		// No list comes before the login, however long the password takes, nor
-		// from a server that answers with an error.
-		if (!pendingNotificationTarget || loginNeeded || loadError === "no-list") return;
+		// from a server that cannot be reached or answers with an error.
+		if (!pendingNotificationTarget || loginNeeded || loadError) return;
 		const target = pendingNotificationTarget;
 		const timer = window.setTimeout(() => {
 			setPendingNotificationTarget((current) =>
