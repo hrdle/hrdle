@@ -48,6 +48,7 @@ import { type DeviceType, checkDeviceType } from "./utils/device-type";
 import { Button } from "./components/ui/Button";
 import { ErrorBanner } from "./components/ui/ErrorBanner";
 import { Spinner } from "./components/ui/Spinner";
+import { showToast } from "./utils/toast";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -243,6 +244,9 @@ export function App() {
 	const [pendingNotificationTarget, setPendingNotificationTarget] =
 		useState<NotificationTarget | null>(null);
 	const sessionSwitchRequestIdRef = useRef(0);
+	/** Counts the sessions picked, here and in the layout, so that a lost one
+	 *  that takes time to come back can tell that another was picked meanwhile. */
+	const sessionChoiceRef = useRef(0);
 	/** A session has been opened by name, which what the first load restores
 	 *  joins instead of replacing. */
 	const openedByNameRef = useRef(false);
@@ -598,6 +602,7 @@ export function App() {
 
 	/** All a phone needs to show a session: its layout follows `activeSessionKey`. */
 	const openAndSelect = useCallback((session: OpenSession) => {
+		sessionChoiceRef.current++;
 		// Added to `prev`, not the render's list: selections made in one tick
 		// all see the same render and would each add the session.
 		setOpenSessions((prev) => withSession(prev, session));
@@ -682,6 +687,35 @@ export function App() {
 			};
 		},
 		[createSession, peers],
+	);
+
+	// Pressed again while it comes back, a session waits for the resume under
+	// way: with no conversation to go by, each request would make another.
+	const comingBackRef = useRef(new Map<string, Promise<OpenSession | null>>());
+	/** `openAndShow` for one from the list, which may be lost. */
+	const openListed = useCallback(
+		async (session: ExtendedSessionResponse) => {
+			if (session.state !== "lost") {
+				openAndShow(apiToOpenSession(session));
+				return;
+			}
+			const choice = ++sessionChoiceRef.current;
+			const key = sessionKeyOf(session);
+			let comingBack = comingBackRef.current.get(key);
+			if (!comingBack) {
+				comingBack = resumeLostSession(session)
+					.catch((err) => {
+						console.error("Failed to resume lost session:", err);
+						showToast({ text: tRef.current("session.resumeFailed"), error: true });
+						return null;
+					})
+					.finally(() => comingBackRef.current.delete(key));
+				comingBackRef.current.set(key, comingBack);
+			}
+			const resumed = await comingBack;
+			if (resumed && choice === sessionChoiceRef.current) openAndShow(resumed);
+		},
+		[openAndShow, resumeLostSession],
 	);
 
 	const handleSelectSession = useCallback(
@@ -787,8 +821,14 @@ export function App() {
 	// fallback while the watcher is still hydrating.
 	useEffect(() => {
 		if (!pendingNotificationTarget) return;
+		// One conversation can be in a lost session and in the one it was resumed
+		// in: the running one is what the notification came from.
 		const match = findNotificationSession(
-			[...apiSessions, ...openSessions],
+			[
+				...apiSessions.filter((s) => s.state !== "lost"),
+				...apiSessions.filter((s) => s.state === "lost"),
+				...openSessions,
+			],
 			pendingNotificationTarget,
 		);
 		if (!match) return;
@@ -798,9 +838,14 @@ export function App() {
 				session.id === match.id &&
 				isSameNotificationPeer(session.peerId, match.peerId),
 		);
-		openAndShow(apiMatch ? apiToOpenSession(apiMatch) : (match as OpenSession));
+		// What was open can have been resumed since, so only the list says that a
+		// session is lost.
+		if (!apiMatch && match.state === "lost") return;
+		// Before the resume it may start, which a later list must not start again.
 		setPendingNotificationTarget(null);
-	}, [apiSessions, openSessions, pendingNotificationTarget, openAndShow]);
+		if (apiMatch) void openListed(apiMatch);
+		else openAndShow(match as OpenSession);
+	}, [apiSessions, openSessions, pendingNotificationTarget, openAndShow, openListed]);
 
 	// Switching the main on from the settings screen opens it on this device
 	// right away. The list push that carries it may not have arrived yet, so
@@ -855,9 +900,13 @@ export function App() {
 				s.id === pendingWorkspace.workspaceId && isSameNotificationPeer(s.peerId, pendingWorkspace.peerId),
 		);
 		if (!listed) return;
-		openAndShow(apiToOpenSession(listed), { blockId: pendingWorkspace.blockId, unasked: pendingWorkspace.unasked });
 		setPendingWorkspace(null);
-	}, [apiSessions, pendingWorkspace, openAndShow]);
+		// One that names a block follows it there, so the session is running even
+		// where the list still has it as lost.
+		if (pendingWorkspace.blockId)
+			openAndShow(apiToOpenSession(listed), { blockId: pendingWorkspace.blockId, unasked: pendingWorkspace.unasked });
+		else void openListed(listed);
+	}, [apiSessions, pendingWorkspace, openAndShow, openListed]);
 
 	// Diagnostic: log render state for debugging black screen issues
 	useEffect(() => {
@@ -940,6 +989,7 @@ export function App() {
 				activeSessionKey={activeSessionKey}
 				sessionSwitchRequest={desktopSessionSwitchRequest}
 				onResumeLostSession={resumeLostSession}
+				sessionChoiceRef={sessionChoiceRef}
 				onSessionStateChange={updateSessionState}
 				variant={deviceType}
 				keyboardControlRef={keyboardControlRef}
