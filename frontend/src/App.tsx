@@ -250,6 +250,9 @@ export function App() {
 	/** A session has been opened by name, which what the first load restores
 	 *  joins instead of replacing. */
 	const openedByNameRef = useRef(false);
+	// Pressed again while it comes back, a session waits for the resume under
+	// way: with no conversation to go by, each request would make another.
+	const comingBackRef = useRef(new Map<string, Promise<OpenSession | null>>());
 	const [desktopSessionSwitchRequest, setDesktopSessionSwitchRequest] = useState<{
 		sessionKey: string;
 		requestId: number;
@@ -511,7 +514,11 @@ export function App() {
 					main?.available && main.enabled && mainOpenPending(main.enabledAt)
 						? allSessions.find((s) => s.main)
 						: undefined;
-				if (mainSession && !openedByNameRef.current) {
+				// A lost session opened by name is not open until it is back. Neither
+				// the main nor a first session is opened in its place, but what was
+				// open before is shown meanwhile.
+				const openingByName = openedByNameRef.current || comingBackRef.current.size > 0;
+				if (mainSession && !openingByName) {
 					markMainOpened(main?.available ? main.enabledAt : undefined);
 					const opened = apiToOpenSession(mainSession);
 					const key = sessionKeyOf(opened);
@@ -542,6 +549,10 @@ export function App() {
 					}
 				} else {
 					if (openedByNameRef.current) return;
+					if (openingByName) {
+						setShowSessionList(true);
+						return;
+					}
 					const initialSession = await createInitialSession();
 					if (superseded) return;
 					if (initialSession) {
@@ -691,9 +702,6 @@ export function App() {
 		[createSession, peers],
 	);
 
-	// Pressed again while it comes back, a session waits for the resume under
-	// way: with no conversation to go by, each request would make another.
-	const comingBackRef = useRef(new Map<string, Promise<OpenSession | null>>());
 	/** `openAndShow` for one from the list, which may be lost. */
 	const openListed = useCallback(
 		async (session: ExtendedSessionResponse) => {

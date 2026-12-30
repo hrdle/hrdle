@@ -543,6 +543,42 @@ for (const [name, open, address, target] of FROM_OUTSIDE)
     });
   });
 
+test('a lost session a notification starts the app for goes before a main just switched on, which opens the next time', async ({ page }) => {
+  const seen = await boot(page, [session('demo'), session('home', { main: true }), lost('closed')]);
+  const answer = hold(seen);
+  const main = { available: true, enabled: true, enabledAt: at, workspaceId: 'home', folder: '~/main' };
+  await page.route(/\/api\/main$/, async (route) => {
+    await expect.poll(() => seen.asked).toEqual([RESUMED]);
+    await route.fulfill({ json: main });
+  });
+  seen.subscribed.length = 0;
+  await page.goto('/?notify-session=conversation-closed');
+  await expect.poll(() => seen.subscribed.at(-1)).toBe('own demo');
+  answer();
+  await expect.poll(() => inFront(page)).toBe('local:back');
+  expect(seen.subscribed).not.toContain('own home');
+  await page.goto('/');
+  await expect.poll(() => seen.subscribed.at(-1)).toBe('own home');
+});
+
+test("another server's lost session a notification starts the app for is not joined by a first session here", async ({ page }) => {
+  const seen = await boot(page, [session('demo')], [lost('closed')]);
+  const answer = hold(seen);
+  let given = 0;
+  await page.route(/\/api\/sessions(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    await expect.poll(() => seen.asked.length).toBeGreaterThan(0);
+    await route.fulfill({ json: { sessions: [] } });
+    given += 1;
+  });
+  await page.goto(`/?notify-session=conversation-closed&notify-peer=${PEER}`);
+  await expect.poll(() => given).toBeGreaterThan(1);
+  await page.waitForTimeout(500);
+  answer();
+  await expect.poll(() => inFront(page)).toBe(`${PEER}:back`);
+  expect(seen.asked).toEqual([{ ...RESUMED, what: RESUMED.what.replace('own', 'mac') }]);
+});
+
 test('one lost session picked from the history while a notification brings back another is what counts as picked', async ({ page }) => {
   const seen = await boot(page, [session('demo'), lost('other', { ccSessionId: 'conversation-other' }), lost('closed')]);
   let answerOther = () => {};
