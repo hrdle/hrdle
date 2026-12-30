@@ -40,3 +40,6 @@ paths:
   acts (Enter, backspace, the modes) neither gives nor takes area, and the middle
   half of every key is its own. The press after a deletion is taken as it lands,
   or a wrong guess could not be put right. `?hitAreas` in the URL draws the areas
+- What is measured of the presses (`tap-stats.ts`, off until turned on) stays on
+  the device as sums, with no time and no order, not even in the order of its
+  keys. In a pane only kana is measured: it may be asking for a password

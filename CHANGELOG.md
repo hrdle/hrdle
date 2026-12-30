@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.18] - 2026-12-30
+
+### Added
+- Hrdle's own keyboard can count typing mistakes and estimate why each one
+  happened: the key next to it, the direction of a flick, or a wrong guess of
+  the next key. Turn it on with "Measure typing mistakes" under Settings > Appearance; it is off at
+  first. The result is shown there, and can be copied or cleared.
+
+  Only totals per key are kept, on the device alone, with no order or time, so
+  what was typed cannot be read from them. In a terminal only kana is counted,
+  because it may be asking for a password. Logging out clears the totals.
+
+## [0.5.17] - 2026-12-30
+
+### Changed
+- The "running in background" button above the chat's message field is at least
+  44px high, with larger text. A long list of tasks stays on one line and is cut
+  short; the button still opens all of them.
+
+### Fixed
+- Opening Hrdle from a notification goes to its session even when the server
+  cannot be reached for more than 15 seconds at the start, as when a VPN is
+  still connecting. It used to open the session that was in front last time.
+
 ## [0.5.16] - 2026-12-30
 
 ### Changed
