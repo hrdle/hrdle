@@ -3,8 +3,8 @@ import { bootApp } from './fixtures';
 
 /**
  * What was open last time outlasts a first load the server did not give its
- * list to: one that has to be logged in to first, and one that answered with an
- * error. Neither is a server with no sessions.
+ * list to: one that has to be logged in to first, one that answered with an
+ * error, and one that could not be reached. None is a server with no sessions.
  */
 
 const at = '2026-01-01T00:00:00.000Z';
@@ -182,6 +182,62 @@ for (const [name, path] of LINKS)
     await expect.poll(() => saved(page), { timeout: 15_000 }).toEqual(WITH_NOTES);
     await expectInFront(page, 'notes');
   });
+
+const unreachable = (page: Page) => page.getByText('Could not connect to server');
+
+/**
+ * Cuts the page off from the server until the returned function is called. The
+ * sockets are cut too: none is opened until the peer list has been fetched.
+ */
+async function cutOff(page: Page) {
+  let down = true;
+  await page.route('**/api/**', (route) => (down ? route.abort('failed') : route.fallback()));
+  return () => {
+    down = false;
+  };
+}
+
+/** Longer than a target is kept for, in steps that let the retries answer. */
+async function waitLong(page: Page) {
+  for (let i = 0; i < 6; i++) await page.clock.runFor(5000);
+}
+
+for (const [name, path] of LINKS)
+  for (const sideways of [false, true])
+    test(`${name} waits for a server that cannot be reached for long${sideways ? ', on a phone held sideways' : ''}`, async ({ page }) => {
+      test.skip(sideways && test.info().project.name !== 'responsive-mobile', 'only a phone is held sideways');
+      if (sideways) await page.setViewportSize({ width: 851, height: 393 });
+      await page.clock.install();
+      const server = await wasOpen(page);
+      const reconnect = await cutOff(page);
+      await page.goto(path);
+      await expect(unreachable(page)).toBeVisible();
+      await waitLong(page);
+      await expect(unreachable(page)).toBeVisible();
+      expect(await saved(page)).toEqual(BEFORE);
+      reconnect();
+      await page.clock.runFor(11_000);
+      await expect.poll(() => saved(page), { timeout: 15_000 }).toEqual(WITH_NOTES);
+      await expectInFront(page, 'notes');
+      expect(server.created).toBe(0);
+    });
+
+test('of two notifications pressed while the server cannot be reached, the later one opens', async ({ page }) => {
+  await page.clock.install();
+  await wasOpen(page);
+  const reconnect = await cutOff(page);
+  await page.goto('/?notify-session=demo');
+  await expect(unreachable(page)).toBeVisible();
+  await waitLong(page);
+  await page.evaluate(() => void window.dispatchEvent(new CustomEvent('hrdle-notification-click', { detail: { sessionId: 'notes' } })));
+  await waitLong(page);
+  reconnect();
+  await page.clock.runFor(11_000);
+  await expect.poll(() => saved(page), { timeout: 15_000 }).toEqual(WITH_NOTES);
+  await page.clock.runFor(16_000);
+  expect(await saved(page)).toEqual(WITH_NOTES);
+  await expectInFront(page, 'notes');
+});
 
 test('the error stays while the list is asked for again', async ({ page }) => {
   await wasOpen(page);
