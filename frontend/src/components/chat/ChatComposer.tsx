@@ -1089,6 +1089,7 @@ export function ChatComposer({
 					lines={panel.lines}
 					busy={panel.busy}
 					error={panel.error}
+					short={ownKeyboardUp}
 					onKey={(key) => void panel.press(key)}
 				/>
 			)}
