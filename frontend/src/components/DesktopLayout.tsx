@@ -1624,6 +1624,9 @@ export function DesktopLayout({
 		[],
 	);
 
+	// What the last number to name a lost session is bringing back. Coming back
+	// moves the sessions after it, and the number pressed again would name another.
+	const numberedRef = useRef<{ index: number; session: ExtendedSessionResponse } | null>(null);
 	// Declared below, after what it is made of.
 	const openInActivePaneRef = useRef<(session: ExtendedSessionResponse) => Promise<boolean>>(async () => false);
 
@@ -1709,14 +1712,23 @@ export function DesktopLayout({
 					void nukeClientCache();
 					return;
 				case "switch-session": {
+					// Held down, it would go on to whatever takes the number next.
+					if (e.repeat) return;
 					// Numbered as the list shows them, which leaves out a peer's main.
 					const session = sessions.filter((s) => !isPeerMain(s))[shortcut.index];
-					if (!session) return;
-					const listed = apiSessions.find((s) => sessionKeyOf(s) === sessionKeyOf(session));
-					if (listed?.state === "lost") {
-						void openInActivePaneRef.current(listed);
+					const pressedAgain = numberedRef.current?.index === shortcut.index ? numberedRef.current.session : null;
+					if (pressedAgain || session?.state === "lost") {
+						// Until the list comes, one that was open can have been resumed since.
+						const lost = pressedAgain ?? apiSessions.find((s) => sessionKeyOf(s) === sessionKeyOf(session));
+						if (!lost) return;
+						const numbered = { index: shortcut.index, session: lost };
+						numberedRef.current = numbered;
+						void openInActivePaneRef.current(lost).finally(() => {
+							if (numberedRef.current === numbered) numberedRef.current = null;
+						});
 						return;
 					}
+					if (!session) return;
 					sessionChoiceRef.current++;
 					setDesktopState((prev) => ({
 						...prev,

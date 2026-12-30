@@ -602,7 +602,6 @@ export function App() {
 
 	/** All a phone needs to show a session: its layout follows `activeSessionKey`. */
 	const openAndSelect = useCallback((session: OpenSession) => {
-		sessionChoiceRef.current++;
 		// Added to `prev`, not the render's list: selections made in one tick
 		// all see the same render and would each add the session.
 		setOpenSessions((prev) => withSession(prev, session));
@@ -621,7 +620,10 @@ export function App() {
 		(session: OpenSession, { blockId, unasked }: { blockId?: string; unasked?: boolean } = {}) => {
 			openedByNameRef.current = true;
 			openAndSelect(session);
-			if (!unasked) putSettingsAway();
+			if (!unasked) {
+				sessionChoiceRef.current++;
+				putSettingsAway();
+			}
 			setDesktopSessionSwitchRequest({
 				sessionKey: sessionKeyOf(session),
 				requestId: ++sessionSwitchRequestIdRef.current,
@@ -720,6 +722,7 @@ export function App() {
 
 	const handleSelectSession = useCallback(
 		async (session: ExtendedSessionResponse) => {
+			sessionChoiceRef.current++;
 			if (session.state === "lost") {
 				try {
 					// The server hands the same workspace to every resume of one
@@ -740,6 +743,7 @@ export function App() {
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
 		(session: ExtendedSessionResponse, blockId: string) => {
+			sessionChoiceRef.current++;
 			openAndSelect(apiToOpenSession(session));
 			focusBlock(blockId);
 		},

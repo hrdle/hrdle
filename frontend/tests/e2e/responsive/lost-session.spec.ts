@@ -369,12 +369,68 @@ test.describe('a lost session opened by its number', () => {
   });
 });
 
+test.describe('a number whose lost session is coming back', () => {
+  const OTHER = '/home/dev/other';
+  const listed = [session('demo'), lost('other', { ccSessionId: undefined, currentPath: OTHER }), lost('closed')];
+  const shifted = [session('demo'), session('back'), ...listed.slice(1)];
+
+  test('still means that session when pressed again after the list moved', async ({ page }) => {
+    const seen = await boot(page, listed);
+    const answer = hold(seen);
+    await page.keyboard.press('Control+3');
+    await expect.poll(() => seen.asked).toEqual([RESUMED]);
+    seen.pushList(shifted);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Control+3');
+    await page.waitForTimeout(300);
+    answer();
+    await expect.poll(() => seen.subscribed.at(-1)).toBe('own back');
+    expect(seen.asked).toEqual([RESUMED]);
+  });
+
+  test('held down, does not go on to the next one', async ({ page }) => {
+    const seen = await boot(page, listed);
+    await page.keyboard.down('Control');
+    await page.keyboard.down('3');
+    await expect.poll(() => seen.subscribed.at(-1)).toBe('own back');
+    seen.pushList(shifted);
+    await page.waitForTimeout(300);
+    await page.keyboard.down('3');
+    await page.waitForTimeout(300);
+    await page.keyboard.up('3');
+    await page.keyboard.up('Control');
+    expect(seen.asked).toEqual([RESUMED]);
+    expect(seen.subscribed.at(-1)).toBe('own back');
+  });
+});
+
+test('a number pressed before the list has come does not open a lost session', async ({ page }) => {
+  const seen = await boot(page, [session('demo'), lost('closed')]);
+  await page.evaluate(() => localStorage.setItem('hrdle-open-sessions', JSON.stringify(['local:demo', 'local:closed'])));
+  await page.routeWebSocket('**/ws/**', (ws) => {
+    ws.onMessage((data) => {
+      const msg = JSON.parse(String(data));
+      if (msg.type !== 'subscribe') return;
+      seen.subscribed.push(`own ${msg.sessionId}`);
+      answerSubscribe(ws, msg, ['%1']);
+    });
+    ws.send(JSON.stringify({ type: 'ready' }));
+  });
+  seen.subscribed.length = 0;
+  await page.reload();
+  await expect.poll(() => seen.subscribed.at(-1)).toBe('own demo');
+  await page.keyboard.press('Control+2');
+  await page.waitForTimeout(500);
+  expect(seen.subscribed).not.toContain('own closed');
+  expect(seen.asked).toEqual([]);
+});
+
 const dispatch = (page: Page, type: string, detail: object) =>
   page.evaluate(({ type, detail }) => void window.dispatchEvent(new CustomEvent(type, { detail })), { type, detail });
 const pressNotification = (page: Page, sessionId = 'conversation-closed', peerId?: string) =>
   dispatch(page, NOTIFICATION_NAVIGATION_EVENT, { sessionId, peerId });
-const followLink = (page: Page, workspaceId = 'closed', peerId?: string, blockId?: string) =>
-  dispatch(page, 'hrdle-open-workspace', { workspaceId, peerId, blockId });
+const followLink = (page: Page, workspaceId = 'closed', peerId?: string, blockId?: string, unasked?: boolean) =>
+  dispatch(page, 'hrdle-open-workspace', { workspaceId, peerId, blockId, unasked });
 
 const FROM_OUTSIDE = [
   ['a notification', pressNotification, '/?notify-session=conversation-closed&notify-peer=local', 'conversation-closed'],
@@ -466,6 +522,17 @@ for (const [name, open, address, target] of FROM_OUTSIDE)
       await expect(list(page)).toBeVisible();
     });
 
+    test('still opens when the screen follows a moved block meanwhile', async ({ page }) => {
+      const seen = await boot(page, [session('demo'), session('notes'), lost('closed')]);
+      const answer = hold(seen);
+      await open(page);
+      await expect.poll(() => seen.asked).toEqual([RESUMED]);
+      await followLink(page, 'notes', undefined, '%1', true);
+      await expect.poll(() => inFront(page)).toBe('local:notes');
+      answer();
+      await expect.poll(() => inFront(page)).toBe('local:back');
+    });
+
     test('that is in no list resumes nothing', async ({ page }) => {
       const seen = await boot(page, [session('demo'), lost('closed')]);
       await open(page, 'long-gone');
@@ -475,6 +542,25 @@ for (const [name, open, address, target] of FROM_OUTSIDE)
       expect(await inFront(page)).toBe('local:demo');
     });
   });
+
+test('one lost session picked from the history while a notification brings back another is what counts as picked', async ({ page }) => {
+  const seen = await boot(page, [session('demo'), lost('other', { ccSessionId: 'conversation-other' }), lost('closed')]);
+  let answerOther = () => {};
+  const other = new Promise<void>((resolve) => { answerOther = resolve; });
+  await page.route('**/api/conversations/conversation-other/resume', async (route) => {
+    await other;
+    await route.fulfill({ json: { sessionId: 'other-back', name: 'other-back' } });
+  });
+  seen.refuse = true;
+  await pressNotification(page, 'conversation-other');
+  await goFromHistory(page);
+  await expect.poll(() => seen.asked).toEqual([RESUMED]);
+  const answered = page.waitForResponse('**/conversation-other/resume');
+  answerOther();
+  await answered;
+  await page.waitForTimeout(300);
+  expect(await inFront(page)).toBe('local:demo');
+});
 
 test('a notification goes to the session its conversation was resumed in, not to the lost one', async ({ page }) => {
   const live = session('notes', { agent: 'claude', ccSessionId: 'conversation-closed' });
