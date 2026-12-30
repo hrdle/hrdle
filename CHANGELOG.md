@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.18] - 2026-12-30
+
+### Added
+- Hrdle's own keyboard can count typing mistakes and estimate why each one
+  happened: the key next to it, the direction of a flick, or a wrong guess of
+  the next key. Turn it on with "Measure typing mistakes" under Settings > Appearance; it is off at
+  first. The result is shown there, and can be copied or cleared.
+
+  Only totals per key are kept, on the device alone, with no order or time, so
+  what was typed cannot be read from them. In a terminal only kana is counted,
+  because it may be asking for a password. Logging out clears the totals.
+
 ## [0.5.17] - 2026-12-30
 
 ### Changed
