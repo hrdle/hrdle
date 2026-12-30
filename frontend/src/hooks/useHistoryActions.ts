@@ -8,6 +8,7 @@ import type {
 import type { useSessionHistory } from "./useSessionHistory";
 import { authFetch } from "../services/api";
 import { type ConversationHolder, liveConversations } from "../utils/live-conversations";
+import { openLater } from "../utils/session-choice";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 
@@ -71,6 +72,7 @@ export function useHistoryActions({
 
 	const handleResume = useCallback(
 		async (session: HistorySession) => {
+			const open = openLater();
 			setResumingId(session.sessionId);
 			setResumeError(null);
 			try {
@@ -93,8 +95,10 @@ export function useHistoryActions({
 						);
 					}
 
-					if (selectRef.current && foundSession)
-						selectRef.current(foundSession);
+					if (foundSession) {
+						const found = foundSession;
+						open(() => selectRef.current?.(found));
+					}
 					if (resumedRef.current) resumedRef.current();
 					await refreshRef.current();
 				}

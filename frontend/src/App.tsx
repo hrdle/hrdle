@@ -39,6 +39,8 @@ import {
 	type NotificationTarget,
 } from "./utils/notificationNavigation";
 import { storageKey } from "./utils/app-storage";
+import { chooseSession, isLatestChoice } from "./utils/session-choice";
+import { showToast } from "./utils/toast";
 import { apiToOpenSession, type OpenSession, refreshOpenSession, withSession } from "./utils/open-session";
 import { markMainOpened, mainOpenPending, OPEN_MAIN_EVENT, type OpenMainDetail } from "./utils/main-open";
 import { OPEN_WORKSPACE_EVENT, type OpenWorkspaceDetail, WORKSPACE_PARAM, workspaceIdFromUrl } from "./utils/workspace-link";
@@ -48,7 +50,6 @@ import { type DeviceType, checkDeviceType } from "./utils/device-type";
 import { Button } from "./components/ui/Button";
 import { ErrorBanner } from "./components/ui/ErrorBanner";
 import { Spinner } from "./components/ui/Spinner";
-import { showToast } from "./utils/toast";
 
 // Loading screen with phase display and timeout detection
 function LoadingScreen({
@@ -244,15 +245,9 @@ export function App() {
 	const [pendingNotificationTarget, setPendingNotificationTarget] =
 		useState<NotificationTarget | null>(null);
 	const sessionSwitchRequestIdRef = useRef(0);
-	/** Counts the sessions picked, here and in the layout, so that a lost one
-	 *  that takes time to come back can tell that another was picked meanwhile. */
-	const sessionChoiceRef = useRef(0);
 	/** A session has been opened by name, which what the first load restores
 	 *  joins instead of replacing. */
 	const openedByNameRef = useRef(false);
-	// Pressed again while it comes back, a session waits for the resume under
-	// way: with no conversation to go by, each request would make another.
-	const comingBackRef = useRef(new Map<string, Promise<OpenSession | null>>());
 	const [desktopSessionSwitchRequest, setDesktopSessionSwitchRequest] = useState<{
 		sessionKey: string;
 		requestId: number;
@@ -517,7 +512,7 @@ export function App() {
 				// A lost session opened by name is not open until it is back. Neither
 				// the main nor a first session is opened in its place, but what was
 				// open before is shown meanwhile.
-				const openingByName = openedByNameRef.current || comingBackRef.current.size > 0;
+				const openingByName = openedByNameRef.current || resumingRef.current.size > 0;
 				if (mainSession && !openingByName) {
 					markMainOpened(main?.available ? main.enabledAt : undefined);
 					const opened = apiToOpenSession(mainSession);
@@ -632,7 +627,7 @@ export function App() {
 			openedByNameRef.current = true;
 			openAndSelect(session);
 			if (!unasked) {
-				sessionChoiceRef.current++;
+				chooseSession();
 				putSettingsAway();
 			}
 			setDesktopSessionSwitchRequest({
@@ -644,8 +639,7 @@ export function App() {
 		[openAndSelect, focusBlock, putSettingsAway],
 	);
 
-	/** Starts a lost session again on its own server. Rejects when that fails. */
-	const resumeLostSession = useCallback(
+	const startLostSession = useCallback(
 		async (session: ExtendedSessionResponse): Promise<OpenSession | null> => {
 			// Resume with the original agent's resume command when we have a
 			// conversation id (Claude → ccSessionId, thread agents → agentSessionId),
@@ -702,6 +696,29 @@ export function App() {
 		[createSession, peers],
 	);
 
+	// A lost session with no conversation to go by is made anew by every
+	// request, so asking for it again waits for the one under way.
+	const resumingRef = useRef(new Map<string, Promise<OpenSession | null>>());
+	/** Starts a lost session again on its own server, for every way there is to
+	 *  ask for one. Says so on screen when that fails, and answers null. */
+	const resumeLostSession = useCallback(
+		(session: ExtendedSessionResponse): Promise<OpenSession | null> => {
+			const key = sessionKeyOf(session);
+			const underWay = resumingRef.current.get(key);
+			if (underWay) return underWay;
+			const resuming = startLostSession(session)
+				.catch((err) => {
+					console.error("Failed to resume lost session:", err);
+					showToast({ text: t("session.resumeFailed"), error: true });
+					return null;
+				})
+				.finally(() => resumingRef.current.delete(key));
+			resumingRef.current.set(key, resuming);
+			return resuming;
+		},
+		[startLostSession, t],
+	);
+
 	/** `openAndShow` for one from the list, which may be lost. */
 	const openListed = useCallback(
 		async (session: ExtendedSessionResponse) => {
@@ -709,37 +726,21 @@ export function App() {
 				openAndShow(apiToOpenSession(session));
 				return;
 			}
-			const choice = ++sessionChoiceRef.current;
-			const key = sessionKeyOf(session);
-			let comingBack = comingBackRef.current.get(key);
-			if (!comingBack) {
-				comingBack = resumeLostSession(session)
-					.catch((err) => {
-						console.error("Failed to resume lost session:", err);
-						showToast({ text: tRef.current("session.resumeFailed"), error: true });
-						return null;
-					})
-					.finally(() => comingBackRef.current.delete(key));
-				comingBackRef.current.set(key, comingBack);
-			}
-			const resumed = await comingBack;
-			if (resumed && choice === sessionChoiceRef.current) openAndShow(resumed);
+			const choice = chooseSession();
+			const resumed = await resumeLostSession(session);
+			if (resumed && isLatestChoice(choice)) openAndShow(resumed);
 		},
 		[openAndShow, resumeLostSession],
 	);
 
 	const handleSelectSession = useCallback(
 		async (session: ExtendedSessionResponse) => {
-			sessionChoiceRef.current++;
+			const choice = chooseSession();
 			if (session.state === "lost") {
-				try {
-					// The server hands the same workspace to every resume of one
-					// conversation, so this can be one that is already open.
-					const resumed = await resumeLostSession(session);
-					if (resumed) openAndSelect(resumed);
-				} catch (err) {
-					console.error("Failed to resume lost session:", err);
-				}
+				// The server hands the same workspace to every resume of one
+				// conversation, so this can be one that is already open.
+				const resumed = await resumeLostSession(session);
+				if (resumed && isLatestChoice(choice)) openAndSelect(resumed);
 				return;
 			}
 
@@ -751,7 +752,7 @@ export function App() {
 	// Select a specific pane within a session
 	const handleSelectPane = useCallback(
 		(session: ExtendedSessionResponse, blockId: string) => {
-			sessionChoiceRef.current++;
+			chooseSession();
 			openAndSelect(apiToOpenSession(session));
 			focusBlock(blockId);
 		},
@@ -1001,7 +1002,6 @@ export function App() {
 				activeSessionKey={activeSessionKey}
 				sessionSwitchRequest={desktopSessionSwitchRequest}
 				onResumeLostSession={resumeLostSession}
-				sessionChoiceRef={sessionChoiceRef}
 				onSessionStateChange={updateSessionState}
 				variant={deviceType}
 				keyboardControlRef={keyboardControlRef}
