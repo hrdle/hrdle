@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.20] - 2026-12-31
+
+### Changed
+- Starting Hrdle no longer resumes a closed session by itself. What was open
+  and still runs is shown; where none of it runs, the list of sessions is, and
+  a closed one is resumed when picked. A notification or a link still resumes
+  its session.
+
+### Fixed
+- Starting Hrdle when the session that was open last had closed showed an empty
+  screen.
+- A closed session picked in an empty pane is resumed. It used to open empty.
+- On a phone, the terminal's tour no longer comes over the list of sessions.
+
 ## [0.5.19] - 2026-12-30
 
 ### Changed
