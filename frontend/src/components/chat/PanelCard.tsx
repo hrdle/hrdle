@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "../ui/Button";
 import type { PanelKey } from "./usePanePanel";
 
 type PanelAgent = "claude" | "codex" | "sakana" | "antigravity";
@@ -16,6 +18,8 @@ interface PanelCardProps {
 	lines: string[];
 	busy: boolean;
 	error: string | null;
+	/** Hrdle's keyboard is up: the text gives way to it and to what is being written. */
+	short?: boolean;
 	onKey: (key: PanelKey) => void;
 }
 
@@ -45,82 +49,96 @@ function offersStop(lines: string[]): boolean {
  * the keys it is driven by. The text keeps its columns - usage bars and tables
  * are laid out in them - so a narrow screen scrolls it sideways rather than
  * wrapping it into nonsense.
+ *
+ * Folding it only makes room in the chat: the panel stays open on the agent's
+ * screen until Close sends it an Esc.
  */
-export function PanelCard({ agent, lines, busy, error, onKey }: PanelCardProps) {
+export function PanelCard({ agent, lines, busy, error, short = false, onKey }: PanelCardProps) {
 	const { t } = useTranslation();
-	const button =
-		"flex h-9 shrink-0 items-center justify-center rounded-lg border border-cv-border text-cv-text-secondary hover:bg-cv-surface-hover disabled:opacity-50";
+	const [folded, setFolded] = useState(false);
 	return (
 		<div
-			className="mx-auto mb-2 flex max-h-[55vh] max-w-3xl flex-col overflow-hidden rounded-2xl border border-cv-text-muted/40 bg-cv-surface"
+			className="mx-auto mb-2 flex max-h-[45vh] max-w-3xl flex-col overflow-hidden rounded-card border border-cv-text-muted/40 bg-cv-surface"
 			data-testid="chat-panel"
 		>
-			<div className="flex items-center gap-2 px-3.5 pt-2.5">
-				<span className="h-1.5 w-1.5 rounded-full bg-key" />
-				<span className="flex-1 text-cv-text-muted text-xs">{t(HEADINGS[agent ?? "claude"])}</span>
+			<div className="flex shrink-0 items-center gap-2 py-1 pr-1.5 pl-1">
+				<button
+					type="button"
+					aria-expanded={!folded}
+					onClick={() => setFolded(!folded)}
+					className="flex min-h-tap min-w-0 flex-1 items-center gap-2 rounded-control px-2.5 text-left text-cv-text-secondary text-body hover:bg-cv-surface-hover"
+				>
+					<Glyph path={folded ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6"} />
+					<span className="min-w-0 truncate">{t(HEADINGS[agent ?? "claude"])}</span>
+				</button>
+				<Button disabled={busy} onClick={() => onKey("esc")}>
+					{t("conversation.panelClose")}
+				</Button>
 			</div>
-			<pre className="mx-3.5 mt-1.5 min-h-0 flex-1 overflow-auto rounded-lg border border-cv-border bg-cv-bg px-2.5 py-2 font-mono text-[11.5px] text-cv-text-secondary leading-snug">
-				{lines.join("\n")}
-			</pre>
-			{offersStop(lines) && (
-				<div className="px-3.5 pt-2">
-					<button
-						type="button"
-						disabled={busy}
-						onClick={() => onKey("x")}
-						className={`${button} w-full text-danger text-sm`}
+			{!folded && (
+				<div className="flex min-h-0 flex-col gap-2 overflow-y-auto px-2.5 pb-2.5">
+					<pre
+						className={`min-h-12 overflow-auto rounded-control border border-cv-border bg-cv-bg px-2.5 py-2 font-mono text-[11.5px] text-cv-text-secondary leading-snug ${short ? "max-h-24" : ""}`}
 					>
-						{t("conversation.panelStopTask")}
-					</button>
+						{lines.join("\n")}
+					</pre>
+					{/* One row where the card is wide enough, as on a phone held sideways. */}
+					<div className="flex shrink-0 flex-wrap gap-2">
+						{offersStop(lines) && (
+							<Button
+								variant="danger"
+								className="grow basis-40 whitespace-nowrap px-2!"
+								disabled={busy}
+								onClick={() => onKey("x")}
+							>
+								{t("conversation.panelStopTask")}
+							</Button>
+						)}
+						<div className="flex grow-[3] basis-72 gap-2">
+							{ARROWS.map((a) => (
+								<Button
+									key={a.key}
+									className="flex-1 px-0!"
+									disabled={busy}
+									onClick={() => onKey(a.key)}
+									aria-label={t(a.label)}
+								>
+									<Glyph path={a.path} />
+								</Button>
+							))}
+							<Button
+								className="flex-1 whitespace-nowrap px-0!"
+								disabled={busy}
+								onClick={() => onKey("enter")}
+							>
+								{t("conversation.panelEnter")}
+							</Button>
+						</div>
+					</div>
 				</div>
 			)}
-			<div className="flex items-center gap-1.5 px-3.5 pt-2 pb-2.5">
-				{ARROWS.map((a) => (
-					<button
-						key={a.key}
-						type="button"
-						disabled={busy}
-						onClick={() => onKey(a.key)}
-						aria-label={t(a.label)}
-						className={`${button} w-9`}
-					>
-						<svg
-							className="h-4 w-4"
-							viewBox="0 0 24 24"
-							fill="none"
-							stroke="currentColor"
-							strokeWidth={2}
-							strokeLinecap="round"
-							strokeLinejoin="round"
-							aria-hidden="true"
-						>
-							<path d={a.path} />
-						</svg>
-					</button>
-				))}
-				<span className="flex-1" />
-				<button
-					type="button"
-					disabled={busy}
-					onClick={() => onKey("enter")}
-					className={`${button} px-3 text-sm`}
-				>
-					{t("conversation.panelEnter")}
-				</button>
-				<button
-					type="button"
-					disabled={busy}
-					onClick={() => onKey("esc")}
-					className={`${button} px-3 text-sm`}
-				>
-					{t("conversation.panelClose")}
-				</button>
-			</div>
 			{error && (
-				<div className="px-3.5 pb-2 text-danger text-xs" role="alert">
+				<div className="shrink-0 px-3.5 pb-2 text-danger text-xs" role="alert">
 					{error}
 				</div>
 			)}
 		</div>
+	);
+}
+
+function Glyph({ path }: { path: string }) {
+	return (
+		<svg
+			className="h-5 w-5 shrink-0"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth={2}
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+		>
+			<path d={path} />
+		</svg>
 	);
 }
