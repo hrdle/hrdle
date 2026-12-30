@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.19] - 2026-12-30
+
+### Changed
+- Resume on a closed session's card does the same as Go to in the history. It
+  says so when the session cannot be resumed, on a phone too, and a session
+  picked while it comes back stays in front. For one whose folder is not known
+  it opens a new session, where it used to do nothing.
+
+### Fixed
+- A closed session opened by Ctrl/Cmd and a number, from a notification or from
+  a link is resumed. An empty screen used to open.
+- Asking for the same closed session in two ways while it comes back, such as
+  Go to in the history and then Resume on its card, makes one session. It used
+  to make two when its conversation was not known.
+
 ## [0.5.18] - 2026-12-30
 
 ### Added
