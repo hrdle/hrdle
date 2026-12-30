@@ -244,6 +244,8 @@ export function App() {
 		showOnboarding && firstScreenSettled && !mainChatOnScreen && !mainInFront;
 	const [pendingNotificationTarget, setPendingNotificationTarget] =
 		useState<NotificationTarget | null>(null);
+	/** Those the first load found lost, for the layout, which remembers its panes apart. */
+	const [lostAtStart, setLostAtStart] = useState<string[]>([]);
 	const sessionSwitchRequestIdRef = useRef(0);
 	/** A session has been opened by name, which what the first load restores
 	 *  joins instead of replacing. */
@@ -489,7 +491,11 @@ export function App() {
 				const savedSessionKeys = getSavedOpenSessionKeys();
 				const lastSessionKey = getLastSessionKey();
 
-				const sessionsToOpen = savedSessionKeys
+				// A lost one is left for the person to start again: one they closed
+				// is in the list as lost too, and would come back at every start.
+				const isRunning = (s: ExtendedSessionResponse) => s.state !== "lost";
+				setLostAtStart(allSessions.filter((s) => !isRunning(s)).map(sessionKeyOf));
+				const wasOpen = savedSessionKeys
 					.map((key) => {
 						const target = parseSessionKey(key);
 						return allSessions.find(
@@ -498,8 +504,8 @@ export function App() {
 								isSameNotificationPeer(s.peerId, target.peerId),
 						);
 					})
-					.filter((s): s is ExtendedSessionResponse => !!s)
-					.map(apiToOpenSession);
+					.filter((s): s is ExtendedSessionResponse => !!s);
+				const sessionsToOpen = wasOpen.filter(isRunning).map(apiToOpenSession);
 
 				// The first load after the main was switched on opens it, once per
 				// device; every other load restores what was open, as before.
@@ -507,7 +513,7 @@ export function App() {
 				if (superseded) return;
 				const mainSession =
 					main?.available && main.enabled && mainOpenPending(main.enabledAt)
-						? allSessions.find((s) => s.main)
+						? allSessions.find((s) => s.main && isRunning(s))
 						: undefined;
 				// A lost session opened by name is not open until it is back. Neither
 				// the main nor a first session is opened in its place, but what was
@@ -537,10 +543,14 @@ export function App() {
 						setActiveSessionKey(activeKey);
 					}
 				} else if (allSessions.length > 0) {
-					const mostRecent = apiToOpenSession(allSessions[0]);
-					if (!openedByNameRef.current) {
-						setOpenSessions([mostRecent]);
-						setActiveSessionKey(sessionKeyOf(mostRecent));
+					if (openedByNameRef.current) return;
+					const first = wasOpen.length > 0 ? undefined : allSessions.find(isRunning);
+					if (first) {
+						const opened = apiToOpenSession(first);
+						setOpenSessions([opened]);
+						setActiveSessionKey(sessionKeyOf(opened));
+					} else {
+						setShowSessionList(true);
 					}
 				} else {
 					if (openedByNameRef.current) return;
@@ -1001,6 +1011,7 @@ export function App() {
 				sessions={openSessions}
 				activeSessionKey={activeSessionKey}
 				sessionSwitchRequest={desktopSessionSwitchRequest}
+				lostAtStart={lostAtStart}
 				onResumeLostSession={resumeLostSession}
 				onSessionStateChange={updateSessionState}
 				variant={deviceType}

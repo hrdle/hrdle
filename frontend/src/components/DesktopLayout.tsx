@@ -96,6 +96,8 @@ interface DesktopLayoutProps {
 		sessionKey: string;
 		requestId: number;
 	} | null;
+	/** The sessions that were lost when the app started, which remembered panes are not put back on. */
+	lostAtStart: string[];
 	/** Start a lost session again; null when that fails, which it has said on screen. */
 	onResumeLostSession: (session: ExtendedSessionResponse) => Promise<OpenSession | null>;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
@@ -169,6 +171,13 @@ function controlSessionKeyOf(root: PaneNode): string | null {
 	return null;
 }
 
+/** The panes `state` had on `lostKey`, on `sessionKey` instead, or one empty pane with none. */
+function leaveLostSession(state: DesktopState, lostKey: string, sessionKey: string | null): DesktopState {
+	if (controlSessionKeyOf(state.root) !== lostKey) return state;
+	if (!sessionKey) return createInitialState(null);
+	return { ...state, root: updateAllSessionKeys(state.root, sessionKey) };
+}
+
 const moveEnvSessionKey = (env: DragEnv) => (env.session ? sessionKeyOf(env.session) : null);
 
 /** Whether the keys are going to a text with something in it, terminals aside. */
@@ -227,6 +236,7 @@ export function DesktopLayout({
 	sessions: propSessions,
 	activeSessionKey,
 	sessionSwitchRequest,
+	lostAtStart,
 	onResumeLostSession,
 	onSessionStateChange,
 	variant = "tablet",
@@ -502,7 +512,9 @@ export function DesktopLayout({
 			if (saved) {
 				const parsed = JSON.parse(saved) as DesktopState;
 				if (parsed.root && parsed.activePane) {
-					return { root: parsed.root, activePane: parsed.activePane };
+					const key = controlSessionKeyOf(parsed.root);
+					const state = { root: parsed.root, activePane: parsed.activePane };
+					return key && lostAtStart.includes(key) ? leaveLostSession(state, key, activeSessionKey) : state;
 				}
 			}
 		} catch {
@@ -1505,6 +1517,24 @@ export function DesktopLayout({
 			})
 			.catch((err) => console.error("Window request failed:", err));
 	}, []);
+
+	// Started with nothing to show: the list to pick from, in place of an empty
+	// pane. A phone's is the app's to open.
+	useEffect(() => {
+		if (!isMobile && !controlSessionKey && !activeSessionKey) setShowSessionModal(true);
+	}, []);
+	// The first load knows this server's sessions alone, so whether remembered
+	// panes are on another's lost one is told by the first list that has it.
+	const restoredKeyRef = useRef(isMobile ? null : controlSessionKey);
+	useEffect(() => {
+		const restored = restoredKeyRef.current;
+		if (!restored) return;
+		if (controlSessionKey === restored && !controlApiSession) return;
+		restoredKeyRef.current = null;
+		if (controlSessionKey !== restored || controlApiSession?.state !== "lost") return;
+		setDesktopState((prev) => leaveLostSession(prev, restored, activeSessionKey));
+		if (!activeSessionKey) setShowSessionModal(true);
+	}, [controlSessionKey, controlApiSession, activeSessionKey]);
 
 	// A session that is gone for good would leave "Connecting..." on screen for
 	// ever. Missing from a list that does hold its server's other sessions is
