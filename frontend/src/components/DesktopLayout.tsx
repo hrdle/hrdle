@@ -16,6 +16,7 @@ import { usePeers, useServerReachable } from "../hooks/usePeers";
 import { updateCachedSessionsByHookEvent, useWorkspaces } from "../hooks/useWorkspaces";
 import { fireHookNotification } from "../utils/hookNotification";
 import { imagePastePayload } from "../utils/terminal-paste";
+import { chooseSession, isLatestChoice } from "../utils/session-choice";
 import { showToast } from "../utils/toast";
 import { uploadImage } from "../utils/upload-image";
 import { displayedPaneRoot, findPaneById } from "../utils/pane-display";
@@ -95,7 +96,7 @@ interface DesktopLayoutProps {
 		sessionKey: string;
 		requestId: number;
 	} | null;
-	/** Start a lost session again; rejects when that fails. */
+	/** Start a lost session again; null when that fails, which it has said on screen. */
 	onResumeLostSession: (session: ExtendedSessionResponse) => Promise<OpenSession | null>;
 	onSessionStateChange: (sessionKey: string, state: SessionState) => void;
 	/** Which screen this is drawing for. Every layout difference below hangs off
@@ -555,9 +556,6 @@ export function DesktopLayout({
 	// activeSessionKey prop from overwriting the user's persisted desktop state,
 	// while still allowing a notification to move every pane to its target.
 	const appliedSessionSwitchRequestRef = useRef(0);
-	// Counts the sessions asked for, so that one that takes time to come back
-	// can tell that another was picked meanwhile.
-	const sessionChoiceRef = useRef(0);
 	useEffect(() => {
 		if (
 			!sessionSwitchRequest ||
@@ -566,7 +564,7 @@ export function DesktopLayout({
 			return;
 		}
 		appliedSessionSwitchRequestRef.current = sessionSwitchRequest.requestId;
-		sessionChoiceRef.current++;
+		chooseSession();
 		setShowSessionModal(false);
 		setDesktopState((previous) => ({
 			...previous,
@@ -1710,7 +1708,7 @@ export function DesktopLayout({
 					// Numbered as the list shows them, which leaves out a peer's main.
 					const session = sessions.filter((s) => !isPeerMain(s))[shortcut.index];
 					if (!session) return;
-					sessionChoiceRef.current++;
+					chooseSession();
 					setDesktopState((prev) => ({
 						...prev,
 						root: updateSessionKey(
@@ -1811,7 +1809,7 @@ export function DesktopLayout({
 	const handleSelectSessionForPane = useCallback(
 		(blockId: string, sessionKey?: string) => {
 			if (!sessionKey) return;
-			sessionChoiceRef.current++;
+			chooseSession();
 
 			// All panes belong to one workspace (session).
 			// Update ALL panes' sessionKey so controlSessionKeyOf() returns the new
@@ -2381,42 +2379,21 @@ export function DesktopLayout({
 		openFileViewer,
 	]);
 
-	// A lost session with no conversation to go by is made anew by every
-	// request, so pressing it again waits for the one under way.
-	const resumingRef = useRef(new Map<string, Promise<OpenSession | null>>());
-	const resumeLost = useCallback(
-		(session: ExtendedSessionResponse) => {
-			const key = sessionKeyOf(session);
-			const underWay = resumingRef.current.get(key);
-			if (underWay) return underWay;
-			const resuming = onResumeLostSession(session)
-				.catch((err) => {
-					console.error("Failed to resume lost session:", err);
-					showToast({ text: t("session.resumeFailed"), error: true });
-					return null;
-				})
-				.finally(() => resumingRef.current.delete(key));
-			resumingRef.current.set(key, resuming);
-			return resuming;
-		},
-		[onResumeLostSession, t],
-	);
-
 	// The list stays up while a lost session comes back, as a phone's does.
 	const handleModalSelectSession = useCallback(
 		async (session: ExtendedSessionResponse) => {
 			const blockId = activePaneRef.current;
 			let opened: { id: string; peerId?: string } | null = session;
 			if (session.state === "lost") {
-				const choice = ++sessionChoiceRef.current;
-				opened = await resumeLost(session);
-				if (choice !== sessionChoiceRef.current) return;
+				const choice = chooseSession();
+				opened = await onResumeLostSession(session);
+				if (!isLatestChoice(choice)) return;
 			}
 			if (!opened) return;
 			handleSelectSessionForPane(blockId, sessionKeyOf(opened));
 			setShowSessionModal(false);
 		},
-		[handleSelectSessionForPane, resumeLost],
+		[handleSelectSessionForPane, onResumeLostSession],
 	);
 
 	const handleModalSelectPane = useCallback(
