@@ -2,12 +2,20 @@
 
 日本語 | [English](README.md)
 
-**コーディングエージェントを、スマホで始めて、グラスで答える。**
+**Rex で動いているコーディングエージェントに、G2 グラスとスマホから、自分の tailnet 越しに答える。**
 
 Hrdle は Claude Code、Codex、Grok、OpenCode、pi、Hermes、Sakana Code、Antigravity CLI を手元のマシン
 （ヘッドレスで可）で動かし、スマホ・タブレット・EVEN Realities G2 グラスから操作できる
-ようにします。他のツールは、机で始めた仕事を外から見るためのもの。Hrdle は、机に
-向かわずに仕事を始めるためのものです。
+ようにします。Claude アプリの Remote Control は Claude Code 用、ChatGPT アプリのリモート
+接続は Codex 用です。Hrdle では、Rex で動くこれらのエージェントをすべて一つの一覧で
+扱え、そこから新しく始めることもできます。
+
+端末からサーバへは [Tailscale](https://tailscale.com/) でつなぎます。ただし、tailnet の
+外に出るものもあります。音声認識に Groq など外部のサーバを選んだときの音声、ブラウザのプッシュ通知
+（暗号化され、ブラウザの提供元のプッシュサービスを通ります）、G2 のウィジェットが
+[転送用のサーバ](https://github.com/hrdle/hrdle-relay)に送る自分のサーバのアドレス
+（表示内容は送られません）です。Even AI は Even Realities 自身のサービスで、
+エージェントとモデル提供元との通信も通常どおり行われます。
 
 検証しているのは、普段 Hrdle と使っている Claude Code だけです。Codex、Grok、OpenCode、
 pi、Hermes、Sakana Code、Antigravity CLI は各 CLI に合わせて実装していますが未検証で、粗いところがあるかもしれません。
@@ -41,8 +49,9 @@ Even Realities 自身も、G2 からコーディングエージェントにつ�
 （`npm install -g @evenrealities/even-terminal`、Node 22.19 以上）を出しています。PC で
 動かして Even アプリと QR コードでペアリングし、エージェントは Even Terminal 自身が
 動かします。Claude なら Agent SDK で保存済みセッションを一覧から選んで続けるか、
-`even-terminal claude` で起動した端末を使います。外からは Tailscale か公開トンネル
-経由でつなぎます。
+`even-terminal claude` で起動した端末を使います。外からは、Tailscale、公開トンネル
+（`--expose`）、またはそのどちらも要らない Even Realities のクラウド経由（`--cloud`）で
+つなぎます。
 
 Hrdle が違うところ:
 
@@ -52,14 +61,26 @@ Hrdle が違うところ:
 - **複数セッションを一度に。** 「あなた待ち」の一覧を、スマホでも G2 ダッシュボードの
   ウィジェットでも、複数マシンまとめて見られます。
 - **Even AI からも。** Even AI のカスタムエージェントに、メインのワークスペースが答えます。
-- **tailnet の中で完結。** スマホとグラスは Tailscale 越しに自分のサーバへつながり、
-  公開トンネルは使いません。音声は自分のサーバに届き、そこから自分のキーで Groq に送るか、
+- **セッションの操作に中継を使わない。** `--cloud` は Even Realities のクラウドを経由
+  しますが、Hrdle ではスマホとグラスが Tailscale 越しに自分のサーバへつながります。
+  中継サービスも公開トンネルも要りません。音声は自分のサーバに届き、そこから自分のキーで Groq に送るか、
   Haas（日本語専用、Linux のみ）ならサーバの中で文字にします。
 
 Even Terminal のほうが手軽なところ: グラスのメーカー製でインストールは一つ、Rex も
-Tailscale も要らず、Hrdle が対応していないエージェント（Cursor、OpenClaw）も
+Tailscale も要らず（外からつなぐときも）、Hrdle が対応していないエージェント（Cursor、OpenClaw）も
 動かせます。Hrdle は両方が必要で、グラスアプリは EVEN Hub のストア審査を通るため、
 修正が届くまで数日かかることがあります。
+
+## こういう人には別の製品が向いています
+
+| こういう人 | 向いている製品 |
+|---|---|
+| Claude Code だけを使い、VPN を入れたくない | [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control)。フォルダで `claude remote-control` を動かしておけば、Claude アプリからそこで新しく始められます。Claude の有料プランが必要で、接続中の会話記録は Anthropic のサーバに保存されます |
+| Mac か Windows で Codex だけを使う | [ChatGPT アプリの Codex](https://developers.openai.com/codex/remote-connections)。スマホから新しく始め、コマンドを承認し、差分を見られます |
+| Rex・tmux・Herdr をスマホの専用アプリで使いたい | [Moshi](https://getmoshi.app/docs/rex)。iOS と Android に対応し、ロック画面から承認できます。チャット表示と無制限の承認は[有料](https://getmoshi.app/pricing)です |
+| Mac・iPhone・iPad で Rex そのものを使いたい | [Rex の公式アプリ](https://www.superlogical.com/rex/)。セッションを「作業中・あなた待ち・完了」に分ける表示と通知があります |
+| G2 を持っていて、導入を一つで済ませたい | [Even Terminal](https://www.npmjs.com/package/@evenrealities/even-terminal)。違いは上の節のとおりです |
+| Rex を使わず、複数のエージェントを PC とスマホのアプリで扱いたい | [T3 Code](https://github.com/pingdotgg/t3code) か [Paseo](https://github.com/getpaseo/paseo)。どちらもオープンソースです |
 
 ## インストール
 

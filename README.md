@@ -2,12 +2,20 @@
 
 [日本語](README.ja.md) | English
 
-**Start your coding agents from your phone. Answer them from your glasses.**
+**Answer the coding agents running in your Rex sessions — from Even G2 glasses or your phone, over your own tailnet.**
 
 Hrdle runs Claude Code, Codex, Grok, OpenCode, pi, Hermes, Sakana Code and Antigravity CLI on a machine of
 yours — headless is fine — and puts the controls on your phone, your tablet and EVEN
-Realities G2 glasses. Other tools let you watch work you began at a desk. Hrdle lets you
-begin it without one.
+Realities G2 glasses. The Claude app's Remote Control is for Claude Code, and the ChatGPT
+app's is for Codex. Hrdle puts every one of these agents running in Rex in one list, and
+starts new ones from there.
+
+Your devices reach the server over [Tailscale](https://tailscale.com/). Some things do go
+outside your tailnet: speech, if you choose Groq or another outside server to transcribe it; browser push
+notifications, encrypted, through the browser vendor's push service; and the address of
+your server, which the G2 widget sends to a
+[redirector](https://github.com/hrdle/hrdle-relay) that never sees the content. Even AI is
+Even Realities' own service, and the agents talk to their model providers as usual.
 
 Only Claude Code, the agent Hrdle is used with day to day, is tested. Codex, Grok,
 OpenCode, pi, Hermes, Sakana Code and Antigravity CLI are implemented against their CLIs but untested: expect rough
@@ -42,7 +50,8 @@ Even Realities have their own bridge from the G2 to a coding agent,
 (`npm install -g @evenrealities/even-terminal`, Node 22.19+). It runs on your computer,
 pairs with the Even app by QR code, and runs the agent itself: Claude through the Agent
 SDK, picking a saved session from its list, or in a terminal started with
-`even-terminal claude`. Away from home it is reached over Tailscale or a public tunnel.
+`even-terminal claude`. Away from home it is reached over Tailscale, through a public
+tunnel (`--expose`), or through Even Realities' cloud (`--cloud`), which needs neither.
 
 Where Hrdle is different:
 
@@ -53,14 +62,26 @@ Where Hrdle is different:
 - **Many sessions at once.** One list of who is waiting on you, on the phone and in a
   widget on the G2's dashboard, across several machines.
 - **Even AI as a way in.** Even AI's custom agent is answered by your main workspace.
-- **Inside your tailnet.** The phone and the glasses reach your server over Tailscale, with
-  no public tunnel. Speech goes to your server, which sends it on to Groq with your own
+- **No relay for your sessions.** Where `--cloud` connects through Even Realities' cloud,
+  the phone and the glasses reach your Hrdle server over Tailscale, with no relay service
+  and no public tunnel to set up. Speech goes to your server, which sends it on to Groq with your own
   key or, with Haas (Japanese only, Linux only), transcribes it there.
 
 Where Even Terminal is simpler: it is one install from the people who make the glasses,
-needs neither Rex nor Tailscale, and runs agents Hrdle has no support for (Cursor,
+needs neither Rex nor Tailscale even away from home, and runs agents Hrdle has no support for (Cursor,
 OpenClaw). Hrdle needs both, and its glasses app reaches you through EVEN Hub's store
 review, so a fix there can take days.
+
+## When something else fits better
+
+| If you | Look at |
+|---|---|
+| Use only Claude Code, and want no VPN | [Claude Code Remote Control](https://code.claude.com/docs/en/remote-control). Leave `claude remote-control` running in a folder and start sessions there from the Claude app. Needs a paid Claude plan; while connected, the transcript is stored on Anthropic's servers |
+| Use only Codex, on a Mac or Windows | [Codex in the ChatGPT app](https://developers.openai.com/codex/remote-connections). Starts chats, approves commands and shows diffs from the phone |
+| Want a native phone app for Rex, tmux or Herdr | [Moshi](https://getmoshi.app/docs/rex), on iOS and Android, with approvals from the lock screen. The chat view and unlimited approvals are [paid](https://getmoshi.app/pricing) |
+| Want Rex itself on a Mac, iPhone or iPad | [Rex's own app](https://www.superlogical.com/rex/). It already sorts sessions into working, waiting on you and done, and notifies you |
+| Have a G2 and want a single install | [Even Terminal](https://www.npmjs.com/package/@evenrealities/even-terminal), compared above |
+| Do not use Rex, and want several agents in desktop and phone apps | [T3 Code](https://github.com/pingdotgg/t3code) or [Paseo](https://github.com/getpaseo/paseo), both open source |
 
 ## Install
 
